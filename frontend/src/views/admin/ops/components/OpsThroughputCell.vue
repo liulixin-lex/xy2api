@@ -130,7 +130,7 @@ const chartData = computed<AreaChartData>(() => {
     pin: Math.max(n - 1, 0),
     color: qps ? 'var(--m-request)' : 'var(--m-token)',
     markers: props.markers,
-    fmtY: qps ? (v) => (v >= 1000 ? fmtCompact(v) : String(+v.toFixed(1))) : (v) => fmtCompact(v),
+    fmtY: qps ? (v) => (v >= 1000 ? fmtCompact(v) : String(+v.toFixed(v < 1 ? 2 : 1))) : (v) => fmtCompact(v),
     fmtChip: (v) => (qps ? fmtRate(v) : fmtCompact(v)),
     ariaLabel: qps ? 'QPS' : 'TPS'
   }

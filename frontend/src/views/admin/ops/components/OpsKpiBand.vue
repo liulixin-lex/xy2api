@@ -66,13 +66,10 @@
       <template v-else>
         <span>{{ t('admin.ops.board.peak') }} <b>{{ fmtRate(realtime?.qps?.peak) }}</b></span>
         <span>{{ t('admin.ops.board.avg') }} <b>{{ fmtRate(realtime?.qps?.avg) }}</b></span>
-        <span v-if="overview" class="ops-kpi__win">
-          <span>{{ t('admin.ops.board.window') }}
-            <button type="button" class="ops-link" data-od-id="ops-kpi-qps-requests" @click="emit('openRequestDetails', { title: t('admin.ops.requestDetails.title') })">
-              {{ t('admin.ops.board.requests') }} <b>{{ fmtInt(overview.request_count_total) }}</b>
-            </button></span>
-          <span>· {{ t('admin.ops.board.avg') }} <b>{{ fmtRate(overview.qps?.avg) }}</b></span>
-        </span>
+        <button v-if="overview" type="button" class="ops-link" data-od-id="ops-kpi-qps-requests" @click="emit('openRequestDetails', { title: t('admin.ops.requestDetails.title') })">
+          {{ t('admin.ops.board.windowRequests') }} <b>{{ fmtInt(overview.request_count_total) }}</b>
+        </button>
+        <span v-if="overview">{{ t('admin.ops.board.windowAvg') }} <b>{{ fmtRate(overview.qps?.avg) }}</b></span>
       </template>
     </template>
 
@@ -83,10 +80,8 @@
       <template v-else>
         <span>{{ t('admin.ops.board.peak') }} <b>{{ fmtCompact(realtime?.tps?.peak) }}</b></span>
         <span>{{ t('admin.ops.board.avg') }} <b>{{ fmtCompact(realtime?.tps?.avg) }}</b></span>
-        <span v-if="overview" class="ops-kpi__win">
-          <span>{{ t('admin.ops.board.window') }} {{ t('admin.ops.board.tokens') }} <b>{{ fmtCompact(overview.token_consumed) }}</b></span>
-          <span>· {{ t('admin.ops.board.avg') }} <b>{{ fmtCompact(overview.tps?.avg) }}</b></span>
-        </span>
+        <span v-if="overview">{{ t('admin.ops.board.windowTokens') }} <b>{{ fmtCompact(overview.token_consumed) }}</b></span>
+        <span v-if="overview">{{ t('admin.ops.board.windowAvg') }} <b>{{ fmtCompact(overview.tps?.avg) }}</b></span>
       </template>
     </template>
 

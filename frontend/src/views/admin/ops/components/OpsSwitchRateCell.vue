@@ -81,7 +81,7 @@ const chartData = computed<AreaChartData>(() => {
     limit: Math.max(n - 1, 0),
     pin: Math.max(n - 1, 0),
     color: 'var(--ink-2)',
-    fmtY: (v) => String(+v.toFixed(1)),
+    fmtY: (v) => String(+v.toFixed(v < 1 ? 2 : 1)),
     fmtChip: (v) => v.toFixed(2),
     ariaLabel: t('admin.ops.board.switchRate')
   }

@@ -6,6 +6,13 @@
 
 .ops-page { --ops-split: minmax(0, 3fr) minmax(0, 1.5fr); }
 
+/* The bar's chip keeps its width, so the bar's fit pass sees it and folds the other parts first (the shared
+   .cbar__filters shrinks and clips; see the 2B report). Scoped to this page. */
+:root[data-page="ops"] .cbar__filters { flex: none; }
+/* Folded secondary buttons keep their icon (the shell's fold rule is in the theme layer, under the buttons' padding). */
+:root[data-page="ops"] .cbar.fit-3 .cbar__actions .btn--foldable { padding: 0; justify-content: center; }
+:root[data-page="ops"] .cbar__actions .btn .ic { flex: none; }
+
 /* ---------- band ---------- */
 .ops-band { background: var(--surface-raised); }
 .ops-band > .kpi { min-height: 170px; border-bottom: 0; }
@@ -13,8 +20,6 @@
 .ops-band .kpi__spark { height: 40px; padding-top: 8px; }
 .ops-band.is-reading .kpi__at { color: var(--ink-1); }
 .ops-band .kpi__at .num { font-size: var(--fs-micro); }
-.ops-band .kpi__sub > .ops-kpi__win { white-space: normal; display: inline-flex; flex-wrap: wrap; column-gap: .35em; }
-.ops-kpi__win > span { white-space: nowrap; }
 
 .ops-kpi__rt {
   all: unset; box-sizing: border-box; cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 3px;
@@ -266,8 +271,8 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
 .ops-logs__q::placeholder { color: var(--ink-4); }
 .ops-logs__table td[data-col="t"] { white-space: nowrap; color: var(--ink-2); width: 118px; }
 .ops-logs__table td[data-col="lv"] { width: 72px; }
-.ops-logs__table td[data-col="comp"] { width: 150px; color: var(--ink-2); }
-.ops-logs__table td[data-col="host"] { width: 150px; }
+.ops-logs__table td[data-col="comp"] { color: var(--ink-2); white-space: nowrap; overflow-wrap: normal; }
+.ops-logs__table td[data-col="host"] { white-space: nowrap; overflow-wrap: normal; }
 .ops-logs__msg { line-height: 1.55; overflow-wrap: anywhere; word-break: break-word; }
 .ops-logs__tbl { min-height: 300px; }
 .ops-logs__tbl.is-in { animation: ops-in var(--motion-base) var(--ease-out); }

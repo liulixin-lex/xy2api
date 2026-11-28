@@ -57,8 +57,8 @@
           data-od-id="ops-filter"
           @click="openFilter"
         />
-        <UiButton variant="secondary" icon="shield" :label="t('admin.ops.alertRules.manage')" data-od-id="ops-alert-rules" @click="showAlertRulesCard = true" />
-        <UiButton variant="secondary" icon="cog" :label="t('common.settings')" data-od-id="ops-settings" @click="showSettingsDialog = true" />
+        <UiButton class="btn--foldable" variant="secondary" icon="shield" :label="t('admin.ops.alertRules.manage')" data-od-id="ops-alert-rules" @click="showAlertRulesCard = true" />
+        <UiButton class="btn--foldable" variant="secondary" icon="cog" :label="t('common.settings')" data-od-id="ops-settings" @click="showSettingsDialog = true" />
         <UiButton variant="ghost" icon="externalLink" icon-only :label="t('admin.ops.fullscreen.enter')" data-od-id="ops-fullscreen" @click="enterFullscreen" />
       </template>
     </PageBar>

@@ -41,7 +41,7 @@
           <span class="ops-al__t">{{ row.title || NO }}</span>
           <span class="ops-al__v num">{{ metricText(row.metric_value) }}<small> / {{ metricText(row.threshold_value) }}</small></span>
           <span class="ops-al__time num">
-            <i class="ops-al__dot" data-tone="err"></i>{{ hhmm(row.fired_at || row.created_at) }} {{ t('admin.ops.board.alert.fired') }}
+            <i class="ops-al__dot" data-tone="err"></i>{{ when(row.fired_at || row.created_at) }} {{ t('admin.ops.board.alert.fired') }}
             <template v-if="recovery(row).kind === 'in'">
               <span class="ops-al__arrow">→</span><i class="ops-al__dot" data-tone="ok"></i>{{ recovery(row).at }} {{ t('admin.ops.board.alert.resolved') }}<small>{{ recovery(row).dur }}</small>
             </template>
@@ -164,7 +164,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { opsAPI, type AlertEventsQuery } from '@/api/admin/ops'
 import type { AlertEvent } from '../types'
 import { formatDateTime } from '../utils/opsFormatters'
-import { NO, fmtDur, hhmm } from '../utils/opsBoard'
+import { NO, fmtDur, hhmm, mdhm } from '../utils/opsBoard'
 
 const props = withDefaults(
   defineProps<{
@@ -550,9 +550,13 @@ function recovery(ev: AlertEvent): { kind: 'in' | 'out' | 'open'; at: string; du
   const end = timeRange.value === 'window' ? winEnd.value : Date.now()
   if (ev.resolved_at) {
     const r = Date.parse(ev.resolved_at)
-    return { kind: r < end ? 'in' : 'out', at: hhmm(r), dur: fmtDur(r - f) }
+    return { kind: r < end ? 'in' : 'out', at: when(r), dur: fmtDur(r - f) }
   }
-  return { kind: 'open', at: hhmm(end), dur: '' }
+  return { kind: 'open', at: when(end), dur: '' }
+}
+/** hh:mm in the board's window; with the date on the longer ranges, where events span days */
+function when(ts: number | string): string {
+  return timeRange.value === 'window' ? hhmm(ts) : mdhm(ts)
 }
 function metricText(v: number | undefined): string {
   return typeof v === 'number' && Number.isFinite(v) ? String(+v.toFixed(2)) : NO
