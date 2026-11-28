@@ -61,6 +61,25 @@
 :root.sidebar-collapsed .nav__section::after { opacity: 1; }
 .sidebar-scrim { display: none; }
 
+/* Folding on the desktop (AppLayout → sidebarSlide.ts): the sidebar's width and the column's margin change once and
+   the move is transforms only. The background is the panel's, a layer of its own the slide holds at the left and
+   scales (the space look's horizontal gradient compresses as it did with the width); the box keeps its border. While a
+   slide plays the box keeps the full width and clips, and the app clips the column sliding in past the right edge. */
+.sidebar__panel { display: none; }
+@media (min-width: 1024px) {
+  .sidebar, :root[data-fx~="space"][data-material] .sidebar { background: none; }
+  .sidebar__panel {
+    display: block; position: absolute; inset: 0; z-index: -1; pointer-events: none; transform-origin: 0 0;
+    background: var(--sidebar-bg);
+  }
+  :root[data-fx~="space"][data-material] .sidebar__panel { background: var(--sp-side); }
+  :root.sidebar-sliding .sidebar { width: var(--sidebar-w); overflow: clip; }
+  :root.sidebar-sliding .app { overflow-x: clip; }
+}
+/* Folded, the section rule has its folded length whatever the box's width (the box is still full width while a fold
+   plays: no jump when it narrows). */
+:root.sidebar-collapsed .nav__section::after { right: auto; width: calc(var(--sidebar-w-collapsed) - 48px); }
+
 /* Below 1024px: a drawer over the page, opened from the bar's menu button; the light scrim closes it. */
 @media (max-width: 1023px) {
   /* Closed, the drawer is out of sight and out of reach: hidden once it has slid away (nothing in it, nor anything

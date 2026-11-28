@@ -5,6 +5,8 @@
     :aria-label="t('nav.mainNavigation')"
     :inert="drawerClosed || undefined"
   >
+    <!-- The sidebar's background on the desktop: a layer of its own, so a fold can scale it (AppLayout / sidebarSlide). -->
+    <span class="sidebar__panel" aria-hidden="true"></span>
     <div class="sidebar__head sidebar-header">
       <router-link :to="homePath" class="sidebar-logo logo-mark" :aria-label="siteName" @click="handleMenuItemClick(homePath)">
         <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="" class="sidebar-logo__img" />
