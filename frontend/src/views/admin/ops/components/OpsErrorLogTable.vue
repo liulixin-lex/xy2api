@@ -362,7 +362,7 @@ function formatSmartMessage(msg: string): string {
       if (obj?.error?.message) return String(obj.error.message)
       if (obj?.message) return String(obj.message)
       if (obj?.detail) return String(obj.detail)
-      if (typeof obj === 'object') return JSON.stringify(obj).substring(0, 150)
+      if (typeof obj === 'object') return JSON.stringify(obj)
     } catch {
       // ignore parse error
     }
@@ -372,6 +372,7 @@ function formatSmartMessage(msg: string): string {
   if (msg.includes('connection refused')) return t('admin.ops.errorLog.commonErrors.connectionRefused')
   if (msg.toLowerCase().includes('rate limit')) return t('admin.ops.errorLog.commonErrors.rateLimit')
 
-  return msg.length > 200 ? msg.substring(0, 200) + '...' : msg
+  // Written whole: the cell wraps (no ellipsis on this page)
+  return msg
 }
 </script>

@@ -63,6 +63,15 @@ describe('OpsErrorLogTable user/api-key/account columns', () => {
     expect(text).toContain('acct-A') // 账号列
   })
 
+  // No ellipsis on the ops page: a long message, plain or JSON, is written whole and wraps.
+  it('writes a long message whole, plain or JSON', () => {
+    const plain = `upstream said: ${'x'.repeat(260)} end`
+    expect(mountTable({ message: plain }).text()).toContain(plain)
+    const json = JSON.stringify({ code: 'E_UPSTREAM', hint: 'y'.repeat(200), tail: 'last' })
+    expect(mountTable({ message: json }).text()).toContain('"tail":"last"')
+    expect(mountTable({ message: plain }).text()).not.toContain('...')
+  })
+
   it('shows the deleted badge for a soft-deleted api key', () => {
     const wrapper = mountTable({
       api_key_id: 5,
