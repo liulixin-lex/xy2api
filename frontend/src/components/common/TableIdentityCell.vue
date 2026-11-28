@@ -7,7 +7,7 @@
     data-test="table-identity"
     @click="reveal"
   >
-    <span class="table-identity__primary"><slot name="primary">{{ primary }}</slot></span>
+    <span class="table-identity__primary"><slot name="primary"><template v-for="(part, i) in primaryParts" :key="i"><wbr v-if="i" />{{ part }}</template></slot></span>
     <span
       v-if="secondary || $slots.secondary"
       ref="secondaryRef"
@@ -50,6 +50,8 @@ const measure = () => {
   folded.value = !!secondaryRef.value && lineCut(secondaryRef.value)
   return folded.value
 }
+/** The name in whole segments: an address breaks before its "@" first, inside a word only when a segment is wider. */
+const primaryParts = computed(() => (props.primary ?? '').split(/(?=@)/))
 const tipText = computed(() => props.full || [props.primary, props.secondary].filter(Boolean).join('\n'))
 /** The tip only when the secondary line is folded (or the page gave its own text): measured when it would show. */
 const tip = () => (measure() || props.full ? tipText.value : '')
@@ -84,6 +86,7 @@ onBeforeUnmount(() => observer?.disconnect())
    wider than the column). */
 .table-identity__primary {
   min-width: 0;
+  white-space: normal;
   overflow-wrap: anywhere;
   color: var(--color-text-primary);
   font-size: var(--font-size-name);

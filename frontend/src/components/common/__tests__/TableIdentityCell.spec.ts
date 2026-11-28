@@ -62,3 +62,12 @@ describe('TableIdentityCell', () => {
     expect(document.getElementById('sq-tip')?.textContent).toBe('a\nb\nc')
   })
 })
+
+describe('TableIdentityCell name segments', () => {
+  it('offers a break before the "@" of an address, the text unchanged', () => {
+    const wrapper = mount(TableIdentityCell, { props: { primary: 'someone@example.test' } })
+    const primary = wrapper.get('.table-identity__primary')
+    expect(primary.text()).toBe('someone@example.test')
+    expect(primary.findAll('wbr')).toHaveLength(1)
+  })
+})

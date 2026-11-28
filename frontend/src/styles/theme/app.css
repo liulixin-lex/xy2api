@@ -62,6 +62,8 @@
     transition: transform var(--motion-base) var(--ease-out);
   }
   .sidebar.is-mobile-open { transform: none; }
+  /* Over the page the drawer is solid: the space layer's see-through sidebar (fx-space §5) is for beside the page. */
+  :root[data-fx~="space"][data-material] .sidebar { background: var(--surface-elevated); box-shadow: var(--drawer-shadow); }
   .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--scrim); }
   .main-col { margin-left: 0; }
 }
