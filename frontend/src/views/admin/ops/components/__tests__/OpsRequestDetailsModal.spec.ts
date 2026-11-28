@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import type { OpsDashboardOverview } from '@/api/admin/ops'
 import { flushPromises, mount, shallowMount } from '@vue/test-utils'
-import OpsDashboardHeader from '../OpsDashboardHeader.vue'
+import OpsLatencyCell from '../OpsLatencyCell.vue'
 import OpsRequestDetailsModal from '../OpsRequestDetailsModal.vue'
 import { formatDateTime } from '../../utils/opsFormatters'
 
@@ -49,14 +49,12 @@ describe('Ops request latency details', () => {
     })
   })
 
-  it('opens the user-wait card with end-to-end sorting and successful requests', async () => {
-    const wrapper = shallowMount(OpsDashboardHeader, {
-      props: { overview: {} as OpsDashboardOverview, platform: '', groupId: null, timeRange: '1h', queryMode: 'auto', loading: false, lastUpdated: null },
+  it('opens the first-output row of the latency cell with end-to-end sorting and successful requests', async () => {
+    const wrapper = shallowMount(OpsLatencyCell, {
+      props: { overview: { e2e_first_output_sample_count: 3, e2e_first_output: { p50_ms: 900 } } as OpsDashboardOverview, histogram: null, thresholds: null, queryMode: 'auto', loading: false, histHeight: 176 },
     })
     await flushPromises()
-    const button = wrapper.get('[data-testid="ops-e2e-card"]').findAll('button').find((item) => item.text() === 'admin.ops.requestDetails.details')
-    expect(button).toBeDefined()
-    await button!.trigger('click')
+    await wrapper.get('[data-od-id="ops-latency-e2e"]').trigger('click')
     expect(wrapper.emitted('openRequestDetails')).toEqual([[
       { title: 'admin.ops.e2eFirstOutput.detailsTitle', kind: 'success', sort: 'e2e_first_output_desc' },
     ]])

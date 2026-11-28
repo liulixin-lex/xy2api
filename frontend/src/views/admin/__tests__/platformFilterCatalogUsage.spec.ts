@@ -23,7 +23,7 @@ describe('admin platform filters', () => {
     for (const path of [
       'src/components/admin/account/table/AccountsToolbar.vue',
       'src/components/admin/ErrorPassthroughRulesModal.vue',
-      'src/views/admin/ops/components/OpsDashboardHeader.vue'
+      'src/views/admin/ops/components/OpsFilterPopover.vue'
     ]) {
       const source = readSource(path)
       expect(source).toContain("import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'")
