@@ -1,22 +1,19 @@
 <template>
-  <!-- One chip per limit, filled by how much of it is in use (12.4); 15px lines when there are several. -->
-  <div class="cap" :class="{ 'cap--multi': lines.length > 1 }" data-test="account-capacity">
-    <span
-      v-for="line in lines"
-      :key="line.key"
-      class="cap__chip"
-      :class="`cap__chip--${line.tone}`"
-      :data-cap="line.key"
-      v-tip="() => tipOf(line)"
-    >
-      <span v-if="lines.length > 1" class="cap__l">{{ line.label }}</span>
-      <span :ref="(el) => { values[line.key] = el as HTMLElement | null }" class="cap__v">{{ line.current }} / {{ line.max }}</span>
-      <template v-if="line.group != null">
-        <span class="cap__v">/</span>
-        <span class="cap__group" data-test="capacity-group-current">{{ line.group }}</span>
-      </template>
-      <span v-if="line.suffix" class="cap__suffix">{{ line.suffix }}</span>
-    </span>
+  <!-- One line per limit (prototype): its name, what is in use against it, and a 2px bar; the 5h / 7d usage windows
+       follow when the account's usage is loaded. -->
+  <div class="cap" data-test="account-capacity">
+    <template v-for="line in lines" :key="line.key">
+      <span class="cap__l">{{ line.label }}</span>
+      <span class="cap__v num" :class="`cap__v--${line.tone}`" :data-cap="line.key" v-tip="() => tipOf(line)">
+        {{ line.current }}/{{ line.max }}<template v-if="line.group != null"><span class="cap__g">/</span><span class="cap__g" data-test="capacity-group-current">{{ line.group }}</span></template><span v-if="line.suffix" class="cap__suffix">{{ line.suffix }}</span>
+      </span>
+      <HBar :value="line.ratio" :tone="BAR_TONES[line.tone]" class="cap__bar" />
+    </template>
+    <template v-for="win in windows" :key="win.key">
+      <span class="cap__l">{{ win.label }}</span>
+      <span class="cap__v num" :class="win.tone ? `cap__v--${win.tone}` : ''" :data-cap="win.key">{{ win.text }}</span>
+      <HBar :value="win.value" :tone="win.tone === 'red' ? 'err' : win.tone === 'yellow' ? 'warn' : 'neutral'" class="cap__bar" />
+    </template>
   </div>
 </template>
 
@@ -34,12 +31,15 @@
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Account } from '@/types'
+import HBar from '@/components/viz/HBar.vue'
+import type { Account, AccountUsageInfo } from '@/types'
 import { formatCompactMoney } from '@/utils/compactNumber'
 import { vTip } from '@/utils/tip'
 
 const props = defineProps<{
   account: Account
+  /** The account's usage windows when loaded (the usage source): 5h and 7d are added as lines. */
+  usage?: AccountUsageInfo | null
 }>()
 
 const { t } = useI18n()
@@ -53,9 +53,14 @@ interface CapLine {
   max: string | number
   tone: Tone
   tip: string
+  /** What is in use as a share of the limit, in percent (the bar); null without a limit. */
+  ratio: number | null
   group?: number | null
   suffix?: string
 }
+/** The bar's colour: neutral ink until a soft limit, amber from it, red at the hard one. */
+const BAR_TONES: Record<Tone, 'neutral' | 'warn' | 'err'> = { neutral: 'neutral', green: 'neutral', yellow: 'warn', orange: 'warn', red: 'err' }
+const pctOf = (used: number, limit: number | null | undefined) => (limit != null && limit > 0 ? (used / limit) * 100 : null)
 
 const exactMoney = (value: number | null | undefined) => `$${(value ?? 0).toFixed(2)}`
 /** $4.20, $30 (a whole amount without ".00"); from $1,000 $1.23K, $12.3K … */
@@ -86,6 +91,7 @@ function concurrencyLine(): CapLine {
     current,
     max,
     tone: current >= max ? 'red' : current > 0 ? 'yellow' : 'neutral',
+    ratio: pctOf(current, max),
     group: group ?? null,
     tip: group == null ? '' : t('admin.accounts.capacity.concurrencyGroup', { current, max, group })
   }
@@ -105,6 +111,7 @@ function windowCostLine(): CapLine | null {
     current: shortMoney(current),
     max: shortMoney(limit),
     tone: toneOf(current, [[limit + reserve, 'red'], [limit, 'orange'], [limit * 0.8, 'yellow']]),
+    ratio: pctOf(current, limit),
     tip: withAmounts(tip, current, limit)
   }
 }
@@ -120,6 +127,7 @@ function sessionsLine(): CapLine | null {
     current,
     max,
     tone: toneOf(current, [[max, 'red'], [max * 0.8, 'yellow']]),
+    ratio: pctOf(current, max),
     tip: current >= max ? t('admin.accounts.capacity.sessions.full', { idle }) : t('admin.accounts.capacity.sessions.normal', { idle })
   }
 }
@@ -145,6 +153,7 @@ function rpmLine(): CapLine | null {
     current,
     max: base,
     tone: toneOf(current, [...(tiered ? [[base + buffer, 'red'] as [number, Tone]] : []), [base, 'orange'], [base * 0.8, 'yellow']]),
+    ratio: pctOf(current, base),
     suffix: tiered ? '[T]' : '[S]',
     tip
   }
@@ -154,20 +163,11 @@ function quotaLine(key: string, label: string, used: number | null | undefined, 
   if (!isQuotaEligible.value || !limited(limit)) return null
   const value = used ?? 0
   const tip = value >= limit ? t('admin.accounts.capacity.quota.exceeded') : t('admin.accounts.capacity.quota.normal')
-  return { key, label, current: shortMoney(value), max: shortMoney(limit), tone: toneOf(value, [[limit, 'red'], [limit * 0.8, 'yellow']]), tip: withAmounts(tip, value, limit) }
+  return { key, label, current: shortMoney(value), max: shortMoney(limit), tone: toneOf(value, [[limit, 'red'], [limit * 0.8, 'yellow']]), ratio: pctOf(value, limit), tip: withAmounts(tip, value, limit) }
 }
 
-/** Each line's value element: the tip tells the whole value of one the column cuts off. */
-const values: Record<string, HTMLElement | null> = {}
-const cut = (key: string) => {
-  const el = values[key]
-  return !!el && el.scrollWidth > el.clientWidth
-}
-/** The line's tip; for a cut-off value without exact amounts in it already, the whole value after it. */
-const tipOf = (line: CapLine) => {
-  const whole = line.tip.includes(' / ') || !cut(line.key) ? '' : [`${line.current} / ${line.max}`, line.suffix].filter(Boolean).join(' ')
-  return [line.tip, whole].filter(Boolean).join('\n')
-}
+/** The line's tip: what the limit means now, with exact amounts for money. */
+const tipOf = (line: CapLine) => line.tip
 
 const lines = computed<CapLine[]>(() => {
   const a = props.account
@@ -181,82 +181,66 @@ const lines = computed<CapLine[]>(() => {
     quotaLine('quota_total', t('admin.accounts.capacity.labels.total'), a.quota_used, a.quota_limit)
   ].filter((line): line is CapLine => line !== null)
 })
+
+/** The 5h and 7d windows of a loaded usage answer; utilization is already a percent and may pass 100. */
+const windows = computed(() => {
+  const usage = props.usage
+  if (!usage) return []
+  return ([['five_hour', '5h'], ['seven_day', '7d']] as const).flatMap(([key, label]) => {
+    const value = usage[key]?.utilization
+    if (value == null || !Number.isFinite(value)) return []
+    const tone: Tone | null = value >= 100 ? 'red' : value >= 80 ? 'yellow' : null
+    return [{ key, label, value, text: `${Math.round(value)}%`, tone }]
+  })
+})
 </script>
 
 <style scoped>
+/* A small grid (prototype): name · value · 2px bar. The value is written whole (tabular digits), the bar takes what is
+   left, never less than 24px. */
 .cap {
   display: grid;
-  /* The column, not the chip's text, sizes the track: a chip wider than the column shrinks and its value ends in "…". */
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: 1px;
+  grid-template-columns: auto auto minmax(24px, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
   min-width: 0;
 }
-.cap__chip {
-  display: inline-flex;
-  height: 20px;
-  max-width: 100%;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--color-bg-pill);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-small);
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
+.cap__l {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 17px;
   white-space: nowrap;
 }
-.cap--multi .cap__chip {
-  height: 15px;
-  line-height: 15px;
+.cap__v {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 17px;
+  text-align: right;
+  white-space: nowrap;
 }
-.cap__chip > * {
-  flex: none;
+.cap__v--neutral {
+  color: var(--ink-3);
 }
-.cap__chip > .cap__v {
-  min-width: 0;
-  flex-shrink: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.cap__v--orange,
+.cap__v--yellow {
+  color: var(--warn-ink);
+  font-weight: var(--fw-medium);
 }
-.cap__l,
-.cap__group,
+.cap__v--red {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
+.cap__g,
 .cap__suffix {
-  color: var(--color-text-muted);
+  color: var(--ink-3);
 }
-.cap__chip--neutral,
-.cap__chip--neutral .cap__l,
-.cap__chip--neutral .cap__group,
-.cap__chip--neutral .cap__suffix {
-  color: var(--color-text-muted-on-pill);
+.cap__suffix {
+  margin-left: 3px;
+  font-size: var(--fs-micro);
 }
-/* A filled chip: label and value in the fill's text colour, the value at 500 (12.4). */
-.cap__chip--green {
-  --cap-bg: var(--color-cap-green-bg);
-  --cap-text: var(--color-cap-green-text);
-}
-.cap__chip--yellow {
-  --cap-bg: var(--color-cap-yellow-bg);
-  --cap-text: var(--color-cap-yellow-text);
-}
-.cap__chip--orange {
-  --cap-bg: var(--color-cap-orange-bg);
-  --cap-text: var(--color-cap-orange-text);
-}
-.cap__chip--red {
-  --cap-bg: var(--color-cap-red-bg);
-  --cap-text: var(--color-cap-red-text);
-}
-.cap__chip:not(.cap__chip--neutral) {
-  background: var(--cap-bg);
-  color: var(--cap-text);
-}
-.cap__chip:not(.cap__chip--neutral) > * {
-  color: inherit;
-}
-.cap__chip:not(.cap__chip--neutral) .cap__v {
-  font-weight: var(--font-weight-medium);
+.cap__bar {
+  display: block;
+  min-width: 24px;
 }
 </style>

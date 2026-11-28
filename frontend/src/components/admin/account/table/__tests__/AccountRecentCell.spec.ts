@@ -55,32 +55,33 @@ const muted = (text: string) => ({ text, tone: 'muted' })
 
 // Recent status: the whole account's values, each in its band's latency colour (accountRecent.spec.ts has the bands).
 describe('AccountRecentCell', () => {
-  it('colours each value by its band in the latency colours, light and dark; the labels stay muted', () => {
+  // Prototype (2C): a value in the good band stays in ink; warn and critical take their status ink.
+  it('marks each value with its band (good in ink, warn and critical in their status ink); the labels stay plain', () => {
     expect(cells(quality({ error: { n: 100, short: false, red: true, rate: 0.12, failed: 12 } }))).toEqual([
-      { dim: 'ttfo', text: '7.0s', cls: ['text-amber-600', 'dark:text-amber-400'] },
-      { dim: 'error', text: '12%', cls: ['text-red-600', 'dark:text-red-400'] },
-      { dim: 'cache', text: '70%', cls: ['text-red-600', 'dark:text-red-400'] }
+      { dim: 'ttfo', text: '7.0s', cls: ['num', 'recent__v--warn'] },
+      { dim: 'error', text: '12%', cls: ['num', 'recent__v--critical'] },
+      { dim: 'cache', text: '70%', cls: ['num', 'recent__v--critical'] }
     ])
     expect(cells(quality({ first_output: { n: 33, timeouts: 0, p50_ms: 3900 }, error: { n: 1000, short: false, red: false, rate: 0.001, failed: 1 }, cache: { ratio: 0.93, turns: 29 } }))).toEqual([
-      { dim: 'ttfo', text: '3.9s', cls: ['text-emerald-600', 'dark:text-emerald-400'] },
-      { dim: 'error', text: '0.1%', cls: ['text-emerald-600', 'dark:text-emerald-400'] },
-      { dim: 'cache', text: '93%', cls: ['text-emerald-600', 'dark:text-emerald-400'] }
+      { dim: 'ttfo', text: '3.9s', cls: ['num', 'recent__v--good'] },
+      { dim: 'error', text: '0.1%', cls: ['num', 'recent__v--good'] },
+      { dim: 'cache', text: '93%', cls: ['num', 'recent__v--good'] }
     ])
     expect(mountCell(quality()).findAll('.recent__k').every((label) => label.classes().join(' ') === 'recent__k')).toBe(true)
   })
 
   it('writes first token as the median in seconds, "超时" (red) when the median is a timeout, "—" (muted) without samples', () => {
     const ttfo = (first_output: Quality['first_output']) => cells(quality({ first_output }))[0]
-    expect(ttfo({ n: 20, timeouts: 10, p50_ms: 7000 })).toEqual({ dim: 'ttfo', text: '7.0s', cls: ['text-amber-600', 'dark:text-amber-400'] })
+    expect(ttfo({ n: 20, timeouts: 10, p50_ms: 7000 })).toEqual({ dim: 'ttfo', text: '7.0s', cls: ['num', 'recent__v--warn'] })
     // Too few samples: the table shows the value in its colour all the same; the tip card says the samples are too few.
-    expect(ttfo({ n: 19, timeouts: 0, p50_ms: 7000 })).toEqual({ dim: 'ttfo', text: '7.0s', cls: ['text-amber-600', 'dark:text-amber-400'] })
+    expect(ttfo({ n: 19, timeouts: 0, p50_ms: 7000 })).toEqual({ dim: 'ttfo', text: '7.0s', cls: ['num', 'recent__v--warn'] })
     // The table's short word is hidden from screen readers, which read the full one.
     expect(ttfo({ n: 21, timeouts: 11, p50_ms: null }))
-      .toEqual({ dim: 'ttfo', text: 'admin.accounts.table.recent.timeoutShort', spoken: 'admin.accounts.table.recent.timeout', cls: ['text-red-600', 'dark:text-red-400'] })
-    expect(ttfo({ n: 0, timeouts: 0, p50_ms: null })).toEqual({ dim: 'ttfo', text: '—', cls: ['recent__v--na'] })
+      .toEqual({ dim: 'ttfo', text: 'admin.accounts.table.recent.timeoutShort', spoken: 'admin.accounts.table.recent.timeout', cls: ['num', 'recent__v--critical'] })
+    expect(ttfo({ n: 0, timeouts: 0, p50_ms: null })).toEqual({ dim: 'ttfo', text: '—', cls: ['num', 'recent__v--na'] })
     // A median of 0 ms is a time, not a timeout.
     const instant = quality({ first_output: { n: 30, timeouts: 0, p50_ms: 0 } })
-    expect(cells(instant)[0]).toEqual({ dim: 'ttfo', text: '0.00s', cls: ['text-emerald-600', 'dark:text-emerald-400'] })
+    expect(cells(instant)[0]).toEqual({ dim: 'ttfo', text: '0.00s', cls: ['num', 'recent__v--good'] })
     expect(rowsOf(instant)[0]).toEqual(['admin.accounts.table.recent.firstOutput', '0.00s', json('count', { n: 30 })])
     expect(rowsOf(quality({ first_output: { n: 3, timeouts: 3, p50_ms: null } }))[0])
       .toEqual(['admin.accounts.table.recent.firstOutput', muted('admin.accounts.table.recent.timeout'), tooFew(json('count', { n: 3 }))])
@@ -124,9 +125,9 @@ describe('AccountRecentCell', () => {
     expect(rowsOf(quality({ error: { n: 0, short: true, red: false, rate: null, failed: 0 } }))[2][1]).toEqual(muted('—'))
     expect(rowsOf(quality({ cache: { ratio: 0.2, turns: 19 } }))[3]).toEqual(['admin.accounts.table.recent.cacheTurns', muted('20%'), tooFew(json('turns', { n: 19 }))])
     expect(rowsOf(quality({ cache: { ratio: 0.2, turns: 20 } }))[3]).toEqual(['admin.accounts.table.recent.cacheTurns', '20%', json('turns', { n: 20 })])
-    expect(cells(quality({ cache: { ratio: 0.2, turns: 19 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['text-red-600', 'dark:text-red-400'] })
-    expect(cells(quality({ cache: { ratio: 0.2, turns: 20 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['text-red-600', 'dark:text-red-400'] })
-    expect(cells(null).map((cell) => [cell.text, cell.cls])).toEqual([['—', ['recent__v--na']], ['—', ['recent__v--na']], ['—', ['recent__v--na']]])
+    expect(cells(quality({ cache: { ratio: 0.2, turns: 19 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['num', 'recent__v--critical'] })
+    expect(cells(quality({ cache: { ratio: 0.2, turns: 20 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['num', 'recent__v--critical'] })
+    expect(cells(null).map((cell) => [cell.text, cell.cls])).toEqual([['—', ['num', 'recent__v--na']], ['—', ['num', 'recent__v--na']], ['—', ['num', 'recent__v--na']]])
   })
 
   // The backend says when a reset shortened the window; the browser's clock no longer decides. Local HH:MM only, even
@@ -221,14 +222,12 @@ describe('AccountRecentCell', () => {
   // N1: the cell is 72px (label 24 + gap 8 + value ≤ 40): "100ms" (~42px) does not fit, so first token is written in
   // seconds, hundredths under a second, and the tip card and the panel write it the same way. The widest values the
   // cell can show stay "0.99s", "59.9s", "100%".
-  it('writes first token in seconds, the same in the 72px cell and its card', () => {
+  it('writes first token in seconds, the same in the cell and its card, never cut', () => {
     // A variable, not a literal: Vite rewrites new URL('<literal>', import.meta.url) into an asset URL.
     const file = '../AccountRecentCell.vue'
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
-    expect(source).toMatch(/\.recent \{[^}]*width: 72px;[^}]*\}/)
-    // Label ≤ 25 + gap 6 + value ≤ 36.3 (system fonts) in 72px; a wider label gives way with an ellipsis, never the value.
-    expect(source).toMatch(/\.recent \{[^}]*grid-template-columns: minmax\(0, auto\) auto;[^}]*column-gap: 6px;/)
-    expect(source).toMatch(/\.recent__k \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/)
+    // The labels and values are written whole (2C): the column is sized for them (accountColumns.ts).
+    expect(source).not.toMatch(/text-overflow/)
     const fast = quality({ first_output: { n: 30, timeouts: 0, p50_ms: 100 } })
     expect(cells(fast)[0].text).toBe('0.10s')
     expect(rowsOf(fast)[0][1]).toBe('0.10s')
@@ -240,12 +239,5 @@ describe('AccountRecentCell', () => {
   it('labels the table cell with the short names', () => {
     const labels = mountCell(quality()).findAll('.recent__k').map((el) => el.text())
     expect(labels).toEqual(['admin.accounts.table.dimsShort.ttfo', 'admin.accounts.table.dimsShort.error', 'admin.accounts.table.dimsShort.cache'])
-  })
-
-  it('takes its column\'s size, never the viewport\'s: 72px, 84px only when the table has the roomy widths (7q-5)', () => {
-    const source = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
-    // An optional column keeps a 1920px screen in the compact widths: 84px there cut "0.7s" to "0.".
-    expect(source('../AccountRecentCell.vue')).not.toContain('@media')
-    expect(source('../../../../../views/admin/AccountsView.vue')).toMatch(/\.account-table\.is-roomy :deep\(\.recent\) \{\s*width: 84px;\s*\}/)
   })
 })

@@ -6,6 +6,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 // The accounts page on a phone (mobile list plan): the desktop table with the phone's default columns, the name and
 // "⋯" frozen, editing in the row menu. The group editing, menu placement and rights the cards had are kept on the row.
@@ -71,8 +72,10 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         AccountsToolbar: ToolbarStub,
+        AccountsToolRow: ToolbarStub,
         AccountBulkActionsBar: true,
         Pagination: true,
         Icon: true

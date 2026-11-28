@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listAccounts } = vi.hoisted(() => ({
   listAccounts: vi.fn()
@@ -66,12 +67,14 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
         DataTable: DataTableStub,
         VueDraggable: VueDraggableStub,
-        AccountsToolbar: { template: '<div><slot name="more-actions" /></div>' },
+        AccountsToolbar: { template: '<div><slot name="more-actions" /><slot name="tools" /></div>' },
+        AccountsToolRow: { template: '<div><slot name="tools" /></div>' },
         AccountBulkActionsBar: true,
         Pagination: true,
         ConfirmDialog: true,
@@ -125,11 +128,12 @@ describe('admin AccountsView list defaults and column order', () => {
     expect(listAccounts.mock.calls[0][2]).toEqual(expect.objectContaining({ sort_by: 'priority', sort_order: 'asc' }))
   })
 
-  it('shows the ten columns of the redesign by default, today\'s stats included (spec 4.1)', async () => {
+  // Today's figures moved to the account drawer's overview; the column stays in the column settings (2C).
+  it('shows the prototype\'s ten columns by default, today\'s stats in the column settings (2C)', async () => {
     const wrapper = mountView()
     await flushPromises()
     expect(tableColumns(wrapper)).toEqual([
-      'select', 'name', 'status', 'schedulable', 'groups', 'sq_recent', 'iq_check', 'capacity', 'upstream_billing_rate', 'today_stats', 'actions'
+      'select', 'name', 'status', 'schedulable', 'groups', 'sq_recent', 'iq_check', 'capacity', 'upstream_billing_rate', 'actions'
     ])
     expect(localStorage.getItem('account-hidden-columns-v2')).toBeNull()
   })
@@ -147,7 +151,7 @@ describe('admin AccountsView list defaults and column order', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(tableColumns(wrapper).slice(0, 4)).toEqual(['select', 'name', 'status', 'schedulable'])
-    expect(tableColumns(wrapper)).toContain('today_stats')
+    expect(tableColumns(wrapper)).not.toContain('today_stats')
   })
 
   it('applies the saved column settings between the pinned columns', async () => {

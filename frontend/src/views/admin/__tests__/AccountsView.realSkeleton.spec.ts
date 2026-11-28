@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 // Two combined regressions from the review (Astra): in the page's real skeleton (layout, toolbar, bulk bar, pagination),
 // ticking a second row after the first; and a sort that survives a change of width and a reload: the request, the
@@ -89,7 +90,7 @@ afterAll(() => {
   delete document.documentElement.dataset.motion
 })
 
-const mountView = () => mount(AccountsView, { attachTo: document.body, global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
+const mountView = () => mount(AccountsView, { attachTo: document.body, global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, PageBar: PageBarStub, Icon: true } } })
 const row = (id: number) => document.querySelector<HTMLElement>(`tbody tr[data-row-id="${id}"]`)!
 const lastSort = () => {
   const params = listAccounts.mock.calls.at(-1)?.[2] as { sort_by?: string; sort_order?: string } | undefined

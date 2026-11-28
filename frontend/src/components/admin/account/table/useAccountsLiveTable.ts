@@ -39,6 +39,8 @@ export interface AccountsLiveOptions {
   onQualityMeta?: (meta: { global_enabled: boolean; stale: boolean }) => void
   /** A page answer arrived for these page and size (the pagination bar follows it, not the click). */
   onPageShown?: (page: { page: number; pageSize: number }) => void
+  /** The rows were read from the server (a page load or the row beat), at this time: the bar's "updated at". */
+  onSynced?: (at: number) => void
   /** The page's own tasks (the quality panel and board, useSchedLayerData). */
   tasks?: LiveTask[]
 }
@@ -93,7 +95,10 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
       const result = await adminAPI.accounts.list(page, pageSize, { ...options.filters(), ...options.sort(), lite: '1' }, { signal })
       pages = result.pages ?? 0
       // A newer load aborts this one; only the answer that is shown moves the pagination bar.
-      if (!signal.aborted) options.onPageShown?.({ page, pageSize })
+      if (!signal.aborted) {
+        options.onPageShown?.({ page, pageSize })
+        options.onSynced?.(Date.now())
+      }
       return { items: result.items as LiveAccount[], total: result.total }
     },
     matches: options.matches,
@@ -106,6 +111,7 @@ export function useAccountsLiveTable(options: AccountsLiveOptions) {
         fetch: async (ids, signal) => {
           const group = options.filters().group
           const result = await adminAPI.accounts.list(1, ids.length, { ids: ids.join(','), lite: '1', ...(group ? { group } : {}) }, { signal })
+          if (!signal.aborted) options.onSynced?.(Date.now())
           return result.items.map((row) => [row.id, row as LiveAccount] as const)
         }
       },

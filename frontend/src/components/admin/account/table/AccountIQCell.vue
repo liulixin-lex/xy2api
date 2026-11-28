@@ -8,16 +8,18 @@
       :aria-label="t('admin.accounts.iqRecords')"
       v-tip="tipCard"
       data-test="iq-lines"
-      @click="emit('records')"
+      @click.stop="emit('records')"
     >
-      <template v-for="line in lines" :key="line.model">
-        <span class="iq__m" data-testid="iq-target-tag">{{ line.name }}</span>
-        <span class="iq__v" :class="`iq__v--${line.state}`">
+      <span v-for="line in lines" :key="line.model" class="iq-pill" :data-tone="TONES[line.state]">
+        <i aria-hidden="true"></i>
+        <b class="iq__v" :class="`iq__v--${line.state}`">
           <Icon v-if="line.state === 'checking'" name="refresh" size="xs" class="iq__spin" />{{ t(`admin.accounts.table.iqStates.${line.state}`) }}
-        </span>
-      </template>
-      <span v-if="more > 0" class="iq__more" data-test="iq-more">{{ t('admin.accounts.table.iqMore', { n: more }) }}</span>
+        </b>
+        <span class="iq__m" data-testid="iq-target-tag">{{ line.name }}</span>
+      </span>
+      <span v-if="more > 0" class="iq__more num" data-test="iq-more">{{ t('admin.accounts.table.iqMore', { n: more }) }}</span>
     </button>
+    <span v-else-if="!enabled" class="iq-off">{{ t('admin.accounts.iqOff') }}</span>
     <span v-else class="iq__none">—</span>
   </div>
   <span v-else class="iq__none">—</span>
@@ -80,6 +82,8 @@ function recheckAt(target: IQTargetSummary, state: LineState): string | null {
 }
 
 const STATE_TONES: Record<LineState, TipTone | undefined> = { smart: 'ok', degraded: 'error', checking: 'info', paused: undefined }
+/** The pill's tone (prototype): the verdict in its status colour, checking amber, paused neutral. */
+const TONES: Record<LineState, 'ok' | 'err' | 'warn' | 'neutral'> = { smart: 'ok', degraded: 'err', checking: 'warn', paused: 'neutral' }
 
 /** Every model in check: full name, state, last check, recheck ("3m 后", "等待" once due, "—" checking or paused). */
 function tipCard(): TipCard {
@@ -100,85 +104,122 @@ function tipCard(): TipCard {
 </script>
 
 <style scoped>
-@reference "../../../../style.css";
-
 .iq {
   display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .iq__lines {
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 6px;
-  row-gap: 2px;
-  align-items: center;
-  justify-content: start;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
   padding: 0;
   border: 0;
+  border-radius: var(--r-ctl);
   background: none;
   cursor: pointer;
   text-align: left;
 }
 .iq__lines:focus-visible {
-  outline: 2px solid theme('colors.primary.500');
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--radius-sm);
 }
-.iq__m {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-body);
+/* A verdict pill (prototype): the status dot, the word in its status ink, the model after "·". Never cut: the model's
+   short name is at most a word ("Astra"), the full name is in the tip card. */
+.iq-pill {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px 0 7px;
+  border-radius: var(--r-round);
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+  font-size: var(--fs-micro);
   white-space: nowrap;
+}
+.iq-pill > i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--r-round);
+  background: var(--ok);
 }
 .iq__v {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
-  line-height: var(--line-height-body);
-  white-space: nowrap;
+  font-weight: var(--fw-medium);
 }
-/* The verdicts in their status colours at 500; paused is a neutral word (12.3). */
-.iq__v--smart,
-.iq__v--degraded,
-.iq__v--checking {
-  font-weight: var(--font-weight-medium);
+.iq__m {
+  color: var(--ink-1);
 }
-.iq__v--smart {
-  color: var(--color-status-ok-text);
+.iq__m::before {
+  content: '·';
+  margin-right: 4px;
+  color: var(--ink-3);
 }
-.iq__v--degraded {
-  color: var(--color-status-error-text);
+.iq-pill[data-tone='err'] {
+  background: var(--err-soft);
+  color: var(--err-ink);
 }
-.iq__v--checking {
-  color: var(--color-status-info-text);
+.iq-pill[data-tone='err'] > i {
+  background: var(--err);
 }
-.iq__v--paused {
-  color: var(--color-text-secondary);
+.iq-pill[data-tone='warn'] {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+.iq-pill[data-tone='warn'] > i {
+  background: var(--warn);
+}
+.iq-pill[data-tone='neutral'] {
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+}
+.iq-pill[data-tone='neutral'] > i {
+  background: var(--ink-4);
+}
+@media (hover: hover) {
+  .iq__lines:hover .iq-pill {
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 28%, transparent);
+  }
 }
 .iq__more {
-  grid-column: 1 / -1;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-small);
+  padding-left: 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
 }
-/* 9px, 2px from its word: "检测中" fits the compact column whole (7m-1). In the word's colour (12.3). */
+/* 9px, 2px from its word, in the word's colour. */
 .iq__spin {
   width: 9px;
   height: 9px;
-  animation: spin 1.1s linear infinite;
+  animation: iq-spin 1.1s linear infinite;
 }
-.iq--off .iq__v,
-.iq--off .iq__m {
-  color: var(--color-text-muted);
+.iq--off .iq-pill {
+  opacity: 0.6;
+}
+/* Not switched on: a faint dashed outline (prototype). */
+.iq-off {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-round);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
 }
 .iq__none {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-body);
+  color: var(--ink-4);
+  font-size: var(--fs-small);
 }
-@keyframes spin {
+@keyframes iq-spin {
   to {
     transform: rotate(360deg);
   }

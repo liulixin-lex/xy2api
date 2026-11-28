@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listAccounts, getUpstreamBalances } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -75,6 +76,7 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
@@ -83,6 +85,7 @@ function mountView() {
         AccountPriorityCell: true,
         AccountGroupPicker: true,
         AccountsToolbar: true,
+        AccountsToolRow: true,
         AccountTableFilters: true,
         AccountBulkActionsBar: true,
         Pagination: true,
@@ -205,6 +208,8 @@ describe('admin AccountsView upstream balance column (a 30-second source of the 
     expect(getUpstreamBalances).toHaveBeenCalledTimes(1)
   })
 
+  // 250 live rows through 30 s of beats (rows, summary, clock): about 3.5 s alone, past 10 s when the whole suite runs
+  // at once, so this case has its own time limit.
   it('asks in chunks of at most 200 ids and keeps the previous values of a chunk that failed', async () => {
     const ids = Array.from({ length: 250 }, (_, i) => i + 1)
     listAccounts.mockImplementation(async (_page: number, _size: number, filters: { ids?: string }) =>
@@ -220,7 +225,7 @@ describe('admin AccountsView upstream balance column (a 30-second source of the 
     })
     await vi.advanceTimersByTimeAsync(30_000)
     expect(balanceText(wrapper, 1)).toContain('12.34')
-  })
+  }, 30_000)
 
   it('stops asking after a 403', async () => {
     getUpstreamBalances.mockRejectedValue({ status: 403, reason: 'ADMIN_PERMISSION_DENIED' })

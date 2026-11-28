@@ -1,46 +1,43 @@
 <template>
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-primary-50 p-3 dark:bg-primary-900/20">
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="text-sm font-medium text-primary-900 dark:text-primary-100">
-        {{ allResultsSelected
-          ? t('admin.accounts.bulkActions.selectedAll', { count: selectedIds.length })
-          : t('admin.accounts.bulkActions.selected', { count: selectedIds.length }) }}
-      </span>
-      <button :class="LINK" @click="$emit('select-page')">{{ t('admin.accounts.bulkActions.selectCurrentPage') }}</button>
-      <template v-if="!allResultsSelected && totalResults > selectedIds.length">
-        <span class="text-gray-300 dark:text-primary-800">•</span>
-        <button :class="LINK" class="disabled:cursor-not-allowed disabled:opacity-60" :disabled="selectingAll" @click="$emit('select-all-results')">
-          {{ selectingAll ? t('admin.accounts.bulkActions.selectingAll') : t('admin.accounts.bulkActions.selectAllResults', { count: totalResults }) }}
-        </button>
-      </template>
-      <span class="text-gray-300 dark:text-primary-800">•</span>
-      <button :class="LINK" @click="$emit('clear')">{{ t('admin.accounts.bulkActions.clear') }}</button>
-    </div>
-    <div class="flex flex-wrap items-center justify-end gap-2" data-test="bulk-actions">
+  <UiBulkBar :count="selectedIds.length" class="acct-bulk" data-test="bulk-bar" @clear="$emit('clear')">
+    <span v-if="allResultsSelected" class="acct-bulk__note" data-test="bulk-all-note">{{ t('admin.accountsDesk.bulk.selectedAll', { n: selectedIds.length }) }}</span>
+    <button
+      v-else-if="totalResults > selectedIds.length"
+      type="button"
+      class="acct-bulk__link"
+      :disabled="selectingAll"
+      @click="$emit('select-all-results')"
+    >{{ selectingAll ? t('admin.accounts.bulkActions.selectingAll') : t('admin.accounts.bulkActions.selectAllResults', { count: totalResults }) }}</button>
+    <span class="cbar__divider" aria-hidden="true"></span>
+    <div class="acct-bulk__acts" data-test="bulk-actions">
       <button
         v-for="action in SCHED_ACTIONS"
         :key="action"
         type="button"
-        class="btn btn-secondary btn-sm"
+        class="btn btn--ghost btn--sm"
         :data-test="`bulk-sched-${action}`"
         :disabled="schedBusy || (action === 'reset' && recoverBusy)"
         :aria-busy="schedBusy || (action === 'reset' && recoverBusy)"
         @click="$emit('sched-action', action, $event.currentTarget)"
       >{{ t(`admin.schedQuality.action.${action}`) }}</button>
-      <span :class="SEP" aria-hidden="true" />
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="schedulingBusy" :aria-busy="schedulingBusy" @click="$emit('toggle-schedulable', true)">{{ t('admin.accounts.bulkActions.enableScheduling') }}</button>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="schedulingBusy" :aria-busy="schedulingBusy" @click="$emit('toggle-schedulable', false)">{{ t('admin.accounts.bulkActions.disableScheduling') }}</button>
-      <span :class="SEP" aria-hidden="true" />
-      <button type="button" class="btn btn-primary btn-sm" @click="$emit('edit-selected')">{{ t('admin.accounts.bulkActions.edit') }}</button>
+      <span class="acct-bulk__sep" aria-hidden="true" />
+      <button type="button" class="btn btn--ghost btn--sm" :disabled="schedulingBusy" :aria-busy="schedulingBusy" @click="$emit('toggle-schedulable', true)">
+        <Icon name="play" size="sm" />{{ t('admin.accounts.bulkActions.enableScheduling') }}
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm" :disabled="schedulingBusy" :aria-busy="schedulingBusy" @click="$emit('toggle-schedulable', false)">
+        <Icon name="ban" size="sm" />{{ t('admin.accounts.bulkActions.disableScheduling') }}
+      </button>
+      <span class="acct-bulk__sep" aria-hidden="true" />
+      <button type="button" class="btn btn--secondary btn--sm" @click="$emit('edit-selected')"><Icon name="edit" size="sm" />{{ t('admin.accounts.bulkActions.edit') }}</button>
       <button
         ref="moreRef"
         type="button"
-        class="btn btn-secondary btn-sm"
+        class="btn btn--ghost btn--sm"
         aria-haspopup="menu"
         :aria-expanded="moreRect !== null"
         data-test="bulk-more"
         @click="toggleMore"
-      >{{ t('common.more') }}<Icon name="chevronDown" size="xs" class="ml-1" /></button>
+      >{{ t('common.more') }}<Icon name="chevronDown" size="xs" /></button>
     </div>
 
     <Teleport to="body">
@@ -48,31 +45,40 @@
         <div class="fixed inset-0" :style="{ zIndex: layer.zIndex.value }" @click="moreRect = null" />
         <div
           role="menu"
-          class="fixed w-44 rounded-popover border border-line-popover bg-surface-popover py-1 shadow-dropdown"
-          :style="{ top: `${moreRect.bottom + 4}px`, right: `${Math.max(8, viewportWidth - moreRect.right)}px`, zIndex: (layer.zIndex.value ?? 9998) + 1 }"
+          class="pop is-open acct-bulk__menu"
+          :style="{ position: 'fixed', top: `${moreRect.bottom + 6}px`, right: `${Math.max(8, viewportWidth - moreRect.right)}px`, left: 'auto', zIndex: (layer.zIndex.value ?? 9998) + 1 }"
           data-test="bulk-more-menu"
         >
-          <button type="button" role="menuitem" :class="ITEM" @click="pick('reset-status')">{{ t('admin.accounts.bulkActions.resetStatus') }}</button>
-          <button type="button" role="menuitem" :class="ITEM" @click="pick('refresh-token')">{{ t('admin.accounts.bulkActions.refreshToken') }}</button>
-          <button type="button" role="menuitem" :class="ITEM" @click="pick('probe-upstream-billing')">{{ t('admin.accounts.bulkActions.probeUpstreamBilling') }}</button>
-          <button type="button" role="menuitem" :class="ITEM" :disabled="iqBusy" :aria-busy="iqBusy" data-testid="bulk-iq-check" @click="pick('run-iq-check')">{{ t('admin.accounts.bulkActions.iqCheck') }}</button>
-          <div class="my-1 border-t border-line-popover" />
-          <button type="button" role="menuitem" :class="[ITEM, DANGER]" @click="pick('delete')">{{ t('admin.accounts.bulkActions.delete') }}</button>
+          <div class="menu">
+            <button type="button" role="menuitem" class="menu__item" @click="pick('select-page')"><Icon name="check" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.selectCurrentPage') }}</button>
+            <div class="menu__sep" role="separator"></div>
+            <button type="button" role="menuitem" class="menu__item" @click="pick('reset-status')"><Icon name="refresh" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.resetStatus') }}</button>
+            <button type="button" role="menuitem" class="menu__item" @click="pick('refresh-token')"><Icon name="key" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.refreshToken') }}</button>
+            <button type="button" role="menuitem" class="menu__item" @click="pick('probe-upstream-billing')"><Icon name="sync" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.probeUpstreamBilling') }}</button>
+            <button type="button" role="menuitem" class="menu__item" :disabled="iqBusy" :aria-busy="iqBusy" data-testid="bulk-iq-check" @click="pick('run-iq-check')"><Icon name="beaker" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.iqCheck') }}</button>
+            <div class="menu__sep" role="separator"></div>
+            <button type="button" role="menuitem" class="menu__item is-danger" @click="pick('delete')"><Icon name="trash" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.delete') }}</button>
+          </div>
         </div>
       </div>
     </Teleport>
-  </div>
+  </UiBulkBar>
 </template>
 
 <script setup lang="ts">
+/**
+ * The accounts page's bulk bar (prototype: the floating bar's content cross-fades into "selected N · actions · ✕";
+ * design spec R2 6.1 #7 for the actions): selecting every result, the quality actions, scheduling on and off, edit,
+ * and the rest under "More" (this page, reset status, refresh token, probe the upstream rate, IQ check, delete).
+ * Rendered in the bar's bulk slot (PageBar #bulk); the ✕ and Esc clear the selection.
+ */
 import { ref, shallowRef } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@/components/icons'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 
-// Shown only while accounts are selected (design spec R2 6.1 #7): quality actions, scheduling, edit, and the rest
-// under 更多.
 defineProps<{
   selectedIds: number[]
   totalResults: number
@@ -86,7 +92,7 @@ defineProps<{
   recoverBusy?: boolean
 }>()
 
-type MoreAction = 'reset-status' | 'refresh-token' | 'probe-upstream-billing' | 'run-iq-check' | 'delete'
+type MoreAction = 'select-page' | 'reset-status' | 'refresh-token' | 'probe-upstream-billing' | 'run-iq-check' | 'delete'
 const emit = defineEmits([
   'delete',
   'edit-selected',
@@ -103,11 +109,6 @@ const emit = defineEmits([
 
 // 恢复 and 豁免: the small tests and the "demote" override went with backend 0.6.5.
 const SCHED_ACTIONS = ['reset', 'exempt'] as const
-const LINK = 'text-xs font-medium text-primary-700 hover:text-primary-800 dark:text-primary-300 dark:hover:text-primary-200'
-const SEP = 'mx-1 w-px self-stretch bg-gray-300 dark:bg-dark-600'
-const ITEM = 'flex w-full items-center px-4 py-2 text-left text-sm text-gray-700 hover:bg-surface-popover-hover disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-200'
-// A danger item: the error text, on a light red under the pointer and keyboard focus instead of the grey (12.12-6).
-const DANGER = '!text-status-error-text hover:!bg-surface-popover-danger-hover focus-visible:!bg-surface-popover-danger-hover'
 
 const { t } = useI18n()
 const { width: viewportWidth } = useWindowSize()
@@ -127,3 +128,50 @@ function pick(action: MoreAction) {
 // Escape closes the menu before the page below (design spec 0.2).
 const layer = useOverlayLayer(() => moreRect.value !== null, { root: menuRootRef, modal: false, floor: 9998, onEscape: () => { moreRect.value = null } })
 </script>
+
+<style scoped>
+.acct-bulk__acts {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+.acct-bulk__acts .btn {
+  white-space: nowrap;
+}
+.acct-bulk__sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line);
+}
+.acct-bulk__note {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.acct-bulk__link {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.acct-bulk__link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.acct-bulk__link:disabled {
+  color: var(--ink-3);
+  cursor: progress;
+}
+.acct-bulk__link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.acct-bulk__menu {
+  min-width: 188px;
+  padding: 4px;
+}
+</style>

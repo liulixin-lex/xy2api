@@ -5,6 +5,7 @@ import { defineComponent } from 'vue'
 import AccountsView from '../AccountsView.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
 import { backendSummary } from '@/api/admin/schedQuality'
+import { PageBarStub } from './accountsViewStubs'
 
 const {
   listAccounts,
@@ -118,9 +119,11 @@ function mountView(stubActionMenu = true) {
       stubs: {
         RouterLink: { template: '<a><slot /></a>' },
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: DataTableStub,
-        AccountsToolbar: { emits: ['refresh'], template: '<div><button data-test="refresh-accounts" @click="$emit(\'refresh\')">Refresh</button><slot name="more-actions" /></div>' },
+        AccountsToolbar: { emits: ['refresh'], template: '<div><button data-test="refresh-accounts" @click="$emit(\'refresh\')">Refresh</button><slot name="more-actions" /><slot name="tools" /></div>' },
+        AccountsToolRow: { template: '<div><slot name="tools" /></div>' },
         AccountTableFilters: true,
         AccountBulkActionsBar: true,
         Pagination: true,
@@ -268,7 +271,7 @@ describe('admin AccountsView lite account list', () => {
     expect(toggle.attributes('aria-checked')).toBe('false')
     expect(toggle.attributes('aria-busy')).toBe('true')
     listAccounts.mockResolvedValueOnce({ items: [listRow], total: 1, page: 1, page_size: 20, pages: 1 })
-    await wrapper.get('[data-test="refresh-accounts"]').trigger('click'); await flushPromises()
+    await wrapper.get('[data-test="bar-refresh"]').trigger('click'); await flushPromises()
     expect(toggle.attributes('aria-checked')).toBe('false')
     resolveToggle({ id: 42, schedulable: false }); await flushPromises()
     expect(toggle.attributes('aria-checked')).toBe('false')
@@ -309,7 +312,7 @@ describe('admin AccountsView lite account list', () => {
     const wrapper = mountView(); await flushPromises()
     let resolveList!: (value: unknown) => void
     listAccounts.mockReturnValueOnce(new Promise(resolve => { resolveList = resolve }))
-    await wrapper.get('[data-test="refresh-accounts"]').trigger('click')
+    await wrapper.get('[data-test="bar-refresh"]').trigger('click')
     const toggle = wrapper.get('button[role="switch"]')
     await toggle.trigger('click'); await flushPromises()
     expect(toggle.attributes('aria-checked')).toBe('false')
@@ -325,7 +328,7 @@ describe('admin AccountsView lite account list', () => {
     const wrapper = mountView(); await flushPromises()
     let resolveList!: (value: unknown) => void
     listAccounts.mockReturnValueOnce(new Promise(resolve => { resolveList = resolve }))
-    await wrapper.get('[data-test="refresh-accounts"]').trigger('click')
+    await wrapper.get('[data-test="bar-refresh"]').trigger('click')
     await wrapper.get('[data-account-name="compact row"] button[role="switch"]').trigger('click'); await flushPromises()
     resolveList({ items: [listRow, { ...second, schedulable: false, rate_multiplier: 0.3 }], total: 2, page: 1, page_size: 20, pages: 1 })
     await flushPromises()
