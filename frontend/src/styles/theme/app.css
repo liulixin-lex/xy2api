@@ -3,8 +3,9 @@
    (xy), after them. Colours only through the tokens. */
 
 /* The prototype's 20px cell padding inside paper, drawers and popovers. The app's tokens.css keeps --cell-pad-x: 12px
-   at the root for its dense tables (accounts, groups, users), which read it outside these. */
-.paper, .drawer, .kpi-band, .pager, .palette { --cell-pad-x: 20px; }
+   at the root for its dense tables (accounts, groups, users): their paper (TablePageLayout's table container) keeps
+   it, the fixed column widths are measured with it. */
+.paper:not(.table-scroll-container), .drawer, .kpi-band, .pager, .palette { --cell-pad-x: 20px; }
 
 :root {
   /* The shell above the page content (outer gutter, the bars, the space under them) and below it. TablePageLayout and

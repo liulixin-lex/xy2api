@@ -20,7 +20,7 @@
 
     <!-- 滚动区域：表格 -->
     <div class="layout-section-scrollable">
-      <div class="card table-scroll-container">
+      <div class="paper table-scroll-container">
         <slot name="table" />
       </div>
     </div>
@@ -81,10 +81,10 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
   @apply flex-1 min-h-0 flex flex-col;
 }
 
-/* 表格滚动容器 - 增强版表体滚动方案。颜色来自 styles/tokens.css 的语义变量，与 DataTable 一致。
+/* 表格滚动容器是一张纸（theme/shell.css、fx-space.css 的 .paper：直角、无框线、宽柔阴影、四角渐隐短线）。
    relative：「有 N 条变动」提示（PendingChangesPill）在宽屏以它为定位框，落在表头带内 */
 .table-scroll-container {
-  @apply relative flex flex-col overflow-hidden h-full bg-surface rounded-2xl border border-line-strong shadow-sm;
+  @apply relative flex flex-col overflow-hidden h-full;
 }
 
 .table-scroll-container :deep(.table-wrapper) {
@@ -99,20 +99,18 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
   display: table; /* 使用标准 table 布局以支持 sticky 列 */
 }
 
-.table-scroll-container :deep(thead) {
-  @apply bg-surface-header;
-}
-
 .table-scroll-container :deep(tbody) {
   /* 保持默认 table-row-group 显示，不使用 block */
 }
 
+/* 行线、表头的分隔线由 DataTable 画（两端渐隐），这里只给格子留白和字 */
 .table-scroll-container :deep(th) {
-  @apply px-5 py-4 text-left text-sm font-medium text-fg-secondary border-b border-line-strong;
+  @apply px-5 py-3 text-left font-medium;
 }
 
 .table-scroll-container :deep(td) {
-  @apply px-5 py-4 text-sm text-fg-primary border-b border-line-row;
+  @apply px-5 py-4 text-fg-primary;
+  font-size: var(--fs-small);
 }
 
 /* The table layout (mobile list plan). Sections 12px apart below 1024px. In the bounded region the page is the visible
@@ -148,6 +146,11 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
 
 .table-page-layout.mobile-mode .table-scroll-container {
   @apply h-auto overflow-visible border-none shadow-none bg-transparent;
+}
+/* 卡片列表不是一张纸：不画纸角和纸边 */
+.table-page-layout.mobile-mode .table-scroll-container::before,
+.table-page-layout.mobile-mode .table-scroll-container::after {
+  display: none;
 }
 
 .table-page-layout.mobile-mode .layout-section-scrollable {

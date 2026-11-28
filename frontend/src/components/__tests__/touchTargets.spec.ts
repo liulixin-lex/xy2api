@@ -126,7 +126,7 @@ describe('touch targets', () => {
     const source = read('common/DataTable.vue')
     const block = mediaBlocks(source, '(max-width: 767px) and (pointer: coarse)')
     expect(block).toMatch(/\.dt-layout-table :deep\(\.sticky-col-right\)::before \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: -8px;\s*width: 8px;\s*background: inherit;/)
-    expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::before \{\s*box-shadow: inset 1px 0 0 var\(--color-line-strong\);/)
+    expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::before \{\s*box-shadow: inset 1px 0 0 var\(--color-line-row\);/)
     // Keyboard focus keeps clear of the strip too.
     expect(source).toContain("right: Math.round(rightCell ? width(rightCell) + stripWidth : 0)")
   })

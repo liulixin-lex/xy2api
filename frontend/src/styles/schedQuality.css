@@ -82,7 +82,6 @@
   max-height: var(--tip-room-h, none);
   overflow: hidden;
   padding: 4px 8px;
-  border-radius: 6px;
   background: var(--color-tooltip-bg);
   color: var(--color-tooltip-text);
   box-shadow: var(--shadow-popover);
@@ -93,15 +92,17 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   pointer-events: none;
-  /* The tip is dark in both themes, so the card's state colours are the dark theme's (12.1), on either. */
-  --tip-ok: #34d399;
-  --tip-back: #fbbf24;
-  --tip-exempt: #c4b5fd;
-  --tip-error: #f87171;
-  --tip-info: #60a5fa;
-  --tip-observe: oklch(0.6 0.025 260);
-  --tip-stopped: oklch(0.72 0.03 260);
-  --tip-line: rgb(255 255 255 / 0.10);
+  /* The tip is the ink colour on the inverse (prototype .tip): dark in the light theme, light in the dark one. Its card's
+     state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme. */
+  border-radius: var(--r-ctl);
+  --tip-ok: color-mix(in oklab, var(--ok) 70%, var(--ink-inverse));
+  --tip-back: color-mix(in oklab, var(--warn) 70%, var(--ink-inverse));
+  --tip-exempt: color-mix(in oklab, var(--color-status-exempt) 70%, var(--ink-inverse));
+  --tip-error: color-mix(in oklab, var(--err) 70%, var(--ink-inverse));
+  --tip-info: color-mix(in oklab, var(--color-status-info) 70%, var(--ink-inverse));
+  --tip-observe: color-mix(in oklab, var(--ink-inverse) 55%, var(--ink-1));
+  --tip-stopped: color-mix(in oklab, var(--ink-inverse) 72%, var(--ink-1));
+  --tip-line: color-mix(in oklab, var(--ink-inverse) 14%, transparent);
 }
 
 /* Tip card (12.7): a title with the state at the top right, then a grid of data; text nodes only, built in utils/tip.ts. */
