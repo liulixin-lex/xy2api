@@ -1,0 +1,147 @@
+/* =====================================================================
+   Admin dashboard (round-8 prototype pages/dashboard.css + visual/mobile.css §8a). One paper: cells divided by
+   hairlines, no gaps. KPI band = three tabs + the accounts cell (1 : 1 : 1 : 1.5), on the same vertical line as the
+   8 : 4 split below. Colours only from tokens.
+   ===================================================================== */
+.dash { --dash-split: minmax(0, 3fr) minmax(0, 1.5fr); position: relative; }
+
+/* ---------- KPI band ---------- */
+.dash-kpis .kpi__acct { margin-top: auto; padding: 12px 0 16px; --segcount-cols: 3; }
+.dash-kpis.is-skeleton .kpi__sub, .dash-kpis.is-skeleton .kpi__acct { opacity: 0; }
+.dash-kpis.is-skeleton .kpi__num { color: var(--ink-4); }
+.dash-kpis .kpi__sub, .dash-kpis .kpi__acct { transition: opacity var(--motion-base) var(--ease-out); }
+.dash-kpis .kpi__at .num { color: var(--ink-1); }
+
+/* ---------- middle row: chart 8 | models 4 ---------- */
+.dash-row { display: grid; grid-template-columns: var(--dash-split); }
+.dash-row--top { border-top: 1px solid var(--line); }
+.dash-cell { min-width: 0; position: relative; }
+.dash-cell + .dash-cell { border-left: 1px solid var(--line); }
+
+.dash-trend__head { min-height: 50px; }
+.dash-read { gap: 6px 16px; }
+.dash-read > span { white-space: nowrap; }
+.dash-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
+.dash-read__v { font-size: var(--fs-ui); font-weight: var(--fw-strong); }
+.dash-read__tag { font-size: 10.5px; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); padding: 0 4px; line-height: 16px; }
+.dash-read__none { color: var(--ink-3); }
+.dash-trend__note { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
+.dash-legend { display: inline-flex; align-items: center; gap: 6px; }
+.dash-legend__ghost { width: 16px; height: 0; border-top: 1.25px dashed var(--m-ghost); }
+.dash-trend__chart { padding-bottom: 6px; }
+.dash-gran { flex: none; }
+
+/* ---------- bottom row: Top 12 8 | list 4 ---------- */
+.dash-t12__title { font-weight: var(--fw-strong); }
+.dash-t12__read > span { white-space: nowrap; }
+.dash-t12__chart { padding-bottom: 6px; }
+.dash-ulist__head { gap: 8px; }
+.dash-ulist__h { font-size: var(--fs-micro); color: var(--ink-3); display: inline-flex; gap: 6px; align-items: baseline; padding-right: 54px; }
+.dash-ulist__h b { color: var(--ink-2); font-weight: var(--fw-medium); font-size: var(--fs-small); }
+.dash-ulist__rank {
+  all: unset; box-sizing: border-box; cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 28px; padding: 0 8px; margin-left: -8px; border-radius: var(--btn-radius); font-size: var(--fs-small); color: var(--ink-2);
+  transition: background-color var(--motion-fast);
+}
+.dash-ulist__rank::after { content: ""; position: absolute; inset: -8px 0; }
+.dash-ulist__rank:hover { background: var(--surface-hover); color: var(--ink-1); }
+.dash-ulist__rank:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.dash-ulist__rank svg { width: 12px; height: 12px; color: var(--ink-3); }
+.dash-ulist__rows { padding: 4px 0 12px; }
+.urow {
+  all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 100%;
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) 84px 54px 44px 12px; align-items: center; column-gap: 8px;
+  min-height: 38px; padding: 4px 12px 4px var(--cell-pad-x);
+  transition: background-color var(--motion-fast);
+}
+.urow:hover, .urow.is-hl { background: var(--surface-hover); }
+.urow[aria-pressed="true"] { background: color-mix(in oklab, var(--metric) 8%, var(--surface-base)); }
+.urow[aria-pressed="true"]::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; background: var(--metric); }
+.urow.is-open { background: var(--accent-soft); }
+.urow.is-open::before { background: var(--accent); }
+.urow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.urow__rk { font-size: var(--fs-micro); color: var(--ink-3); }
+.urow__nm { font-size: 12.5px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
+.urow[aria-pressed="true"] .urow__nm { color: var(--ink-1); font-weight: var(--fw-strong); }
+.urow__bar { display: block; height: 2px; background: var(--grid); position: relative; }
+.urow__bar i { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in oklab, var(--metric) 34%, var(--ink-4)); }
+.urow[aria-pressed="true"] .urow__bar i { background: var(--metric); }
+.urow__v { font-size: var(--fs-small); color: var(--ink-1); text-align: right; white-space: nowrap; }
+.urow__s { font-size: var(--fs-micro); color: var(--ink-3); text-align: right; white-space: nowrap; }
+.urow__go { color: var(--ink-3); opacity: 0; display: grid; place-items: center; transition: opacity var(--motion-fast); }
+.urow__go svg { width: 12px; height: 12px; }
+.urow[aria-pressed="true"] .urow__go { opacity: 1; }
+
+/* ---------- context row (recedes) ---------- */
+.dash-ctx {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 28px; min-height: 44px; padding: 10px var(--cell-pad-x);
+  border-top: 1px solid var(--line); font-size: var(--fs-small); color: var(--ink-3); background: var(--surface-raised);
+}
+.dash-ctx__grp { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.dash-ctx__grp > span { white-space: nowrap; }
+.dash-ctx__k { color: var(--ink-3); }
+.dash-ctx b { color: var(--ink-2); font-weight: var(--fw-medium); }
+.dash-ctx__sp { flex: 1; }
+.dash-ctx__line { flex: 1 0 100%; height: 0; }
+.dash-ctx__stamp.is-stale, .dash-ctx__stamp.is-stale b { color: var(--warn-ink); }
+.dash-ctx__warn { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); align-self: center; }
+
+/* ---------- drawers ---------- */
+.d-empty { margin: 8px 0; color: var(--ink-3); font-size: var(--fs-small); }
+.d-rank { display: flex; flex-direction: column; }
+.d-rank__row {
+  box-sizing: border-box; width: 100%; text-align: left;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto 52px; grid-template-areas: "rk nm v s" "rk bar bar bar" "rk meta meta meta";
+  column-gap: 10px; row-gap: 5px; padding: 10px 0; border-top: 1px solid var(--line); align-items: baseline;
+}
+button.d-rank__row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto 52px; grid-template-areas: "rk nm v s" "rk bar bar bar" "rk meta meta meta"; column-gap: 10px; row-gap: 5px; padding: 10px 0; border-top: 1px solid var(--line); align-items: baseline; cursor: pointer; transition: background-color var(--motion-fast); }
+button.d-rank__row:hover { background: var(--surface-hover); }
+button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.d-rank__row:first-child { border-top: 0; }
+.d-rank__rk { grid-area: rk; font-size: var(--fs-micro); color: var(--ink-3); min-width: 18px; }
+.d-rank__nm { grid-area: nm; font-size: var(--fs-small); color: var(--ink-1); min-width: 0; overflow-wrap: anywhere; }
+.d-rank__nm small { margin-left: 4px; color: var(--ink-3); font-size: var(--fs-micro); }
+.d-rank__v { grid-area: v; font-size: var(--fs-small); color: var(--ink-1); text-align: right; white-space: nowrap; }
+.d-rank__s { grid-area: s; font-size: var(--fs-micro); color: var(--ink-3); text-align: right; white-space: nowrap; }
+.d-rank__bar { grid-area: bar; height: 2px; background: var(--grid); position: relative; }
+.d-rank__bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); }
+.d-rank__meta { grid-area: meta; font-size: var(--fs-micro); color: var(--ink-3); }
+.d-chart { margin: 4px -4px 0; }
+.d-foot { display: flex; justify-content: flex-end; }
+
+/* ---------- phone (visual/mobile.css §8a): the accounts cell on its own row on top; three tabs side by side,
+   the selected one opening into the chart; the selected tab's small line in its own row under the band ---------- */
+.dash-kpisub { display: none; }
+@media (max-width: 820px) {
+  .dash .dash-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; touch-action: pan-y; }
+  .dash .dash-kpis > .kpi { min-height: 0; padding: 12px 12px 0; }
+  .dash .dash-kpis > .kpi .kpi__val { font-size: 22px; margin-top: 6px; }
+  .dash .dash-kpis > [role="tab"] .kpi__sub { display: none; }
+  .dash .dash-kpis > .kpi .kpi__spark { width: calc(100% + 24px); margin: auto -12px 0; }
+  .dash .dash-kpis > [data-kpi="acct"] {
+    grid-column: 1 / -1; grid-row: 1; padding: 12px var(--cell-pad-x) 0; border-right: 0;
+    display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center;
+  }
+  .dash .dash-kpis > [data-kpi="acct"] .kpi__lab { grid-column: 1; grid-row: 1; }
+  .dash .dash-kpis > [data-kpi="acct"] .kpi__val { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 24px; }
+  .dash .dash-kpis > [data-kpi="acct"] .kpi__acct { grid-column: 2; grid-row: 1 / span 2; padding: 0 0 4px; margin: 0; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount { gap: 4px 12px; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__item { min-height: 40px; align-content: center; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__label { font-size: 12px; }
+  .dash-kpisub { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 10px var(--cell-pad-x) 0; font-size: 11.5px; color: var(--ink-3); line-height: 16px; }
+  .dash-kpisub > span { white-space: nowrap; }
+  .dash-kpisub b { color: var(--ink-2); font-weight: var(--fw-medium); }
+  .dash { --dash-split: minmax(0, 1fr); }
+  .dash-row { grid-template-columns: minmax(0, 1fr); }
+  .dash-cell + .dash-cell { border-left: 0; border-top: 1px solid var(--line); }
+  .dash-trend__head { min-height: 0; flex-wrap: wrap; }
+  .dash-read { gap: 2px 12px; flex: 1 0 100%; }
+  .dash-trend__head .cell-head__spacer { display: none; }
+  .dash-ulist__h { padding-right: 0; }
+  .urow { min-height: 48px; grid-template-columns: 22px minmax(0, 1fr) 72px 58px 44px 12px; }
+  .urow .xy-spark--row { width: 72px; }
+  .urow__nm { font-size: var(--fs-ui); }
+  .dash-ctx { gap: 8px 20px; padding: 12px var(--cell-pad-x); }
+  .dash-ctx__sp { display: none; }
+  .dash-ctx__grp { display: flex; }
+}
