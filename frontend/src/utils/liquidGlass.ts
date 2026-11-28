@@ -14,7 +14,8 @@
  * 6. Switch: while it travels the knob becomes a lens magnifying the track under it.
  *
  * With reduced motion or the static (screenshot) flag nothing animates; the lens and masks stay (they are still images).
- * With reduced transparency the CSS drops the lens and the glass is solid.
+ * With reduced transparency the CSS drops the lens and the glass is solid: the displacement map is not drawn then (nor
+ * off Chromium, where nothing reads it); the optical mask is, once per size, and kept for when the glass comes back.
  */
 
 type Spring = (t: number) => number
@@ -280,26 +281,23 @@ export function dispProfile(x: number) {
   return Math.pow(u, 1.7) * (1 - 0.25 * smooth(0, 0.18, 0.18 - x))
 }
 
-function buildMaps(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) {
+/** The rim's width for an element's size and radius. */
+function bezelOf(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) {
+  return Math.min(P.bezel, r > 0 ? Math.max(r, P.bezel * 0.6) : P.bezel, h / 2 - 1, w / 2 - 1)
+}
+
+/** The displacement map (R/G displacement, B the rim's weight), for the backdrop lens. */
+function buildDisp(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) {
   const W = Math.max(1, Math.round(w))
   const H = Math.max(1, Math.round(h))
   const cm = document.createElement('canvas')
   cm.width = W
   cm.height = H
   const cmx = cm.getContext('2d')
-  const k = Math.min(2, window.devicePixelRatio || 1)
-  const SW = Math.round(W * k)
-  const SH = Math.round(H * k)
-  const cs = document.createElement('canvas')
-  cs.width = SW
-  cs.height = SH
-  const csx = cs.getContext('2d')
-  if (!cmx || !csx) return null
+  if (!cmx) return null
   const dm = cmx.createImageData(W, H)
   const D = dm.data
-  const sm2 = csx.createImageData(SW, SH)
-  const S = sm2.data
-  const b = Math.min(P.bezel, r > 0 ? Math.max(r, P.bezel * 0.6) : P.bezel, h / 2 - 1, w / 2 - 1)
+  const b = bezelOf(w, h, r, P)
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const g = sdf(x + 0.5, y + 0.5, W, H, r)
@@ -315,6 +313,25 @@ function buildMaps(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) 
       D[i + 3] = 255
     }
   }
+  cmx.putImageData(dm, 0, 0)
+  return { W, H, disp: cm.toDataURL() }
+}
+
+/** The optical mask (alpha only): the rim highlight along the top arc and the focused light inside the lower right. */
+function buildSpec(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) {
+  const W = Math.max(1, Math.round(w))
+  const H = Math.max(1, Math.round(h))
+  const k = Math.min(2, window.devicePixelRatio || 1)
+  const SW = Math.round(W * k)
+  const SH = Math.round(H * k)
+  const cs = document.createElement('canvas')
+  cs.width = SW
+  cs.height = SH
+  const csx = cs.getContext('2d')
+  if (!csx) return null
+  const sm2 = csx.createImageData(SW, SH)
+  const S = sm2.data
+  const b = bezelOf(w, h, r, P)
   for (let y = 0; y < SH; y++) {
     for (let x = 0; x < SW; x++) {
       const g = sdf((x + 0.5) / k, (y + 0.5) / k, W, H, r)
@@ -343,9 +360,8 @@ function buildMaps(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) 
       S[i + 3] = Math.round(255 * Math.min(1, a))
     }
   }
-  cmx.putImageData(dm, 0, 0)
   csx.putImageData(sm2, 0, 0)
-  return { W, H, disp: cm.toDataURL(), spec: cs.toDataURL() }
+  return cs.toDataURL()
 }
 
 interface LensState {
@@ -355,7 +371,13 @@ interface LensState {
   dm: SVGFEDisplacementMapElement
   sig: string
 }
-type LensEl = HTMLElement & { _fxLens?: LensState; _fxKind?: LensKind; _fxLT?: ReturnType<typeof setTimeout> }
+type LensEl = HTMLElement & {
+  _fxLens?: LensState
+  _fxKind?: LensKind
+  _fxLT?: ReturnType<typeof setTimeout>
+  /** The size the optical mask was drawn for. */
+  _fxSpecSig?: string
+}
 
 function filterFor(el: LensEl, P: (typeof LENS)[LensKind]): LensState {
   if (el._fxLens?.f.isConnected) return el._fxLens
@@ -389,6 +411,14 @@ function filterFor(el: LensEl, P: (typeof LENS)[LensKind]): LensState {
   return state
 }
 
+/**
+ * The displacement map is drawn only where something reads it: Chromium's backdrop lens, and not with reduced
+ * transparency (the CSS makes the glass solid and drops the lens there). The optical mask shows in every look.
+ */
+function lensUsed(): boolean {
+  return LENS_OK && root().dataset.transparency !== 'reduce'
+}
+
 function lensify(el: LensEl, kind: LensKind) {
   const P = LENS[kind]
   const w = el.offsetWidth
@@ -396,9 +426,17 @@ function lensify(el: LensEl, kind: LensKind) {
   if (!w || !h) return
   const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, h / 2, w / 2)
   const sig = `${w}x${h}r${r.toFixed(1)}@${window.devicePixelRatio || 1}`
+  // The optical mask: once per size, kept when the look changes (going back to full glass draws the map alone).
+  if (el._fxSpecSig !== sig) {
+    const spec = buildSpec(w, h, r, P)
+    if (!spec) return
+    el._fxSpecSig = sig
+    el.style.setProperty('--fx-spec', `url("${spec}")`)
+  }
+  if (!lensUsed()) return
   const L = filterFor(el, P)
   if (L.sig === sig) return
-  const M = buildMaps(w, h, r, P)
+  const M = buildDisp(w, h, r, P)
   if (!M) return
   L.sig = sig
   for (const n of [L.f, L.img]) {
@@ -407,11 +445,17 @@ function lensify(el: LensEl, kind: LensKind) {
   }
   L.img.setAttribute('href', M.disp)
   L.dm.setAttribute('scale', String(2 * P.disp))
-  el.style.setProperty('--fx-spec', `url("${M.spec}")`)
-  if (LENS_OK) {
-    el.style.setProperty('--fx-lens', `url(#${L.id})`)
-    el.classList.add('fx-lensed')
-  }
+  el.style.setProperty('--fx-lens', `url(#${L.id})`)
+  el.classList.add('fx-lensed')
+}
+
+/* The watched elements, so a change of look (reduced transparency off) draws the maps they now need. */
+const lensed = new Set<LensEl>()
+let lookMO: MutationObserver | null = null
+function watchLook() {
+  if (lookMO || typeof MutationObserver === 'undefined') return
+  lookMO = new MutationObserver(() => lensed.forEach((el) => el._fxKind && lensify(el, el._fxKind)))
+  lookMO.observe(root(), { attributes: true, attributeFilter: ['data-transparency'] })
 }
 
 let lensRO: ResizeObserver | null = null
@@ -425,6 +469,8 @@ export function watchLens(el: HTMLElement, kind: LensKind): () => void {
   const lel = el as LensEl
   lel._fxKind = kind
   lensify(lel, kind)
+  lensed.add(lel)
+  watchLook()
   lensRO ??= new ResizeObserver((entries) => {
     for (const e of entries) {
       const t = e.target as LensEl
@@ -440,6 +486,12 @@ export function watchLens(el: HTMLElement, kind: LensKind): () => void {
     lel._fxLens?.f.remove()
     lel._fxLens = undefined
     lel._fxKind = undefined
+    lel._fxSpecSig = undefined
+    lensed.delete(lel)
+    if (!lensed.size) {
+      lookMO?.disconnect()
+      lookMO = null
+    }
   }
 }
 
