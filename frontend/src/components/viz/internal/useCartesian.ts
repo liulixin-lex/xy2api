@@ -28,6 +28,8 @@ export interface CartesianOptions {
   group: () => string | undefined
   id: string
   keys: () => boolean
+  /** No series has a sample: no cursor, no read-out, nothing published to the group (the grid alone shows). */
+  empty?: () => boolean
   onRead: (i: number, how: ReadHow) => void
   onCursor: (i: number | null) => void
   onOut: () => void
@@ -95,10 +97,17 @@ export function useCartesian(o: CartesianOptions) {
   let offGroup: (() => void) | null = null
   let offPointer: (() => void) | null = null
 
+  const noSamples = () => o.empty?.() ?? false
+
   function show(i: number, out = false) {
     if (out) {
       cursor.value = OUT
       o.onOut()
+      return
+    }
+    // Nothing to read: no cursor drawn and no read-out sent (not even the resting bucket's), whoever asks
+    if (noSamples()) {
+      rest()
       return
     }
     cursor.value = i
@@ -106,7 +115,15 @@ export function useCartesian(o: CartesianOptions) {
     o.onCursor(i >= 0 ? i : null)
   }
 
+  /** Back to rest without a read-out (the chart has nothing to read). */
+  function rest() {
+    if (cursor.value === REST) return
+    cursor.value = REST
+    o.onCursor(null)
+  }
+
   function publish(i: number) {
+    if (noSamples()) return
     const t = o.times()
     if (group && t && t[i] != null) group.publish(t[i], o.id)
     else show(i)
@@ -147,6 +164,7 @@ export function useCartesian(o: CartesianOptions) {
       leave,
       keys: o.keys()
         ? (dir) => {
+            if (noSamples()) return
             const base = cursor.value >= 0 ? cursor.value : o.pin()
             publish(clamp(base + dir, 0, Math.max(0, o.limit())))
           }
@@ -154,6 +172,10 @@ export function useCartesian(o: CartesianOptions) {
     })
   })
   watch(o.group, (name) => join(name))
+  // The data emptied under an active cursor: drop it (a refill reads its resting bucket again, from the chart)
+  watch(noSamples, (none) => {
+    if (none) rest()
+  })
   onBeforeUnmount(() => {
     offPointer?.()
     offGroup?.()
