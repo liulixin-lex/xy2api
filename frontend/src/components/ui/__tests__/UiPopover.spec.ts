@@ -268,3 +268,99 @@ describe('UiPopover · closing', () => {
     expect(w.emitted('update:open')).toBeUndefined()
   })
 })
+
+// Review 1A-5: the panel sits at the end of body, so the keyboard must be brought into it and back out of it.
+describe('UiPopover · keyboard', () => {
+  const MENU = '<button class="menu__item is-hidden" role="menuitem">Hidden</button><a href="/a" class="menu__item" role="menuitem">A</a><button class="menu__item" role="menuitem">B</button><button class="menu__item" role="menuitem">C</button>'
+
+  function keyboardPopover(role: string, slot: string, keyboard = true) {
+    // jsdom has no layout: everything shows but `.is-hidden`; the trigger shows a focus ring when opened from the keyboard
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      return (this.classList.contains('is-hidden') ? [] : [rect(0, 0, 10, 10)]) as unknown as DOMRectList
+    })
+    const realMatches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) {
+      if (sel === ':focus-visible') return keyboard && this === document.activeElement
+      return realMatches.call(this, sel)
+    })
+    const anchor = document.body.appendChild(document.createElement('button'))
+    anchor.getBoundingClientRect = () => rect(100, 50, 80, 30)
+    const after = document.body.appendChild(document.createElement('button'))
+    after.className = 'after'
+    const w = mount(UiPopover, {
+      props: { open: false, anchor, role, 'onUpdate:open': (v: boolean) => w.setProps({ open: v }) } as never,
+      slots: { default: slot },
+      attachTo: document.body
+    })
+    wrappers.push(w)
+    anchor.focus()
+    return { w, anchor }
+  }
+  const key = (k: string, shiftKey = false) => {
+    const e = new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true })
+    ;(document.activeElement as HTMLElement).dispatchEvent(e)
+    return e
+  }
+  const focused = () => (document.activeElement as HTMLElement).textContent
+
+  it('opened from the keyboard, focus moves to the first item a menu shows', async () => {
+    const { w } = keyboardPopover('menu', MENU)
+    await w.setProps({ open: true })
+    await settle()
+    expect(focused()).toBe('A')
+  })
+
+  it('arrow keys, Home and End move between the items, wrapping round', async () => {
+    const { w } = keyboardPopover('menu', MENU)
+    await w.setProps({ open: true })
+    await settle()
+    key('ArrowDown')
+    expect(focused()).toBe('B')
+    key('End')
+    expect(focused()).toBe('C')
+    key('ArrowDown')
+    expect(focused()).toBe('A')
+    key('ArrowUp')
+    expect(focused()).toBe('C')
+    key('Home')
+    expect(focused()).toBe('A')
+  })
+
+  it('Tab out of a menu closes it and goes on from the trigger; Shift+Tab stops on the trigger', async () => {
+    const { w, anchor } = keyboardPopover('menu', MENU)
+    await w.setProps({ open: true })
+    await settle()
+    const tab = key('Tab')
+    expect(w.emitted('update:open')?.slice(-1)[0]).toEqual([false])
+    expect(document.activeElement).toBe(anchor)
+    // the browser's own Tab then moves on from the trigger
+    expect(tab.defaultPrevented).toBe(false)
+    await settle()
+
+    await w.setProps({ open: true })
+    await settle()
+    const back = key('Tab', true)
+    expect(document.activeElement).toBe(anchor)
+    expect(back.defaultPrevented).toBe(true)
+  })
+
+  it('a panel that is not a menu: focus goes to its first control, Tab past the last leaves it', async () => {
+    const { w, anchor } = keyboardPopover('dialog', '<button>One</button><button>Two</button>')
+    await w.setProps({ open: true })
+    await settle()
+    expect(focused()).toBe('One')
+    key('Tab')
+    expect(w.emitted('update:open')).toBeUndefined()
+    ;(panel()!.querySelectorAll('button')[1] as HTMLElement).focus()
+    key('Tab')
+    expect(w.emitted('update:open')?.slice(-1)[0]).toEqual([false])
+    expect(document.activeElement).toBe(anchor)
+  })
+
+  it('opened with a pointer, focus stays on the trigger', async () => {
+    const { w, anchor } = keyboardPopover('menu', MENU, false)
+    await w.setProps({ open: true })
+    await settle()
+    expect(document.activeElement).toBe(anchor)
+  })
+})

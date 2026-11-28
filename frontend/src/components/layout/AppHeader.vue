@@ -187,7 +187,7 @@
             <div class="user-menu__meta">{{ user.email }}</div>
             <div class="user-menu__meta">{{ t('admin.users.roles.' + user.role) }}</div>
           </div>
-          <div class="menu__sep"></div>
+          <div class="menu__sep" role="separator"></div>
 
           <!-- Balance here wherever the bar does not show it whole (below 640px no balance, below 1440px no frozen
                amount beside it), so a touch screen reaches it with a tap. -->
@@ -200,14 +200,14 @@
           <div class="menu user-menu__list">
             <!-- Below 768px the bar has no room for every tool: the search, the model plaza and the subscriptions sit
                  here, and the docs below 640px. -->
-            <button type="button" class="menu__item md:hidden" data-test="menu-search" @click="openPaletteFromMenu">
+            <button type="button" role="menuitem" class="menu__item md:hidden" data-test="menu-search" @click="openPaletteFromMenu">
               <Icon name="search" size="sm" class="menu__icon" />
               {{ t('commandPalette.open') }}
             </button>
             <router-link
               v-if="modelPlazaEnabled"
               :to="{ path: '/model-plaza', query: { embedded: '1' } }"
-              class="menu__item md:hidden"
+              role="menuitem" class="menu__item md:hidden"
               data-test="menu-model-plaza"
               @click="closeDropdown"
             >
@@ -217,22 +217,22 @@
             <router-link
               v-if="subscriptionFeatureEnabled && hasActiveSubscriptions"
               to="/subscriptions"
-              class="menu__item md:hidden"
+              role="menuitem" class="menu__item md:hidden"
               data-test="menu-subscriptions"
               @click="closeDropdown"
             >
               <Icon name="creditCard" size="sm" class="menu__icon" />
               {{ t('nav.mySubscriptions') }}
             </router-link>
-            <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" class="menu__item sm:hidden" data-test="menu-docs" @click="closeDropdown">
+            <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" role="menuitem" class="menu__item sm:hidden" data-test="menu-docs" @click="closeDropdown">
               <Icon name="book" size="sm" class="menu__icon" />
               {{ t('nav.docs') }}
             </a>
-            <router-link to="/profile" class="menu__item" @click="closeDropdown">
+            <router-link to="/profile" role="menuitem" class="menu__item" @click="closeDropdown">
               <Icon name="user" size="sm" class="menu__icon" />
               {{ t('nav.profile') }}
             </router-link>
-            <router-link to="/keys" class="menu__item" @click="closeDropdown">
+            <router-link to="/keys" role="menuitem" class="menu__item" @click="closeDropdown">
               <Icon name="key" size="sm" class="menu__icon" />
               {{ t('nav.apiKeys') }}
             </router-link>
@@ -241,7 +241,7 @@
               href="https://github.com/liulixin-lex/xy2api"
               target="_blank"
               rel="noopener noreferrer"
-              class="menu__item"
+              role="menuitem" class="menu__item"
               @click="closeDropdown"
             >
               <Icon name="externalLink" size="sm" class="menu__icon" />
@@ -251,7 +251,7 @@
 
           <!-- Contact Support (only show if configured) -->
           <template v-if="contactInfo">
-            <div class="menu__sep"></div>
+            <div class="menu__sep" role="separator"></div>
             <div class="user-menu__contact">
               <span class="user-menu__meta">{{ t('common.contactSupport') }}</span>
               <span class="user-menu__contact-v">{{ contactInfo }}</span>
@@ -259,15 +259,15 @@
           </template>
 
           <template v-if="showOnboardingButton">
-            <div class="menu__sep"></div>
-            <button type="button" class="menu__item" @click="handleReplayGuide">
+            <div class="menu__sep" role="separator"></div>
+            <button type="button" role="menuitem" class="menu__item" @click="handleReplayGuide">
               <Icon name="questionCircle" size="sm" class="menu__icon" />
               {{ t('onboarding.restartTour') }}
             </button>
           </template>
 
-          <div class="menu__sep"></div>
-          <button type="button" class="menu__item is-danger" @click="handleLogout">
+          <div class="menu__sep" role="separator"></div>
+          <button type="button" role="menuitem" class="menu__item is-danger" @click="handleLogout">
             <Icon name="login" size="sm" class="menu__icon" />
             {{ t('nav.logout') }}
           </button>

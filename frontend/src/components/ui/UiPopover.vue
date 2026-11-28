@@ -9,6 +9,7 @@
       :aria-label="ariaLabel"
       tabindex="-1"
       :style="{ left: `${pos.left}px`, top: `${pos.top}px`, zIndex: zIndex, minWidth: minWidth ? `${minWidth}px` : undefined }"
+      @keydown="onKeydown"
     >
       <slot />
     </div>
@@ -20,6 +21,11 @@
  * A popover (theme/kit.css .pop, fx-liquid.css): the same water glass as the bars, growing out of its trigger on a
  * critically damped spring. Mounted on body and kept inside the viewport; it flips above when there is no room
  * below. A press outside (but not in a layer opened from it) or Esc closes it; Esc gives focus back to the trigger.
+ *
+ * The keyboard (the panel lives at the end of body, away from its trigger in the tab order): opened from the keyboard,
+ * focus moves into it — a menu's first item (or its checked one), else the first control. In a menu the arrow keys,
+ * Home and End move between the items. Tab out of the panel closes it and goes on from the trigger, as if the panel
+ * sat right after it; Shift+Tab out of it lands on the trigger.
  */
 import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
@@ -85,6 +91,58 @@ function position() {
   pos.top = Math.round(top)
 }
 
+const visible = (el: HTMLElement) => el.getClientRects().length > 0
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+/** The menu's items, or the panel's keyboard stops, in order, that can be seen. */
+function menuItems(): HTMLElement[] {
+  const p = panel.value
+  if (!p) return []
+  return Array.from(p.querySelectorAll<HTMLElement>('[role^="menuitem"], .menu__item')).filter(
+    (el) => visible(el) && !el.matches(':disabled, [aria-disabled="true"]')
+  )
+}
+function stops(): HTMLElement[] {
+  const p = panel.value
+  if (!p) return []
+  return Array.from(p.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0 && visible(el))
+}
+
+/** Opened from the keyboard (the trigger shows its focus ring): focus goes into the panel. */
+function focusInside() {
+  const p = panel.value
+  const a = props.anchor
+  if (!p || !a || p.contains(document.activeElement) || !a.matches(':focus-visible')) return
+  const items = props.role === 'menu' ? menuItems() : []
+  const target = items.length ? (items.find((el) => el.classList.contains('is-checked')) ?? items[0]) : (stops()[0] ?? p)
+  target.focus({ preventScroll: true })
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.defaultPrevented) return
+  if (e.key === 'Tab') {
+    const all = stops()
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    const leaving = props.role === 'menu' || (e.shiftKey ? i <= 0 : i === all.length - 1)
+    if (!leaving) return
+    close()
+    props.anchor?.focus({ preventScroll: true })
+    // Shift+Tab stops on the trigger; Tab goes on from it to what follows (the browser's own move, after this)
+    if (e.shiftKey) e.preventDefault()
+    return
+  }
+  if (props.role !== 'menu' || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+  const items = menuItems()
+  if (!items.length) return
+  e.preventDefault()
+  const i = items.indexOf(document.activeElement as HTMLElement)
+  const n =
+    e.key === 'Home' ? 0
+    : e.key === 'End' ? items.length - 1
+    : e.key === 'ArrowDown' ? (i + 1) % items.length
+    : (i - 1 + items.length) % items.length
+  items[n].focus()
+}
+
 function onPointerDown(e: PointerEvent) {
   const t = e.target as Element | null
   if (!t || panel.value?.contains(t) || props.anchor?.contains(t) || insideAbove(t)) return
@@ -113,6 +171,7 @@ watch(
       position()
       if (panel.value) unlens = watchLens(panel.value, 'pop')
       listen(true)
+      focusInside()
       if (isMotionReduced()) shown.value = true
       else requestAnimationFrame(() => requestAnimationFrame(() => (shown.value = props.open)))
       return

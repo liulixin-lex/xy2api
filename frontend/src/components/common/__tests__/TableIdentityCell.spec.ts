@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import TableIdentityCell from '../TableIdentityCell.vue'
 
 // Nothing is cut with "…": the name wraps, the secondary line folds away whole into the cell's tip. A line wider than
@@ -69,5 +70,52 @@ describe('TableIdentityCell name segments', () => {
     const primary = wrapper.get('.table-identity__primary')
     expect(primary.text()).toBe('someone@example.test')
     expect(primary.findAll('wbr')).toHaveLength(1)
+  })
+})
+
+// Review 1A-7: a folded line must be reachable without a pointer, and slot-filled lines must reach the tip too.
+describe('TableIdentityCell keyboard and screen readers', () => {
+  const foldSecondary = () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('table-identity__secondary') ? 300 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('table-identity__secondary') ? 120 : 0
+    })
+  }
+
+  it('a folded cell takes keyboard focus and is described by both lines whole', async () => {
+    foldSecondary()
+    const wrapper = mount(TableIdentityCell, { props: { primary: 'someone@example.test', secondary: 'A much longer user name' }, attachTo: document.body })
+    await nextTick()
+    const cell = wrapper.get('[data-test="table-identity"]')
+    expect(cell.attributes('tabindex')).toBe('0')
+    const desc = document.getElementById(cell.attributes('aria-describedby')!)
+    expect(desc?.textContent).toBe('someone@example.test\nA much longer user name')
+    expect(desc?.classList.contains('sr-only')).toBe(true)
+    await cell.trigger('keydown', { key: 'Enter' })
+    expect(document.getElementById('sq-tip')?.textContent).toBe('someone@example.test\nA much longer user name')
+  })
+
+  it('a cell with nothing folded is not a tab stop', async () => {
+    const wrapper = mount(TableIdentityCell, { props: { primary: 'a@b.c', secondary: 'A' } })
+    await nextTick()
+    const cell = wrapper.get('[data-test="table-identity"]')
+    expect(cell.attributes('tabindex')).toBeUndefined()
+    expect(cell.attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('takes the words of a slot-filled line for the tip and the description', async () => {
+    foldSecondary()
+    const wrapper = mount(TableIdentityCell, {
+      props: { primary: 'Claude Fast' },
+      slots: { secondary: '<span class="pill">CF</span>' },
+      attachTo: document.body
+    })
+    await nextTick()
+    const cell = wrapper.get('[data-test="table-identity"]')
+    expect(document.getElementById(cell.attributes('aria-describedby')!)?.textContent).toBe('Claude Fast\nCF')
+    await cell.trigger('keydown', { key: ' ' })
+    expect(document.getElementById('sq-tip')?.textContent).toBe('Claude Fast\nCF')
   })
 })
