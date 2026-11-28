@@ -1,202 +1,226 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <!-- 统计卡、日期范围与图表；1024 以下收起成日期范围 + 一行摘要（日期也控制下面的列表） -->
-      <UsageOverview :stats="usageStats" :e2e-state="usageStatsState">
-        <template #range>
-          <div class="flex items-center gap-2">
-            <span class="sr-only text-sm font-medium text-gray-700 dark:text-gray-300 sm:not-sr-only">{{ t('admin.dashboard.timeRange') }}:</span>
-            <DateRangePicker
-              v-model:start-date="startDate"
-              v-model:end-date="endDate"
-              @change="onDateRangeChange"
-            />
-          </div>
-        </template>
-        <template #granularity>
-          <div class="flex items-center gap-2">
-            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.granularity') }}:</span>
-            <div class="w-28">
-              <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
-            </div>
-          </div>
-        </template>
-        <template #charts>
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <ModelDistributionChart
-              v-model:source="modelDistributionSource"
-              v-model:metric="modelDistributionMetric"
-              :model-stats="requestedModelStats"
-              :upstream-model-stats="upstreamModelStats"
-              :mapping-model-stats="mappingModelStats"
-              :loading="modelStatsLoading"
-              :show-source-toggle="true"
-              :show-metric-toggle="true"
-              :start-date="startDate"
-              :end-date="endDate"
-              :filters="breakdownFilters"
-            />
-            <GroupDistributionChart
-              v-model:metric="groupDistributionMetric"
-              :group-stats="groupStats"
-              :loading="chartsLoading"
-              :show-metric-toggle="true"
-              :start-date="startDate"
-              :end-date="endDate"
-              :filters="breakdownFilters"
-            />
-          </div>
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <EndpointDistributionChart
-              v-model:source="endpointDistributionSource"
-              v-model:metric="endpointDistributionMetric"
-              :endpoint-stats="inboundEndpointStats"
-              :upstream-endpoint-stats="upstreamEndpointStats"
-              :endpoint-path-stats="endpointPathStats"
-              :loading="endpointStatsLoading"
-              :show-source-toggle="true"
-              :show-metric-toggle="true"
-              :title="t('usage.endpointDistribution')"
-              :start-date="startDate"
-              :end-date="endDate"
-              :filters="breakdownFilters"
-            />
-            <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
-          </div>
-        </template>
-      </UsageOverview>
-      <!-- 明细区：tab 栏 + 筛选 + 内容收进同一张卡片，消除割裂感；手机上贴到屏幕两边（同账号页的表格） -->
-      <div class="card max-md:-mx-4 max-md:rounded-none max-md:border-x-0">
-        <div class="flex flex-wrap items-center border-b border-gray-200 px-2 dark:border-dark-700 sm:px-4">
-          <button
-            v-for="tab in detailTabs"
-            :key="tab.key"
-            type="button"
-            data-testid="usage-detail-tab"
-            class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-3 text-sm font-medium transition-colors sm:px-4"
-            :class="activeTab === tab.key
-              ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-              : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:text-gray-400 dark:hover:border-dark-500 dark:hover:text-gray-200'"
-            @click="switchTab(tab.key)"
-          >
-            <Icon :name="tab.icon" size="sm" />
-            {{ tab.label }}
-          </button>
-        </div>
+    <PageBar
+      :title="t('nav.usage')"
+      :stamp="stamp"
+      :auto-refresh="isPhone ? undefined : liveOn"
+      :refresh-interval="30000"
+      :refreshing="usageLoading"
+      @update:auto-refresh="setLive"
+      @refresh="refreshData"
+    >
+      <template v-if="!isPhone" #scope>
+        <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
+      </template>
+      <template v-if="desktopView && barChips.length" #filters>
+        <UiChip v-for="c in barChips" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeChip(c.key)" />
+      </template>
+      <template v-if="!isPhone" #actions>
+        <UiButton
+          v-if="desktopView"
+          ref="filterBtn"
+          variant="secondary"
+          icon="filter"
+          :label="t('admin.insight.usage.actions.filter')"
+          data-testid="usage-filter-open"
+          aria-haspopup="dialog"
+          @click="filterOpen = !filterOpen"
+        />
+        <UiButton ref="moreBtn" variant="ghost" icon="more" icon-only :label="t('admin.insight.usage.actions.more')" data-testid="usage-more-open" aria-haspopup="menu" @click="moreOpen = !moreOpen" />
+        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
+      </template>
+    </PageBar>
+    <InsightPhoneTools v-if="isPhone" :stamp="stamp?.time" :auto="liveOn" :interval="30000" :refreshing="usageLoading" @update:auto="setLive" @refresh="refreshData">
+      <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
+      <span v-if="rangeId === 'custom'" class="insight-mtools__stamp num">{{ rangeText }}</span>
+      <template #end>
+        <UiButton ref="moreBtn" variant="ghost" icon="more" icon-only :label="t('admin.insight.usage.actions.more')" data-testid="usage-more-open" aria-haspopup="menu" @click="moreOpen = !moreOpen" />
+        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
+      </template>
+    </InsightPhoneTools>
 
-        <UsageFilters v-model="filters" ref="usageFiltersRef" flat :mode="activeTab" class="border-b border-gray-100 dark:border-dark-700/50" :start-date="startDate" :end-date="endDate" :exporting="exporting" :model-options="modelNameOptions" @change="applyFilters" @refresh="refreshData" @reset="resetFilters" :can-cleanup="!adminAccess.isOperator" :can-export="has('data.export')" @cleanup="openCleanupDialog" @export="exportToExcel">
-          <template v-if="activeTab === 'usage'" #status>
-            <LiveStatusIndicator :status="liveStatus" :pause="liveUsage.pause" :resume="liveUsage.resume" :detail="t('admin.usage.liveDetail')" />
-          </template>
-          <!-- Phone toolbar: the count of the tab (and the sort while its column is hidden), the columns tool. The usage
-               tab's count only when it is exact (the summary above has the requests either way). -->
-          <template #info>
-            <template v-if="activeTab !== 'ranking'">
-              <span v-if="countShown" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
-              <template v-if="hiddenSort">
-                <span v-if="countShown" class="table-toolbar__sep" aria-hidden="true">·</span>
-                <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
-              </template>
+    <UsageInsightPaper
+      :stats="usageStats"
+      :stats-phase="usageStatsState"
+      :trend="trendData"
+      :yesterday="yesterdayTrend"
+      :range="rangeId"
+      :span="{ start: startDate, end: endDate }"
+      :gran="granularity"
+      :now="loadedAt"
+      :range-text="rangeText"
+      :models="{ requested: requestedModelStats, upstream: upstreamModelStats, mapping: mappingModelStats }"
+      :models-loading="modelStatsLoading"
+      :groups="groupStats"
+      :endpoints="{ inbound: inboundEndpointStats, upstream: upstreamEndpointStats, path: endpointPathStats }"
+      :filters="filters"
+      :breakdown-filters="breakdownFilters"
+      :metric="insightMetric"
+      :model-source="modelDistributionSource"
+      :endpoint-source="endpointDistributionSource"
+      :mode="insightMode"
+      :roll="insightRoll"
+      @update:metric="setInsightMetric"
+      @update:gran="setGran"
+      @update:model-source="(v) => (modelDistributionSource = v)"
+      @update:endpoint-source="(v) => (endpointDistributionSource = v)"
+      @filter="filterFromInsight"
+    />
+
+    <section class="paper ux-list" data-testid="usage-list-paper">
+      <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
+      <header class="ux-list__head">
+        <UiSegmented
+          class="ux-list__tabs"
+          :model-value="activeTab"
+          :options="detailTabs"
+          size="sm"
+          :aria-label="t('usage.tabs.usage')"
+          data-testid="usage-detail-tabs"
+          @update:model-value="switchTab($event as DetailTab)"
+        />
+        <span v-if="activeTab !== 'ranking'" class="ux-list__info">
+          <span v-if="countShown" class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
+          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        </span>
+        <span v-if="desktopView" class="ux-list__tools">
+          <UsageColumnSettings
+            v-if="activeTab !== 'ranking'"
+            :columns="currentToggleableColumns"
+            :is-visible="isCurrentColumnVisible"
+            :at-default="currentColumnsAtDefault"
+            @toggle="toggleCurrentColumn"
+            @reset="resetCurrentColumns"
+          >
+            <template #icon>
+              <svg class="h-4 w-4 md:mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+              </svg>
+            </template>
+          </UsageColumnSettings>
+        </span>
+      </header>
+
+      <UsageFilters
+        v-model="filters"
+        ref="usageFiltersRef"
+        flat
+        pop-mode
+        :pop-open="filterOpen"
+        :pop-anchor="filterAnchor"
+        :mode="activeTab"
+        :start-date="startDate"
+        :end-date="endDate"
+        :exporting="exporting"
+        :model-options="modelNameOptions"
+        :can-cleanup="!adminAccess.isOperator"
+        :can-export="has('data.export')"
+        @update:pop-open="(v: boolean) => (filterOpen = v)"
+        @change="applyFilters"
+        @refresh="refreshData"
+        @reset="resetFilters"
+        @cleanup="openCleanupDialog"
+        @export="exportToExcel"
+      >
+        <template v-if="activeTab === 'usage'" #status>
+          <LiveStatusIndicator :status="liveStatus" :pause="liveUsage.pause" :resume="liveUsage.resume" :detail="t('admin.usage.liveDetail')" />
+        </template>
+        <template #info>
+          <template v-if="activeTab !== 'ranking'">
+            <span v-if="countShown" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
+            <template v-if="hiddenSort">
+              <span v-if="countShown" class="table-toolbar__sep" aria-hidden="true">·</span>
+              <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
             </template>
           </template>
-          <template #phone-tools>
-            <UsageColumnSettings
-              v-if="activeTab !== 'ranking'"
-              variant="sheet"
-              :columns="currentToggleableColumns"
-              :is-visible="isCurrentColumnVisible"
-              :at-default="currentColumnsAtDefault"
-              @toggle="toggleCurrentColumn"
-              @reset="resetCurrentColumns"
-            />
-          </template>
-          <template v-if="hiddenSort" #sort-hint>
-            <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
-          </template>
-          <template #after-reset>
-            <UsageColumnSettings
-              v-if="activeTab !== 'ranking'"
-              :columns="currentToggleableColumns"
-              :is-visible="isCurrentColumnVisible"
-              :at-default="currentColumnsAtDefault"
-              @toggle="toggleCurrentColumn"
-              @reset="resetCurrentColumns"
-            >
-              <template #icon>
-                <svg class="h-4 w-4 md:mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-                </svg>
-              </template>
-            </UsageColumnSettings>
-          </template>
-        </UsageFilters>
-        <UsageExportTasks v-if="has('data.export')" ref="exportPanel" scope="admin" @busy="exporting = $event" />
-
-        <!-- overflow-clip, not hidden: the sticky anchor below must follow the page scroll -->
-        <div v-show="activeTab === 'usage'" class="overflow-clip rounded-b-2xl">
-          <UsageTable
-            ref="usageTableRef"
-            flat
-            viewer="admin"
-            :row-class="usageRowClass"
-            :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
-            :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
-            show-fallback-origin
-            show-end-to-end
-            :data="usageRows"
-            :loading="usageLoading"
-            :columns="visibleColumns"
-            :server-side-sort="true"
-            :sort="tableSort"
-            :scroll-label="t('usage.tabs.usage')"
-            @sort="handleSort"
-            @userClick="handleUserClick"
-            @ipGeoBatchFailed="handleIpGeoBatchFailed"
-          >
-            <!-- "N new records" shows only while the list is away from its top (new records come in by themselves
-                 there), so from 1024px it rides this zero-height anchor right above the table, under the IP lookup bar
-                 (7j-4): in the header band while the list's top is in view, under the page header once it has
-                 scrolled away. Below 1024px the anchor is no layer of its own and the pill, fixed under the top bar,
-                 stacks as on the users and groups pages. -->
-            <template #above-table>
-              <div class="h-0 lg:sticky lg:top-16 lg:z-10">
-                <PendingChangesPill :count="pending" :more="pendingMore" :label="newRecordsText" @merge="applyPending" />
-              </div>
-            </template>
-          </UsageTable>
-          <Pagination v-if="usageTotal > 0" :page="pagination.page" :total="usagePaginationTotal" :total-exact="usageTotalExact" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
-        </div>
-        <div v-show="activeTab === 'errors'" class="overflow-hidden rounded-b-2xl">
-          <OpsErrorLogTable
-            flat
-            :rows="errRows" :total="errTotal" :loading="errLoading"
-            :page="errPage" :page-size="errPageSize"
-            :visible-column-keys="errVisibleColumnKeys"
-            :sort-by="errSortBy"
-            :sort-order="errSortOrder"
-            :scroll-label="t('usage.tabs.errors')"
-            user-clickable
-            @userClick="handleUserClick"
-            @openErrorDetail="openError"
-            @sort="onErrSort"
-            @update:page="onErrPage"
-            @update:pageSize="onErrPageSize"
-            @ipGeoBatchFailed="handleIpGeoBatchFailed" />
-        </div>
-        <!-- 懒挂载：首次切到该 tab 才请求排行数据，之后随筛选自动刷新 -->
-        <div v-if="rankingMounted" v-show="activeTab === 'ranking'" class="overflow-hidden rounded-b-2xl">
-          <UserTokenRanking
-            ref="rankingRef"
-            :start-date="startDate"
-            :end-date="endDate"
-            :filters="breakdownFilters"
-            :model="filters.model"
-            @select-user="handleRankingSelectUser"
+        </template>
+        <template #phone-tools>
+          <UsageColumnSettings
+            v-if="activeTab !== 'ranking'"
+            variant="sheet"
+            :columns="currentToggleableColumns"
+            :is-visible="isCurrentColumnVisible"
+            :at-default="currentColumnsAtDefault"
+            @toggle="toggleCurrentColumn"
+            @reset="resetCurrentColumns"
           />
-        </div>
+        </template>
+      </UsageFilters>
+      <UsageExportTasks v-if="has('data.export')" ref="exportPanel" scope="admin" @busy="exporting = $event" />
+
+      <!-- overflow-clip, not hidden: the sticky anchor below must follow the page scroll -->
+      <div v-show="activeTab === 'usage'" class="overflow-clip">
+        <UsageTable
+          ref="usageTableRef"
+          flat
+          viewer="admin"
+          row-open
+          :row-class="usageRowClass"
+          :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
+          :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
+          show-fallback-origin
+          show-end-to-end
+          :data="usageRows"
+          :loading="usageLoading"
+          :columns="visibleColumns"
+          :server-side-sort="true"
+          :sort="tableSort"
+          :scroll-label="t('usage.tabs.usage')"
+          @sort="handleSort"
+          @userClick="handleUserClick"
+          @ipGeoBatchFailed="handleIpGeoBatchFailed"
+          @open="openRequest"
+        >
+          <!-- "N new records" shows only while the list is away from its top (new records come in by themselves
+               there), so from 1024px it rides this zero-height anchor right above the table: in the header band while
+               the list's top is in view, under the page header once it has scrolled away. -->
+          <template #above-table>
+            <div class="h-0 lg:sticky lg:top-16 lg:z-10">
+              <PendingChangesPill :count="pending" :more="pendingMore" :label="newRecordsText" @merge="applyPending" />
+            </div>
+          </template>
+        </UsageTable>
+        <Pagination v-if="usageTotal > 0" :page="pagination.page" :total="usagePaginationTotal" :total-exact="usageTotalExact" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </div>
-      <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="'request'" />
-    </div>
+      <div v-show="activeTab === 'errors'" class="overflow-hidden">
+        <OpsErrorLogTable
+          flat
+          :rows="errRows" :total="errTotal" :loading="errLoading"
+          :page="errPage" :page-size="errPageSize"
+          :visible-column-keys="errVisibleColumnKeys"
+          :sort-by="errSortBy"
+          :sort-order="errSortOrder"
+          :scroll-label="t('usage.tabs.errors')"
+          user-clickable
+          @userClick="handleUserClick"
+          @openErrorDetail="openError"
+          @sort="onErrSort"
+          @update:page="onErrPage"
+          @update:pageSize="onErrPageSize"
+          @ipGeoBatchFailed="handleIpGeoBatchFailed" />
+      </div>
+      <!-- 懒挂载：首次切到该 tab 才请求排行数据，之后随筛选自动刷新 -->
+      <div v-if="rankingMounted" v-show="activeTab === 'ranking'" class="overflow-hidden">
+        <UserTokenRanking
+          ref="rankingRef"
+          :start-date="startDate"
+          :end-date="endDate"
+          :filters="breakdownFilters"
+          :model="filters.model"
+          @select-user="handleRankingSelectUser"
+        />
+      </div>
+    </section>
+    <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="'request'" />
+    <UsageRequestDrawer
+      :row="openRow"
+      :list="usageRows.map(usageRowId)"
+      :index="openIndex"
+      :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
+      :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
+      @close="openRow = null"
+      @step="stepRequest"
+    />
   </AppLayout>
   <UsageCleanupDialog
     :show="cleanupDialogVisible"
@@ -223,9 +247,26 @@ import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admi
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useLiveTable } from '@/composables/useLiveTable'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
-import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/components/common/Pagination.vue'; import Select from '@/components/common/Select.vue'; import DateRangePicker from '@/components/common/DateRangePicker.vue'
+import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/components/common/Pagination.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import InsightPhoneTools from '@/components/admin/insight/InsightPhoneTools.vue'
+import { usePhone } from '@/components/admin/insight/usePhone'
+import { isMotionReduced } from '@/composables/useAppearance'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem, SegmentedOption } from '@/components/ui/types'
+import InsightRange from '@/components/admin/insight/InsightRange.vue'
+import { addDays, defaultGran, hhmm, localDate, shortDay, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import type { InsightMetric } from '@/components/admin/insight/insightFormat'
+import type { MorphMode } from '@/components/viz'
+import { useTableViewport } from '@/composables/useTableViewport'
+import UsageInsightPaper from '@/components/admin/usage/UsageInsightPaper.vue'
+import UsageRequestDrawer from '@/components/admin/usage/UsageRequestDrawer.vue'
+import '@/components/admin/usage/usage.css'
 import { useUsageStatsState } from './usageStatsState'
-import UsageOverview from '@/components/admin/usage/UsageOverview.vue'; import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
+import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'; import { usageTotalIsExact } from '@/components/admin/usage/usageTotal'; import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
 import UserTokenRanking from '@/components/admin/usage/UserTokenRanking.vue'
 import UsageCleanupDialog from '@/components/admin/usage/UsageCleanupDialog.vue'
@@ -237,9 +278,6 @@ import OpsErrorLogTable from '@/views/admin/ops/components/OpsErrorLogTable.vue'
 import OpsErrorDetailModal from '@/views/admin/ops/components/OpsErrorDetailModal.vue'
 import { listErrorLogs } from '@/api/admin/ops'
 import type { OpsErrorLog } from '@/api/admin/ops'
-import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'; import GroupDistributionChart from '@/components/charts/GroupDistributionChart.vue'; import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
-import EndpointDistributionChart from '@/components/charts/EndpointDistributionChart.vue'
-import Icon from '@/components/icons/Icon.vue'
 import LiveStatusIndicator from '@/components/common/LiveStatusIndicator.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
 import { useAdminPermission } from '@/composables/useAdminPermission'
@@ -251,22 +289,18 @@ const appStore = useAppStore()
 // 导出面板需要“导出业务数据”权限；清理使用记录只有超级管理员可以操作
 const { has } = useAdminPermission('usage')
 const adminAccess = useAdminAccessStore()
-type DistributionMetric = 'tokens' | 'actual_cost'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
 type ModelDistributionSource = 'requested' | 'upstream' | 'mapping'
 const adminSettingsStore = useAdminSettingsStore()
 const route = useRoute()
 const usageStats = ref<AdminUsageStatsResponse | null>(null); const exporting = ref(false)
 const trendData = ref<TrendDataPoint[]>([]); const requestedModelStats = ref<ModelStat[]>([]); const upstreamModelStats = ref<ModelStat[]>([]); const mappingModelStats = ref<ModelStat[]>([]); const groupStats = ref<GroupStat[]>([]); const chartsLoading = ref(false); const modelStatsLoading = ref(false); const granularity = ref<'day' | 'hour'>('hour')
-const modelDistributionMetric = ref<DistributionMetric>('tokens')
 const modelDistributionSource = ref<ModelDistributionSource>('requested')
 const loadedModelSources = reactive<Record<ModelDistributionSource, boolean>>({
   requested: false,
   upstream: false,
   mapping: false,
 })
-const groupDistributionMetric = ref<DistributionMetric>('tokens')
-const endpointDistributionMetric = ref<DistributionMetric>('tokens')
 const endpointDistributionSource = ref<EndpointSource>('inbound')
 const inboundEndpointStats = ref<EndpointStat[]>([])
 const upstreamEndpointStats = ref<EndpointStat[]>([])
@@ -314,30 +348,50 @@ const handleRankingSelectUser = (userId: number, email: string) => {
   applyFilters()
 }
 
-const granularityOptions = computed(() => [{ value: 'day', label: t('admin.dashboard.day') }, { value: 'hour', label: t('admin.dashboard.hour') }])
-// Use local timezone to avoid UTC timezone issues
-const formatLD = (d: Date) => {
-  const year = d.getFullYear()
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+// The range in the bar (today · 7 days · 30 days · custom): dates in the browser's calendar, as before.
+const todayDate = localDate(new Date())
+const rangeId = ref<RangeId>('today')
+const customSpan = ref<DateSpan | null>(null)
+const getGranularityForRange = (start: string, end: string): Gran => defaultGran('custom', { start, end })
+const initialSpan = spanOf('today', new Date())
+const startDate = ref(initialSpan.start); const endDate = ref(initialSpan.end)
+const rangeText = computed(() => {
+  if (rangeId.value !== 'custom') return t(`admin.insight.range.${rangeId.value}`)
+  return startDate.value === endDate.value ? shortDay(startDate.value) : `${shortDay(startDate.value)} – ${shortDay(endDate.value)}`
+})
+/** The range a pair of dates is: today, the last 7 or 30 days ending today, or custom. */
+const rangeOf = (start: string, end: string): RangeId => {
+  if (end !== todayDate) return 'custom'
+  if (start === todayDate) return 'today'
+  if (start === addDays(todayDate, -6)) return 'd7'
+  if (start === addDays(todayDate, -29)) return 'd30'
+  return 'custom'
 }
-const getLast24HoursRangeDates = (): { start: string; end: string } => {
-  const end = new Date()
-  const start = new Date(end.getTime() - 24 * 60 * 60 * 1000)
-  return {
-    start: formatLD(start),
-    end: formatLD(end)
-  }
+const applyDates = (span: DateSpan) => {
+  startDate.value = span.start
+  endDate.value = span.end
+  rangeId.value = rangeOf(span.start, span.end)
+  customSpan.value = rangeId.value === 'custom' ? span : null
+  filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
+  granularity.value = getGranularityForRange(span.start, span.end)
 }
-const getGranularityForRange = (start: string, end: string): 'day' | 'hour' => {
-  const startTime = new Date(`${start}T00:00:00`).getTime()
-  const endTime = new Date(`${end}T00:00:00`).getTime()
-  const daysDiff = Math.ceil((endTime - startTime) / (1000 * 60 * 60 * 24))
-  return daysDiff <= 1 ? 'hour' : 'day'
+const setRange = (r: RangeId) => {
+  if (r === rangeId.value) return
+  insightMode.value = 'morph'
+  applyDates(spanOf(r, new Date()))
+  applyFilters()
 }
-const defaultRange = getLast24HoursRangeDates()
-const startDate = ref(defaultRange.start); const endDate = ref(defaultRange.end)
+const applyCustom = (span: DateSpan) => {
+  insightMode.value = 'morph'
+  applyDates(span)
+  applyFilters()
+}
+const setGran = (g: Gran) => {
+  if (g === granularity.value) return
+  insightMode.value = 'morph'
+  granularity.value = g
+  void loadChartData()
+}
 const filters = ref<AdminUsageQueryParams>({ user_id: undefined, model: undefined, group_id: undefined, request_type: undefined, native_compaction_v2: null, billing_type: null, start_date: startDate.value, end_date: endDate.value })
 const pagination = reactive({ page: 1, page_size: getPersistedPageSize() })
 const sortState = reactive({
@@ -365,11 +419,9 @@ const applyRouteQueryFilters = () => {
   const queryUserId = getNumericQueryValue(route.query.user_id)
   const queryAccountId = getNumericQueryValue(route.query.account_id)
 
-  if (queryStartDate) {
-    startDate.value = queryStartDate
-  }
-  if (queryEndDate) {
-    endDate.value = queryEndDate
+  if (queryStartDate || queryEndDate) {
+    const span = { start: queryStartDate ?? queryEndDate ?? startDate.value, end: queryEndDate ?? queryStartDate ?? endDate.value }
+    applyDates(span.start <= span.end ? span : { start: span.end, end: span.start })
   }
 
   filters.value = {
@@ -414,18 +466,6 @@ const loadRouteUserFilterLabel = async () => {
     if (!routeUserFilterIsCurrent()) return
     usageFiltersRef.value?.setUserKeyword?.(String(requestedUserId))
   }
-}
-
-const onDateRangeChange = (range: { startDate: string; endDate: string; preset: string | null }) => {
-  startDate.value = range.startDate
-  endDate.value = range.endDate
-  filters.value = {
-    ...filters.value,
-    start_date: range.startDate,
-    end_date: range.endDate
-  }
-  granularity.value = getGranularityForRange(range.startDate, range.endDate)
-  applyFilters()
 }
 
 const buildUsageListParams = (
@@ -524,8 +564,10 @@ watch(currentUsageAnswer, (answer) => {
   void reloadUsage()
 })
 const newRecordsText = (n: string) => t('admin.usage.newRecords', { n })
-const usageRowClass = (row: AdminUsageLog) =>
-  liveUsage.transitioning.value || liveUsage.isDimmed(usageRowId(row)) ? 'opacity-60' : undefined
+const usageRowClass = (row: AdminUsageLog) => [
+  liveUsage.transitioning.value || liveUsage.isDimmed(usageRowId(row)) ? 'opacity-60' : '',
+  openRow.value && usageRowId(openRow.value) === usageRowId(row) ? 'is-active' : ''
+].filter(Boolean).join(' ') || undefined
 const logLoadError = (error: unknown) => console.error('Failed to load usage logs:', error)
 const reloadUsage = () => liveUsage.reload().catch(logLoadError)
 const applyPending = () => liveUsage.applyPending().catch(logLoadError)
@@ -534,6 +576,9 @@ const applyPending = () => liveUsage.applyPending().catch(logLoadError)
 // refreshes, not the 30 s beat (spec 8.5); values stay until new ones arrive.
 let endpointStatsDue = true
 let statsNoCache = false
+const insightRoll = ref(false)
+let statsKey = ''
+
 const askEndpointStats = (noCache = false) => {
   endpointStatsDue = true
   endpointStatsLoading.value = true
@@ -553,7 +598,12 @@ const runStatsTask = async (signal: AbortSignal) => {
     })
     if (signal.aborted || !run.latest()) return // a load started: the filter may have changed
     if (noCache) statsNoCache = false
+    // The KPI digits roll when an answer refreshes the same query (the 30 s beat, "refresh"), not for a new query.
+    const key = JSON.stringify(filters.value)
+    insightRoll.value = key === statsKey && !isMotionReduced()
+    statsKey = key
     usageStats.value = s
+    statsAt.value = new Date()
     run.loaded()
     if (!withEndpoints) return
     inboundEndpointStats.value = s.endpoints || []
@@ -634,6 +684,8 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
 const loadChartData = async () => {
   const seq = ++chartReqSeq
   chartsLoading.value = true
+  loadedAt.value = Date.now()
+  void loadYesterday()
   try {
     const requestType = filters.value.request_type
     const legacyStream = requestType ? requestTypeToLegacyStream(requestType) : filters.value.stream
@@ -690,9 +742,11 @@ const refreshData = () => {
   if (rankingMounted.value) rankingRef.value?.reload()
 }
 const resetFilters = () => {
-  const range = getLast24HoursRangeDates()
+  const range = spanOf('today', new Date())
   startDate.value = range.start
   endDate.value = range.end
+  rangeId.value = 'today'
+  customSpan.value = null
   filters.value = { start_date: startDate.value, end_date: endDate.value, request_type: undefined, native_compaction_v2: null, billing_type: null, billing_mode: undefined, result: null }
   granularity.value = getGranularityForRange(startDate.value, endDate.value)
   applyFilters()
@@ -720,17 +774,22 @@ const exportToExcel = async () => {
 
 // Column visibility
 const ALWAYS_VISIBLE = ['user', 'created_at']
-const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent']
+// From 1024px the redesign folds the key into the user cell, the account into the group cell and the type into the
+// result cell (two-line cells); the endpoint, billing mode and IP are in the request drawer. Those columns start
+// hidden and stay in the settings.
+const FOLDED_COLUMNS = ['api_key', 'account', 'stream', 'endpoint', 'billing_mode', 'ip_address']
+const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent', ...FOLDED_COLUMNS]
 // Below 768px (mobile list plan): user (frozen), account, model, tokens, cost, latency and time; the rest in the settings.
 const NARROW_DEFAULT_HIDDEN_COLUMNS = [
-  'api_key', 'endpoint', 'group', 'stream', 'billing_mode', 'ip_address', ...DEFAULT_HIDDEN_COLUMNS,
+  'api_key', 'endpoint', 'group', 'stream', 'billing_mode', 'ip_address', 'result', 'reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent',
 ]
 const HIDDEN_COLUMNS_KEY = 'usage-hidden-columns'
 const NARROW_HIDDEN_COLUMNS_KEY = 'usage-hidden-columns-narrow'
 const HIDDEN_COLUMNS_VERSION_KEY = 'usage-hidden-columns-version'
 // 隐藏列版本链：每级只把当级新增列加入隐藏集，不重置用户已显式打开的列。
-const HIDDEN_COLUMNS_PREV_VERSION = 'request-id-hidden-by-default'
-const HIDDEN_COLUMNS_CURRENT_VERSION = 'upstream-request-id-hidden-by-default'
+const HIDDEN_COLUMNS_PREV_PREV_VERSION = 'request-id-hidden-by-default'
+const HIDDEN_COLUMNS_PREV_VERSION = 'upstream-request-id-hidden-by-default'
+const HIDDEN_COLUMNS_CURRENT_VERSION = 'two-line-cells'
 
 const allColumns = computed(() => [
   { key: 'user', label: t('admin.usage.user'), sortable: false },
@@ -739,12 +798,13 @@ const allColumns = computed(() => [
   { key: 'model', label: t('usage.model'), sortable: true },
   { key: 'reasoning_effort', label: t('usage.reasoningEffort'), sortable: false },
   { key: 'endpoint', label: t('usage.endpoint'), sortable: false },
-  { key: 'group', label: t('admin.usage.group'), sortable: false },
+  { key: 'group', label: t('admin.insight.usage.cols.route'), sortable: false },
+  { key: 'result', label: t('admin.usage.result'), sortable: false },
   { key: 'stream', label: t('usage.type'), sortable: false },
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
-  { key: 'tokens', label: t('usage.tokens'), sortable: false },
-  { key: 'cost', label: t('usage.cost'), sortable: false },
-  { key: 'latency', label: t('usage.latency'), sortable: false },
+  { key: 'tokens', label: t('usage.tokens'), sortable: false, class: 'text-right' },
+  { key: 'cost', label: t('usage.cost'), sortable: false, class: 'text-right' },
+  { key: 'latency', label: t('admin.insight.usage.cols.firstOutput'), sortable: false, class: 'text-right' },
   { key: 'created_at', label: t('usage.time'), sortable: true },
   { key: 'request_id', label: t('admin.usage.requestId'), sortable: false },
   { key: 'upstream_request_id', label: t('admin.usage.upstreamRequestId'), sortable: false },
@@ -760,8 +820,9 @@ const toggleableColumns = computed(() =>
 const migrateUsageColumns = (hidden: Set<string>) => {
   const savedVersion = localStorage.getItem(HIDDEN_COLUMNS_VERSION_KEY)
   if (savedVersion === HIDDEN_COLUMNS_CURRENT_VERSION) return false
-  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION) hidden.add('request_id')
-  hidden.add('upstream_request_id')
+  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION && savedVersion !== HIDDEN_COLUMNS_PREV_PREV_VERSION) hidden.add('request_id')
+  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION) hidden.add('upstream_request_id')
+  for (const key of FOLDED_COLUMNS) hidden.add(key)
   localStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, HIDDEN_COLUMNS_CURRENT_VERSION)
   return true
 }
@@ -776,11 +837,14 @@ const usageColumns = useColumnVisibility({
   narrow: { storageKey: NARROW_HIDDEN_COLUMNS_KEY, defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS },
 })
 
-const visibleColumns = computed(() =>
-  allColumns.value.filter(col =>
-    ALWAYS_VISIBLE.includes(col.key) || usageColumns.isVisible(col.key)
-  )
-)
+/** From 1024px the prototype's order (time, user, model, group · account, result, first output, Token, cost, then the
+ *  optional ones); below it the phone list plan's (the user frozen first). */
+const WIDE_ORDER = ['created_at', 'user', 'model', 'group', 'result', 'latency', 'tokens', 'cost', 'api_key', 'account', 'stream', 'reasoning_effort', 'endpoint', 'billing_mode', 'request_id', 'upstream_request_id', 'user_agent', 'ip_address']
+const visibleColumns = computed(() => {
+  const shown = allColumns.value.filter(col => ALWAYS_VISIBLE.includes(col.key) || usageColumns.isVisible(col.key))
+  if (!desktopView.value) return shown
+  return shown.slice().sort((a, b) => WIDE_ORDER.indexOf(a.key) - WIDE_ORDER.indexOf(b.key))
+})
 
 // ---- 错误请求 tab 列设置(与用量明细同机制,独立存储) ----
 const ERR_ALWAYS_VISIBLE = ['user', 'status', 'created_at', 'actions']
@@ -850,10 +914,10 @@ const hiddenSort = computed(() => {
 })
 
 // Detail tabs
-const detailTabs = computed(() => [
-  { key: 'usage' as const, label: t('usage.tabs.usage'), icon: 'document' as const },
-  { key: 'errors' as const, label: t('usage.tabs.errors'), icon: 'exclamationTriangle' as const },
-  { key: 'ranking' as const, label: t('usage.tabs.ranking'), icon: 'chart' as const },
+const detailTabs = computed<SegmentedOption<DetailTab>[]>(() => [
+  { value: 'usage', label: t('usage.tabs.usage') },
+  { value: 'errors', label: t('usage.tabs.errors') },
+  { value: 'ranking', label: t('usage.tabs.ranking') },
 ])
 const usageFiltersRef = ref<InstanceType<typeof UsageFilters> | null>(null)
 const rankingMounted = ref(false)
@@ -920,6 +984,81 @@ const onErrPage = (p: number) => { errPage.value = p; loadAdminErrors() }
 const onErrPageSize = (s: number) => { errPageSize.value = s; errPage.value = 1; loadAdminErrors() }
 const openError = (id: number) => { selectedErrorId.value = id; showErrorModal.value = true }
 
+/* ---------------- redesign: bar, insight paper, request drawer ---------------- */
+const { desktop: desktopView } = useTableViewport()
+const loadedAt = ref(Date.now())
+const statsAt = ref<Date | null>(null)
+const stamp = computed(() => (statsAt.value ? { time: hhmm(statsAt.value.toISOString()) ?? '', tip: t('admin.insight.stampTip') } : null))
+/** The bar's auto-refresh is the list's live polling (5 s list check, 30 s stats). */
+const liveOn = ref(true)
+const setLive = (on: boolean) => {
+  liveOn.value = on
+  if (on) liveUsage.resume()
+  else liveUsage.pause()
+}
+const insightMetric = ref<InsightMetric>('tokens')
+const insightMode = ref<MorphMode>('grow')
+const setInsightMetric = (m: InsightMetric) => {
+  insightMode.value = 'morph'
+  insightMetric.value = m
+}
+/** A requested model or a group picked in the distribution filters the table (picking it again clears it). */
+const filterFromInsight = (f: { model?: string; group_id?: number }) => {
+  insightMode.value = 'morph'
+  if ('model' in f) filters.value = { ...filters.value, model: f.model }
+  if ('group_id' in f) filters.value = { ...filters.value, group_id: f.group_id }
+  applyFilters()
+}
+
+/** Yesterday's hours, for the trend's comparison line: today, without filters. */
+const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
+let ydaySeq = 0
+const loadYesterday = async () => {
+  const s = ++ydaySeq
+  const plain = Object.keys(breakdownFilters.value).length === 0 && !filters.value.model && filters.value.result == null
+  if (rangeId.value !== 'today' || !plain) {
+    yesterdayTrend.value = null
+    return
+  }
+  const y = addDays(todayDate, -1)
+  try {
+    const r = await adminAPI.dashboard.getUsageTrend({ start_date: y, end_date: y, granularity: 'hour' })
+    if (s === ydaySeq) yesterdayTrend.value = r.trend ?? []
+  } catch {
+    if (s === ydaySeq) yesterdayTrend.value = null
+  }
+}
+
+/* The chosen filters as chips on the bar (the filter component knows the names of the chosen user, key, account). */
+const isPhone = usePhone()
+const barChips = computed(() => usageFiltersRef.value?.tags ?? [])
+const removeChip = (key: string) => usageFiltersRef.value?.removeFilter(key)
+const filterBtn = ref<InstanceType<typeof UiButton> | null>(null)
+const filterAnchor = computed(() => (filterBtn.value?.$el as HTMLElement | undefined) ?? null)
+const filterOpen = ref(false)
+const moreBtn = ref<InstanceType<typeof UiButton> | null>(null)
+const moreAnchor = computed(() => (moreBtn.value?.$el as HTMLElement | undefined) ?? null)
+const moreOpen = ref(false)
+const moreItems = computed<MenuItem[]>(() => [
+  ...(has('data.export') && activeTab.value === 'usage' ? [{ key: 'export', label: t('usage.exportExcel'), icon: 'download' as const, disabled: exporting.value }] : []),
+  { key: 'reset', label: t('common.reset'), icon: 'refresh' as const },
+  ...(!adminAccess.isOperator && activeTab.value === 'usage' ? [{ key: 'cleanup', label: t('admin.usage.cleanup.button'), icon: 'trash' as const, danger: true, separator: true }] : [])
+])
+const onMore = (item: MenuItem) => {
+  if (item.key === 'export') void exportToExcel()
+  else if (item.key === 'reset') resetFilters()
+  else if (item.key === 'cleanup') openCleanupDialog()
+}
+
+/* The request drawer: the row as the list returned it; J / K walk the page. */
+const openRow = ref<AdminUsageLog | null>(null)
+const openIndex = computed(() => (openRow.value ? usageRows.value.findIndex((r) => usageRowId(r) === usageRowId(openRow.value!)) : -1))
+const openRequest = (row: AdminUsageLog) => { openRow.value = row }
+const stepRequest = (dir: -1 | 1) => {
+  const next = usageRows.value[openIndex.value + dir]
+  if (next) openRow.value = next
+}
+
 onMounted(() => {
   void adminSettingsStore.fetch(true)
   applyRouteQueryFilters()
@@ -930,7 +1069,7 @@ onMounted(() => {
   void reloadUsage()
   loadModelStats(modelDistributionSource.value, true)
   window.setTimeout(() => {
-    void loadChartData()
+    void loadChartData().then(() => requestAnimationFrame(() => (insightMode.value = 'morph')))
   }, 120)
 })
 
@@ -938,5 +1077,5 @@ watch(modelDistributionSource, (source) => {
   void loadModelStats(source)
 })
 
-defineExpose({ requestedModelStats, refreshData })
+defineExpose({ requestedModelStats, refreshData, applyCustom })
 </script>
