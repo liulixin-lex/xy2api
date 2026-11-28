@@ -6,6 +6,7 @@ import Select from '@/components/common/Select.vue'
 import OpsErrorLogTable from './OpsErrorLogTable.vue'
 import { opsAPI, type OpsErrorLog } from '@/api/admin/ops'
 import { buildOpsErrorTimeParams } from '../utils/opsErrorParams'
+import { normalizeTablePageSize } from '@/utils/tablePreferences'
 
 interface Props {
   show: boolean
@@ -31,7 +32,8 @@ const loading = ref(false)
 const rows = ref<OpsErrorLog[]>([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = ref(10)
+/** 10 a page, or the nearest size the site offers (the page-size select only lists those) */
+const pageSize = ref(normalizeTablePageSize(10))
 
 const q = ref('')
 const statusCode = ref<number | 'other' | null>(null)
@@ -186,7 +188,7 @@ watch(
     if (props.resumeState) return
     holdFilterWatchers()
     page.value = 1
-    pageSize.value = 10
+    pageSize.value = normalizeTablePageSize(10)
     resetFilters()
   },
   { immediate: true }

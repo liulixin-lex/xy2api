@@ -186,7 +186,6 @@
         :total="total"
         :page="page"
         :page-size="pageSize"
-        :page-size-options="pageSizeOptions"
         @update:page="emit('update:page', $event)"
         @update:pageSize="emit('update:pageSize', $event)"
       />
@@ -201,7 +200,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Icon from '@/components/icons/Icon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import { getConfiguredTablePageSizeOptions } from '@/utils/tablePreferences'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import IpGeoBatchToolbar from '@/components/common/IpGeoBatchToolbar.vue'
 import type { OpsErrorLog } from '@/api/admin/ops'
@@ -336,7 +334,6 @@ interface Emits {
 const props = defineProps<Props>()
 
 /** The table's sizes plus the list's own (10), so the size select always names the current one. */
-const pageSizeOptions = computed(() => [...new Set([...getConfiguredTablePageSizeOptions(), props.pageSize])].sort((a, b) => a - b))
 const emit = defineEmits<Emits>()
 
 /**

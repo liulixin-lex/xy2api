@@ -4,7 +4,7 @@ import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import { getConfiguredTablePageSizeOptions } from '@/utils/tablePreferences'
+import { normalizeTablePageSize } from '@/utils/tablePreferences'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores'
 import { opsAPI, type OpsRequestDetailsParams, type OpsRequestDetail } from '@/api/admin/ops'
@@ -48,9 +48,9 @@ const loading = ref(false)
 const items = ref<OpsRequestDetail[]>([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = ref(10)
+/** 10 a page, or the nearest size the site offers (the page-size select only lists those) */
+const pageSize = ref(normalizeTablePageSize(10))
 /** The table's sizes plus the list's own (10), so the size select always names the current one. */
-const pageSizeOptions = computed(() => [...new Set([...getConfiguredTablePageSizeOptions(), pageSize.value])].sort((a, b) => a - b))
 
 const close = () => emit('update:modelValue', false)
 
@@ -145,7 +145,7 @@ watch(
     }
     cutOff = false
     page.value = 1
-    pageSize.value = 10
+    pageSize.value = normalizeTablePageSize(10)
     fetchData()
   }
 )
@@ -357,7 +357,6 @@ const kindBadgeClass = (kind: string) => {
               :total="total"
               :page="page"
               :page-size="pageSize"
-            :page-size-options="pageSizeOptions"
               @update:page="handlePageChange"
               @update:pageSize="handlePageSizeChange"
             />
