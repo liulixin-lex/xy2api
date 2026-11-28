@@ -13,7 +13,7 @@
     @next="emit('update:code', codes[pos + 1])"
   >
     <template v-if="dist" #header>
-      <dl class="dkv" style="--dkv-cols: 4">
+      <dl class="dkv ops-dkv4" style="--dkv-cols: 4">
         <div><dt>{{ t('admin.ops.board.drawer.distTotal') }}</dt><dd class="num">{{ fmtInt(dist.total) }}</dd></div>
         <div><dt>{{ t('admin.ops.board.drawer.distSla') }}</dt><dd class="num">{{ fmtInt(dist.sla) }}</dd></div>
         <div><dt>{{ t('admin.ops.board.drawer.distBiz') }}</dt><dd class="num">{{ fmtInt(dist.business_limited) }}</dd></div>

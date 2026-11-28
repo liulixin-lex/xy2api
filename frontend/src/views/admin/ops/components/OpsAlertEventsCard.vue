@@ -80,7 +80,7 @@
       @next="step(1)"
     >
       <template v-if="selected" #header>
-        <dl class="dkv" style="--dkv-cols: 4">
+        <dl class="dkv ops-dkv4" style="--dkv-cols: 4">
           <div><dt>{{ t('admin.ops.board.alert.fired') }}</dt><dd class="num">{{ hhmm(selected.fired_at || selected.created_at) }}</dd></div>
           <div><dt>{{ t('admin.ops.board.alert.resolved') }}</dt><dd class="num">{{ selected.resolved_at ? hhmm(selected.resolved_at) : NO }}</dd></div>
           <div><dt>{{ t('admin.ops.alertEvents.table.duration') }}</dt><dd class="num">{{ selected.resolved_at ? fmtDur(Date.parse(selected.resolved_at) - Date.parse(selected.fired_at || selected.created_at)) : NO }}</dd></div>

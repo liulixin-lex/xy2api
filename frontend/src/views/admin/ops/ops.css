@@ -61,7 +61,7 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-health__row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .ops-health__k { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); white-space: nowrap; }
 .ops-health__v { color: var(--ink-1); font-weight: var(--fw-medium); text-align: right; }
-.ops-health__v small { margin-left: 5px; color: var(--ink-3); font-size: var(--fs-micro); font-weight: 400; }
+.ops-health__v small { display: inline-block; white-space: nowrap; margin-left: 5px; color: var(--ink-3); font-size: var(--fs-micro); font-weight: 400; }
 .ops-health__row[data-tone="err"] .ops-health__v { color: var(--err-ink); }
 .ops-health__row[data-tone="warn"] .ops-health__v { color: var(--warn-ink); }
 
@@ -90,6 +90,12 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-dim { color: var(--ink-3); }
 .ops-small { font-size: var(--fs-micro); margin-left: 8px; }
 .ops-banner { margin: 0 0 12px; padding: 10px var(--cell-pad-x); font-size: var(--fs-small); color: var(--err-ink); background: var(--err-soft); border-radius: var(--r-ctl); }
+/* Phone tool row: the range, the filter and a "more" menu; chips on their own line under it */
+.ops-mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px; margin: 0 0 12px; }
+.ops-mbar__chips { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.ops-mbar .is-spinning .ic { animation: ops-spin 0.9s linear infinite; }
+@keyframes ops-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ops-mbar .is-spinning .ic { animation: none; } }
 
 /* the head's read-out (never a floating tip) */
 .ops-read { gap: 6px 16px; }
@@ -398,8 +404,10 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
   .ops-sys__c:nth-child(n) { border-left: 0; border-top: 0; }
   .ops-sys__c:nth-child(even) { border-left: 1px solid var(--line); }
   .ops-sys__c:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .ops-dkv4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ops-custom { grid-template-columns: 1fr; min-width: 0; width: calc(100vw - 64px); }
   .ops-explain, .ops-form { grid-template-columns: minmax(0, 1fr); }
+  .ops-logs__health { order: 9; flex: 1 1 100%; }
   .ops-logs__search { order: 10; flex: 1 1 100%; }
   .ops-logs__q { width: 100%; }
   .ops-res__grid { table-layout: auto; }

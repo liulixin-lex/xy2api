@@ -70,7 +70,7 @@
       @next="active = items[pos + 1].id"
     >
       <template v-if="cur" #header>
-        <dl class="dkv" style="--dkv-cols: 4">
+        <dl class="dkv ops-dkv4" style="--dkv-cols: 4">
           <div><dt>{{ t('admin.resilience.undelivered.stage') }}</dt><dd>{{ stageLabel(cur.disconnect_stage) }}</dd></div>
           <div><dt>{{ t('admin.resilience.undelivered.duration') }}</dt><dd class="num">{{ fmtDur(cur.duration_ms) }}</dd></div>
           <div><dt>{{ t('admin.ops.board.und.billing') }}</dt><dd>{{ cur.billed ? t('admin.resilience.undelivered.billed') : t('admin.resilience.undelivered.notBilled') }}</dd></div>
