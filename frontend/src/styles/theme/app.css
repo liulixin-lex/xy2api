@@ -7,7 +7,9 @@
 .paper, .drawer, .kpi-band, .pager, .palette { --cell-pad-x: 20px; }
 
 :root {
-  /* Space below the page content; TablePageLayout and useTableRegion size table pages from it (shellLayout.ts). */
+  /* The shell above the page content (outer gutter, the bars, the space under them) and below it. TablePageLayout and
+     useTableRegion size table pages from these (shellLayout.ts reads the same properties). */
+  --shell-top: calc(var(--gutter) + var(--bar-h) + var(--hero-space));
   --shell-bottom: 24px;
 }
 

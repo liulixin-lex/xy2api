@@ -65,12 +65,11 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
   @apply flex flex-col gap-6;
 }
 
-/* 从 1024px 起页面定高（视口减去页头与 lg:p-8 的上下内边距），表格在容器内滚动、表头吸顶。
-   页头按实际高度计：64px 的一行加 1px 下边框共 65px，少算 1px 会让整页出现竖向滚动条、占掉表格宽度（7q-3）。
-   1024 以下不定高：页面自然滚动，顶栏始终吸顶（7n-2） */
+/* 从 1024px 起页面定高：视口减去外壳在内容上下占的高度（--shell-top：外边距、浮条、浮条下的留白；--shell-bottom：底部留白，
+   见 theme/app.css 与 shellLayout.ts），表格在容器内滚动、表头吸顶。1024 以下不定高：页面自然滚动，浮条始终吸顶（7n-2） */
 @media (min-width: 1024px) {
   .table-page-layout:not(.table-page-layout--table) {
-    height: calc(100vh - 65px - 4rem);
+    height: calc(100vh - var(--shell-top) - var(--shell-bottom));
   }
 }
 
@@ -117,37 +116,25 @@ provide(TABLE_REGION_KEY, computed(() => (props.tableLayout ? region.value : des
 }
 
 /* The table layout (mobile list plan). Sections 12px apart below 1024px. In the bounded region the page is the visible
-   height less the header (64px and its 1px border) and main's padding (16px, 24px from 768px, 32px from 1024px): dvh
-   follows the browser's address bar, vh is the fallback. The table region alone scrolls; nothing outside it does.
-   Without the region (useTableRegion) the page scrolls as a whole and the table takes its content's height. */
+   height less the shell above and below the content (--shell-top, --shell-bottom): dvh follows the browser's address
+   bar, vh is the fallback. The table region alone scrolls; nothing outside it does. Without the region
+   (useTableRegion) the page scrolls as a whole and the table takes its content's height. */
 .table-page-layout--table:not(.table-page-layout--region) .layout-section-scrollable {
   flex: none;
 }
 .table-page-layout--region {
-  height: calc(100vh - 65px - 2rem);
-  height: calc(100dvh - 65px - 2rem);
+  height: calc(100vh - var(--shell-top) - var(--shell-bottom));
+  height: calc(100dvh - var(--shell-top) - var(--shell-bottom));
 }
 @media (max-width: 1023px) {
   .table-page-layout--table {
     gap: 12px;
   }
 }
-@media (min-width: 768px) {
-  .table-page-layout--region {
-    height: calc(100vh - 65px - 3rem);
-    height: calc(100dvh - 65px - 3rem);
-  }
-}
-@media (min-width: 1024px) {
-  .table-page-layout--region {
-    height: calc(100vh - 65px - 4rem);
-    height: calc(100dvh - 65px - 4rem);
-  }
-}
 /* A phone: the table runs to the screen's edges, without the card's rounded frame. */
 @media (max-width: 767px) {
   .table-page-layout--table .table-scroll-container {
-    margin-inline: -16px;
+    margin-inline: calc(-1 * var(--gutter));
     border-inline: 0;
     border-radius: 0;
     box-shadow: none;
