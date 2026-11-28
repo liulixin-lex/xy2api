@@ -189,6 +189,10 @@ const appStore = useAppStore()
 
 
 const PAGE_SIZE = 10
+/** The time charts' marks follow the same cursor past the list's first page, up to this many pages, one every
+ *  READ_AHEAD_GAP_MS (the reads stay sparse; a newer load or unmount stops them) */
+const MARKER_PAGES = 5
+const READ_AHEAD_GAP_MS = 400
 
 const loading = ref(false)
 const loadingMore = ref(false)
@@ -196,6 +200,30 @@ const events = ref<AlertEvent[]>([])
 const hasMore = ref(true)
 let listRequestId = 0
 onBeforeUnmount(() => { listRequestId++ })
+
+/* The window's alerts for the marks: the loaded list plus the pages read ahead for the marks only (not listed) */
+let markerExtra: AlertEvent[] = []
+function emitWindow() {
+  if (timeRange.value !== 'window') return emit('windowEvents', [])
+  const seen = new Set(events.value.map((e) => e.id))
+  emit('windowEvents', [...events.value, ...markerExtra.filter((e) => !seen.has(e.id))])
+}
+async function readAheadForMarks(requestId: number, first: AlertEvent[]) {
+  let page = first
+  for (let i = 1; i < MARKER_PAGES && page.length === PAGE_SIZE; i++) {
+    await new Promise((resolve) => setTimeout(resolve, READ_AHEAD_GAP_MS))
+    if (requestId !== listRequestId) return
+    const last = page[page.length - 1]
+    try {
+      page = await opsAPI.listAlertEvents(buildQuery({ before_fired_at: last.fired_at || last.created_at, before_id: last.id }))
+    } catch {
+      return
+    }
+    if (requestId !== listRequestId || !Array.isArray(page)) return
+    markerExtra = [...markerExtra, ...page]
+    emitWindow()
+  }
+}
 
 // Detail modal
 const showDetail = ref(false)
@@ -280,7 +308,9 @@ async function loadFirstPage() {
     if (requestId !== listRequestId) return
     events.value = data
     hasMore.value = data.length === PAGE_SIZE
-    emit('windowEvents', timeRange.value === 'window' ? data : [])
+    markerExtra = []
+    emitWindow()
+    if (timeRange.value === 'window' && hasMore.value) void readAheadForMarks(requestId, data)
   } catch (err: any) {
     if (requestId !== listRequestId) return
     console.error('[OpsAlertEventsCard] Failed to load alert events', err)
@@ -311,7 +341,7 @@ async function loadMore() {
     }
     events.value = [...events.value, ...data]
     if (data.length < PAGE_SIZE) hasMore.value = false
-    if (timeRange.value === 'window') emit('windowEvents', events.value)
+    emitWindow()
   } catch (err: any) {
     if (requestId !== listRequestId) return
     console.error('[OpsAlertEventsCard] Failed to load more alert events', err)

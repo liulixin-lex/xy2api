@@ -2,7 +2,7 @@
   <component :is="isFullscreen ? 'div' : AppLayout" :class="isFullscreen ? 'ops-full' : ''">
     <PageBar
       v-if="!isFullscreen"
-      :stamp="stamp"
+      :stamp="phone ? null : stamp"
       :auto-refresh="phone ? undefined : autoRefreshEnabled"
       :refresh-interval="autoRefreshIntervalMs"
       :refreshing="loading"
@@ -58,7 +58,22 @@
 
       <!-- Below 1280 the bar has room for the title and refresh only (a phone's for the title): the rest sits here -->
       <div v-if="narrow && !isFullscreen" class="ops-mbar" data-od-id="ops-mbar">
+        <!-- A phone: the range is one pill opening a menu (prototype mobile bar), then updated-at, auto and refresh -->
+        <button
+          v-if="phone"
+          ref="rangePill"
+          type="button"
+          class="ops-mbar__range"
+          aria-haspopup="menu"
+          :aria-expanded="rangeMenuOpen"
+          :aria-label="t('admin.ops.board.range')"
+          data-od-id="ops-range-pill"
+          @click="rangeMenuOpen = true"
+        >
+          {{ rangeLabel }}<Icon name="chevronDown" size="xs" />
+        </button>
         <UiSegmented
+          v-else
           ref="scopeSeg"
           :model-value="timeRange"
           :options="rangeOptions"
@@ -68,16 +83,25 @@
           @update:model-value="onRange"
         />
         <span class="cell-head__spacer"></span>
-        <UiButton
-          v-if="phone"
-          variant="ghost"
-          icon="refresh"
-          icon-only
-          :label="t('common.refresh')"
-          :class="{ 'is-spinning': loading }"
-          data-od-id="ops-refresh"
-          @click="refreshNow"
-        />
+        <template v-if="phone">
+          <span v-if="stamp" class="ops-mbar__stamp num" :title="stamp.tip">{{ stamp.time }}</span>
+          <UiSwitch
+            :model-value="autoRefreshEnabled"
+            :label="t('nav.autoRefreshShort')"
+            :aria-label="t('common.autoRefresh.title')"
+            data-od-id="ops-auto-refresh"
+            @update:model-value="(v: boolean) => (autoRefreshEnabled = v)"
+          />
+          <UiButton
+            variant="ghost"
+            icon="refresh"
+            icon-only
+            :label="t('common.refresh')"
+            :class="{ 'is-spinning': loading }"
+            data-od-id="ops-refresh"
+            @click="refreshNow"
+          />
+        </template>
         <UiButton
           v-if="!platform && groupId == null"
           variant="ghost"
@@ -110,6 +134,15 @@
         </div>
       </div>
       <UiMenu v-if="narrow" v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" :aria-label="t('admin.ops.board.more')" @select="onMore" />
+      <UiMenu
+        v-if="phone"
+        v-model:open="rangeMenuOpen"
+        :anchor="rangePill"
+        :items="rangeItems"
+        placement="bottom-start"
+        :aria-label="t('admin.ops.board.range')"
+        @select="(it) => onRange(it.key as TimeRange)"
+      />
 
       <p v-if="errorMessage" class="ops-banner" role="alert">{{ errorMessage }}</p>
 
@@ -318,6 +351,8 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import Icon from '@/components/icons/Icon.vue'
 import type { MenuItem } from '@/components/ui/types'
 import { crosshairGroup, type ChartMarker, type MorphMode } from '@/components/viz'
 import { releaseGroup } from '@/components/viz/core/crosshair'
@@ -648,22 +683,21 @@ const narrow = useMediaQuery('(max-width: 1279.98px)')
 const phone = useMediaQuery('(max-width: 767.98px)')
 const moreOpen = ref(false)
 const moreAnchor = ref<HTMLElement | null>(null)
-const moreItems = computed(() => {
-  const items: MenuItem[] = [
-    { key: 'rules', label: t('admin.ops.alertRules.manage'), icon: 'shield' },
-    { key: 'settings', label: t('common.settings'), icon: 'cog' },
-    { key: 'fullscreen', label: t('admin.ops.fullscreen.enter'), icon: 'externalLink' }
-  ]
-  if (phone.value) items.unshift({ key: 'auto', label: t('common.autoRefresh.title'), icon: 'refresh', checked: autoRefreshEnabled.value })
-  return items
-})
+const moreItems = computed<MenuItem[]>(() => [
+  { key: 'rules', label: t('admin.ops.alertRules.manage'), icon: 'shield' },
+  { key: 'settings', label: t('common.settings'), icon: 'cog' },
+  { key: 'fullscreen', label: t('admin.ops.fullscreen.enter'), icon: 'externalLink' }
+])
+const rangePill = ref<HTMLElement | null>(null)
+const rangeMenuOpen = ref(false)
+const rangeLabel = computed(() => rangeOptions.value.find((o) => o.value === timeRange.value)?.label ?? timeRange.value)
+const rangeItems = computed<MenuItem[]>(() => rangeOptions.value.map((o) => ({ key: o.value, label: o.label, checked: o.value === timeRange.value })))
 function openMore(e: MouseEvent) {
   moreAnchor.value = e.currentTarget as HTMLElement
   moreOpen.value = true
 }
 function onMore(item: MenuItem) {
-  if (item.key === 'auto') autoRefreshEnabled.value = !autoRefreshEnabled.value
-  else if (item.key === 'rules') showAlertRulesCard.value = true
+  if (item.key === 'rules') showAlertRulesCard.value = true
   else if (item.key === 'settings') showSettingsDialog.value = true
   else enterFullscreen()
 }
@@ -683,7 +717,7 @@ const customAnchor = ref<HTMLElement | null>(null)
 function onRange(v: TimeRange) {
   if (v === 'custom') {
     const root = scopeSeg.value?.$el as HTMLElement | undefined
-    customAnchor.value = root?.querySelector<HTMLElement>('.seg__opt[data-value="custom"]') ?? root ?? null
+    customAnchor.value = root?.querySelector<HTMLElement>('.seg__opt[data-value="custom"]') ?? root ?? rangePill.value
     customOpen.value = true
     return
   }

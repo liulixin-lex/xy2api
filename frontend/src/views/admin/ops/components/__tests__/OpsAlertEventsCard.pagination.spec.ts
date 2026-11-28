@@ -72,4 +72,21 @@ describe('alert events filtered pagination', () => {
     expect(vm.events.map(row => row.id)).toEqual([...rows(100), ...rows(110, 1)].map(row => row.id))
     expect(vm.hasMore).toBe(false)
   })
+
+  it("reads pages ahead for the time charts' marks without listing them", async () => {
+    vi.useFakeTimers()
+    try {
+      listAlertEvents.mockResolvedValueOnce(rows(1)).mockResolvedValueOnce(rows(11)).mockResolvedValueOnce(rows(21, 3))
+      const { wrapper, vm } = mountCard()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(listAlertEvents).toHaveBeenCalledTimes(3)
+      expect(listAlertEvents).toHaveBeenNthCalledWith(2, expect.objectContaining({ before_id: 10 }))
+      expect(listAlertEvents).toHaveBeenNthCalledWith(3, expect.objectContaining({ before_id: 20 }))
+      expect(vm.events).toHaveLength(10)
+      const marks = wrapper.emitted('windowEvents')!.at(-1)![0] as Array<{ id: number }>
+      expect(marks.map((e) => e.id)).toEqual([...rows(1), ...rows(11), ...rows(21, 3)].map((e) => e.id))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

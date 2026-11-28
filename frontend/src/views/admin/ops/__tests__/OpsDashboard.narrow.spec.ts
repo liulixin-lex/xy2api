@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import OpsDashboard from '../OpsDashboard.vue'
 import PageBar from '@/components/layout/PageBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import OpsSettingsDialog from '../components/OpsSettingsDialog.vue'
 import type { MenuItem } from '@/components/ui/types'
@@ -66,29 +67,43 @@ describe('OpsDashboard bar by width', () => {
     expect(wrapper.find('[data-od-id="ops-range"]').exists()).toBe(true)
     expect(wrapper.find('[data-od-id="ops-refresh"]').exists()).toBe(false)
     expect(wrapper.findComponent(PageBar).props('autoRefresh')).toBe(false)
+    expect(wrapper.findAllComponents(UiMenu)).toHaveLength(1)
     expect(keys(wrapper.findComponent(UiMenu).props('items'))).toEqual(['rules', 'settings', 'fullscreen'])
+    expect(wrapper.findComponent(UiSwitch).exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('on a phone the tool row refreshes and its menu switches auto-refresh and opens the rules and settings', async () => {
+  it('on a phone the range is a pill menu, the row refreshes and switches auto-refresh, and the menu opens the rules and settings', async () => {
     const wrapper = await mountAt(true, true)
     expect(wrapper.findComponent(PageBar).props('autoRefresh')).toBeUndefined()
+    expect(wrapper.findComponent(PageBar).props('stamp')).toBeNull()
     expect(wrapper.find('[data-od-id="ops-refresh"]').exists()).toBe(true)
+    expect(wrapper.find('[data-od-id="ops-range"]').exists()).toBe(false)
+    expect(wrapper.get('[data-od-id="ops-range-pill"]').text()).toBe('1h')
 
-    const menu = () => wrapper.findComponent(UiMenu)
-    expect(keys(menu().props('items'))).toEqual(['auto', 'rules', 'settings', 'fullscreen'])
-    expect(menu().props('items')[0].checked).toBe(false)
-    menu().vm.$emit('select', { key: 'auto', label: '' })
+    const menus = () => wrapper.findAllComponents(UiMenu)
+    const rangeMenu = () => menus().find((m) => m.props('ariaLabel') === 'admin.ops.board.range')!
+    const more = () => menus().find((m) => m.props('ariaLabel') === 'admin.ops.board.more')!
+    expect(keys(rangeMenu().props('items'))).toEqual(['5m', '30m', '1h', '6h', '24h', 'custom'])
+    rangeMenu().vm.$emit('select', { key: '6h', label: '6h' })
     await flushPromises()
-    expect(menu().props('items')[0].checked).toBe(true)
+    expect(wrapper.get('[data-od-id="ops-range-pill"]').text()).toBe('6h')
+    expect(ops.getDashboardSnapshotV2).toHaveBeenLastCalledWith(expect.objectContaining({ time_range: '6h' }), expect.anything())
 
+    const auto = wrapper.findComponent(UiSwitch)
+    expect(auto.props('modelValue')).toBe(false)
+    auto.vm.$emit('update:modelValue', true)
+    await flushPromises()
+    expect(wrapper.findComponent(UiSwitch).props('modelValue')).toBe(true)
+
+    expect(keys(more().props('items'))).toEqual(['rules', 'settings', 'fullscreen'])
     const rules = () => wrapper.findAllComponents(BaseDialog).find((d) => d.props('title') === 'admin.ops.alertRules.title')!
     expect(rules().props('show')).toBe(false)
-    menu().vm.$emit('select', { key: 'rules', label: '' })
+    more().vm.$emit('select', { key: 'rules', label: '' })
     await flushPromises()
     expect(rules().props('show')).toBe(true)
 
-    menu().vm.$emit('select', { key: 'settings', label: '' })
+    more().vm.$emit('select', { key: 'settings', label: '' })
     await flushPromises()
     expect(wrapper.findComponent(OpsSettingsDialog).props('show')).toBe(true)
     wrapper.unmount()
