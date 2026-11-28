@@ -150,9 +150,14 @@ describe('touch targets', () => {
     const list = touchRule(source, '.sidebar-sublist')
     expect(list).toContain('flex-direction: column;')
     expect(px(list, 'gap')).toBe(8)
-    expect(px(list, 'padding-top')).toBe(4)
-    expect(px(list, 'padding-bottom')).toBe(4)
+    expect(px(list, 'padding-top')).toBe(8)
+    expect(px(list, 'padding-bottom')).toBe(8)
     expect(px(touchRule(source, '.sidebar-sublink'), 'min-height')).toBe(40)
+    // Review 1A-8: the entries' hit areas do not reach into those 8px on touch, and the group buttons are 40px too.
+    expect(px(touchRule(source, '.nav-link'), 'min-height')).toBe(40)
+    const hit = touchRule(source, '.nav-link::after')
+    expect(hit).toMatch(/\btop: 0;/)
+    expect(hit).toMatch(/\bbottom: 0;/)
   })
 
   it('usage charts: every toggle button is 40px high on touch, its neighbours 8px apart', () => {

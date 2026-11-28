@@ -1,5 +1,5 @@
 <template>
-  <div class="bars" :class="{ 'is-stuck': stuck }">
+  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow }">
     <div
       ref="cbarRef"
       class="cbar"
@@ -11,6 +11,7 @@
           <Icon name="menu" size="md" />
         </button>
         <h1
+          v-if="!titleRow"
           v-tip="pageDescription || undefined"
           class="cbar__title t-display"
           data-test="page-title"
@@ -274,6 +275,14 @@
       </UiPopover>
       <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
+    <!-- Too narrow for the title beside the tools (a phone, a long English title): the whole title on its own row. -->
+    <h1
+      v-if="titleRow"
+      v-tip="pageDescription || undefined"
+      class="bars__title t-display"
+      data-test="page-title"
+      :tabindex="pageDescription ? 0 : undefined"
+    >{{ title }}</h1>
   </div>
 </template>
 
@@ -306,6 +315,7 @@ import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { vTip } from '@/utils/tip'
 import { bindGlint, sheen, watchLens } from '@/utils/liquidGlass'
 import { createShellBar, SHELL_BAR_KEY } from './shellBar'
+import { RELAYOUT_EVENT } from './shellLayout'
 
 defineProps<{ stuck?: boolean }>()
 
@@ -324,6 +334,7 @@ const onboardingStore = useOnboardingStore()
 // The layout provides the bar's state; standing alone (a test) the header keeps its own.
 const { state, targets } = inject(SHELL_BAR_KEY, () => createShellBar(), true)
 
+const barsRef = ref<HTMLElement | null>(null)
 const cbarRef = ref<HTMLElement | null>(null)
 const tbarRef = ref<HTMLElement | null>(null)
 const mainRef = ref<HTMLElement | null>(null)
@@ -454,10 +465,19 @@ watch(
 
 /* ---- When the bar runs out of room it gives way step by step, never cutting the title or an action:
    1 "updated at" keeps only the time · 2 "auto" keeps only the switch · 3 secondary buttons keep only their icon
-   (.btn--foldable with a .btn__label) · 4 "updated at" folds away. ---- */
-const FIT_STEPS = [[], ['fit-1'], ['fit-1', 'fit-2'], ['fit-1', 'fit-2', 'fit-3'], ['fit-1', 'fit-2', 'fit-3', 'fit-6']]
+   (.btn--foldable with a .btn__label) · 4 "updated at" folds away · 5 the title moves to a row of its own under the
+   bars, whole. ---- */
+const FIT_STEPS = [
+  [],
+  ['fit-1'],
+  ['fit-1', 'fit-2'],
+  ['fit-1', 'fit-2', 'fit-3'],
+  ['fit-1', 'fit-2', 'fit-3', 'fit-6'],
+  ['fit-1', 'fit-2', 'fit-3', 'fit-6', 'fit-title']
+]
 const fitLevel = ref(0)
 const fitClasses = computed(() => FIT_STEPS[fitLevel.value])
+const titleRow = computed(() => fitLevel.value === FIT_STEPS.length - 1)
 let fitFrame = 0
 async function fit() {
   fitFrame = 0
@@ -489,7 +509,24 @@ function onKeydown(e: KeyboardEvent) {
 const cleanups: Array<() => void> = []
 let resizeObserver: ResizeObserver | null = null
 
+/* ---- The bars' real height (one row, or two with the title row) for the layout that sizes pages under them
+   (--bars-h: app.css --shell-top, shellLayout.ts). ---- */
+let barsObserver: ResizeObserver | null = null
+function publishBarsHeight() {
+  const h = barsRef.value?.offsetHeight ?? 0
+  const root = document.documentElement
+  const next = h > 0 ? `${h}px` : ''
+  if (root.style.getPropertyValue('--bars-h') === next) return
+  if (next) root.style.setProperty('--bars-h', next)
+  else root.style.removeProperty('--bars-h')
+  window.dispatchEvent(new Event(RELAYOUT_EVENT))
+}
+
 onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && barsRef.value) {
+    barsObserver = new ResizeObserver(publishBarsHeight)
+    barsObserver.observe(barsRef.value)
+  }
   for (const [bar, kind] of [[cbarRef.value, 'bar'], [tbarRef.value, 'bar']] as const) {
     if (!bar) continue
     cleanups.push(watchLens(bar, kind), bindGlint(bar))
@@ -505,6 +542,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cleanups.forEach((fn) => fn())
   resizeObserver?.disconnect()
+  barsObserver?.disconnect()
+  document.documentElement.style.removeProperty('--bars-h')
   document.removeEventListener('keydown', onKeydown)
   if (fitFrame) cancelAnimationFrame(fitFrame)
 })
