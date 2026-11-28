@@ -611,7 +611,13 @@ onUnmounted(() => {
 }
 
 .select-value {
-  @apply flex-1 truncate text-left;
+  @apply flex-1 text-left;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The dense sm trigger is one fixed-height line. */
+.select-trigger--sm .select-value {
+  @apply truncate;
 }
 
 .select-icon {

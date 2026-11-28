@@ -67,8 +67,8 @@
         </template>
 
         <template #cell-user="{ row }">
-          <!-- At most 240px (it is the frozen first column on tablets and phones): the email cut with "…", whole in its tip
-               and in the error's detail; a click on it still opens the balance history. -->
+          <!-- At most 240px (it is the frozen first column on tablets and phones): a long email wraps, breaking anywhere
+               rather than being cut; a click on it still opens the balance history. -->
           <div v-if="row.user_id" class="table-identity-box flex max-lg:max-w-[240px] items-center text-sm" data-testid="error-user-cell">
             <button
               v-if="userClickable && row.user_email"
@@ -77,9 +77,9 @@
               :title="`${row.user_email}\n${t('admin.usage.clickToViewBalance')}`"
               @click.stop="emit('userClick', row.user_id, row.user_email)"
             >
-              <span class="block truncate underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
+              <span class="block underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere]">{{ row.user_email }}</span>
             </button>
-            <span v-else class="min-w-0 truncate font-medium text-gray-900 dark:text-white" :title="row.user_email || undefined">{{ row.user_email || '-' }}</span>
+            <span v-else class="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ row.user_email || '-' }}</span>
             <span class="ml-1 flex-none text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
           </div>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
@@ -130,8 +130,7 @@
         <template #cell-message="{ row }">
           <span
             v-if="row.message"
-            class="block max-w-[280px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.message"
+            class="block max-w-[320px] whitespace-normal text-sm text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400"
           >{{ formatSmartMessage(row.message) || '-' }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -139,8 +138,7 @@
         <template #cell-user_agent="{ row }">
           <span
             v-if="row.user_agent"
-            class="block max-w-[320px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.user_agent"
+            class="block max-w-[320px] whitespace-normal break-all text-sm text-gray-600 dark:text-gray-400"
           >{{ row.user_agent }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -188,6 +186,7 @@
         :total="total"
         :page="page"
         :page-size="pageSize"
+        :page-size-options="pageSizeOptions"
         @update:page="emit('update:page', $event)"
         @update:pageSize="emit('update:pageSize', $event)"
       />
@@ -202,6 +201,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import Icon from '@/components/icons/Icon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import { getConfiguredTablePageSizeOptions } from '@/utils/tablePreferences'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import IpGeoBatchToolbar from '@/components/common/IpGeoBatchToolbar.vue'
 import type { OpsErrorLog } from '@/api/admin/ops'
@@ -334,6 +334,9 @@ interface Emits {
 }
 
 const props = defineProps<Props>()
+
+/** The table's sizes plus the list's own (10), so the size select always names the current one. */
+const pageSizeOptions = computed(() => [...new Set([...getConfiguredTablePageSizeOptions(), props.pageSize])].sort((a, b) => a - b))
 const emit = defineEmits<Emits>()
 
 /**
