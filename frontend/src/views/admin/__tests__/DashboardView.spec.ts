@@ -75,8 +75,20 @@ function bar() {
 }
 const $ = (sel: string) => document.querySelector<HTMLElement>(sel)
 
+/** A viewport `width` px wide for matchMedia's min-/max-width queries (the setup's mock says yes to every query). */
+function viewport(width: number) {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const min = /min-width:\s*(\d+)px/.exec(query)
+    const max = /max-width:\s*(\d+)px/.exec(query)
+    const matches = (!min || width >= +min[1]) && (!max || width <= +max[1])
+    return { matches, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() } as unknown as MediaQueryList
+  })
+}
+
 describe('admin DashboardView', () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
+    viewport(1440)
     setActivePinia(createPinia())
     Object.values(api).forEach((f) => typeof f === 'function' && (f as ReturnType<typeof vi.fn>).mockReset())
     api.canUseBatchImage.value = false
@@ -166,5 +178,22 @@ describe('admin DashboardView', () => {
     await flushPromises()
     expect($('[data-testid="dash-more"]')).not.toBeNull()
     w2.unmount()
+  })
+
+  it('on a phone draws the range, auto-refresh and "⋯" in a row of its own, with group pricing in the menu', async () => {
+    viewport(390)
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    expect($('[data-slot="scope"]')!.children).toHaveLength(0)
+    expect($('[data-slot="actions"]')!.children).toHaveLength(0)
+    const tools = w.get('[data-testid="insight-phone-tools"]')
+    expect(tools.get('[data-testid="insight-range-pill"]').text()).toBe('admin.insight.range.today')
+    expect(tools.find('[data-testid="insight-phone-auto"]').exists()).toBe(true)
+    await tools.get('[data-testid="dash-more"]').trigger('click')
+    await flushPromises()
+    const pricing = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')).find((n) => n.textContent?.includes('admin.insight.dash.actions.pricing'))
+    pricing!.click()
+    expect(api.push).toHaveBeenCalledWith('/admin/groups')
+    w.unmount()
   })
 })

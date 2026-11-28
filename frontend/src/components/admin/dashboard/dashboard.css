@@ -62,6 +62,9 @@
 .urow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .urow__rk { font-size: var(--fs-micro); color: var(--ink-3); }
 .urow__nm { font-size: 12.5px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
+/* A name that is an email gets a break opportunity before the "@" (a <wbr>), so it wraps there before mid-word */
+/* The user drawer's read-out: hour and value with a gap */
+.dash-drawer .dsec__read, .dsec__read.dash-dread { display: inline-flex; align-items: baseline; gap: 8px; }
 .urow[aria-pressed="true"] .urow__nm { color: var(--ink-1); font-weight: var(--fw-strong); }
 .urow__bar { display: block; height: 2px; background: var(--grid); position: relative; }
 .urow__bar i { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in oklab, var(--metric) 34%, var(--ink-4)); }

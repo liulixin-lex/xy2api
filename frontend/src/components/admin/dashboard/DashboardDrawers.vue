@@ -45,7 +45,7 @@
         <div v-else class="d-rank" :style="{ '--c': m.color }">
           <button v-for="(u, i) in contrib" :key="u.user_id" type="button" class="d-rank__row is-link" @click="emit('go-usage', u.user_id)">
             <span class="num d-rank__rk">{{ pad2(i + 1) }}</span>
-            <span class="d-rank__nm">{{ nameOf(u.user_id, u.email) }} <small>{{ u.email }}</small></span>
+            <span class="d-rank__nm">{{ nameOf(u.user_id, u.email) }} <small v-if="u.email && nameOf(u.user_id, u.email) !== u.email">{{ u.email }}</small></span>
             <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
             <span class="num d-rank__s">{{ share(u[m.field], modelRow?.[m.field]) }}</span>
             <span class="d-rank__bar"><i :style="{ width: barW(u[m.field], modelRow?.[m.field]) }"></i></span>
@@ -63,7 +63,7 @@
         <div v-if="tab === 'trend'" class="dsec">
           <div class="dsec__head">
             <UiSegmented v-model="userMetric" :options="userMetricOptions" size="sm" :aria-label="t('admin.insight.dash.drawer.trend')" />
-            <span class="dsec__read">
+            <span class="dsec__read dash-dread">
               <template v-if="userReadIdx >= 0">
                 <span class="num">{{ userLabels.full[userReadIdx] }}</span>
                 <b class="num" :style="{ color: METRICS[userMetric].ink }">{{ userReadValue }}</b>

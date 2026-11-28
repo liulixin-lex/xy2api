@@ -1,13 +1,21 @@
 <template>
   <AppLayout>
-    <PageBar :title="t('nav.dashboard')" :stamp="stamp" v-model:auto-refresh="auto" :refresh-interval="REFRESH_MS" :refreshing="d.loading.snapshot" @refresh="manualRefresh">
-      <template #scope>
+    <PageBar
+      :title="t('nav.dashboard')"
+      :stamp="stamp"
+      :auto-refresh="isPhone ? undefined : auto"
+      :refresh-interval="REFRESH_MS"
+      :refreshing="d.loading.snapshot"
+      @update:auto-refresh="auto = $event"
+      @refresh="manualRefresh"
+    >
+      <template v-if="!isPhone" #scope>
         <InsightRange :model-value="d.S.range" :custom="d.S.custom" :max="today" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
-      <template v-if="d.S.range === 'custom' && d.S.custom" #filters>
+      <template v-if="!isPhone && d.S.range === 'custom' && d.S.custom" #filters>
         <UiChip :label="t('admin.insight.range.custom')" :value="customText" tone="accent" @remove="setRange('today')" />
       </template>
-      <template #actions>
+      <template v-if="!isPhone" #actions>
         <UiButton variant="secondary" icon="grid" :label="t('admin.insight.dash.actions.pricing')" data-testid="dash-pricing" @click="router.push('/admin/groups')" />
         <template v-if="canUseBatchImage">
           <UiButton
@@ -24,6 +32,31 @@
         </template>
       </template>
     </PageBar>
+    <InsightPhoneTools
+      v-if="isPhone"
+      :stamp="stamp?.time"
+      :auto="auto"
+      :interval="REFRESH_MS"
+      :refreshing="d.loading.snapshot"
+      @update:auto="auto = $event"
+      @refresh="manualRefresh"
+    >
+      <InsightRange :model-value="d.S.range" :custom="d.S.custom" :max="today" @update:model-value="setRange" @apply-custom="applyCustom" />
+      <span v-if="d.S.range === 'custom' && d.S.custom" class="insight-mtools__stamp num">{{ customText }}</span>
+      <template #end>
+        <UiButton
+          ref="moreBtn"
+          variant="ghost"
+          icon="more"
+          icon-only
+          :label="t('admin.insight.dash.actions.more')"
+          data-testid="dash-more"
+          aria-haspopup="menu"
+          @click="moreOpen = !moreOpen"
+        />
+        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
+      </template>
+    </InsightPhoneTools>
 
     <UiPaper class="dash" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="dash-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
@@ -184,7 +217,7 @@
               @click="pickUser(u.id, $event)"
             >
               <span class="urow__rk num">{{ String(k + 1).padStart(2, '0') }}</span>
-              <span class="urow__nm">{{ u.name }}</span>
+              <span class="urow__nm">{{ nameHead(u.name) }}<wbr /><span v-if="nameAt(u.name)" class="urow__at">{{ nameAt(u.name) }}</span></span>
               <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, cursor: t12Cursor ?? d.view.value.pin, color: m.color }" :max="t12Max" :active="u.id === focusId" />
               <span v-else class="urow__bar"><i :style="{ width: `${((u.value ?? 0) / listMax) * 100}%` }"></i></span>
               <span class="urow__v num">{{ compact(u.value, m.kind) }}</span>
@@ -259,6 +292,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
+import InsightPhoneTools from '@/components/admin/insight/InsightPhoneTools.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import UiPaper from '@/components/ui/UiPaper.vue'
 import KpiBand from '@/components/ui/KpiBand.vue'
@@ -270,6 +304,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { AreaChart, FocusLines, Spark, FlowList, type AreaChartData, type FocusLinesData, type FlowRow, type MorphMode, type ReadHow } from '@/components/viz'
 import type { KpiCellDef, MenuItem } from '@/components/ui/types'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
+import { usePhone } from '@/components/admin/insight/usePhone'
 import AccountCounts, { type CountItem } from '@/components/admin/dashboard/AccountCounts.vue'
 import DashboardDrawers from '@/components/admin/dashboard/DashboardDrawers.vue'
 import { useDashboard, type ModelSource } from '@/components/admin/dashboard/useDashboard'
@@ -308,9 +343,7 @@ const nowText = computed(() => hhmm(new Date(d.now.value).toISOString()) ?? '')
 const labels = computed(() => slotLabels(d.view.value, locale.value))
 
 /* ---------------- phone ---------------- */
-const isPhone = ref(false)
-let phoneMq: MediaQueryList | null = null
-const onPhone = () => (isPhone.value = !!phoneMq?.matches)
+const isPhone = usePhone()
 
 /* ---------------- URL state ---------------- */
 function writeQuery() {
@@ -427,9 +460,14 @@ function manualRefresh() {
 const moreBtn = ref<InstanceType<typeof UiButton> | null>(null)
 const moreAnchor = computed(() => (moreBtn.value?.$el as HTMLElement | undefined) ?? null)
 const moreOpen = ref(false)
-const moreItems = computed<MenuItem[]>(() => [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' }])
+/** Batch images (behind its permission); on a phone the tool row also folds group pricing in here. */
+const moreItems = computed<MenuItem[]>(() => [
+  ...(isPhone.value ? [{ key: 'pricing', label: t('admin.insight.dash.actions.pricing'), icon: 'grid' as const }] : []),
+  ...(canUseBatchImage.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : [])
+])
 function onMore(item: MenuItem) {
   if (item.key === 'batch') void router.push('/batch-image')
+  else if (item.key === 'pricing') void router.push('/admin/groups')
 }
 
 /* ---------------- KPI band ---------------- */
@@ -708,6 +746,9 @@ const ofTopShare = computed(() => {
   const all = sumOf(d.top.value.users, (u) => u.values?.[i] ?? null)
   return share(focusSeries.value?.values[i] ?? null, all)
 })
+/** An email as a name: the part before "@" and the "@domain" (kept whole), so a narrow column wraps between them. */
+const nameHead = (name: string) => (name.includes('@') ? name.slice(0, name.indexOf('@')) : name)
+const nameAt = (name: string) => (name.includes('@') ? name.slice(name.indexOf('@')) : '')
 const openUserId = ref<number | null>(null)
 function pickUser(id: number, e: MouseEvent) {
   if (focusId.value === id) openUser(id, e.currentTarget as HTMLElement)
@@ -729,9 +770,6 @@ const staleWater = computed(() => !!st.value && (!!st.value.stats_stale || !wate
 
 /* ---------------- lifecycle ---------------- */
 onMounted(() => {
-  phoneMq = window.matchMedia('(max-width: 820px)')
-  onPhone()
-  phoneMq.addEventListener?.('change', onPhone)
   document.addEventListener('visibilitychange', onVisible)
   void refreshBatchImageAccess()
   void d.loadAll().then(() => {
@@ -745,7 +783,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   clearInterval(timer)
   clearTimeout(hoverT)
-  phoneMq?.removeEventListener?.('change', onPhone)
   document.removeEventListener('visibilitychange', onVisible)
 })
 </script>
