@@ -65,7 +65,7 @@
               @click="handleMenuItemClick(item.path)"
             >
               <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="ic sidebar-svg-icon" />
-              <component v-else :is="item.icon" class="ic" />
+              <component v-else :is="item.icon || GlobeIcon" class="ic" />
               <span class="nav-link__label">{{ item.label }}</span>
               <span v-if="item.badgeCount" class="nav-link__badge num">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
             </router-link>
@@ -89,7 +89,7 @@
                 @click="handleMenuItemClick(item.path)"
               >
                 <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="ic sidebar-svg-icon" />
-                <component v-else :is="item.icon" class="ic" />
+                <component v-else :is="item.icon || GlobeIcon" class="ic" />
                 <span class="nav-link__label">{{ item.label }}</span>
                 <span v-if="item.badgeCount" class="nav-link__badge num">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
               </router-link>
@@ -111,7 +111,7 @@
             @click="handleMenuItemClick(item.path)"
           >
             <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="ic sidebar-svg-icon" />
-            <component v-else :is="item.icon" class="ic" />
+            <component v-else :is="item.icon || GlobeIcon" class="ic" />
             <span class="nav-link__label">{{ item.label }}</span>
             <span v-if="item.badgeCount" class="nav-link__badge num">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
           </router-link>

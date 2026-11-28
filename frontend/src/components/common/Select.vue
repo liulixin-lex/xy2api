@@ -573,9 +573,10 @@ onUnmounted(() => {
 <style scoped>
 @reference "../../style.css";
 
+/* 12px sides (the prototype's controls), so a short choice ("近24小时") fits the page's narrow fields whole. */
 .select-trigger {
-  @apply flex w-full items-center justify-between gap-2;
-  @apply px-4 py-2.5 text-sm;
+  @apply flex w-full items-center justify-between gap-1.5;
+  @apply px-3 py-2.5 text-sm;
   border: 1px solid var(--color-line-control);
   border-radius: var(--r-ctl);
   background-color: var(--color-bg-control);

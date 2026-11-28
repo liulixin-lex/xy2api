@@ -1104,9 +1104,10 @@ defineExpose({
 }
 
 /* 表头容器，确保在滚动时覆盖表体内容。颜色全部来自 styles/tokens.css 与 theme/ 的令牌。
-   表头没有灰底：静止时透明，落在纸上；表体滚过它时（is-scrolled-y）换成近实心的纸（--sp-paper-solid），盖住滚过去的行 */
+   表头没有灰底：静止时透明，落在纸上；表体滚过它时（is-scrolled-y）换成实心的纸面色，盖住滚过去的行。用实色而不是
+   原型的 95%：真实表格的格子密，5% 的透出会在固定列下面留一层看得见的残字；纸本身 80% 叠在天光上，和实色几乎看不出差别 */
 .table-wrapper {
-  --dt-solid: var(--sp-paper-solid, var(--surface-base));
+  --dt-solid: var(--surface-base);
   --dt-line: var(--color-line-row);
   --dt-line-head: var(--color-line-strong);
 }
@@ -1212,7 +1213,7 @@ defineExpose({
   z-index: 220; /* 高于普通表头单元格和表体固定列 */
 }
 
-/* 表体 sticky 列背景：只有确实能横向滚动时才铺近实心的纸，盖住从它下面滚过的格子；否则透明，和整行一样落在纸上 */
+/* 表体 sticky 列背景：只有确实能横向滚动时才铺实心的纸面色，盖住从它下面滚过的格子；否则透明，和整行一样落在纸上 */
 .table-wrapper :deep(tbody .sticky-col) {
   background-color: transparent;
 }

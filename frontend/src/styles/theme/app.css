@@ -143,3 +143,12 @@
 :root[data-fx~="liquid"][data-transparency="reduce"] :is(.xy-glass-pop, .dropdown) { box-shadow: var(--fx-drop-stuck); }
 /* Rows inside: a faint ink wash under the pointer or the keyboard, the chosen one in the accent's ink. */
 .xy-glass-pop { --pop-row-hover: color-mix(in oklab, var(--ink-1) 6%, transparent); --pop-row-on: color-mix(in oklab, var(--accent) 10%, transparent); }
+
+/* ---------------------------------------------------------------------
+   A DataTable standing on its own (a page that places it straight on the page, not in TablePageLayout's paper, a card,
+   or a dialog): it is its own sheet of paper, since its rows no longer paint a surface.
+   --------------------------------------------------------------------- */
+.table-wrapper:not(.paper *, .card *, .modal-content *, [role="dialog"] *, .drawer *) {
+  background-color: var(--sp-paper, var(--surface-base));
+  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
+}
