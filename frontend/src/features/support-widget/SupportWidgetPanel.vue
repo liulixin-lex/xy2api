@@ -77,7 +77,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import SupportChatConversation from '@/features/support-chat/SupportChatConversation.vue'
 import SupportTabs from '@/features/support-chat/SupportTabs.vue'
-import { useMotionPreference } from '@/composables/useMotionPreference'
+import { useAppearance } from '@/composables/useAppearance'
 import { useAppStore, useAuthStore, useSupportChatStore, useSupportTicketStore } from '@/stores'
 import type { BubblePoint, BubbleSide } from './snapBubble'
 import { SUPPORT_WIDGET_REOPEN_KEY } from './supportWidgetVisibility'
@@ -105,7 +105,7 @@ const auth = useAuthStore()
 const app = useAppStore()
 const chatStore = useSupportChatStore()
 const ticketStore = useSupportTicketStore()
-const { reducedMotion } = useMotionPreference()
+const { motionReduced: reducedMotion } = useAppearance()
 
 const root = ref<HTMLElement | null>(null)
 const tab = ref<PanelTab>('chat')

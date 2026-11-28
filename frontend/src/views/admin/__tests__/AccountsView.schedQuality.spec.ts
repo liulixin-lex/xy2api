@@ -165,7 +165,7 @@ beforeEach(() => {
   localStorage.clear()
   document.body.innerHTML = ''
   closeSchedDrawer()
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   listAccounts.mockReset().mockResolvedValue({ items: [account(1, 'acc-sol'), account(2, 'acc-astra'), account(3, 'acc-slow'), account(4, 'acc-empty')], total: 4, page: 1, page_size: 20, pages: 1 })
   backendSummary.mockReset().mockResolvedValue({ at: '', stale: false, global_enabled: true, accounts: summaries() })
   sched.accountDetail.mockReset().mockReturnValue(new Promise(() => {}))

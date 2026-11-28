@@ -5,8 +5,9 @@
  * - 只对 transform / opacity 做动画，不动布局属性（width/height/top/margin/padding）。
  * - 进场 140–420ms，退场一律不超过 200ms；同组错峰总时长不超过 270ms。
  * - 表格行、轮询刷新的数值不做动画。
- * - 两条通道关闭动画：系统的 prefers-reduced-motion，或用户在菜单里打开“减少动画”
- *   （<html data-motion="reduced">，见 composables/useMotionPreference.ts）。
+ * - 减少动态效果由 <html data-motion="reduce"> 决定（composables/useAppearance.ts）：默认跟随系统的
+ *   prefers-reduced-motion；外观菜单里「始终开启动效与玻璃」时一直是 full，「减少动态效果」时一直是 reduce。
+ *   所以这里不再直接写 @media (prefers-reduced-motion)，否则「始终开启」会被系统设置盖掉。
  */
 :root {
   --motion-fast: 140ms; /* 悬停、按压、开关等小控件 */
@@ -17,57 +18,19 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
-  --ease-emphasized: cubic-bezier(0.22, 1.06, 0.36, 1); /* 弹窗面板：几乎察觉不到的回弹 */
+  --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1); /* 弹窗面板：不回弹（改版：弹出不回弹） */
 }
 
-/* 用户主动选择“减少动画”：与系统设置同等处理（加载转圈属于必要反馈，保留） */
-:root[data-motion='reduced'] *:not(.animate-spin),
-:root[data-motion='reduced'] *::before,
-:root[data-motion='reduced'] *::after {
+/* 减少动态效果：动画停在终点（加载转圈属于必要反馈，保留） */
+:root[data-motion='reduce'] *:not(.animate-spin),
+:root[data-motion='reduce'] *::before,
+:root[data-motion='reduce'] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   animation-delay: 0ms !important;
   transition-duration: 0.01ms !important;
   transition-delay: 0ms !important;
   scroll-behavior: auto !important;
-}
-
-/* 加载转圈属于必要反馈，保留 */
-@media (prefers-reduced-motion: reduce) {
-  *:not(.animate-spin),
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    animation-delay: 0ms !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-/* 侧栏当前项指示条：只用 transform 移动，高度在移动前一次性设置 */
-.sidebar-active-indicator {
-  position: absolute;
-  top: 0;
-  left: 0.25rem;
-  width: 3px;
-  border-radius: 9999px;
-  background-color: theme('colors.primary.500');
-  pointer-events: none;
-  opacity: 0;
-  will-change: transform;
-  transition:
-    transform var(--motion-base) var(--ease-out),
-    opacity var(--motion-fast) var(--ease-out-soft);
-}
-
-.sidebar-active-indicator[data-visible='true'] {
-  opacity: 1;
-}
-
-.sidebar-active-indicator[data-instant='true'] {
-  transition: none;
 }
 
 /* 卡片悬停：阴影画在伪元素上，只过渡它的 opacity，避免逐帧重绘 box-shadow */

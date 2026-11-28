@@ -1,10 +1,37 @@
 <!doctype html>
-<html lang="zh-CN">
+<html
+  lang="zh-CN"
+  data-palette="graphite"
+  data-material="halo"
+  data-type="sage-type"
+  data-fx="liquid geometry space typeset curve"
+  data-theme="light"
+  data-motion="full"
+  data-transparency="full"
+>
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>XY2API - AI API Gateway</title>
+    <!-- First frame: theme, motion and glass from the stored choice or the system, before the styles paint.
+         Same rules as src/composables/useAppearance.ts. The nonce placeholder is filled by the server (CSP). -->
+    <script nonce="__CSP_NONCE_VALUE__">
+      (function () {
+        var r = document.documentElement
+        function ls(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
+        function mq(q) { return !!(window.matchMedia && window.matchMedia(q).matches) }
+        var t = ls('theme')
+        var dark = t === 'dark' || (t !== 'light' && mq('(prefers-color-scheme: dark)'))
+        var mg = ls('appearance_motion_glass') || (ls('motion_preference') === 'reduced' ? 'reduce' : 'system')
+        var motionOff = mg === 'reduce' || (mg !== 'on' && mq('(prefers-reduced-motion: reduce)'))
+        var glassOff = mg !== 'on' && mq('(prefers-reduced-transparency: reduce)')
+        r.classList.toggle('dark', dark)
+        r.setAttribute('data-theme', dark ? 'dark' : 'light')
+        r.setAttribute('data-motion', motionOff ? 'reduce' : 'full')
+        r.setAttribute('data-transparency', glassOff ? 'reduce' : 'full')
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

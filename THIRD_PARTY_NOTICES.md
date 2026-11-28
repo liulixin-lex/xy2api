@@ -63,6 +63,22 @@ import flow:
 [LiteLLM](https://github.com/BerriAI/litellm) model price list (MIT), fetched at runtime through
 the [Wei-Shaw/model-price-repo](https://github.com/Wei-Shaw/model-price-repo) mirror.
 
+## Fonts
+
+The admin and user interface ships four typefaces, self-hosted (no request to a font service at runtime). Only the
+Latin subsets are included, as WOFF2 files in `frontend/src/assets/fonts/`, each beside its licence text (`OFL-*.txt`).
+All four are licensed under the [SIL Open Font License 1.1](https://openfontlicense.org); the files were taken from the
+[Fontsource](https://fontsource.org) packages listed below and are unmodified.
+
+| Typeface | Copyright | Package | Files |
+|---|---|---|---|
+| [Inter Tight](https://github.com/rsms/inter-tight) | 2022 The Inter Project Authors | `@fontsource-variable/inter-tight` 5.3.0 | `inter-tight-latin-wght-normal.woff2` |
+| [Geist](https://github.com/vercel/geist-font) | 2024 The Geist Project Authors | `@fontsource-variable/geist` 5.3.0 | `geist-latin-wght-normal.woff2` |
+| [Geist Mono](https://github.com/vercel/geist-font) | 2024 The Geist Project Authors | `@fontsource-variable/geist-mono` 5.3.0 | `geist-mono-latin-wght-normal.woff2` |
+| [Instrument Serif](https://github.com/Instrument/instrument-serif) | 2022 The Instrument Serif Project Authors | `@fontsource/instrument-serif` 5.3.0 | `instrument-serif-latin-400-italic.woff2` |
+
+Chinese text uses the system's own fonts (PingFang SC and its fallbacks); no Chinese font is bundled.
+
 ---
 
 No affiliation with or endorsement by any of these projects is implied.

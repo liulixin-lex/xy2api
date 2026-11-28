@@ -28,7 +28,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   perms.manage = true
   Object.values(api).forEach((fn) => fn.mockReset())
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
 })
 afterAll(() => { delete document.documentElement.dataset.motion })
 

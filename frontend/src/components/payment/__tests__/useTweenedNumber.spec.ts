@@ -45,7 +45,7 @@ describe('useTweenedNumber', () => {
   })
 
   it('keeps the last figure while the source drops to zero (the row is folding away)', async () => {
-    document.documentElement.dataset.motion = 'reduced'
+    document.documentElement.dataset.motion = 'reduce'
     const t = harness(300)
     t.source.value = 0
     await nextTick()
@@ -56,7 +56,7 @@ describe('useTweenedNumber', () => {
   })
 
   it('jumps straight to the value when reduced motion is on', async () => {
-    document.documentElement.dataset.motion = 'reduced'
+    document.documentElement.dataset.motion = 'reduce'
     const t = harness(100)
     t.source.value = 900
     await nextTick()

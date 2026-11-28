@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, type Ref } from 'vue'
-import { useMotionPreference } from '@/composables/useMotionPreference'
+import { useAppearance } from '@/composables/useAppearance'
 import {
   BUBBLE_STORAGE_KEY,
   clampBubblePoint,
@@ -52,7 +52,7 @@ function savePosition(position: BubblePosition) {
  * pointercancel and lostpointercapture and is re-clamped on resize/rotation.
  */
 export function useFloatingBubble(leftInset: Ref<number>) {
-  const { reducedMotion } = useMotionPreference()
+  const { motionReduced: reducedMotion } = useAppearance()
   const viewport = ref({ width: typeof window === 'undefined' ? 1024 : window.innerWidth, height: typeof window === 'undefined' ? 768 : window.innerHeight })
   const safeArea = ref({ top: 0, bottom: 0 })
   const position = ref<BubblePosition>(loadPosition())

@@ -1,0 +1,41 @@
+/* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite.css). Keep token names and selectors in step with it. */
+/* =====================================================================
+   石墨 graphite · 两种主题共用的配色细节（主控维护；G1、G2 需要改这里时在回报里说明）
+   ===================================================================== */
+/* 深色的名次阶梯：往中灰收，不往深底收 */
+:root[data-palette="graphite"][data-theme="dark"] [data-rank-scope],
+:root[data-palette="graphite"][data-theme="dark"] {
+  --rank-2: color-mix(in oklab, var(--rank-base) 80%, var(--rank-mix));
+  --rank-3: color-mix(in oklab, var(--rank-base) 63%, var(--rank-mix));
+  --rank-4: color-mix(in oklab, var(--rank-base) 47%, var(--rank-mix));
+  --rank-5: color-mix(in oklab, var(--rank-base) 33%, var(--rank-mix));
+}
+/* 未读提示点用 --notify */
+:root[data-palette="graphite"] .tool__badge,
+:root[data-palette="graphite"] .notice__dot { background: var(--notify); }
+:root[data-palette="graphite"] .notice.is-read .notice__dot { background: transparent; }
+/* （K2 研究5）删掉两条「请求是墨」时代的规则：
+   1. .urow.is-open 改成「框起来的一行」——当时强调色和请求同为墨，选中（指标色）和抽屉已打开（强调色）分不开；
+      现在请求是天空蓝、强调色是藏青墨，回到底座的写法（强调色淡底 + 竖条）就分得开。
+   2. 请求被选中、运维页面积压到 .05 / .025——天空蓝的面积是「光」，不是灰板，回到 --area-top。 */
+
+/* 运维页仍用墨色的两张图（错误率、每百请求换号次数；不变量：平时用墨，越线才用状态色）：只有这两张的面积留一层薄雾 */
+:root[data-palette="graphite"] :is(.ops-errc, .ops-swc) { --area-top: .06; }
+:root[data-palette="graphite"][data-theme="dark"] :is(.ops-errc, .ops-swc) { --area-top: .035; }
+/* 运维 KPI 带里 SLA、错误率两格的迷你曲线也是墨色：面积同样只留薄雾（QPS、TPS 两格保持指标色的面积） */
+:root[data-palette="graphite"] .ops-kpi:is([data-kpi="sla"], [data-kpi="err"]) { --area-top-spark: .05; }
+
+/* 有指标的纸上（仪表盘、使用记录），对照虚线（昨日同时段）和背景线（前 12 位用户里没选中的线）跟着所选指标的色相，
+   只用透明度弱化：一张图里只有「指标色的深浅」，没有另一层灰线 */
+:root[data-palette="graphite"] .paper[data-metric] {
+  --m-ghost: color-mix(in oklab, var(--metric) 52%, transparent);
+  --m-spaghetti: color-mix(in oklab, var(--metric) 20%, transparent);
+}
+:root[data-palette="graphite"][data-theme="dark"] .paper[data-metric] {
+  --m-ghost: color-mix(in oklab, var(--metric) 48%, transparent);
+  --m-spaghetti: color-mix(in oklab, var(--metric) 22%, transparent);
+}
+/* 前 12 位用户：没选中的行，迷你线和占比条从灰墨换成「指标色 34% + 浅墨」——仍是弱的，但不是灰 */
+:root[data-palette="graphite"] .urow:not([aria-pressed="true"]) .urow__line { stroke: color-mix(in oklab, var(--metric) 34%, var(--ink-4)); }
+:root[data-palette="graphite"] .urow:not([aria-pressed="true"]) .urow__dot { fill: color-mix(in oklab, var(--metric) 34%, var(--ink-4)); }
+:root[data-palette="graphite"] .urow:not([aria-pressed="true"]) .urow__bar i { background: color-mix(in oklab, var(--metric) 34%, var(--ink-4)); }

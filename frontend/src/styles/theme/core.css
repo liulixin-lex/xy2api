@@ -1,0 +1,289 @@
+/* Ported from the approved prototype (设计规划/原型/第八轮/core/tokens.css, core/type.css). Keep token names and selectors in step with it.
+   Only the palette-independent tokens: the palette is graphite (graphite*.css), the material halo and the type sage-type (halo.css). */
+
+/* ---------------------------------------------------------------------
+   1. 与配色无关的令牌：圆角、线宽、间距、层级、动效
+   --------------------------------------------------------------------- */
+:root {
+  /* 圆角（不变量：结构 0 / 控件 2 / 浮层 4 / 头像与状态点全圆） */
+  --r-struct: 0px;
+  --r-ctl: 2px;
+  --r-float: 4px;
+  --r-round: 999px;
+
+  /* 线宽（不变量：结构线 1px 发丝，数据线 2px 为全页最粗） */
+  --hair: 1px;
+  --data-stroke: 2px;
+  --spark-stroke: 1.6px;
+  --ghost-stroke: 1.25px;
+
+  /* 间距：8 基数 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --gutter: 12px;            /* 浮条、纸离内容边的距离 */
+  /* --cell-pad-x (20px inside paper) is scoped in theme/app.css: the app's tokens.css keeps 12px for its dense tables. */
+  --cell-pad-y: 16px;
+
+  /* 外壳尺寸 */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --bar-h: 48px;
+  --bar-stick-top: 12px;
+  --hero-space: 12px;        /* 浮条与第一张纸之间的空间；视觉方向可加大，让背景从顶部透出来 */
+  --hit: 44px;               /* 最小可点区域 */
+
+  /* 形状钩子（视觉方向可改成胶囊：999px）。结构元素（纸、格、表格）的 0 圆角不在此列，不可改 */
+  --bar-radius: 2px;         /* 控制条、工具条 */
+  --seg-radius: var(--r-ctl);        /* 分段控件外框 */
+  --seg-thumb-radius: 1px;           /* 分段控件底片 */
+  --chip-radius: var(--r-ctl);       /* 筛选片 */
+  --btn-radius: var(--r-ctl);        /* 按钮、图标按钮 */
+  --readout-radius: 1.5px;           /* 图上的读数标签（贴轴数值、时间、单点高亮的读数）；胶囊设 999px */
+  --single-dim: 26%;                 /* 单点高亮模式下其余项的指标色浓度 */
+
+  /* 层级 */
+  --z-bg: 0;
+  --z-app: 1;
+  --z-bar: 40;
+  --z-drawer: 60;
+  --z-pop: 80;
+  --z-toast: 90;
+  --z-dev: 100;
+
+  /* 动效（沿用仓库 motion.css，另加 --ease-move、--motion-switch） */
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 420ms;
+  --motion-exit: 160ms;
+  --motion-switch: 240ms;
+  --motion-stagger: 45ms;
+  --motion-drawer-in: 260ms;
+  --motion-fade: 180ms;      /* 点数变化时的交叉淡化 */
+  --motion-roll: 400ms;      /* 主数字逐位滚动 */
+  --motion-swap: 120ms;      /* 表体换页、换筛选时的交叉淡化（表头不动） */
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-out-soft: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease-move: cubic-bezier(.77, 0, .175, 1);
+  --theme-dur: 240ms;
+}
+
+/* 指标写字色的兜底：配色没给 --m-*-ink 时，由指标色向一级墨色收 28%（浅色变深、深色变亮）。
+   视觉方向写了自己的指标色，最好也写一套 --m-*-ink（对纸面 ≥ 4.5:1）。 */
+:root {
+  --m-token-ink: color-mix(in oklab, var(--m-token) 72%, var(--ink-1));
+  --m-request-ink: color-mix(in oklab, var(--m-request) 72%, var(--ink-1));
+  --m-cost-ink: color-mix(in oklab, var(--m-cost) 72%, var(--ink-1));
+  --m-cache-ink: color-mix(in oklab, var(--m-cache) 72%, var(--ink-1));
+}
+
+/* ---------------------------------------------------------------------
+   3. 指标色的明度阶梯（名次 1–5），由指标色用 oklab 派生
+   用法：容器上设 --rank-base: var(--m-token)，子元素读 --rank-1…--rank-5
+   --------------------------------------------------------------------- */
+:root {
+  --rank-base: var(--m-token);
+}
+[data-rank-scope], :root {
+  --rank-1: var(--rank-base);
+  --rank-2: color-mix(in oklab, var(--rank-base) 80%, var(--surface-base));
+  --rank-3: color-mix(in oklab, var(--rank-base) 62%, var(--surface-base));
+  --rank-4: color-mix(in oklab, var(--rank-base) 46%, var(--surface-base));
+  --rank-5: color-mix(in oklab, var(--rank-base) 32%, var(--surface-base));
+  --rank-other: var(--m-other);
+}
+
+/* ---------------------------------------------------------------------
+   4. 材质：paper（默认，克制）。投影和背景从配色给的 --shade、--palette-backdrop 派生。
+   视觉 agent 用 data-material 覆盖。
+   --------------------------------------------------------------------- */
+:root,
+:root[data-material="paper"] {
+  --paper-shadow: 0 1px 2px rgba(var(--shade), .05), 0 8px 24px -10px rgba(var(--shade), .10), 0 30px 60px -32px rgba(var(--shade), .16);
+  --paper-edge: inset 0 1px 0 rgba(255, 255, 255, .7);
+  --grain-opacity: .02;
+  --backdrop: var(--palette-backdrop);
+  --glass-blur: 16px;
+  --glass-solid: var(--surface-base);
+
+  /* 背景图层 .app-bg > .bg-photo（默认关闭）。视觉方向设 --backdrop-image 即开启 */
+  --backdrop-image: none;              /* 例如 url("../visual/sky.jpg") 或渐变 */
+  --backdrop-position: center top;
+  --backdrop-size: cover;
+  --backdrop-blur: 0px;
+  --backdrop-tint: transparent;        /* 叠在图片上的染色，例如 rgba(255,250,240,.35) */
+  --backdrop-opacity: 1;
+}
+/* 浮条与磨砂的默认值（配色可覆盖，见 sky） */
+:root {
+  --glass-bg: color-mix(in oklab, var(--surface-base) 78%, transparent);
+  --bar-bg: var(--surface-base);       /* 浮条静止时的底；视觉方向可设成半透明让背景透出来 */
+  --bar-border: var(--line);
+  --bar-rest-shadow: none;             /* 浮条静止时的投影；吸顶后用 --bar-shadow */
+  --bar-rest-filter: none;             /* 浮条静止时的 backdrop-filter，例如 blur(18px) */
+  --btn-primary-bg: var(--accent);
+  --btn-primary-ink: var(--on-accent);
+  --sidebar-bg: var(--surface-recessed);
+  --sidebar-border: var(--line);
+}
+:root[data-theme="dark"],
+:root[data-material="paper"][data-theme="dark"] {
+  --paper-shadow: 0 0 0 1px rgba(0, 0, 0, .2), 0 14px 40px -20px rgba(0, 0, 0, .7);
+  --paper-edge: inset 0 1px 0 rgba(255, 255, 255, .05);
+  --grain-opacity: .03;
+}
+
+/* 透明度降级：磨砂全部换实色 */
+:root[data-transparency="reduce"] {
+  --glass-bg: var(--glass-solid);
+  --glass-blur: 0px;
+}
+
+/* 动效关闭：时长归零（JS 侧同样读 XY.animOK()） */
+:root[data-motion="reduce"],
+:root[data-static] {
+  --motion-fast: 0ms;
+  --motion-base: 0ms;
+  --motion-slow: 0ms;
+  --motion-exit: 0ms;
+  --motion-switch: 0ms;
+  --motion-drawer-in: 0ms;
+  --motion-fade: 0ms;
+  --motion-roll: 0ms;
+  --motion-swap: 0ms;
+  --theme-dur: 0ms;
+}
+
+:root {
+  --cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+
+  /* 字号阶梯（不变量：主数字 40–44 / 500 / 等宽；次要数字 22–24 或 12–13） */
+  --fs-hero: 42px;
+  --fs-num-2: 22px;
+  --fs-title: 18px;
+  --fs-ui: 13px;
+  --fs-small: 12px;
+  --fs-micro: 11px;
+  --fs-axis: 10.5px;
+
+  --fw-ui: 400;
+  --fw-medium: 500;
+  --fw-strong: 600;     /* 全站最重；不变量：不用 800 */
+  --fw-hero: 500;
+
+  --lh-ui: 1.45;
+  --lh-tight: 1.1;
+
+  --track-hero: -0.025em;
+  --track-title: -0.01em;
+  --track-ui: 0;
+  --track-mono: -0.01em;
+
+  --num-features: "tnum" 1, "lnum" 1;
+
+  /* 强调字：标题里 <em> 包的词。默认与标题同族、正体；视觉方向可设斜体衬线 */
+  --font-accent: var(--font-display);
+  --accent-style: normal;
+  --accent-weight: inherit;
+}
+
+/* 默认 = grotesk */
+:root,
+:root[data-type="grotesk"] {
+  --font-ui: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-num: "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
+  --font-display: "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
+  --fw-hero: 500;
+  --track-hero: -0.035em;
+  --track-title: -0.015em;
+  --track-mono: -0.02em;
+  --fs-hero: 42px;
+  --hero-unit-scale: .5;
+}
+
+/* ---------------------------------------------------------------------
+   字体用途类（结构代码只用这些类，不直接写字体族）
+   --------------------------------------------------------------------- */
+/* The app keeps the browser's 16px root size: its pages size everything in rem, and the prototype's 13px root would
+   shrink them all. Text the new components set sizes itself from --fs-*. */
+html {
+  font-family: var(--font-ui);
+  letter-spacing: var(--track-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11" 1, "ss01" 0;
+}
+
+/* 主数字：40–44px，字重 500，等宽数字；单位缩小一半、墨色降一级 */
+.t-hero {
+  font-family: var(--font-num);
+  font-size: var(--fs-hero);
+  font-weight: var(--fw-hero);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--track-hero);
+  font-feature-settings: var(--num-features);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink-1);
+}
+.t-hero .u,
+.t-unit {
+  font-size: calc(1em * var(--hero-unit-scale, .5));
+  color: var(--ink-2);
+  letter-spacing: 0;
+  font-weight: var(--fw-medium);
+}
+.t-hero .u.pre { margin-right: .08em; }
+.t-hero .u.post { margin-left: .06em; }
+
+/* 次要数字（大）：22–24px */
+.t-num2 {
+  font-family: var(--font-num);
+  font-size: var(--fs-num-2);
+  font-weight: var(--fw-hero);
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  font-feature-settings: var(--num-features);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 小号等宽数字：12–13px */
+.t-mono, .num {
+  font-family: var(--font-mono);
+  font-feature-settings: var(--num-features);
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: var(--track-mono);
+}
+
+/* 页面标题 */
+.t-display {
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--track-title);
+  line-height: 1.2;
+}
+
+/* 标题里的强调词：<h1 class="t-display">运维<em>监控</em></h1> */
+.t-display em, .cbar__title em, .drawer__title em, .brand__name em {
+  font-family: var(--font-accent);
+  font-style: var(--accent-style);
+  font-weight: var(--accent-weight);
+}
+
+.t-label { font-size: var(--fs-small); color: var(--ink-3); }
+.t-micro { font-size: var(--fs-micro); color: var(--ink-3); }
+.t-axis {
+  font-family: var(--font-mono);
+  font-size: var(--fs-axis);
+  font-feature-settings: var(--num-features);
+  font-variant-numeric: tabular-nums;
+  fill: var(--ink-3);
+  letter-spacing: var(--track-mono);
+}

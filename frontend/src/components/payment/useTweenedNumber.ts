@@ -1,5 +1,5 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { isReducedMotion } from '@/composables/useMotionPreference'
+import { isMotionReduced as isReducedMotion } from '@/composables/useAppearance'
 
 const DURATION_MS = 260
 

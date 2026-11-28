@@ -45,7 +45,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="app"></div>'
   document.body.className = ''
   document.body.style.overflow = ''
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   markRead.mockReset().mockResolvedValue(undefined)
   dialogClose.mockReset()
 })

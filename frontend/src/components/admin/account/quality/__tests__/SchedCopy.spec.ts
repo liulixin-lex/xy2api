@@ -76,7 +76,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   closeSchedDrawer()
   closeSchedBoard()
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   api.groupBoard.mockResolvedValue(board())
   api.getGroupPolicy.mockResolvedValue(policyFixture)
   api.groupsSummary.mockResolvedValue({ at: '', stale: false, groups: [] })

@@ -1,0 +1,23 @@
+/* The visual foundation: the approved prototype's look (设计规划/原型/第八轮), graphite palette + halo material +
+   sage-type, with the five extra layers space · liquid · typeset (curve and geometry ship with the chart components).
+   <html> carries the switches the prototype reads: data-palette="graphite" data-material="halo" data-type="sage-type"
+   data-fx="…" (fixed, index.html), data-theme (light|dark, with the app's .dark class), data-motion and
+   data-transparency (full|reduce, composables/useAppearance.ts), data-page and data-metric (the shell).
+
+   Everything ported sits in one cascade layer, xy, in the prototype's own order, so its selectors keep the weights they
+   were tuned with; the layer is above Tailwind's base and below its utilities, so a page's utility classes still win. */
+@layer theme, base, xy, components, utilities;
+
+@import './fonts.css';
+@import './properties.css';
+@import './core.css' layer(xy);
+@import './kit.css' layer(xy);
+@import './shell.css' layer(xy);
+@import './halo.css' layer(xy);
+@import './graphite.css' layer(xy);
+@import './graphite-light.css' layer(xy);
+@import './graphite-dark.css' layer(xy);
+@import './fx-space.css' layer(xy);
+@import './fx-typeset.css' layer(xy);
+@import './fx-liquid.css' layer(xy);
+@import './app.css' layer(xy);

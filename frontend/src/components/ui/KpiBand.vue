@@ -1,0 +1,155 @@
+<template>
+  <div
+    ref="band"
+    class="kpi-band"
+    :role="hasTabs ? 'tablist' : undefined"
+    :aria-label="ariaLabel"
+    :style="columns ? { gridTemplateColumns: columns } : { gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }"
+    @keydown="onKeydown"
+  >
+    <div
+      v-for="c in cells"
+      :key="c.id"
+      class="kpi-band__cell kpi"
+      :class="{
+        'is-selected': isTab(c) && c.id === modelValue,
+        'kpi--read': c.role === 'read',
+        'kpi--static': c.role === 'static',
+        'is-fit': scale < 1
+      }"
+      :data-kpi="c.id"
+      :data-metric="isTab(c) ? c.metric : undefined"
+      :role="isTab(c) ? 'tab' : undefined"
+      :tabindex="isTab(c) ? (c.id === modelValue ? 0 : -1) : undefined"
+      :aria-selected="isTab(c) ? (c.id === modelValue ? 'true' : 'false') : undefined"
+      :style="{ '--c': colorOf(c) }"
+      @click="onClick($event, c)"
+    >
+      <slot :name="`cell-${c.id}`" :cell="c">
+        <span class="kpi__lab">
+          <i v-if="c.key !== false && c.role !== 'static'" class="kpi__key"></i>
+          <span class="kpi__name">{{ c.label }}</span>
+          <slot :name="`head-${c.id}`" />
+          <span class="kpi__at"><slot :name="`at-${c.id}`" /></span>
+        </span>
+        <span class="kpi__val t-hero" :style="scale < 1 ? { fontSize: `${baseSize * scale}px` } : undefined">
+          <span class="kpi__num">
+            <NumberRoll :value="values?.[c.id]" :kind="c.numberKind ?? 'int'" :roll="roll" />
+          </span>
+          <slot :name="`after-${c.id}`" />
+        </span>
+        <span v-if="$slots[`sub-${c.id}`]" class="kpi__sub num"><slot :name="`sub-${c.id}`" /></span>
+        <slot :name="`body-${c.id}`" />
+        <div v-if="$slots[`spark-${c.id}`]" class="kpi__spark"><slot :name="`spark-${c.id}`" /></div>
+      </slot>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+/*
+ * The KPI band (theme/kit.css .kpi, fx-space.css): the first block of a paper. Unselected cells are mist, further
+ * away; the selected cell is the paper itself and runs on into the chart below, its neighbours bending into it with a
+ * 12px arc; switching cross-fades mist and paper in 260ms. Tab cells are a tablist (←/→, Enter). When a figure does
+ * not fit, the whole band steps its size down together (92%, 84% … 60%), never cutting a figure.
+ */
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import NumberRoll from './NumberRoll.vue'
+import type { KpiCellDef } from './types'
+import { RELAYOUT_EVENT } from '@/components/layout/shellLayout'
+
+const props = withDefaults(
+  defineProps<{
+    cells: KpiCellDef[]
+    /** The selected tab cell's id */
+    modelValue?: string | null
+    /** Main figures by cell id; null or missing reads "—" */
+    values?: Record<string, number | null | undefined>
+    /** Roll the figures that changed (an automatic refresh), at most four on screen */
+    roll?: boolean
+    /** grid-template-columns; equal columns by default */
+    columns?: string
+    ariaLabel?: string
+  }>(),
+  { modelValue: null, values: undefined, roll: false, columns: undefined, ariaLabel: undefined }
+)
+
+const emit = defineEmits<{ (e: 'update:modelValue', id: string): void }>()
+
+/** Steps the band's figures take together when one does not fit */
+const FIT_STEPS = [1, 0.92, 0.84, 0.76, 0.68, 0.6]
+
+const band = ref<HTMLElement | null>(null)
+const scale = ref(1)
+const baseSize = ref(44)
+let observer: ResizeObserver | null = null
+
+const isTab = (c: KpiCellDef) => c.role === undefined || c.role === 'tab'
+const hasTabs = computed(() => props.cells.some(isTab))
+const colorOf = (c: KpiCellDef) => c.color ?? (c.metric ? `var(--m-${c.metric})` : 'var(--ink-3)')
+
+function onClick(e: MouseEvent, c: KpiCellDef) {
+  if (!isTab(c) || c.id === props.modelValue) return
+  // A button or link inside the cell handles its own click.
+  const inner = (e.target as Element).closest('button, a, input, select, [data-stop]')
+  if (inner && (e.currentTarget as Element).contains(inner)) return
+  emit('update:modelValue', c.id)
+}
+
+function onKeydown(e: KeyboardEvent) {
+  const cell = (e.target as HTMLElement).closest<HTMLElement>('.kpi[role="tab"]')
+  if (!cell || e.target !== cell) return
+  const id = cell.dataset.kpi as string
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    if (id !== props.modelValue) emit('update:modelValue', id)
+    return
+  }
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  e.preventDefault()
+  const tabs = props.cells.filter(isTab).map((c) => c.id)
+  const next = tabs[(tabs.indexOf(id) + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length]
+  emit('update:modelValue', next)
+  void nextTick(() => band.value?.querySelector<HTMLElement>(`.kpi[data-kpi="${CSS.escape(next)}"]`)?.focus())
+}
+
+/**
+ * Picks the largest step at which every figure fits its cell. A figure's width scales with its font size, so its
+ * full-size width is its width now divided by the step it is drawn at.
+ */
+function fit() {
+  const el = band.value
+  if (!el) return
+  const vals = Array.from(el.querySelectorAll<HTMLElement>('.kpi__val'))
+  if (!vals.length) return
+  const now = scale.value
+  baseSize.value = (parseFloat(getComputedStyle(vals[0]).fontSize) || 44 * now) / now
+  let need = 1
+  for (const v of vals) {
+    const avail = v.clientWidth
+    const content = Array.from(v.children).reduce((w, c) => w + c.getBoundingClientRect().width, 0)
+    const full = content / now
+    if (avail > 0 && full > avail + 0.5) need = Math.min(need, avail / full)
+  }
+  scale.value = FIT_STEPS.find((s) => s <= need + 1e-6) ?? FIT_STEPS[FIT_STEPS.length - 1]
+}
+
+const fitSoon = () => void nextTick(fit)
+
+watch(() => [props.values, props.cells], fitSoon, { deep: true })
+
+onMounted(() => {
+  fit()
+  if (typeof ResizeObserver !== 'undefined' && band.value) {
+    observer = new ResizeObserver(fitSoon)
+    observer.observe(band.value)
+  }
+  window.addEventListener(RELAYOUT_EVENT, fitSoon)
+  void document.fonts?.ready.then(fit)
+})
+
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  window.removeEventListener(RELAYOUT_EVENT, fitSoon)
+})
+</script>

@@ -7,8 +7,9 @@ vi.mock('@/composables/useOnboardingTour', () => ({ useOnboardingTour: () => ({ 
 vi.mock('@/composables/usePageEntrance', () => ({ usePageEntrance: vi.fn() }))
 vi.mock('@/stores/onboarding', () => ({ useOnboardingStore: () => ({ setReplayCallback: vi.fn() }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ canAccessAdmin: false }) }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ path: '/admin/dashboard' }) }))
 
-const stubs = { AppSidebar: true, AppHeader: true, CommandPalette: true }
+const stubs = { AppSidebar: true, AppHeader: true, AmbientBackdrop: true, CommandPalette: true }
 
 describe('AppLayout sidebar flag', () => {
   it('counts mounted layouts so the support bubble knows the sidebar is shown', () => {

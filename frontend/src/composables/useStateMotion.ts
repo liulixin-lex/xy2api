@@ -1,6 +1,6 @@
 import { onMounted, onUnmounted, type Ref } from 'vue'
 import { gsap } from 'gsap'
-import { isReducedMotion } from './useMotionPreference'
+import { isMotionReduced as isReducedMotion } from './useAppearance'
 
 /**
  * 状态切换的小动效（数值刷新、区块展开）。系统要求减少动画时 matchMedia 不进入、并还原已播放的动画；

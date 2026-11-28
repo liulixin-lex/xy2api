@@ -46,7 +46,7 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   document.body.innerHTML = '<div id="app"></div>'
   document.body.className = ''
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   getActivePinia()!.state.value.auth = { user: { id: 1, role: 'admin' }, runMode: 'standard' }
 })
 afterAll(() => { delete document.documentElement.dataset.motion })

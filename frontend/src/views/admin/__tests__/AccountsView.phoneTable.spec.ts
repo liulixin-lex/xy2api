@@ -88,7 +88,7 @@ beforeEach(() => {
   perms.manage = true
   localStorage.clear()
   document.body.innerHTML = ''
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   // A phone: under 768px wide (every min-width query fails), a mouse-like pointer.
   window.matchMedia = ((query: string) => ({
     matches: query.includes('pointer: fine'),

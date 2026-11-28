@@ -40,34 +40,34 @@ function touchRule(source: string, selector: string, query = '(pointer: coarse)'
 const px = (rule: string, property: string) => Number(new RegExp(`(?:^|[\\s;{])${property}:\\s*(\\d+)px`).exec(rule)?.[1] ?? NaN)
 
 describe('touch targets', () => {
-  it('header: its own links and the search are 40px, 8px apart', () => {
+  it('bar: its own tools are 40px, 8px apart', () => {
     const source = read('layout/AppHeader.vue')
-    expect(source).toContain('class="header-tools flex shrink-0 items-center gap-1 sm:gap-3"')
-    expect(source.match(/class="header-hit /g)).toHaveLength(3) // search, docs, model plaza
-    expect(source).toMatch(/class="header-hit [^"]*"\s*:title="`\$\{t\('commandPalette\.open'\)\}/)
+    expect(source).toContain('class="tbar header-tools"')
+    // search, docs, model plaza, balance, appearance
+    expect(source.match(/class="tool [^"]*header-hit"/g)).toHaveLength(5)
     expect(px(touchRule(source, '.header-tools'), 'gap')).toBe(8)
     const hit = touchRule(source, '.header-hit')
     expect(px(hit, 'min-width')).toBeGreaterThanOrEqual(40)
     expect(px(hit, 'min-height')).toBeGreaterThanOrEqual(40)
   })
 
-  it("header: the user menu's items, the ones moved in from the header among them, are 40px high and 8px apart", () => {
+  it("bar: the account menu's items, the ones folded in from the bar among them, are 40px high and 8px apart", () => {
     const source = read('layout/AppHeader.vue')
-    expect(source.match(/class="user-menu__list /g)).toHaveLength(3) // the main list, the tour, logout
+    expect(source.match(/class="menu user-menu__list"/g)).toHaveLength(1)
     const list = touchRule(source, '.user-menu__list')
     expect(list).toContain('flex-direction: column;')
     expect(px(list, 'gap')).toBe(8)
-    expect(px(touchRule(source, '.user-menu__list > .dropdown-item'), 'min-height')).toBe(40)
+    expect(px(touchRule(source, '.user-menu__inner .menu__item'), 'min-height')).toBe(40)
   })
 
-  it('header: the bell, the language and the subscription badge are 40px', () => {
+  it('bar: the bell, the language and the subscription badge are 40px', () => {
     const bell = read('common/AnnouncementBell.vue')
     expect(bell).toMatch(/@click="openModal"\s*class="bell-btn /)
     expect(px(touchRule(bell, '.bell-btn'), 'width')).toBe(40)
     expect(px(touchRule(bell, '.bell-btn'), 'height')).toBe(40)
 
     const locale = read('common/LocaleSwitcher.vue')
-    expect(locale).toMatch(/@click="toggleDropdown"[\s\S]*?class="locale-btn /)
+    expect(locale).toMatch(/class="tool tool--lang locale-btn"/)
     expect(px(touchRule(locale, '.locale-btn'), 'min-width')).toBe(40)
     expect(px(touchRule(locale, '.locale-btn'), 'min-height')).toBe(40)
 
@@ -145,18 +145,14 @@ describe('touch targets', () => {
 
   it('sidebar: submenu links are 40px high and 8px from every neighbour', () => {
     const source = read('layout/AppSidebar.vue')
-    expect(source).toContain('class="sidebar-sublist mb-1 ')
-    expect(source).toContain('class="sidebar-link sidebar-sublink ')
+    expect(source).toContain('class="nav__sub sidebar-sublist"')
+    expect(source).toContain('class="nav-link nav-link--sub sidebar-sublink"')
     const list = touchRule(source, '.sidebar-sublist')
     expect(list).toContain('flex-direction: column;')
     expect(px(list, 'gap')).toBe(8)
-    // The group button above and the next item below sit 4px (mb-1) outside the list.
-    expect(source).toMatch(/class="sidebar-link mb-1 w-full"/)
     expect(px(list, 'padding-top')).toBe(4)
     expect(px(list, 'padding-bottom')).toBe(4)
-    const link = touchRule(source, '.sidebar-sublink')
-    expect(px(link, 'min-height')).toBe(40)
-    expect(link).toContain('margin-bottom: 0;')
+    expect(px(touchRule(source, '.sidebar-sublink'), 'min-height')).toBe(40)
   })
 
   it('usage charts: every toggle button is 40px high on touch, its neighbours 8px apart', () => {

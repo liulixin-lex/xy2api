@@ -1,0 +1,143 @@
+<template>
+  <Teleport to="body">
+    <div v-if="rendered" class="drawer-host" :class="{ 'is-open': shown, 'is-closing': !shown }" :style="{ zIndex }">
+      <div class="drawer-scrim" @click="close" @wheel.prevent @touchmove.prevent></div>
+      <aside
+        ref="panel"
+        class="drawer"
+        role="dialog"
+        aria-modal="true"
+        :aria-labelledby="titleId"
+        tabindex="-1"
+        :style="{ '--drawer-w': `${width}px` }"
+        @keydown="onKeydown"
+      >
+        <header class="drawer__head">
+          <div class="drawer__titles">
+            <h2 :id="titleId" class="drawer__title"><slot name="title">{{ title }}</slot></h2>
+            <div v-if="sub || $slots.sub" class="drawer__sub"><slot name="sub">{{ sub }}</slot></div>
+          </div>
+          <div class="drawer__nav">
+            <template v-if="navigable">
+              <button type="button" class="icon-btn" :disabled="!hasPrev" :aria-label="t('nav.prevItem')" :title="`${t('nav.prevItem')} · K`" @click="emit('prev')">
+                <Icon name="chevronUp" size="sm" />
+              </button>
+              <span v-if="positionText" class="drawer__pos num" aria-live="polite">{{ positionText }}</span>
+              <button type="button" class="icon-btn" :disabled="!hasNext" :aria-label="t('nav.nextItem')" :title="`${t('nav.nextItem')} · J`" @click="emit('next')">
+                <Icon name="chevronDown" size="sm" />
+              </button>
+              <span class="drawer__sep"></span>
+            </template>
+            <button type="button" class="icon-btn" :aria-label="t('common.close')" :title="`${t('common.close')} · Esc`" @click="close">
+              <Icon name="x" size="sm" />
+            </button>
+          </div>
+        </header>
+        <div v-if="$slots.header" class="drawer__extra"><slot name="header" /></div>
+        <div v-if="$slots.tabs" class="drawer__tabs"><slot name="tabs" /></div>
+        <div ref="body" class="drawer__body"><slot /></div>
+      </aside>
+    </div>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+/*
+ * The detail drawer (theme/kit.css .drawer, fx-liquid.css): one panel on the right for every detail, over a thin
+ * smoke scrim (no blur). It comes in on a critically damped spring and leaves in 160ms; nothing behind it moves.
+ * Previous / next (also K / J) walk the list it was opened from; Esc closes it and focus goes back to the opener.
+ */
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import Icon from '@/components/icons/Icon.vue'
+import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { isMotionReduced } from '@/composables/useAppearance'
+
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    title?: string
+    sub?: string
+    /** The panel's width in px; below that the viewport less the gutters */
+    width?: number
+    /** Shows previous / next */
+    navigable?: boolean
+    hasPrev?: boolean
+    hasNext?: boolean
+    /** "3 / 20" */
+    positionText?: string
+  }>(),
+  { title: '', sub: undefined, width: 560, navigable: false, hasPrev: false, hasNext: false, positionText: undefined }
+)
+
+const emit = defineEmits<{
+  (e: 'update:open', value: boolean): void
+  (e: 'prev'): void
+  (e: 'next'): void
+}>()
+
+const { t } = useI18n()
+const titleId = `ui-drawer-${useId()}`
+const EXIT_MS = 190
+
+const panel = ref<HTMLElement | null>(null)
+const body = ref<HTMLElement | null>(null)
+const rendered = ref(false)
+const shown = ref(false)
+let exitTimer: ReturnType<typeof setTimeout> | undefined
+
+const close = () => emit('update:open', false)
+
+const { zIndex, trapTab } = useOverlayLayer(() => props.open, {
+  root: computed(() => panel.value?.parentElement ?? null),
+  panel,
+  onEscape: close
+})
+
+function typing(el: EventTarget | null) {
+  const e = el as HTMLElement | null
+  return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable)
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Tab') {
+    trapTab(e)
+    return
+  }
+  if (!props.navigable || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
+  if ((e.key === 'j' || e.key === 'J') && props.hasNext) {
+    e.preventDefault()
+    emit('next')
+  } else if ((e.key === 'k' || e.key === 'K') && props.hasPrev) {
+    e.preventDefault()
+    emit('prev')
+  }
+}
+
+watch(
+  () => props.open,
+  async (open) => {
+    clearTimeout(exitTimer)
+    if (open) {
+      rendered.value = true
+      await nextTick()
+      if (isMotionReduced()) shown.value = true
+      else requestAnimationFrame(() => requestAnimationFrame(() => (shown.value = props.open)))
+      return
+    }
+    shown.value = false
+    if (isMotionReduced()) rendered.value = false
+    else exitTimer = setTimeout(() => (rendered.value = false), EXIT_MS)
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(() => clearTimeout(exitTimer))
+
+/** Scrolls the body back to the top (after previous / next). */
+function resetScroll() {
+  if (body.value) body.value.scrollTop = 0
+}
+
+defineExpose({ resetScroll })
+</script>

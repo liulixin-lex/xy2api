@@ -26,7 +26,7 @@ vi.mock('vue-router', async () => ({
 vi.mock('@/api/supportChat', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/api/supportChat')>()), ...api }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => state.auth }))
 // A real ref, reset in beforeEach, so components that read it reactively follow changes.
-vi.mock('@/composables/useMotionPreference', () => ({ useMotionPreference: () => ({ reducedMotion: state.motion }) }))
+vi.mock('@/composables/useAppearance', () => ({ useAppearance: () => ({ motionReduced: state.motion }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => state.app }))
 
 const stubs = {

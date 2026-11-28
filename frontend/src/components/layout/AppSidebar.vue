@@ -1,88 +1,57 @@
 <template>
-  <aside
-    class="sidebar"
-    :class="[
-      sidebarCollapsed ? 'w-[72px]' : 'w-64',
-      { '-translate-x-full lg:translate-x-0': !mobileOpen }
-    ]"
-  >
-    <!-- Logo/Brand -->
-    <div class="sidebar-header" :class="{ 'sidebar-header-collapsed': sidebarCollapsed }">
-      <!-- Custom Logo or Default Logo -->
-      <router-link
-        :to="homePath"
-        class="sidebar-logo flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shadow-glow transition-opacity hover:opacity-80"
-        @click="handleMenuItemClick(homePath)"
-      >
-        <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
+  <aside class="sidebar" :class="{ 'is-mobile-open': mobileOpen }" :aria-label="t('nav.mainNavigation')">
+    <div class="sidebar__head sidebar-header">
+      <router-link :to="homePath" class="sidebar-logo logo-mark" :aria-label="siteName" @click="handleMenuItemClick(homePath)">
+        <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="" class="sidebar-logo__img" />
       </router-link>
-      <div class="sidebar-brand" :class="{ 'sidebar-brand-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-        <router-link
-          :to="homePath"
-          class="sidebar-brand-title text-lg font-bold text-gray-900 transition-colors hover:text-primary-600 dark:text-white dark:hover:text-primary-400"
-          @click="handleMenuItemClick(homePath)"
-        >
-          {{ siteName }}
+      <div class="sidebar-brand brand" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
+        <router-link :to="homePath" class="brand__name" @click="handleMenuItemClick(homePath)">
+          {{ brandName.lead }}<em v-if="brandName.accent">{{ brandName.accent }}</em>
         </router-link>
-        <!-- Version Badge -->
         <VersionBadge :version="siteVersion" />
       </div>
     </div>
 
-    <!-- Navigation -->
-    <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide relative">
-      <span ref="activeIndicatorRef" class="sidebar-active-indicator" aria-hidden="true"></span>
+    <nav ref="sidebarNavRef" class="sidebar__nav sidebar-nav">
       <!-- Admin View: Admin menu first, then personal menu -->
       <template v-if="canAccessAdmin">
-        <!-- Admin Section -->
-        <div class="sidebar-section">
-          <template v-for="item in adminNavItems" :key="item.path">
+        <ul class="nav sidebar-section">
+          <li v-for="item in adminNavItems" :key="item.path">
             <!-- Collapsible group (has children) -->
             <template v-if="item.children?.length">
               <button
                 type="button"
-                class="sidebar-link mb-1 w-full"
-                :class="{
-                  'sidebar-link-active': isGroupActive(item) && !isGroupExpanded(item),
-                  'sidebar-link-collapsed': sidebarCollapsed
-                }"
+                class="nav-link"
+                :class="{ 'is-active': isGroupActive(item) && (!isGroupExpanded(item) || sidebarCollapsed) }"
+                :aria-expanded="isGroupExpanded(item) ? 'true' : 'false'"
                 :title="sidebarCollapsed ? item.label : undefined"
                 @click="handleGroupClick(item)"
               >
-                <component :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-                <span
-                  class="sidebar-label sidebar-label-flex"
-                  :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
-                  :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
-                >
-                  <span class="min-w-0 truncate">{{ item.label }}</span>
-                  <ChevronDownIcon
-                    class="h-4 w-4 flex-shrink-0 transition-transform duration-200"
-                    :class="isGroupExpanded(item) ? 'rotate-180' : ''"
-                  />
-                </span>
+                <component :is="item.icon" class="ic" />
+                <span class="nav-link__label">{{ item.label }}</span>
+                <ChevronDownIcon class="nav-link__caret" />
               </button>
-              <!-- Children -->
-              <div v-if="!sidebarCollapsed && isGroupExpanded(item)" class="sidebar-sublist mb-1 ml-4 border-l border-gray-200 pl-2 dark:border-dark-600">
-                <router-link
-                  v-for="child in item.children"
-                  :key="child.path"
-                  :to="child.path"
-                  class="sidebar-link sidebar-sublink mb-0.5 py-1.5 text-sm"
-                  :class="{ 'sidebar-link-active': route.path === child.path }"
-                  @click="handleMenuItemClick(child.path)"
-                >
-                  <component :is="child.icon" class="h-4 w-4 flex-shrink-0" />
-                  <span>{{ child.label }}</span>
-                </router-link>
-              </div>
+              <ul v-if="!sidebarCollapsed && isGroupExpanded(item)" class="nav__sub sidebar-sublist">
+                <li v-for="child in item.children" :key="child.path">
+                  <router-link
+                    :to="child.path"
+                    class="nav-link nav-link--sub sidebar-sublink"
+                    :class="{ 'is-active': route.path === child.path }"
+                    :aria-current="route.path === child.path ? 'page' : undefined"
+                    @click="handleMenuItemClick(child.path)"
+                  >
+                    <span class="nav-link__label">{{ child.label }}</span>
+                  </router-link>
+                </li>
+              </ul>
             </template>
             <!-- Normal item (no children) -->
             <router-link
               v-else
               :to="item.path"
-              class="sidebar-link mb-1"
-              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
+              class="nav-link"
+              :class="{ 'is-active': isActive(item.path) }"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
               :title="sidebarCollapsed ? item.label : undefined"
               :id="
                 item.path === '/admin/accounts'
@@ -95,111 +64,95 @@
               "
               @click="handleMenuItemClick(item.path)"
             >
-              <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" />
-              <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-                {{ item.label }}
-                <span v-if="item.badgeCount" class="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold leading-5 text-white">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
-              </span>
+              <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="ic sidebar-svg-icon" />
+              <component v-else :is="item.icon" class="ic" />
+              <span class="nav-link__label">{{ item.label }}</span>
+              <span v-if="item.badgeCount" class="nav-link__badge num">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
             </router-link>
-          </template>
-        </div>
+          </li>
+        </ul>
 
         <!-- Personal Section for Admin (hidden in simple mode) -->
         <div v-if="!authStore.isSimpleMode" class="sidebar-section">
-          <div class="sidebar-section-title" :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-            <span class="sidebar-section-title-text" :class="{ 'sidebar-section-title-text-collapsed': sidebarCollapsed }">
-              {{ t('nav.myAccount') }}
-            </span>
+          <div class="nav__section" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
+            <span class="nav__section-text">{{ t('nav.myAccount') }}</span>
           </div>
-
-          <router-link
-            v-for="item in personalNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
-            @click="handleMenuItemClick(item.path)"
-          >
-            <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" />
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-              {{ item.label }}
-              <span v-if="item.badgeCount" class="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold leading-5 text-white">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
-            </span>
-          </router-link>
+          <ul class="nav">
+            <li v-for="item in personalNavItems" :key="item.path">
+              <router-link
+                :to="item.path"
+                class="nav-link"
+                :class="{ 'is-active': isActive(item.path) }"
+                :aria-current="isActive(item.path) ? 'page' : undefined"
+                :title="sidebarCollapsed ? item.label : undefined"
+                :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+                @click="handleMenuItemClick(item.path)"
+              >
+                <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="ic sidebar-svg-icon" />
+                <component v-else :is="item.icon" class="ic" />
+                <span class="nav-link__label">{{ item.label }}</span>
+                <span v-if="item.badgeCount" class="nav-link__badge num">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
+              </router-link>
+            </li>
+          </ul>
         </div>
       </template>
 
       <!-- Regular User View -->
-      <template v-else-if="!appStore.backendModeEnabled">
-        <div class="sidebar-section">
+      <ul v-else-if="!appStore.backendModeEnabled" class="nav sidebar-section">
+        <li v-for="item in userNavItems" :key="item.path">
           <router-link
-            v-for="item in userNavItems"
-            :key="item.path"
             :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
+            class="nav-link"
+            :class="{ 'is-active': isActive(item.path) }"
+            :aria-current="isActive(item.path) ? 'page' : undefined"
             :title="sidebarCollapsed ? item.label : undefined"
             :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
             @click="handleMenuItemClick(item.path)"
           >
-            <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" />
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-              {{ item.label }}
-              <span v-if="item.badgeCount" class="ml-2 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold leading-5 text-white">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
-            </span>
+            <IsolatedSvg v-if="item.iconSvg" :svg="item.iconSvg" class="ic sidebar-svg-icon" />
+            <component v-else :is="item.icon" class="ic" />
+            <span class="nav-link__label">{{ item.label }}</span>
+            <span v-if="item.badgeCount" class="nav-link__badge num">{{ item.badgeCount > 99 ? '99+' : item.badgeCount }}</span>
           </router-link>
-        </div>
-      </template>
+        </li>
+      </ul>
     </nav>
 
-    <!-- Bottom Section -->
-    <div class="mt-auto border-t border-gray-100 p-3 dark:border-dark-800">
-      <!-- Theme Toggle -->
-      <button
-        @click="toggleTheme"
-        class="sidebar-link mb-2 w-full"
-        :class="{ 'sidebar-link-collapsed': sidebarCollapsed }"
-        :title="sidebarCollapsed ? (isDark ? t('nav.lightMode') : t('nav.darkMode')) : undefined"
-      >
-        <SunIcon v-if="isDark" class="h-5 w-5 flex-shrink-0 text-amber-500" />
-        <MoonIcon v-else class="h-5 w-5 flex-shrink-0" />
-        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{
-          isDark ? t('nav.lightMode') : t('nav.darkMode')
-        }}</span>
+    <div class="sidebar__foot">
+      <button type="button" class="nav-link" :title="sidebarCollapsed ? themeLabel : undefined" @click="toggleTheme">
+        <SunIcon v-if="isDark" class="ic" />
+        <MoonIcon v-else class="ic" />
+        <span class="nav-link__label">{{ themeLabel }}</span>
       </button>
-
-      <!-- Collapse Button -->
       <button
+        type="button"
+        class="nav-link sidebar-collapse"
+        :title="sidebarCollapsed ? t('nav.expand') : undefined"
+        :aria-label="sidebarCollapsed ? t('nav.expand') : t('nav.collapse')"
         @click="toggleSidebar"
-        class="sidebar-link w-full"
-        :class="{ 'sidebar-link-collapsed': sidebarCollapsed }"
-        :title="sidebarCollapsed ? t('nav.expand') : t('nav.collapse')"
       >
-        <ChevronDoubleLeftIcon v-if="!sidebarCollapsed" class="h-5 w-5 flex-shrink-0" />
-        <ChevronDoubleRightIcon v-else class="h-5 w-5 flex-shrink-0" />
-        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ t('nav.collapse') }}</span>
+        <ChevronDoubleLeftIcon v-if="!sidebarCollapsed" class="ic" />
+        <ChevronDoubleRightIcon v-else class="ic" />
+        <span class="nav-link__label">{{ sidebarCollapsed ? t('nav.expand') : t('nav.collapse') }}</span>
       </button>
     </div>
   </aside>
 
-  <!-- Mobile Overlay -->
+  <!-- Below 1024px the sidebar is a drawer: a light scrim closes it -->
   <transition name="fade">
-    <div
-      v-if="mobileOpen"
-      class="fixed inset-0 z-30 bg-black/50 lg:hidden"
-      @click="closeMobile"
-    ></div>
+    <div v-if="mobileOpen" class="sidebar-scrim" @click="closeMobile"></div>
   </transition>
 </template>
 
 <script setup lang="ts">
+/*
+ * The redesign's sidebar (theme/shell.css, fx-space.css): one layer further back in the same light, no panel and no
+ * rule on its edge. The current entry is ink with a 2px accent bar on its left. 248px, 72px folded; below 1024px a
+ * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
+ */
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useSidebarActiveIndicator } from '@/composables/useSidebarActiveIndicator'
+import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -293,8 +246,8 @@ const mobileOpen = computed(() => appStore.mobileOpen)
 const canAccessAdmin = computed(() => authStore.canAccessAdmin)
 const isSuperAdmin = computed(() => authStore.isAdmin)
 const sidebarNavRef = ref<HTMLElement | null>(null)
-const activeIndicatorRef = ref<HTMLElement | null>(null)
-const isDark = ref(document.documentElement.classList.contains('dark'))
+const { isDark, toggleTheme } = useAppearance()
+const themeLabel = computed(() => (isDark.value ? t('nav.lightMode') : t('nav.darkMode')))
 
 const homePath = computed(() =>
   canAccessAdmin.value ? (isSuperAdmin.value ? '/admin/dashboard' : adminAccessStore.adminHomePath) : '/dashboard'
@@ -305,14 +258,14 @@ const homePath = computed(() =>
 // a chevron click records the user's choice, which wins over the automatic
 // state so an active group can still be collapsed manually.
 const groupExpandOverrides = ref<Map<string, boolean>>(new Map())
-useSidebarActiveIndicator(sidebarNavRef, activeIndicatorRef, [
-  () => route.path,
-  () => sidebarCollapsed.value,
-  () => [...groupExpandOverrides.value.entries()].join('|')
-])
 
 // Site settings from appStore (cached, no flicker)
 const siteName = computed(() => appStore.siteName)
+/** A trailing "AI" in the site's name is set in the accent italic (as the prototype's brand). */
+const brandName = computed(() => {
+  const m = /^(.*\S)(\s?AI)$/.exec(siteName.value || '')
+  return m ? { lead: m[1] + (m[2].startsWith(' ') ? ' ' : ''), accent: 'AI' } : { lead: siteName.value, accent: '' }
+})
 const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
 const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
@@ -942,12 +895,6 @@ function toggleSidebar() {
   appStore.toggleSidebar()
 }
 
-function toggleTheme() {
-  isDark.value = !isDark.value
-  document.documentElement.classList.toggle('dark', isDark.value)
-  localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
-}
-
 function closeMobile() {
   appStore.setMobileOpen(false)
 }
@@ -1011,16 +958,6 @@ function handleGroupClick(item: NavItem) {
   groupExpandOverrides.value.set(item.path, true)
 }
 
-// Initialize theme
-const savedTheme = localStorage.getItem('theme')
-if (
-  savedTheme === 'dark' ||
-  (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-) {
-  isDark.value = true
-  document.documentElement.classList.add('dark')
-}
-
 // Fetch admin settings (for feature-gated nav items like Ops).
 watch(
   canAccessAdmin,
@@ -1056,125 +993,21 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.sidebar-logo {
-  flex: 0 0 2.25rem;
-  min-width: 2.25rem;
-}
+/* The sidebar's look is the redesign's shell (theme/shell.css, fx-space.css, app.css); only what is this component's own
+   is here. */
 
-.sidebar-header-collapsed {
-  gap: 0;
-  padding-left: 1.125rem;
-  padding-right: 1.125rem;
-}
-
-.sidebar-brand {
-  min-width: 0;
-  flex: 1 1 auto;
-  white-space: nowrap;
-  transition:
-    max-width 0.22s ease,
-    opacity 0.14s ease,
-    transform 0.14s ease;
-  max-width: 12rem;
-}
-
-.sidebar-brand-collapsed {
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transform: translateX(-4px);
-  pointer-events: none;
-}
-
-.sidebar-brand-title {
+/* The site's logo inside the neutral square: whole, never cropped */
+.sidebar-logo__img {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-link-collapsed {
-  gap: 0;
-  padding-left: 0.875rem;
-  padding-right: 0.875rem;
-}
-
-.sidebar-section-title {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 1.25rem;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.sidebar-section-title-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease;
-}
-
-.sidebar-section-title::after {
-  content: '';
-  position: absolute;
-  left: 0.75rem;
-  right: 0.75rem;
-  top: 50%;
-  height: 1px;
-  background: rgb(229 231 235);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity 0.18s ease;
-}
-
-.dark .sidebar-section-title::after {
-  background: rgb(55 65 81);
-}
-
-.sidebar-section-title-text-collapsed {
-  opacity: 0;
-  transform: translateX(-4px);
-}
-
-.sidebar-section-title-collapsed::after {
-  opacity: 1;
-  transition-delay: 0.08s;
-}
-
-.sidebar-label {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition:
-    max-width 0.2s ease,
-    opacity 0.12s ease,
-    transform 0.12s ease;
-  max-width: 12rem;
-}
-
-.sidebar-label-flex {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.sidebar-label-collapsed {
-  max-width: 0;
-  opacity: 0;
-  transform: translateX(-4px);
-  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 /* Custom SVG icon in sidebar: constrain size without overriding uploaded SVG colors */
 .sidebar-svg-icon {
   color: currentColor;
+  display: block;
 }
 
 /* Touch: submenu links at least 40px tall and 8px from every neighbour, including the
@@ -1190,7 +1023,6 @@ onBeforeUnmount(() => {
 
   .sidebar-sublink {
     min-height: 40px;
-    margin-bottom: 0;
   }
 }
 </style>

@@ -1,331 +1,291 @@
 <template>
-  <header class="glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50">
-    <div class="flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
-      <!-- Left: Mobile Menu Toggle + Page Title. From 1024px the title area takes the room the right side leaves and the
-           description is cut with an ellipsis, so a long one never widens the page (7s-2). -->
-      <!-- Below 1024px the page's name sits right of the menu button on one line, cut with an ellipsis before the
-           buttons on the right give way (they keep their size down to 320px; mobile list plan). -->
-      <div class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
-        <button
-          @click="toggleMobileSidebar"
-          class="btn-ghost btn-icon shrink-0 lg:hidden"
-          :aria-label="t('common.toggleMenu')"
-        >
+  <div class="bars" :class="{ 'is-stuck': stuck }">
+    <div
+      ref="cbarRef"
+      class="cbar"
+      :class="[{ 'is-bulk': state.bulk, 'is-loading': !!state.refresh?.loading }, fitClasses]"
+      :data-fit="fitLevel"
+    >
+      <div ref="mainRef" class="cbar__main" :inert="state.bulk || undefined">
+        <button type="button" class="icon-btn cbar__menu lg:hidden" :aria-label="t('common.toggleMenu')" @click="appStore.toggleMobileSidebar()">
           <Icon name="menu" size="md" />
         </button>
-
-        <div class="min-w-0">
-          <h1 class="truncate text-base font-semibold text-gray-900 dark:text-white lg:text-lg" data-test="page-title">
-            {{ pageTitle }}
-          </h1>
-          <p v-if="pageDescription" class="hidden truncate text-xs text-gray-500 dark:text-dark-400 lg:block">
-            {{ pageDescription }}
-          </p>
-        </div>
-      </div>
-
-      <!-- Right: Announcements + Docs + Language + Subscriptions + Balance + User Dropdown. They keep their size; below
-           1440px (a tablet, or a desktop beside the open navigation) the docs and model plaza links and the frozen amount
-           fold to their icons and the balance, below 1280px the user's name to the avatar, so the page's name keeps its
-           room. -->
-      <div class="header-tools flex shrink-0 items-center gap-1 sm:gap-3">
-        <!-- Page search (Ctrl/⌘K) -->
-        <button
-          type="button"
-          class="header-hit hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white md:flex"
-          :title="`${t('commandPalette.open')} (${commandShortcut})`"
-          :aria-label="t('commandPalette.open')"
-          aria-haspopup="dialog"
-          data-test="open-command-palette"
-          @click="openPalette"
+        <h1
+          v-tip="pageDescription || undefined"
+          class="cbar__title t-display"
+          data-test="page-title"
+          :tabindex="pageDescription ? 0 : undefined"
+        >{{ title }}</h1>
+        <div v-show="state.slots.scope" :ref="(el) => setTarget('scope', el)" class="cbar__scope"></div>
+        <div v-show="state.slots.filters" :ref="(el) => setTarget('filters', el)" class="cbar__filters"></div>
+        <span class="cbar__spacer"></span>
+        <span
+          v-if="state.stamp"
+          v-tip="state.stamp.tip || undefined"
+          class="cbar__stamp"
+          :data-tone="state.stamp.tone || undefined"
+          data-test="bar-stamp"
         >
-          <Icon name="search" size="sm" />
-          <kbd class="hidden rounded border border-gray-200 px-1.5 text-xs font-medium leading-5 dark:border-dark-600 xl:inline">{{ commandShortcut }}</kbd>
-        </button>
-
-        <!-- Announcement Bell -->
-        <AnnouncementBell v-if="user" />
-
-        <!-- Docs Link -->
-        <a
-          v-if="docUrl"
-          :href="docUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          :title="t('nav.docs')"
-          :aria-label="t('nav.docs')"
-          class="header-hit hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white sm:flex"
-        >
-          <Icon name="book" size="sm" />
-          <span class="hidden min-[1440px]:inline">{{ t('nav.docs') }}</span>
-        </a>
-
-        <!-- Model Plaza Entry (in the user menu below md) -->
-        <router-link
-          v-if="user && modelPlazaEnabled"
-          :to="{ path: '/model-plaza', query: { embedded: '1' } }"
-          :title="t('nav.modelPlaza')"
-          :aria-label="t('nav.modelPlaza')"
-          class="header-hit hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white md:flex"
-        >
-          <Icon name="grid" size="sm" />
-          <span class="hidden min-[1440px]:inline">{{ t('nav.modelPlaza') }}</span>
-        </router-link>
-
-        <!-- Language Switcher -->
-        <LocaleSwitcher />
-
-        <!-- Subscription Progress (for users with active subscriptions; not mounted at all when the feature is off) -->
-        <SubscriptionProgressMini v-if="user && subscriptionFeatureEnabled" class="hidden md:block" />
-
-        <!-- Balance Display -->
-        <div
-          v-if="user"
-          class="group relative hidden items-center gap-2 rounded-xl bg-primary-50 px-3 py-1.5 dark:bg-primary-900/20 sm:flex"
-        >
-          <svg
-            class="h-4 w-4 text-primary-600 dark:text-primary-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 00-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 01-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 003 15h-.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0zm3 0h.008v.008H18V10.5zm-12 0h.008v.008H6V10.5z"
-            />
-          </svg>
-          <span class="text-sm font-semibold text-primary-700 dark:text-primary-300">
-            {{ formatHeaderMoney(availableBalance) }}
-          </span>
-          <span
-            v-if="frozenBalance > 0"
-            class="hidden rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/40 dark:text-amber-200 min-[1440px]:inline"
-          >
-            {{ balanceFrozenLabel }}
-          </span>
-          <!-- Folded below 1440px: still read out beside the balance. -->
-          <span v-if="frozenBalance > 0" class="sr-only min-[1440px]:hidden">{{ balanceFrozenLabel }}</span>
-          <div
-            class="pointer-events-none absolute right-0 top-full mt-2 hidden w-56 rounded-lg border border-gray-200 bg-white p-3 text-xs shadow-lg group-hover:block dark:border-dark-700 dark:bg-dark-800"
-          >
-            <div class="flex items-center justify-between">
-              <span class="text-gray-500 dark:text-dark-400">{{ balanceAvailableText }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ formatHeaderMoney(availableBalance) }}</span>
-            </div>
-            <div class="mt-2 flex items-center justify-between">
-              <span class="text-gray-500 dark:text-dark-400">{{ balanceFrozenText }}</span>
-              <span class="font-medium text-amber-700 dark:text-amber-200">{{ formatHeaderMoney(frozenBalance) }}</span>
-            </div>
-            <div class="mt-2 border-t border-gray-100 pt-2 dark:border-dark-700">
-              <div class="flex items-center justify-between">
-                <span class="text-gray-500 dark:text-dark-400">{{ balanceTotalText }}</span>
-                <span class="font-semibold text-gray-900 dark:text-white">{{ formatHeaderMoney(totalBalance) }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- User Dropdown -->
-        <div v-if="user" class="relative" ref="dropdownRef">
+          <span class="lbl">{{ state.stamp.label || t('nav.updatedAt') }}</span>
+          <span class="num">{{ state.stamp.time }}</span>
+        </span>
+        <div v-if="state.refresh" class="cbar__refresh">
+          <UiSwitch
+            v-tip="t('nav.autoRefreshEvery', { n: Math.round(state.refresh.interval / 1000) })"
+            :model-value="state.refresh.auto"
+            :label="t('nav.autoRefreshShort')"
+            :aria-label="t('common.autoRefresh.title')"
+            data-test="bar-auto-refresh"
+            @update:model-value="state.refresh.onToggle"
+          />
           <button
-            ref="userMenuButtonRef"
-            @click="toggleDropdown"
-            class="flex items-center gap-2 rounded-xl p-1.5 transition-colors hover:bg-gray-100 dark:hover:bg-dark-800"
-            :aria-label="t('common.userMenu')"
+            type="button"
+            class="icon-btn refresh-btn"
+            :class="{ 'is-auto': state.refresh.auto && !motionReduced, 'no-ring': state.refresh.ring === false, 'is-spin': spinning }"
+            :style="{ '--ring-dur': `${state.refresh.interval}ms` }"
+            :aria-label="t('common.refresh')"
+            :title="t('common.refresh')"
+            data-test="bar-refresh"
+            @click="refreshNow"
           >
-            <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-white shadow-sm">
-              <img
-                v-if="avatarUrl"
-                :src="avatarUrl"
-                :alt="displayName"
-                class="h-full w-full object-cover"
-              >
-              <span v-else>{{ userInitials }}</span>
-            </div>
-            <div class="hidden min-w-0 max-w-[10rem] text-left xl:block">
-              <div class="truncate text-sm font-medium text-gray-900 dark:text-white">
-                {{ displayName }}
-              </div>
-              <div class="truncate text-xs text-gray-500 dark:text-dark-400">
-                {{ t('admin.users.roles.' + user.role) }}
-              </div>
-            </div>
-            <Icon name="chevronDown" size="sm" class="hidden text-gray-400 xl:block" />
+            <Icon name="refresh" size="sm" class="ic" />
+            <svg v-if="state.refresh.ring !== false" :key="ringKey" class="ring" viewBox="0 0 26 26" aria-hidden="true">
+              <circle cx="13" cy="13" r="12" />
+            </svg>
           </button>
-
-          <!-- Dropdown Menu -->
-          <transition name="dropdown">
-            <div v-if="dropdownOpen" class="dropdown user-menu right-0 mt-2 w-56" data-test="user-menu">
-              <!-- User Info -->
-              <div class="border-b border-gray-100 px-4 py-3 dark:border-dark-700">
-                <div class="text-sm font-medium text-gray-900 dark:text-white">
-                  {{ displayName }}
-                </div>
-                <div class="text-xs text-gray-500 dark:text-dark-400">{{ user.email }}</div>
-              </div>
-
-              <!-- Balance: in the menu wherever the header does not show it whole (below 640px no balance, below 1440px no
-                   frozen amount beside it), so a touch screen reaches it with a tap. -->
-              <div class="border-b border-gray-100 px-4 py-2 dark:border-dark-700 min-[1440px]:hidden">
-                <div class="text-xs text-gray-500 dark:text-dark-400">
-                  {{ t('common.balance') }}
-                </div>
-                <div class="text-sm font-semibold text-primary-600 dark:text-primary-400">
-                  {{ formatHeaderMoney(availableBalance) }}
-                </div>
-                <div v-if="frozenBalance > 0" class="mt-1 text-xs text-amber-600 dark:text-amber-300">
-                  {{ balanceFrozenText }} {{ formatHeaderMoney(frozenBalance) }}
-                </div>
-              </div>
-
-              <div class="user-menu__list py-1">
-                <!-- Below 768px the header has no room for every entry and the page's name with each button its own 40px:
-                     the search, the model plaza and the subscriptions sit here, and the docs below 640px. -->
-                <button type="button" class="dropdown-item w-full md:hidden" data-test="menu-search" @click="openPaletteFromMenu">
-                  <Icon name="search" size="sm" />
-                  {{ t('commandPalette.open') }}
-                </button>
-                <router-link v-if="modelPlazaEnabled" :to="{ path: '/model-plaza', query: { embedded: '1' } }" class="dropdown-item md:hidden" data-test="menu-model-plaza" @click="closeDropdown">
-                  <Icon name="grid" size="sm" />
-                  {{ t('nav.modelPlaza') }}
-                </router-link>
-                <router-link v-if="subscriptionFeatureEnabled && hasActiveSubscriptions" to="/subscriptions" class="dropdown-item md:hidden" data-test="menu-subscriptions" @click="closeDropdown">
-                  <Icon name="creditCard" size="sm" />
-                  {{ t('nav.mySubscriptions') }}
-                </router-link>
-                <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" class="dropdown-item sm:hidden" data-test="menu-docs" @click="closeDropdown">
-                  <Icon name="book" size="sm" />
-                  {{ t('nav.docs') }}
-                </a>
-
-                <router-link to="/profile" @click="closeDropdown" class="dropdown-item">
-                  <Icon name="user" size="sm" />
-                  {{ t('nav.profile') }}
-                </router-link>
-
-                <router-link to="/keys" @click="closeDropdown" class="dropdown-item">
-                  <Icon name="key" size="sm" />
-                  {{ t('nav.apiKeys') }}
-                </router-link>
-
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  class="dropdown-item w-full justify-between disabled:cursor-default disabled:opacity-70"
-                  :aria-checked="reducedMotion ? 'true' : 'false'"
-                  :disabled="systemReducedMotion"
-                  :title="systemReducedMotion ? t('nav.reduceMotionSystem') : undefined"
-                  data-test="toggle-reduce-motion"
-                  @click="toggleReducedMotion"
-                >
-                  <span class="flex items-center gap-2">
-                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h4.5m3 0h9M3.75 6.75h9m3 0h4.5M3.75 17.25h1.5m3 0h12" />
-                    </svg>
-                    {{ t('nav.reduceMotion') }}
-                  </span>
-                  <span
-                    class="relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors duration-150"
-                    :class="reducedMotion ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'"
-                    aria-hidden="true"
-                  >
-                    <span
-                      class="absolute left-0.5 h-3 w-3 rounded-full bg-white shadow-sm transition-transform duration-150"
-                      :class="reducedMotion ? 'translate-x-3' : 'translate-x-0'"
-                    ></span>
-                  </span>
-                </button>
-
-                <a
-                  v-if="authStore.isAdmin"
-                  href="https://github.com/liulixin-lex/xy2api"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  @click="closeDropdown"
-                  class="dropdown-item"
-                >
-                  <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
-                    <path
-                      fill-rule="evenodd"
-                      clip-rule="evenodd"
-                      d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.17 6.839 9.49.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.604-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0112 6.836c.85.004 1.705.114 2.504.336 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.167 22 16.418 22 12c0-5.523-4.477-10-10-10z"
-                    />
-                  </svg>
-                  {{ t('nav.github') }}
-                </a>
-
-              </div>
-
-              <!-- Contact Support (only show if configured) -->
-              <div
-                v-if="contactInfo"
-                class="border-t border-gray-100 px-4 py-2.5 dark:border-dark-700"
-              >
-                <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <svg
-                    class="h-3.5 w-3.5 flex-shrink-0"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M20.25 8.511c.884.284 1.5 1.128 1.5 2.097v4.286c0 1.136-.847 2.1-1.98 2.193-.34.027-.68.052-1.02.072v3.091l-3-3c-1.354 0-2.694-.055-4.02-.163a2.115 2.115 0 01-.825-.242m9.345-8.334a2.126 2.126 0 00-.476-.095 48.64 48.64 0 00-8.048 0c-1.131.094-1.976 1.057-1.976 2.192v4.286c0 .837.46 1.58 1.155 1.951m9.345-8.334V6.637c0-1.621-1.152-3.026-2.76-3.235A48.455 48.455 0 0011.25 3c-2.115 0-4.198.137-6.24.402-1.608.209-2.76 1.614-2.76 3.235v6.226c0 1.621 1.152 3.026 2.76 3.235.577.075 1.157.14 1.74.194V21l4.155-4.155"
-                    />
-                  </svg>
-                  <span>{{ t('common.contactSupport') }}:</span>
-                  <span class="font-medium text-gray-700 dark:text-gray-300">{{
-                    contactInfo
-                  }}</span>
-                </div>
-              </div>
-
-              <div v-if="showOnboardingButton" class="user-menu__list border-t border-gray-100 py-1 dark:border-dark-700">
-                <button @click="handleReplayGuide" class="dropdown-item w-full">
-                  <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
-                    <path
-                      d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 14a1 1 0 110 2 1 1 0 010-2zm1.07-7.75c0-.6-.49-1.25-1.32-1.25-.7 0-1.22.4-1.43 1.02a1 1 0 11-1.9-.62A3.41 3.41 0 0111.8 5c2.02 0 3.25 1.4 3.25 2.9 0 2-1.83 2.55-2.43 3.12-.43.4-.47.75-.47 1.23a1 1 0 01-2 0c0-1 .16-1.82 1.1-2.7.69-.64 1.82-1.05 1.82-2.06z"
-                    />
-                  </svg>
-                  {{ $t('onboarding.restartTour') }}
-                </button>
-              </div>
-
-              <div class="user-menu__list border-t border-gray-100 py-1 dark:border-dark-700">
-                <button
-                  @click="handleLogout"
-                  class="dropdown-item w-full text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
-                >
-                  <svg
-                    class="h-4 w-4"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15M12 9l-3 3m0 0l3 3m-3-3h12.75"
-                    />
-                  </svg>
-                  {{ t('nav.logout') }}
-                </button>
-              </div>
-            </div>
-          </transition>
         </div>
+        <div v-show="state.slots.actions" :ref="(el) => setTarget('actions', el)" class="cbar__actions"></div>
       </div>
+      <div :ref="(el) => setTarget('bulk', el)" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
+      <span class="cbar__progress" aria-hidden="true"></span>
+      <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
-  </header>
+
+    <div ref="tbarRef" class="tbar header-tools" role="toolbar" :aria-label="t('nav.tools')">
+      <!-- Page search (Ctrl/⌘K) -->
+      <button
+        type="button"
+        class="tool tool--search header-hit"
+        :title="`${t('commandPalette.open')} (${commandShortcut})`"
+        :aria-label="t('commandPalette.open')"
+        aria-haspopup="dialog"
+        data-test="open-command-palette"
+        @click="openPalette"
+      >
+        <Icon name="search" size="sm" />
+        <kbd class="kbd">{{ commandShortcut }}</kbd>
+      </button>
+
+      <AnnouncementBell v-if="user" />
+
+      <a
+        v-if="docUrl"
+        :href="docUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        :title="t('nav.docs')"
+        :aria-label="t('nav.docs')"
+        class="tool tool--docs header-hit"
+      >
+        <Icon name="book" size="sm" />
+        <span class="tool__text">{{ t('nav.docs') }}</span>
+      </a>
+
+      <router-link
+        v-if="user && modelPlazaEnabled"
+        :to="{ path: '/model-plaza', query: { embedded: '1' } }"
+        :title="t('nav.modelPlaza')"
+        :aria-label="t('nav.modelPlaza')"
+        class="tool tool--plaza header-hit"
+      >
+        <Icon name="grid" size="sm" />
+        <span class="tool__text">{{ t('nav.modelPlaza') }}</span>
+      </router-link>
+
+      <LocaleSwitcher />
+
+      <SubscriptionProgressMini v-if="user && subscriptionFeatureEnabled" class="tool-sub" />
+
+      <span class="tbar__sep" aria-hidden="true"></span>
+
+      <!-- Balance: the available amount; a tap or click opens available, frozen and total -->
+      <button
+        v-if="user"
+        ref="balanceRef"
+        type="button"
+        class="tool tool--balance header-hit"
+        :aria-label="`${t('common.balance')} ${formatHeaderMoney(availableBalance)}`"
+        :aria-expanded="balanceOpen ? 'true' : 'false'"
+        aria-haspopup="dialog"
+        data-test="header-balance"
+        @click="balanceOpen = !balanceOpen"
+      >
+        <Icon name="creditCard" size="sm" class="tool__ic" />
+        <span class="num">{{ formatHeaderMoney(availableBalance) }}</span>
+        <span v-if="frozenBalance > 0" class="tool__frozen num">{{ balanceFrozenLabel }}</span>
+      </button>
+      <UiPopover v-model:open="balanceOpen" :anchor="balanceRef" placement="bottom-end" padded :aria-label="t('common.balance')">
+        <dl class="kv-pop">
+          <dt>{{ t('common.availableBalance') }}</dt>
+          <dd class="num">{{ formatHeaderMoney(availableBalance) }}</dd>
+          <dt>{{ t('common.frozenBalance') }}</dt>
+          <dd class="num" :class="{ 'kv-pop__warn': frozenBalance > 0 }">{{ formatHeaderMoney(frozenBalance) }}</dd>
+          <dt>{{ t('common.totalBalance') }}</dt>
+          <dd class="num kv-pop__strong">{{ formatHeaderMoney(totalBalance) }}</dd>
+        </dl>
+      </UiPopover>
+
+      <!-- Appearance: theme, motion and glass -->
+      <button
+        ref="appearanceRef"
+        type="button"
+        class="tool tool--icon header-hit"
+        :aria-label="t('nav.appearance')"
+        :title="t('nav.appearance')"
+        :aria-expanded="appearanceOpen ? 'true' : 'false'"
+        aria-haspopup="dialog"
+        data-test="open-appearance"
+        @click="appearanceOpen = !appearanceOpen"
+      >
+        <Icon :name="isDark ? 'moon' : 'sun'" size="sm" />
+      </button>
+      <UiPopover v-model:open="appearanceOpen" :anchor="appearanceRef" placement="bottom-end" padded :aria-label="t('nav.appearance')">
+        <AppearancePanel />
+      </UiPopover>
+
+      <!-- Account -->
+      <button
+        v-if="user"
+        ref="userMenuButtonRef"
+        type="button"
+        class="tool tool--avatar"
+        :aria-label="t('common.userMenu')"
+        :aria-expanded="dropdownOpen ? 'true' : 'false'"
+        aria-haspopup="menu"
+        data-test="open-user-menu"
+        @click="toggleDropdown"
+      >
+        <span class="avatar">
+          <img v-if="avatarUrl" :src="avatarUrl" :alt="displayName" class="avatar__img" />
+          <span v-else>{{ userInitials }}</span>
+        </span>
+      </button>
+      <UiPopover
+        v-if="user"
+        v-model:open="dropdownOpen"
+        :anchor="userMenuButtonRef"
+        placement="bottom-end"
+        role="menu"
+        :aria-label="t('common.userMenu')"
+        :min-width="240"
+        panel-class="user-menu"
+      >
+        <div class="user-menu__inner" data-test="user-menu">
+          <div class="user-menu__who">
+            <div class="user-menu__name">{{ displayName }}</div>
+            <div class="user-menu__meta">{{ user.email }}</div>
+            <div class="user-menu__meta">{{ t('admin.users.roles.' + user.role) }}</div>
+          </div>
+          <div class="menu__sep"></div>
+
+          <!-- Balance here wherever the bar does not show it whole (below 640px no balance, below 1440px no frozen
+               amount beside it), so a touch screen reaches it with a tap. -->
+          <div class="user-menu__balance min-[1440px]:hidden">
+            <span class="user-menu__meta">{{ t('common.balance') }}</span>
+            <span class="num user-menu__amount">{{ formatHeaderMoney(availableBalance) }}</span>
+            <span v-if="frozenBalance > 0" class="num user-menu__frozen">{{ balanceFrozenText }} {{ formatHeaderMoney(frozenBalance) }}</span>
+          </div>
+
+          <div class="menu user-menu__list">
+            <!-- Below 768px the bar has no room for every tool: the search, the model plaza and the subscriptions sit
+                 here, and the docs below 640px. -->
+            <button type="button" class="menu__item md:hidden" data-test="menu-search" @click="openPaletteFromMenu">
+              <Icon name="search" size="sm" class="menu__icon" />
+              {{ t('commandPalette.open') }}
+            </button>
+            <router-link
+              v-if="modelPlazaEnabled"
+              :to="{ path: '/model-plaza', query: { embedded: '1' } }"
+              class="menu__item md:hidden"
+              data-test="menu-model-plaza"
+              @click="closeDropdown"
+            >
+              <Icon name="grid" size="sm" class="menu__icon" />
+              {{ t('nav.modelPlaza') }}
+            </router-link>
+            <router-link
+              v-if="subscriptionFeatureEnabled && hasActiveSubscriptions"
+              to="/subscriptions"
+              class="menu__item md:hidden"
+              data-test="menu-subscriptions"
+              @click="closeDropdown"
+            >
+              <Icon name="creditCard" size="sm" class="menu__icon" />
+              {{ t('nav.mySubscriptions') }}
+            </router-link>
+            <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" class="menu__item sm:hidden" data-test="menu-docs" @click="closeDropdown">
+              <Icon name="book" size="sm" class="menu__icon" />
+              {{ t('nav.docs') }}
+            </a>
+            <router-link to="/profile" class="menu__item" @click="closeDropdown">
+              <Icon name="user" size="sm" class="menu__icon" />
+              {{ t('nav.profile') }}
+            </router-link>
+            <router-link to="/keys" class="menu__item" @click="closeDropdown">
+              <Icon name="key" size="sm" class="menu__icon" />
+              {{ t('nav.apiKeys') }}
+            </router-link>
+            <a
+              v-if="authStore.isAdmin"
+              href="https://github.com/liulixin-lex/xy2api"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="menu__item"
+              @click="closeDropdown"
+            >
+              <Icon name="externalLink" size="sm" class="menu__icon" />
+              {{ t('nav.github') }}
+            </a>
+          </div>
+
+          <!-- Contact Support (only show if configured) -->
+          <template v-if="contactInfo">
+            <div class="menu__sep"></div>
+            <div class="user-menu__contact">
+              <span class="user-menu__meta">{{ t('common.contactSupport') }}</span>
+              <span class="user-menu__contact-v">{{ contactInfo }}</span>
+            </div>
+          </template>
+
+          <template v-if="showOnboardingButton">
+            <div class="menu__sep"></div>
+            <button type="button" class="menu__item" @click="handleReplayGuide">
+              <Icon name="questionCircle" size="sm" class="menu__icon" />
+              {{ t('onboarding.restartTour') }}
+            </button>
+          </template>
+
+          <div class="menu__sep"></div>
+          <button type="button" class="menu__item is-danger" @click="handleLogout">
+            <Icon name="login" size="sm" class="menu__icon" />
+            {{ t('nav.logout') }}
+          </button>
+        </div>
+      </UiPopover>
+      <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+/*
+ * The floating bars (theme/shell.css .bars, fx-liquid.css, fx-space.css): two glass capsules 12px from the content's
+ * edges, sticky. Left, the control bar: the page's title, its range, filters, "updated at", auto refresh, refresh and
+ * its own actions (filled by the page through <PageBar>). Right, the tool bar: search ⌘K, announcements, docs, the
+ * model plaza, language, subscriptions, balance, appearance and the account menu. Once the page scrolls they turn to
+ * frosted glass over a fog band that swallows what scrolls under them.
+ */
+import { ref, computed, inject, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore, useOnboardingStore, useSubscriptionStore } from '@/stores'
@@ -334,21 +294,25 @@ import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
 import Icon from '@/components/icons/Icon.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import AppearancePanel from './AppearancePanel.vue'
 import { sanitizeUrl } from '@/utils/url'
-import { useMotionPreference } from '@/composables/useMotionPreference'
+import { useAppearance } from '@/composables/useAppearance'
 import { useCommandPalette } from '@/composables/useCommandPalette'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { vTip } from '@/utils/tip'
+import { bindGlint, sheen, watchLens } from '@/utils/liquidGlass'
+import { createShellBar, SHELL_BAR_KEY } from './shellBar'
+
+defineProps<{ stuck?: boolean }>()
 
 const router = useRouter()
 const route = useRoute()
 const { t } = useI18n()
-const {
-  reducedMotion,
-  systemReduced: systemReducedMotion,
-  toggleReduced: toggleReducedMotion
-} = useMotionPreference()
+const { isDark, motionReduced } = useAppearance()
 const { openPalette } = useCommandPalette()
 const commandShortcut =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K'
@@ -357,9 +321,24 @@ const authStore = useAuthStore()
 const adminSettingsStore = useAdminSettingsStore()
 const onboardingStore = useOnboardingStore()
 
+// The layout provides the bar's state; standing alone (a test) the header keeps its own.
+const { state, targets } = inject(SHELL_BAR_KEY, () => createShellBar(), true)
+
+const cbarRef = ref<HTMLElement | null>(null)
+const tbarRef = ref<HTMLElement | null>(null)
+const mainRef = ref<HTMLElement | null>(null)
+/** The slots PageBar teleports into */
+function setTarget(key: keyof typeof targets, el: unknown) {
+  targets[key].value = el instanceof HTMLElement ? el : null
+}
+
 const user = computed(() => authStore.user)
 const dropdownOpen = ref(false)
-const dropdownRef = ref<HTMLElement | null>(null)
+const balanceOpen = ref(false)
+const appearanceOpen = ref(false)
+const balanceRef = ref<HTMLButtonElement | null>(null)
+const appearanceRef = ref<HTMLButtonElement | null>(null)
+const userMenuButtonRef = ref<HTMLButtonElement | null>(null)
 const contactInfo = computed(() => appStore.contactInfo)
 const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
@@ -367,34 +346,20 @@ const avatarUrl = computed(() => user.value?.avatar_url?.trim() || '')
 const availableBalance = computed(() => Number(user.value?.balance || 0))
 const frozenBalance = computed(() => Number(user.value?.frozen_balance || 0))
 const totalBalance = computed(() => availableBalance.value + frozenBalance.value)
-const balanceAvailableText = computed(() => t('common.availableBalance') === 'common.availableBalance' ? '可用余额' : t('common.availableBalance'))
-const balanceFrozenText = computed(() => t('common.frozenBalance') === 'common.frozenBalance' ? '冻结金额' : t('common.frozenBalance'))
-const balanceTotalText = computed(() => t('common.totalBalance') === 'common.totalBalance' ? '总余额' : t('common.totalBalance'))
+const balanceFrozenText = computed(() => t('common.frozenBalance'))
 const balanceFrozenLabel = computed(() => `${balanceFrozenText.value} ${formatHeaderMoney(frozenBalance.value)}`)
 
 // 只在标准模式的管理员下显示新手引导按钮
-const showOnboardingButton = computed(() => {
-  return !authStore.isSimpleMode && user.value?.role === 'admin'
-})
+const showOnboardingButton = computed(() => !authStore.isSimpleMode && user.value?.role === 'admin')
 
 const userInitials = computed(() => {
   if (!user.value) return ''
-  // Prefer username, fallback to email
-  if (user.value.username) {
-    return user.value.username.substring(0, 2).toUpperCase()
-  }
-  if (user.value.email) {
-    // Get the part before @ and take first 2 chars
-    const localPart = user.value.email.split('@')[0]
-    return localPart.substring(0, 2).toUpperCase()
-  }
+  if (user.value.username) return user.value.username.substring(0, 2).toUpperCase()
+  if (user.value.email) return user.value.email.split('@')[0].substring(0, 2).toUpperCase()
   return ''
 })
 
-const displayName = computed(() => {
-  if (!user.value) return ''
-  return user.value.username || user.value.email?.split('@')[0] || ''
-})
+const displayName = computed(() => (user.value ? user.value.username || user.value.email?.split('@')[0] || '' : ''))
 
 // 订阅功能关闭时不挂载顶栏订阅徽章（组件 onMounted 会拉取订阅接口）。
 const subscriptionFeatureEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.subscription))
@@ -403,37 +368,31 @@ const subscriptionStore = useSubscriptionStore()
 const hasActiveSubscriptions = computed(() => subscriptionStore.hasActiveSubscriptions)
 
 // /purchase 的标题/描述随站点计费模式切换，与 document.title 共用同一解析。
-const routeMetaKeys = computed(() => resolveRouteMetaKeys(route, {
-  billingMode: resolveSiteBillingMode(appStore.cachedPublicSettings),
-}))
+const routeMetaKeys = computed(() => resolveRouteMetaKeys(route, { billingMode: resolveSiteBillingMode(appStore.cachedPublicSettings) }))
 
 const pageTitle = computed(() => {
   // For custom pages, use the menu item's label instead of generic "自定义页面"
   if (route.name === 'CustomPage') {
     const id = route.params.id as string
     const publicItems = appStore.cachedPublicSettings?.custom_menu_items ?? []
-    const menuItem = publicItems.find((item) => item.id === id)
-      ?? (authStore.isAdmin ? adminSettingsStore.customMenuItems.find((item) => item.id === id) : undefined)
+    const menuItem =
+      publicItems.find((item) => item.id === id) ??
+      (authStore.isAdmin ? adminSettingsStore.customMenuItems.find((item) => item.id === id) : undefined)
     if (menuItem?.label) return menuItem.label
   }
   const titleKey = routeMetaKeys.value.titleKey
-  if (titleKey) {
-    return t(titleKey)
-  }
+  if (titleKey) return t(titleKey)
   return (route.meta.title as string) || ''
 })
 
+/** The route's description: no line of its own in the bar (one line, the title), it is the title's tip. */
 const pageDescription = computed(() => {
   const descKey = routeMetaKeys.value.descriptionKey
-  if (descKey) {
-    return t(descKey)
-  }
+  if (descKey) return t(descKey)
   return (route.meta.description as string) || ''
 })
 
-function toggleMobileSidebar() {
-  appStore.toggleMobileSidebar()
-}
+const title = computed(() => state.title || pageTitle.value)
 
 function toggleDropdown() {
   dropdownOpen.value = !dropdownOpen.value
@@ -443,10 +402,9 @@ function closeDropdown() {
   dropdownOpen.value = false
 }
 
-const userMenuButtonRef = ref<HTMLButtonElement | null>(null)
 /**
- * The search from the user menu (below 768px): the menu item goes with the menu, so the palette is opened from the
- * menu's button and gives focus back to it on closing, as it does to the header's search button.
+ * The search from the account menu (below 768px): the menu item goes with the menu, so the palette is opened from the
+ * menu's button and gives focus back to it on closing, as it does to the bar's search button.
  */
 function openPaletteFromMenu() {
   userMenuButtonRef.value?.focus()
@@ -475,24 +433,86 @@ function formatHeaderMoney(value: number) {
   return `$${value.toFixed(2)}`
 }
 
-function handleClickOutside(event: MouseEvent) {
-  if (dropdownRef.value && !dropdownRef.value.contains(event.target as Node)) {
-    closeDropdown()
+/* ---- Refresh: the button spins once; the countdown ring starts over ---- */
+const spinning = ref(false)
+const ringKey = ref(0)
+function refreshNow() {
+  state.refresh?.onRefresh()
+  ringKey.value++
+  if (motionReduced.value) return
+  spinning.value = false
+  void nextTick(() => {
+    spinning.value = true
+    setTimeout(() => (spinning.value = false), 560)
+  })
+}
+// An automatic refresh restarts the ring too (PageBar bumps the revision on every refresh).
+watch(
+  () => state.revision,
+  () => ringKey.value++
+)
+
+/* ---- When the bar runs out of room it gives way step by step, never cutting the title or an action:
+   1 "updated at" keeps only the time · 2 "auto" keeps only the switch · 3 secondary buttons keep only their icon
+   (.btn--foldable with a .btn__label) · 4 "updated at" folds away. ---- */
+const FIT_STEPS = [[], ['fit-1'], ['fit-1', 'fit-2'], ['fit-1', 'fit-2', 'fit-3'], ['fit-1', 'fit-2', 'fit-3', 'fit-6']]
+const fitLevel = ref(0)
+const fitClasses = computed(() => FIT_STEPS[fitLevel.value])
+let fitFrame = 0
+async function fit() {
+  fitFrame = 0
+  const main = mainRef.value
+  if (!main) return
+  for (let level = 0; level < FIT_STEPS.length; level++) {
+    fitLevel.value = level
+    await nextTick()
+    if (main.scrollWidth <= main.clientWidth + 1) return
   }
 }
+const fitSoon = () => {
+  if (!fitFrame) fitFrame = requestAnimationFrame(() => void fit())
+}
+watch(() => [title.value, state.stamp?.time, !!state.refresh, state.revision, state.slots.scope, state.slots.filters, state.slots.actions], fitSoon)
+
+/* ---- The bulk bar: a sheen across the glass as it comes in ---- */
+watch(
+  () => state.bulk,
+  (on) => {
+    if (on && cbarRef.value) sheen(cbarRef.value)
+  }
+)
+
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && state.bulk && !e.defaultPrevented && state.onBulkClear) state.onBulkClear()
+}
+
+const cleanups: Array<() => void> = []
+let resizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
-  document.addEventListener('click', handleClickOutside)
+  for (const [bar, kind] of [[cbarRef.value, 'bar'], [tbarRef.value, 'bar']] as const) {
+    if (!bar) continue
+    cleanups.push(watchLens(bar, kind), bindGlint(bar))
+  }
+  if (typeof ResizeObserver !== 'undefined' && cbarRef.value) {
+    resizeObserver = new ResizeObserver(fitSoon)
+    resizeObserver.observe(cbarRef.value)
+  }
+  document.addEventListener('keydown', onKeydown)
+  fitSoon()
 })
 
 onBeforeUnmount(() => {
-  document.removeEventListener('click', handleClickOutside)
+  cleanups.forEach((fn) => fn())
+  resizeObserver?.disconnect()
+  document.removeEventListener('keydown', onKeydown)
+  if (fitFrame) cancelAnimationFrame(fitFrame)
 })
 </script>
 
 <style scoped>
-/* Touch (pointer: coarse, mobile list plan): the header's controls are 40px to hit and 8px apart (the bell, the
-   language and the subscription badge set their own 40px); a mouse keeps them as they are. */
+/* Touch (pointer: coarse, mobile list plan): the bar's tools are 40px to hit and 8px apart; the account menu's items
+   40px high and 8px apart. A mouse keeps them as they are. */
 @media (pointer: coarse) {
   .header-tools {
     gap: 8px;
@@ -502,33 +522,13 @@ onBeforeUnmount(() => {
     min-height: 40px;
     justify-content: center;
   }
-  /* The user menu's items, the ones moved in from the header among them: 40px high and 8px apart. */
   .user-menu__list {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-  .user-menu__list > .dropdown-item {
+  .user-menu__inner .menu__item {
     min-height: 40px;
   }
-}
-/* The user menu never runs past the visible height (a phone on its side, with the balance in it): it scrolls on its
-   own, the page behind it does not. Its top sits 62-64px down (below the avatar button and the 8px gap, mt-2), so 72px
-   off the height leaves at least 8px free below. dvh follows the browser's address bar, vh is the fallback. */
-.user-menu {
-  max-height: calc(100vh - 72px);
-  max-height: calc(100dvh - 72px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.dropdown-enter-active,
-.dropdown-leave-active {
-  transition: all 0.2s ease;
-}
-
-.dropdown-enter-from,
-.dropdown-leave-to {
-  opacity: 0;
-  transform: scale(0.95) translateY(-4px);
 }
 </style>

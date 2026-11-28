@@ -54,10 +54,6 @@ vi.mock('@/composables/useCommandPalette', async (importOriginal) => {
   }
 })
 
-vi.mock('@/composables/useSidebarActiveIndicator', () => ({
-  useSidebarActiveIndicator: vi.fn()
-}))
-
 vi.mock('@/composables/useBatchImageAccess', () => ({
   useBatchImageAccess: () => ({ canUseBatchImage: ref(false), refreshBatchImageAccess: vi.fn() })
 }))

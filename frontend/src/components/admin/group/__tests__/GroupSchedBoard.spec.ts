@@ -57,7 +57,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   closeSchedBoard()
   perms.granted = ['accounts:view', 'groups:view']
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   api.groupBoard.mockReset().mockResolvedValue(board())
   api.groupsSummary.mockReset().mockResolvedValue({ at: '', stale: false, groups: [] })
   groupsApi.setMemberPinned.mockReset()
