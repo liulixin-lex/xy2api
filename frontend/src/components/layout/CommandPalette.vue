@@ -256,7 +256,7 @@ onBeforeUnmount(() => {
   color: var(--ink-1);
 }
 .cp-input__in::placeholder {
-  color: var(--ink-4);
+  color: var(--ink-placeholder);
 }
 .cp-list {
   max-height: min(60vh, 420px);

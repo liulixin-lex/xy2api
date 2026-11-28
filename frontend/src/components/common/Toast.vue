@@ -15,7 +15,7 @@
           v-for="toast in toasts"
           :key="toast.id"
           :class="[
-            'xy-glass-pop pointer-events-auto min-w-[320px] max-w-md overflow-hidden'
+            'xy-toast-pane pointer-events-auto min-w-[320px] max-w-md overflow-hidden'
           ]"
         >
           <div class="p-4">
@@ -119,8 +119,9 @@ const removeToast = (id: string) => {
 </script>
 
 <style scoped>
-/* A small pane of the pop's glass (theme/app.css .xy-glass-pop): it slides in from the right edge and fades out;
-   with reduced motion it only fades. */
+/* A small solid pane in the pop's look (theme/app.css .xy-toast-pane: no backdrop-filter, so a queue of them never
+   breaks the screen's budget of four): it slides in from the right edge and fades out; with reduced motion it only
+   fades. */
 .toast-title {
   color: var(--ink-1);
   font-weight: var(--fw-medium);
