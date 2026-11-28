@@ -6,7 +6,6 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import './demo-tokens.css'
 import AreaChart from '../AreaChart.vue'
 import FocusLines from '../FocusLines.vue'
 import Spark from '../Spark.vue'
