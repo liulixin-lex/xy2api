@@ -610,8 +610,10 @@ onUnmounted(() => {
   opacity: 0.6;
 }
 
+/* Text is written in full (redesign): a long choice wraps inside the trigger, never an ellipsis. */
 .select-value {
-  @apply flex-1 truncate text-left;
+  @apply min-w-0 flex-1 text-left;
+  overflow-wrap: anywhere;
 }
 
 .select-icon {
