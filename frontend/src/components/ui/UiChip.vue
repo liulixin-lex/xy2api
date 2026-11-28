@@ -23,5 +23,5 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ (e: 'remove'): void }>()
 const { t } = useI18n()
-const removeLabel = computed(() => `${t('common.remove')} ${props.label} ${props.value}`.trim())
+const removeLabel = computed(() => [t('common.remove'), props.label, props.value].filter(Boolean).join(' '))
 </script>

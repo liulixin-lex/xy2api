@@ -17,7 +17,7 @@
       :data-value="String(op.value)"
       :aria-checked="isOn(op) ? 'true' : 'false'"
       :aria-disabled="op.disabled ? 'true' : undefined"
-      :tabindex="isOn(op) ? 0 : -1"
+      :tabindex="op === tabStop ? 0 : -1"
       :title="op.title"
       @click="pick(op)"
     >
@@ -32,7 +32,7 @@
  * option. The drop moves its position and width together; with the liquid layer it stretches and settles back, and
  * a press squeezes it. ←/→ move the choice; a disabled option is skipped and only reports the click.
  */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { moveSegThumb } from '@/utils/liquidGlass'
 import { isMotionReduced } from '@/composables/useAppearance'
 import type { SegmentedOption } from './types'
@@ -61,6 +61,8 @@ let slide: Animation | null = null
 let observer: ResizeObserver | null = null
 
 const isOn = (op: SegmentedOption<T>) => op.value === props.modelValue
+/** The option that takes Tab: the chosen one, or the first enabled one while none is. */
+const tabStop = computed(() => props.options.find(isOn) ?? props.options.find((o) => !o.disabled))
 
 function pick(op: SegmentedOption<T>) {
   if (op.disabled) {
@@ -76,7 +78,10 @@ function onKeydown(e: KeyboardEvent) {
   if (!live.length) return
   e.preventDefault()
   const i = live.findIndex(isOn)
-  const next = live[(i + (e.key === 'ArrowLeft' ? -1 : 1) + live.length) % live.length]
+  // From no enabled choice, Left lands on the last option and Right on the first.
+  const next = i < 0
+    ? live[e.key === 'ArrowLeft' ? live.length - 1 : 0]
+    : live[(i + (e.key === 'ArrowLeft' ? -1 : 1) + live.length) % live.length]
   emit('update:modelValue', next.value)
   void nextTick(() => root.value?.querySelector<HTMLElement>(`.seg__opt[data-value="${CSS.escape(String(next.value))}"]`)?.focus())
 }

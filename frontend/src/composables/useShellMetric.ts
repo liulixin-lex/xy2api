@@ -8,40 +8,51 @@ import { onScopeDispose, readonly, ref, toValue, watch, type MaybeRefOrGetter } 
  */
 export type ShellMetric = 'token' | 'request' | 'cost' | 'cache'
 
-const ALIASES: Record<string, ShellMetric> = {
-  token: 'token',
-  tokens: 'token',
-  request: 'request',
-  requests: 'request',
-  cost: 'cost',
-  actual_cost: 'cost',
-  money: 'cost',
-  cache: 'cache'
-}
+const ALIASES = new Map<string, ShellMetric>([
+  ['token', 'token'],
+  ['tokens', 'token'],
+  ['request', 'request'],
+  ['requests', 'request'],
+  ['cost', 'cost'],
+  ['actual_cost', 'cost'],
+  ['money', 'cost'],
+  ['cache', 'cache']
+])
 
 /** Maps a page's own id (tokens, requests, actual_cost…) to the shell's four, or null. */
 export function toShellMetric(id: string | null | undefined): ShellMetric | null {
-  return id ? (ALIASES[id] ?? null) : null
+  return id ? (ALIASES.get(id) ?? null) : null
 }
 
 const current = ref<ShellMetric | null>(null)
-let owner: symbol | null = null
+/** Mounted claims, oldest first: the newest one with a metric wins; one without a metric claims nothing. */
+const claims: Array<{ metric: ShellMetric | null }> = []
 
-/** The page's selected metric, while the calling component is mounted. */
+function settle() {
+  let metric: ShellMetric | null = null
+  for (let i = claims.length - 1; i >= 0 && !metric; i--) metric = claims[i].metric
+  current.value = metric
+}
+
+/**
+ * The page's selected metric, while the calling component (or effect scope) lives. Several may be mounted (a paper
+ * per section): the newest with a metric wins, and when it goes the one before it shows again.
+ */
 export function useShellMetric(source: MaybeRefOrGetter<string | null | undefined>) {
-  const me = Symbol('shell-metric')
-  owner = me
+  const claim = { metric: null as ShellMetric | null }
+  claims.push(claim)
   watch(
     () => toShellMetric(toValue(source)),
     (m) => {
-      if (owner === me) current.value = m
+      claim.metric = m
+      settle()
     },
     { immediate: true }
   )
   onScopeDispose(() => {
-    if (owner !== me) return
-    owner = null
-    current.value = null
+    const i = claims.indexOf(claim)
+    if (i >= 0) claims.splice(i, 1)
+    settle()
   })
 }
 

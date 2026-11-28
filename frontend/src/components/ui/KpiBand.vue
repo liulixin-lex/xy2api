@@ -20,7 +20,7 @@
       :data-kpi="c.id"
       :data-metric="isTab(c) ? c.metric : undefined"
       :role="isTab(c) ? 'tab' : undefined"
-      :tabindex="isTab(c) ? (c.id === modelValue ? 0 : -1) : undefined"
+      :tabindex="isTab(c) ? (c.id === tabStop ? 0 : -1) : undefined"
       :aria-selected="isTab(c) ? (c.id === modelValue ? 'true' : 'false') : undefined"
       :style="{ '--c': colorOf(c) }"
       @click="onClick($event, c)"
@@ -86,6 +86,11 @@ let observer: ResizeObserver | null = null
 
 const isTab = (c: KpiCellDef) => c.role === undefined || c.role === 'tab'
 const hasTabs = computed(() => props.cells.some(isTab))
+/** The tab that takes Tab: the selected one, or the first while none is. */
+const tabStop = computed(() => {
+  const tabs = props.cells.filter(isTab)
+  return tabs.find((c) => c.id === props.modelValue)?.id ?? tabs[0]?.id
+})
 const colorOf = (c: KpiCellDef) => c.color ?? (c.metric ? `var(--m-${c.metric})` : 'var(--ink-3)')
 
 function onClick(e: MouseEvent, c: KpiCellDef) {
@@ -105,10 +110,14 @@ function onKeydown(e: KeyboardEvent) {
     if (id !== props.modelValue) emit('update:modelValue', id)
     return
   }
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
   e.preventDefault()
   const tabs = props.cells.filter(isTab).map((c) => c.id)
-  const next = tabs[(tabs.indexOf(id) + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length]
+  const i = tabs.indexOf(id)
+  const next =
+    e.key === 'Home' ? tabs[0]
+    : e.key === 'End' ? tabs[tabs.length - 1]
+    : tabs[(i + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length]
   emit('update:modelValue', next)
   void nextTick(() => band.value?.querySelector<HTMLElement>(`.kpi[data-kpi="${CSS.escape(next)}"]`)?.focus())
 }
