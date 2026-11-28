@@ -6,21 +6,16 @@
       aria-atomic="true"
     >
       <TransitionGroup
-        enter-active-class="transition ease-out duration-300"
-        enter-from-class="opacity-0 translate-x-full"
-        enter-to-class="opacity-100 translate-x-0"
-        leave-active-class="transition ease-in duration-200"
-        leave-from-class="opacity-100 translate-x-0"
-        leave-to-class="opacity-0 translate-x-full"
+        enter-active-class="toast-enter-active"
+        enter-from-class="toast-enter-from"
+        leave-active-class="toast-leave-active"
+        leave-to-class="toast-leave-to"
       >
         <div
           v-for="toast in toasts"
           :key="toast.id"
           :class="[
-            'pointer-events-auto min-w-[320px] max-w-md overflow-hidden rounded-lg shadow-lg',
-            'bg-white dark:bg-dark-800',
-            'border-l-4',
-            getBorderColor(toast.type)
+            'xy-glass-pop pointer-events-auto min-w-[320px] max-w-md overflow-hidden'
           ]"
         >
           <div class="p-4">
@@ -37,15 +32,13 @@
 
               <!-- Content -->
               <div class="min-w-0 flex-1">
-                <p v-if="toast.title" class="text-sm font-semibold text-gray-900 dark:text-white">
+                <p v-if="toast.title" class="toast-title text-sm">
                   {{ toast.title }}
                 </p>
                 <p
                   :class="[
                     'text-sm leading-relaxed',
-                    toast.title
-                      ? 'mt-1 text-gray-600 dark:text-gray-300'
-                      : 'text-gray-900 dark:text-white'
+                    toast.title ? 'toast-body mt-1' : 'toast-title'
                   ]"
                 >
                   {{ toast.message }}
@@ -55,7 +48,7 @@
               <!-- Close button -->
               <button
                 @click="removeToast(toast.id)"
-                class="-m-1 flex-shrink-0 rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+                class="toast-close -m-1 flex-shrink-0 p-1"
                 aria-label="Close notification"
               >
                 <Icon name="x" size="sm" />
@@ -64,7 +57,7 @@
           </div>
 
           <!-- Progress bar -->
-          <div v-if="toast.duration" class="h-1 bg-gray-100 dark:bg-dark-700">
+          <div v-if="toast.duration" class="toast-track">
             <div
               :class="['h-full toast-progress', getProgressBarColor(toast.type)]"
               :style="{ animationDuration: `${toast.duration}ms` }"
@@ -99,32 +92,23 @@ const getToastIconName = (type: string): 'checkCircle' | 'xCircle' | 'exclamatio
   }
 }
 
+/** The status tokens (theme/): the icon in the status's ink, the time line in its colour. */
 const getIconColor = (type: string): string => {
   const colors: Record<string, string> = {
-    success: 'text-green-500',
-    error: 'text-red-500',
-    warning: 'text-yellow-500',
-    info: 'text-blue-500'
-  }
-  return colors[type] || colors.info
-}
-
-const getBorderColor = (type: string): string => {
-  const colors: Record<string, string> = {
-    success: 'border-green-500',
-    error: 'border-red-500',
-    warning: 'border-yellow-500',
-    info: 'border-blue-500'
+    success: 'text-[var(--ok-ink)]',
+    error: 'text-[var(--err-ink)]',
+    warning: 'text-[var(--warn-ink)]',
+    info: 'text-[var(--ink-2)]'
   }
   return colors[type] || colors.info
 }
 
 const getProgressBarColor = (type: string): string => {
   const colors: Record<string, string> = {
-    success: 'bg-green-500',
-    error: 'bg-red-500',
-    warning: 'bg-yellow-500',
-    info: 'bg-blue-500'
+    success: 'bg-[var(--ok)]',
+    error: 'bg-[var(--err)]',
+    warning: 'bg-[var(--warn)]',
+    info: 'bg-[var(--ink-3)]'
   }
   return colors[type] || colors.info
 }
@@ -135,19 +119,61 @@ const removeToast = (id: string) => {
 </script>
 
 <style scoped>
+/* A small pane of the pop's glass (theme/app.css .xy-glass-pop): it slides in from the right edge and fades out;
+   with reduced motion it only fades. */
+.toast-title {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.toast-body {
+  color: var(--ink-2);
+}
+.toast-close {
+  border-radius: var(--r-ctl);
+  color: var(--ink-3);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.toast-close:hover {
+  background-color: var(--surface-hover);
+  color: var(--ink-1);
+}
+.toast-track {
+  height: 2px;
+  background-color: color-mix(in oklab, var(--ink-1) 6%, transparent);
+}
+.toast-enter-active {
+  transition: opacity 200ms var(--ease-out), transform var(--fx-dur-pop, 260ms) var(--fx-ease-pop, var(--ease-out));
+}
+.toast-leave-active {
+  transition: opacity var(--motion-exit, 160ms) var(--ease-in), transform var(--motion-exit, 160ms) var(--ease-in);
+}
+.toast-enter-from {
+  opacity: 0;
+  transform: translateX(24px);
+}
+.toast-leave-to {
+  opacity: 0;
+  transform: translateX(12px);
+}
+:root[data-motion='reduce'] .toast-enter-from,
+:root[data-motion='reduce'] .toast-leave-to {
+  transform: none;
+}
 .toast-progress {
   width: 100%;
+  transform-origin: left center;
   animation-name: toast-progress-shrink;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
 
+/* The time left, drawn with a transform only (no layout per frame). */
 @keyframes toast-progress-shrink {
   from {
-    width: 100%;
+    transform: scaleX(1);
   }
   to {
-    width: 0%;
+    transform: scaleX(0);
   }
 }
 </style>

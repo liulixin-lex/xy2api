@@ -3,10 +3,10 @@
     <!-- Mini Progress Display -->
     <button
       @click="toggleTooltip"
-      class="sub-mini-btn flex cursor-pointer items-center gap-2 rounded-xl bg-purple-50 px-3 py-1.5 transition-colors hover:bg-purple-100 dark:bg-purple-900/20 dark:hover:bg-purple-900/30"
+      class="sub-mini-btn tool flex cursor-pointer items-center gap-2"
       :title="t('subscriptionProgress.viewDetails')"
     >
-      <Icon name="creditCard" size="sm" class="text-purple-600 dark:text-purple-400" />
+      <Icon name="creditCard" size="sm" class="sub-mini-icon" />
       <div class="flex items-center gap-1.5">
         <!-- Combined progress indicator -->
         <div class="flex items-center gap-0.5">
@@ -17,7 +17,7 @@
             :class="getProgressDotClass(sub)"
           ></div>
         </div>
-        <span class="text-xs font-medium text-purple-700 dark:text-purple-300">
+        <span class="sub-mini-count num">
           {{ activeSubscriptions.length }}
         </span>
       </div>
@@ -27,13 +27,13 @@
     <transition name="dropdown">
       <div
         v-if="tooltipOpen"
-        class="absolute right-0 z-50 mt-2 w-[340px] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl dark:border-dark-700 dark:bg-dark-800"
+        class="sub-mini-panel xy-glass-pop absolute right-0 z-50 mt-2 w-[340px] overflow-hidden"
       >
-        <div class="border-b border-gray-100 p-3 dark:border-dark-700">
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+        <div class="sub-mini-rule p-3">
+          <h3 class="sub-mini-title text-sm">
             {{ t('subscriptionProgress.title') }}
           </h3>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
+          <p class="sub-mini-muted mt-0.5 text-xs">
             {{ t('subscriptionProgress.activeCount', { count: activeSubscriptions.length }) }}
           </p>
         </div>
@@ -42,10 +42,10 @@
           <div
             v-for="subscription in displaySubscriptions"
             :key="subscription.id"
-            class="border-b border-gray-50 p-3 last:border-b-0 dark:border-dark-700/50"
+            class="sub-mini-rule p-3 last:bg-none"
           >
             <div class="mb-2 flex items-center justify-between">
-              <span class="text-sm font-medium text-gray-900 dark:text-white">
+              <span class="sub-mini-name text-sm">
                 {{ subscription.group?.name || `Group #${subscription.group_id}` }}
               </span>
               <span
@@ -62,10 +62,10 @@
               <!-- Unlimited subscription badge -->
               <div
                 v-if="isUnlimited(subscription)"
-                class="flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-50 to-teal-50 px-2.5 py-1.5 dark:from-emerald-900/20 dark:to-teal-900/20"
+                class="sub-mini-unlimited flex items-center gap-2 px-2.5 py-1.5"
               >
-                <span class="text-lg text-emerald-600 dark:text-emerald-400">∞</span>
-                <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <span class="text-lg">∞</span>
+                <span class="text-xs font-medium">
                   {{ t('subscriptionProgress.unlimited') }}
                 </span>
               </div>
@@ -73,12 +73,12 @@
               <!-- Progress bars for limited subscriptions -->
               <template v-else>
                 <div v-if="subscription.group?.daily_limit_usd" class="flex items-center gap-2">
-                  <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
+                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[10.5px]">{{
                     t('subscriptionProgress.daily')
                   }}</span>
-                  <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
+                  <div class="sub-mini-track h-1.5 min-w-0 flex-1 rounded-full">
                     <div
-                      class="h-1.5 rounded-full transition-all"
+                      class="h-1.5 rounded-full"
                       :class="
                         getProgressBarClass(
                           subscription.daily_usage_usd,
@@ -93,7 +93,7 @@
                       }"
                     ></div>
                   </div>
-                  <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
+                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[10.5px]">
                     {{
                       formatUsage(subscription.daily_usage_usd, subscription.group?.daily_limit_usd)
                     }}
@@ -101,12 +101,12 @@
                 </div>
 
                 <div v-if="subscription.group?.weekly_limit_usd" class="flex items-center gap-2">
-                  <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
+                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[10.5px]">{{
                     t('subscriptionProgress.weekly')
                   }}</span>
-                  <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
+                  <div class="sub-mini-track h-1.5 min-w-0 flex-1 rounded-full">
                     <div
-                      class="h-1.5 rounded-full transition-all"
+                      class="h-1.5 rounded-full"
                       :class="
                         getProgressBarClass(
                           subscription.weekly_usage_usd,
@@ -121,7 +121,7 @@
                       }"
                     ></div>
                   </div>
-                  <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
+                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[10.5px]">
                     {{
                       formatUsage(subscription.weekly_usage_usd, subscription.group?.weekly_limit_usd)
                     }}
@@ -129,12 +129,12 @@
                 </div>
 
                 <div v-if="subscription.group?.monthly_limit_usd" class="flex items-center gap-2">
-                  <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
+                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[10.5px]">{{
                     t('subscriptionProgress.monthly')
                   }}</span>
-                  <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
+                  <div class="sub-mini-track h-1.5 min-w-0 flex-1 rounded-full">
                     <div
-                      class="h-1.5 rounded-full transition-all"
+                      class="h-1.5 rounded-full"
                       :class="
                         getProgressBarClass(
                           subscription.monthly_usage_usd,
@@ -149,7 +149,7 @@
                       }"
                     ></div>
                   </div>
-                  <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
+                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[10.5px]">
                     {{
                       formatUsage(
                         subscription.monthly_usage_usd,
@@ -163,11 +163,11 @@
           </div>
         </div>
 
-        <div class="border-t border-gray-100 p-2 dark:border-dark-700">
+        <div class="sub-mini-foot p-2">
           <router-link
             to="/subscriptions"
             @click="closeTooltip"
-            class="block w-full py-1 text-center text-xs text-primary-600 hover:underline dark:text-primary-400"
+            class="sub-mini-link block w-full py-1 text-center text-xs hover:underline"
           >
             {{ t('subscriptionProgress.viewAll') }}
           </router-link>
@@ -233,20 +233,20 @@ function isUnlimited(sub: UserSubscription): boolean {
 function getProgressDotClass(sub: UserSubscription): string {
   // Unlimited subscriptions get a special color
   if (isUnlimited(sub)) {
-    return 'bg-emerald-500'
+    return 'bg-[var(--ok)]'
   }
   const maxPercentage = getMaxUsagePercentage(sub)
-  if (maxPercentage >= 90) return 'bg-red-500'
-  if (maxPercentage >= 70) return 'bg-orange-500'
-  return 'bg-green-500'
+  if (maxPercentage >= 90) return 'bg-[var(--err)]'
+  if (maxPercentage >= 70) return 'bg-[var(--warn)]'
+  return 'bg-[var(--ok)]'
 }
 
 function getProgressBarClass(used: number | undefined, limit: number | null | undefined): string {
-  if (!limit || limit === 0) return 'bg-gray-400'
+  if (!limit || limit === 0) return 'bg-[var(--ink-4)]'
   const percentage = ((used || 0) / limit) * 100
-  if (percentage >= 90) return 'bg-red-500'
-  if (percentage >= 70) return 'bg-orange-500'
-  return 'bg-green-500'
+  if (percentage >= 90) return 'bg-[var(--err)]'
+  if (percentage >= 70) return 'bg-[var(--warn)]'
+  return 'bg-[var(--ok)]'
 }
 
 function getProgressWidth(used: number | undefined, limit: number | null | undefined): string {
@@ -278,9 +278,9 @@ function getDaysRemainingClass(expiresAt: string): string {
   const expires = new Date(expiresAt)
   const diff = expires.getTime() - now.getTime()
   const days = Math.ceil(diff / (1000 * 60 * 60 * 24))
-  if (days <= 3) return 'text-red-600 dark:text-red-400'
-  if (days <= 7) return 'text-orange-600 dark:text-orange-400'
-  return 'text-gray-500 dark:text-dark-400'
+  if (days <= 3) return 'text-[var(--err-ink)]'
+  if (days <= 7) return 'text-[var(--warn-ink)]'
+  return 'text-[var(--ink-3)]'
 }
 
 function toggleTooltip() {
@@ -319,14 +319,62 @@ onBeforeUnmount(() => {
     min-height: 40px;
   }
 }
-.dropdown-enter-active,
+/* The bar's tool button (theme/shell.css .tool): ink, no colour block; the dots carry the state. */
+.sub-mini-icon {
+  color: var(--ink-3);
+}
+.sub-mini-count {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+/* The panel: the pop's glass (theme/app.css); rules between its blocks fade at both ends. */
+.sub-mini-rule {
+  background-image: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
+  background-position: left bottom;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.sub-mini-foot {
+  background-image: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
+  background-position: left top;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.sub-mini-link {
+  color: var(--accent-ink);
+}
+.sub-mini-title,
+.sub-mini-name {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.sub-mini-muted {
+  color: var(--ink-3);
+}
+.sub-mini-track {
+  background-color: color-mix(in oklab, var(--ink-1) 8%, transparent);
+}
+.sub-mini-unlimited {
+  border-radius: var(--r-ctl);
+  background-color: var(--ok-soft);
+  color: var(--ok-ink);
+}
+.dropdown-enter-active {
+  transition: opacity 140ms var(--ease-out), transform var(--fx-dur-pop, 220ms) var(--fx-ease-pop, var(--ease-out));
+}
 .dropdown-leave-active {
-  transition: all 0.2s ease;
+  transition: opacity var(--motion-exit, 120ms) var(--ease-in), transform var(--motion-exit, 120ms) var(--ease-in);
 }
 
 .dropdown-enter-from,
 .dropdown-leave-to {
   opacity: 0;
-  transform: scale(0.95) translateY(-4px);
+  transform: scale(0.965);
+  transform-origin: calc(100% - 16px) 0;
+}
+:root[data-motion='reduce'] .dropdown-enter-active,
+:root[data-motion='reduce'] .dropdown-leave-active {
+  transition: none;
 }
 </style>

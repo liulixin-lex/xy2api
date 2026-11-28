@@ -541,10 +541,9 @@ function whyOf(view: PerfView): string {
   outline: 2px solid var(--sq-ring);
   outline-offset: -2px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .gperf__toggle svg {
-    transition: none;
-  }
+/* Reduced motion (the appearance setting, <html data-motion>): the caret turns at once. */
+:root[data-motion='reduce'] .gperf__toggle svg {
+  transition: none;
 }
 .gperf__marks {
   display: inline-flex;

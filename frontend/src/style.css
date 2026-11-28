@@ -550,12 +550,10 @@
   }
 
   /* ============ 下拉菜单 ============ */
+  /* Material (the pop's glass) in theme/app.css: this layer comes after it. */
   .dropdown {
     @apply absolute z-50;
     padding: 6px;
-    background-color: var(--surface-elevated);
-    border-radius: var(--r-float);
-    box-shadow: var(--pop-shadow);
     @apply origin-top-right animate-scale-in;
   }
 
