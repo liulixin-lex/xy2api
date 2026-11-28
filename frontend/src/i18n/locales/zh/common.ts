@@ -156,10 +156,7 @@ export default {
     placeholder: '输入页面名称，例如“账号”',
     results: '匹配的页面',
     empty: '没有找到匹配的页面',
-    current: '当前页面',
-    hintMove: '选择',
-    hintOpen: '打开',
-    hintClose: '关闭'
+    current: '当前页面'
   },
 
   adminCompliance: {

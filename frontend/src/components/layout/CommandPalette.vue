@@ -3,20 +3,21 @@
     <Transition name="modal" @after-leave="restoreFocus">
       <div
         v-if="open"
-        class="modal-overlay items-start pt-[12vh]"
+        class="modal-overlay cp-overlay items-start pt-[12vh]"
         ref="rootRef"
         :style="{ zIndex: layer.zIndex.value }"
         data-test="command-palette"
         @mousedown.self="closePalette"
       >
         <div
-          class="modal-content max-w-xl overflow-hidden"
+          ref="panelRef"
+          class="modal-content cp-panel max-w-xl"
           role="dialog"
           aria-modal="true"
           :aria-label="t('commandPalette.title')"
         >
-          <div class="flex items-center gap-3 border-b border-gray-200 px-4 dark:border-dark-700">
-            <Icon name="search" size="md" class="flex-shrink-0 text-gray-400 dark:text-dark-400" />
+          <div class="cp-input">
+            <Icon name="search" size="md" class="cp-input__ic" />
             <input
               ref="inputRef"
               v-model="query"
@@ -27,13 +28,13 @@
               :aria-controls="listboxId"
               :aria-activedescendant="activeOptionId"
               :placeholder="t('commandPalette.placeholder')"
-              class="h-12 w-full bg-transparent text-sm text-gray-900 outline-none placeholder:text-gray-400 dark:text-white dark:placeholder:text-dark-400"
+              class="cp-input__in"
               autocomplete="off"
               spellcheck="false"
               data-test="command-palette-input"
               @keydown="onKeydown"
             />
-            <kbd class="hidden flex-shrink-0 rounded border border-gray-200 px-1.5 py-0.5 text-[11px] font-medium text-gray-500 dark:border-dark-600 dark:text-dark-400 sm:inline">Esc</kbd>
+            <kbd class="kbd">Esc</kbd>
           </div>
 
           <ul
@@ -42,7 +43,7 @@
             ref="listRef"
             role="listbox"
             :aria-label="t('commandPalette.results')"
-            class="max-h-[min(60vh,420px)] overflow-y-auto p-2"
+            class="cp-list"
           >
             <li
               v-for="(entry, index) in results"
@@ -50,33 +51,23 @@
               :key="entry.path"
               role="option"
               :aria-selected="index === activeIndex"
-              class="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-100"
-              :class="
-                index === activeIndex
-                  ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
-                  : 'text-gray-700 dark:text-gray-200'
-              "
+              class="cp-item"
+              :class="{ 'is-active': index === activeIndex }"
               data-test="command-palette-option"
               @mousemove="activeIndex = index"
               @click="go(entry)"
             >
-              <span class="min-w-0 truncate">
-                <span v-if="entry.section" class="text-gray-400 dark:text-dark-400">{{ entry.section }} / </span>{{ entry.label }}
+              <span class="cp-item__label">
+                <span v-if="entry.section" class="cp-item__section">{{ entry.section }} / </span>{{ entry.label }}
               </span>
-              <span v-if="entry.path === currentPath" class="flex-shrink-0 text-xs text-gray-400 dark:text-dark-400">
+              <span v-if="entry.path === currentPath" class="cp-item__meta">
                 {{ t('commandPalette.current') }}
               </span>
             </li>
           </ul>
-          <p v-else :id="listboxId" role="status" class="px-4 py-8 text-center text-sm text-gray-500 dark:text-dark-400">
+          <p v-else :id="listboxId" role="status" class="cp-empty">
             {{ t('commandPalette.empty') }}
           </p>
-
-          <div class="hidden items-center gap-4 border-t border-gray-200 px-4 py-2 text-xs text-gray-500 dark:border-dark-700 dark:text-dark-400 sm:flex">
-            <span>↑ ↓ {{ t('commandPalette.hintMove') }}</span>
-            <span>Enter {{ t('commandPalette.hintOpen') }}</span>
-            <span>Esc {{ t('commandPalette.hintClose') }}</span>
-          </div>
         </div>
       </div>
     </Transition>
@@ -90,6 +81,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/icons/Icon.vue'
 import { searchEntries, useCommandPalette, type CommandEntry } from '@/composables/useCommandPalette'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { watchLens } from '@/utils/liquidGlass'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -103,6 +95,7 @@ const inputRef = ref<HTMLInputElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
 let previousFocus: HTMLElement | null = null
 const rootRef = ref<HTMLElement | null>(null)
+const panelRef = ref<HTMLElement | null>(null)
 // A modal layer of the overlay stack: the page is inert below it. The input keeps its own Tab / Escape handling.
 const layer = useOverlayLayer(() => open.value, { root: rootRef, initialFocus: () => inputRef.value, onEscape: () => closePalette() })
 
@@ -114,12 +107,17 @@ watch(query, () => {
   activeIndex.value = 0
 })
 
+// The palette is the same water glass as the bars (theme/fx-liquid.css): its lens is drawn for its size once open.
+let unlens: (() => void) | null = null
 watch(open, async (isOpen) => {
+  unlens?.()
+  unlens = null
   if (!isOpen) return
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   query.value = ''
   activeIndex.value = 0
   await nextTick()
+  if (panelRef.value) unlens = watchLens(panelRef.value, 'pop')
   inputRef.value?.focus()
 })
 
@@ -204,5 +202,99 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   // 布局随路由重建；打开状态是模块级的，卸载时收起，免得新页面带着未聚焦的面板出现
   closePalette()
+  unlens?.()
 })
 </script>
+
+<style scoped>
+/* ⌘K (theme/fx-liquid.css): water glass over a thin, tinted scrim; results write their whole name (no ellipsis). */
+.cp-overlay {
+  background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 80%, var(--fx-amb, transparent)) 14%, transparent);
+}
+:root[data-theme='dark'] .cp-overlay {
+  background: color-mix(in oklab, color-mix(in oklab, #020306 88%, var(--fx-amb, transparent)) 58%, transparent);
+}
+.cp-panel {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-float);
+  background:
+    radial-gradient(90% 60% at 14% -20%, var(--fx-sheen, transparent) 0%, transparent 62%),
+    color-mix(in oklab, var(--fx-tint, var(--surface-elevated)) 72%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(var(--fx-sat, 1.5));
+  backdrop-filter: blur(20px) saturate(var(--fx-sat, 1.5));
+  box-shadow: var(--fx-drop-stuck, var(--drawer-shadow));
+}
+.cp-panel.fx-lensed {
+  backdrop-filter: var(--fx-lens) saturate(var(--fx-sat, 1.5));
+}
+:root[data-transparency='reduce'] .cp-panel {
+  background: var(--surface-elevated);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.cp-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.cp-input__ic {
+  flex: none;
+  color: var(--ink-3);
+}
+.cp-input__in {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  color: var(--ink-1);
+}
+.cp-input__in::placeholder {
+  color: var(--ink-4);
+}
+.cp-list {
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+}
+.cp-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-ui);
+  color: var(--ink-1);
+  cursor: pointer;
+}
+.cp-item.is-active {
+  background: var(--surface-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.cp-item__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cp-item__section {
+  color: var(--ink-3);
+}
+.cp-item__meta {
+  flex: none;
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+}
+.cp-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: var(--fs-ui);
+  color: var(--ink-3);
+}
+</style>

@@ -31,11 +31,11 @@
   --color-text-muted: var(--ink-3);
   --color-text-muted-on-pill: var(--ink-3);
 
-  /* Switches (scheduling and IQ checks): the brand teal (primary-500) in both themes (12.2) */
-  --color-switch-on: var(--accent);
+  /* Switches (scheduling and IQ checks): green when on, as the redesign's accounts page (--ok); a hollow ink ring off */
+  --color-switch-on: var(--ok);
   --color-switch-off: var(--ink-4);
-  --color-switch-thumb: var(--surface-elevated);
-  --color-switch-thumb-off: var(--surface-elevated);
+  --color-switch-thumb: #ffffff;
+  --color-switch-thumb-off: #ffffff;
 
   /* Status fills (dots) */
   --color-status-ok: var(--ok);
@@ -55,8 +55,8 @@
 
   /* Second round (spec 12): a ticked row under the pointer, still told apart from a hovered or a ticked one */
   --color-bg-selected-hover: color-mix(in oklab, var(--surface-base) 89%, var(--accent));
-  /* A switch that is on, under the pointer (primary-600) */
-  --color-switch-on-hover: color-mix(in oklab, var(--accent) 86%, var(--surface-base));
+  /* A switch that is on, under the pointer */
+  --color-switch-on-hover: color-mix(in oklab, var(--ok) 86%, var(--ink-1));
   /* Capacity fills by use (12.4): background and text. Light yellow text is a step darker than the spec's #a16207,
      which is 4.42:1 on its fill. */
   --color-cap-green-bg: var(--ok-soft);
@@ -149,4 +149,5 @@
   --color-status-info-text: #60a5fa;
   --color-cap-orange-bg: rgb(251 146 60 / 0.16);
   --color-cap-orange-text: #fb923c;
+  --color-switch-thumb-off: #c7d0dc;
 }

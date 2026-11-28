@@ -156,10 +156,7 @@ export default {
     placeholder: 'Type a page name, e.g. "accounts"',
     results: 'Matching pages',
     empty: 'No matching pages',
-    current: 'Current page',
-    hintMove: 'select',
-    hintOpen: 'open',
-    hintClose: 'close'
+    current: 'Current page'
   },
 
   adminCompliance: {
