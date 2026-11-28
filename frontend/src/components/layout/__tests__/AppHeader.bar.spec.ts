@@ -97,6 +97,28 @@ describe('the floating bar', () => {
     expect(auto.value).toBe(true)
   })
 
+  it('gives way step by step when a filter chip is clipped, though the bar itself does not overflow', async () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => (queueMicrotask(() => cb(0)), 1))
+    const w = mountShell(() =>
+      h(PageBar, { title: 'Usage', stamp: '21:40', autoRefresh: false }, { filters: () => h('span', { class: 'chip' }, 'Model claude-sonnet-4-8') })
+    )
+    mounted.push(w)
+    await flushPromises()
+    const cbar = w.get('.cbar').element
+    expect(cbar.className).not.toContain('fit-1')
+    // The chips clip by 20px until the stamp's label and the switch's label give their room (fit-2).
+    const filters = w.get('.cbar__filters').element as HTMLElement
+    Object.defineProperty(filters, 'clientWidth', { configurable: true, get: () => (cbar.classList.contains('fit-2') ? 200 : 180) })
+    Object.defineProperty(filters, 'scrollWidth', { configurable: true, get: () => 200 })
+    filters.appendChild(document.createElement('span'))
+    await flushPromises()
+    await nextTick()
+    expect(cbar.className).toContain('fit-1')
+    expect(cbar.className).toContain('fit-2')
+    expect(cbar.className).not.toContain('fit-3')
+    raf.mockRestore()
+  })
+
   it('leaves no refresh cluster, scope or actions for a page that sets none', () => {
     const w = mountShell(() => null)
     mounted.push(w)

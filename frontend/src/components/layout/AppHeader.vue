@@ -463,10 +463,12 @@ async function fit() {
   fitFrame = 0
   const main = mainRef.value
   if (!main) return
+  // The filter chips shrink inside the bar and clip rather than push it wider: a clipped chip does not fit either.
+  const filters = targets.filters.value
   for (let level = 0; level < FIT_STEPS.length; level++) {
     fitLevel.value = level
     await nextTick()
-    if (main.scrollWidth <= main.clientWidth + 1) return
+    if (main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)) return
   }
 }
 const fitSoon = () => {
@@ -488,6 +490,7 @@ function onKeydown(e: KeyboardEvent) {
 
 const cleanups: Array<() => void> = []
 let resizeObserver: ResizeObserver | null = null
+let chipObserver: MutationObserver | null = null
 
 onMounted(() => {
   for (const [bar, kind] of [[cbarRef.value, 'bar'], [tbarRef.value, 'bar']] as const) {
@@ -498,6 +501,11 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(fitSoon)
     resizeObserver.observe(cbarRef.value)
   }
+  // A chip added or removed changes what the bar has to hold without changing the bar's own size.
+  if (typeof MutationObserver !== 'undefined' && targets.filters.value) {
+    chipObserver = new MutationObserver(fitSoon)
+    chipObserver.observe(targets.filters.value, { childList: true, subtree: true, characterData: true })
+  }
   document.addEventListener('keydown', onKeydown)
   fitSoon()
 })
@@ -505,6 +513,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cleanups.forEach((fn) => fn())
   resizeObserver?.disconnect()
+  chipObserver?.disconnect()
   document.removeEventListener('keydown', onKeydown)
   if (fitFrame) cancelAnimationFrame(fitFrame)
 })
