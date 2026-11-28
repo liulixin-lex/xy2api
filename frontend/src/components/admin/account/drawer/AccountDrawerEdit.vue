@@ -39,6 +39,11 @@
         <span class="af__k">{{ t('admin.accountsDesk.drawer.edit.concurrency') }}</span>
         <input v-model.number="form.concurrency" class="input af__num num" :class="{ 'is-invalid': invalid === 'concurrency' }" :aria-invalid="invalid === 'concurrency' ? 'true' : undefined" type="number" min="1" step="1" name="concurrency" />
       </label>
+      <!-- The RPM limit is an Anthropic OAuth / setup-token setting (the full editor's quota control); empty is no limit. -->
+      <label v-if="rpmApplies" class="af__row">
+        <span class="af__k">{{ t('admin.accountsDesk.drawer.edit.baseRpm') }}</span>
+        <input v-model.number="form.baseRpm" class="input af__num num" :class="{ 'is-invalid': invalid === 'rpm' }" :aria-invalid="invalid === 'rpm' ? 'true' : undefined" type="number" min="0" step="1" name="base_rpm" :placeholder="t('admin.accountsDesk.drawer.edit.baseRpmOff')" data-test="edit-base-rpm" />
+      </label>
     </fieldset>
     <fieldset class="af__g">
       <legend class="af__lg">{{ t('admin.accountsDesk.drawer.edit.billing') }}</legend>
@@ -60,9 +65,11 @@
 <script setup lang="ts">
 /**
  * The account drawer's edit tab (prototype §抽屉 编辑, wiring doc 三·2): the main fields on the first screen in the
- * table's order: name and notes, scheduling and priority, groups, concurrency, the account rate. Only the fields that
- * changed are sent (PUT /admin/accounts/{id}); scheduling goes through its own endpoint as the switch in the table
- * does. A mixed-channel conflict (409) asks once and saves again with the confirmation. Everything else, credentials
+ * table's order: name and notes, scheduling and priority, groups, concurrency and (Anthropic OAuth / setup-token) the
+ * base RPM, the account rate. Only the fields that changed are sent (PUT /admin/accounts/{id}); scheduling goes through
+ * its own endpoint as the switch in the table does. The base RPM lives in the account's extra settings, which a PUT
+ * replaces whole: its save reads the full account first (the table's rows are the lite ones) and changes only the RPM
+ * keys there, as the full editor does. A mixed-channel conflict (409) asks once and saves again with the confirmation. Everything else, credentials
  * and the platform's own settings, is in the full editor ("完整编辑").
  */
 import { computed, reactive, ref, watch } from 'vue'
@@ -87,11 +94,12 @@ const initial = () => ({
   priority: props.account.priority ?? 0,
   groupIds: [...(props.account.group_ids ?? [])],
   concurrency: props.account.concurrency ?? 1,
+  baseRpm: (props.account.base_rpm ?? 0) > 0 ? (props.account.base_rpm as number) : ('' as number | ''),
   rateMultiplier: props.account.rate_multiplier ?? 1
 })
 const form = reactive(initial())
 const saving = ref(false)
-const invalid = ref<'name' | 'priority' | 'concurrency' | 'rate' | null>(null)
+const invalid = ref<'name' | 'priority' | 'concurrency' | 'rpm' | 'rate' | null>(null)
 const message = ref('')
 const msgTone = ref<'ok' | 'err' | null>(null)
 const confirmMixed = ref(false)
@@ -104,6 +112,10 @@ const reset = () => {
   confirmMixed.value = false
 }
 watch(() => props.account.id, reset)
+
+const rpmApplies = computed(() => props.account.platform === 'anthropic' && (props.account.type === 'oauth' || props.account.type === 'setup-token'))
+/** The base RPM as saved: a positive whole number, or 0 for no limit (empty input). */
+const rpmOf = (value: number | '' | null | undefined) => (typeof value === 'number' && value > 0 ? value : 0)
 
 const groupChoices = computed(() => {
   const own = new Set(props.account.group_ids ?? [])
@@ -118,6 +130,7 @@ function validate(): boolean {
   if (!form.name.trim()) invalid.value = 'name'
   else if (!Number.isInteger(form.priority) || form.priority < 0) invalid.value = 'priority'
   else if (!Number.isInteger(form.concurrency) || form.concurrency < 1) invalid.value = 'concurrency'
+  else if (rpmApplies.value && form.baseRpm !== '' && (!Number.isInteger(form.baseRpm) || form.baseRpm < 0)) invalid.value = 'rpm'
   else if (!(typeof form.rateMultiplier === 'number' && form.rateMultiplier >= 0)) invalid.value = 'rate'
   if (invalid.value) {
     message.value = t('admin.accountsDesk.drawer.edit.invalid')
@@ -147,10 +160,25 @@ async function save(confirm = false) {
     if (confirm) patch.confirm_mixed_channel_risk = true
   }
   const schedulableChanged = form.schedulable !== !!a.schedulable
+  const rpmChanged = rpmApplies.value && rpmOf(form.baseRpm) !== rpmOf(a.base_rpm)
   saving.value = true
   message.value = ''
   msgTone.value = null
   try {
+    if (rpmChanged) {
+      const full = await adminAPI.accounts.getById(a.id)
+      const extra: Record<string, unknown> = { ...((full.extra as Record<string, unknown> | undefined) ?? {}) }
+      const rpm = rpmOf(form.baseRpm)
+      if (rpm > 0) {
+        extra.base_rpm = rpm
+        extra.rpm_strategy = typeof extra.rpm_strategy === 'string' && extra.rpm_strategy ? extra.rpm_strategy : 'tiered'
+      } else {
+        delete extra.base_rpm
+        delete extra.rpm_strategy
+        delete extra.rpm_sticky_buffer
+      }
+      patch.extra = extra
+    }
     let updated: Account | null = null
     if (Object.keys(patch).length) updated = await adminAPI.accounts.update(a.id, patch)
     // The scheduling answer is the whole account as it was before the save above: only its switch is taken.

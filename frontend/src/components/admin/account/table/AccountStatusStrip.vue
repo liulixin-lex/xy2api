@@ -234,19 +234,39 @@ button.aseg:focus-visible {
     padding-left: 12px;
   }
 }
-/* A tablet and a phone (phone prototype): "All" and the overload on the first row, the statuses three to a row. */
+/* A tablet and a phone (phone prototype), where the table region fills the screen under the strip: three compact
+   rows, always three, so the table keeps its room and nothing resizes when the counts arrive. "All" and the overload
+   on the first row (with "Disabled" between them when some are), the six statuses three to a row. */
 @media (max-width: 1023px) {
   .acct-strip,
   .acct-strip.has-disabled {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .aseg {
-    min-height: 76px;
-    padding: 12px 14px 10px;
+    min-height: 58px;
+    gap: 4px;
+    padding: 9px 12px 8px;
+  }
+  .aseg .aseg__v {
+    padding-top: 0;
+    font-size: 20px;
+    line-height: 24px;
   }
   .aseg--total {
+    grid-row: 1;
     grid-column: 1 / span 2;
-    min-height: 96px;
+    min-height: 66px;
+  }
+  .aseg--total .aseg__v {
+    font-size: 28px;
+    line-height: 30px;
+  }
+  .acct-strip.has-disabled .aseg--total {
+    grid-column: 1;
+  }
+  .aseg[data-status='disabled'] {
+    grid-row: 1;
+    grid-column: 2;
   }
   .aseg--over {
     grid-row: 1;

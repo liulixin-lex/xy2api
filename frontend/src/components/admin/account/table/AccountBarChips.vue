@@ -42,7 +42,9 @@
 /**
  * The page's chosen filters as chips in the floating bar (prototype: a filter on the page becomes a chip with ✕). The
  * bar's filter slot never scrolls or cuts: the chips that do not fit fold from the right into "+N", whose popover
- * lists them, each still removable. Measured on the rendered widths whenever the slot or the chips change size.
+ * lists them, each still removable. Measured on the rendered widths whenever the slot or the chips change size, in
+ * the next animation frame: the measure then reads the layout the frame does anyway, not a forced one in the middle of
+ * the table's re-render when a filter changes (60fps).
  */
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -55,6 +57,10 @@ export interface BarChip {
   value: string
   tone?: 'accent' | 'warn'
 }
+
+/** Web fonts change the chips' widths once they arrive. Read once per page load: reading document.fonts.ready flushes
+ *  the page's style, too costly on every mount. */
+const fontsReady: Promise<unknown> | null = typeof document !== 'undefined' && document.fonts ? document.fonts.ready : null
 
 const props = defineProps<{ chips: BarChip[] }>()
 const emit = defineEmits<{ remove: [key: string] }>()
@@ -90,18 +96,29 @@ async function fit() {
   if (fits >= props.chips.length) open.value = false
 }
 
+let frame = 0
+const fitSoon = () => {
+  if (!frame) frame = requestAnimationFrame(() => {
+    frame = 0
+    void fit()
+  })
+}
+
 let observer: ResizeObserver | null = null
 onMounted(() => {
-  void fit()
   const slot = rootRef.value?.parentElement
   if (slot && typeof ResizeObserver !== 'undefined') {
-    observer = new ResizeObserver(() => void fit())
+    observer = new ResizeObserver(fitSoon)
     observer.observe(slot)
   }
-  void document.fonts?.ready.then(() => void fit())
+  fitSoon()
+  void fontsReady?.then(fitSoon)
 })
-onBeforeUnmount(() => observer?.disconnect())
-watch(() => props.chips.map((chip) => `${chip.key}:${chip.value}`).join('|'), () => void fit())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (frame) cancelAnimationFrame(frame)
+})
+watch(() => props.chips.map((chip) => `${chip.key}:${chip.value}`).join('|'), fitSoon)
 </script>
 
 <style scoped>

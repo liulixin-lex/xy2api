@@ -120,7 +120,7 @@
             :server-side-sort="true"
             :sort="tableSort"
             :sort-storage-key="ACCOUNT_SORT_STORAGE_KEY"
-            :estimate-row-height="78"
+            :estimate-row-height="rowEstimate"
             :overscan="5"
             :virtualize-threshold="50"
             @sort="handleSort"
@@ -301,7 +301,14 @@
             </template>
           </DataTable>
         </div>
-        <Pagination v-if="total > 0" class="accounts-pagination" :page="shownPage.page" :total="total" :page-size="shownPage.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the sheet's foot. -->
+        <Pagination v-if="pageScroll && total > 0" class="accounts-pagination" :page="shownPage.page" :total="total" :page-size="shownPage.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+      </template>
+      <!-- The table region (a phone, a tablet, or too many columns for the paper): the layout's own pager row, outside
+           the region it measures (#96). Mounted while the list loads too, so its first fit is not in the same frame as
+           the region's resize when the rows arrive (a ResizeObserver loop). -->
+      <template v-if="!pageScroll && (total > 0 || loading)" #pagination>
+        <Pagination class="accounts-pagination" :page="shownPage.page" :total="total" :page-size="shownPage.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
     <AccountDrawer
@@ -526,6 +533,8 @@ const PHONE_DEFAULT_HIDDEN_COLUMNS = [...DEFAULT_HIDDEN_COLUMNS, 'iq_check', 'ca
 // A column that loads its own data asks for it once it is shown again.
 const COLUMN_SOURCES: Record<string, string> = { groups: 'quality', sq_recent: 'quality', today_stats: 'today', usage: 'usage', upstream_balance: 'balance' }
 const { phone, coarse, desktop } = useTableViewport()
+/** The row height the table windows on before it measures (the --row-height of the page's CSS). */
+const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
 const columnVisibility = useColumnVisibility({
   keys: toggleableColumnKeys,
@@ -813,6 +822,12 @@ const columnLayout = computed(() => {
 const paperWidth = ref(0)
 useResizeObserver(accountTableRef, (entries) => {
   paperWidth.value = entries[0]?.contentRect.width ?? 0
+})
+// Read once on mount too: the page starts in the mode it keeps (a 1366 screen with the default columns starts in the
+// region) instead of switching after the observer's first report, which re-laid it out inside that report.
+onMounted(() => {
+  const el = accountTableRef.value
+  if (el && !paperWidth.value) paperWidth.value = el.clientWidth
 })
 const pageScroll = computed(() => desktop.value && (paperWidth.value === 0 || columnLayout.value.min <= paperWidth.value))
 const stickyHead = pageScroll
@@ -1632,6 +1647,13 @@ onUnmounted(() => cancelModalPrefetch?.())
 .accounts-layout {
   --table-stick-top: calc(var(--bar-stick-top) + var(--bar-h) + 8px);
 }
+/* From 768px the rows are the prototype's: three short lines (recent status, capacity) and 5px above and below. A
+   phone keeps the taller touch row (#96). */
+@media (min-width: 768px) {
+  .accounts-layout {
+    --row-height: 68px;
+  }
+}
 .accounts-layout .accounts-pagination {
   border-top: 1px solid var(--line);
 }
@@ -1644,10 +1666,20 @@ onUnmounted(() => cancelModalPrefetch?.())
 .accounts-layout.is-page-sticky :deep(.sticky-header-cell) {
   top: var(--table-stick-top);
 }
-/* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there. */
+/* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
+   The fill is each header cell's own strip above it (a table cell in collapsed borders paints no box-shadow). */
 .accounts-layout.is-head-stuck :deep(.sticky-header-cell) {
   background-color: var(--dt-solid);
-  box-shadow: 0 -9px 0 var(--dt-solid);
+}
+.accounts-layout.is-head-stuck :deep(.sticky-header-cell)::before {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 9px;
+  background: var(--dt-solid);
+  content: '';
+  pointer-events: none;
 }
 /* The accounts table only (prototype): fixed 78px rows, 40px header, the column widths above; other table pages keep
    the shared table's own spacing. */
@@ -1762,10 +1794,9 @@ onUnmounted(() => cancelModalPrefetch?.())
   justify-content: center;
   gap: 2px;
 }
-/* The fixed row height is the table's. */
+/* The row height is the table's least: a cell whose text wraps (a long name) makes its row taller, never cut. */
 .account-table :deep(.table-wrapper .acell) {
-  height: calc(var(--row-height) - 1px);
-  overflow: hidden;
+  min-height: calc(var(--row-height) - 1px);
 }
 .account-table :deep(.acell--row) {
   flex-direction: row;

@@ -36,6 +36,11 @@ const mountChips = () => mount(defineComponent({
   emits: ['remove'],
   setup: (_, { emit }) => () => h(Slot, null, () => h(AccountBarChips, { chips, onRemove: (key: string) => emit('remove', key) }))
 }), { attachTo: document.body })
+/** The chips measure in the next animation frame. */
+const settle = async () => {
+  await new Promise((resolve) => requestAnimationFrame(() => resolve(null)))
+  await flushPromises()
+}
 const shown = (wrapper: ReturnType<typeof mountChips>) =>
   wrapper.findAll('.chip[data-key]').filter((chip) => (chip.element as HTMLElement).style.display !== 'none').map((chip) => chip.attributes('data-key'))
 
@@ -43,7 +48,7 @@ describe('AccountBarChips', () => {
   it('shows the chips that fit and folds the rest into "+N", whose popover lists them removable', async () => {
     room = 250
     const wrapper = mountChips()
-    await flushPromises()
+    await settle()
     // The second chip and room for "+N" (100 + 6 + 100 + 6 + 40 = 252) pass 250: one fits, "+2" after it.
     expect(shown(wrapper)).toEqual(['platform'])
     expect(wrapper.get('[data-test="bar-chips-more"]').text()).toBe('+2')
@@ -59,7 +64,7 @@ describe('AccountBarChips', () => {
   it('shows every chip without "+N" when they all fit', async () => {
     room = 400
     const wrapper = mountChips()
-    await flushPromises()
+    await settle()
     expect(shown(wrapper)).toEqual(['platform', 'status', 'group'])
     expect(wrapper.find('[data-test="bar-chips-more"]').exists()).toBe(false)
     wrapper.unmount()

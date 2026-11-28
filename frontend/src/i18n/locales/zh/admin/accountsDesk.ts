@@ -124,6 +124,7 @@ export default {
         capacity: '容量',
         concurrency: '并发',
         baseRpm: '基础 RPM',
+        baseRpmOff: '不限',
         billing: '倍率',
         rateMultiplier: '账号倍率',
         save: '保存',

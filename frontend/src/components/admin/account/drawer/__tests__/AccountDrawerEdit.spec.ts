@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
-const { update, setSchedulable } = vi.hoisted(() => ({ update: vi.fn(), setSchedulable: vi.fn() }))
-vi.mock('@/api/admin', () => ({ adminAPI: { accounts: { update, setSchedulable } } }))
+const { update, setSchedulable, getById } = vi.hoisted(() => ({ update: vi.fn(), setSchedulable: vi.fn(), getById: vi.fn() }))
+vi.mock('@/api/admin', () => ({ adminAPI: { accounts: { update, setSchedulable, getById } } }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isSimpleMode: false }) }))
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
@@ -16,7 +16,8 @@ const groups = [
   { id: 2, name: 'GPT 标准', platform: 'openai', status: 'active' },
   { id: 3, name: 'GPT 团队', platform: 'openai', status: 'active' }
 ]
-const mountEdit = (canManage = true) => mount(AccountDrawerEdit, { attachTo: document.body, props: { account: account as never, groups: groups as never, canManage } })
+const mountEdit = (canManage = true, acc: Record<string, unknown> = account) => mount(AccountDrawerEdit, { attachTo: document.body, props: { account: acc as never, groups: groups as never, canManage } })
+const claude = { ...account, id: 9, name: 'Claude Max · 01', platform: 'anthropic', type: 'oauth', base_rpm: 20, group_ids: [] }
 
 describe('AccountDrawerEdit', () => {
   beforeEach(() => {
@@ -69,6 +70,47 @@ describe('AccountDrawerEdit', () => {
     expect(wrapper.get('[data-test="edit-save"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="edit-full"]').trigger('click')
     expect(wrapper.emitted('full-edit')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('shows the base RPM only where it applies (Anthropic OAuth / setup-token)', () => {
+    const openai = mountEdit()
+    expect(openai.find('[data-test="edit-base-rpm"]').exists()).toBe(false)
+    openai.unmount()
+    const wrapper = mountEdit(true, claude)
+    expect((wrapper.get('[data-test="edit-base-rpm"]').element as HTMLInputElement).value).toBe('20')
+    wrapper.unmount()
+  })
+
+  it('saves the base RPM into the full account extra settings, keeping every other key', async () => {
+    getById.mockReset().mockResolvedValue({ ...claude, extra: { base_rpm: 20, rpm_strategy: 'sticky_exempt', max_sessions: 3, window_cost_limit: 50 } })
+    const wrapper = mountEdit(true, claude)
+    await wrapper.get('[data-test="edit-base-rpm"]').setValue('30')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(getById).toHaveBeenCalledWith(9)
+    expect(update).toHaveBeenCalledWith(9, { extra: { base_rpm: 30, rpm_strategy: 'sticky_exempt', max_sessions: 3, window_cost_limit: 50 } })
+    wrapper.unmount()
+  })
+
+  it('an empty base RPM removes the limit and its strategy', async () => {
+    getById.mockReset().mockResolvedValue({ ...claude, extra: { base_rpm: 20, rpm_strategy: 'tiered', rpm_sticky_buffer: 2, max_sessions: 3 } })
+    const wrapper = mountEdit(true, claude)
+    await wrapper.get('[data-test="edit-base-rpm"]').setValue('')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(9, { extra: { max_sessions: 3 } })
+    wrapper.unmount()
+  })
+
+  it('reads nothing more while the base RPM is unchanged', async () => {
+    getById.mockReset()
+    const wrapper = mountEdit(true, claude)
+    await wrapper.get('[data-test="edit-name"]').setValue('Claude Max · 01b')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(getById).not.toHaveBeenCalled()
+    expect(update).toHaveBeenCalledWith(9, { name: 'Claude Max · 01b' })
     wrapper.unmount()
   })
 })

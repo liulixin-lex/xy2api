@@ -124,6 +124,7 @@ export default {
         capacity: 'Capacity',
         concurrency: 'Concurrency',
         baseRpm: 'Base RPM',
+        baseRpmOff: 'No limit',
         billing: 'Rate',
         rateMultiplier: 'Account rate',
         save: 'Save',
