@@ -545,12 +545,10 @@ onScopeDispose(() => running?.kill())
 .qp-name {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-title);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 /* Focused when the panel switches to another account from inside (7h-3); the ring only for keyboard use. */
 .qp-name:focus {
@@ -762,12 +760,10 @@ onScopeDispose(() => running?.kill())
 }
 .qp-h-note {
   min-width: 0;
-  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 /* Automatic states: kind, model or scope, time, action */
 .alist {
@@ -793,11 +789,9 @@ onScopeDispose(() => running?.kill())
   font-weight: var(--font-weight-medium);
 }
 .arow__m {
-  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .arow__t {
   font-variant-numeric: tabular-nums;

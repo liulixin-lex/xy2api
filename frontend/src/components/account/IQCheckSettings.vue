@@ -20,7 +20,7 @@
           <div class="grid grid-cols-2 items-center gap-3" :class="gridClass">
             <div class="col-span-2 min-w-0 sm:col-span-1">
               <Select v-if="row.isNew" :id="`${uid}-${row.key}-model`" :model-value="row.model" :options="modelOptions(row.model)" searchable creatable :creatable-prefix="t('admin.accounts.iqUseCustom')" :search-placeholder="t('admin.accounts.iqModelSearch')" :placeholder="t('admin.accounts.iqModelSearch')" :aria-label="t('admin.accounts.iqModel')" :loading="catalogLoading" :error="!!rowError(row)" @update:model-value="row.model = String($event ?? '').trim()" />
-              <span v-else class="block truncate text-sm font-medium text-gray-900 dark:text-gray-100" :title="row.model">{{ row.model }}</span>
+              <span v-else class="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100" :title="row.model">{{ row.model }}</span>
             </div>
             <div>
               <Select v-if="bulk" :model-value="row.enabled === null ? '' : row.enabled ? 'on' : 'off'" :options="bulkEnabledOptions" :aria-label="`${row.model || t('admin.accounts.iqModel')} ${t('admin.accounts.iqEnabled')}`" @update:model-value="row.enabled = $event === '' ? null : $event === 'on'" />
@@ -62,7 +62,7 @@
         <summary class="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.accounts.iqAdvanced') }}</summary>
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label v-for="row in rows" :key="row.key" class="min-w-0">
-            <span class="input-label truncate">{{ t('admin.accounts.iqTimeoutFor', { model: row.model || '—' }) }}</span>
+            <span class="input-label [overflow-wrap:anywhere]">{{ t('admin.accounts.iqTimeoutFor', { model: row.model || '—' }) }}</span>
             <input type="number" class="input w-full" min="30" max="300" step="1" :placeholder="bulk ? t('admin.accounts.iqKeep') : ''" :value="row.timeout_seconds ?? ''" data-testid="iq-timeout" @input="row.timeout_seconds = numberValue($event)" />
           </label>
         </div>

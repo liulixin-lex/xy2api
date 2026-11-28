@@ -49,13 +49,7 @@
       </button>
     </div>
 
-    <div
-      v-if="error"
-      class="truncate text-[10px] leading-4 text-red-600 dark:text-red-400"
-      :title="error"
-    >
-      {{ truncatedError }}
-    </div>
+    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[10px] leading-4 text-red-600 dark:text-red-400 line-clamp-1" />
   </div>
 </template>
 
@@ -63,6 +57,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useHeldResult } from '@/composables/useHeldResult'
 import { useI18n } from 'vue-i18n'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import { adminAPI } from '@/api/admin'
 import type { CNProviderQuotaProbeResult } from '@/api/admin/cnProviders'
 import type { Account } from '@/types'
@@ -161,10 +156,6 @@ const extractErrorMessage = (e: unknown): string => {
   )
 }
 
-const truncatedError = computed(() => {
-  if (!error.value) return ''
-  return error.value.length > 80 ? `${error.value.slice(0, 80)}...` : error.value
-})
 
 const windowLabel = (window: string) => {
   if (window === 'weekly') return t('admin.accounts.cnProviders.windowWeekly')

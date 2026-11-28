@@ -279,7 +279,7 @@
             </template>
             <template #cell-notes="{ value }">
               <div class="acell">
-                <span v-if="value" :title="value" class="block max-w-xs truncate text-sm text-fg-secondary">{{ value }}</span>
+                <TruncatedTextPopover v-if="value" :text="value" enabled class="acc-notes line-clamp-3" />
                 <CellEmpty v-else />
               </div>
             </template>
@@ -413,6 +413,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import AccountColumnSettings from '@/components/admin/account/AccountColumnSettings.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
@@ -1866,6 +1867,13 @@ onUnmounted(() => cancelModalPrefetch?.())
     width: 40px;
     height: 40px;
   }
+}
+/* Notes: what fits three lines, whole sentences; the rest in its float (TruncatedTextPopover). */
+.acc-notes {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 18px;
+  white-space: normal;
 }
 /* Numbers and dates: tabular digits, body size. */
 .acc-num {

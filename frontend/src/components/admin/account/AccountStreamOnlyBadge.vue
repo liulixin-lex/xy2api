@@ -1,7 +1,7 @@
 <template>
-  <!-- Kept to the cell: the label is cut (the tip has it whole), the clear button never shrinks or leaves the cell. -->
+  <!-- Kept to the cell: the label is written whole and wraps; the clear button never shrinks or leaves the cell. -->
   <div v-if="entries.length" class="mt-1 flex min-w-0 max-w-full items-center gap-1" data-test="stream-only-badge" :title="`${label}\n${title}`">
-    <span class="min-w-0 truncate rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium leading-4 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300" data-test="stream-only-label">
+    <span class="stream-only min-w-0 rounded px-1.5 py-0.5 text-xs font-medium leading-4 [overflow-wrap:anywhere]" data-test="stream-only-label">
       {{ label }}
     </span>
     <button
@@ -72,3 +72,12 @@ async function clear() {
   }
 }
 </script>
+
+<style scoped>
+/* A neutral tag (prototype: one accent, status colours only for status): the capability limit is a fact, not an alarm. */
+.stream-only {
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+}
+</style>

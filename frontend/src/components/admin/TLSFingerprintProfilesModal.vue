@@ -61,7 +61,7 @@
                 <div class="font-medium text-gray-900 dark:text-white text-sm">{{ profile.name }}</div>
               </td>
               <td class="px-3 py-2">
-                <div v-if="profile.description" class="text-sm text-gray-500 dark:text-gray-400 max-w-xs truncate">
+                <div v-if="profile.description" class="max-w-xs text-sm text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
                   {{ profile.description }}
                 </div>
                 <div v-else class="text-xs text-gray-400 dark:text-gray-600">—</div>

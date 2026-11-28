@@ -14,9 +14,9 @@
             :key="model"
             class="inline-flex items-center justify-between gap-1 rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 dark:bg-dark-600 dark:text-gray-300"
           >
-            <span class="flex items-center gap-1 truncate">
+            <span class="flex min-w-0 items-center gap-1">
               <ModelIcon :model="model" size="14px" />
-              <span class="truncate">{{ model }}</span>
+              <span class="min-w-0 [overflow-wrap:anywhere]">{{ model }}</span>
             </span>
             <button
               type="button"
@@ -75,7 +75,7 @@
                 </svg>
               </span>
               <ModelIcon :model="model.value" size="18px" />
-              <span class="truncate text-gray-900 dark:text-white">{{ model.value }}</span>
+              <span class="min-w-0 text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ model.value }}</span>
             </button>
             <button
               type="button"

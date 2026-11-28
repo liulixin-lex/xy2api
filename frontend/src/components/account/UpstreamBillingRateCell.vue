@@ -119,13 +119,10 @@ function rateTip(): string {
   min-width: 0;
 }
 .ratio__v {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-body);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
   line-height: var(--line-height-body);
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: help;
 }

@@ -26,8 +26,8 @@
  * line when there are several), filled by how much of the limit is in use, on the thresholds of the badges before the
  * redesign (12.4): neutral while nothing is in use, then green, yellow from 80%, orange at a soft limit and red at the
  * hard one; concurrency is yellow as soon as anything runs and red when full. Money drops whole ".00" so a line fits the column, and from $1,000 takes the three-digit
- * abbreviation ($1.23K); the tip has the exact amounts. A value that still does not fit ends in an ellipsis, never cut
- * off unmarked (7i-1), and its tip then carries the whole value.
+ * abbreviation ($1.23K); the tip has the exact amounts. Each line is name · value · bar on one grid row: the value is
+ * written whole (the column is sized for it), never ended in an ellipsis.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'

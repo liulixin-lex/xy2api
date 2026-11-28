@@ -29,7 +29,7 @@
         <button v-for="target in targets" :key="target.model" type="button" role="tab" :aria-selected="target.model === selected" :data-testid="'iq-tab-' + target.model" class="tab inline-flex shrink-0 items-center gap-2 px-3 py-1.5" :class="target.model === selected && 'tab-active'" @click="selectModel(target.model)">
           <Icon v-if="iqTargetBusy(target)" name="refresh" size="xs" class="animate-spin text-primary-500" />
           <span v-else class="h-2 w-2 rounded-full" :class="dotClass(target)" aria-hidden="true" />
-          <span class="max-w-[12rem] truncate">{{ iqModelLabel(target.model) }}</span>
+          <span class="max-w-[12rem] [overflow-wrap:anywhere]">{{ iqModelLabel(target.model) }}</span>
         </button>
       </div>
 
@@ -76,7 +76,7 @@
               <span class="badge" :class="roundBadge(round)">{{ round.finished_at ? t('admin.accounts.iqCheckStatus.' + (round.status || 'unknown')) : t('admin.accounts.iqStates.running') }}</span>
               <span v-if="round.mode === 'recheck'" class="badge badge-gray">{{ t('admin.accounts.iqRecheck') }}</span>
               <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('admin.accounts.iqAttemptCount', { count: round.attempts.length }) }}</span>
-              <span v-if="round.reason && round.reason !== 'correct_answer'" class="min-w-0 truncate text-sm text-gray-500 dark:text-dark-400">{{ reasonLabel(round.reason) }}</span>
+              <span v-if="round.reason && round.reason !== 'correct_answer'" class="min-w-0 text-sm text-gray-500 [overflow-wrap:anywhere] dark:text-dark-400">{{ reasonLabel(round.reason) }}</span>
               <time :datetime="round.started_at" class="ml-auto text-xs tabular-nums text-gray-500 dark:text-dark-400">{{ formatDateTime(round.started_at) }}</time>
             </button>
             <Transition :css="false" @enter="revealAttempts">

@@ -20,8 +20,8 @@
     >
       {{ t('admin.accounts.openaiReferral.invite') }}
     </button>
-    <span v-if="error && !show" class="max-w-48 truncate text-[10px] text-red-600" :title="error">{{ error }}</span>
-    <span v-if="warning && !show" class="max-w-48 truncate text-[10px] text-amber-700 dark:text-amber-400" :title="warning">{{ warning }}</span>
+    <TruncatedTextPopover v-if="error && !show" :text="error" enabled class="block max-w-48 text-[10px] text-red-600 line-clamp-1" />
+    <TruncatedTextPopover v-if="warning && !show" :text="warning" enabled class="block max-w-48 text-[10px] text-amber-700 dark:text-amber-400 line-clamp-1" />
     <BaseDialog
       v-if="show"
       :show="show"
@@ -92,6 +92,7 @@
 import { computed, ref, watch } from 'vue'
 import { useHeldResult } from '@/composables/useHeldResult'
 import { useI18n } from 'vue-i18n'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import type { Account } from '@/types'
 import type { OpenAIReferralEligibility } from '@/types/openaiReferrals'
 import { refreshOpenAIReferrals, sendOpenAIReferralInvite } from '@/api/admin/accounts'

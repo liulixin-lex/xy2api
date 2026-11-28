@@ -70,7 +70,7 @@
               </td>
               <td class="px-3 py-2">
                 <div class="font-medium text-gray-900 dark:text-white text-sm">{{ rule.name }}</div>
-                <div v-if="rule.description" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400 max-w-xs truncate">
+                <div v-if="rule.description" class="mt-0.5 max-w-xs text-xs text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
                   {{ rule.description }}
                 </div>
               </td>
