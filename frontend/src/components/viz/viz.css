@@ -30,12 +30,13 @@
 /* ---------- frame ---------- */
 .xy-chart {
   position: relative;
-  touch-action: pan-y;
+  /* Touch reading runs on touch events with a direction lock (core/pointer.ts): the page keeps its pan and zoom. */
+  touch-action: manipulation;
 }
 .xy-chart__svg {
   display: block;
   overflow: visible;
-  touch-action: pan-y;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
 .xy-chart__svg:focus {
