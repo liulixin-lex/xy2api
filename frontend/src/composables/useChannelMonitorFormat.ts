@@ -24,14 +24,11 @@ import {
   PROVIDER_MINIMAX,
   PROVIDER_OPENCODE_GO,
   PROVIDERS,
-  STATUS_OPERATIONAL,
-  STATUS_DEGRADED,
-  STATUS_FAILED,
-  STATUS_ERROR,
   CHECK_MODE_PROBE,
   CHECK_MODE_QUOTA,
   CHECK_MODE_QUOTA_PROBE,
 } from '@/constants/channelMonitor'
+import { checkedAvailability } from '@/components/admin/monitor/monitorStatus'
 
 const NEUTRAL_BADGE = 'bg-gray-100 text-gray-800 dark:bg-dark-700 dark:text-gray-300'
 
@@ -50,21 +47,6 @@ export function useChannelMonitorFormat() {
     return t(`monitorCommon.status.${s}`)
   }
 
-  function statusBadgeClass(s: MonitorStatus | ''): string {
-    switch (s) {
-      case STATUS_OPERATIONAL:
-        return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-      case STATUS_DEGRADED:
-        return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-      case STATUS_FAILED:
-      case STATUS_ERROR:
-        // Both mean "no correct answer within the probe budget"; the timeline
-        // already draws them red, so the badge matches.
-        return 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300'
-      default:
-        return NEUTRAL_BADGE
-    }
-  }
 
   function providerLabel(p: Provider | string): string {
     if (PROVIDERS.includes(p as Provider)) {
@@ -171,13 +153,12 @@ export function useChannelMonitorFormat() {
   }
 
   function formatPercent(v: number | null | undefined): string {
-    if (v == null || Number.isNaN(v)) return '-'
+    if (v == null || Number.isNaN(v)) return t('monitorCommon.latencyEmpty')
     return `${v.toFixed(2)}%`
   }
 
   function formatAvailability(row: AvailabilityRow): string {
-    if (!row.primary_status) return '-'
-    return formatPercent(row.availability_7d)
+    return formatPercent(checkedAvailability(row.primary_status, row.availability_7d))
   }
 
   function formatRelativeTime(iso: string | null | undefined): string {
@@ -196,7 +177,6 @@ export function useChannelMonitorFormat() {
 
   return {
     statusLabel,
-    statusBadgeClass,
     providerLabel,
     checkModeLabel,
     formatMonitorModel,

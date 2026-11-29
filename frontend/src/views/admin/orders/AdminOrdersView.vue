@@ -84,7 +84,7 @@
             <!-- Paid, then what was credited (with its bonus) and the fee when they differ. -->
             <template #cell-pay_amount="{ row }">
               <div class="ld-c ld-c--end">
-                <span class="ld-c__p ld-num">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
+                <span class="ld-c__p ld-num" :class="{ 'amt-paid': orderIsPaid(row) }">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
                 <span v-if="paidSub(row)" class="ld-c__s ld-num">{{ paidSub(row) }}</span>
               </div>
             </template>
@@ -182,6 +182,7 @@ import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
+import { orderIsPaid } from '@/components/payment/orderStatus'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import { useAdminPermission } from '@/composables/useAdminPermission'
@@ -366,7 +367,7 @@ const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.valu
 const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
 
 // ---- The row's action and the drawer ----
-const rowAction = (row: AdminOrderRow) => orderAction(row.status, { canManage: canManage.value, canRefund: canRefund.value })
+const rowAction = (row: AdminOrderRow) => orderAction(row.status, { canManage: canManage.value, canRefund: canRefund.value }, row.paid_at)
 const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
 const drawerOrder = computed(() => (drawer.id === null ? null : detailOrder.value?.id === drawer.id ? detailOrder.value : orders.value.find((o) => o.id === drawer.id) ?? null))
 const rowIds = computed(() => orders.value.map((o) => o.id))

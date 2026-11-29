@@ -37,7 +37,7 @@ describe('MonitorTrendChart (components/viz)', () => {
     expect(charts).toHaveLength(2)
     const [rates, ttft] = charts.map((c) => c.props('data') as { values: unknown[]; color: string; overlays?: Array<{ color: string }> })
     expect(charts[0].props('group')).toBe(charts[1].props('group'))
-    expect(rates.color).toBe('var(--err)')
+    expect(rates.color).toBe('var(--color-red-500)')
     expect(rates.overlays?.[0].color).toBe('var(--m-cache)')
     expect(ttft.color).toBe('var(--m-request)')
     expect(rates.values).toHaveLength(10)

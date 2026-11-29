@@ -24,7 +24,7 @@
         </template>
 
         <template #cell-type="{ row }">
-          <span class="oel-tag text-xs">{{ typeLabel(row) }}</span>
+          <span class="hue-tag" :class="typeHue(row)">{{ typeLabel(row) }}</span>
         </template>
 
         <template #cell-endpoint="{ row }">
@@ -41,7 +41,8 @@
         </template>
 
         <template #cell-platform="{ row }">
-          <span class="text-sm text-gray-900 dark:text-white">{{ row.platform || '-' }}</span>
+          <span v-if="row.platform" class="hue-tag" :data-pf="row.platform">{{ row.platform }}</span>
+          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
         <template #cell-model="{ row }">
@@ -108,7 +109,7 @@
 
         <template #cell-status="{ row }">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span v-if="row.severity" class="oel-state text-xs"><StatusDot :tone="severityTone(row.severity)" />{{ row.severity }}</span>
+            <span v-if="row.severity" class="hue-tag" :class="severityHue(row.severity)">{{ row.severity }}</span>
             <span class="oel-code text-xs">{{ row.status_code }}</span>
             <span v-if="row.request_type != null && row.request_type > 0" class="oel-tag text-xs">{{ formatRequestType(row.request_type) }}</span>
           </div>
@@ -192,7 +193,6 @@ import IpGeoBatchToolbar from '@/components/common/IpGeoBatchToolbar.vue'
 import type { OpsErrorLog } from '@/api/admin/ops'
 import type { Column } from '@/components/common/types'
 import { formatDateTime } from '../utils/opsFormatters'
-import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import { mapErrorCategory } from '@/utils/errorCategory'
 import { mapErrorSortKey } from '@/utils/errorBadges'
 
@@ -263,9 +263,22 @@ function formatRequestType(type: number | null | undefined): string {
 
 // Batch 3F: the type is a neutral tag, as on the usage and ops pages; colour is for status only (the level's dot).
 /** The level as a status dot: P0 and P1 want a person now (error), P2 the amber of a state that heals, P3 news. */
-function severityTone(severity: string): StatusDotTone {
-  if (severity === 'P0' || severity === 'P1') return 'error'
-  return severity === 'P2' ? 'back' : 'info'
+/** A level's hue, as before the redesign: P0 red, P1 orange, P2 amber, P3 sky. */
+function severityHue(severity: string): string {
+  return { P0: 'hue-tag--red', P1: 'hue-tag--orange', P2: 'hue-tag--amber' }[severity] ?? 'hue-tag--sky'
+}
+
+/** A type's hue, as before the redesign: upstream red, request amber, auth blue, account auth orange, routing
+ *  purple; internal and unknown neutral. */
+function typeHue(log: OpsErrorLog): string {
+  const phase = String(log.phase || '').toLowerCase()
+  const owner = String(log.error_owner || '').toLowerCase()
+  if (isUpstreamRow(log)) return 'hue-tag--red'
+  if (phase === 'request' && owner === 'client') return 'hue-tag--amber'
+  if (phase === 'auth' && owner === 'client') return 'hue-tag--blue'
+  if (phase === 'account_auth') return 'hue-tag--orange'
+  if (phase === 'routing' && owner === 'platform') return 'hue-tag--purple'
+  return ''
 }
 
 function typeLabel(log: OpsErrorLog): string {
@@ -366,8 +379,9 @@ function formatSmartMessage(msg: string): string {
 </script>
 
 <style scoped>
-/* Batch 3F: no coloured badges. A type, a group, a request kind are neutral tags (the pressed fill, the secondary ink);
-   the level is a status dot and its word; a deleted key is a word in the error ink. 12px, as the usage table wants. */
+/* Round 9: the type, the level and the platform are tags in their own hue again (.hue-tag, styles/status.css); a group
+   and a request kind stay neutral tags (the pressed fill, the secondary ink); a deleted key is a word in the error ink.
+   12px, as the usage table wants. */
 .oel-tag {
   display: inline-flex;
   align-items: center;
@@ -375,13 +389,6 @@ function formatSmartMessage(msg: string): string {
   border-radius: var(--r-ctl);
   background: var(--surface-press);
   color: var(--ink-2);
-  white-space: nowrap;
-}
-.oel-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-1);
   white-space: nowrap;
 }
 .oel-code {

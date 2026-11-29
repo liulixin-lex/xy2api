@@ -176,17 +176,31 @@ describe('OpsErrorLogTable details column', () => {
   })
 })
 
-// Acceptance recheck: the status column is a phone default now, so its priority badge is on the first screen: 12px.
+// Round 9: the level, the type and the platform are tags in their own hue again (.hue-tag, 12px); the deleted key 12px.
 describe('OpsErrorLogTable badges', () => {
-  it('draws the priority (a status dot and its word) and the deleted key at 12px, with no coloured badge', () => {
-    const wrapper = mount(OpsErrorLogTable, {
-      props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', severity: 'P1', status_code: 502, api_key_id: 3, api_key_deleted: true } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20 },
+  const mountRow = (row: Partial<OpsErrorLog>) =>
+    mount(OpsErrorLogTable, {
+      props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', status_code: 502, ...row } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20 },
       global: { stubs: { 'el-tooltip': TooltipStub, Pagination: PaginationStub, Icon: true } },
     })
-    const badge = wrapper.findAll('span').find((el) => el.text() === 'P1')!
-    expect(badge.classes()).toContain('text-xs')
-    expect(badge.find('.status-dot, [class*="dot"]').exists()).toBe(true)
-    expect(wrapper.html()).not.toMatch(/bg-(red|orange|amber|indigo|rose|blue|purple)-100/)
+  const tag = (wrapper: ReturnType<typeof mountRow>, text: string) => wrapper.findAll('span.hue-tag').find((el) => el.text() === text)
+
+  it('draws each level in its hue: P0 red, P1 orange, P2 amber, P3 sky', () => {
+    for (const [severity, hue] of [['P0', 'red'], ['P1', 'orange'], ['P2', 'amber'], ['P3', 'sky']]) {
+      expect(tag(mountRow({ severity: severity as OpsErrorLog['severity'] }), severity)!.classes()).toContain(`hue-tag--${hue}`)
+    }
+  })
+
+  it('draws the type in its hue and the platform in the platform colour', () => {
+    const wrapper = mountRow({ phase: 'upstream', error_owner: 'provider', platform: 'anthropic' })
+    expect(tag(wrapper, 'admin.ops.errorLog.typeUpstream')!.classes()).toContain('hue-tag--red')
+    expect(tag(wrapper, 'anthropic')!.attributes('data-pf')).toBe('anthropic')
+    const internal = mountRow({ phase: 'internal', error_owner: 'platform' })
+    expect(tag(internal, 'admin.ops.errorLog.typeInternal')!.classes()).toEqual(['hue-tag'])
+  })
+
+  it('writes the deleted key at 12px', () => {
+    const wrapper = mountRow({ api_key_id: 3, api_key_deleted: true })
     const deleted = wrapper.findAll('span').find((el) => el.text() === 'admin.ops.errorLog.keyDeletedBadge')!
     expect(deleted.classes()).toContain('text-xs')
   })

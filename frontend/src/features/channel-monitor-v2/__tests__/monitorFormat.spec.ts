@@ -10,11 +10,13 @@ import {
   formatMonitorSuccessRateFromError,
   formatMonitorThroughput,
   formatMonitorTokensPerSecond,
+  cacheRated,
+  healthFillClass,
+  healthMetricBand,
   healthScoreClass,
   healthStateClass,
   scoreToBand,
   tokensPerSecondFromTpm,
-  ttftDisplayState,
 } from '../monitorFormat'
 import type { MonitorHealth } from '@/api/channelMonitorV2'
 
@@ -125,13 +127,45 @@ describe('monitorFormat accuracy', () => {
       minimum_sample: 20,
     }
     expect(healthScoreClass(health, 'ttft', 200)).toBe('health-unknown')
-    expect(ttftDisplayState('critical', { p50_ms: null, sample_count: 0 })).toBe('unknown')
-    expect(ttftDisplayState('healthy', { p50_ms: 400, sample_count: 20 })).toBe('healthy')
+    expect(healthMetricBand(health, 'ttft', { p50_ms: null })).toBe('none')
+    expect(healthMetricBand(health, 'ttft', { p50_ms: 400 })).toBe('err')
   })
 
   it('formats privacy-safe latency lines with avg/p50/p90', () => {
     expect(formatLatencyPrivacy(100, 250, 120, 300)).toBe('AVG 120ms · P50 100ms · P90 250ms')
     expect(formatLatencyPrivacy(100, null, null, 300)).toBe('P50 100ms · P95 300ms')
     expect(formatLatencyPrivacy(null, null)).toBe('-')
+  })
+
+  it('fills the 11 score bands green → amber → red and leaves no data to its own grey', () => {
+    expect(healthFillClass('health-score10')).toBe('bg-emerald-500')
+    expect(healthFillClass('health-score5')).toBe('bg-amber-400')
+    expect(healthFillClass('health-score0')).toBe('bg-red-500')
+    expect(healthFillClass('health-warning')).toBe('bg-amber-500')
+    expect(healthFillClass('health-unknown')).toBe('')
+  })
+
+  it('bands a metric by the backend state, never by a score cut of its own', () => {
+    const health: MonitorHealth = {
+      overall: 'warning',
+      error_rate: 'warning',
+      ttft: 'healthy',
+      cache: 'critical',
+      score: 78,
+      error_rate_score: 75,
+      ttft_score: 40,
+      cache_score: 100,
+      minimum_sample: 50,
+    }
+    expect(healthMetricBand(health, 'overall')).toBe('warn')
+    expect(healthMetricBand(health, 'error_rate')).toBe('warn')
+    expect(healthMetricBand(health, 'ttft', { p50_ms: 4000 })).toBe('ok')
+    expect(healthMetricBand(health, 'cache')).toBe('none') // zero / zero floors: the cache is not rated
+    const floors = { warning_error_rate: 0.05, critical_error_rate: 0.2, target_ttft_ms: 3000, warning_ttft_ms: 3000, critical_ttft_ms: 10000, warning_cache_rate: 0.2, critical_cache_rate: 0.05, error_weight: 0.6, ttft_weight: 0.2, cache_weight: 0.2 }
+    expect(cacheRated(health)).toBe(false)
+    expect(cacheRated({ ...health, thresholds: floors })).toBe(true)
+    expect(healthMetricBand({ ...health, thresholds: floors }, 'cache')).toBe('err')
+    expect(healthMetricBand({ ...health, error_rate: 'unknown' }, 'error_rate')).toBe('none')
+    expect(healthMetricBand(null, 'overall')).toBe('none')
   })
 })

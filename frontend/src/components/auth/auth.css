@@ -12,20 +12,9 @@
 .au-col { width: 100%; max-width: var(--au-col); min-width: 0; }
 .au-brand { margin: 0 0 22px 2px; }
 .au-paper { width: 100%; }
-/* The paper's corner rules (fx-space.css) are sized for the app's wide sheets; on a 400px sheet they would meet and
+/* The paper's corner arcs (fx-space.css) are sized for the app's wide sheets; on a 400px sheet they would meet and
    read as a frame. Here they are shorter, in the same proportions: the top left longest, the bottom right shortest. */
-:root[data-fx~="space"] .au-paper::before {
-  background:
-    linear-gradient(90deg, var(--c1), transparent) left top / 96px 1px no-repeat,
-    linear-gradient(180deg, var(--c1), transparent) left top / 1px 76px no-repeat,
-    linear-gradient(270deg, var(--c2), transparent) right top / 48px 1px no-repeat,
-    linear-gradient(180deg, var(--c2), transparent) right top / 1px 38px no-repeat,
-    linear-gradient(90deg, var(--c2), transparent) left bottom / 48px 1px no-repeat,
-    linear-gradient(0deg, var(--c2), transparent) left bottom / 1px 38px no-repeat,
-    linear-gradient(270deg, var(--c3), transparent) right bottom / 28px 1px no-repeat,
-    linear-gradient(0deg, var(--c3), transparent) right bottom / 1px 22px no-repeat,
-    var(--sp-grain) 0 0 / 180px 180px;
-}
+:root[data-fx~="space"] .au-paper { --sp-c1: 96px 76px; --sp-c2: 48px 38px; --sp-c3: 28px 22px; }
 .au-paper__body { position: relative; padding: 36px 36px 32px; }
 .au-after { margin-top: 20px; padding: 0 2px; font-size: var(--fs-ui); color: var(--ink-3); line-height: 1.6; }
 .au-after p { margin: 0; }

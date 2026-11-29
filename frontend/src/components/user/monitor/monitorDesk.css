@@ -1,40 +1,88 @@
 /*
- * 渠道状态 V1 (batch 4 · 4D): a grid of square papers, one per monitor. The name and its state, the provider, model
- * and group on one quiet line, three figures on a hairline row, then the last checks as thin bars in the state inks.
- * Colour only for state; no tinted icon blocks, no lift on hover.
+ * 渠道状态 V1 (batch 4 · 4D; round 9 · R4): a grid of cards, one per monitor. A card is one surface with a fine edge
+ * and the structural radius, not a paper (a paper lays its fill under each child, so a card read as loose strips, and
+ * carries the grain): the edge deepens a little on hover, nothing lifts. Inside, the name and its state capsule, the
+ * provider tag, model and group, three figures on a hairline row in their bands' inks, then the last checks as thin
+ * capsules in the state fills.
  */
 .mg-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: 12px;
-}
-.mg-grid > .paper + .paper {
-  margin-top: 0;
+  gap: clamp(14px, 1.25vw, 20px);
 }
 .mg-skel {
   min-height: 236px;
+  cursor: default;
 }
 .mc {
   all: unset;
+  position: relative;
   box-sizing: border-box;
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 0;
   padding: 18px 20px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-struct);
+  background: var(--sp-paper, var(--surface-base));
+  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
   cursor: pointer;
   text-align: left;
-  transition: background-color var(--motion-fast) var(--ease-out);
 }
-.mc.paper {
-  margin-top: 0;
+/* The deeper edge on hover: a second edge over the first, faded in (only its opacity moves). */
+.mc::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid color-mix(in oklab, var(--ink-3) 38%, transparent);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
-.mc:hover {
-  background-color: color-mix(in oklab, var(--surface-base) 94%, var(--ink-1));
+.mc:not(.mg-skel):hover::after {
+  opacity: 1;
 }
 .mc:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
+}
+/* A state as a pale capsule in its own hue, with its dot (the card, the detail, the admin list and drawer) */
+.mstate {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px 0 7px;
+  border-radius: var(--r-round);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  white-space: nowrap;
+}
+.mstate > i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--r-round);
+}
+/* A provider as a small tag in its platform's colours (data-pf, theme/accents.css: the group badge's), its mark in
+   front (the card, the admin list) */
+.mprov {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: calc(var(--r-inner, 8px) - 2px);
+  background: var(--pf-fill);
+  color: var(--pf-ink);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1;
+  white-space: nowrap;
 }
 .mc-head {
   display: flex;
@@ -52,8 +100,7 @@
   overflow-wrap: anywhere;
 }
 .mc-state {
-  flex: none;
-  font-size: var(--fs-small);
+  margin-top: -1px;
 }
 .mc-sub {
   display: flex;
@@ -65,9 +112,8 @@
   font-size: var(--fs-small);
   line-height: 1.5;
 }
-.mc-prov {
-  margin-right: 2px;
-  color: var(--ink-2);
+.mc-sub > .mprov {
+  margin-right: 4px;
 }
 .mc-model {
   color: var(--ink-2);
@@ -90,11 +136,13 @@
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
 }
+/* The body ink sits on the figure, so a band's ink class on the value (a utility, layered under this file) still wins */
 .mc-fig {
   display: grid;
   min-width: 0;
   align-content: start;
   gap: 4px;
+  color: var(--ink-1);
 }
 .mc-fig + .mc-fig {
   padding-left: 14px;
@@ -106,7 +154,6 @@
   white-space: nowrap;
 }
 .mc-fig__v {
-  color: var(--ink-1);
   font-family: var(--font-num);
   font-size: 20px;
   font-weight: var(--fw-hero, 500);
@@ -114,13 +161,12 @@
   line-height: 1.15;
   font-variant-numeric: tabular-nums lining-nums;
 }
-.mc-fig__v.is-warn {
-  color: var(--warn-ink);
-}
-.mc-fig__v.is-err {
-  color: var(--err-ink);
-}
-.mc-fig__v.is-none {
+/* A reading without a value (readingInk): the empty mark in the quiet ink, on the card, in the detail, and in the
+   admin list and drawer */
+.mc-fig__v.is-none,
+.md-num > .is-none,
+.ld-num.is-none,
+.ld-num > .is-none {
   color: var(--ink-3);
 }
 .mc-fig__u {
@@ -159,16 +205,7 @@
 .mc-tl__bar {
   min-width: 0;
   flex: 1;
-  border-radius: 1px;
-}
-.mc-tl__bar.is-ok {
-  background: var(--ok);
-}
-.mc-tl__bar.is-warn {
-  background: var(--warn);
-}
-.mc-tl__bar.is-err {
-  background: var(--err);
+  border-radius: var(--r-round);
 }
 .mc-tl__bar.is-empty {
   background: var(--line-strong);
@@ -211,6 +248,7 @@
 }
 .md-table td {
   padding: 10px 12px 10px 0;
+  color: var(--ink-1);
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
@@ -224,7 +262,6 @@
   overflow-wrap: anywhere;
 }
 .md-num {
-  color: var(--ink-1);
   font-variant-numeric: tabular-nums lining-nums;
   text-align: right;
   white-space: nowrap;

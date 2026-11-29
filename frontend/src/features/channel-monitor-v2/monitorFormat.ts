@@ -8,6 +8,7 @@
 
 import type { HealthScoreBand, HealthState, MonitorHealth } from '@/api/channelMonitorV2'
 import { formatCompactNumber } from '@/utils/format'
+import type { MonitorBand } from '@/components/admin/monitor/monitorStatus'
 
 export function monitorIntlLocale(): string {
   if (typeof document !== 'undefined') {
@@ -130,18 +131,67 @@ export function healthScoreClass(
   return `health-${scoreToBand(score)}`
 }
 
+/**
+ * The fill for a health class (a pulse cell, a row's dot): green through amber to red over the 11 score bands, as
+ * before the redesign, in the Tailwind ramps the round-9 palette tunes. No data keeps its own hairline grey.
+ */
+const HEALTH_FILL: Record<string, string> = {
+  'health-score10': 'bg-emerald-500',
+  'health-score9': 'bg-emerald-400',
+  'health-score8': 'bg-green-400',
+  'health-score7': 'bg-green-300',
+  'health-score6': 'bg-amber-300',
+  'health-score5': 'bg-amber-400',
+  'health-score4': 'bg-amber-500',
+  'health-score3': 'bg-orange-500',
+  'health-score2': 'bg-rose-400',
+  'health-score1': 'bg-red-400',
+  'health-score0': 'bg-red-500',
+  'health-healthy': 'bg-emerald-500',
+  'health-warning': 'bg-amber-500',
+  'health-critical': 'bg-red-500',
+}
+
+export function healthFillClass(healthClass: string): string {
+  return HEALTH_FILL[healthClass] ?? ''
+}
+
 /** Missing first-token samples are "not applicable", not a failed latency budget. */
 export function isTtftUnavailable(ttft?: { p50_ms?: number | null; sample_count?: number } | null): boolean {
   if (ttft == null) return true
   return ttft.p50_ms == null
 }
 
-export function ttftDisplayState(
-  state: HealthState | undefined,
-  ttft?: { p50_ms?: number | null; sample_count?: number } | null,
-): HealthState | undefined {
-  if (isTtftUnavailable(ttft)) return 'unknown'
-  return state
+/** A health the page colours: the blended overall, the error (success) rate, the first token, the cache. */
+export type HealthMetric = 'overall' | 'error_rate' | 'ttft' | 'cache'
+
+const STATE_BAND: Record<HealthState, MonitorBand> = { healthy: 'ok', warning: 'warn', critical: 'err', unknown: 'none' }
+
+/**
+ * Whether the backend rates the cache at all: with zero / zero floors (the default) cache misses never affect health
+ * and its "healthy" means "not judged", so the cache rate is an unrated figure until an operator sets the floors.
+ */
+export function cacheRated(health: MonitorHealth | null | undefined): boolean {
+  const t = health?.thresholds
+  return (t?.warning_cache_rate ?? 0) > 0 || (t?.critical_cache_rate ?? 0) > 0
+}
+
+/**
+ * A metric's band as the backend judged it (channel_monitor_v2.go): the error rate and the first token against the
+ * operator's warning / critical thresholds, the blended score at 80 / 50, the cache against its floors. The KPI band
+ * and the model rows both read this, so one metric is one colour on the page and a configured threshold moves both;
+ * the matrix keeps its continuous score ramp. Under the minimum sample the backend says unknown, a first token
+ * without samples is never judged, and an unrated cache (cacheRated) is not either: all stay quiet.
+ */
+export function healthMetricBand(
+  health: MonitorHealth | null | undefined,
+  metric: HealthMetric,
+  ttft?: { p50_ms?: number | null } | null,
+): MonitorBand {
+  if (metric === 'ttft' && isTtftUnavailable(ttft)) return 'none'
+  if (metric === 'cache' && !cacheRated(health)) return 'none'
+  const state = health?.[metric]
+  return state ? STATE_BAND[state] : 'none'
 }
 
 export function healthStateClass(state: string | undefined): string {

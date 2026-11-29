@@ -14,7 +14,8 @@ function read(rel: string) {
 
 describe('channel-monitor-v2 design system structure', () => {
   // Batch 4 · 4D: the user page sits on the redesign's papers and floating bar, not the old rounded ring shells.
-  const RETIRED = /rounded-3xl|ring-gray-900\/5|rounded-2xl|\btruncate\b|text-gray-\d|bg-gray-\d|emerald-|sky-\d/
+  // Round 9 · R4: state colour is back, in the Tailwind ramps (tuned in one place), never as raw values.
+  const RETIRED = /rounded-3xl|ring-gray-900\/5|rounded-2xl|\btruncate\b/
 
   it('user ChannelStatus V2: the range and refresh in the floating bar, an overview paper and a breakdown paper', () => {
     const src = read('views/user/ChannelStatusV2View.vue')
@@ -25,6 +26,7 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('healthModeOptions')
     expect(src).toContain("'cache'")
     expect(src).not.toMatch(RETIRED)
+    expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|rgba?\(/)
     // Overview-first KPI band before the primary viz
     expect(src.indexOf('summaryAria')).toBeLessThan(src.indexOf('MonitorTrendChart'))
     // No page-level fixed min-width that forces viewport horizontal scroll
@@ -42,7 +44,7 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(css).toMatch(/\.v2-tabbody \{[^}]*overflow: auto/)
   })
 
-  it('RelayPulseMatrix: matrix scroll, hover tooltips (no click modal), the score scale on the state inks', () => {
+  it('RelayPulseMatrix: matrix scroll, hover tooltips (no click modal), the score scale in the state ramps', () => {
     const src = read('features/channel-monitor-v2/RelayPulseMatrix.vue')
     expect(src).toContain('matrix-scroll')
     expect(src).toMatch(/max-h-\[min\(42vh/)
@@ -52,8 +54,8 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).not.toContain('modal-content')
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|rgb\(/)
-    expect(src).toContain('var(--ok)')
-    expect(src).toContain('var(--err)')
+    expect(src).toContain('healthFillClass(')
+    expect(src).toMatch(/from-red-500 via-amber-400 to-emerald-500/)
   })
 
   it('MetricCell is a KPI band cell: label, value, detail; no card shell', () => {
@@ -68,7 +70,7 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('EmptyState')
     expect(src).toContain('min-h-[360px]')
     expect(src).toContain("from '@/components/viz'")
-    expect(src).toContain("'var(--err)'")
+    expect(src).toContain("'var(--color-red-500)'")
     expect(src).not.toMatch(/chart\.js|vue-chartjs/)
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}'|rgba\(/)

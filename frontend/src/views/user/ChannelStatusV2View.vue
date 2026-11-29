@@ -78,14 +78,14 @@
               :label="t('channelMonitorV2.metrics.successRate')"
               :value="formatPercent(1 - snapshot.metrics.error_rate)"
               :detail="t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(snapshot.metrics.error_rate) })"
-              :state="snapshot.health.error_rate"
+              :band="healthMetricBand(snapshot.health, 'error_rate')"
             />
             <MetricCell
               :label="t('channelMonitorV2.metrics.ttftP50')"
               :value="formatMs(snapshot.metrics.ttft.p50_ms)"
               :detail="latencyKpiSecondary(snapshot.metrics.ttft)"
               :title="latencyDetail(snapshot.metrics.ttft)"
-              :state="ttftCellState(snapshot.health.ttft, snapshot.metrics.ttft)"
+              :band="healthMetricBand(snapshot.health, 'ttft', snapshot.metrics.ttft)"
             />
             <MetricCell
               v-if="showThroughput"
@@ -98,7 +98,7 @@
               :label="t('channelMonitorV2.metrics.cacheRate')"
               :value="formatPercent(snapshot.metrics.cache_rate)"
               :detail="t('channelMonitorV2.metrics.cacheDetail')"
-              :state="snapshot.health.cache || snapshot.health.overall"
+              :band="cacheRated(snapshot.health) ? healthMetricBand(snapshot.health, 'cache') : undefined"
             />
             <MetricCell
               v-if="showThroughput"
@@ -151,7 +151,7 @@
                 <tr v-for="row in modelRows" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
                   <td>
                     <div class="v2-model">
-                      <StatusDot :tone="healthTone(row.health)" />
+                      <i class="v2-dot" :class="MONITOR_FILL[healthMetricBand(row.health, 'overall')]" aria-hidden="true"></i>
                       <div class="ld-c">
                         <span class="ld-c__p ld-c__p--strong v2-mono">{{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}</span>
                         <span class="ld-c__s">{{ row.platform }}</span>
@@ -160,18 +160,18 @@
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num">{{ formatPercent(1 - row.metrics.error_rate) }}</span>
+                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'error_rate')]">{{ formatPercent(1 - row.metrics.error_rate) }}</span></span>
                       <span class="ld-c__s">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</span>
                     </div>
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num">{{ formatMs(row.metrics.ttft.p50_ms) }}</span>
+                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'ttft', row.metrics.ttft)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
                       <span class="ld-c__s">{{ latencyDetail(row.metrics.ttft) }}</span>
                     </div>
                   </td>
                   <td v-if="showThroughput" class="is-num ld-num" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
-                  <td class="is-num ld-num">{{ formatPercent(row.metrics.cache_rate) }}</td>
+                  <td class="is-num ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'cache')]">{{ formatPercent(row.metrics.cache_rate) }}</span></td>
                   <td v-if="showThroughput" class="is-num ld-num">{{ formatRate(row.metrics.rpm) }}</td>
                 </tr>
               </tbody>
@@ -185,7 +185,7 @@
                   {{ errorLabel(row.category) }}
                   <span v-if="row.ignored" class="v2-tag">{{ t('channelMonitorV2.ignored') }}</span>
                 </span>
-                <span class="v2-err__bar"><i :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
+                <span class="v2-err__bar"><i :class="row.ignored ? 'bg-gray-400 dark:bg-dark-500' : 'bg-red-500'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
                 <span class="v2-err__rate num">{{ formatPercent(row.rate) }}</span>
                 <Icon name="chevronDown" size="sm" class="v2-err__chev" :class="{ 'is-open': expandedErrors.has(row.category) }" />
               </button>
@@ -264,7 +264,9 @@
 /**
  * 渠道状态 V2 (batch 4 · 4D): the floating bar holds the range, how far the data reaches and refresh; the overview
  * paper the filters and view switches, the KPI band and the pulse matrix or trend; the breakdown paper the models,
- * error categories and user ranking behind a segmented switch. Health reads as status dots; no coloured blocks.
+ * error categories and user ranking behind a segmented switch. Health is coloured in the band the backend judged
+ * (healthMetricBand, one function for the KPI band and the model rows): a dot of the band's fill, the success rate,
+ * first token and cache in its ink.
  */
 import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -291,11 +293,9 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { isChannelMonitorThroughputHidden, isChannelMonitorUserRankingHidden } from '@/utils/featureFlags'
 import * as api from '@/api/channelMonitorV2'
 import type {
-  HealthState,
   MonitorDimensions,
   MonitorErrorRow,
   MonitorFilter,
-  MonitorHealth,
   MonitorMatrixGroupBy,
   MonitorMatrixResponse,
   MonitorModelRow,
@@ -312,8 +312,10 @@ import {
   formatMonitorTokensPerSecond,
   tokensPerSecondFromTpm,
   monitorErrorCategoryLabel,
-  ttftDisplayState,
+  cacheRated,
+  healthMetricBand,
 } from '@/features/channel-monitor-v2/monitorFormat'
+import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
@@ -673,9 +675,6 @@ function formatPercent(value: number) {
 function formatMs(value: number | null) {
   return formatMonitorMs(value)
 }
-function ttftCellState(state: HealthState | undefined, metric: { p50_ms: number | null; sample_count?: number }) {
-  return ttftDisplayState(state, metric)
-}
 function latencyDetail(metric: {
   p50_ms: number | null
   p90_ms?: number | null
@@ -699,15 +698,6 @@ function formatTime(value: string) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(value))
-}
-/** A row's health as a status dot: the 0–100 score when there is one (70+ ok, 40+ amber, below red), else the state. */
-function healthTone(health?: MonitorHealth | HealthState): 'ok' | 'back' | 'error' | 'off' {
-  if (!health) return 'off'
-  if (typeof health !== 'string' && health.score != null) {
-    return health.score >= 70 ? 'ok' : health.score >= 40 ? 'back' : 'error'
-  }
-  const state = typeof health === 'string' ? health : health.overall
-  return state === 'healthy' ? 'ok' : state === 'warning' ? 'back' : state === 'critical' ? 'error' : 'off'
 }
 function errorLabel(value: string) {
   const key = `channelMonitorV2.errorCategories.${value}`

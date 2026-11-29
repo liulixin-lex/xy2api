@@ -291,20 +291,25 @@ describe('user UsageView', () => {
     wrapper.unmount()
   })
 
-  // Batch 4: a saved wide column set from before the two-line cells hides, once, the columns those cells repeat.
-  it('hides the columns the two-line cells repeat once in a saved wide set', async () => {
-    localStorage.setItem('user-usage-hidden-columns', JSON.stringify(['user_agent']))
-    localStorage.removeItem('user-usage-columns-version')
+  // Round 9 (owner, 11-29): the original columns and defaults: only the user agent starts hidden, and a saved wide set
+  // is the user's own, never rewritten by the page.
+  it('shows the original columns by default and keeps a saved wide set as saved', async () => {
+    localStorage.removeItem('user-usage-hidden-columns')
     try {
-      const wrapper = mountUsageView()
+      const fresh = mountUsageView()
       await flushPromises()
-      const keys = wrapper.findComponent(UsageTable).props('columns').map((c: { key: string }) => c.key)
-      expect(keys).toEqual(['api_key', 'model', 'endpoint', 'ip_address', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'])
-      expect(localStorage.getItem('user-usage-columns-version')).toBe('2')
-      wrapper.unmount()
+      expect(fresh.findComponent(UsageTable).props('columns').map((c: { key: string }) => c.key))
+        .toEqual(['api_key', 'model', 'reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'])
+      fresh.unmount()
+      localStorage.setItem('user-usage-hidden-columns', JSON.stringify(['endpoint']))
+      const saved = mountUsageView()
+      await flushPromises()
+      const keys = saved.findComponent(UsageTable).props('columns').map((c: { key: string }) => c.key)
+      expect(keys).toEqual(['api_key', 'model', 'reasoning_effort', 'ip_address', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'user_agent'])
+      expect(JSON.parse(localStorage.getItem('user-usage-hidden-columns')!)).toEqual(['endpoint'])
+      saved.unmount()
     } finally {
       localStorage.removeItem('user-usage-hidden-columns')
-      localStorage.removeItem('user-usage-columns-version')
     }
   })
 
@@ -317,7 +322,6 @@ describe('user UsageView', () => {
     }) as unknown as MediaQueryList)
     localStorage.removeItem('user-usage-hidden-columns-narrow')
     localStorage.setItem('user-usage-hidden-columns', JSON.stringify(['model']))
-    localStorage.setItem('user-usage-columns-version', '2')
     try {
       const wrapper = mountUsageView({ Teleport: true })
       await flushPromises()
@@ -348,7 +352,6 @@ describe('user UsageView', () => {
     } finally {
       media.mockRestore()
       localStorage.removeItem('user-usage-hidden-columns')
-      localStorage.removeItem('user-usage-columns-version')
     }
   })
 

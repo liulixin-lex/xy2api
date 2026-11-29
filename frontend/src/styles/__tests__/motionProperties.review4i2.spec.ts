@@ -8,11 +8,27 @@ const source = (path: string) => readFileSync(resolve(process.cwd(), 'src', path
 /** The properties a transition may animate (design rules §3: only transform and opacity; visibility only as a delay). */
 const ALLOWED = new Set(['transform', 'opacity', 'translate', 'visibility', 'none'])
 
+/** A declaration's value split at its top-level commas (a var() fallback such as var(--d, 220ms) stays whole). */
+function topLevel(value: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === '(') depth++
+    else if (value[i] === ')') depth--
+    else if (value[i] === ',' && depth === 0) {
+      parts.push(value.slice(start, i))
+      start = i + 1
+    }
+  }
+  return [...parts, value.slice(start)]
+}
+
 /** Every property named by a `transition` or `transition-property` declaration in the source. */
 function transitioned(text: string): string[] {
   const names: string[] = []
   for (const match of text.matchAll(/transition(-property)?\s*:\s*([^;}]+)[;}]/g)) {
-    for (const part of match[2].split(',')) names.push(part.trim().split(/\s+/)[0])
+    for (const part of topLevel(match[2])) names.push(part.trim().split(/\s+/)[0])
   }
   return names
 }
@@ -36,13 +52,16 @@ function tailwindTransitions(text: string): string[] {
 describe('transitions (4I-2 · review 4 #22)', () => {
   it('the scan sees CSS declarations and Tailwind utilities alike', () => {
     expect(transitioned('.a { transition: background-color 1s, opacity 1s; }')).toEqual(['background-color', 'opacity'])
+    expect(transitioned('.a { transition: opacity 140ms var(--e), transform var(--d, 220ms) var(--f, var(--g)); }')).toEqual(['opacity', 'transform'])
     expect(tailwindTransitions('@apply transition-colors; class="transition-[box-shadow] transition-[opacity] transition-transform"')).toEqual([
       'transition-colors',
       'transition-[box-shadow]'
     ])
   })
 
-  it.each([['components/auth/auth.css'], ['components/user/keys/keysDesk.css'], ['views/user/KeysView.vue'], ['components/auth/PendingOAuthCreateAccountForm.vue']])(
+  // Review 9 #10: the liquid layer (the floating bars' stuck shadow, the dark switch knob) and the usage list (the cost
+  // detail button's colour) as well.
+  it.each([['components/auth/auth.css'], ['components/user/keys/keysDesk.css'], ['views/user/KeysView.vue'], ['components/auth/PendingOAuthCreateAccountForm.vue'], ['styles/theme/fx-liquid.css'], ['components/admin/usage/UsageTable.vue']])(
     '%s animates only transform and opacity; colors, borders and shadows switch at once',
     (path: string) => {
       const text = source(path)
@@ -51,4 +70,12 @@ describe('transitions (4I-2 · review 4 #22)', () => {
       expect(tailwindTransitions(text.replace(/transition(-property)?\s*:/g, ''))).toEqual([])
     }
   )
+
+  // Review 9 #10: the floating bars' own rule (shell.css; the rest of that file keeps its colour fades): sticking at the
+  // top switches the shadow and the background at once.
+  it('the floating bars animate neither their shadow nor their background when they stick', () => {
+    const rule = /\n\.cbar, \.tbar \{[^}]*\}/.exec(source('styles/theme/shell.css'))
+    expect(rule).not.toBeNull()
+    expect(transitioned(rule![0])).toEqual([])
+  })
 })

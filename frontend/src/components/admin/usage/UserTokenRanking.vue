@@ -49,7 +49,7 @@
             @click="$emit('select-user', item.user_id, item.email)"
             @keydown.enter="$emit('select-user', item.user_id, item.email)"
           >
-            <td class="utr__rk num">{{ String(index + 1).padStart(2, '0') }}</td>
+            <td class="utr__rk num" :data-rank="index < 3 ? index + 1 : undefined">{{ String(index + 1).padStart(2, '0') }}</td>
             <td class="utr__user">
               <span class="utr__name">{{ nameHead(item) }}<wbr />{{ nameAt(item) }}</span>
               <span class="utr__id num">#{{ item.user_id }}</span>
@@ -159,7 +159,8 @@ defineExpose({ reload: load })
 </script>
 
 <style scoped>
-/* Colours only from the theme tokens (ink, lines, row hover); figures in ink, no medal or metric colours. */
+/* Colours only from the theme tokens (ink, lines, row hover); figures in ink, the first three ranks in the site's faint
+   medal colours (no medal blocks or metric colours). */
 .utr__bar {
   display: flex;
   align-items: center;
@@ -197,8 +198,11 @@ defineExpose({ reload: load })
 .utr__table td {
   padding: 11px 12px;
   border-top: 1px solid var(--line);
-  color: var(--ink-2);
   white-space: nowrap;
+}
+/* The first three ranks take the site's medal colours (styles/status.css, data-rank): the inks here are for the rest. */
+.utr__table td:not([data-rank]) {
+  color: var(--ink-2);
 }
 .utr__table tbody tr:first-child td {
   border-top: 0;
@@ -213,6 +217,8 @@ defineExpose({ reload: load })
 .utr__table .utr__rk {
   width: 56px;
   padding-left: var(--cell-pad-x, 16px);
+}
+.utr__table .utr__rk:not([data-rank]) {
   color: var(--ink-3);
 }
 .utr__table .utr__user {

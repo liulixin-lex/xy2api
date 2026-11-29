@@ -119,18 +119,7 @@ export default {
         none: 'No contributions can be traced for this item'
       },
       cell: {
-        subtotal: 'Subtotal',
-        read: 'R',
-        write: 'W',
-        total: 'Total',
-        standard: 'Std',
-        unbilled: 'Unbilled',
-        imageIn: 'Img in',
-        imageOut: 'Img out'
-      },
-      cols: {
-        route: 'Group · Account',
-        firstOutput: 'First output'
+        unbilled: 'Unbilled'
       },
       actions: {
         filter: 'Filters',

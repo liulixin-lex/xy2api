@@ -50,6 +50,11 @@ describe('UserUsageInsight', () => {
     expect(w.get('[data-kpi="requests"]').text()).toContain('userInsight.usage.tokPerReq')
   })
 
+  // Round 9: the average duration's figure takes the list's latency ink for its speed tier (userUsage.css).
+  it('marks the paper with the average duration\'s speed tier', () => {
+    expect(mountInsight().get('[data-testid="uu-insight"]').attributes('data-dur-sev')).toBe('good')
+  })
+
   it('a model row filters the list, again clears it', async () => {
     const w = mountInsight()
     const rows = w.findComponent(FlowList).props('rows') as Array<{ id: string; act: string }>

@@ -9,7 +9,7 @@
       data-test="account-name"
     >{{ account.name }}</a>
     <span v-else class="account-name__main" data-test="account-name">{{ account.name }}</span>
-    <span class="account-name__sub">{{ t('admin.accounts.table.nameSub', { platform: platformLabel(account.platform), type: typeLabel }) }}</span>
+    <span class="account-name__sub">{{ sub.before }}<span class="account-name__pf" :data-pf="account.platform">{{ platformLabel(account.platform) }}</span>{{ sub.after }}</span>
   </div>
 </template>
 
@@ -33,6 +33,13 @@ const props = defineProps<{ account: Account }>()
 const { t } = useI18n()
 
 const typeLabel = computed(() => accountTypeLabel(props.account.type, t))
+
+/** "platform · type" with the platform word in its own colour (round 9, data-pf): the locale's line split where the
+ *  platform goes. */
+const sub = computed(() => {
+  const [before = '', after = ''] = t('admin.accounts.table.nameSub', { platform: '\u0000', type: typeLabel.value }).split('\u0000')
+  return { before, after }
+})
 
 /** An API key account with a safe base URL links its name to the site's home page. */
 const homepage = computed(() => {
@@ -96,6 +103,9 @@ const reveal = (event: MouseEvent) => {
     inset: -4px 0;
     content: '';
   }
+}
+.account-name__pf[data-pf] {
+  color: var(--pf-ink);
 }
 .account-name__sub {
   color: var(--ink-2);

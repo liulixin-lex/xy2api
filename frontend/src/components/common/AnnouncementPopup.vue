@@ -168,9 +168,6 @@ onBeforeUnmount(() => {
   color: var(--ink-3);
   font-size: var(--fs-small);
 }
-.ap-eyebrow .ld-state {
-  color: var(--ink-1);
-}
 .ap-title {
   margin: 0;
   color: var(--ink-1);

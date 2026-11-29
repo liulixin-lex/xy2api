@@ -13,6 +13,12 @@
    - 衔接：没有描边；底色上下两端更透，向中间变实；外影极宽极淡、带环境色；深色下不要外圈黑。
    只落在近景控件层：浮条（控制条、工具条、批量条）、分段控件、开关、按钮、弹层/⌘K、抽屉与遮罩。纸、格、表格、KPI 带和数据不碰。
    颜色只取令牌：光 = 浅色 --surface-base、深色 --ink-1；影 = rgba(var(--shade), …) 与当前指标的光色（--halo-*）混合。
+
+   第九轮（负责人 11-29）：「各类玻璃、胶囊还是太立体太硬了，需要柔和一些液态一些，流态感并与其周围做好流畅过渡」。
+   - 去掉硬的：贴边的接触影（0 1px 2px）、颗粒、亮面顶带；透镜的位移减半（读成流动的水，不是斜面浮雕），边缘区半磨砂；
+   - 影大而淡：两层，模糊 28–48px、浓度 ≤ 20%，颜色里环境光占四成；
+   - 更通透一点：底色两端 18%、中间 36%（吸顶 36% / 54%），字的对比仍 ≥ 4.5:1（中间磨砂、吸顶加浓）；
+   - 胶囊：墨色主按钮是一滴墨——一层很宽的柔和渐变，没有亮面顶带、没有底部压暗；清水次按钮没有描边环，边是 2px 羽化的内影。
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
@@ -22,33 +28,30 @@
   --fx-light: var(--surface-base);
   --fx-amb: var(--halo-day, var(--halo-request));                        /* 环境光色：没有指标的页面用日光 */
   --fx-tint: var(--surface-base);
-  --fx-a: 40%;                                                           /* 玻璃底色浓度：中间 */
-  --fx-a-edge: 24%;                                                      /* 上下两端更透：边缘和背景自然衔接 */
-  --fx-a-stuck: 56%;                                                     /* 吸顶后内容在下面滚：中间更实，保证字可读 */
-  --fx-a-edge-stuck: 40%;
+  --fx-a: 36%;                                                           /* 玻璃底色浓度：中间 */
+  --fx-a-edge: 18%;                                                      /* 上下两端更透：边缘和背景自然衔接 */
+  --fx-a-stuck: 54%;                                                     /* 吸顶后内容在下面滚：中间更实，保证字可读 */
+  --fx-a-edge-stuck: 36%;
   --fx-blur: 14px;                                                       /* 非 Chromium（没有透镜）时的磨砂 */
   --fx-sat: 1.7;
   --fx-bright: 1.05;
   --fx-spec-c: color-mix(in oklab, var(--fx-light) 96%, transparent);    /* 上沿柔光与下沿聚光的颜色（形状在遮罩里） */
-  --fx-spec-o: 1;
+  --fx-spec-o: .72;                                                      /* 第九轮：光学遮罩本身也减弱了，这里再收一档 */
   --fx-sheen: color-mix(in oklab, var(--fx-light) 55%, transparent);     /* 上半部一片很淡的弯月光，向下散尽 */
-  --fx-shade-c: color-mix(in oklab, rgb(var(--shade)) 72%, var(--fx-amb));
+  --fx-shade-c: color-mix(in oklab, rgb(var(--shade)) 60%, var(--fx-amb));
+  /* 影：没有贴边的接触影；两层都宽而淡，像水滴挡住的一片天光（第九轮） */
   --fx-drop:
-    0 1px 2px -1px color-mix(in oklab, var(--fx-shade-c) 10%, transparent),
-    0 12px 28px -14px color-mix(in oklab, var(--fx-shade-c) 22%, transparent),
-    0 30px 70px -34px color-mix(in oklab, var(--fx-shade-c) 26%, transparent);
+    0 10px 28px -16px color-mix(in oklab, var(--fx-shade-c) 14%, transparent),
+    0 22px 48px -28px color-mix(in oklab, var(--fx-shade-c) 18%, transparent);
   --fx-drop-stuck:
-    0 1px 2px -1px color-mix(in oklab, var(--fx-shade-c) 12%, transparent),
-    0 14px 32px -14px color-mix(in oklab, var(--fx-shade-c) 28%, transparent),
-    0 34px 80px -34px color-mix(in oklab, var(--fx-shade-c) 30%, transparent);
+    0 12px 32px -16px color-mix(in oklab, var(--fx-shade-c) 17%, transparent),
+    0 26px 48px -26px color-mix(in oklab, var(--fx-shade-c) 20%, transparent);
   --fx-pool: color-mix(in oklab, var(--fx-light) 70%, transparent);      /* 光透过玻璃落在下面的那团亮 */
-  --fx-grain-a: .07;
   --fx-glint: color-mix(in oklab, var(--fx-light) 70%, transparent);     /* 跟着指针走的柔光 */
   --fx-well:
-    inset 0 2px 5px -1px color-mix(in oklab, var(--fx-shade-c) 13%, transparent),
-    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 90%, transparent);
+    inset 0 2px 5px -2px color-mix(in oklab, var(--fx-shade-c) 9%, transparent),
+    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 70%, transparent);
   --fx-well-bg: color-mix(in oklab, rgb(var(--shade)) 5%, transparent);
-  --fx-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 /* The selected metric's light is the ambient colour only where the metric is written — the backdrop, the bars, the
    metric's paper and the popovers and drawers opened over it (data-metric on each): switching metrics restyles those,
@@ -58,45 +61,43 @@
 :root[data-fx~="liquid"] [data-metric="cache"] { --fx-amb: var(--halo-cache); }
 :root[data-fx~="liquid"] [data-metric="request"] { --fx-amb: var(--halo-request); }
 :root[data-fx~="liquid"]:not([data-theme="dark"]) [data-metric] {
-  --fx-shade-c: color-mix(in oklab, rgb(var(--shade)) 72%, var(--fx-amb));
+  --fx-shade-c: color-mix(in oklab, rgb(var(--shade)) 60%, var(--fx-amb));
   --fx-drop:
-    0 1px 2px -1px color-mix(in oklab, var(--fx-shade-c) 10%, transparent),
-    0 12px 28px -14px color-mix(in oklab, var(--fx-shade-c) 22%, transparent),
-    0 30px 70px -34px color-mix(in oklab, var(--fx-shade-c) 26%, transparent);
+    0 10px 28px -16px color-mix(in oklab, var(--fx-shade-c) 14%, transparent),
+    0 22px 48px -28px color-mix(in oklab, var(--fx-shade-c) 18%, transparent);
   --fx-drop-stuck:
-    0 1px 2px -1px color-mix(in oklab, var(--fx-shade-c) 12%, transparent),
-    0 14px 32px -14px color-mix(in oklab, var(--fx-shade-c) 28%, transparent),
-    0 34px 80px -34px color-mix(in oklab, var(--fx-shade-c) 30%, transparent);
+    0 12px 32px -16px color-mix(in oklab, var(--fx-shade-c) 17%, transparent),
+    0 26px 48px -26px color-mix(in oklab, var(--fx-shade-c) 20%, transparent);
   --fx-well:
-    inset 0 2px 5px -1px color-mix(in oklab, var(--fx-shade-c) 13%, transparent),
-    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 90%, transparent);
+    inset 0 2px 5px -2px color-mix(in oklab, var(--fx-shade-c) 9%, transparent),
+    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 70%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] [data-metric] {
-  --fx-drop: 0 14px 40px -18px rgba(0, 0, 0, .55), 0 36px 90px -40px color-mix(in oklab, var(--fx-amb) 10%, rgba(0, 0, 0, .5));
+  --fx-drop: 0 14px 40px -20px rgba(0, 0, 0, .42), 0 26px 48px -28px color-mix(in oklab, var(--fx-amb) 14%, rgba(0, 0, 0, .34));
   --fx-pool: color-mix(in oklab, var(--fx-amb) 14%, transparent);
 }
 
 :root[data-fx~="liquid"][data-theme="dark"] {
   --fx-light: var(--ink-1);
   --fx-tint: var(--surface-elevated);                                    /* 暗玻璃：比页面亮半档，像一小块被光照到的空气 */
-  --fx-a: 42%;
-  --fx-a-edge: 22%;
-  --fx-a-stuck: 60%;
-  --fx-a-edge-stuck: 42%;
+  --fx-a: 38%;
+  --fx-a-edge: 16%;
+  --fx-a-stuck: 58%;
+  --fx-a-edge-stuck: 38%;
   --fx-sat: 1.55;
   --fx-bright: 1.0;
   --fx-spec-c: color-mix(in oklab, var(--fx-light) 22%, transparent);
   --fx-sheen: color-mix(in oklab, var(--fx-light) 6%, transparent);
   --fx-shade-c: rgb(0, 0, 0);
-  /* 深色：不要外圈黑。只留极宽极淡的「被遮住的光」 */
-  --fx-drop: 0 14px 40px -18px rgba(0, 0, 0, .55), 0 36px 90px -40px color-mix(in oklab, var(--fx-amb) 10%, rgba(0, 0, 0, .5));
-  --fx-drop-stuck: 0 16px 44px -18px rgba(0, 0, 0, .62), 0 40px 96px -40px rgba(0, 0, 0, .55);
+  /* 深色：不要外圈黑。只留宽而淡的「被遮住的光」，远的那层带一点环境光的颜色 */
+  --fx-drop: 0 14px 40px -20px rgba(0, 0, 0, .42), 0 26px 48px -28px color-mix(in oklab, var(--fx-amb) 14%, rgba(0, 0, 0, .34));
+  --fx-drop-stuck: 0 16px 44px -20px rgba(0, 0, 0, .5), 0 28px 48px -26px rgba(0, 0, 0, .42);
+  --fx-spec-o: .8;
   --fx-pool: color-mix(in oklab, var(--fx-amb) 14%, transparent);
-  --fx-grain-a: .12;
   --fx-glint: color-mix(in oklab, var(--fx-light) 10%, transparent);
   --fx-well:
-    inset 0 2px 6px -1px rgba(0, 0, 0, .42),
-    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 10%, transparent);
+    inset 0 2px 6px -2px rgba(0, 0, 0, .30),
+    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 8%, transparent);
   --fx-well-bg: rgba(0, 0, 0, .22);
 }
 
@@ -116,7 +117,8 @@
   -webkit-backdrop-filter: blur(var(--fx-blur)) saturate(var(--fx-sat)) brightness(var(--fx-bright));
   backdrop-filter: blur(var(--fx-blur)) saturate(var(--fx-sat)) brightness(var(--fx-bright));
   box-shadow: var(--fx-drop);
-  transition: box-shadow var(--motion-base) var(--ease-out);
+  /* 吸顶时影直接切换，不做动画（只对 transform、opacity 做动画；审查 9 第 10 条）：吸顶的柔和由雾带 .bars::before 的 opacity 渐显承担 */
+  transition: none;
 }
 /* Chromium：透镜（位移图由 JS 生成，写在元素的 --fx-lens 上） */
 :root[data-fx~="liquid"]:not([data-transparency="reduce"]) .cbar.fx-lensed,
@@ -130,15 +132,7 @@
   --fx-drop: var(--fx-drop-stuck);
 }
 
-/* 细颗粒：overlay 混合，以中灰为零点，只让磨砂有「粉感」，不把颜色拉灰 */
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .cbar::before,
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .tbar::before,
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .pop::before,
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .palette::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background-image: var(--fx-grain); background-size: 160px 160px;
-  mix-blend-mode: overlay; opacity: var(--fx-grain-a);
-}
+/* 颗粒（第九轮去掉）：负责人 11-29「此也有一层噪点，去掉它」。磨砂只靠模糊和底色 */
 
 /* 光学层（JS 插入 .fx-optic）：上沿柔光 + 下沿聚光（遮罩 = JS 生成的光学图）、指针柔光、批量条扫光 */
 :root[data-fx~="liquid"] .fx-optic {
@@ -194,61 +188,62 @@
   box-shadow: var(--fx-well);
 }
 :root[data-fx~="liquid"][data-transparency="reduce"] .seg { background: var(--surface-recessed); }
+/* 第九轮：水滴不再有亮面顶带、底部聚光和内侧高光——一层很宽的柔和渐变（左上微微透亮，往右下沉进本色），
+   影是同色的、宽而淡，像一滴墨落在纸上，不是一颗塑料钮 */
 :root[data-fx~="liquid"] .seg__thumb {
   --fx-drop-c: var(--seg-thumb-bg, var(--ink-1));
   background:
-    radial-gradient(90% 80% at 28% -18%, color-mix(in oklab, #fff 30%, transparent) 0%, transparent 62%),
-    radial-gradient(60% 46% at 64% 104%, color-mix(in oklab, var(--fx-drop-c) 60%, #fff) 0%, transparent 100%),
-    color-mix(in oklab, var(--fx-drop-c) 93%, transparent);
-  box-shadow:
-    inset 0 -3px 5px -3px color-mix(in oklab, #fff 26%, transparent),
-    0 1px 2px color-mix(in oklab, var(--fx-drop-c) 16%, transparent),
-    0 6px 14px -6px color-mix(in oklab, var(--fx-drop-c) 48%, transparent);
+    radial-gradient(130% 160% at 24% -30%, color-mix(in oklab, var(--fx-drop-c) 80%, #fff) 0%, transparent 62%),
+    color-mix(in oklab, var(--fx-drop-c) 94%, transparent);
+  box-shadow: 0 5px 14px -8px color-mix(in oklab, var(--fx-drop-c) 38%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .seg__thumb {
-  /* 深色：乳白的水滴，边上薄、透出一点冷色；底部聚光是最亮的地方 */
+  /* 深色：乳白的水滴，左上最白，往右下透出一点环境的冷色 */
   background:
-    radial-gradient(64% 55% at 64% 102%, #fff 0%, transparent 100%),
-    linear-gradient(160deg, color-mix(in oklab, var(--fx-drop-c) 82%, var(--fx-amb)) 0%, color-mix(in oklab, var(--fx-drop-c) 94%, transparent) 55%);
-  box-shadow:
-    inset 0 2px 4px -2px rgba(0, 0, 0, .10),
-    0 1px 2px rgba(0, 0, 0, .25),
-    0 8px 18px -8px color-mix(in oklab, var(--fx-drop-c) 22%, transparent);
+    radial-gradient(130% 160% at 24% -30%, #fff 0%, transparent 62%),
+    linear-gradient(170deg, color-mix(in oklab, var(--fx-drop-c) 94%, transparent) 30%, color-mix(in oklab, var(--fx-drop-c) 86%, var(--fx-amb)) 100%);
+  box-shadow: 0 6px 16px -9px rgba(0, 0, 0, .5);
 }
 /* 移动中：水珠面上的光变亮一点，像液体动起来抓到了光 */
 :root[data-fx~="liquid"] .seg__thumb::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(80% 90% at 50% 0%, color-mix(in oklab, #fff 32%, transparent) 0%, transparent 70%);
+  background: radial-gradient(80% 90% at 50% 0%, color-mix(in oklab, #fff 22%, transparent) 0%, transparent 70%);
   opacity: 0; transition: opacity 160ms var(--ease-out);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .seg__thumb::after {
-  background: radial-gradient(80% 90% at 50% 100%, color-mix(in oklab, var(--fx-amb) 30%, transparent) 0%, transparent 70%);
+  background: radial-gradient(80% 90% at 50% 100%, color-mix(in oklab, var(--fx-amb) 24%, transparent) 0%, transparent 70%);
 }
 :root[data-fx~="liquid"] .seg.fx-moving .seg__thumb::after { opacity: 1; }
 
 /* ---------------------------------------------------------------------
    3. 开关：柔和的槽 + 水珠；按下时珠子横向伸长；拨动时圆钮变成透镜，放大底下的轨道（JS 插入 .fx-tfill / .fx-klens）
    kit 的 transform 过渡要关掉：CSS 过渡在层叠里压过 WAAPI 动画，会和水滴打架
+   第九轮：槽的内影、圆钮的高光和影都收一半——一颗安静的水珠，不是一枚亮钮
    --------------------------------------------------------------------- */
-:root[data-fx~="liquid"] .tgl__track { box-shadow: inset 0 1px 3px -1px rgba(var(--shade), .30); }
-:root[data-fx~="liquid"][data-theme="dark"] .tgl__track { box-shadow: inset 0 1px 3px -1px rgba(0, 0, 0, .55); }
-:root[data-fx~="liquid"] .tgl--neutral .tgl__track { box-shadow: inset 0 1px 3px -1px rgba(var(--shade), .30); }
+:root[data-fx~="liquid"] .tgl__track { box-shadow: inset 0 1px 3px -1px rgba(var(--shade), .18); }
+:root[data-fx~="liquid"][data-theme="dark"] .tgl__track { box-shadow: inset 0 1px 3px -1px rgba(0, 0, 0, .36); }
+:root[data-fx~="liquid"] .tgl--neutral .tgl__track { box-shadow: inset 0 1px 3px -1px rgba(var(--shade), .18); }
 :root[data-fx~="liquid"] .tgl__knob {
   transform-origin: 0 50%; overflow: hidden;
-  background-image: radial-gradient(70% 60% at 36% 16%, color-mix(in oklab, #fff 85%, transparent) 0%, transparent 75%),
-                    radial-gradient(64% 50% at 62% 100%, color-mix(in oklab, var(--fx-amb) 26%, transparent) 0%, transparent 100%);
-  box-shadow: 0 1px 2px rgba(var(--shade), .20), 0 3px 6px -2px color-mix(in oklab, var(--fx-shade-c) 28%, transparent);
+  background-image: radial-gradient(90% 80% at 34% 14%, color-mix(in oklab, #fff 55%, transparent) 0%, transparent 80%),
+                    radial-gradient(70% 56% at 62% 100%, color-mix(in oklab, var(--fx-amb) 18%, transparent) 0%, transparent 100%);
+  box-shadow: 0 1px 3px -1px rgba(var(--shade), .18), 0 2px 6px -2px color-mix(in oklab, var(--fx-shade-c) 20%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .tgl__knob {
-  background-image: radial-gradient(64% 44% at 50% 98%, color-mix(in oklab, var(--fx-light) 30%, transparent) 0%, transparent 100%),
-                    radial-gradient(70% 50% at 50% 12%, color-mix(in oklab, var(--fx-light) 12%, transparent) 0%, transparent 100%);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+  background-image: radial-gradient(70% 50% at 50% 98%, color-mix(in oklab, var(--fx-light) 18%, transparent) 0%, transparent 100%),
+                    radial-gradient(80% 60% at 50% 12%, color-mix(in oklab, var(--fx-light) 8%, transparent) 0%, transparent 100%);
+  box-shadow: 0 1px 4px -1px rgba(0, 0, 0, .4);
 }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .tgl__knob { transition: none; }
 /* 深色下关着的圆钮用亮珠（主控 11-28 深夜，回应 K3「待主控 1」）：暗珠落在灰槽上像一颗深色珠子。
-   开着时轨道是亮的强调色，圆钮保持深色才分得开；两态之间颜色淡入淡出 */
-:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral) .tgl__knob { transition: background-color 200ms var(--ease-out); }
-:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral):not([aria-checked="true"]) .tgl__knob { background-color: var(--ink-2); }
+   开着时轨道是亮的强调色，圆钮保持深色才分得开；两态之间淡入淡出。亮珠是圆钮上的一层（::before，带同样的高光），
+   只过渡它的 opacity，不对颜色做动画（审查 9 第 10 条） */
+:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral) .tgl__knob::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background-color: var(--ink-2); background-image: inherit;
+  opacity: 0; transition: opacity 200ms var(--ease-out);
+}
+:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral):not([aria-checked="true"]) .tgl__knob::before { opacity: 1; }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .tgl:active .tgl__knob {
   transform: scaleX(1.3); transition: transform 140ms var(--ease-out);
 }
@@ -275,48 +270,57 @@
 :root[data-fx~="liquid"] .fx-klens::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%;
   background:
-    radial-gradient(46% 34% at 36% 22%, color-mix(in oklab, #fff 75%, transparent) 0%, transparent 100%),
-    radial-gradient(closest-side, transparent 48%, color-mix(in oklab, rgb(var(--shade)) 14%, transparent) 100%);
+    radial-gradient(52% 40% at 36% 22%, color-mix(in oklab, #fff 50%, transparent) 0%, transparent 100%),
+    radial-gradient(closest-side, transparent 56%, color-mix(in oklab, rgb(var(--shade)) 9%, transparent) 100%);
 }
 
 /* ---------------------------------------------------------------------
-   4. 按钮：主按钮是一颗有颜色的水滴（同分段控件底片）；次按钮是清水玻璃（无描边）
+   4. 按钮：主按钮是一滴墨（同分段控件底片）；次按钮是清水玻璃
+   第九轮：主按钮去掉亮面顶带和底部的光，只剩一层宽而柔的渐变和同色的淡影；
+   次按钮没有 1px 描边环（style.css 的 --btn-secondary-edge 钩子）：边是 1.5px 羽化的内影，外面一层很淡的环境影
    --------------------------------------------------------------------- */
 :root[data-fx~="liquid"] .btn--primary {
   --fx-drop-c: var(--btn-primary-bg);
   background:
-    radial-gradient(90% 80% at 28% -18%, color-mix(in oklab, #fff 24%, transparent) 0%, transparent 62%),
-    radial-gradient(56% 46% at 64% 106%, color-mix(in oklab, var(--fx-drop-c) 62%, #fff) 0%, transparent 100%),
+    radial-gradient(130% 160% at 24% -30%, color-mix(in oklab, var(--fx-drop-c) 80%, #fff) 0%, transparent 62%),
     var(--fx-drop-c);
-  box-shadow:
-    inset 0 -3px 5px -3px color-mix(in oklab, #fff 24%, transparent),
-    0 1px 2px color-mix(in oklab, var(--fx-drop-c) 14%, transparent),
-    0 6px 14px -6px color-mix(in oklab, var(--fx-drop-c) 44%, transparent);
+  box-shadow: 0 6px 16px -9px color-mix(in oklab, var(--fx-drop-c) 40%, transparent), 0 14px 28px -18px color-mix(in oklab, var(--fx-shade-c) 26%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .btn--primary {
   background:
-    radial-gradient(64% 55% at 64% 104%, #fff 0%, transparent 100%),
-    linear-gradient(160deg, color-mix(in oklab, var(--fx-drop-c) 84%, var(--fx-amb)) 0%, var(--fx-drop-c) 60%);
-  box-shadow: inset 0 2px 4px -2px rgba(0, 0, 0, .10), 0 1px 2px rgba(0, 0, 0, .3), 0 8px 18px -8px color-mix(in oklab, var(--fx-drop-c) 20%, transparent);
+    radial-gradient(130% 160% at 24% -30%, #fff 0%, transparent 62%),
+    linear-gradient(170deg, var(--fx-drop-c) 30%, color-mix(in oklab, var(--fx-drop-c) 88%, var(--fx-amb)) 100%);
+  box-shadow: 0 6px 16px -9px rgba(0, 0, 0, .5);
 }
-:root[data-fx~="liquid"] .btn--secondary {
+:root[data-fx~="liquid"] :is(.btn--secondary, .btn-secondary) {
   border-color: transparent;
-  background:
-    radial-gradient(90% 90% at 26% -24%, color-mix(in oklab, var(--fx-light) 70%, transparent) 0%, transparent 64%),
-    color-mix(in oklab, var(--surface-base) 52%, transparent);
-  box-shadow:
-    inset 0 -3px 6px -4px color-mix(in oklab, var(--fx-light) 90%, transparent),
-    0 1px 2px color-mix(in oklab, var(--fx-shade-c) 8%, transparent),
-    0 5px 12px -6px color-mix(in oklab, var(--fx-shade-c) 20%, transparent);
+  background-image: radial-gradient(110% 130% at 26% -30%, color-mix(in oklab, var(--fx-light) 60%, transparent) 0%, transparent 62%);
+  --btn-secondary-edge:
+    inset 0 0 1.5px 0 color-mix(in oklab, var(--ink-1) 30%, transparent),
+    0 4px 12px -7px color-mix(in oklab, var(--fx-shade-c) 26%, transparent);
 }
-:root[data-fx~="liquid"][data-theme="dark"] .btn--secondary {
-  background:
-    radial-gradient(90% 90% at 26% -24%, color-mix(in oklab, var(--fx-light) 9%, transparent) 0%, transparent 64%),
-    color-mix(in oklab, var(--fx-light) 5%, transparent);
-  box-shadow: inset 0 -3px 6px -4px color-mix(in oklab, var(--fx-light) 12%, transparent), 0 6px 14px -8px rgba(0, 0, 0, .5);
+:root[data-fx~="liquid"][data-theme="dark"] :is(.btn--secondary, .btn-secondary) {
+  background-image: radial-gradient(110% 130% at 26% -30%, color-mix(in oklab, var(--fx-light) 8%, transparent) 0%, transparent 62%);
+  --btn-secondary-edge:
+    inset 0 0 1.5px 0 color-mix(in oklab, var(--fx-light) 32%, transparent),
+    0 6px 14px -8px rgba(0, 0, 0, .45);
 }
-:root[data-fx~="liquid"] .btn--secondary:hover { box-shadow: inset 0 -3px 6px -4px color-mix(in oklab, var(--fx-light) 90%, transparent), 0 1px 2px color-mix(in oklab, var(--fx-shade-c) 10%, transparent), 0 7px 16px -6px color-mix(in oklab, var(--fx-shade-c) 26%, transparent); }
-:root[data-fx~="liquid"][data-transparency="reduce"] .btn--secondary { background: var(--surface-base); }
+:root[data-fx~="liquid"][data-transparency="reduce"] :is(.btn--secondary, .btn-secondary) { background-image: none; }
+/* 筛选片、「+N」：同样是清水的小胶囊（第九轮）——没有 1px 描边环，边是 1.5px 羽化的内影；强调、警示两种照旧带淡底 */
+:root[data-fx~="liquid"] :is(.chip, .chip--more) {
+  border-color: transparent;
+  box-shadow: inset 0 0 1.5px 0 color-mix(in oklab, var(--ink-1) 22%, transparent);
+}
+:root[data-fx~="liquid"][data-theme="dark"] :is(.chip, .chip--more) {
+  box-shadow: inset 0 0 1.5px 0 color-mix(in oklab, var(--ink-1) 26%, transparent);
+}
+:root[data-fx~="liquid"] .chip--accent { box-shadow: inset 0 0 1.5px 0 color-mix(in oklab, var(--accent) 45%, transparent); }
+:root[data-fx~="liquid"] .chip--warn { box-shadow: inset 0 0 1.5px 0 color-mix(in oklab, var(--warn) 55%, transparent); }
+:root[data-fx~="liquid"] :is(.chip.is-clickable, .chip--more):hover { box-shadow: inset 0 0 1.5px 0 color-mix(in oklab, var(--ink-1) 40%, transparent); }
+/* 浮条、抽屉头里的竖分隔：两端渐隐的一笔，不是一截硬线 */
+:root[data-fx~="liquid"] :is(.cbar__divider, .tbar__sep, .drawer__sep) {
+  background: linear-gradient(180deg, transparent, var(--line-strong) 30%, var(--line-strong) 70%, transparent);
+}
 
 /* ---------------------------------------------------------------------
    5. 弹层、⌘K：同一种水玻璃（透镜边 + 中间磨砂 + 上沿柔光）；从触发点「长出来」（临界阻尼弹簧，不回弹）
@@ -343,7 +347,7 @@
 :root[data-fx~="liquid"] .pop::after,
 :root[data-fx~="liquid"] .palette::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
-  background: var(--fx-spec-c); opacity: .8;
+  background: var(--fx-spec-c); opacity: .6;
   -webkit-mask: var(--fx-spec, none) 0 0 / 100% 100% no-repeat; mask: var(--fx-spec, none) 0 0 / 100% 100% no-repeat;
 }
 :root[data-fx~="liquid"] .palette__input { border-bottom-color: transparent; background: linear-gradient(180deg, transparent 60%, color-mix(in oklab, rgb(var(--shade)) 4%, transparent)); }
@@ -352,18 +356,19 @@
   border-color: transparent; box-shadow: var(--fx-drop-stuck);
 }
 
-/* 抽屉：内容密，保持实色；边不画线，左缘一片柔光过渡；外影带环境色。遮罩是带环境色的薄雾，不是灰幕 */
+/* 抽屉：内容密，保持实色；边不画线，左缘和上沿一片很宽的柔光过渡（第九轮：从 10px 放宽到 18px、浓度减半，读成光而不是边）；
+   外影带环境色、宽而淡。遮罩是带环境色的薄雾，不是灰幕 */
 :root[data-fx~="liquid"] .drawer {
   border-color: transparent;
   box-shadow:
-    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light) 70%, transparent),
-    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light) 70%, transparent),
-    var(--fx-drop-stuck), -30px 0 90px -40px color-mix(in oklab, var(--fx-shade-c) 24%, transparent);
+    inset 18px 0 22px -20px color-mix(in oklab, var(--fx-light) 60%, transparent),
+    inset 0 18px 22px -20px color-mix(in oklab, var(--fx-light) 60%, transparent),
+    var(--fx-drop-stuck), -24px 0 48px -30px color-mix(in oklab, var(--fx-shade-c) 18%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .drawer {
   box-shadow:
-    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light) 9%, transparent),
-    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light) 9%, transparent),
+    inset 18px 0 22px -20px color-mix(in oklab, var(--fx-light) 6%, transparent),
+    inset 0 18px 22px -20px color-mix(in oklab, var(--fx-light) 6%, transparent),
     var(--fx-drop-stuck);
 }
 :root[data-fx~="liquid"] .drawer-scrim,
@@ -394,14 +399,14 @@
    遮罩与抽屉同一层带环境色的薄雾。不加 backdrop-filter，同屏玻璃块数不变 */
 :root[data-fx~="liquid"] .modal-content {
   box-shadow:
-    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light) 70%, transparent),
-    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light) 70%, transparent),
-    var(--fx-drop-stuck), 0 30px 90px -40px color-mix(in oklab, var(--fx-shade-c) 24%, transparent);
+    inset 18px 0 22px -20px color-mix(in oklab, var(--fx-light) 60%, transparent),
+    inset 0 18px 22px -20px color-mix(in oklab, var(--fx-light) 60%, transparent),
+    var(--fx-drop-stuck), 0 28px 48px -30px color-mix(in oklab, var(--fx-shade-c) 18%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .modal-content {
   box-shadow:
-    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light) 9%, transparent),
-    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light) 9%, transparent),
+    inset 18px 0 22px -20px color-mix(in oklab, var(--fx-light) 6%, transparent),
+    inset 0 18px 22px -20px color-mix(in oklab, var(--fx-light) 6%, transparent),
     var(--fx-drop-stuck);
 }
 :root[data-fx~="liquid"] .modal-overlay {

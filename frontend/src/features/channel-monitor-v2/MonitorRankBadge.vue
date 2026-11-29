@@ -1,12 +1,12 @@
 <template>
-  <span class="v2-rankn num" :class="{ 'is-top': showTrophy }" :title="titleText">
+  <span class="v2-rankn num" :class="medalClass" :data-rank="showTrophy && rankNum != null ? rankNum : undefined" :title="titleText">
     <span v-if="showTrophy" class="sr-only">{{ ariaLabel }}</span>
     {{ label }}
   </span>
 </template>
 
 <script setup lang="ts">
-/** A user's rank in the ranking: the figure, the top three in body ink (no medal colours), the rest quiet. */
+/** A user's rank in the ranking: the figure, the top three in a faint gold, silver and bronze (no medal blocks), the rest quiet. */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -24,6 +24,9 @@ const rankNum = computed(() => {
 const showTrophy = computed(
   () => rankNum.value != null && rankNum.value >= 1 && rankNum.value <= 3,
 )
+
+// The first three read in the site's faint gold, silver and bronze (styles/status.css, data-rank), like every ranking.
+const medalClass = computed(() => (showTrophy.value ? ['is-top'] : []))
 
 const label = computed(() => {
   // Rank 0 = present but unranked (no traffic in window / outside top list).

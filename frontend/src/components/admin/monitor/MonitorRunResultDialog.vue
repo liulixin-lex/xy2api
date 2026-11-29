@@ -17,13 +17,8 @@
           <MonitorQuotaView :snapshot="r.quota" class="mt-1" />
         </div>
         <div class="flex items-center gap-2">
-          <span
-            class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]"
-            :class="statusBadgeClass(r.status)"
-          >
-            {{ statusLabel(r.status) }}
-          </span>
-          <span class="text-xs text-gray-500 dark:text-gray-400">{{ formatLatency(r.latency_ms) }} ms</span>
+          <MonitorStatePill :status="r.status" />
+          <span class="text-xs tabular-nums" :class="MONITOR_INK[latencyBand(r.latency_ms, 'response')] || 'text-gray-500 dark:text-gray-400'">{{ formatLatency(r.latency_ms) }} ms</span>
         </div>
       </div>
     </div>
@@ -44,6 +39,8 @@ import type { CheckResult } from '@/api/admin/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
+import { MONITOR_INK, latencyBand } from './monitorStatus'
 
 defineProps<{
   show: boolean
@@ -55,5 +52,5 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { statusLabel, statusBadgeClass, formatLatency, formatMonitorModel } = useChannelMonitorFormat()
+const { formatLatency, formatMonitorModel } = useChannelMonitorFormat()
 </script>

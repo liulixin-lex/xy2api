@@ -19,9 +19,9 @@
         @update:model-value="(v: MonitorWindow) => emit('update:window', v)"
       />
     </template>
-    <template #filters>
-      <span class="ld-state mh-overall" :class="{ 'is-quiet': overallStatus === 'operational' }" data-testid="monitor-overall">
-        <StatusDot :tone="overallStatus === 'operational' ? 'ok' : 'back'" />{{ overallLabel }}
+    <template v-if="overallStatus !== 'none'" #filters>
+      <span class="mstate" :class="monitorPillClass(overallStatus)" data-testid="monitor-overall">
+        <i :class="monitorDotClass(overallStatus)" aria-hidden="true"></i>{{ overallLabel }}
       </span>
     </template>
     <template v-if="autoRefresh" #actions>
@@ -51,21 +51,24 @@
 
 <script setup lang="ts">
 /**
- * The channel status page's bar (batch 4 · 4D): the 7 / 15 / 30 day window, the overall state as a dot and a word,
+ * The channel status page's bar (batch 4 · 4D): the 7 / 15 / 30 day window, the overall state as a tinted capsule (none
+ * until something has been checked),
  * the bar's auto-refresh switch and refresh (its ring runs the chosen period), and the period itself in a small menu.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PageBar from '@/components/layout/PageBar.vue'
 import { stampTime } from '@/components/layout/shellBar'
-import StatusDot from '@/components/common/StatusDot.vue'
+import { monitorDotClass, monitorPillClass } from '@/components/admin/monitor/monitorStatus'
+import './monitorDesk.css'
 import Icon from '@/components/icons/Icon.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { MenuItem } from '@/components/ui/types'
 import '@/components/desk/list/listDesk.css'
 export type MonitorWindow = '7d' | '15d' | '30d'
-export type OverallStatus = 'operational' | 'degraded'
+/** 'none' while there is nothing checked to judge (loading, an empty list, only new channels): the bar shows no state. */
+export type OverallStatus = 'operational' | 'degraded' | 'none'
 
 const props = defineProps<{
   overallStatus: OverallStatus
@@ -109,9 +112,6 @@ const periodItems = computed<MenuItem[]>(() =>
 </script>
 
 <style scoped>
-.mh-overall {
-  font-size: var(--fs-small);
-}
 .mh-period {
   gap: 4px;
   font-size: var(--fs-small);

@@ -75,13 +75,11 @@ const autoRefresh = useAutoRefresh({
 const countdown = autoRefresh.countdown
 
 // ── Computed ──
+/** Judged on the channels that have been checked; loading, an empty list or nothing checked yet reports no state. */
 const overallStatus = computed<OverallStatus>(() => {
-  if (items.value.length === 0) return 'operational'
-  for (const it of items.value) {
-    if (it.primary_status === 'failed' || it.primary_status === 'error') return 'degraded'
-    if (it.primary_status !== STATUS_OPERATIONAL) return 'degraded'
-  }
-  return 'operational'
+  const checked = items.value.filter((it) => it.primary_status)
+  if (checked.length === 0) return 'none'
+  return checked.every((it) => it.primary_status === STATUS_OPERATIONAL) ? 'operational' : 'degraded'
 })
 
 const detailTitle = computed(() => {

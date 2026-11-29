@@ -128,6 +128,8 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 }
 .ops-thr__part::after { content: ""; position: absolute; inset: -8px 0; }
 .ops-thr__part b { color: var(--ink-1); font-weight: var(--fw-medium); }
+/* Round 9: a platform's part leads with its colour (theme/accents.css data-pf) */
+.ops-thr__dot { align-self: center; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--pf-solid); }
 .ops-thr__part:hover { background: var(--surface-hover); color: var(--ink-1); }
 .ops-thr__part:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 

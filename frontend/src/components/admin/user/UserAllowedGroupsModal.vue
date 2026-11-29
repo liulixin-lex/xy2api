@@ -40,7 +40,7 @@
                       @change="toggleExclusiveGroup(config.groupId)"
                       class="peer sr-only"
                     />
-                    <div class="h-4 w-4 rounded-[2px] border border-gray-400 peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 dark:border-dark-400">
+                    <div class="h-4 w-4 rounded-[var(--r-check)] border border-gray-400 peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 dark:border-dark-400">
                       <svg v-if="config.isSelected" class="h-full w-full text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
@@ -116,11 +116,11 @@
                     type="checkbox"
                     :checked="config.isSelected"
                     @change="togglePublicGroup(config.groupId)"
-                    class="h-4 w-4 cursor-pointer rounded-[2px] border-gray-400 text-primary-600 focus:ring-primary-500 dark:border-dark-400"
+                    class="h-4 w-4 cursor-pointer rounded-[var(--r-check)] border-gray-400 text-primary-600 focus:ring-primary-500 dark:border-dark-400"
                   />
                   <div
                     v-else
-                    class="flex h-4 w-4 items-center justify-center rounded-[2px] bg-gray-400 dark:bg-dark-400"
+                    class="flex h-4 w-4 items-center justify-center rounded-[var(--r-check)] bg-gray-400 dark:bg-dark-400"
                   >
                     <svg class="h-full w-full text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />

@@ -1,13 +1,12 @@
 <template>
-  <!-- A neutral label: the platform reads from its icon and the name, never from a colour (batch 4E) -->
-  <span class="group-badge" :data-platform="platform || undefined">
+  <span class="group-badge" :data-platform="platform || undefined" :data-pf="platform || undefined">
     <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
     <span class="group-badge__name wrap-anywhere">{{ name }}</span>
     <span v-if="showLabel" class="group-badge__label" :class="labelTone">
       <template v-if="hasCustomRate">
         <!-- 原倍率删除线 + 专属倍率 -->
         <s class="group-badge__was">{{ rateMultiplier }}x</s>
-        <span class="group-badge__own">{{ userRateMultiplier }}x</span>
+        <span class="group-badge__own" :class="rateTone">{{ userRateMultiplier }}x</span>
       </template>
       <template v-else>
         {{ labelText }}
@@ -20,11 +19,13 @@
 </template>
 
 <script setup lang="ts">
+/** A group: its name in its platform's colour (data-pf, theme/accents.css), the rate after a hairline in its tier's. */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
+import { rateTierClass } from '@/utils/rateTier'
 import PlatformIcon from './PlatformIcon.vue'
 
 interface Props {
@@ -121,9 +122,14 @@ const labelText = computed(() => {
   return rateLabel
 })
 
-// The label is neutral; only a subscription close to its end (or past it) takes a status ink.
+// A rate's tier: under 1× reads green, over 1× amber, 1× in the badge's own ink.
+const showsRate = computed(() => !isSubscription.value || props.alwaysShowRate)
+const rateTone = computed(() => rateTierClass(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier))
+
+// A subscription close to its end (or past it) takes a status ink; a rate takes its tier's.
 const labelTone = computed(() => {
-  if (!isSubscription.value || props.daysRemaining === null || props.daysRemaining === undefined) return ''
+  if (showsRate.value) return hasCustomRate.value ? '' : rateTone.value
+  if (props.daysRemaining === null || props.daysRemaining === undefined) return ''
   if (props.daysRemaining <= 3) return 'group-badge__label--err'
   if (props.daysRemaining <= 7) return 'group-badge__label--warn'
   return ''
@@ -145,9 +151,18 @@ const labelTone = computed(() => {
   background: color-mix(in oklab, var(--ink-1) 5%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* A known platform: its wash and its ink, no frame (theme/accents.css) */
+.group-badge[data-pf] {
+  color: var(--pf-ink);
+  background: var(--pf-fill);
+  box-shadow: none;
+}
 .group-badge__icon {
   flex: none;
   color: var(--ink-2);
+}
+.group-badge[data-pf] .group-badge__icon {
+  color: var(--pf-ink);
 }
 .group-badge__label {
   display: inline-flex;
@@ -157,14 +172,16 @@ const labelTone = computed(() => {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-strong, 500);
-  color: var(--ink-2);
   box-shadow: inset 1px 0 0 var(--line-strong);
 }
+.group-badge[data-pf] .group-badge__label {
+  box-shadow: inset 1px 0 0 var(--pf-line);
+}
 .group-badge__was {
-  color: var(--ink-3);
+  opacity: 0.6;
 }
 .group-badge__own {
-  color: var(--ink-1);
+  font-weight: var(--fw-strong, 600);
 }
 .group-badge__label--warn {
   color: var(--warn-ink);

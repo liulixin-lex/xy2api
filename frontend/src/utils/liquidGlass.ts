@@ -229,10 +229,17 @@ export const LENS_OK = (() => {
 })()
 
 export type LensKind = 'bar' | 'pop'
-const LENS: Record<LensKind, { bezel: number; disp: number; rim: number; frost: number }> = {
-  bar: { bezel: 19, disp: 13, rim: 0.7, frost: 9 }, // the 48px capsule bars: a 19px rim, up to 13px of displacement
-  pop: { bezel: 13, disp: 9, rim: 0.7, frost: 13 } // popovers and ⌘K: small-radius glass, a narrower rim
+/**
+ * Round nine ("too three-dimensional, too hard; softer, more liquid"): half the displacement over a wider rim, so the
+ * edge reads as flowing water rather than a bevelled crystal; the rim is softened (rim) and partly frosted (clear).
+ */
+export const LENS: Record<LensKind, { bezel: number; disp: number; rim: number; frost: number; clear: number }> = {
+  bar: { bezel: 24, disp: 6, rim: 1.2, frost: 10, clear: 0.6 }, // the 48px capsule bars: a 24px rim, up to 6px of displacement
+  pop: { bezel: 16, disp: 4, rim: 1.2, frost: 14, clear: 0.6 } // popovers and ⌘K: small-radius glass, a narrower rim
 }
+
+/** The optical mask's three lights (round nine: the arc's highlight .95 → .5 and twice as wide, the focus .55 → .32). */
+export const SPEC = { streak: 0.5, streakAt: 0.3, streakWidth: 0.32, glow: 0.24, focus: 0.32 }
 
 const SVGNS = 'http://www.w3.org/2000/svg'
 let defs: SVGDefsElement | null = null
@@ -309,7 +316,7 @@ function buildDisp(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) 
       // from the background outside: the glass's edge shows by itself.
       D[i] = 128 - g.nx * m * 127
       D[i + 1] = 128 - g.ny * m * 127
-      D[i + 2] = depth > 0 ? Math.round(255 * (1 - smooth(0.32, 1.05, t))) : 0
+      D[i + 2] = depth > 0 ? Math.round(255 * P.clear * (1 - smooth(0.2, 1.1, t))) : 0
       D[i + 3] = 255
     }
   }
@@ -317,7 +324,10 @@ function buildDisp(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) 
   return { W, H, disp: cm.toDataURL() }
 }
 
-/** The optical mask (alpha only): the rim highlight along the top arc and the focused light inside the lower right. */
+/**
+ * The optical mask (alpha only): the rim highlight along the top arc and the focused light inside the lower right.
+ * Round nine: a wide, faint sheen rather than a bright band (SPEC), so no line reads along the edge.
+ */
 function buildSpec(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) {
   const W = Math.max(1, Math.round(w))
   const H = Math.max(1, Math.round(h))
@@ -344,15 +354,15 @@ function buildSpec(w: number, h: number, r: number, P: (typeof LENS)[LensKind]) 
         // rim, lit from the left end and fading to the right, like a reflection on water.
         const u = (x + 0.5) / SW
         const face = Math.max(0, g.nx * -0.42 + g.ny * -0.91)
-        const streak = Math.exp(-Math.pow((t - 0.2) / 0.17, 2))
+        const streak = Math.exp(-Math.pow((t - SPEC.streakAt) / SPEC.streakWidth, 2))
         const along = 1 - smooth(0.16, 0.8, u)
-        a += Math.pow(face, 1.8) * streak * along * 0.95
+        a += Math.pow(face, 1.8) * streak * along * SPEC.streak
         // A wider, fainter glow round it on the upper half, gone toward the lower right.
-        a += Math.pow(face, 2.6) * Math.pow(Math.max(0, 1 - t / 1.25), 1.6) * (1 - smooth(0.05, 0.65, u)) * 0.28
+        a += Math.pow(face, 2.6) * Math.pow(Math.max(0, 1 - t / 1.25), 1.6) * (1 - smooth(0.05, 0.65, u)) * SPEC.glow
         // Inside the lower edge: the light focused through the drop on its far side, peaking just inside the rim.
         const back = Math.max(0, g.nx * 0.42 + g.ny * 0.91)
         const focus = Math.exp(-Math.pow((t - 0.5) / 0.24, 2))
-        a += Math.pow(back, 2.2) * focus * smooth(0.22, 0.86, u) * 0.55
+        a += Math.pow(back, 2.2) * focus * smooth(0.22, 0.86, u) * SPEC.focus
         // The outermost pixel fades out: the edge shows through refraction and shading, never as a bright line.
         a *= smooth(0, 1.2, depth)
       }

@@ -141,16 +141,7 @@
   margin: 0 4px;
   color: var(--ink-4);
 }
-/* A state: the dot and the word (normal reads quiet, the rest in body ink). */
-.ld-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.ld-state.is-quiet {
-  color: var(--ink-2);
-}
+/* A state: a pill, the dot and the word on a wash of the state's colour (styles/status.css). */
 /* A value the row offers to open (balance history, a quota): body ink with a hairline under it, no colour. */
 .ld-link {
   display: inline;
@@ -240,7 +231,7 @@
   width: 14px;
   height: 14px;
   margin: 0;
-  border-radius: 3px;
+  border-radius: var(--r-check);
   border-color: var(--color-line-control);
   background-color: var(--color-bg-control);
   color: var(--accent);
@@ -252,12 +243,15 @@
 }
 
 /* ---- The drawer ---- */
+/* The drawer's head band: the key-value grid without its frame (theme/kit.css .dkv) — each fact's line below it and a
+   rule between facts, nothing round the band's edge. */
 .ld-dhead {
-  border-top: 0;
-  border-left: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
 }
 .ld-dhead > div:last-child {
-  border-right: 0;
+  box-shadow: 0 1px 0 var(--line);
 }
 .ld-dhead dd {
   color: var(--ink-1);
@@ -637,7 +631,7 @@
   display: inline-flex;
   align-items: center;
   padding: 1px 6px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-tag);
   background: var(--surface-press);
   color: var(--ink-2);
   font-size: var(--fs-micro);

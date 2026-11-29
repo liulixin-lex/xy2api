@@ -14,15 +14,25 @@ const mountBadge = (props: Record<string, unknown>) => {
 }
 
 describe('GroupBadge', () => {
-  // 4E: one neutral label for every platform; the platform reads from its icon and the name only.
-  it('draws every platform the same neutral label, the platform only as its icon', () => {
-    const classes = ['openai', 'anthropic', 'gemini', 'antigravity', undefined].map((platform) => {
-      const w = mountBadge({ platform, rateMultiplier: 1.5 })
-      expect(w.find('platform-icon-stub').exists()).toBe(platform !== undefined)
-      return [w.classes().join(' '), w.get('.group-badge__label').classes().join(' ')]
-    })
-    expect(new Set(classes.map((c) => c.join('|'))).size).toBe(1)
-    expect(classes[0]!.join(' ')).not.toMatch(/\b(bg|text)-[a-z]+-\d/)
+  // Round 9: the badge takes its platform's colour (data-pf, theme/accents.css); the platform also reads from its icon.
+  it('marks the badge with its platform for the platform colour, none without a platform', () => {
+    for (const platform of ['openai', 'anthropic', 'gemini', 'antigravity']) {
+      const w = mountBadge({ platform, rateMultiplier: 1 })
+      expect(w.attributes('data-pf')).toBe(platform)
+      expect(w.find('platform-icon-stub').exists()).toBe(true)
+    }
+    expect(mountBadge({ rateMultiplier: 1 }).attributes('data-pf')).toBeUndefined()
+  })
+
+  it('colours the rate by its tier: under 1× low, over 1× high, 1× none', () => {
+    const label = (props: Record<string, unknown>) => mountBadge({ platform: 'openai', ...props }).get('.group-badge__label').classes()
+    expect(label({ rateMultiplier: 0.8 })).toContain('rate-low')
+    expect(label({ rateMultiplier: 1.5 })).toContain('rate-high')
+    expect(label({ rateMultiplier: 1 })).toEqual(['group-badge__label'])
+    // A user's own rate: the struck default stays plain, the own rate takes its tier
+    const own = mountBadge({ platform: 'openai', rateMultiplier: 1.5, userRateMultiplier: 0.9 })
+    expect(own.get('.group-badge__own').classes()).toContain('rate-low')
+    expect(own.get('.group-badge__label').classes()).toEqual(['group-badge__label'])
   })
 
   it('keeps a status ink only for a subscription close to its end', () => {

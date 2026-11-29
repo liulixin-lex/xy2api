@@ -198,10 +198,10 @@
             <!-- Charged today over the 30 days; under them the quota's bar when a quota is set. -->
             <template #cell-usage="{ row }">
               <div class="ld-c ld-c--end kd-usage">
-                <span class="ld-c__p ld-num">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span>
+                <span class="ld-c__p ld-num" :class="{ 'amt-paid': (usageStats[row.id]?.today_actual_cost ?? 0) > 0 }">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span>
                 <span class="ld-c__s">{{ t('keys.total') }} <span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
                 <span v-if="row.quota > 0" class="kd-bar" data-test="key-quota">
-                  <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :aria-label="t('keys.quota')" />
+                  <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :tone="healthyTone(row.quota_used, row.quota)" :aria-label="t('keys.quota')" />
                   <span class="ld-num">{{ usd(row.quota_used) }} / {{ usd(row.quota) }}</span>
                 </span>
               </div>
@@ -211,7 +211,7 @@
               <div v-if="keyWindows(row).length" class="kd-wins">
                 <span v-for="w in keyWindows(row)" :key="w.id" class="kd-win">
                   <span class="kd-win__k ld-num">{{ w.id }}</span>
-                  <HBar :value="w.used" :max="w.limit" :warn-at="80" />
+                  <HBar :value="w.used" :max="w.limit" :warn-at="80" :tone="healthyTone(w.used, w.limit)" />
                   <span class="ld-num">{{ usd(w.used) }} / {{ usd(w.limit) }}</span>
                   <span v-if="w.resetAt && formatResetTime(w.resetAt)" class="kd-win__r ld-num">{{ formatResetTime(w.resetAt) }}</span>
                 </span>
@@ -1938,6 +1938,8 @@ const tableAreaRef = ref<HTMLElement | null>(null)
 const keysTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const paper = usePaperList({ area: tableAreaRef, scrollBox: () => keysTableRef.value?.tableWrapperEl ?? null, desktop })
 
+/** A quota or window bar under 80% fills in the status green (as before the redesign); from 80% HBar's amber, then red. */
+const healthyTone = (used: number, limit: number) => (limit > 0 && used / limit < 0.8 ? ('ok' as const) : null)
 const money4 = (n: number | null | undefined) => `$${(Number.isFinite(n) ? (n as number) : 0).toFixed(4)}`
 const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const usd = (n: number | null | undefined) => `$${usdFmt.format(Number.isFinite(n) ? (n as number) : 0)}`

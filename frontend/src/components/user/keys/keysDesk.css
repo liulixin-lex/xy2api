@@ -16,7 +16,7 @@
 .kd-keyline code { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--ink-2); overflow-wrap: anywhere; }
 .kd-copy {
   position: relative; display: inline-flex; align-items: center; gap: 4px; flex: none;
-  height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-tag);
   background: transparent; color: var(--ink-2); font-size: var(--fs-micro); line-height: 1; cursor: pointer;
 }
 .kd-copy::after { content: ''; position: absolute; inset: -9px -4px; }

@@ -30,7 +30,7 @@
             <span class="ux-stat__sub num"><span>{{ t('admin.insight.usage.kpi.allRequests') }} <b>{{ full(stats?.total_requests, 'requests') }}</b></span></span>
           </span>
           <span class="ux-stat__v t-num2 num" data-testid="usage-avg-dur">
-            <template v-if="hasRequests"><span class="n">{{ durationParts(stats?.average_duration_ms).num }}</span><span class="u post">{{ durationParts(stats?.average_duration_ms).unit }}</span></template>
+            <template v-if="hasRequests"><span class="n" :class="avgDurInk">{{ durationParts(stats?.average_duration_ms).num }}</span><span class="u post">{{ durationParts(stats?.average_duration_ms).unit }}</span></template>
             <span v-else-if="!stats && statsPhase === 'loading'" class="ux-none">{{ t('admin.insight.usage.kpi.loading') }}</span>
             <span v-else class="ux-none">{{ t('admin.insight.read.noSample') }}</span>
           </span>
@@ -46,7 +46,7 @@
           <span class="ux-stat__v t-num2 num" data-testid="usage-p50">
             <span v-if="statsPhase === 'loading'" class="ux-none">{{ t('admin.insight.usage.kpi.loading') }}</span>
             <span v-else-if="statsPhase !== 'loaded'" class="ux-none">{{ t('admin.insight.usage.kpi.unknown') }}</span>
-            <template v-else-if="hasP50"><span class="n">{{ durationParts(stats?.e2e_first_output_p50_ms).num }}</span><span class="u post">{{ durationParts(stats?.e2e_first_output_p50_ms).unit }}</span></template>
+            <template v-else-if="hasP50"><span class="n" :class="p50Ink">{{ durationParts(stats?.e2e_first_output_p50_ms).num }}</span><span class="u post">{{ durationParts(stats?.e2e_first_output_p50_ms).unit }}</span></template>
             <span v-else class="ux-none">{{ t('admin.insight.read.noSample') }}</span>
           </span>
         </div>
@@ -172,7 +172,7 @@
         <p v-else-if="!contribUsers?.length" class="d-empty">{{ t('admin.insight.usage.contrib.none') }}</p>
         <div v-else class="d-rank" :style="{ '--c': m.color }">
           <div v-for="(u, i) in contribUsers" :key="u.user_id" class="d-rank__row">
-            <span class="num d-rank__rk">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="d-rank__nm">{{ u.email || `#${u.user_id}` }}</span>
             <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
             <span class="num d-rank__s">{{ contribUnaligned.length ? '' : share(u[m.field], contribRow?.[m.field]) }}</span>
@@ -212,6 +212,7 @@ import type { AdminUsageStatsResponse, AdminUsageQueryParams } from '@/api/admin
 import type { EndpointStat, GroupStat, ModelStat, TrendDataPoint, UserBreakdownItem } from '@/types'
 import { buildSlots, elapsedMinutes, hhmm, slotLabels, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
 import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import { LATENCY_TEXT_CLASSES, durationSeverity, firstTokenSeverity } from '@/utils/latencyHealth'
 import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
 import { METRICS, METRIC_ORDER, axisFormat, compact, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
@@ -322,6 +323,15 @@ const kpiValues = computed(() => {
 })
 const atLabel = computed(() => (props.range === 'today' ? t('admin.insight.usage.kpi.today') : props.rangeText))
 const hasRequests = computed(() => known(props.stats?.total_requests) && (props.stats?.total_requests ?? 0) > 0)
+/** The two speed readings in the list's latency inks: fast green, then amber, orange, red (utils/latencyHealth). */
+const avgDurInk = computed(() => {
+  const v = props.stats?.average_duration_ms
+  return known(v) ? LATENCY_TEXT_CLASSES[durationSeverity(v)] : undefined
+})
+const p50Ink = computed(() => {
+  const v = props.stats?.e2e_first_output_p50_ms
+  return known(v) ? LATENCY_TEXT_CLASSES[firstTokenSeverity(v)] : undefined
+})
 const hasP50 = computed(() => known(props.stats?.e2e_first_output_samples) && (props.stats?.e2e_first_output_samples ?? 0) > 0 && known(props.stats?.e2e_first_output_p50_ms))
 
 /**
@@ -356,7 +366,9 @@ const SubLine = defineComponent({
       }
       return [
         h('span', [t('admin.insight.usage.kpi.standard'), ' ', b(compact(reading ? (row?.cost ?? null) : st?.total_cost, 'money'))]),
-        h('span', { class: { 'is-static': reading } }, [t('admin.insight.usage.kpi.accountCost'), ' ', b(compact(st?.total_account_cost, 'money')), ...(reading ? [rangeOnly()] : [])])
+        // The account's billing in the list's "A $…" orange (original stats cards and table): the account-charge token,
+        // 4.5:1 on the paper in both themes (review 9 #7)
+        h('span', { class: { 'is-static': reading } }, [t('admin.insight.usage.kpi.accountCost'), ' ', h('b', [h('span', { class: 'amt-account', 'data-testid': 'usage-kpi-account-cost' }, compact(st?.total_account_cost, 'money'))]), ...(reading ? [rangeOnly()] : [])])
       ]
     }
   }

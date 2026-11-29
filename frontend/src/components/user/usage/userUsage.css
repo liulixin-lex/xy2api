@@ -25,6 +25,16 @@
 
 /* The average duration cell: a static figure like the dashboard's balance; on a phone its own row on top */
 .uu .ux-kpis > [data-kpi="dur"] .kpi__sub { margin-top: 10px; }
+/* Its figure in the list's latency inks (utils/latencyHealth LATENCY_TEXT_CLASSES: fast green, amber, orange, red),
+   from the shared palette, so the band and the table's latency cells read alike. */
+.uu[data-dur-sev="good"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-emerald-600); }
+.uu[data-dur-sev="warn"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-amber-600); }
+.uu[data-dur-sev="slow"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-orange-600); }
+.uu[data-dur-sev="critical"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-red-600); }
+.dark .uu[data-dur-sev="good"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-emerald-400); }
+.dark .uu[data-dur-sev="warn"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-amber-400); }
+.dark .uu[data-dur-sev="slow"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-orange-400); }
+.dark .uu[data-dur-sev="critical"] .ux-kpis > [data-kpi="dur"] .kpi__val { color: var(--color-red-400); }
 @media (max-width: 820px) {
   .uu .ux-kpis > [data-kpi="dur"] {
     grid-column: 1 / -1; grid-row: 1; padding: 12px var(--cell-pad-x) 0; border-right: 0;

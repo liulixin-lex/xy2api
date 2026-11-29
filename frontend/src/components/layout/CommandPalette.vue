@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
 .cp-panel {
   position: relative;
   overflow: hidden;
-  border-radius: var(--r-float);
+  border-radius: var(--r-dialog);
   background:
     radial-gradient(90% 60% at 14% -20%, var(--fx-sheen, transparent) 0%, transparent 62%),
     color-mix(in oklab, var(--fx-tint, var(--surface-elevated)) 72%, transparent);
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
   gap: 12px;
   min-height: 38px;
   padding: 6px 10px;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-nest);
   font-size: var(--fs-ui);
   color: var(--ink-1);
   cursor: pointer;
