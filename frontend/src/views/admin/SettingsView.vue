@@ -10419,6 +10419,16 @@ watch(
   display: flex;
   align-items: center;
 }
+/* The deployment's state: the dot stays beside its words, which wrap after it (not the dot alone on a line). */
+.set-row--switch-block :deep(.set-kv__state) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0 8px;
+}
+.set-row--switch-block :deep(.set-kv__state > .status-dot) {
+  margin-top: 0.5lh;
+  translate: 0 -50%;
+}
 @reference "../../style.css";
 
 .default-sub-group-select :deep(.select-trigger) {
