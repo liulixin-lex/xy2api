@@ -65,6 +65,15 @@ describe('admin pages A: round 10 layout rules', () => {
     expect(file('/ops/ops.css')).toMatch(/\.ops-al__time small \{[^}]*font-size: inherit;/)
   })
 
+  it('dashboard and usage: a phone\'s 22px KPI figure keeps its unit at 12px or more (22 x .56)', () => {
+    for (const [name, sel] of [['/dashboard/dashboard.css', '.dash .dash-kpis > .kpi .kpi__val'], ['/usage/usage.css', '.ux .ux-kpis > [role="tab"] .kpi__val']]) {
+      const phone = blocks(file(name), /@media \(max-width: 820px\)/).join('\n')
+      const rule = phone.slice(phone.indexOf(sel))
+      expect(rule, name).toMatch(/^[^}]*font-size: 22px;[^}]*--hero-unit-scale: \.56;/)
+      expect(22 * 0.56).toBeGreaterThanOrEqual(12)
+    }
+  })
+
   it('ops: the 8 | 4 rows stack on the main column (container maincol), not on the viewport', () => {
     const css = file('/ops/ops.css')
     const stacked = blocks(css, /@container maincol \(max-width: 999px\)/).join('\n')

@@ -130,7 +130,8 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
 @media (max-width: 820px) {
   .dash .dash-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; touch-action: pan-y; }
   .dash .dash-kpis > .kpi { min-height: 0; padding: 12px 12px 0; }
-  .dash .dash-kpis > .kpi .kpi__val { font-size: 22px; margin-top: 6px; }
+  /* round 10: the unit ("M", "%") stays at 12px+ beside a 22px figure (.54 of it was 11.88px) */
+  .dash .dash-kpis > .kpi .kpi__val { font-size: 22px; margin-top: 6px; --hero-unit-scale: .56; }
   .dash .dash-kpis > [role="tab"] .kpi__sub { display: none; }
   .dash .dash-kpis > .kpi .kpi__spark { width: calc(100% + 24px); margin: auto -12px 0; }
   .dash .dash-kpis > [data-kpi="acct"] {

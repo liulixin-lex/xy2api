@@ -153,7 +153,8 @@
 @media (max-width: 820px) {
   .ux .ux-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; touch-action: pan-y; }
   .ux .ux-kpis > .kpi { min-height: 0; padding: 12px 12px 0; }
-  .ux .ux-kpis > [role="tab"] .kpi__val { font-size: 22px; margin-top: 6px; }
+  /* round 10: the unit ("M", "%") stays at 12px+ beside a 22px figure (.54 of it was 11.88px) */
+  .ux .ux-kpis > [role="tab"] .kpi__val { font-size: 22px; margin-top: 6px; --hero-unit-scale: .56; }
   .ux .ux-kpis > [role="tab"] .kpi__sub { display: none; }
   .ux .ux-kpis > [role="tab"] .kpi__spark { width: calc(100% + 24px); margin: auto -12px 0; }
   /* A third of the phone is too narrow for the name and its range or read time on one line ("Requests  Today", "请求
