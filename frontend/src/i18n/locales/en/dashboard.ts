@@ -365,6 +365,7 @@ export default {
     type: 'Type',
     tokens: 'Tokens',
     cost: 'Cost',
+    duration: 'Duration',
     latency: 'Latency',
     latencyFirstToken: 'First token',
     cacheHitRateHint: 'Cache read share (billing usage) = cache read tokens ÷ (uncached input + cache creation + cache read tokens). Forced cache billing changes this ratio; it does not establish the actual upstream cache hit rate. — means no valid input.',
@@ -378,6 +379,7 @@ export default {
     latencyLastAttemptHint: 'First token of the last attempt: counted from the start of the last attempt only, without earlier failed attempts or queueing; measured as the first-token metric in system settings says.',
     latencyLastAttemptUnknownHint: 'Unknown: the last attempt has no first-token record (requests without a bill do not record it).',
     latencyUnknown: 'Unknown',
+    latencyWaitShort: 'Wait',
     removeFilter: 'Remove filter: {label}',
     requestDetail: {
       button: 'Details',
@@ -389,6 +391,7 @@ export default {
     e2eFirstOutputSamples: 'Based on {n} request | Based on {n} requests',
     e2eFirstOutputP50Missing: 'Based on {n} request, but the answer has no median | Based on {n} requests, but the answer has no median',
     outputTps: 'Avg TPS',
+    outputTpsShort: 'TPS',
     outputTpsHint: 'Average TPS = output tokens ÷ total request duration, including first-token wait, in t/s (output tokens per second). Output may already include reasoning tokens; do not add them again. — means no valid output or duration.',
     time: 'Time',
     ws: 'WS',

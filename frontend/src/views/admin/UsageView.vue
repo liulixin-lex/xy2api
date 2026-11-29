@@ -764,22 +764,17 @@ const exportToExcel = async () => {
 
 // Column visibility
 const ALWAYS_VISIBLE = ['user', 'created_at']
-// From 1024px the redesign folds the key into the user cell, the account into the group cell and the type into the
-// result cell (two-line cells); the endpoint, billing mode and IP are in the request drawer. Those columns start
-// hidden and stay in the settings.
-const FOLDED_COLUMNS = ['api_key', 'account', 'stream', 'endpoint', 'billing_mode', 'ip_address']
-const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent', ...FOLDED_COLUMNS]
+const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent']
 // Below 768px (mobile list plan): user (frozen), account, model, tokens, cost, latency and time; the rest in the settings.
 const NARROW_DEFAULT_HIDDEN_COLUMNS = [
-  'api_key', 'endpoint', 'group', 'stream', 'billing_mode', 'ip_address', 'result', 'reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent',
+  'api_key', 'endpoint', 'group', 'stream', 'billing_mode', 'ip_address', ...DEFAULT_HIDDEN_COLUMNS,
 ]
 const HIDDEN_COLUMNS_KEY = 'usage-hidden-columns'
 const NARROW_HIDDEN_COLUMNS_KEY = 'usage-hidden-columns-narrow'
 const HIDDEN_COLUMNS_VERSION_KEY = 'usage-hidden-columns-version'
 // 隐藏列版本链：每级只把当级新增列加入隐藏集，不重置用户已显式打开的列。
-const HIDDEN_COLUMNS_PREV_PREV_VERSION = 'request-id-hidden-by-default'
-const HIDDEN_COLUMNS_PREV_VERSION = 'upstream-request-id-hidden-by-default'
-const HIDDEN_COLUMNS_CURRENT_VERSION = 'two-line-cells'
+const HIDDEN_COLUMNS_PREV_VERSION = 'request-id-hidden-by-default'
+const HIDDEN_COLUMNS_CURRENT_VERSION = 'upstream-request-id-hidden-by-default'
 
 const allColumns = computed(() => [
   { key: 'user', label: t('admin.usage.user'), sortable: false },
@@ -788,13 +783,12 @@ const allColumns = computed(() => [
   { key: 'model', label: t('usage.model'), sortable: true },
   { key: 'reasoning_effort', label: t('usage.reasoningEffort'), sortable: false },
   { key: 'endpoint', label: t('usage.endpoint'), sortable: false },
-  { key: 'group', label: t('admin.insight.usage.cols.route'), sortable: false },
-  { key: 'result', label: t('admin.usage.result'), sortable: false },
+  { key: 'group', label: t('admin.usage.group'), sortable: false },
   { key: 'stream', label: t('usage.type'), sortable: false },
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
   { key: 'tokens', label: t('usage.tokens'), sortable: false, class: 'text-right' },
   { key: 'cost', label: t('usage.cost'), sortable: false, class: 'text-right' },
-  { key: 'latency', label: t('admin.insight.usage.cols.firstOutput'), sortable: false, class: 'text-right' },
+  { key: 'latency', label: t('usage.latency'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
   { key: 'request_id', label: t('admin.usage.requestId'), sortable: false },
   { key: 'upstream_request_id', label: t('admin.usage.upstreamRequestId'), sortable: false },
@@ -810,9 +804,8 @@ const toggleableColumns = computed(() =>
 const migrateUsageColumns = (hidden: Set<string>) => {
   const savedVersion = localStorage.getItem(HIDDEN_COLUMNS_VERSION_KEY)
   if (savedVersion === HIDDEN_COLUMNS_CURRENT_VERSION) return false
-  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION && savedVersion !== HIDDEN_COLUMNS_PREV_PREV_VERSION) hidden.add('request_id')
-  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION) hidden.add('upstream_request_id')
-  for (const key of FOLDED_COLUMNS) hidden.add(key)
+  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION) hidden.add('request_id')
+  hidden.add('upstream_request_id')
   localStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, HIDDEN_COLUMNS_CURRENT_VERSION)
   return true
 }
@@ -827,14 +820,11 @@ const usageColumns = useColumnVisibility({
   narrow: { storageKey: NARROW_HIDDEN_COLUMNS_KEY, defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS },
 })
 
-/** From 1024px the prototype's order (time, user, model, group · account, result, first output, Token, cost, then the
- *  optional ones); below it the phone list plan's (the user frozen first). */
-const WIDE_ORDER = ['created_at', 'user', 'model', 'group', 'result', 'latency', 'tokens', 'cost', 'api_key', 'account', 'stream', 'reasoning_effort', 'endpoint', 'billing_mode', 'request_id', 'upstream_request_id', 'user_agent', 'ip_address']
-const visibleColumns = computed(() => {
-  const shown = allColumns.value.filter(col => ALWAYS_VISIBLE.includes(col.key) || usageColumns.isVisible(col.key))
-  if (!desktopView.value) return shown
-  return shown.slice().sort((a, b) => WIDE_ORDER.indexOf(a.key) - WIDE_ORDER.indexOf(b.key))
-})
+const visibleColumns = computed(() =>
+  allColumns.value.filter(col =>
+    ALWAYS_VISIBLE.includes(col.key) || usageColumns.isVisible(col.key)
+  )
+)
 
 // ---- 错误请求 tab 列设置(与用量明细同机制,独立存储) ----
 const ERR_ALWAYS_VISIBLE = ['user', 'status', 'created_at', 'actions']

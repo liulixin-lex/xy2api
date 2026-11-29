@@ -119,10 +119,12 @@
 .uq-wf__t small { font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-mix { display: flex; gap: 2px; height: 8px; margin: 2px 0 0; }
 .uq-mix__s { flex-basis: 0; min-width: 2px; }
-.uq-mix__s.is-in, .uq-key.is-in { background: var(--m-token); }
-.uq-mix__s.is-out, .uq-key.is-out { background: color-mix(in oklab, var(--m-token) 48%, var(--surface-base)); }
-.uq-mix__s.is-cw, .uq-key.is-cw { background: color-mix(in oklab, var(--m-cache) 48%, var(--surface-base)); }
-.uq-mix__s.is-cr, .uq-key.is-cr { background: var(--m-cache); }
+/* The four Token kinds in the list's own colours (UsageTable's icons): input green, output violet, cache write amber,
+   cache read sky, from the shared palette. */
+.uq-mix__s.is-in, .uq-key.is-in { background: var(--color-emerald-500); }
+.uq-mix__s.is-out, .uq-key.is-out { background: var(--color-violet-500); }
+.uq-mix__s.is-cw, .uq-key.is-cw { background: var(--color-amber-500); }
+.uq-mix__s.is-cr, .uq-key.is-cr { background: var(--color-sky-500); }
 .uq-key { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: 0; }
 .uq-ids { display: flex; flex-direction: column; }
 .uq-id { display: grid; grid-template-columns: 104px minmax(0, 1fr) 40px; align-items: center; column-gap: 12px; min-height: 40px; border-top: 1px solid var(--line); font-size: var(--fs-small); }
@@ -178,11 +180,9 @@
 /* The list's header row at the header token's height, as the accounts list (DataTable's own py-3 makes it 45px). */
 .ux-list thead th { height: var(--header-height); padding-top: 0 !important; padding-bottom: 0 !important; }
 
-/* ---------- the list's rows: two-line cells, prototype density (≥1024) ---------- */
+/* ---------- the list's rows: the original multi-line cells, prototype density (≥1024) ---------- */
 @media (min-width: 1024px) {
   .ux-list tbody td { padding-top: 10px !important; padding-bottom: 10px !important; vertical-align: middle; }
-  .ux-list .cell2 { gap: 2px; }
-  .ux-list .cell2__main { font-size: var(--fs-small); }
 }
 
 /* The drawer reuses the page's latency, token and cost breakdowns: set in the drawer's type and inks */

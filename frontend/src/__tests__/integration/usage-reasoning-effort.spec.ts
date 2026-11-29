@@ -265,7 +265,8 @@ describe('usage reasoning effort page display', () => {
     })
     await flushPromises()
 
-    const cell = wrapper.get('[data-testid="usage-model-steps"]').text()
+    // Round 9: the user page shows the reasoning effort column by default again (original columns).
+    const cell = reasoningCellText(wrapper)
     expect(cell).toContain('Max')
     expect(cell).not.toContain('XHigh')
     expect(cell).not.toContain('→')
