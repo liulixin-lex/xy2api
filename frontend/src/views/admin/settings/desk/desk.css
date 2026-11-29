@@ -52,6 +52,9 @@
 .set-row__v > textarea.input {
   max-width: 720px;
 }
+.set-row__v > textarea.set-autogrow {
+  max-width: 520px;
+}
 .set-row__v > .select-wrapper,
 .set-row__v > [class*='select-trigger'] {
   max-width: 520px;
