@@ -87,7 +87,7 @@ function mountSection(g: ModelPlazaGroup) {
     props: { group: g },
     global: {
       stubs: {
-        GroupBadge: true,
+        PlazaGroupBadge: true,
         Icon: true,
         PlazaModelPricingTable: true
       }

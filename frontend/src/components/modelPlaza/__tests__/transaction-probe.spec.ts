@@ -13,9 +13,9 @@ it('observes the same exclusive group with badge visibility disabled', () => {
     show_exclusive_badge: false, models: [], long_context_pricing_enabled: true
   } as unknown as ModelPlazaGroup
   const wrapper = mount(PlazaGroupSection, {
-    props: { group }, global: { stubs: { GroupBadge: true, Icon: true, PlazaModelPricingTable: true } }
+    props: { group }, global: { stubs: { PlazaGroupBadge: true, Icon: true, PlazaModelPricingTable: true } }
   })
-  expect(wrapper.findComponent({ name: 'GroupBadge' }).exists()).toBe(true)
+  expect(wrapper.findComponent({ name: 'PlazaGroupBadge' }).exists()).toBe(true)
   console.log(JSON.stringify({
     input: { is_exclusive: true, show_exclusive_badge: false },
     group_rendered: true,

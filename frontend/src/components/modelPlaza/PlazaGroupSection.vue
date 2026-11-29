@@ -1,19 +1,13 @@
 <template>
   <section class="paper pz-group">
-    <!-- 分组头部:名称/平台/倍率徽章/专属/订阅徽章 + 描述 -->
+    <!-- 分组头部:名称/平台/倍率徽章/专属/订阅徽章 + 描述;高峰时段写在下面的提示行 -->
     <header class="pz-group__head">
       <div class="pz-group__badges">
-        <GroupBadge
+        <PlazaGroupBadge
           :name="group.name"
-          :platform="group.platform as GroupPlatform"
-          :subscription-type="(group.subscription_type || 'standard') as SubscriptionType"
+          :platform="group.platform"
           :rate-multiplier="group.rate_multiplier"
           :user-rate-multiplier="group.user_rate_multiplier ?? null"
-          :peak-rate-enabled="group.peak_rate_enabled"
-          :peak-start="group.peak_start"
-          :peak-end="group.peak_end"
-          :peak-rate-multiplier="group.peak_rate_multiplier"
-          always-show-rate
         />
         <span v-if="group.is_exclusive && group.show_exclusive_badge !== false" class="pz-tag">
           <Icon name="shield" size="xs" />
@@ -62,10 +56,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import GroupBadge from '@/components/common/GroupBadge.vue'
+import PlazaGroupBadge from './PlazaGroupBadge.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
-import type { GroupPlatform, SubscriptionType } from '@/types'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useAppStore } from '@/stores/app'
 

@@ -3,19 +3,14 @@
     <!-- 页头(独立形态下展示标题;后台形态 AppHeader 已有页面标题) -->
     <header v-if="!embedded" class="plaza__head">
       <h1 class="plaza__title">{{ t('modelPlaza.title') }}</h1>
-      <p class="plaza__lede">{{ t('modelPlaza.description') }}</p>
+      <!-- 未登录:专属分组与倍率的提示收进 ⓘ -->
+      <SettingsHint v-if="!isAuthenticated" :text="t('modelPlaza.anonymousHint')" />
     </header>
 
     <!-- 全局价格说明(管理员配置,Markdown) -->
     <section v-if="descriptionHtml" class="paper plaza__note">
       <div class="plaza__note-body pub-prose plaza-description" v-html="descriptionHtml"></div>
     </section>
-
-    <!-- 未登录提示 -->
-    <p v-if="!isAuthenticated" class="plaza__hint">
-      <Icon name="infoCircle" size="xs" />
-      {{ t('modelPlaza.anonymousHint') }}
-    </p>
 
     <!-- 加载/错误/空 -->
     <section v-if="loading" class="paper plaza__state" role="status" :aria-label="t('common.loading')">
@@ -57,7 +52,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/utils/sanitize'
-import Icon from '@/components/icons/Icon.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'
@@ -146,11 +141,9 @@ const filteredGroups = computed(() => {
 <style scoped>
 /* The model plaza: a heading in the air, the filter rows, then one sheet of the app's paper per group */
 .plaza { display: grid; gap: 20px; min-width: 0; }
-.plaza__head { padding-top: 8px; }
+.plaza__head { display: flex; align-items: center; gap: 10px; padding-top: 8px; }
 .plaza__title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); }
-.plaza__lede { margin: 6px 0 0; font-size: var(--fs-ui); color: var(--ink-3); line-height: 1.6; }
 .plaza__note-body { padding: 20px 24px; max-width: none; font-size: var(--fs-ui); }
-.plaza__hint { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-small); color: var(--ink-3); }
 .plaza__groups { display: grid; gap: 20px; min-width: 0; }
 .plaza__state-body { position: relative; min-height: 200px; display: grid; place-items: center; padding: 40px 24px; }
 .plaza__msg { margin: 0; font-size: var(--fs-ui); color: var(--ink-3); text-align: center; }
