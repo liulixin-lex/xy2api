@@ -775,6 +775,10 @@ const HIDDEN_COLUMNS_VERSION_KEY = 'usage-hidden-columns-version'
 // 隐藏列版本链：每级只把当级新增列加入隐藏集，不重置用户已显式打开的列。
 const HIDDEN_COLUMNS_PREV_VERSION = 'request-id-hidden-by-default'
 const HIDDEN_COLUMNS_CURRENT_VERSION = 'upstream-request-id-hidden-by-default'
+// The redesign's preview (never released) saved its own version after both request-ID steps: its set already holds the
+// user's choice on the two IDs. It hid these six columns by default (folded into two-line cells) and had a result column.
+const HIDDEN_COLUMNS_PREVIEW_VERSION = 'two-line-cells'
+const PREVIEW_FOLDED_COLUMNS = ['api_key', 'account', 'stream', 'endpoint', 'billing_mode', 'ip_address']
 
 const allColumns = computed(() => [
   { key: 'user', label: t('admin.usage.user'), sortable: false },
@@ -800,12 +804,22 @@ const toggleableColumns = computed(() =>
   allColumns.value.filter(col => !ALWAYS_VISIBLE.includes(col.key))
 )
 
-/** The wide memory is the page's existing key: its version chain hides the columns added since it was saved. */
+/**
+ * The wide memory is the page's existing key. An upgrade gives today's default only to the columns the user never chose
+ * for, and keeps every column they opened or hid (review 9 #8): the version chain hides the columns added since the set
+ * was saved; a set from the preview keeps its two request IDs as they are, and shows the folded columns it still hides
+ * at the preview's default.
+ */
 const migrateUsageColumns = (hidden: Set<string>) => {
   const savedVersion = localStorage.getItem(HIDDEN_COLUMNS_VERSION_KEY)
   if (savedVersion === HIDDEN_COLUMNS_CURRENT_VERSION) return false
-  if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION) hidden.add('request_id')
-  hidden.add('upstream_request_id')
+  if (savedVersion === HIDDEN_COLUMNS_PREVIEW_VERSION) {
+    for (const key of PREVIEW_FOLDED_COLUMNS) hidden.delete(key)
+    hidden.delete('result')
+  } else {
+    if (savedVersion !== HIDDEN_COLUMNS_PREV_VERSION) hidden.add('request_id')
+    hidden.add('upstream_request_id')
+  }
   localStorage.setItem(HIDDEN_COLUMNS_VERSION_KEY, HIDDEN_COLUMNS_CURRENT_VERSION)
   return true
 }

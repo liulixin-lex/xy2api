@@ -646,6 +646,43 @@ describe('admin UsageView columns per width', () => {
     expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id'])
     narrow.unmount()
   })
+
+  // Review 9 #8: a browser that used the redesign's preview saved the version two-line-cells, which already ran both
+  // request-ID steps. Upgrading keeps every column the user expressed a choice on: the IDs they opened stay open.
+  it('upgrades the preview\'s two-line-cells set without hiding the request IDs the user opened', async () => {
+    localStorage.setItem('usage-hidden-columns', JSON.stringify(['endpoint']))
+    localStorage.setItem('usage-hidden-columns-version', 'two-line-cells')
+    setPhone(false)
+    const w = mountView()
+    await flushPromises()
+    // Both IDs (and every other column the preview hid by default) were opened: they stay. The endpoint was still at the
+    // preview's default (folded away), a column the user never chose for: it takes today's default and shows.
+    expect(keys(w)).toEqual(expect.arrayContaining(['request_id', 'upstream_request_id', 'endpoint']))
+    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual([])
+    expect(localStorage.getItem('usage-hidden-columns-version')).toBe('upstream-request-id-hidden-by-default')
+    w.unmount()
+  })
+
+  it('opened, then upgraded: the preview\'s defaults come back to today\'s, the choices made on top of them stay', async () => {
+    // The preview's default hidden set, then the user opened the request ID and the account, and hid the model.
+    const previewDefaults = ['reasoning_effort', 'request_id', 'upstream_request_id', 'user_agent', 'api_key', 'account', 'stream', 'endpoint', 'billing_mode', 'ip_address']
+    const saved = [...previewDefaults.filter((key) => key !== 'request_id' && key !== 'account'), 'model']
+    localStorage.setItem('usage-hidden-columns', JSON.stringify(saved))
+    localStorage.setItem('usage-hidden-columns-version', 'two-line-cells')
+    setPhone(false)
+    const w = mountView()
+    await flushPromises()
+    // Opened: request ID and account. Hidden by the user: model. The preview's folded columns the user never touched
+    // take today's default (shown); the columns hidden by default then and now stay hidden.
+    expect(keys(w)).toEqual(['user', 'api_key', 'account', 'endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'request_id', 'ip_address'])
+    expect(new Set(JSON.parse(localStorage.getItem('usage-hidden-columns')!))).toEqual(new Set(['reasoning_effort', 'upstream_request_id', 'user_agent', 'model']))
+    // Once upgraded, nothing runs again.
+    w.unmount()
+    const again = mountView()
+    await flushPromises()
+    expect(keys(again)).toContain('request_id')
+    again.unmount()
+  })
 })
 
 describe('admin UsageView native compaction filter', () => {
