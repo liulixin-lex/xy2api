@@ -1,16 +1,31 @@
 <template>
   <Teleport to="body">
+    <!-- A phone: the popover is a bottom sheet over a mist, a modal layer (the page behind is inert and does not
+         scroll); a tap on the mist only closes it (it takes the click that would otherwise land on the page below) -->
+    <div
+      v-if="rendered && phone"
+      class="m-pop-scrim"
+      :class="{ 'is-on': shown }"
+      :style="{ zIndex }"
+      :data-metric="shellMetric || undefined"
+      aria-hidden="true"
+      @click="close"
+      @wheel.prevent
+      @touchmove.prevent
+    ></div>
     <div
       v-if="rendered"
       ref="panel"
       class="pop"
       :class="[{ 'is-open': shown, 'is-above': above, 'pop--pad': padded }, panelClass]"
+      :data-metric="shellMetric || undefined"
       :role="role"
       :aria-label="ariaLabel"
       tabindex="-1"
       :style="{ left: `${pos.left}px`, top: `${pos.top}px`, zIndex: zIndex, minWidth: minWidth ? `${minWidth}px` : undefined }"
       @keydown="onKeydown"
     >
+      <UiSheetGrab v-if="phone" :sheet="panel" :enabled="open" @close="close" />
       <slot />
     </div>
   </Teleport>
@@ -26,11 +41,20 @@
  * focus moves into it — a menu's first item (or its checked one), else the first control. In a menu the arrow keys,
  * Home and End move between the items. Tab out of the panel closes it and goes on from the trigger, as if the panel
  * sat right after it; Shift+Tab out of it lands on the trigger.
+ *
+ * A phone (≤820px): the popover is a bottom sheet and a modal layer (utils/overlayStack). Focus moves into it however
+ * it was opened (the panel, or as above from the keyboard), the page behind is inert and its scrolling locked (only
+ * the panel scrolls), Tab and Shift+Tab stay inside, and once it closes focus is back on its trigger. Menus keep their
+ * arrow keys, and a layer opened from it still closes first.
  */
 import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { trapTab } from '@/utils/overlayStack'
 import { isMotionReduced } from '@/composables/useAppearance'
 import { watchLens } from '@/utils/liquidGlass'
+import UiSheetGrab from './UiSheetGrab.vue'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 
 const props = withDefaults(
   defineProps<{
@@ -54,6 +78,10 @@ const GAP = 6
 const EXIT_MS = 180
 
 const panel = ref<HTMLElement | null>(null)
+/** A phone (≤820px): the popover rises from the bottom edge (theme/phone.css) */
+const phone = usePhoneShell()
+/** The page's metric: the glass takes its light (mounted on body, away from the page's own) */
+const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
 const shown = ref(false)
 const above = ref(false)
@@ -65,12 +93,19 @@ const close = () => emit('update:open', false)
 
 const { zIndex, insideAbove } = useOverlayLayer(() => props.open, {
   root: panel,
-  modal: false,
+  modal: () => phone.value,
+  // (the bar a filter's sheet rose from stays open under it, inert, and is there again when it closes)
+  covers: false,
+  initialFocus: () => keyboardTarget() ?? panel.value,
   onEscape: () => {
     close()
-    props.anchor?.focus({ preventScroll: true })
+    // (a phone's page is inert until the layer is gone: the stack gives focus back to the trigger then)
+    if (!phone.value) props.anchor?.focus({ preventScroll: true })
   },
-  onCovered: close
+  onCovered: close,
+  // (a phone: focus comes back to the trigger, however it was tapped)
+  opener: () => (phone.value ? props.anchor : null),
+  returnFocus: () => (phone.value ? props.anchor : null)
 })
 
 function position() {
@@ -107,18 +142,25 @@ function stops(): HTMLElement[] {
   return Array.from(p.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0 && visible(el))
 }
 
-/** Opened from the keyboard (the trigger shows its focus ring): focus goes into the panel. */
-function focusInside() {
+/** Opened from the keyboard (the trigger shows its focus ring): where focus goes in the panel. */
+function keyboardTarget(): HTMLElement | null {
   const p = panel.value
   const a = props.anchor
-  if (!p || !a || p.contains(document.activeElement) || !a.matches(':focus-visible')) return
+  if (!p || !a || !a.matches(':focus-visible')) return null
   const items = props.role === 'menu' ? menuItems() : []
-  const target = items.length ? (items.find((el) => el.classList.contains('is-checked')) ?? items[0]) : (stops()[0] ?? p)
-  target.focus({ preventScroll: true })
+  return items.length ? (items.find((el) => el.classList.contains('is-checked')) ?? items[0]) : (stops()[0] ?? p)
+}
+function focusInside() {
+  if (panel.value?.contains(document.activeElement)) return
+  keyboardTarget()?.focus({ preventScroll: true })
 }
 
 function onKeydown(e: KeyboardEvent) {
   if (e.defaultPrevented) return
+  if (e.key === 'Tab' && phone.value) {
+    trapTab(e, panel.value)
+    return
+  }
   if (e.key === 'Tab') {
     const all = stops()
     const i = all.indexOf(document.activeElement as HTMLElement)

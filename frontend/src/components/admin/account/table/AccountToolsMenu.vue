@@ -6,7 +6,7 @@
       class="tools-btn table-toolbar__icon"
       :aria-expanded="open ? 'true' : 'false'"
       :aria-label="t('admin.accounts.moreActions')"
-      v-tip="t('admin.accounts.moreActions')"
+      v-tip="open ? '' : t('admin.accounts.moreActions')"
       data-test="account-tools"
       @click="toggle"
     >
@@ -22,54 +22,51 @@
         :style="[panelStyle, { zIndex: layer.zIndex.value }]"
         @click.stop
       >
-        <div class="overflow-y-auto p-2" :style="{ maxHeight: `${position.maxHeight}px` }">
+        <div class="menu overflow-y-auto p-1.5" :style="{ maxHeight: `${position.maxHeight}px` }">
           <template v-if="canManage">
-            <button class="account-tools-menu-item" data-test="tools-bulk-edit-filtered" @click="pick('bulk-edit-filtered')">
-              <span class="account-tools-menu-icon bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-300"><Icon name="edit" size="sm" /></span>
-              <span class="flex-1 text-left">{{ t('admin.accounts.bulkEdit.submit') }}</span>
+            <button type="button" class="account-tools-menu-item menu__item" data-test="tools-bulk-edit-filtered" @click="pick('bulk-edit-filtered')">
+              <Icon name="edit" size="sm" class="menu__icon" />
+              <span class="tools-item__text">{{ t('admin.accounts.bulkEdit.submit') }}</span>
             </button>
-            <div class="my-2 border-t border-line-row"></div>
+            <div class="menu__sep" role="separator"></div>
           </template>
           <!-- 数据导入、导出与 CRS 同步只对超级管理员开放 -->
           <template v-if="isSuperAdmin">
-            <div class="px-2 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ t('admin.accounts.dataActions') }}</div>
-            <button class="account-tools-menu-item" @click="pick('sync-crs')">
-              <span class="account-tools-menu-icon bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300"><Icon name="sync" size="sm" /></span>
-              <span class="flex-1 text-left">{{ t('admin.accounts.syncFromCrs') }}</span>
+            <div class="tools-k">{{ t('admin.accounts.dataActions') }}</div>
+            <button type="button" class="account-tools-menu-item menu__item" @click="pick('sync-crs')">
+              <Icon name="sync" size="sm" class="menu__icon" />
+              <span class="tools-item__text">{{ t('admin.accounts.syncFromCrs') }}</span>
             </button>
-            <button class="account-tools-menu-item" @click="pick('import')">
-              <span class="account-tools-menu-icon bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-300"><Icon name="upload" size="sm" /></span>
-              <span class="flex-1 text-left">{{ t('admin.accounts.dataImport') }}</span>
+            <button type="button" class="account-tools-menu-item menu__item" @click="pick('import')">
+              <Icon name="upload" size="sm" class="menu__icon" />
+              <span class="tools-item__text">{{ t('admin.accounts.dataImport') }}</span>
             </button>
-            <button v-if="isAdmin" data-test="openai-login-import" class="account-tools-menu-item" @click="pick('openai-login')">
-              <span class="account-tools-menu-icon bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300"><Icon name="shield" size="sm" /></span>
-              <span class="flex-1 text-left">{{ t('admin.accounts.openaiTotp.loginTitle') }}</span>
+            <button v-if="isAdmin" data-test="openai-login-import" type="button" class="account-tools-menu-item menu__item" @click="pick('openai-login')">
+              <Icon name="shield" size="sm" class="menu__icon" />
+              <span class="tools-item__text">{{ t('admin.accounts.openaiTotp.loginTitle') }}</span>
             </button>
-            <button class="account-tools-menu-item" @click="pick('export')">
-              <span class="account-tools-menu-icon bg-violet-50 text-violet-600 dark:bg-violet-900/30 dark:text-violet-300"><Icon name="download" size="sm" /></span>
-              <span class="flex-1 text-left">{{ selectedCount ? t('admin.accounts.dataExportSelected') : t('admin.accounts.dataExport') }}</span>
-              <span v-if="selectedCount" class="rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">
+            <button type="button" class="account-tools-menu-item menu__item" @click="pick('export')">
+              <Icon name="download" size="sm" class="menu__icon" />
+              <span class="tools-item__text">{{ selectedCount ? t('admin.accounts.dataExportSelected') : t('admin.accounts.dataExport') }}</span>
+              <span v-if="selectedCount" class="menu__meta">
                 {{ t('admin.accounts.selectedCount', { count: selectedCount }) }}
               </span>
             </button>
-            <div class="my-2 border-t border-line-row"></div>
+            <div class="menu__sep" role="separator"></div>
           </template>
-          <div class="px-2 py-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ t('admin.accounts.toolActions') }}</div>
-          <button class="account-tools-menu-item" @click="pick('error-passthrough')">
-            <span class="account-tools-menu-icon bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300"><Icon name="shield" size="sm" /></span>
-            <span class="flex-1 text-left">{{ t('admin.errorPassthrough.title') }}</span>
+          <div class="tools-k">{{ t('admin.accounts.toolActions') }}</div>
+          <button type="button" class="account-tools-menu-item menu__item" @click="pick('error-passthrough')">
+            <Icon name="shield" size="sm" class="menu__icon" />
+            <span class="tools-item__text">{{ t('admin.errorPassthrough.title') }}</span>
           </button>
-          <button class="account-tools-menu-item" @click="pick('tls-profiles')">
-            <span class="account-tools-menu-icon bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-200"><Icon name="lock" size="sm" /></span>
-            <span class="flex-1 text-left">{{ t('admin.tlsFingerprintProfiles.title') }}</span>
+          <button type="button" class="account-tools-menu-item menu__item" @click="pick('tls-profiles')">
+            <Icon name="lock" size="sm" class="menu__icon" />
+            <span class="tools-item__text">{{ t('admin.tlsFingerprintProfiles.title') }}</span>
           </button>
           <!-- A phone has its own "Columns" button in the toolbar's info row. -->
           <template v-if="showColumns">
-            <div class="my-2 border-t border-line-row"></div>
-            <div class="flex items-center justify-between gap-3 px-2 py-2">
-              <span class="text-xs font-semibold uppercase tracking-wide text-fg-muted">{{ t('admin.accounts.viewColumns') }}</span>
-              <Icon name="grid" size="sm" class="text-fg-muted" />
-            </div>
+            <div class="menu__sep" role="separator"></div>
+            <div class="tools-k">{{ t('admin.accounts.viewColumns') }}</div>
             <AccountColumnSettings
               :columns="columns"
               :is-visible="isVisible"
@@ -186,11 +183,16 @@ defineExpose({ close: () => { open.value = false } })
 .tools-btn__icon-narrow {
   display: none;
 }
-.account-tools-menu-item {
-  @apply flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-fg-primary transition-colors hover:bg-surface-popover-hover;
+/* The menu (kit .menu): plain rows with an ink icon, no coloured blocks; a group's name in small ink above it. */
+.tools-k {
+  padding: 8px 10px 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
 }
-.account-tools-menu-icon {
-  @apply inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md;
+.tools-item__text {
+  flex: 1;
+  text-align: left;
 }
 /* Below 1280px the button keeps only its icon (a secondary action, 7o-3); below 1024px TableToolbar makes it its 40px
    square (table-toolbar__icon). */

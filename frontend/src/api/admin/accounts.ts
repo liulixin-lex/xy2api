@@ -81,6 +81,21 @@ export async function list(
   return data
 }
 
+/**
+ * How many accounts the list has under these filters (GET /admin/accounts, lite, one row): the status strip's counts.
+ * The same request as list() with page_size=1; only the total is read.
+ */
+export async function countAccounts(
+  filters: Parameters<typeof list>[2],
+  options?: { signal?: AbortSignal }
+): Promise<number> {
+  const { data } = await apiClient.get<PaginatedResponse<AccountListItem>>('/admin/accounts', {
+    params: { page: 1, page_size: 1, lite: '1', ...filters },
+    signal: options?.signal
+  })
+  return data.total ?? 0
+}
+
 export async function getIQCheck(id: number, signal?: AbortSignal) {
   const { data } = await apiClient.get<{ targets: IQTarget[] }>(`/admin/accounts/${id}/iq-check`, { signal })
   return data.targets
@@ -1131,6 +1146,7 @@ export async function refreshOpenCodeGoUsage(id: number): Promise<OpenCodeGoUsag
 
 export const accountsAPI = {
   list,
+  countAccounts,
   getById,
   create,
   duplicate,

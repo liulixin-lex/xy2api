@@ -1,5 +1,5 @@
 <template>
-  <div ref="rootRef" :class="flat ? 'p-4 sm:p-6' : 'card p-6'">
+  <div ref="rootRef" :class="popMode && !sheet ? 'usage-filters--pop' : flat ? 'p-4 sm:p-6' : 'card p-6'">
     <!-- The fields, defined once: in the row from 1024px, in the phone toolbar's bottom sheet below it. Each carries
          its filter's key (data-filter), so focus can move to the same field when the form changes. -->
     <DefineFields>
@@ -71,7 +71,7 @@
             @click="selectApiKey(k)"
             class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-dark-700"
           >
-            <span class="truncate">{{ k.name || `#${k.id}` }}</span>
+            <span class="break-words">{{ k.name || `#${k.id}` }}</span>
             <span class="ml-2 text-xs text-gray-400">#{{ k.id }}</span>
           </button>
         </div>
@@ -114,7 +114,7 @@
             @click="selectAccount(a)"
             class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-dark-700"
           >
-            <span class="truncate">{{ a.name }}</span>
+            <span class="break-words">{{ a.name }}</span>
             <span class="ml-2 text-xs text-gray-400">#{{ a.id }}</span>
           </button>
         </div>
@@ -232,8 +232,28 @@
       </div>
     </BottomSheet>
 
+    <!-- From 1024px on the redesigned page: the fields in a glass popover under the bar's "Filters" button; the
+         chosen ones are chips on the bar (the page reads `tags`), and the actions live in the bar and the list's head. -->
+    <UiPopover
+      v-if="!sheet && popMode"
+      :open="popOpen"
+      :anchor="popAnchor"
+      placement="bottom-end"
+      padded
+      panel-class="usage-fpop"
+      :aria-label="t('common.filter')"
+      @update:open="(v: boolean) => emit('update:popOpen', v)"
+    >
+      <div ref="rowRef" class="usage-fpop__grid" data-testid="usage-filters-pop">
+        <ReuseFields />
+      </div>
+      <div class="usage-fpop__foot">
+        <button type="button" class="btn btn-secondary" :disabled="!tags.length" @click="clearAll">{{ t('common.reset') }}</button>
+      </div>
+    </UiPopover>
+
     <!-- Toolbar: left filters (multi-line) + right actions -->
-    <div v-if="!sheet" ref="rowRef" class="flex flex-wrap items-end justify-between gap-4">
+    <div v-if="!sheet && !popMode" ref="rowRef" class="flex flex-wrap items-end justify-between gap-4">
       <!-- Left: filters (allowed to wrap to multiple rows); below 1024px they take the whole row and the actions wrap under them -->
       <div class="flex flex-1 flex-wrap items-end gap-4 max-lg:basis-full">
         <ReuseFields />
@@ -269,6 +289,7 @@ import { ref, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { createReusableTemplate } from '@vueuse/core'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
 import { useFilterFocusHandoff } from './useFilterFocusHandoff'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -299,6 +320,10 @@ interface Props {
   canCleanup?: boolean
   /** 导出使用记录（普通管理员需要“导出业务数据”权限） */
   canExport?: boolean
+  /** From 1024px: the fields in a popover anchored to `popAnchor` (the bar's "Filters" button), open with v-model:popOpen */
+  popMode?: boolean
+  popOpen?: boolean
+  popAnchor?: HTMLElement | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -306,7 +331,10 @@ const props = withDefaults(defineProps<Props>(), {
   mode: 'usage',
   flat: false,
   canCleanup: true,
-  canExport: true
+  canExport: true,
+  popMode: false,
+  popOpen: false,
+  popAnchor: null
 })
 const emit = defineEmits([
   'update:modelValue',
@@ -314,7 +342,8 @@ const emit = defineEmits([
   'refresh',
   'reset',
   'export',
-  'cleanup'
+  'cleanup',
+  'update:popOpen'
 ])
 
 const { t } = useI18n()
@@ -731,5 +760,13 @@ const setAccountKeyword = (name: string) => {
   showAccountDropdown.value = false
 }
 
-defineExpose({ getUserSearchRevision, setUserKeyword, setAccountKeyword })
+defineExpose({ getUserSearchRevision, setUserKeyword, setAccountKeyword, tags, removeFilter, clearAll })
 </script>
+
+<style>
+.usage-filters--pop { display: contents; }
+.usage-fpop { width: min(760px, calc(100vw - 32px)); max-width: min(760px, calc(100vw - 32px)) !important; }
+.usage-fpop__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+.usage-fpop__grid > * { min-width: 0 !important; width: auto !important; }
+.usage-fpop__foot { display: flex; justify-content: flex-end; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+</style>

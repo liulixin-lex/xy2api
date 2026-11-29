@@ -52,16 +52,16 @@ describe('AccountBulkActionsBar', () => {
     expect(wrapper.text()).not.toContain('admin.accounts.bulkEdit.submit')
   })
 
-  it('keeps 重置状态, 刷新令牌, 探测上游倍率, 智商检测 and 删除 under 更多', async () => {
+  it('keeps 选择本页, 重置状态, 刷新令牌, 探测上游倍率, 智商检测 and 删除 under 更多', async () => {
     const wrapper = mountBar()
     expect(menuItems()).toEqual([])
     await wrapper.get('[data-test="bulk-more"]').trigger('click')
     expect(wrapper.get('[data-test="bulk-more"]').attributes('aria-expanded')).toBe('true')
     expect(menuItems().map(item => item.textContent)).toEqual([
-      'admin.accounts.bulkActions.resetStatus', 'admin.accounts.bulkActions.refreshToken', 'admin.accounts.bulkActions.probeUpstreamBilling',
-      'admin.accounts.bulkActions.iqCheck', 'admin.accounts.bulkActions.delete'
+      'admin.accounts.bulkActions.selectCurrentPage', 'admin.accounts.bulkActions.resetStatus', 'admin.accounts.bulkActions.refreshToken',
+      'admin.accounts.bulkActions.probeUpstreamBilling', 'admin.accounts.bulkActions.iqCheck', 'admin.accounts.bulkActions.delete'
     ])
-    const events = ['reset-status', 'refresh-token', 'probe-upstream-billing', 'run-iq-check', 'delete']
+    const events = ['select-page', 'reset-status', 'refresh-token', 'probe-upstream-billing', 'run-iq-check', 'delete']
     for (const [index, event] of events.entries()) {
       menuItems()[index].click()
       await wrapper.vm.$nextTick()

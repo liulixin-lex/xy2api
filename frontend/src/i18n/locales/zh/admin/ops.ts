@@ -82,7 +82,8 @@ export default {
         resetRuntimeConfigConfirm: '确定要重置为启动配置（env/yaml）并立即应用吗？',
         runtimeConfigReset: '已重置为启动日志配置',
         runtimeConfigResetFailed: '重置日志配置失败',
-        cleanupConfirm: '确定要清理匹配当前筛选条件的系统日志吗？此操作不可撤销。',
+        cleanupConfirmRange: '将清理 {start} 至 {end} 之间匹配当前筛选的系统日志，列表中共 {count} 条。此操作不可撤销。',
+        cleanupNeedsSearch: '先搜索，让列表按当前筛选显示后再清理',
         cleanupSuccess: '清理完成，已删除 {count} 条日志。',
         cleanupFilterRequired: '清理需要至少一个筛选条件（起止时间或其他字段）',
         cleanupFailed: '清理系统日志失败'
@@ -194,7 +195,8 @@ export default {
         endTime: '结束时间'
       },
       fullscreen: {
-        enter: '进入全屏'
+        enter: '进入全屏',
+        exit: '退出全屏'
       },
       diagnosis: {
         title: '智能诊断',
@@ -320,7 +322,7 @@ export default {
           internal: '内部'
         },
         total: '总计：',
-        searchPlaceholder: '搜索 request_id / client_request_id / message'
+        searchPlaceholder: '请求 ID / 消息'
       },
       // Error Detail Modal
       errorDetail: {
@@ -843,7 +845,168 @@ export default {
         resetZoom: '重置',
         resetZoomHint: '重置缩放（若启用）',
         downloadChart: '下载',
-        downloadChartHint: '下载图表图片'
+        downloadChartHint: '下载图表图片',
+        downloadFailed: '图表图片生成失败'
+      },
+      // The redesigned board (round 8)
+      board: {
+        range: '时间范围',
+        throughput: '吞吐',
+        latency: '总耗时',
+        e2e: '首输出',
+        ttft: '首 token',
+        codes: '状态码',
+        switchRate: '每百请求换号次数',
+        metric: '指标',
+        success: '成功',
+        anomalies: '异常',
+        floor: '下限',
+        ceiling: '上限',
+        ceilingAt: '上限 {v}',
+        slaErrors: 'SLA 错误',
+        businessLimited: '业务限额',
+        bizShort: '业务',
+        inSla: '计入 SLA',
+        upstream: '上游',
+        upstreamFirst: '上游优先',
+        total: '合计',
+        peak: '峰值',
+        avg: '均值',
+        max: '最大',
+        requests: '请求',
+        tokens: 'Token',
+        windowRequests: '本窗请求',
+        windowTokens: '本窗 Token',
+        windowAvg: '本窗均值',
+        noSample: '无样本',
+        noSlaSample: '无 SLA 样本',
+        noRequests: '无请求',
+        noErrors: '本窗无错误',
+        missing: '缺样本',
+        windowMissing: '所选范围没有样本',
+        loadFailed: '加载失败',
+        loadMore: '加载更多',
+        more: '更多',
+        apply: '应用',
+        pager: '翻页',
+        pageOf: '第 {p} / {n} 页',
+        pageSize: '每页条数',
+        times: '次',
+        switches: '换号 {n} 次',
+        switchOut: '所指时刻不在近 5 小时内',
+        last5h: '近 5 小时',
+        last5hScoped: '近 5 小时 · 随筛选',
+        lastHours: '近 {n} 小时',
+        lastMinutes: '近 {n} 分钟',
+        allSites: '全站',
+        allGroups: '全部分组',
+        sampledAt: '采集于',
+        heartbeatsAt: '心跳截至 {t} · 最近成功超过 15 分钟算过期',
+        ago: '{d} 前',
+        lastRun: '最近运行',
+        errorText: '错误内容',
+        queryMode: '查询模式',
+        outputSpeed: '输出速度',
+        stream: '流式',
+        nonStream: '非流式',
+        mode: { auto: '自动（预聚合优先）', raw: '原始样本', preagg: '预聚合' },
+        win: { '5m': '近 5 分钟', '30m': '近 30 分钟', '1h': '近 1 小时', '6h': '近 6 小时', '24h': '近 24 小时' },
+        kpi: { band: '主数字', sla: 'SLA', errorRate: '错误率', qps: 'QPS', tps: 'TPS', health: '健康分' },
+        realtime: { menu: '实时窗口', off: '实时已关闭', '1min': '近 1 分钟', '5min': '近 5 分钟', '30min': '近 30 分钟', '1h': '近 1 小时' },
+        health: {
+          open: '健康分 {score}，打开诊断',
+          upstreamRate: '上游错误率',
+          ttftP99: 'TTFT P99',
+          e2eP50: '首输出 P50',
+          samples: '{n} 样本',
+          jobs: '后台任务',
+          jobsNone: '无任务',
+          jobState: { ok: '{n} 成功', fail: '{n} 失败', stale: '{n} 过期', unknown: '{n} 未知' }
+        },
+        jobState: { ok: '成功', fail: '失败', stale: '过期', unknown: '未知' },
+        filter: { title: '平台与分组', platform: '平台', group: '分组' },
+        custom: {
+          fill: '请填写开始和结束',
+          order: '结束要晚于开始',
+          future: '结束不能晚于现在',
+          tooLong: '最长 30 天',
+          tooOld: '只保留近 30 天'
+        },
+        code: {
+          400: '请求无效',
+          401: '未授权',
+          403: '禁止访问',
+          404: '未找到',
+          408: '请求超时',
+          413: '请求过大',
+          429: '频率超限',
+          499: '客户端断开',
+          500: '内部错误',
+          502: '上游网关错误',
+          503: '服务不可用',
+          504: '上游超时',
+          529: '上游过载'
+        },
+        owner: { client: '客户端', upstream: '上游', platform: '平台', gateway: '网关' },
+        drawer: {
+          distTotal: '分布 · 合计',
+          distSla: '分布 · 计入 SLA',
+          distBiz: '分布 · 业务限额',
+          distShare: '占分布',
+          noneOfKind: '这一类没有错误请求'
+        },
+        conc: {
+          title: '并发与可用性',
+          accounts: '账号',
+          users: '用户',
+          concurrency: '并发',
+          available: '可用账号',
+          availableShort: '可用',
+          rateLimited: '限流',
+          overloaded: '过载',
+          rest: '其余 {n} 个账号',
+          collapse: '收起'
+        },
+        sys: {
+          title: '系统',
+          db: 'DB 连接',
+          redis: 'Redis 连接',
+          queue: '并发队列',
+          queued: '有排队',
+          sampleWindow: '{n} 分钟采样',
+          goroutineLines: '警戒 {warn} · 严重 {crit}'
+        },
+        res: {
+          instance: '单实例',
+          cluster: '全集群',
+          counts: '计数',
+          allCounts: '全部计数',
+          rows: '{n} 行',
+          restMetrics: '其余 {n} 项计数',
+          noGroup: '未分组',
+          noneInScope: '所选范围本时段无计数'
+        },
+        alert: {
+          title: '本窗触发的告警及其恢复',
+          thisWindow: '本窗',
+          items: '条',
+          none: '本窗无告警',
+          filter: '告警筛选',
+          fired: '触发',
+          resolved: '恢复',
+          resolvedLater: '窗外 {t} 恢复',
+          openAt: '截至 {t} 未恢复',
+          description: '说明',
+          f: { range: '范围', severity: '级别', status: '状态', email: '邮件' }
+        },
+        und: {
+          tag: '全站 · 全部分组 · 最新在前',
+          tagScoped: '全站 · 全部分组 · 最新在前 · 未套用筛选',
+          billing: '计费',
+          gatewayId: '网关请求 ID',
+          clientId: '客户端请求 ID'
+        },
+        logs: { filters: '筛选与清理' }
       }
     },
 

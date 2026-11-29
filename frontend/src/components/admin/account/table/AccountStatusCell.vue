@@ -96,12 +96,13 @@ const measureDetail = () => {
   detailFolded.value = !!el && el.scrollWidth > el.clientWidth
 }
 let detailObserver: ResizeObserver | null = null
+// Measured in the observer's first report, right after layout: a whole page of these cells mounting at once must not
+// each force a layout while the list is being applied.
 onMounted(() => {
-  measureDetail()
   if (typeof ResizeObserver === 'function' && rootRef.value) {
     detailObserver = new ResizeObserver(() => measureDetail())
     detailObserver.observe(rootRef.value)
-  }
+  } else measureDetail()
 })
 watch(detail, () => void nextTick(measureDetail))
 onBeforeUnmount(() => detailObserver?.disconnect())
@@ -132,17 +133,26 @@ const tip = () => {
   justify-content: start;
   min-width: 0;
 }
+/* The dot stays on the word's first line when the word and its code take two (centred on it, as on one line). */
+.account-status > .status-dot {
+  align-self: start;
+  margin-top: calc((var(--line-height-body) - var(--dot-size, 7px)) / 2);
+}
+/* The word and its code share a line when they fit the column's 80px; otherwise the code goes under the word
+   ("Rate Limited" / "429" in English), and a two-word state goes onto two lines, never past the cell. */
 .account-status__label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
   padding: 0;
   border: 0;
   background: none;
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
-  white-space: nowrap;
+  text-align: left;
+  white-space: normal;
 }
 .account-status__label--error {
   color: var(--color-status-error-text);
@@ -166,6 +176,7 @@ const tip = () => {
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-small);
+  white-space: nowrap;
 }
 .account-status__detail {
   grid-column: 2;

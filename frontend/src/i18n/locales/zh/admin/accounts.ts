@@ -3,6 +3,7 @@ import openaiTotp from './openaiTotp'
 export default {
     accounts: {
       failedWithReason: '{action}：{reason}',
+      tableEmpty: '没有匹配的账号',
       groupPicker: {
         search: '搜索别名或全名',
         searchLabel: '搜索分组',
@@ -558,6 +559,7 @@ export default {
         weight: '权重',
         status: '状态',
         schedulable: '调度',
+        schedulableShort: '调度',
         todayStats: '今日统计',
         groups: '分组',
         usageWindows: '用量窗口',
@@ -2224,31 +2226,20 @@ export default {
       last30DaysUsage: '近30天使用统计（日均基于实际使用天数）',
       stats: {
         totalCost: '30天总费用',
-        accumulatedCost: '累计成本',
         standardCost: '标准计费',
         totalRequests: '30天总请求',
-        totalCalls: '累计调用次数',
         avgDailyCost: '日均费用',
         basedOnActualDays: '基于 {days} 天实际使用',
         avgDailyRequests: '日均请求',
-        avgDailyUsage: '平均每日调用',
         todayOverview: '今日概览',
-        cost: '费用',
         requests: '请求',
         tokens: 'Token',
         highestCostDay: '最高费用日',
         highestRequestDay: '最高请求日',
-        date: '日期',
         accumulatedTokens: '累计 Token',
-        totalTokens: '30天总计',
         dailyAvgTokens: '日均 Token',
-        performance: '性能',
         avgResponseTime: '平均响应',
         daysActive: '活跃天数',
-        recentActivity: '最近统计',
-        todayRequests: '今日请求',
-        todayTokens: '今日 Token',
-        todayCost: '今日费用',
         usageTrend: '30天费用与请求趋势',
         noData: '该账号暂无使用数据'
       }

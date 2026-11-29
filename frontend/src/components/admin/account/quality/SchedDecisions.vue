@@ -393,15 +393,13 @@ button.drow__line:focus-visible {
 .drow__model {
   max-width: 128px;
   flex: none;
-  overflow: hidden;
   padding: 0 6px;
   border: 1px solid var(--color-line-control);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
   font-size: 11px;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .drow__groups {
   display: flex;

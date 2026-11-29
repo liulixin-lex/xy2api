@@ -1,5 +1,5 @@
 <template>
-  <div class="relative" ref="containerRef">
+  <div class="relative" :class="{ 'select-grow': size === 'sm' && grow }" ref="containerRef">
     <button
       ref="triggerRef"
       type="button"
@@ -49,19 +49,32 @@
 
     <!-- Teleport dropdown to body to escape stacking context -->
     <Teleport to="body">
+      <!-- A phone: the list is the shell's bottom sheet over its mist (theme/phone.css); a tap on the mist closes it -->
+      <div
+        v-if="isOpen && phone"
+        class="m-pop-scrim is-on"
+        :style="{ zIndex: menuLayer.zIndex.value }"
+        aria-hidden="true"
+        @click.stop="isOpen = false"
+        @wheel.prevent
+        @touchmove.prevent
+      ></div>
       <Transition name="select-dropdown">
         <div
           v-if="isOpen"
           ref="dropdownRef"
           class="select-dropdown-portal xy-glass-pop"
-          :class="[instanceId, size === 'sm' && 'select-dropdown-portal--sm']"
+          :class="[instanceId, size === 'sm' && 'select-dropdown-portal--sm', phone && 'select-sheet']"
           :style="dropdownStyle"
-          role="listbox"
+          :role="phone ? 'dialog' : 'listbox'"
+          :aria-modal="phone ? 'true' : undefined"
+          :aria-label="phone ? (ariaLabel ?? placeholderText) : undefined"
           tabindex="-1"
           @click.stop
           @mousedown.stop
           @keydown="onDropdownKeyDown"
         >
+          <UiSheetGrab v-if="phone" :sheet="dropdownRef" :enabled="isOpen" @close="isOpen = false" />
           <!-- Search input -->
           <div v-if="isSearchable" class="select-search">
             <Icon name="search" size="sm" class="select-search-icon" />
@@ -76,8 +89,8 @@
             />
           </div>
 
-          <!-- Options list -->
-          <div class="select-options" ref="optionsListRef">
+          <!-- Options list (a phone: the list inside the sheet) -->
+          <div class="select-options" ref="optionsListRef" :role="phone ? 'listbox' : undefined">
             <div
               v-for="(option, index) in filteredOptions"
               :key="`${typeof getOptionValue(option)}:${String(getOptionValue(option) ?? '')}`"
@@ -131,7 +144,10 @@
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { trapTab } from '@/utils/overlayStack'
 
 const { t } = useI18n()
 
@@ -171,9 +187,15 @@ interface Props {
   /**
    * md (default): the form control. sm: the dense toolbars' control (spec 12.6), 32px high (40px below 1024px) on the
    * control colours, the placeholder in the secondary text colour until a value is chosen; its panel is at least as
-   * wide as the trigger and 168px, at most 320px wide and high, with 34px options cut by an ellipsis.
+   * wide as the trigger and 168px, at most 320px wide and high, with 34px options (a long one wraps). A long chosen
+   * value wraps inside the trigger, which then grows taller: never cut, never an ellipsis.
    */
   size?: 'md' | 'sm'
+  /**
+   * sm: the trigger takes the width its chosen value needs, from --select-min up to --select-max (set on the
+   * component; default 0 and 240px), and wraps the value only past that. For a toolbar whose row has room to give.
+   */
+  grow?: boolean
 }
 
 interface Emits {
@@ -194,7 +216,8 @@ const props = withDefaults(defineProps<Props>(), {
   remote: false,
   loading: false,
   matchTriggerWidth: false,
-  size: 'md'
+  size: 'md',
+  grow: false
 })
 
 const emit = defineEmits<Emits>()
@@ -215,17 +238,26 @@ const SM_MIN_WIDTH = 168
 const SM_MAX_WIDTH = 320
 const DROPDOWN_Z = 100000020
 
+/** A phone (≤820px): the list rises from the bottom edge as the shell's sheet, a modal layer (the search, the options
+ *  and the choice work as they do on the desktop) */
+const phone = usePhoneShell()
+
 // The open menu is a sub-layer of whatever it was opened from (page, dialog, drawer, board): while open it owns
-// Escape and keeps focus even when the layer below re-renders (overlayStack).
+// Escape and keeps focus even when the layer below re-renders (overlayStack). On a phone it is a modal sheet: what it
+// was opened from is inert under it (and stays open), Tab stays inside, and focus comes back to the trigger.
 const menuLayer = useOverlayLayer(isOpen, {
   root: dropdownRef,
-  modal: false,
+  modal: () => phone.value,
+  covers: false,
   floor: DROPDOWN_Z,
+  initialFocus: () => (isSearchable.value ? searchInputRef.value : dropdownRef.value),
   onEscape: () => {
     isOpen.value = false
     triggerRef.value?.focus()
   },
-  onCovered: () => { isOpen.value = false }
+  onCovered: () => { isOpen.value = false },
+  opener: () => (phone.value ? triggerRef.value : null),
+  returnFocus: () => (phone.value ? triggerRef.value : null)
 })
 
 // i18n placeholders
@@ -246,6 +278,8 @@ const isSearchable = computed(() => {
 
 // Computed style for teleported dropdown
 const dropdownStyle = computed(() => {
+  // A phone: the sheet's place is the stylesheet's (the bottom edge)
+  if (phone.value) return { zIndex: String(menuLayer.zIndex.value ?? DROPDOWN_Z) }
   if (!triggerRect.value) return {}
 
   const rect = triggerRect.value
@@ -385,8 +419,8 @@ watch(filteredOptions, (next, previous) => {
 })
 
 /**
- * sm: an option cut by its ellipsis carries its whole text as a native title. The shared tip is drawn under this
- * panel (its layer is far above the tip's), so it could not show here.
+ * sm: an option whose text runs past its row (a long unbroken one) carries its whole text as a native title. The shared
+ * tip is drawn under this panel (its layer is far above the tip's), so it could not show here.
  */
 const titleIfCut = (event: MouseEvent) => {
   const label = event.currentTarget as HTMLElement
@@ -524,7 +558,8 @@ const onDropdownKeyDown = (e: KeyboardEvent) => {
       triggerRef.value?.focus()
       break
     case 'Tab':
-      isOpen.value = false
+      if (phone.value) trapTab(e, dropdownRef.value)
+      else isOpen.value = false
       break
   }
 }
@@ -610,8 +645,10 @@ onUnmounted(() => {
   opacity: 0.6;
 }
 
+/* Text is written in full (redesign): a long choice wraps inside the trigger, never an ellipsis. */
 .select-value {
-  @apply flex-1 truncate text-left;
+  @apply min-w-0 flex-1 text-left;
+  overflow-wrap: anywhere;
 }
 
 .select-icon {
@@ -632,9 +669,10 @@ onUnmounted(() => {
 /* sm (spec 12.6): the accounts toolbar's search box look. Two classes, so it wins over the base rule and its dark and
    state variants; the focus and open borders are restated for the same reason. */
 .select-trigger.select-trigger--sm {
-  height: var(--control-height);
+  height: auto;
+  min-height: var(--control-height);
   gap: 6px;
-  padding: 0 10px;
+  padding: 5px 10px;
   border-color: var(--color-line-control);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-control);
@@ -658,14 +696,20 @@ onUnmounted(() => {
 }
 @media (max-width: 1023px) {
   .select-trigger.select-trigger--sm {
-    height: 40px;
+    min-height: 40px;
   }
 }
 /* Touch at any width (mobile list plan, item 17): the sm trigger is 40px high, as on a narrow screen. */
 @media (pointer: coarse) {
   .select-trigger.select-trigger--sm {
-    height: 40px;
+    min-height: 40px;
   }
+}
+/* grow: as wide as the chosen value, between the page's bounds; the value wraps only at the upper one. */
+.select-grow {
+  width: max-content;
+  min-width: var(--select-min, 0px);
+  max-width: var(--select-max, 240px);
 }
 </style>
 
@@ -824,5 +868,50 @@ onUnmounted(() => {
 :root[data-motion='reduce'] .select-dropdown-enter-active,
 :root[data-motion='reduce'] .select-dropdown-leave-active {
   transition: none;
+}
+
+/* A phone (≤820px, theme/phone.css): the list is the shell's bottom sheet, as wide as the screen (from 601px the
+   smaller of 620px and the screen, centred), its options scrolling under the search box at 48px a row; it rises
+   instead of growing from the trigger. The sheet's material and corners are the stylesheet's. */
+@media (max-width: 820px) {
+  .select-dropdown-portal.select-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 28px);
+    display: flex;
+    flex-direction: column;
+  }
+  .select-sheet .select-options {
+    min-height: 0;
+    max-height: none;
+    flex: 1 1 auto;
+    overscroll-behavior: contain;
+    padding: 0;
+  }
+  .select-sheet .select-search {
+    margin: 0 4px 6px;
+  }
+  .select-dropdown-portal.select-sheet .select-option {
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+  .select-sheet.select-dropdown-enter-from,
+  .select-sheet.select-dropdown-leave-to {
+    transform: translateY(16px);
+  }
+}
+@media (min-width: 601px) and (max-width: 820px) {
+  .select-dropdown-portal.select-sheet {
+    width: min(620px, 100%);
+    margin-inline: auto;
+  }
 }
 </style>

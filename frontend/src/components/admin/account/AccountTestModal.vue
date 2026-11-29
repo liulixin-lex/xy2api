@@ -112,7 +112,7 @@
           >
             {{ t('admin.accounts.grok.chooseImageFile') }}
           </button>
-          <span class="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">
+          <span class="min-w-0 text-xs text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
             {{
               uploadImageName
                 ? t('common.selectedFile', { name: uploadImageName })
@@ -151,7 +151,7 @@
           >
             {{ t('admin.accounts.grok.chooseAudioFile') }}
           </button>
-          <span class="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">
+          <span class="min-w-0 text-xs text-gray-500 [overflow-wrap:anywhere] dark:text-gray-400">
             {{
               uploadAudioName
                 ? t('common.selectedFile', { name: uploadAudioName })

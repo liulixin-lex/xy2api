@@ -391,6 +391,7 @@ const attachTableTracking = () => {
     const table = wrapper.querySelector(':scope > table')
     if (table) resizeObserver.observe(table)
     if (head) resizeObserver.observe(head)
+    observeFrozenCells()
   } else {
     // 降级方案：不支持 ResizeObserver 时使用 window resize
     resizeHandler = () => {
@@ -674,16 +675,26 @@ const columnsSignature = computed(() =>
   props.columns.map((column) => `${column.key}:${column.sortable ? '1' : '0'}`).join('|')
 )
 
+/** The frozen header cells: a column that changes width without the table changing size moves the frozen edges. */
+const observeFrozenCells = () => {
+  const row = tableWrapperRef.value?.querySelector(':scope > table > thead > tr')
+  row?.querySelectorAll('.sticky-col-left, .sticky-col-left-first, .sticky-col-left-second, .sticky-col-right').forEach((th) => resizeObserver?.observe(th))
+}
+
 // The table's size tracking (sideways scroll, the actions column's room), from its first render.
 onMounted(attachTableTracking)
 
 // 数据/列变化时重新检查滚动状态
 // 注意：不能监听 actionsExpanded，因为 checkActionsColumnWidth 会临时修改它，会导致无限循环
+// The sideways scroll is read in the ResizeObserver's callback only (after layout, no forced reflow): new rows or
+// columns resize the table, and newly observed frozen cells report at once. Reading scrollWidth here, right after the
+// rows change, made a full-page table lay out twice per filter switch.
 watch(
   [() => props.data.length, columnsSignature],
   async () => {
     await nextTick()
-    checkScrollable()
+    if (resizeObserver) observeFrozenCells()
+    else checkScrollable()
     checkActionsColumnWidth()
   },
   { flush: 'post' }
@@ -692,7 +703,7 @@ watch(
 // 单独监听展开状态变化，只更新滚动状态
 watch(actionsExpanded, async () => {
   await nextTick()
-  checkScrollable()
+  if (!resizeObserver) checkScrollable()
 })
 
 const handleSort = (key: string) => {
@@ -941,10 +952,24 @@ const sharesNoRow = (current: RowIdentityToken[], previous: RowIdentityToken[]) 
   return !current.some((key) => previousKeys.has(key))
 }
 
+// Back to the top in the next frame, with that frame's layout: the new rows are being applied right now, and measuring
+// the scroll parents here would lay the whole page out once more.
+let topFrame = 0
+const scrollToTopSoon = () => {
+  if (topFrame) return
+  topFrame = requestAnimationFrame(() => {
+    topFrame = 0
+    scrollToTop()
+  })
+}
+onUnmounted(() => {
+  if (topFrame) cancelAnimationFrame(topFrame)
+})
+
 watch(
   rowIdentityKeys,
   (current, previous) => {
-    if (sharesNoRow(current, previous)) scrollToTop()
+    if (sharesNoRow(current, previous)) scrollToTopSoon()
     if (hasSameRowIdentitySet(current, previous)) return
 
     // The virtualizer owns caches across option updates. A new page/filter result
@@ -1313,8 +1338,8 @@ defineExpose({
   outline-offset: -2px;
 }
 /* Phones: the cells sit 12px from their edges whatever the column count; the frozen identity column (the first one,
-   after any check box) is clamp(120px, 36vw, 160px) wide and cuts its lines with "…"; the frozen actions column is a
-   44px square for the row's "⋯". */
+   after any check box) is clamp(120px, 36vw, 160px) wide and wraps a word too long for it (no "…"); the frozen actions
+   column is a 44px square for the row's "⋯". */
 @media (max-width: 767px) {
   .dt-layout-table {
     --table-identity-width: clamp(120px, 36vw, 160px);
@@ -1329,7 +1354,7 @@ defineExpose({
     min-width: var(--table-identity-width);
     max-width: var(--table-identity-width);
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .dt-layout-table :deep(.sticky-col-right) {
     width: 44px;

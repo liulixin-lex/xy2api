@@ -1,11 +1,213 @@
+<template>
+  <section ref="root" class="ops-logs" :aria-label="t('admin.ops.systemLogs.title')" data-od-id="ops-system-logs">
+    <header class="cell-head">
+      <h2 class="cell-head__title">{{ t('admin.ops.systemLogs.title') }}</h2>
+      <div class="cell-head__read ops-read">
+        <span v-if="started"><b class="num">{{ rangeText }}</b> / <span class="num">{{ fmtInt(total) }}</span></span>
+      </div>
+      <span class="cell-head__spacer"></span>
+      <div class="ops-logs__health" data-od-id="ops-system-logs-health">
+        <span>{{ t('admin.ops.systemLogs.queue') }} <b class="num">{{ fmtInt(health.queue_depth) }}</b> / <span class="num">{{ fmtInt(health.queue_capacity) }}</span></span>
+        <span>{{ t('admin.ops.systemLogs.written') }} <b class="num">{{ fmtInt(health.written_count) }}</b></span>
+        <span :data-tone="health.dropped_count > 0 ? 'warn' : undefined">{{ t('admin.ops.systemLogs.dropped') }} <b class="num">{{ fmtInt(health.dropped_count) }}</b></span>
+        <span :data-tone="health.write_failed_count > 0 ? 'err' : undefined">{{ t('admin.ops.systemLogs.failed') }} <b class="num">{{ fmtInt(health.write_failed_count) }}</b></span>
+      </div>
+      <form class="ops-logs__search" role="search" @submit.prevent="searchNow">
+        <Icon name="search" size="sm" />
+        <input v-model="filters.q" type="search" class="ops-logs__q" :placeholder="t('admin.ops.systemLogs.keywordPlaceholder')" :aria-label="t('admin.ops.systemLogs.keyword')" data-od-id="ops-system-logs-search" />
+      </form>
+      <button type="button" class="icon-btn" :class="{ 'is-on': activeFilterCount }" :aria-label="t('admin.ops.board.logs.filters')" :title="t('admin.ops.board.logs.filters')" data-od-id="ops-system-logs-filter" @click="openDrawer('filter')">
+        <Icon name="filter" size="sm" /><span v-if="activeFilterCount" class="ops-badge num">{{ activeFilterCount }}</span>
+      </button>
+      <button type="button" class="icon-btn" :aria-label="t('admin.ops.board.more')" :title="t('admin.ops.board.more')" aria-haspopup="menu" data-od-id="ops-system-logs-more" @click="openMenu">
+        <Icon name="more" size="sm" />
+      </button>
+    </header>
+    <p v-if="health.last_error" class="ops-empty ops-empty--err">{{ t('admin.ops.systemLogs.latestWriteError') }} {{ health.last_error }}</p>
+
+    <div class="ops-logs__tbl" :class="{ 'is-in': started }">
+      <div v-if="!started || (loading && !hasData)" class="ops-logs__ph" aria-hidden="true"><i v-for="n in 7" :key="n"></i></div>
+      <p v-else-if="!hasData" class="ops-empty">{{ t('admin.ops.systemLogs.empty') }}</p>
+      <div v-else class="ops-tbl-wrap">
+        <table class="ops-tbl ops-logs__table">
+          <thead>
+            <tr>
+              <th scope="col" data-col="t">{{ t('admin.ops.systemLogs.time') }}</th>
+              <th scope="col" data-col="lv">{{ t('admin.ops.systemLogs.level') }}</th>
+              <th scope="col" data-col="comp">{{ t('admin.ops.systemLogs.component') }}</th>
+              <th scope="col" data-col="host">{{ t('admin.ops.systemLogs.host') }}</th>
+              <th scope="col" data-col="msg">{{ t('admin.ops.systemLogs.logDetails') }}</th>
+            </tr>
+          </thead>
+          <tbody :class="{ 'is-loading': loading }">
+            <tr v-for="row in logs" :key="row.id">
+              <td data-col="t" class="num">{{ formatTime(row.created_at) }}</td>
+              <td data-col="lv"><span class="status" :data-tone="levelTone(row.level)"><i class="status__dot"></i><span>{{ row.level }}</span></span></td>
+              <td data-col="comp" class="ops-mono">{{ row.component || '-' }}</td>
+              <td data-col="host" class="ops-mono ops-dim">{{ row.host || '-' }}</td>
+              <td data-col="msg" class="ops-logs__msg">{{ formatSystemLogDetail(row) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <Pagination v-if="hasData" :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:page-size="onPageSizeChange" />
+    </div>
+
+    <UiMenu v-model:open="menuOpen" :anchor="menuAnchor" :items="menuItems" :aria-label="t('admin.ops.board.more')" @select="onMenu" />
+
+    <UiDrawer v-model:open="drawerOpen" :title="t('admin.ops.systemLogs.title')" :width="600">
+      <template #tabs>
+        <UiSegmented v-model="drawerTab" :options="drawerTabs" size="sm" :aria-label="t('admin.ops.systemLogs.title')" />
+      </template>
+
+      <div v-if="drawerTab === 'filter'" class="dsec" data-od-id="ops-system-logs-filters">
+        <form class="ops-form" @submit.prevent="applyAndClose">
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.timeRange') }}</span>
+            <Select v-model="filters.time_range" :options="timeRangeOptions" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.level') }}</span>
+            <Select v-model="filters.level" :options="filterLevelOptions" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.startTime') }}</span>
+            <input v-model="filters.start_time" type="datetime-local" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.endTime') }}</span>
+            <input v-model="filters.end_time" type="datetime-local" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.component') }}</span>
+            <input v-model="filters.component" type="text" class="input" :placeholder="t('admin.ops.systemLogs.componentPlaceholder')" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.host') }}</span>
+            <input v-model="filters.host" type="text" class="input" />
+          </label>
+          <label class="field">
+            <span class="t-label">request_id</span>
+            <input v-model="filters.request_id" type="text" class="input ops-mono" />
+          </label>
+          <label class="field">
+            <span class="t-label">client_request_id</span>
+            <input v-model="filters.client_request_id" type="text" class="input ops-mono" />
+          </label>
+          <label class="field">
+            <span class="t-label">user_id</span>
+            <input v-model="filters.user_id" type="text" inputmode="numeric" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.keyId') }}</span>
+            <input v-model="filters.api_key_id" type="text" inputmode="numeric" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">account_id</span>
+            <input v-model="filters.account_id" type="text" inputmode="numeric" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.platform') }}</span>
+            <input v-model="filters.platform" type="text" class="input" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.model') }}</span>
+            <input v-model="filters.model" type="text" class="input" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.keyword') }}</span>
+            <input v-model="filters.q" type="text" class="input" :placeholder="t('admin.ops.systemLogs.keywordPlaceholder')" />
+          </label>
+          <div class="ops-form__acts">
+            <UiButton
+              v-if="superOnly"
+              variant="danger"
+              :label="t('admin.ops.systemLogs.cleanCurrentFilters')"
+              :disabled="!cleanupReady"
+              :title="draftDirty ? t('admin.ops.systemLogs.cleanupNeedsSearch') : undefined"
+              data-od-id="ops-system-logs-cleanup"
+              @click="cleanupCurrentFilter"
+            />
+            <span class="cell-head__spacer"></span>
+            <UiButton variant="ghost" :label="t('common.reset')" @click="resetFilters" />
+            <UiButton variant="primary" :label="t('admin.ops.systemLogs.search')" data-od-id="ops-system-logs-apply" @click="applyAndClose" />
+          </div>
+        </form>
+      </div>
+
+      <div v-else class="dsec" data-od-id="ops-system-logs-config">
+        <p v-if="runtimeLoading" class="ops-empty">{{ t('common.loading') }}</p>
+        <div class="ops-form">
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.level') }}</span>
+            <Select v-model="runtimeConfig.level" :options="runtimeLevelOptions" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.stacktraceThreshold') }}</span>
+            <Select v-model="runtimeConfig.stacktrace_level" :options="stacktraceLevelOptions" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.samplingInitial') }}</span>
+            <input v-model.number="runtimeConfig.sampling_initial" type="number" min="1" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.samplingThereafter') }}</span>
+            <input v-model.number="runtimeConfig.sampling_thereafter" type="number" min="1" class="input input--num" />
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.retentionDays') }}</span>
+            <LogRetentionSelect v-model="runtimeConfig.retention_days" :label="t('admin.ops.systemLogs.retentionDays')" />
+            <span class="ops-form__hint">{{ t('admin.ops.systemLogs.retentionDaysHint') }}</span>
+          </label>
+          <label class="field">
+            <span class="t-label">{{ t('admin.ops.systemLogs.requestRetentionDays') }}</span>
+            <LogRetentionSelect v-model="runtimeConfig.request_retention_days" :label="t('admin.ops.systemLogs.requestRetentionDays')" allow-forever />
+            <span class="ops-form__hint">{{ t('admin.ops.systemLogs.requestRetentionDaysHint') }}</span>
+          </label>
+          <div class="ops-form__checks">
+            <label class="ops-check"><input v-model="runtimeConfig.caller" type="checkbox" />{{ t('admin.ops.systemLogs.caller') }}</label>
+            <label class="ops-check"><input v-model="runtimeConfig.enable_sampling" type="checkbox" />{{ t('admin.ops.systemLogs.sampling') }}</label>
+            <label class="ops-check"><input v-model="runtimeConfig.persist_access_logs" type="checkbox" />{{ t('admin.ops.systemLogs.persistAccessLogs') }}</label>
+          </div>
+          <p class="ops-form__hint ops-form__wide">{{ t('admin.ops.systemLogs.persistAccessLogsHint') }}</p>
+          <div v-if="superOnly" class="ops-form__acts">
+            <span class="cell-head__spacer"></span>
+            <UiButton variant="ghost" :label="t('admin.ops.systemLogs.resetDefaults')" :disabled="runtimeSaving" @click="resetRuntimeConfig" />
+            <UiButton
+              variant="primary"
+              :label="runtimeSaving ? t('common.saving') : t('admin.ops.systemLogs.saveAndApply')"
+              :disabled="runtimeSaving || runtimeLoading || !runtimeConfigLoaded"
+              data-od-id="ops-system-logs-save"
+              @click="saveRuntimeConfig"
+            />
+          </div>
+        </div>
+      </div>
+    </UiDrawer>
+  </section>
+</template>
+
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+/*
+ * System logs (prototype pages/ops.js §logs + the old log table): time, level, component, host and the whole message
+ * line (access fields and ids appended, wrapping, never cut). The head keeps the keyword search and the log sink's
+ * health (queue, written, dropped, failed); the drawer holds the other filters with cleanup by filter, and the
+ * runtime log configuration (save and reset for super admins only, as before). The first page loads when the table
+ * nears the viewport.
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LogRetentionSelect from './LogRetentionSelect.vue'
 import { opsAPI, type OpsRuntimeLogConfig, type OpsSystemLog, type OpsSystemLogSinkHealth } from '@/api/admin/ops'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
+import UiDrawer from '@/components/ui/UiDrawer.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import Icon from '@/components/icons/Icon.vue'
+import type { MenuItem } from '@/components/ui/types'
+import { fmtInt } from '../utils/opsBoard'
 import { useAppStore } from '@/stores'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -16,8 +218,6 @@ const { t } = useI18n()
 const adminAccess = useAdminAccessStore()
 const superOnly = computed(() => !adminAccess.isOperator)
 
-// 与 DataTable 一致：< 768px 切换为卡片视图，避免宽表在移动端被截断。
-const isDesktopViewport = useMediaQuery('(min-width: 768px)')
 
 const props = withDefaults(defineProps<{
   platformFilter?: string
@@ -105,19 +305,18 @@ const filterLevelOptions = computed(() => [
   { value: 'error', label: 'error' }
 ])
 
-const levelBadgeClass = (level: string) => {
+const levelTone = (level: string) => {
   const v = String(level || '').toLowerCase()
-  if (v === 'error' || v === 'fatal') return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-  if (v === 'warn' || v === 'warning') return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-  if (v === 'debug') return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-  return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+  if (v === 'error' || v === 'fatal') return 'err'
+  if (v === 'warn' || v === 'warning') return 'warn'
+  return 'neutral'
 }
-
 const formatTime = (value: string) => {
   if (!value) return '-'
   const d = new Date(value)
   if (Number.isNaN(d.getTime())) return value
-  return d.toLocaleString()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
 const getExtraString = (extra: Record<string, any> | undefined, key: string) => {
@@ -177,54 +376,106 @@ const toRFC3339 = (value: string) => {
   return d.toISOString()
 }
 
-const buildQuery = () => {
-  const query: Record<string, any> = {
-    page: page.value,
-    page_size: pageSize.value,
-    time_range: filters.time_range
-  }
-
-  if (filters.time_range === '30d') {
-    query.time_range = '30d'
-  }
-  if (filters.start_time) query.start_time = toRFC3339(filters.start_time)
-  if (filters.end_time) query.end_time = toRFC3339(filters.end_time)
-  if (filters.host.trim()) query.host = filters.host.trim()
-  if (filters.level.trim()) query.level = filters.level.trim()
-  if (filters.component.trim()) query.component = filters.component.trim()
-  if (filters.request_id.trim()) query.request_id = filters.request_id.trim()
-  if (filters.client_request_id.trim()) query.client_request_id = filters.client_request_id.trim()
-  if (filters.user_id.trim()) {
-    const v = Number.parseInt(filters.user_id.trim(), 10)
-    if (Number.isFinite(v) && v > 0) query.user_id = v
-  }
-  if (filters.api_key_id.trim()) {
-    const v = Number.parseInt(filters.api_key_id.trim(), 10)
-    if (Number.isFinite(v) && v > 0) query.api_key_id = v
-  }
-  if (filters.account_id.trim()) {
-    const v = Number.parseInt(filters.account_id.trim(), 10)
-    if (Number.isFinite(v) && v > 0) query.account_id = v
-  }
-  if (filters.platform.trim()) query.platform = filters.platform.trim()
-  if (filters.model.trim()) query.model = filters.model.trim()
-  if (filters.q.trim()) query.q = filters.q.trim()
-  return query
+/*
+ * The list and "clean up current filters" share one snapshot: the applied conditions plus the exact start and end
+ * instants the list was read with. The window is resolved here (relative ranges against now, a lone start or end
+ * the way the server fills it in) and sent explicitly, so the rows on screen and the rows a cleanup deletes are the
+ * same set [start, end). Typing in the drawer edits only the draft; cleanup is offered for the snapshot on screen.
+ */
+type LogDraft = { -readonly [K in keyof typeof filters]: (typeof filters)[K] }
+type LogConditions = Partial<Record<'host' | 'level' | 'component' | 'request_id' | 'client_request_id' | 'platform' | 'model' | 'q', string>> &
+  Partial<Record<'user_id' | 'api_key_id' | 'account_id', number>>
+interface LogSnapshot {
+  draft: LogDraft
+  start: string
+  end: string
+  conditions: LogConditions
 }
 
-const fetchLogs = async () => {
+const RANGE_MS: Record<LogDraft['time_range'], number> = {
+  '5m': 5 * 60_000,
+  '30m': 30 * 60_000,
+  '1h': 60 * 60_000,
+  '6h': 6 * 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+  '7d': 7 * 24 * 60 * 60_000,
+  '30d': 30 * 24 * 60 * 60_000
+}
+/** The server's span for a lone end time (parseOpsTimeRange's default for this endpoint). */
+const LONE_END_SPAN_MS = 60 * 60_000
+
+const positiveId = (raw: string) => {
+  const v = Number.parseInt(String(raw || '').trim(), 10)
+  return Number.isFinite(v) && v > 0 ? v : undefined
+}
+
+function conditionsOf(draft: LogDraft): LogConditions {
+  const out: LogConditions = {}
+  for (const k of ['host', 'level', 'component', 'request_id', 'client_request_id', 'platform', 'model', 'q'] as const) {
+    const v = String(draft[k] || '').trim()
+    if (v) out[k] = v
+  }
+  for (const k of ['user_id', 'api_key_id', 'account_id'] as const) {
+    const v = positiveId(draft[k])
+    if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
+function windowOf(draft: LogDraft, now: number): { start: string; end: string } {
+  const s = toRFC3339(draft.start_time)
+  const e = toRFC3339(draft.end_time)
+  if (s || e) {
+    const endMs = e ? Date.parse(e) : now
+    const startMs = s ? Date.parse(s) : endMs - LONE_END_SPAN_MS
+    return { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() }
+  }
+  return { start: new Date(now - RANGE_MS[draft.time_range]).toISOString(), end: new Date(now).toISOString() }
+}
+
+function snapshotOf(draft: LogDraft, now = Date.now()): LogSnapshot {
+  const copy = { ...draft }
+  return { draft: copy, ...windowOf(copy, now), conditions: conditionsOf(copy) }
+}
+
+/** Compares what the drawer says with what a snapshot was built from (ids compared as parsed). */
+const draftKey = (draft: LogDraft) =>
+  JSON.stringify([draft.time_range, toRFC3339(draft.start_time) || '', toRFC3339(draft.end_time) || '', conditionsOf(draft)])
+
+/** The snapshot of the rows on screen; set only when that list response lands. */
+const shown = ref<LogSnapshot | null>(null)
+let listSeq = 0
+
+const fetchLogs = async (snap: LogSnapshot) => {
+  const seq = ++listSeq
+  const at = { page: page.value, pageSize: pageSize.value }
   loading.value = true
   try {
-    const res = await opsAPI.listSystemLogs(buildQuery())
+    const res = await opsAPI.listSystemLogs({
+      page: at.page,
+      page_size: at.pageSize,
+      start_time: snap.start,
+      end_time: snap.end,
+      ...snap.conditions
+    })
+    if (seq !== listSeq) return
     logs.value = res.items || []
     total.value = res.total || 0
+    shown.value = snap
   } catch (err: any) {
+    if (seq !== listSeq) return
     console.error('[OpsSystemLogTable] Failed to fetch logs', err)
     appStore.showError(err?.response?.data?.detail || t('admin.ops.systemLogs.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === listSeq) loading.value = false
   }
 }
+/** Reads the draft as a new snapshot (search, reset, platform change). */
+const fetchFromDraft = () => fetchLogs(snapshotOf(filters))
+/** Re-reads the applied conditions with a fresh window (auto refresh, after cleanup). */
+const refetchApplied = () => fetchLogs(shown.value ? snapshotOf(shown.value.draft) : snapshotOf(filters))
+/** Same snapshot, another page (the window does not slide under the pager). */
+const refetchPage = () => fetchLogs(shown.value ?? snapshotOf(filters))
 
 const fetchHealth = async () => {
   try {
@@ -311,29 +562,29 @@ const resetRuntimeConfig = async () => {
   }
 }
 
+/** Cleanup deletes exactly the snapshot on screen, so it waits until the drawer's draft has been searched. */
+const draftDirty = computed(() => !shown.value || draftKey(filters) !== draftKey(shown.value.draft))
+const cleanupReady = computed(() => !loading.value && !draftDirty.value && total.value > 0)
+const fullTime = (iso: string) => {
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 const cleanupCurrentFilter = async () => {
-  const ok = window.confirm(t('admin.ops.systemLogs.cleanupConfirm'))
+  const snap = shown.value
+  if (!snap || !cleanupReady.value) return
+  const ok = window.confirm(t('admin.ops.systemLogs.cleanupConfirmRange', {
+    start: fullTime(snap.start),
+    end: fullTime(snap.end),
+    count: fmtInt(total.value)
+  }))
   if (!ok) return
   try {
-    const payload = {
-      start_time: toRFC3339(filters.start_time),
-      end_time: toRFC3339(filters.end_time),
-      host: filters.host.trim() || undefined,
-      level: filters.level.trim() || undefined,
-      component: filters.component.trim() || undefined,
-      request_id: filters.request_id.trim() || undefined,
-      client_request_id: filters.client_request_id.trim() || undefined,
-      user_id: filters.user_id.trim() ? Number.parseInt(filters.user_id.trim(), 10) : undefined,
-      api_key_id: filters.api_key_id.trim() ? Number.parseInt(filters.api_key_id.trim(), 10) : undefined,
-      account_id: filters.account_id.trim() ? Number.parseInt(filters.account_id.trim(), 10) : undefined,
-      platform: filters.platform.trim() || undefined,
-      model: filters.model.trim() || undefined,
-      q: filters.q.trim() || undefined
-    }
-    const res = await opsAPI.cleanupSystemLogs(payload)
+    const res = await opsAPI.cleanupSystemLogs({ start_time: snap.start, end_time: snap.end, ...snap.conditions })
     appStore.showSuccess(t('admin.ops.systemLogs.cleanupSuccess', { count: res.deleted || 0 }))
     page.value = 1
-    await Promise.all([fetchLogs(), fetchHealth()])
+    await Promise.all([fetchLogs(snapshotOf(snap.draft)), fetchHealth()])
   } catch (err: any) {
     console.error('[OpsSystemLogTable] Failed to cleanup logs', err)
     appStore.showError(
@@ -360,246 +611,110 @@ const resetFilters = () => {
   filters.model = ''
   filters.q = ''
   page.value = 1
-  fetchLogs()
+  fetchFromDraft()
 }
 
 watch(() => props.platformFilter, (v) => {
-  if (v && !filters.platform) {
+  if (v && !filters.platform && started.value) {
     filters.platform = v
     page.value = 1
-    fetchLogs()
+    fetchFromDraft()
   }
 })
 
 watch(() => props.refreshToken, () => {
-  fetchLogs()
+  if (!started.value) return
+  refetchApplied()
   fetchHealth()
 })
 
 const onPageChange = (next: number) => {
   page.value = next
-  fetchLogs()
+  refetchPage()
 }
 
 const onPageSizeChange = (next: number) => {
   pageSize.value = next
   page.value = 1
-  fetchLogs()
+  refetchPage()
 }
 
 const applyFilters = () => {
   page.value = 1
-  fetchLogs()
+  fetchFromDraft()
 }
 
 const hasData = computed(() => logs.value.length > 0)
 
-onMounted(async () => {
-  if (props.platformFilter) {
-    filters.platform = props.platformFilter
+/* ---------- the redesign's head, drawer and lazy first load ---------- */
+const root = ref<HTMLElement | null>(null)
+const started = ref(false)
+let io: IntersectionObserver | null = null
+
+const drawerOpen = ref(false)
+const drawerTab = ref<'filter' | 'config'>('filter')
+const drawerTabs = computed(() => [
+  { value: 'filter' as const, label: t('admin.ops.board.logs.filters') },
+  { value: 'config' as const, label: t('admin.ops.systemLogs.runtimeConfig') }
+])
+function openDrawer(tab: 'filter' | 'config') {
+  drawerTab.value = tab
+  drawerOpen.value = true
+}
+const menuOpen = ref(false)
+const menuAnchor = ref<HTMLElement | null>(null)
+const menuItems = computed<MenuItem[]>(() => [
+  { key: 'filter', label: t('admin.ops.board.logs.filters'), icon: 'filter' },
+  { key: 'config', label: t('admin.ops.systemLogs.runtimeConfig'), icon: 'cog' },
+  { key: 'health', label: t('admin.ops.systemLogs.refreshHealth'), icon: 'refresh' }
+])
+function openMenu(e: MouseEvent) {
+  menuAnchor.value = e.currentTarget as HTMLElement
+  menuOpen.value = true
+}
+function onMenu(item: MenuItem) {
+  if (item.key === 'health') void fetchHealth()
+  else openDrawer(item.key as 'filter' | 'config')
+}
+/** Filters set beyond the keyword and the default hour, counted on the filter button */
+const activeFilterCount = computed(() => {
+  let n = filters.time_range !== '1h' ? 1 : 0
+  for (const k of ['start_time', 'end_time', 'host', 'level', 'component', 'request_id', 'client_request_id', 'user_id', 'api_key_id', 'account_id', 'platform', 'model'] as const) {
+    if (String(filters[k] || '').trim()) n++
   }
-  await Promise.all([fetchLogs(), fetchHealth(), loadRuntimeConfig()])
+  return n
 })
+const rangeText = computed(() => {
+  if (!logs.value.length) return '0'
+  const a = (page.value - 1) * pageSize.value + 1
+  return `${a}–${a + logs.value.length - 1}`
+})
+function searchNow() {
+  applyFilters()
+}
+function applyAndClose() {
+  applyFilters()
+  drawerOpen.value = false
+}
+
+async function start() {
+  if (started.value) return
+  started.value = true
+  io?.disconnect()
+  io = null
+  if (props.platformFilter) filters.platform = props.platformFilter
+  await Promise.all([fetchFromDraft(), fetchHealth(), loadRuntimeConfig()])
+}
+
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined' || !root.value) {
+    void start()
+    return
+  }
+  io = new IntersectionObserver((ents) => {
+    if (ents.some((e) => e.isIntersecting)) void start()
+  }, { rootMargin: '160px 0px' })
+  io.observe(root.value)
+})
+onBeforeUnmount(() => io?.disconnect())
 </script>
-
-<template>
-  <section class="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-dark-700 dark:bg-dark-900/60">
-    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h3 class="text-sm font-bold text-gray-900 dark:text-white">{{ t('admin.ops.systemLogs.title') }}</h3>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.ops.systemLogs.description') }}</p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <span class="rounded-md bg-gray-100 px-2 py-1 text-gray-700 dark:bg-dark-700 dark:text-gray-200">{{ t('admin.ops.systemLogs.queue') }} {{ health.queue_depth }}/{{ health.queue_capacity }}</span>
-        <span class="rounded-md bg-gray-100 px-2 py-1 text-gray-700 dark:bg-dark-700 dark:text-gray-200">{{ t('admin.ops.systemLogs.written') }} {{ health.written_count }}</span>
-        <span class="rounded-md bg-amber-100 px-2 py-1 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">{{ t('admin.ops.systemLogs.dropped') }} {{ health.dropped_count }}</span>
-        <span class="rounded-md bg-red-100 px-2 py-1 text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ t('admin.ops.systemLogs.failed') }} {{ health.write_failed_count }}</span>
-      </div>
-    </div>
-
-    <div class="mb-4 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-dark-700 dark:bg-dark-800/70">
-      <div class="mb-2 flex items-center justify-between">
-        <div class="text-xs font-semibold text-gray-700 dark:text-gray-200">{{ t('admin.ops.systemLogs.runtimeConfig') }}</div>
-        <span v-if="runtimeLoading" class="text-xs text-gray-500">{{ t('common.loading') }}</span>
-      </div>
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
-        <label class="text-xs text-gray-600 dark:text-gray-300">
-          {{ t('admin.ops.systemLogs.level') }}
-          <Select v-model="runtimeConfig.level" class="mt-1" :options="runtimeLevelOptions" />
-        </label>
-        <label class="text-xs text-gray-600 dark:text-gray-300">
-          {{ t('admin.ops.systemLogs.stacktraceThreshold') }}
-          <Select v-model="runtimeConfig.stacktrace_level" class="mt-1" :options="stacktraceLevelOptions" />
-        </label>
-        <label class="text-xs text-gray-600 dark:text-gray-300">
-          {{ t('admin.ops.systemLogs.samplingInitial') }}
-          <input v-model.number="runtimeConfig.sampling_initial" type="number" min="1" class="input mt-1" />
-        </label>
-        <label class="text-xs text-gray-600 dark:text-gray-300">
-          {{ t('admin.ops.systemLogs.samplingThereafter') }}
-          <input v-model.number="runtimeConfig.sampling_thereafter" type="number" min="1" class="input mt-1" />
-        </label>
-        <label class="text-xs text-gray-600 dark:text-gray-300">
-          {{ t('admin.ops.systemLogs.retentionDays') }}
-          <LogRetentionSelect v-model="runtimeConfig.retention_days" :label="t('admin.ops.systemLogs.retentionDays')" class="mt-1" />
-          <span class="mt-1 block text-[11px] text-gray-500 dark:text-gray-400">{{ t('admin.ops.systemLogs.retentionDaysHint') }}</span>
-        </label>
-        <label class="text-xs text-gray-600 dark:text-gray-300">
-          {{ t('admin.ops.systemLogs.requestRetentionDays') }}
-          <LogRetentionSelect v-model="runtimeConfig.request_retention_days" :label="t('admin.ops.systemLogs.requestRetentionDays')" allow-forever class="mt-1" />
-          <span class="mt-1 block text-[11px] text-gray-500 dark:text-gray-400">{{ t('admin.ops.systemLogs.requestRetentionDaysHint') }}</span>
-        </label>
-        <div class="md:col-span-2 xl:col-span-6">
-          <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-                <input v-model="runtimeConfig.caller" type="checkbox" />
-                {{ t('admin.ops.systemLogs.caller') }}
-              </label>
-              <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-                <input v-model="runtimeConfig.enable_sampling" type="checkbox" />
-                {{ t('admin.ops.systemLogs.sampling') }}
-              </label>
-              <label class="inline-flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-                <input v-model="runtimeConfig.persist_access_logs" type="checkbox" />
-                {{ t('admin.ops.systemLogs.persistAccessLogs') }}
-              </label>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
-              <button v-if="superOnly" type="button" class="btn btn-primary btn-sm" :disabled="runtimeSaving || runtimeLoading || !runtimeConfigLoaded" @click="saveRuntimeConfig">
-                {{ runtimeSaving ? t('common.saving') : t('admin.ops.systemLogs.saveAndApply') }}
-              </button>
-              <button v-if="superOnly" type="button" class="btn btn-secondary btn-sm" :disabled="runtimeSaving" @click="resetRuntimeConfig">
-                {{ t('admin.ops.systemLogs.resetDefaults') }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.ops.systemLogs.persistAccessLogsHint') }}</p>
-      <p v-if="health.last_error" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ t('admin.ops.systemLogs.latestWriteError') }} {{ health.last_error }}</p>
-    </div>
-
-    <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-5">
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.timeRange') }}
-        <Select v-model="filters.time_range" class="mt-1" :options="timeRangeOptions" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.startTime') }}
-        <input v-model="filters.start_time" type="datetime-local" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.endTime') }}
-        <input v-model="filters.end_time" type="datetime-local" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.level') }}
-        <Select v-model="filters.level" class="mt-1" :options="filterLevelOptions" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.component') }}
-        <input v-model="filters.component" type="text" class="input mt-1" :placeholder="t('admin.ops.systemLogs.componentPlaceholder')" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.host') }}
-        <input v-model="filters.host" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        request_id
-        <input v-model="filters.request_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        client_request_id
-        <input v-model="filters.client_request_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        user_id
-        <input v-model="filters.user_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.keyId') }}
-        <input v-model="filters.api_key_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        account_id
-        <input v-model="filters.account_id" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.platform') }}
-        <input v-model="filters.platform" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.model') }}
-        <input v-model="filters.model" type="text" class="input mt-1" />
-      </label>
-      <label class="text-xs text-gray-600 dark:text-gray-300">
-        {{ t('admin.ops.systemLogs.keyword') }}
-        <input v-model="filters.q" type="text" class="input mt-1" :placeholder="t('admin.ops.systemLogs.keywordPlaceholder')" />
-      </label>
-    </div>
-
-    <div class="mb-3 flex flex-wrap gap-2">
-      <button type="button" class="btn btn-primary btn-sm" @click="applyFilters">{{ t('admin.ops.systemLogs.search') }}</button>
-      <button type="button" class="btn btn-secondary btn-sm" @click="resetFilters">{{ t('common.reset') }}</button>
-      <button v-if="superOnly" type="button" class="btn btn-danger btn-sm" @click="cleanupCurrentFilter">{{ t('admin.ops.systemLogs.cleanCurrentFilters') }}</button>
-      <button type="button" class="btn btn-secondary btn-sm" @click="fetchHealth">{{ t('admin.ops.systemLogs.refreshHealth') }}</button>
-    </div>
-
-    <div class="overflow-hidden rounded-xl border border-gray-200 dark:border-dark-700">
-      <div v-if="loading" class="px-4 py-8 text-center text-sm text-gray-500">{{ t('common.loading') }}</div>
-      <div v-else-if="!hasData" class="px-4 py-8 text-center text-sm text-gray-500">{{ t('admin.ops.systemLogs.empty') }}</div>
-      <div v-else-if="!isDesktopViewport" class="divide-y divide-gray-100 dark:divide-dark-800">
-        <div v-for="row in logs" :key="row.id" class="space-y-1.5 p-3">
-          <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold" :class="levelBadgeClass(row.level)">
-              {{ row.level }}
-            </span>
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ formatTime(row.created_at) }}</span>
-          </div>
-          <div v-if="row.host" class="truncate text-xs text-gray-500 dark:text-gray-400" :title="row.host">
-            {{ row.host }}
-          </div>
-          <div class="whitespace-normal break-all text-xs text-gray-700 dark:text-gray-300">
-            {{ formatSystemLogDetail(row) }}
-          </div>
-        </div>
-      </div>
-      <div v-else class="overflow-auto">
-        <table class="min-w-full table-fixed divide-y divide-gray-200 dark:divide-dark-700">
-          <thead class="bg-gray-50 dark:bg-dark-900">
-            <tr>
-              <th class="w-[170px] px-3 py-2 text-left text-[11px] font-semibold text-gray-500">{{ t('admin.ops.systemLogs.time') }}</th>
-              <th class="w-[160px] px-3 py-2 text-left text-[11px] font-semibold text-gray-500">{{ t('admin.ops.systemLogs.host') }}</th>
-              <th class="w-[80px] px-3 py-2 text-left text-[11px] font-semibold text-gray-500">{{ t('admin.ops.systemLogs.level') }}</th>
-              <th class="px-3 py-2 text-left text-[11px] font-semibold text-gray-500">{{ t('admin.ops.systemLogs.logDetails') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-100 dark:divide-dark-800">
-            <tr v-for="row in logs" :key="row.id" class="align-top">
-              <td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">{{ formatTime(row.created_at) }}</td>
-              <td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">
-                <span class="block truncate" :title="row.host || '-'">{{ row.host || '-' }}</span>
-              </td>
-              <td class="px-3 py-2 text-xs">
-                <span class="inline-flex rounded-full px-2 py-0.5 font-semibold" :class="levelBadgeClass(row.level)">
-                  {{ row.level }}
-                </span>
-              </td>
-              <td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300 whitespace-normal break-all">
-                {{ formatSystemLogDetail(row) }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <Pagination
-        :total="total"
-        :page="page"
-        :page-size="pageSize"
-        @update:page="onPageChange"
-        @update:page-size="onPageSizeChange"
-      />
-    </div>
-  </section>
-</template>

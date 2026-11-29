@@ -73,7 +73,6 @@
           :total="tasksTotal"
           :page="tasksPage"
           :page-size="tasksPageSize"
-          :page-size-options="[5]"
           :show-page-size-selector="false"
           :show-jump="true"
           @update:page="handleTaskPageChange"

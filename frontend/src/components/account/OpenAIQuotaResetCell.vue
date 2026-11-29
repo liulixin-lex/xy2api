@@ -71,7 +71,7 @@
         @click="handleQuery()"
       >
         {{ t('admin.accounts.openaiQuotaReset.points') }}
-        <span class="truncate tabular-nums">{{ creditsDisplay }}</span>
+        <span class="whitespace-nowrap tabular-nums">{{ creditsDisplay }}</span>
       </button>
       <OpenAIReferralCell :account="account" />
     </div>
@@ -99,7 +99,7 @@
       </span>
       <span
         v-if="autoResetState.error_code"
-        class="max-w-full truncate text-red-600 dark:text-red-400"
+        class="max-w-full text-red-600 [overflow-wrap:anywhere] dark:text-red-400"
         :title="autoResetState.error_code"
       >
         {{ autoResetState.error_code }}
@@ -141,19 +141,13 @@
           :title="t('admin.accounts.openaiQuotaReset.expiresAtFull', { time: formatResetCreditExpiry(expiresAt, 'full') })"
         >
           <span class="h-1 w-1 shrink-0 rounded-full bg-gray-400 dark:bg-dark-500" />
-          <span class="truncate">{{ formatResetCreditExpiry(expiresAt, 'short') }}</span>
+          <span class="whitespace-nowrap">{{ formatResetCreditExpiry(expiresAt, 'short') }}</span>
         </span>
       </div>
     </div>
 
     <!-- Error / success feedback -->
-    <div
-      v-if="error"
-      class="text-[10px] text-red-600 dark:text-red-400"
-      :title="error"
-    >
-      {{ truncatedError }}
-    </div>
+    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[10px] text-red-600 dark:text-red-400 line-clamp-1" />
     <div
       v-else-if="resetWarning"
       class="text-[10px] text-amber-600 dark:text-amber-400"
@@ -184,6 +178,7 @@
 import { ref, computed, watch } from 'vue'
 import { useHeldResult } from '@/composables/useHeldResult'
 import { useI18n } from 'vue-i18n'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import type { Account } from '@/types'
 import {
   refreshOpenAIQuota,
@@ -381,10 +376,6 @@ const countButtonTitle = computed(() => {
   return t('admin.accounts.openaiQuotaReset.countTooltipRefresh')
 })
 
-const truncatedError = computed(() => {
-  if (!error.value) return ''
-  return error.value.length > 80 ? `${error.value.slice(0, 80)}…` : error.value
-})
 
 const getResetCreditExpiryTime = (value: string): number => {
   const time = new Date(value).getTime()

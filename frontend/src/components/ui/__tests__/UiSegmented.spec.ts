@@ -50,6 +50,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+/** The next animation frame (the thumb is measured there) */
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
 describe('UiSegmented · rendering', () => {
   it('is a radiogroup of its options with a roving tab stop', () => {
     const w = seg({ ariaLabel: 'Range' })
@@ -63,8 +66,9 @@ describe('UiSegmented · rendering', () => {
     expect(radios(w)[0].attributes('aria-disabled')).toBeUndefined()
   })
 
-  it('has an aria-hidden thumb, hidden while nothing is laid out', () => {
+  it('has an aria-hidden thumb, hidden while nothing is laid out', async () => {
     const w = seg()
+    await frame()
     const thumb = w.get('.seg__thumb')
     expect(thumb.attributes('aria-hidden')).toBe('true')
     expect((thumb.element as HTMLElement).style.opacity).toBe('0')
@@ -140,12 +144,18 @@ describe('UiSegmented · thumb', () => {
     stubLayout()
     const w = seg()
     const thumb = w.get('.seg__thumb').element as HTMLElement
+    // mounted: placed in the next frame, never by the mount itself
+    expect(thumb.style.opacity).toBe('')
+    await frame()
     expect(thumb.style.opacity).toBe('1')
     expect(thumb.style.width).toBe('50px')
     expect(thumb.style.transform).toBe('translateX(0px)')
 
     await radios(w)[3].trigger('click')
     await nextTick()
+    // measured in the next frame, with that frame's layout
+    expect(thumb.style.transform).toBe('translateX(0px)')
+    await frame()
     expect(thumb.style.transform).toBe('translateX(180px)')
   })
 
@@ -155,8 +165,9 @@ describe('UiSegmented · thumb', () => {
     ;(HTMLElement.prototype as Partial<HTMLElement>).animate = animate
     html.dataset.motion = 'full'
     const w = seg()
+    await frame()
     await radios(w)[1].trigger('click')
-    await nextTick()
+    await frame()
     expect(animate).toHaveBeenCalledTimes(1)
     expect(animate.mock.calls[0]).toEqual([
       [{ transform: 'translateX(0px) scaleX(1)' }, { transform: 'translateX(60px) scaleX(1)' }],
@@ -165,7 +176,7 @@ describe('UiSegmented · thumb', () => {
 
     html.dataset.motion = 'reduce'
     await radios(w)[0].trigger('click')
-    await nextTick()
+    await frame()
     expect(animate).toHaveBeenCalledTimes(1)
     expect((w.get('.seg__thumb').element as HTMLElement).style.transform).toBe('translateX(0px)')
   })

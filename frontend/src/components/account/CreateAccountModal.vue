@@ -702,7 +702,7 @@
               <li>{{ t('admin.accounts.cnProviders.zhipuTeam.help.step3') }}</li>
               <li>{{ t('admin.accounts.cnProviders.zhipuTeam.help.step4') }}</li>
             </ol>
-            <p class="mt-2 break-all rounded bg-black/20 p-1.5 font-mono text-[11px] leading-relaxed">
+            <p class="mt-2 wrap-anywhere rounded bg-black/20 p-1.5 font-mono text-[11px] leading-relaxed">
               {{ t('admin.accounts.cnProviders.zhipuTeam.help.example') }}
             </p>
           </HelpTooltip>
@@ -1263,8 +1263,8 @@
               v-if="vertexClientEmail"
               class="mt-3 rounded-md border border-sky-200 bg-white px-3 py-2 text-xs text-sky-900 dark:border-sky-800/50 dark:bg-dark-800 dark:text-sky-200"
             >
-              <div class="truncate">Project ID: <span class="font-mono">{{ vertexProjectId }}</span></div>
-              <div class="truncate">Client Email: <span class="font-mono">{{ vertexClientEmail }}</span></div>
+              <div class="[overflow-wrap:anywhere]">Project ID: <span class="font-mono">{{ vertexProjectId }}</span></div>
+              <div class="[overflow-wrap:anywhere]">Client Email: <span class="font-mono">{{ vertexClientEmail }}</span></div>
             </div>
           </div>
           <p class="input-hint">{{ t('admin.accounts.vertexSaJsonUploadHint') }}</p>

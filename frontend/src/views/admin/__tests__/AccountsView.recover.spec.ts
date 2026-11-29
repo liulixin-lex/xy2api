@@ -6,6 +6,7 @@ import AccountsView from '../AccountsView.vue'
 import type { BackendAccountSummary } from '@/api/admin/schedQualityTypes'
 import { closeSchedDrawer, openSchedDrawer } from '@/composables/useSchedLayers'
 import { groupModel } from '@/__tests__/fixtures/schedQuality/lines'
+import { PageBarStub } from './accountsViewStubs'
 
 // "Recover state" on the account list (contract delta F; acceptance scenarios 37–41).
 
@@ -109,12 +110,11 @@ const TempUnschedStub = defineComponent({
 
 // Turns on the "back of queue" quality filter the way the toolbar does.
 const FiltersStub = defineComponent({
-  props: ['filters', 'pause'],
+  props: ['filters'],
   emits: ['change'],
   setup(props, { emit }) {
     return () => [
-      h('button', { 'data-test': 'filter-cooling', onClick: () => emit('change', { ...props.filters, sched_quality: 'rear' }) }),
-      h('button', { 'data-test': 'pause-table', onClick: () => props.pause() })
+      h('button', { 'data-test': 'filter-cooling', onClick: () => emit('change', { ...props.filters, sched_quality: 'rear' }) })
     ]
   }
 })
@@ -147,11 +147,13 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: DataTableStub,
         AccountStatusIndicator: true,
         AccountTableActions: true,
         AccountsToolbar: FiltersStub,
+        AccountsToolRow: FiltersStub,
         AccountBulkActionsBar: BulkBarStub,
         TempUnschedStatusModal: TempUnschedStub,
         Pagination: true,
@@ -539,7 +541,8 @@ describe('AccountsView — one summary request per recovery refresh', () => {
     await wrapper.get('[data-test="filter-cooling"]').trigger('click')
     await new Promise((resolve) => setTimeout(resolve, 400))
     await flushPromises()
-    await wrapper.get('[data-test="pause-table"]').trigger('click')
+    // The bar's live switch off pauses the table.
+    await wrapper.get('[data-test="bar-auto-off"]').trigger('click')
     await openMenuFor(wrapper, 2)
     recoverItem()!.click()
     await flushPromises()

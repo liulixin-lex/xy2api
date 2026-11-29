@@ -35,27 +35,28 @@ const { t } = useI18n()
 <style scoped>
 @reference "../../../style.css";
 
+/* A long value (an e-mail, a model name) wraps inside its tag and the tag grows a line; nothing is cut with "…". */
 .usage-tag {
   display: inline-flex;
   max-width: 100%;
-  height: 24px;
+  min-height: 24px;
   align-items: center;
   gap: 2px;
-  padding: 0 2px 0 8px;
+  padding: 2px 2px 2px 8px;
   border-radius: var(--radius-sm);
   background: var(--color-bg-pill);
   font-size: var(--font-size-small);
-  white-space: nowrap;
+  line-height: 1.4;
 }
 .usage-tag__k {
   flex: none;
   color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 .usage-tag__v {
   min-width: 0;
-  overflow: hidden;
   color: var(--color-text-primary);
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .usage-tag__x {
   position: relative;

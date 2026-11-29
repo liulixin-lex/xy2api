@@ -31,11 +31,11 @@
 
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs">
-            <div class="break-all text-gray-700 dark:text-gray-300">
+            <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '-' }}</span>
             </div>
-            <div v-if="row.upstream_endpoint" class="break-all text-gray-700 dark:text-gray-300">
+            <div v-if="row.upstream_endpoint" class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '-' }}</span>
             </div>
@@ -48,8 +48,8 @@
 
         <template #cell-model="{ row }">
           <div v-if="hasModelMapping(row)" class="space-y-0.5 text-xs">
-            <div class="break-all font-medium text-gray-900 dark:text-white">{{ row.requested_model }}</div>
-            <div class="break-all text-gray-500 dark:text-gray-400"><span class="mr-0.5">↳</span>{{ row.upstream_model }}</div>
+            <div class="wrap-anywhere font-medium text-gray-900 dark:text-white">{{ row.requested_model }}</div>
+            <div class="wrap-anywhere text-gray-500 dark:text-gray-400"><span class="mr-0.5">↳</span>{{ row.upstream_model }}</div>
           </div>
           <span v-else-if="displayModel(row)" class="text-sm font-medium text-gray-900 dark:text-white">{{ displayModel(row) }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
@@ -67,8 +67,8 @@
         </template>
 
         <template #cell-user="{ row }">
-          <!-- At most 240px (it is the frozen first column on tablets and phones): the email cut with "…", whole in its tip
-               and in the error's detail; a click on it still opens the balance history. -->
+          <!-- At most 240px (it is the frozen first column on tablets and phones): a long email wraps, breaking anywhere
+               rather than being cut; a click on it still opens the balance history. -->
           <div v-if="row.user_id" class="table-identity-box flex max-lg:max-w-[240px] items-center text-sm" data-testid="error-user-cell">
             <button
               v-if="userClickable && row.user_email"
@@ -77,9 +77,9 @@
               :title="`${row.user_email}\n${t('admin.usage.clickToViewBalance')}`"
               @click.stop="emit('userClick', row.user_id, row.user_email)"
             >
-              <span class="block truncate underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
+              <span class="block whitespace-normal wrap-anywhere underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
             </button>
-            <span v-else class="min-w-0 truncate font-medium text-gray-900 dark:text-white" :title="row.user_email || undefined">{{ row.user_email || '-' }}</span>
+            <span v-else class="min-w-0 whitespace-normal wrap-anywhere font-medium text-gray-900 dark:text-white">{{ row.user_email || '-' }}</span>
             <span class="ml-1 flex-none text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
           </div>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
@@ -130,8 +130,7 @@
         <template #cell-message="{ row }">
           <span
             v-if="row.message"
-            class="block max-w-[280px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.message"
+            class="block max-w-[280px] whitespace-normal break-words text-sm text-gray-600 dark:text-gray-400"
           >{{ formatSmartMessage(row.message) || '-' }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -139,8 +138,7 @@
         <template #cell-user_agent="{ row }">
           <span
             v-if="row.user_agent"
-            class="block max-w-[320px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.user_agent"
+            class="block max-w-[320px] whitespace-normal wrap-anywhere text-sm text-gray-600 dark:text-gray-400"
           >{{ row.user_agent }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -359,7 +357,7 @@ function formatSmartMessage(msg: string): string {
       if (obj?.error?.message) return String(obj.error.message)
       if (obj?.message) return String(obj.message)
       if (obj?.detail) return String(obj.detail)
-      if (typeof obj === 'object') return JSON.stringify(obj).substring(0, 150)
+      if (typeof obj === 'object') return JSON.stringify(obj)
     } catch {
       // ignore parse error
     }
@@ -369,6 +367,7 @@ function formatSmartMessage(msg: string): string {
   if (msg.includes('connection refused')) return t('admin.ops.errorLog.commonErrors.connectionRefused')
   if (msg.toLowerCase().includes('rate limit')) return t('admin.ops.errorLog.commonErrors.rateLimit')
 
-  return msg.length > 200 ? msg.substring(0, 200) + '...' : msg
+  // Written whole: the cell wraps (no ellipsis on this page)
+  return msg
 }
 </script>

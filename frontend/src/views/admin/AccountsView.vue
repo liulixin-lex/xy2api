@@ -1,48 +1,24 @@
 <template>
   <AppLayout>
-    <TablePageLayout class="accounts-layout" table-layout>
-      <template #filters>
-        <AccountsToolbar
-          ref="toolbarRef"
-          :filters="filters"
-          :search="search"
-          :groups="groups"
-          :live-status="liveStatus"
-          :pause="table.pause"
-          :resume="table.resume"
-          :refreshing="loading"
-          :can-create="canManage"
-          :total="total"
-          :sort-hint="sortHint"
-          @update:search="onSearchInput"
-          @change="applyFilters"
-          @refresh="handleManualRefresh"
-          @create="showCreate = true"
-          @columns="showColumnSheet = true"
-        >
-          <template #more-actions>
-            <AccountToolsMenu
-              :can-manage="canManage"
-              :is-super-admin="isSuperAdmin"
-              :is-admin="authStore.isAdmin"
-              :selected-count="selIds.length"
-              :columns="orderedToggleableColumns"
-              :is-visible="isColumnVisible"
-              :columns-customized="!columnVisibility.atDefault.value"
-              :order-customized="columnOrderCustomized"
-              :show-columns="!phone"
-              @action="handleToolAction"
-              @toggle-column="toggleColumn"
-              @reorder-columns="setColumnOrder"
-              @reset-columns="resetColumns"
-              @reset-column-order="resetColumnOrder"
-            />
-          </template>
-        </AccountsToolbar>
+    <PageBar
+      :stamp="barStamp"
+      :auto-refresh="liveStatus !== 'paused'"
+      :refresh-interval="ROW_BEAT_MS"
+      :ring="false"
+      :refreshing="loading"
+      :bulk="bulkOn"
+      @update:auto-refresh="setLive"
+      @refresh="handleManualRefresh"
+      @clear-bulk="clearSelection"
+    >
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeBarChip" />
       </template>
-      <template #table>
+      <template v-if="canManage" #actions>
+        <UiButton variant="primary" icon="plus" class="btn--foldable" :label="t('admin.accounts.createAccount')" data-test="accounts-create" @click="showCreate = true" />
+      </template>
+      <template v-if="bulkOn" #bulk>
         <AccountBulkActionsBar
-          v-if="canManage && selIds.length > 0"
           :selected-ids="selIds"
           :total-results="total"
           :selecting-all="selectingAllResults"
@@ -63,7 +39,73 @@
           @toggle-schedulable="handleBulkToggleSchedulable"
           @sched-action="openSchedBatch"
         />
-        <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col overflow-hidden" :class="{ 'is-roomy': columnLayout.roomy }" :style="columnLayout.vars">
+      </template>
+    </PageBar>
+    <TablePageLayout class="accounts-layout" :class="{ 'is-page-sticky': stickyHead, 'is-head-stuck': stickyHead && headStuck }" table-layout :page-scroll="pageScroll">
+      <template #table>
+        <AccountStatusStrip ref="stripRef" :status="filters.status ?? ''" :total="stripTotal" :counts="statusCounts.counts.value" :overload="statusCounts.overload.value" :scope="stripScope" :roll="rollStrip" @select="setStatusFilter" />
+        <AccountsToolRow
+          v-if="!phone"
+          ref="toolRowRef"
+          :filters="filters"
+          :search="search"
+          :groups="groups"
+          :range="pageRange"
+          :sort-hint="sortHint"
+          @update:search="onSearchInput"
+          @change="applyFilters"
+        >
+          <template #tools>
+            <AccountToolsMenu
+              :can-manage="canManage"
+              :is-super-admin="isSuperAdmin"
+              :is-admin="authStore.isAdmin"
+              :selected-count="selIds.length"
+              :columns="orderedToggleableColumns"
+              :is-visible="isColumnVisible"
+              :columns-customized="!columnVisibility.atDefault.value"
+              :order-customized="columnOrderCustomized"
+              :show-columns="true"
+              @action="handleToolAction"
+              @toggle-column="toggleColumn"
+              @reorder-columns="setColumnOrder"
+              @reset-columns="resetColumns"
+              @reset-column-order="resetColumnOrder"
+            />
+          </template>
+        </AccountsToolRow>
+        <AccountsToolbar
+          v-else
+          ref="toolbarRef"
+          :filters="filters"
+          :search="search"
+          :groups="groups"
+          :total="total"
+          :sort-hint="sortHint"
+          @update:search="onSearchInput"
+          @change="applyFilters"
+          @columns="showColumnSheet = true"
+        >
+          <template #more-actions>
+            <AccountToolsMenu
+              :can-manage="canManage"
+              :is-super-admin="isSuperAdmin"
+              :is-admin="authStore.isAdmin"
+              :selected-count="selIds.length"
+              :columns="orderedToggleableColumns"
+              :is-visible="isColumnVisible"
+              :columns-customized="!columnVisibility.atDefault.value"
+              :order-customized="columnOrderCustomized"
+              :show-columns="false"
+              @action="handleToolAction"
+              @toggle-column="toggleColumn"
+              @reorder-columns="setColumnOrder"
+              @reset-columns="resetColumns"
+              @reset-column-order="resetColumnOrder"
+            />
+          </template>
+        </AccountsToolbar>
+        <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col" :class="{ 'is-roomy': columnLayout.roomy, 'overflow-hidden': !stickyHead }" :style="columnLayout.vars" @click.capture="noteRowClickTarget">
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
             ref="dataTableRef"
@@ -73,22 +115,37 @@
             :loading="loading"
             row-key="id"
             :row-class="accountRowClass"
+            clickable-rows
+            @row-click="onRowClick"
             :server-side-sort="true"
             :sort="tableSort"
             :sort-storage-key="ACCOUNT_SORT_STORAGE_KEY"
-            :estimate-row-height="78"
+            :estimate-row-height="rowEstimate"
             :overscan="5"
             :virtualize-threshold="50"
             @sort="handleSort"
           >
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.accounts.tableEmpty') }}</p></template>
             <template #header-select>
-              <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
+              <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :indeterminate="someVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
             </template>
             <template #cell-select="{ row }">
               <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id, $event)" /></label></div>
             </template>
             <template #cell-name="{ row }">
-              <div class="acell"><AccountNameCell :account="row" /></div>
+              <div class="acell acell--name">
+                <!-- The keyboard's way to the drawer (a row click is the mouse's): a ring round the name while focused. -->
+                <button
+                  type="button"
+                  class="acc-open"
+                  :aria-label="t('admin.accountsDesk.drawer.open', { name: row.name })"
+                  aria-haspopup="dialog"
+                  :aria-expanded="drawer.open && drawer.id === row.id ? 'true' : 'false'"
+                  data-test="row-open"
+                  @click.stop="openDrawer(row)"
+                ></button>
+                <AccountNameCell :account="row" />
+              </div>
             </template>
             <template #cell-status="{ row }">
               <div class="acell">
@@ -96,9 +153,15 @@
                 <AccountStreamOnlyBadge :account="row" @cleared="mergeAccount($event as Account)" />
               </div>
             </template>
+            <template #header-schedulable="{ column }">
+              <!-- The column is 76/84px wide with a sort arrow: a short label where the name does not fit it (English),
+                   the full name in the tip and for screen readers. -->
+              <span v-if="schedulableHead === column.label" data-test="schedulable-head">{{ column.label }}</span>
+              <span v-else v-tip="column.label" class="acol-head" data-test="schedulable-head"><span aria-hidden="true">{{ schedulableHead }}</span><span class="sr-only">{{ column.label }}</span></span>
+            </template>
             <template #cell-schedulable="{ row }">
-              <div class="acell acell--row">
-                <AccountSwitch :checked="row.schedulable" :label="t('admin.accounts.columns.schedulable') + ' · ' + row.name" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" @toggle="handleToggleSchedulable(row, $event)" />
+              <div class="acell">
+                <AccountSchedCell :account="row" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
               </div>
             </template>
             <template #header-groups="{ column }">
@@ -129,7 +192,7 @@
               <div class="acell"><AccountIQCell :account="row" :disabled="!canManage" :busy="togglingIQ.has(row.id)" @toggle="handleToggleIQCheck(row, $event)" @records="iqRecordsAccount = { ...row }" /></div>
             </template>
             <template #cell-capacity="{ row }">
-              <div class="acell"><AccountCapacityCell :account="row" /></div>
+              <div class="acell"><AccountCapacityCell :account="row" :usage="row.usage_info ?? null" /></div>
             </template>
             <template #header-upstream_billing_rate="{ column }">
               <!-- Short label; the full name and the trust warning are in the tip, no info icon (7e-8). -->
@@ -206,8 +269,7 @@
             <template #cell-rate_multiplier="{ row }">
               <div class="acell acell--row">
                 <span class="acc-rate">
-                  <!-- A value longer than "9.9999x" may be cut: the tip then has it whole (12.5). -->
-                  <span class="acc-rate__v" v-tip="rateText(row).length > 7 ? rateText(row) : ''">{{ rateText(row) }}</span>
+                  <span class="acc-rate__v">{{ rateText(row) }}</span>
                   <span v-if="row.extra?.upstream_billing_rate_sync_enabled === true" class="inline-flex flex-none cursor-help text-fg-secondary" :aria-label="t('admin.accounts.upstreamBilling.syncedRateTooltip')" :title="t('admin.accounts.upstreamBilling.syncedRateTooltip')" data-testid="account-rate-sync-indicator"><Icon name="sync" size="xs" /></span>
                 </span>
               </div>
@@ -236,7 +298,7 @@
             </template>
             <template #cell-notes="{ value }">
               <div class="acell">
-                <span v-if="value" :title="value" class="block max-w-xs truncate text-sm text-fg-secondary">{{ value }}</span>
+                <TruncatedTextPopover v-if="value" :text="value" enabled class="acc-notes line-clamp-3" />
                 <CellEmpty v-else />
               </div>
             </template>
@@ -258,12 +320,33 @@
             </template>
           </DataTable>
         </div>
+        <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the sheet's foot. -->
+        <Pagination v-if="pageScroll && total > 0" class="accounts-pagination" :page="shownPage.page" :total="total" :page-size="shownPage.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
-      <template #pagination>
-        <Pagination v-if="total > 0" class="accounts-pagination" :page="shownPage.page" :total="total" :page-size="shownPage.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+      <!-- The table region (a phone, a tablet, or too many columns for the paper): the layout's own pager row, outside
+           the region it measures (#96). Mounted while the list loads too, so its first fit is not in the same frame as
+           the region's resize when the rows arrive (a ResizeObserver loop). -->
+      <template v-if="!pageScroll && (total > 0 || loading)" #pagination>
+        <Pagination class="accounts-pagination" :page="shownPage.page" :total="total" :page-size="shownPage.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
-    <CreateAccountModal v-if="createModalMounted" :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reload" />
+    <AccountDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :account="drawerAccount"
+      :ids="rowIds"
+      :groups="groups"
+      :quality-meta="qualityMeta"
+      :can-manage="canManage"
+      @navigate="(id: number) => (drawer.id = id)"
+      @saved="handleAccountUpdated"
+      @full-edit="(account: Account) => closeDrawerThen(() => handleEdit(account))"
+      @full-stats="(account: Account) => closeDrawerThen(() => handleViewStats(account as AccountListItem))"
+      @open-quality="(account: Account, groupId: number) => closeDrawerThen(() => openQuality(account as LiveAccount, groupId))"
+      @show-temp-unsched="handleShowTempUnsched"
+      @usage-loaded="(id: number, usage: AccountUsageInfo) => live.noteUsage(id, usage)"
+    />
+    <CreateAccountModal v-if="createModalMounted" :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="reloadAfterWrite" />
     <EditAccountModal v-if="editModalMounted" :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <ReAuthAccountModal v-if="reAuthModalMounted" :show="showReAuth" :account="reAuthAcc" @close="closeReAuthModal" @reauthorized="handleAccountUpdated" />
     <AccountTestModal v-if="testModalMounted" :show="showTest" :account="testingAcc" @close="closeTestModal" />
@@ -285,7 +368,7 @@
     <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" :with-edit="phone" @edit="handleEdit" :recoverable="menuRecoverable(menu.acc)" :recovering="!!menu.acc && isRecovering(menu.acc.id)" @close="menu.show = false" @edit-groups="openGroupsFromMenu" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @iq-run="handleRunIQCheck" @iq-records="iqRecordsAccount = $event" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="recoverOne" @delete="handleDelete" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @manage-openai-totp="handleManageOpenAITotp" />
     <OpenAILoginImportDialog v-if="authStore.isAdmin && showOpenAILogin" :show="showOpenAILogin" :proxies="proxies" :groups="groups" @close="showOpenAILogin = false" @imported="handleDataImported" />
     <OpenAITotpDialog v-if="authStore.isAdmin && openAITotpAccount" :show="true" :account="openAITotpAccount" @close="openAITotpAccount = null" />
-    <SyncFromCrsModal v-if="syncModalMounted" :show="showSync" @close="showSync = false" @synced="reload" />
+    <SyncFromCrsModal v-if="syncModalMounted" :show="showSync" @close="showSync = false" @synced="reloadAfterWrite" />
     <ImportDataModal v-if="importModalMounted" :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
     <BulkEditAccountModal
       v-if="bulkEditModalMounted"
@@ -308,7 +391,7 @@
       :group-info="panelGroupInfo"
       :anchor="panelAnchor"
     />
-    <SchedBatchDialog :action="sqBatch.action" :accounts="sqBatch.accounts" :anchor="sqBatch.anchor" :groups="sqOpenAIGroups" @close="sqBatch.action = null" @busy="(running) => (sqBatchBusy = running)" @done="reload" @recover="handleBatchRecover" />
+    <SchedBatchDialog :action="sqBatch.action" :accounts="sqBatch.accounts" :anchor="sqBatch.anchor" :groups="sqOpenAIGroups" @close="sqBatch.action = null" @busy="(running) => (sqBatchBusy = running)" @done="reloadAfterWrite" @recover="handleBatchRecover" />
     <ConfirmDialog :show="showDeleteDialog" :title="t('admin.accounts.deleteAccount')" :message="t('admin.accounts.deleteConfirm', { name: deletingAcc?.name })" :confirm-text="t('common.delete')" :cancel-text="t('common.cancel')" :danger="true" @confirm="confirmDelete" @cancel="showDeleteDialog = false" />
     <ConfirmDialog :show="showCreateShadowDialog" :title="t('admin.accounts.createSparkShadow')" :message="t('admin.accounts.createSparkShadowConfirm', { name: creatingShadowAcc?.name })" @confirm="confirmCreateSparkShadow" @cancel="showCreateShadowDialog = false" />
     <ConfirmDialog :show="showExportDataDialog" :title="t('admin.accounts.dataExport')" :message="t('admin.accounts.dataExportConfirmMessage')" :confirm-text="t('admin.accounts.dataExportConfirm')" :cancel-text="t('common.cancel')" @confirm="handleExportData" @cancel="showExportDataDialog = false">
@@ -342,17 +425,21 @@
  * actions and dialogs. Cells and the toolbar live in components/admin/account/table; rows are never copied into
  * dialogs that edit them (each dialog gets its own snapshot or loads the account).
  */
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { useDebounceFn, useEventListener, useResizeObserver } from '@vueuse/core'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
+import { useDebounceFn, useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { IQ_RUN_BATCH_LIMIT } from '@/api/admin/accounts'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import UiButton from '@/components/ui/UiButton.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import AccountColumnSettings from '@/components/admin/account/AccountColumnSettings.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
@@ -362,6 +449,7 @@ import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
 import AccountBulkActionsBar from '@/components/admin/account/AccountBulkActionsBar.vue'
 import AccountStreamOnlyBadge from '@/components/admin/account/AccountStreamOnlyBadge.vue'
+import AccountDrawer, { type DrawerTab } from '@/components/admin/account/drawer/AccountDrawer.vue'
 import { IQ_BUILTIN_MODELS, iqRunSummary, iqTargetsSwitched } from '@/components/admin/account/iqCheckPresentation'
 import SchedBatchDialog, { type SchedBatchAction } from '@/components/admin/account/quality/SchedBatchDialog.vue'
 import SchedPauseMark from '@/components/admin/account/quality/SchedPauseMark.vue'
@@ -373,15 +461,20 @@ import AccountIQCell from '@/components/admin/account/table/AccountIQCell.vue'
 import AccountNameCell from '@/components/admin/account/table/AccountNameCell.vue'
 import AccountRecentCell from '@/components/admin/account/table/AccountRecentCell.vue'
 import AccountStatusCell from '@/components/admin/account/table/AccountStatusCell.vue'
-import AccountSwitch from '@/components/admin/account/table/AccountSwitch.vue'
+import AccountSchedCell from '@/components/admin/account/table/AccountSchedCell.vue'
 import AccountTodayCell from '@/components/admin/account/table/AccountTodayCell.vue'
 import AccountUsageFit from '@/components/admin/account/table/AccountUsageFit.vue'
 import AccountToolsMenu, { type AccountToolAction } from '@/components/admin/account/table/AccountToolsMenu.vue'
-import AccountsToolbar, { type ToolbarFilters } from '@/components/admin/account/table/AccountsToolbar.vue'
+import AccountsToolbar from '@/components/admin/account/table/AccountsToolbar.vue'
+import AccountsToolRow from '@/components/admin/account/table/AccountsToolRow.vue'
+import AccountStatusStrip from '@/components/admin/account/table/AccountStatusStrip.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import { FIELD, useAccountFilterOptions, type ToolbarFilterKey, type ToolbarFilters } from '@/components/admin/account/table/accountFilterOptions'
+import { useAccountStatusCounts } from '@/components/admin/account/table/useAccountStatusCounts'
 import { accountMatchesFilters, type AccountListFilters } from '@/components/admin/account/table/accountFilters'
 import { orderGroups } from '@/components/admin/account/table/accountGroups'
 import { accountRowPatch } from '@/components/admin/account/table/accountRow'
-import { useAccountsLiveTable, type LiveAccount } from '@/components/admin/account/table/useAccountsLiveTable'
+import { ROW_BEAT_MS, useAccountsLiveTable, type LiveAccount } from '@/components/admin/account/table/useAccountsLiveTable'
 import AccountCapacityCell from '@/components/account/AccountCapacityCell.vue'
 import AccountPriorityCell from '@/components/account/AccountPriorityCell.vue'
 import AccountUsageCell from '@/components/account/AccountUsageCell.vue'
@@ -452,12 +545,15 @@ const groupsOf = (row: Pick<AccountListItem, 'group_ids'>) =>
 const HIDDEN_COLUMNS_KEY = 'account-hidden-columns-v2'
 const PHONE_HIDDEN_COLUMNS_KEY = 'account-hidden-columns-phone-v1'
 const ACCOUNT_COLUMN_ORDER_KEY = 'account-column-order-v2'
-const DEFAULT_HIDDEN_COLUMNS = ['id', 'platform_type', 'priority', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']
+// Today's figures are in the account drawer's overview; the prototype's ten columns are the default (2C).
+const DEFAULT_HIDDEN_COLUMNS = ['today_stats', 'id', 'platform_type', 'priority', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']
 /** A phone shows check box, name, status, scheduling, groups and recent status by default (mobile list plan). */
-const PHONE_DEFAULT_HIDDEN_COLUMNS = [...DEFAULT_HIDDEN_COLUMNS, 'iq_check', 'capacity', 'upstream_billing_rate', 'today_stats']
+const PHONE_DEFAULT_HIDDEN_COLUMNS = [...DEFAULT_HIDDEN_COLUMNS, 'iq_check', 'capacity', 'upstream_billing_rate']
 // A column that loads its own data asks for it once it is shown again.
 const COLUMN_SOURCES: Record<string, string> = { groups: 'quality', sq_recent: 'quality', today_stats: 'today', usage: 'usage', upstream_balance: 'balance' }
-const { phone, coarse } = useTableViewport()
+const { phone, coarse, desktop } = useTableViewport()
+/** The row height the table windows on before it measures (the --row-height of the page's CSS). */
+const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
 const columnVisibility = useColumnVisibility({
   keys: toggleableColumnKeys,
@@ -492,10 +588,34 @@ const pagination = reactive({ page: 1, page_size: getPersistedPageSize() })
 const listFilters = (): AccountListFilters => ({ ...filters, search: search.value.trim() })
 
 const qualityMeta = ref<{ global_enabled: boolean; stale: boolean } | null>(null)
+/** When the rows were last read from the server (a page load or the 3 s beat): the bar's "updated at". */
+const syncedAt = ref<number | null>(null)
 /** The page the pagination bar shows: the one whose rows are on screen (it follows them, not the click). */
 const shownPage = reactive({ page: pagination.page, page_size: pagination.page_size })
 // The quality panel's and the group board's data come with the table's beat (spec 7f-1).
 const schedLayers = useSchedLayerTasks()
+
+// ---- The status strip: the list's total, one total per status under the other filters, the site-wide overload ----
+// Its counts are one of the live table's tasks (they follow the page's auto refresh) and are read only while the strip
+// is on screen.
+const stripRef = ref<{ $el: HTMLElement } | null>(null)
+const stripVisible = ref(true)
+useIntersectionObserver(
+  () => stripRef.value?.$el ?? null,
+  (entries) => {
+    const entry = entries[entries.length - 1]
+    if (entry) stripVisible.value = entry.isIntersecting
+  }
+)
+const dashboardAccess = useAdminPermission('dashboard')
+/** The filters the list was last asked with (the search once its pause is over): the strip counts under these. */
+const appliedFilters = shallowRef<AccountListFilters>(listFilters())
+const statusCounts = useAccountStatusCounts({
+  filters: () => appliedFilters.value,
+  canReadOverload: () => dashboardAccess.canView.value,
+  visible: () => stripVisible.value
+})
+
 const live = useAccountsLiveTable({
   page: () => ({ page: pagination.page, pageSize: pagination.page_size }),
   filters: listFilters,
@@ -514,19 +634,96 @@ const live = useAccountsLiveTable({
     qualityMeta.value = meta
   },
   onPageShown: (page) => Object.assign(shownPage, { page: page.page, page_size: page.pageSize }),
-  tasks: schedLayers.tasks
+  onSynced: (at) => {
+    syncedAt.value = at
+  },
+  tasks: [...schedLayers.tasks, statusCounts.task]
 })
 const table = live.table
 schedLayers.bind(table)
 const { rows, loading, total, pending, status: liveStatus } = table
 // A ticked account reads in the shared table's selected background (12.1-3), at every width.
 const accountRowClass = (row: LiveAccount) => [
-  { 'opacity-60': table.transitioning.value || table.isDimmed(row.id), 'is-selected': isSelected(row.id) }
+  {
+    'opacity-60': table.transitioning.value || table.isDimmed(row.id),
+    'is-selected': isSelected(row.id),
+    'is-active': drawer.open && drawer.id === row.id,
+    // The recent error rate above a group's line: the summary's own judgement (prototype: a 2px red edge on the left).
+    'is-over': !!row.quality?.error?.red && !row.quality.error.short
+  }
 ]
+
+// ---- The account drawer: a row opens it, the row stays marked; previous / next walk the page's rows ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: DrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerAccount = computed(() => (drawer.id === null ? null : rows.value.find((row) => row.id === drawer.id) ?? table.record(drawer.id) ?? null))
+const rowIds = computed(() => rows.value.map((row) => row.id))
+const openDrawer = (row: Pick<LiveAccount, 'id'>, tab: DrawerTab = 'overview') => {
+  drawer.id = row.id
+  drawer.tab = tab
+  drawer.open = true
+}
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+/** A click on a control in a row (a switch, a pill, a button, a check box) is that control's, not the row's. */
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="switch"], [role="button"], [data-stop], .recent')
+}
+const onRowClick = (row: LiveAccount) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  openDrawer(row)
+}
 const changesText = (n: string) => t('common.pendingChanges.changes', { n })
+
+// ---- The floating bar (prototype §控制条): "updated at", the live switch (the 3 s row beat), refresh, add, the chosen
+// filters as chips, and the bulk bar in place of all that while accounts are selected. ----
+const barStamp = computed(() =>
+  syncedAt.value === null
+    ? null
+    : { time: stampTime(new Date(syncedAt.value)), tip: t('admin.accountsDesk.bar.stampTip'), tone: liveStatus.value === 'stale' ? ('warn' as const) : undefined }
+)
+const setLive = (on: boolean) => {
+  if (on) table.resume()
+  else table.pause()
+}
+const bulkOn = computed(() => canManage.value && selIds.value.length > 0)
+const filterOptions = useAccountFilterOptions(() => groups.value, () => filters)
+const barChips = computed<BarChip[]>(() => filterOptions.tags.value.map((tag) => ({ key: tag.key, label: filterOptions.label(tag.key), value: tag.text })))
+const removeBarChip = (key: string) => void applyFilters({ ...filters, [FIELD[key as ToolbarFilterKey]]: '' })
+
+/** "All": the list's total, or while a status is the filter, the count of every status under the other filters. */
+const stripTotal = computed(() => (filters.status ? statusCounts.all.value : syncedAt.value === null ? null : total.value))
+/** The filters other than the status, after "All": "OpenAI · 团队 · “gpt”". */
+const stripScope = computed(() => {
+  const parts = filterOptions.tags.value.filter((tag) => tag.key !== 'status').map((tag) => tag.text)
+  const term = search.value.trim()
+  if (term) parts.push(`“${term}”`)
+  return parts.join(' · ')
+})
+/** The total rolls its digits on the beats only; a filter's new total is written at once. */
+const rollStrip = ref(false)
+const setStatusFilter = (status: string) => void applyFilters({ ...filters, status })
+/** The page's rows on the tool row: "21–40 / 128". */
+const pageRange = computed(() => {
+  const count = rows.value.length
+  const from = count ? (shownPage.page - 1) * shownPage.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: total.value }
+})
+/** After a write (a switch, a batch, a delete, a new account): the strip counts again. */
+const countsAfterWrite = () => statusCounts.refresh()
+const reloadAfterWrite = () => {
+  countsAfterWrite()
+  return reload()
+}
 
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const toolbarRef = ref<InstanceType<typeof AccountsToolbar> | null>(null)
+const toolRowRef = ref<InstanceType<typeof AccountsToolRow> | null>(null)
 const accountTableRef = ref<HTMLElement | null>(null)
 
 /** A failure toast: the action's own words, then the backend's reason when it gave one (spec 7e-13). */
@@ -545,10 +742,14 @@ const applyPending = () => table.applyPending().catch(showLoadError)
 /** A filter change (or a search): back to the first page and the first row, then load. */
 const applyFilters = (next?: ToolbarFilters) => {
   if (next) Object.assign(filters, next)
+  appliedFilters.value = listFilters()
   clearSelection()
   pagination.page = 1
-  dataTableRef.value?.scrollToTop?.()
-  return reload()
+  rollStrip.value = false
+  scrollToList()
+  return reload().finally(() => {
+    rollStrip.value = true
+  })
 }
 const debouncedSearch = useDebounceFn(() => applyFilters(), 300)
 const onSearchInput = (value: string) => {
@@ -563,7 +764,7 @@ const handleSort = (key: string, order: SortOrder) => {
 }
 const handlePageChange = (page: number) => {
   pagination.page = Math.max(1, Math.min(page, live.pages() || 1))
-  void reload()
+  void reload().then(() => scrollToList())
 }
 const handlePageSizeChange = (size: number) => {
   pagination.page_size = size
@@ -574,10 +775,13 @@ const handlePageSizeChange = (size: number) => {
 const handleManualRefresh = () => {
   live.forceUsageRefresh()
   void loadUpstreamBillingProbeGlobalState()
+  statusCounts.refresh()
   return reload()
 }
 
 // ---- Columns ----
+/** The scheduling header's label: the column's name, or a short one where the name is wider than the column. */
+const schedulableHead = computed(() => t('admin.accounts.columns.schedulableShort'))
 // The actions header sits at the right, over the icons (text-right also right-aligns the shared header's content; 7i-8).
 const allColumns = computed(() => [
   { key: 'select', label: '', sortable: false },
@@ -639,12 +843,63 @@ const columnLayout = computed(() => {
   const layout = accountColumnLayout(cols.value.map((column) => column.key).filter((key) => key !== 'name'), tableWidth.value, { phone: phone.value, touch: coarse.value })
   const vars: Record<string, string> = { '--acc-min': `${layout.min}px`, '--acc-cols': `${layout.columns}px` }
   for (const [key, width] of Object.entries(layout.widths)) vars[`--acc-w-${key}`] = `${width}px`
-  return { roomy: layout.roomy, vars }
+  return { roomy: layout.roomy, min: layout.min, vars }
 })
+
+/**
+ * From 1024px the whole page scrolls and the table's header sticks under the floating bar (prototype), while the table
+ * fits its paper. When the shown columns need more than the paper (optional columns), the table keeps the bounded
+ * region instead (TablePageLayout's table layout), which scrolls both ways under its own sticky header: a header in a
+ * box that scrolls sideways cannot stick to the page. Below 1024px the mobile list plan's layout is kept as it was.
+ * The decision reads the paper's own width, the same in either mode, so it does not flip because it switched.
+ */
+const paperWidth = ref(0)
+useResizeObserver(accountTableRef, (entries) => {
+  paperWidth.value = entries[0]?.contentRect.width ?? 0
+})
+// Read once on mount too: the page starts in the mode it keeps (a 1366 screen with the default columns starts in the
+// region) instead of switching after the observer's first report, which re-laid it out inside that report.
+onMounted(() => {
+  const el = accountTableRef.value
+  if (el && !paperWidth.value) paperWidth.value = el.clientWidth
+})
+const pageScroll = computed(() => desktop.value && (paperWidth.value === 0 || columnLayout.value.min <= paperWidth.value))
+const stickyHead = pageScroll
+/** The header is stuck under the bar (rows pass under it): it takes the paper's solid fill then. */
+const headStuck = ref(false)
+/** The header's top while stuck: under the bar, 8px of air between (theme/kit.css --table-stick-top). */
+const stickTop = () => {
+  const root = getComputedStyle(document.documentElement)
+  return (parseFloat(root.getPropertyValue('--bar-stick-top')) || 12) + (parseFloat(root.getPropertyValue('--bar-h')) || 48) + 8
+}
+const readHeadStuck = () => {
+  if (!stickyHead.value) {
+    if (headStuck.value) headStuck.value = false
+    return
+  }
+  const top = accountTableRef.value?.getBoundingClientRect().top
+  const next = top !== undefined && top < stickTop() - 0.5
+  if (next !== headStuck.value) headStuck.value = next
+}
+useEventListener(window, 'scroll', readHeadStuck, { passive: true })
+watch(stickyHead, () => void nextTick(readHeadStuck))
+/** A new filter or page: back to the top of the list (the tool row under the bar when the page scrolls). */
+const scrollToList = () => {
+  if (!stickyHead.value) {
+    dataTableRef.value?.scrollToTop?.()
+    return
+  }
+  const tools = accountTableRef.value?.previousElementSibling as HTMLElement | null
+  const rect = (tools ?? accountTableRef.value)?.getBoundingClientRect()
+  // Nothing laid out (no rect height): nothing to scroll to.
+  if (rect?.height && rect.top < stickTop()) window.scrollBy({ top: rect.top - stickTop(), behavior: 'auto' })
+}
 
 // ---- Selection ----
 const { selectedSet, selectedIds: selIds, allVisibleSelected, isSelected, setSelectedIds, select, deselect, toggle: toggleSel, clear: clearSelectedIds, removeMany: removeSelectedAccounts, toggleVisible, selectVisible: selectCurrentPage, batchUpdate } =
   useTableSelection<LiveAccount>({ rows, getId: (account) => account.id })
+/** Some rows of this page chosen, not all: the header box shows the dash (prototype). */
+const someVisibleSelected = computed(() => !allVisibleSelected.value && rows.value.some((row) => selectedSet.value.has(row.id)))
 const selectingAllResults = ref(false)
 const selectedAllResultIDs = ref<Set<number> | null>(null)
 let selectionRequestVersion = 0
@@ -701,6 +956,7 @@ useSwipeSelect(accountTableRef, {
 const mergeAccount = (account: Account) => table.mergeRows([[account.id, accountRowPatch<LiveAccount>(account)]])
 const handleAccountUpdated = (account: Account) => {
   mergeAccount(account)
+  countsAfterWrite()
   live.forgetUsage([account.id])
   if (isColumnVisible('upstream_balance')) void table.refresh('balance')
 }
@@ -714,6 +970,7 @@ const handleToggleSchedulable = async (row: LiveAccount, next: boolean) => {
     })
     // The quality summary follows at once (dots, the "normal" filter), as after an exemption or a recovery (7i-9).
     void table.refresh('quality')
+    countsAfterWrite()
   } catch (error) {
     console.error('Failed to toggle schedulable:', error)
     showFailure(t('admin.accounts.failedToToggleSchedulable'), error)
@@ -820,7 +1077,7 @@ const handleBulkDelete = async () => {
       appStore.showSuccess(t('admin.accounts.bulkActions.deleteSuccess', { count: result.success }))
       clearSelection()
     }
-    await reload()
+    await reloadAfterWrite()
   } catch (error) {
     console.error('Failed to bulk delete accounts:', error)
     showFailure(t('admin.accounts.failedToDelete'), error)
@@ -835,7 +1092,7 @@ const handleBulkResetStatus = async () => {
       appStore.showSuccess(t('admin.accounts.bulkActions.resetStatusSuccess', { count: result.success }))
       clearSelection()
     }
-    void reload()
+    void reloadAfterWrite()
   } catch (error) {
     console.error('Failed to bulk reset status:', error)
     showFailure(t('common.error'), error)
@@ -854,7 +1111,7 @@ const handleBulkRefreshToken = async () => {
       appStore.showSuccess(t('admin.accounts.bulkActions.refreshTokenSuccess', { count: result.success }))
       clearSelection()
     }
-    void reload()
+    void reloadAfterWrite()
   } catch (error) {
     console.error('Failed to bulk refresh token:', error)
     showFailure(t('common.error'), error)
@@ -897,6 +1154,7 @@ const handleBulkToggleSchedulable = async (schedulable: boolean) => {
       appStore.showSuccess(schedulable ? t('admin.accounts.bulkSchedulableEnabled', { count: successCount }) : t('admin.accounts.bulkSchedulableDisabled', { count: successCount }))
       clearSelection()
     }
+    countsAfterWrite()
   } catch (error) {
     console.error('Failed to bulk toggle schedulable:', error)
     showFailure(t('admin.accounts.failedToToggleSchedulable'), error)
@@ -954,11 +1212,11 @@ const handleBulkUpdated = () => {
   showBulkEdit.value = false
   bulkEditTarget.value = null
   clearSelection()
-  void reload()
+  void reloadAfterWrite()
 }
 const handleDataImported = () => {
   showImportData.value = false
-  void reload()
+  void reloadAfterWrite()
 }
 
 // ---- IQ runs ----
@@ -1147,6 +1405,8 @@ const loadAccountDetails = async (account: Pick<AccountListItem, 'id'>): Promise
   }
 }
 const handleEdit = async (account: Pick<AccountListItem, 'id'>) => {
+  // Every way into the full editor (row button, row menu, drawer, quality panel) needs the manage permission.
+  if (!canManage.value) return
   const detail = await loadAccountDetails(account)
   if (!detail) return
   edAcc.value = detail
@@ -1202,7 +1462,7 @@ const handleDuplicateAccount = async (account: Account) => {
   try {
     const duplicate = await adminAPI.accounts.duplicate(account.id)
     appStore.showSuccess(t('admin.accounts.duplicateSuccess', { name: duplicate.name }))
-    void reload()
+    void reloadAfterWrite()
   } catch (error: any) {
     console.error('Failed to duplicate account:', error)
     showFailure(t('admin.accounts.duplicateFailed'), error)
@@ -1275,7 +1535,7 @@ const confirmCreateSparkShadow = async () => {
     showCreateShadowDialog.value = false
     creatingShadowAcc.value = null
     appStore.showSuccess(t('admin.accounts.createSparkShadowSuccess'))
-    void reload()
+    void reloadAfterWrite()
   } catch (error: any) {
     console.error('Failed to create spark shadow:', error)
     showFailure(t('admin.accounts.createSparkShadowFailed'), error)
@@ -1292,6 +1552,7 @@ const confirmDelete = async () => {
     deletingAcc.value = null
     table.remove(account.id)
     removeSelectedAccounts([account.id])
+    countsAfterWrite()
   } catch (error) {
     console.error('Failed to delete account:', error)
     showFailure(t('admin.accounts.failedToDelete'), error)
@@ -1372,7 +1633,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.defaultPrevented || event.isComposing || document.body.classList.contains('modal-open')) return
   if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !isTyping(event.target)) {
     event.preventDefault()
-    toolbarRef.value?.focusSearch()
+    ;(toolRowRef.value ?? toolbarRef.value)?.focusSearch()
   } else if (event.key === 'Escape' && selIds.value.length && !isTyping(event.target)) {
     clearSelection()
   }
@@ -1402,7 +1663,9 @@ useResizeObserver(accountTableRef, realignMenu)
 
 let cancelModalPrefetch: (() => void) | null = null
 onMounted(async () => {
-  void reload()
+  void reload().finally(() => {
+    rollStrip.value = true
+  })
   void loadUpstreamBillingProbeGlobalState()
   cancelModalPrefetch = prefetchWhenIdle([loadCreateAccountModal, loadEditAccountModal], 3000)
   const [proxiesResult, groupsResult] = await Promise.allSettled([adminAPI.proxies.getAll(), adminAPI.groups.getAll()])
@@ -1417,14 +1680,43 @@ onUnmounted(() => cancelModalPrefetch?.())
 <style scoped>
 @reference "../../style.css";
 
-/* This page only (7e-15): toolbar, table card and pagination sit closer, so a 1080px-high window shows at least ten
-   whole rows. The shared page layout and the other pages keep their spacing. */
-.accounts-layout.table-page-layout {
-  gap: 12px;
+/* One paper (prototype accounts): the status strip, the tool row, the table and the pager, 1px apart, no gaps. */
+.accounts-layout {
+  --table-stick-top: calc(var(--bar-stick-top) + var(--bar-h) + 8px);
+}
+/* From 768px the rows are the prototype's: three short lines (recent status, capacity) and 5px above and below. A
+   phone keeps the taller touch row (#96). */
+@media (min-width: 768px) {
+  .accounts-layout {
+    --row-height: 68px;
+  }
 }
 .accounts-layout .accounts-pagination {
-  padding-top: 6px;
-  padding-bottom: 6px;
+  border-top: 1px solid var(--line);
+}
+/* From 1024px while the table fits its paper: the page scrolls and the header sticks under the floating bar. Nothing
+   between the header and the page may scroll or clip, or the header would stick to that box instead. */
+.accounts-layout.is-page-sticky :deep(.table-scroll-container),
+.accounts-layout.is-page-sticky :deep(.table-wrapper) {
+  overflow: visible;
+}
+.accounts-layout.is-page-sticky :deep(.sticky-header-cell) {
+  top: var(--table-stick-top);
+}
+/* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
+   The fill is each header cell's own strip above it (a table cell in collapsed borders paints no box-shadow). */
+.accounts-layout.is-head-stuck :deep(.sticky-header-cell) {
+  background-color: var(--dt-solid);
+}
+.accounts-layout.is-head-stuck :deep(.sticky-header-cell)::before {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 9px;
+  background: var(--dt-solid);
+  content: '';
+  pointer-events: none;
 }
 /* The accounts table only (prototype): fixed 78px rows, 40px header, the column widths above; other table pages keep
    the shared table's own spacing. */
@@ -1438,7 +1730,7 @@ onUnmounted(() => cancelModalPrefetch?.())
 }
 .account-table :deep(thead th) {
   height: var(--header-height);
-  padding: 0 var(--cell-pad-x);
+  padding: 0 12px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
@@ -1459,19 +1751,23 @@ onUnmounted(() => cancelModalPrefetch?.())
     opacity: 1;
   }
 }
-/* A header keeps to its column: a long label is cut, the tip has it whole. */
+/* A header keeps to its column: the labels are short enough for their columns (accountColumns.ts). */
 .account-table :deep(thead th > div),
 .account-table :deep(thead th > .dt-sort) {
   min-width: 0;
 }
-.account-table :deep(.acol-head) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* A header label with a tip: it sits above the sort button's cell-wide ::after (DataTable), which would otherwise take
+   its hover, so the tip shows (a click still reaches the button). A two-word label wider than its column goes onto two
+   lines in the 40px header ("Upstream / rate" in the 88/96px rate column with its sort arrow, 74/82px inside the
+   padding); the words are whole. */
+.account-table :deep(thead th .acol-head) {
+  position: relative;
+  z-index: 1;
+  white-space: normal;
 }
 .account-table :deep(tbody td) {
   height: calc(var(--row-height) - 1px);
-  padding: 0 var(--cell-pad-x);
+  padding: 0 12px;
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -1493,14 +1789,23 @@ onUnmounted(() => cancelModalPrefetch?.())
     outline: none;
   }
 }
-/* The recent cell takes its column's size, not the viewport's: an optional column can keep a wide screen in the
-   compact size, where 84px would not fit the 72px left (7q-5). */
-.account-table.is-roomy :deep(.recent) {
-  width: 84px;
+/* The row the drawer shows stays marked (prototype): an accent tint and a 2px accent edge; a row whose recent error
+   rate is above a group's line has a 2px red edge. */
+.account-table :deep(tbody tr.is-active > td) {
+  background-color: color-mix(in oklab, var(--surface-base) 91%, var(--accent));
+}
+.account-table :deep(tbody tr.is-active > td:first-child) {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.account-table :deep(tbody tr.is-over > td:first-child) {
+  box-shadow: inset 2px 0 0 var(--err);
+}
+.account-table :deep(tbody tr[data-row-id]) {
+  cursor: pointer;
 }
 .account-table :deep(th.acol-select),
 .account-table :deep(td.acol-select) {
-  padding: 0 0 0 12px;
+  padding: 0 0 0 20px;
 }
 .account-table :deep(th.acol-groups),
 .account-table :deep(td.acol-groups) {
@@ -1524,6 +1829,7 @@ onUnmounted(() => cancelModalPrefetch?.())
 }
 .account-table :deep(th.acol-actions),
 .account-table :deep(td.acol-actions) {
+  padding-right: 20px;
   padding-left: 4px;
   text-align: right;
 }
@@ -1534,10 +1840,9 @@ onUnmounted(() => cancelModalPrefetch?.())
   justify-content: center;
   gap: 2px;
 }
-/* The fixed row height is the table's. */
+/* The row height is the table's least: a cell whose text wraps (a long name) makes its row taller, never cut. */
 .account-table :deep(.table-wrapper .acell) {
-  height: calc(var(--row-height) - 1px);
-  overflow: hidden;
+  min-height: calc(var(--row-height) - 1px);
 }
 .account-table :deep(.acell--row) {
   flex-direction: row;
@@ -1583,22 +1888,49 @@ onUnmounted(() => cancelModalPrefetch?.())
 /* Row buttons: 28px icon squares with a mouse; the touch and phone rules below make them 40px. The base comes first so
    those rules win (same specificity, later in the sheet). */
 .acc-op {
+  position: relative;
   display: inline-grid;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex: none;
   place-items: center;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--btn-radius, var(--r-ctl));
   background: transparent;
-  color: var(--color-text-secondary);
+  color: var(--ink-3);
 }
-/* The icon takes the brand teal under the pointer (12.1-6). */
+.acc-op::after {
+  content: '';
+  position: absolute;
+  inset: -7px -1px;
+}
 @media (hover: hover) {
   .acc-op:hover {
-    background: var(--color-bg-control-hover);
-    color: theme('colors.primary.500');
+    background: var(--surface-hover);
+    color: var(--ink-1);
   }
+}
+.acc-op:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+/* The row's drawer button (review item 16): it lies over the name cell, takes no room and no clicks (the name's link
+   and tip stay the mouse's), and when the keyboard reaches it, rings the name it opens. */
+.acell--name {
+  position: relative;
+}
+.acc-open {
+  position: absolute;
+  inset: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  pointer-events: none;
+}
+.acc-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
 }
 /* The pencil at the prototype's 14px (7i-8). */
 .acc-op--edit svg {
@@ -1631,6 +1963,13 @@ onUnmounted(() => cancelModalPrefetch?.())
     height: 40px;
   }
 }
+/* Notes: what fits three lines, whole sentences; the rest in its float (TruncatedTextPopover). */
+.acc-notes {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 18px;
+  white-space: normal;
+}
 /* Numbers and dates: tabular digits, body size. */
 .acc-num {
   font-size: var(--font-size-body);
@@ -1657,7 +1996,7 @@ onUnmounted(() => cancelModalPrefetch?.())
     height: 40px;
   }
 }
-/* The account rate: a value in the body text with tabular digits (12.1), cut with "…" past its column (12.5). */
+/* The account rate: a value in the body text with tabular digits (12.1), written whole (88px holds "9.9999x"). */
 .acc-rate {
   display: inline-flex;
   min-width: 0;
@@ -1669,9 +2008,7 @@ onUnmounted(() => cancelModalPrefetch?.())
   line-height: var(--line-height-body);
 }
 .acc-rate__v {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .acc-check {
   width: 14px;

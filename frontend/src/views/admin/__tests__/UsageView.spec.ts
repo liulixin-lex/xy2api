@@ -12,7 +12,7 @@ import UsageView from '../UsageView.vue'
 const metricSettings = vi.hoisted(() => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }))
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => metricSettings }))
 
-const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
+const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, getUsageTrend, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -27,6 +27,7 @@ const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getM
     getById: vi.fn(),
     getAccountById: vi.fn(),
     getModelStats: vi.fn(),
+    getUsageTrend: vi.fn(),
     listErrorLogs: vi.fn(),
     routeQuery: {} as Record<string, string>,
 		saveAs: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock('@/api/admin', () => ({
     dashboard: {
       getSnapshotV2,
       getModelStats,
+      getUsageTrend,
     },
     users: {
       getById,
@@ -168,7 +170,7 @@ const GroupDistributionChartStub = {
 
 const mountRouteFilteredUsageView = () => mount(UsageView, {
   global: { stubs: {
-    AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
+    AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub,
     UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: true,
     UserBalanceHistoryModal: true, Pagination: true, Select: true,
     DateRangePicker: true, Icon: true, TokenUsageTrend: true,
@@ -335,24 +337,21 @@ describe('admin UsageView below 1024px', () => {
     vi.useRealTimers()
   })
 
-  it('mounts no cards or charts until expanded, and the date range still reloads the list', async () => {
+  // Redesign: the range is the bar's control (today · 7 days · 30 days · custom); a custom range reloads the list and
+  // hands the paper its dates; the paper is on the page at every width.
+  it('reloads the list for a custom range and hands the insight paper the dates', async () => {
     const wrapper = mountRouteFilteredUsageView()
     await flushPromises()
-    expect(wrapper.findComponent({ name: 'UsageStatsCards' }).exists()).toBe(false)
-    expect(wrapper.findComponent({ name: 'ModelDistributionChart' }).exists()).toBe(false)
-    expect(wrapper.findComponent({ name: 'TokenUsageTrend' }).exists()).toBe(false)
-
+    expect(wrapper.findComponent({ name: 'UsageInsightPaper' }).exists()).toBe(true)
     list.mockClear()
-    wrapper.findComponent({ name: 'DateRangePicker' }).vm.$emit('change', { startDate: '2026-11-01', endDate: '2026-11-02', preset: null })
+    ;(wrapper.vm as unknown as { applyCustom: (s: { start: string; end: string }) => void }).applyCustom({ start: '2026-11-01', end: '2026-11-02' })
     await flushPromises()
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02' }), expect.anything())
-
-    await wrapper.get('[data-testid="usage-overview-toggle"]').trigger('click')
-    expect(wrapper.findComponent({ name: 'UsageStatsCards' }).exists()).toBe(true)
-    expect(wrapper.findComponent({ name: 'ModelDistributionChart' }).exists()).toBe(true)
-    expect(wrapper.findComponent({ name: 'ModelDistributionChart' }).props('startDate')).toBe('2026-11-01')
+    expect(wrapper.findComponent({ name: 'UsageInsightPaper' }).props('span')).toEqual({ start: '2026-11-01', end: '2026-11-02' })
+    expect(wrapper.findComponent({ name: 'UsageInsightPaper' }).props('range')).toBe('custom')
     wrapper.unmount()
   })
+
 })
 
 // Mobile list plan (B): the usage columns are remembered twice, below 768px (phone defaults) and from 768px (the page's
@@ -364,7 +363,7 @@ describe('admin UsageView columns per width', () => {
   }) as unknown as MediaQueryList)
   const mountView = () => mount(UsageView, {
     global: { stubs: {
-      AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub, UsageTable: true,
+      AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub, UsageTable: true,
       UsageExportProgress: true, UsageCleanupDialog: true, UserBalanceHistoryModal: true, Pagination: true, Select: true,
       DateRangePicker: true, Icon: true, TokenUsageTrend: true, ModelDistributionChart: true, GroupDistributionChart: true,
       EndpointDistributionChart: true, UserTokenRanking: true, Teleport: true, OpsErrorLogTable: true,
@@ -428,6 +427,8 @@ describe('admin UsageView columns per width', () => {
     ;(w.vm as any).applyFilters()
     await flushPromises()
     expect(w.get('[data-testid="usage-count"]').text()).toBe('common.table.count')
+    // Once on a phone: the toolbar's info row has it, the tab row above it does not repeat it.
+    expect(w.findAll('[data-testid="usage-count"]')).toHaveLength(1)
     expect(w.findComponent({ name: 'Pagination' }).props('totalExact')).toBe(true)
     list.mockResolvedValue({ items: rows, total: 1234, pages: 62 })
     ;(w.vm as any).filters = { ...(w.vm as any).filters, user_id: 7 }
@@ -499,7 +500,7 @@ describe('admin UsageView columns per width', () => {
     describe('with the real pagination', () => {
       const mountWithPager = () => mount(UsageView, {
         global: { stubs: {
-          AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub, UsageTable: true,
+          AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub, UsageTable: true,
           UsageExportProgress: true, UsageCleanupDialog: true, UserBalanceHistoryModal: true, Select: true,
           DateRangePicker: true, Icon: true, TokenUsageTrend: true, ModelDistributionChart: true, GroupDistributionChart: true,
           EndpointDistributionChart: true, UserTokenRanking: true, Teleport: true, OpsErrorLogTable: true,
@@ -630,10 +631,11 @@ describe('admin UsageView columns per width', () => {
     setPhone(false)
     const wide = mountView()
     await flushPromises()
-    // A saved set is the whole hidden set: only endpoint and, from the chain, the upstream ID are hidden.
-    expect(keys(wide)).toEqual(['user', 'api_key', 'account', 'model', 'reasoning_effort', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at', 'request_id', 'user_agent', 'ip_address'])
-    // The chain hid the column added since (upstream ID) and wrote it back once.
-    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id'])
+    // A saved set is the whole hidden set, plus the chain's steps since: the upstream ID, then the columns the
+    // two-line cells fold in (key, account, type) and the ones the request drawer carries (endpoint, billing mode, IP).
+    // From 1024px the columns come in the prototype's order.
+    expect(keys(wide)).toEqual(['created_at', 'user', 'model', 'group', 'result', 'latency', 'tokens', 'cost', 'reasoning_effort', 'request_id', 'user_agent'])
+    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id', 'api_key', 'account', 'stream', 'billing_mode', 'ip_address'])
     wide.unmount()
     vi.mocked(window.matchMedia).mockRestore()
 
@@ -641,7 +643,7 @@ describe('admin UsageView columns per width', () => {
     const narrow = mountView()
     await flushPromises()
     expect(keys(narrow)).toEqual(['user', 'account', 'model', 'tokens', 'cost', 'latency', 'created_at'])
-    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id'])
+    expect(JSON.parse(localStorage.getItem('usage-hidden-columns')!)).toEqual(['endpoint', 'upstream_request_id', 'api_key', 'account', 'stream', 'billing_mode', 'ip_address'])
     narrow.unmount()
   })
 })
@@ -674,23 +676,23 @@ describe('admin UsageView native compaction filter', () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
-    const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
-    expect(cards().props('e2eState')).toBe('loaded')
+    const cards = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
+    expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 12 })
 
     getStats.mockRejectedValueOnce(new Error('down'))
     ;(wrapper.vm as any).filters.group_id = 54
     await wrapper.vm.$nextTick()
-    expect(cards().props('e2eState')).toBe('loading')
+    expect(cards().props('statsPhase')).toBe('loading')
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
     expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }))
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
 
     getStats.mockResolvedValueOnce({ total_requests: 3, e2e_first_output_p50_ms: 9_000, e2e_first_output_samples: 3 })
     ;(wrapper.vm as any).refreshData()
     await flushPromises()
-    expect(cards().props('e2eState')).toBe('loaded')
+    expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 3 })
     wrapper.unmount()
   })
@@ -701,8 +703,8 @@ describe('admin UsageView native compaction filter', () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
-    const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
-    expect(cards().props('e2eState')).toBe('loaded')
+    const cards = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
+    expect(cards().props('statsPhase')).toBe('loaded')
 
     list.mockRejectedValue(new Error('down'))
     getStats.mockClear().mockResolvedValue({ total_requests: 56, e2e_first_output_p50_ms: 4_000, e2e_first_output_samples: 56 })
@@ -710,14 +712,33 @@ describe('admin UsageView native compaction filter', () => {
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
     await vi.advanceTimersByTimeAsync(120_000)
-    expect(cards().props('e2eState')).toBe('blocked')
+    expect(cards().props('statsPhase')).toBe('blocked')
 
     list.mockResolvedValue({ items: [], total: 0, pages: 0 })
     ;(wrapper.vm as any).refreshData()
     await flushPromises()
     expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 56 }))
-    expect(cards().props('e2eState')).toBe('loaded')
+    expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 56 })
+    wrapper.unmount()
+  })
+
+  it('rolls the KPI digits when the 30 s beat refreshes the same query, not when the query changes', async () => {
+    getStats.mockResolvedValue({ total_requests: 12, e2e_first_output_p50_ms: 1_000, e2e_first_output_samples: 12 })
+    const wrapper = mountRouteFilteredUsageView()
+    vi.advanceTimersByTime(120)
+    await flushPromises()
+    const paper = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
+    expect(paper().props('roll')).toBe(false)
+    getStats.mockResolvedValueOnce({ total_requests: 13, e2e_first_output_p50_ms: 1_000, e2e_first_output_samples: 13 })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(paper().props('stats')).toMatchObject({ total_requests: 13 })
+    expect(paper().props('roll')).toBe(true)
+    ;(wrapper.vm as any).filters.group_id = 77
+    ;(wrapper.vm as any).applyFilters()
+    await flushPromises()
+    expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 77 }))
+    expect(paper().props('roll')).toBe(false)
     wrapper.unmount()
   })
 
@@ -727,7 +748,7 @@ describe('admin UsageView native compaction filter', () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
-    const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
+    const cards = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
     const setGroup = async (id: number) => {
       ;(wrapper.vm as any).filters.group_id = id
       ;(wrapper.vm as any).applyFilters()
@@ -735,29 +756,29 @@ describe('admin UsageView native compaction filter', () => {
     }
     getStats.mockRejectedValueOnce(new Error('down'))
     await setGroup(54)
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
     // The engine's own retry of the failed stats is a new request too: loading while it is out.
     let retried!: (value: unknown) => void
     getStats.mockReturnValueOnce(new Promise((_, reject) => { retried = reject }))
     const asked = getStats.mock.calls.length
     await vi.advanceTimersByTimeAsync(30_000)
     expect(getStats.mock.calls.length).toBe(asked + 1)
-    expect(cards().props('e2eState')).toBe('loading')
+    expect(cards().props('statsPhase')).toBe('loading')
     retried(new Error('down again'))
     await flushPromises()
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
     getStats.mockResolvedValueOnce({ total_requests: 55, e2e_first_output_p50_ms: 5_000, e2e_first_output_samples: 55 })
     await setGroup(55)
-    expect(cards().props('e2eState')).toBe('loaded')
+    expect(cards().props('statsPhase')).toBe('loaded')
 
     let answer!: (value: unknown) => void
     getStats.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
     await setGroup(54)
     expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }))
-    expect(cards().props('e2eState')).toBe('loading')
+    expect(cards().props('statsPhase')).toBe('loading')
     answer({ total_requests: 54, e2e_first_output_p50_ms: 6_000, e2e_first_output_samples: 54 })
     await flushPromises()
-    expect(cards().props('e2eState')).toBe('loaded')
+    expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 54 })
     wrapper.unmount()
   })
@@ -768,31 +789,31 @@ describe('admin UsageView native compaction filter', () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
-    const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
+    const cards = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
     const refresh = async () => { (wrapper.vm as any).refreshData(); await flushPromises() }
-    expect(cards().props('e2eState')).toBe('loaded')
+    expect(cards().props('statsPhase')).toBe('loaded')
 
     getStats.mockRejectedValueOnce(new Error('down'))
     await refresh()
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
 
     let fail!: (error: unknown) => void
     getStats.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
     await refresh()
-    expect(cards().props('e2eState')).toBe('loading')
+    expect(cards().props('statsPhase')).toBe('loading')
     fail(new Error('down again'))
     await flushPromises()
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
 
     list.mockRejectedValue(new Error('list down'))
     await refresh()
     await vi.advanceTimersByTimeAsync(120_000)
-    expect(cards().props('e2eState')).toBe('blocked')
+    expect(cards().props('statsPhase')).toBe('blocked')
 
     list.mockResolvedValue({ items: [], total: 0, pages: 0 })
     getStats.mockResolvedValue({ total_requests: 20, e2e_first_output_p50_ms: 8_000, e2e_first_output_samples: 20 })
     await refresh()
-    expect(cards().props('e2eState')).toBe('loaded')
+    expect(cards().props('statsPhase')).toBe('loaded')
     expect(cards().props('stats')).toMatchObject({ e2e_first_output_samples: 20 })
     wrapper.unmount()
   })
@@ -806,11 +827,11 @@ describe('admin UsageView native compaction filter', () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
-    const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
+    const cards = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
     getStats.mockRejectedValueOnce(new Error('down'))
     ;(wrapper.vm as any).refreshData()
     await flushPromises()
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
 
     let settleOld!: { resolve: (value: unknown) => void; reject: (error: unknown) => void }
     list.mockReturnValueOnce(new Promise((resolve, reject) => { settleOld = { resolve, reject } }))
@@ -820,13 +841,13 @@ describe('admin UsageView native compaction filter', () => {
     else list.mockRejectedValueOnce(new Error('list down'))
     ;(wrapper.vm as any).refreshData()
     await flushPromises()
-    expect(cards().props('e2eState')).toBe(expected)
+    expect(cards().props('statsPhase')).toBe(expected)
     const statsCalls = getStats.mock.calls.length
 
     if (late === 'resolve') settleOld.resolve({ items: [], total: 0, pages: 0 })
     else settleOld.reject(new Error('old list down'))
     await flushPromises()
-    expect(cards().props('e2eState')).toBe(expected)
+    expect(cards().props('statsPhase')).toBe(expected)
     expect(getStats.mock.calls.length).toBe(statsCalls)
     wrapper.unmount()
   })
@@ -837,29 +858,29 @@ describe('admin UsageView native compaction filter', () => {
     const wrapper = mountRouteFilteredUsageView()
     vi.advanceTimersByTime(120)
     await flushPromises()
-    const cards = () => wrapper.findComponent({ name: 'UsageStatsCards' })
+    const cards = () => wrapper.findComponent({ name: 'UsageInsightPaper' })
     let fail!: (error: unknown) => void
     getStats.mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
     ;(wrapper.vm as any).filters.group_id = 54
     ;(wrapper.vm as any).applyFilters()
     await flushPromises()
     expect(getStats).toHaveBeenLastCalledWith(expect.objectContaining({ group_id: 54 }))
-    expect(cards().props('e2eState')).toBe('loading')
+    expect(cards().props('statsPhase')).toBe('loading')
     const statsCalls = getStats.mock.calls.length
 
     list.mockRejectedValue(new Error('membership down'))
     const listCalls = list.mock.calls.length
     await vi.advanceTimersByTimeAsync(5_000)
     expect(list.mock.calls.length).toBeGreaterThan(listCalls)
-    expect(cards().props('e2eState')).toBe('loading')
+    expect(cards().props('statsPhase')).toBe('loading')
 
     fail(new Error('stats down'))
     await flushPromises()
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
     const afterFailure = list.mock.calls.length
     await vi.advanceTimersByTimeAsync(5_000)
     expect(list.mock.calls.length).toBeGreaterThan(afterFailure)
-    expect(cards().props('e2eState')).toBe('failed')
+    expect(cards().props('statsPhase')).toBe('failed')
     expect(getStats.mock.calls.length).toBe(statsCalls)
     wrapper.unmount()
   })
@@ -949,7 +970,7 @@ describe('admin UsageView distribution metric toggles', () => {
 
     const wrapper = mount(UsageView, {
       global: { stubs: {
-        AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
+        AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub,
         UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: true,
         UserBalanceHistoryModal: true, AuditLogModal: true, Pagination: true, Select: true,
         DateRangePicker: true, Icon: true, TokenUsageTrend: true,
@@ -974,24 +995,18 @@ describe('admin UsageView distribution metric toggles', () => {
     expect((wrapper.vm as any).requestedModelStats).toEqual([{ model: 'B', total_tokens: 20 }])
   })
 
-  it('keeps model and group metric toggles independent without refetching chart data', async () => {
+  it('switches the insight metric without refetching chart data, and loads today by the hour', async () => {
     const wrapper = mount(UsageView, {
       global: {
         stubs: {
           AppLayout: AppLayoutStub,
-          UsageStatsCards: true,
+          UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true,
           UsageFilters: UsageFiltersStub,
           UsageTable: true,
           UsageExportProgress: true,
           UsageCleanupDialog: true,
           UserBalanceHistoryModal: true,
           Pagination: true,
-          Select: true,
-          DateRangePicker: true,
-          Icon: true,
-          TokenUsageTrend: true,
-          ModelDistributionChart: ModelDistributionChartStub,
-          GroupDistributionChart: GroupDistributionChartStub,
           UserTokenRanking: true,
         },
       },
@@ -1001,38 +1016,26 @@ describe('admin UsageView distribution metric toggles', () => {
     await flushPromises()
 
     expect(getSnapshotV2).toHaveBeenCalledTimes(1)
-    const now = new Date()
-    const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000)
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
-      start_date: formatLocalDate(yesterday),
-      end_date: formatLocalDate(now),
-      granularity: 'hour'
-    }))
+    const today = formatLocalDate(new Date())
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: today, end_date: today, granularity: 'hour' }))
 
-    const modelChart = wrapper.find('[data-test="model-chart"]')
-    const groupChart = wrapper.find('[data-test="group-chart"]')
-
-    expect(modelChart.find('.metric').text()).toBe('tokens')
-    expect(groupChart.find('.metric').text()).toBe('tokens')
-
-    await modelChart.find('.switch-metric').trigger('click')
+    const paper = wrapper.findComponent({ name: 'UsageInsightPaper' })
+    expect(paper.props('metric')).toBe('tokens')
+    paper.vm.$emit('update:metric', 'cost')
     await flushPromises()
-
-    expect(modelChart.find('.metric').text()).toBe('actual_cost')
-    expect(groupChart.find('.metric').text()).toBe('tokens')
-    expect(getSnapshotV2).toHaveBeenCalledTimes(1)
-
-    await groupChart.find('.switch-metric').trigger('click')
-    await flushPromises()
-
-    expect(modelChart.find('.metric').text()).toBe('actual_cost')
-    expect(groupChart.find('.metric').text()).toBe('actual_cost')
+    expect(paper.props('metric')).toBe('cost')
     expect(getSnapshotV2).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('admin UsageView request ID column visibility', () => {
+  // From 1024px the column settings sit in the list's head (redesign).
+  afterEach(() => { vi.mocked(window.matchMedia).mockRestore?.() })
   beforeEach(() => {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: true, media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }) as unknown as MediaQueryList)
     vi.useFakeTimers()
     vi.mocked(localStorage.getItem).mockReset().mockReturnValue(null)
     vi.mocked(localStorage.setItem).mockReset()
@@ -1054,7 +1057,7 @@ describe('admin UsageView request ID column visibility', () => {
       global: {
         stubs: {
           AppLayout: AppLayoutStub,
-          UsageStatsCards: true,
+          UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true,
           UsageFilters: UsageFiltersStub,
           UsageTable: UsageTableStub,
           UsageExportProgress: true,
@@ -1090,7 +1093,7 @@ describe('admin UsageView request ID column visibility', () => {
     )
     expect(localStorage.setItem).toHaveBeenCalledWith(
       'usage-hidden-columns-version',
-      'upstream-request-id-hidden-by-default',
+      'two-line-cells',
     )
   })
 
@@ -1099,7 +1102,7 @@ describe('admin UsageView request ID column visibility', () => {
       global: {
         stubs: {
           AppLayout: AppLayoutStub,
-          UsageStatsCards: true,
+          UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true,
           UsageFilters: UsageFiltersStub,
           UsageTable: UsageTableStub,
           UsageExportProgress: true,
@@ -1163,7 +1166,7 @@ describe('admin UsageView handleUserClick', () => {
       global: {
         stubs: {
           AppLayout: AppLayoutStub,
-          UsageStatsCards: true,
+          UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true,
           UsageFilters: UsageFiltersStub,
           UsageTable: UsageTableStub,
           UsageExportProgress: true,
@@ -1219,7 +1222,7 @@ describe('admin UsageView errors tab filter forwarding', () => {
   it('forwards model/account_id/group_id to listErrorLogs on the errors tab', async () => {
     const wrapper = mount(UsageView, {
       global: { stubs: {
-        AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
+        AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub,
         UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: true,
         UserBalanceHistoryModal: true, AuditLogModal: true, Pagination: true, Select: true,
         DateRangePicker: true, Icon: true, TokenUsageTrend: true,
@@ -1238,7 +1241,7 @@ describe('admin UsageView errors tab filter forwarding', () => {
     await flushPromises()
 
     // 切换到「错误请求」标签（第二个 tab 按钮）触发 loadAdminErrors
-    const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
+    const tabs = wrapper.findAll('[data-testid="usage-detail-tabs"] .seg__opt')
     await tabs[1].trigger('click')
     await flushPromises()
 
@@ -1275,7 +1278,7 @@ describe('admin UsageView ranking tab', () => {
   it('mounts ranking lazily and drill-down sets user filter then jumps back to usage tab', async () => {
     const wrapper = mount(UsageView, {
       global: { stubs: {
-        AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
+        AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub,
         UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: true,
         UserBalanceHistoryModal: true, Pagination: true, Select: true,
         DateRangePicker: true, Icon: true, TokenUsageTrend: true,
@@ -1289,7 +1292,7 @@ describe('admin UsageView ranking tab', () => {
     // 懒挂载:切到排行 tab 前不渲染
     expect(wrapper.find('[data-test="ranking"]').exists()).toBe(false)
 
-    const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
+    const tabs = wrapper.findAll('[data-testid="usage-detail-tabs"] .seg__opt')
     expect(tabs).toHaveLength(3)
     await tabs[2].trigger('click')
     await flushPromises()
@@ -1386,7 +1389,7 @@ describe('admin UsageView live log', () => {
 
   const mountLive = () => mount(UsageView, {
     global: { stubs: {
-      AppLayout: AppLayoutStub, UsageStatsCards: true, UsageFilters: UsageFiltersStub,
+      AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub,
       UsageTable: LiveUsageTableStub, UsageExportProgress: true, UsageCleanupDialog: true,
       UserBalanceHistoryModal: true, Pagination: true, Select: true,
       DateRangePicker: true, Icon: true, TokenUsageTrend: true,
@@ -1430,7 +1433,7 @@ describe('admin UsageView live log', () => {
     listErrorLogs.mockReset().mockResolvedValue({ items: [], total: 0 })
     const wrapper = mountLive()
     await flushPromises()
-    const tabs = wrapper.findAll('[data-testid="usage-detail-tab"]')
+    const tabs = wrapper.findAll('[data-testid="usage-detail-tabs"] .seg__opt')
     const listed = list.mock.calls.length
     const stats = getStats.mock.calls.length
 
@@ -1465,3 +1468,108 @@ describe('admin UsageView live log', () => {
     wrapper.unmount()
   })
 })
+
+/* Review items 17 and 20 (usage): one auto-refresh setting for every entry; the error list keeps its newest read. */
+describe('admin UsageView live setting and error list order', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.keys(routeQuery).forEach((key) => delete routeQuery[key])
+    list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
+    getStats.mockReset().mockResolvedValue({ total_requests: 0, total_input_tokens: 0, total_output_tokens: 0, total_cache_tokens: 0, total_tokens: 0, total_cost: 0, total_actual_cost: 0, average_duration_ms: 0 })
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+  })
+  afterEach(() => {
+    Object.keys(routeQuery).forEach((key) => delete routeQuery[key])
+    vi.useRealTimers()
+  })
+
+  it('pausing from the table head turns the bar\'s switch off, and turning it on resumes the head', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const head = () => wrapper.findComponent({ name: 'LiveStatusIndicator' })
+    expect(head().props('status')).toBe('live')
+    await head().find('button').trigger('click')
+    expect((wrapper.vm as any).liveOn).toBe(false)
+    expect(head().props('status')).toBe('paused')
+    ;(wrapper.vm as any).setLive(true)
+    await flushPromises()
+    expect(head().props('status')).toBe('live')
+    await head().find('button').trigger('click')
+    await head().find('button').trigger('click') // the head again: resumes the same setting
+    expect((wrapper.vm as any).liveOn).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('a hidden tab pauses the polling without turning the switch off', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect((wrapper.vm as any).liveOn).toBe(true)
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'LiveStatusIndicator' }).props('status')).toBe('live')
+    wrapper.unmount()
+    hidden.mockRestore()
+  })
+
+  it('keeps the newest status-code filter\'s rows and total when an older answer lands last', async () => {
+    routeQuery.tab = 'errors'
+    const waits: Array<(v: unknown) => void> = []
+    listErrorLogs.mockReset().mockImplementation(() => new Promise((r) => waits.push(r)))
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    waits.splice(0).forEach((r) => r({ items: [], total: 0 }))
+    await flushPromises()
+    vm.filters.status_code = 429
+    vm.loadAdminErrors() // A
+    vm.filters.status_code = 502
+    vm.loadAdminErrors() // B
+    const [a, b] = waits.splice(0)
+    b!({ items: [{ id: 2, status_code: 502 }], total: 1 })
+    await flushPromises()
+    a!({ items: [{ id: 1, status_code: 429 }, { id: 3, status_code: 429 }], total: 2 })
+    await flushPromises()
+    expect(vm.errRows.map((r: { id: number }) => r.id)).toEqual([2])
+    expect(vm.errTotal).toBe(1)
+    expect(vm.errLoading).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+/* Review suggestion (usage yesterday comparison): yesterday's line is the whole site's day; a filter the trend follows,
+   the upstream-model mismatch or a stream filter included, leaves it out. */
+describe('admin UsageView yesterday comparison', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.keys(routeQuery).forEach((key) => delete routeQuery[key])
+    list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
+    getStats.mockReset().mockResolvedValue({ total_requests: 0, total_input_tokens: 0, total_output_tokens: 0, total_cache_tokens: 0, total_tokens: 0, total_cost: 0, total_actual_cost: 0, average_duration_ms: 0 })
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+    getUsageTrend.mockReset().mockResolvedValue({ trend: [{ date: '2026-11-28 01:00', requests: 3 }] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['upstream model mismatch', { upstream_model_mismatch: true }],
+    ['stream', { stream: true }]
+  ])('does not compare with the site\'s yesterday under a %s filter', async (_name, patch) => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    await vm.loadYesterday()
+    expect(vm.yesterdayTrend).not.toBeNull()
+    getUsageTrend.mockClear()
+    Object.assign(vm.filters, patch)
+    await vm.loadYesterday()
+    expect(getUsageTrend).not.toHaveBeenCalled()
+    expect(vm.yesterdayTrend).toBeNull()
+    wrapper.unmount()
+  })
+})
+

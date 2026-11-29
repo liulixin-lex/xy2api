@@ -26,8 +26,9 @@ vi.mock('vue-i18n', async (importOriginal) => {
   }
 })
 
+// The card's choices are segmented controls: range, view, then Top N or page size.
 const SelectStub = defineComponent({
-  name: 'SelectControlStub',
+  name: 'UiSegmented',
   props: {
     modelValue: {
       type: [String, Number],
@@ -38,14 +39,6 @@ const SelectStub = defineComponent({
   template: '<div class="select-stub" />',
 })
 
-const EmptyStateStub = defineComponent({
-  name: 'EmptyState',
-  props: {
-    title: { type: String, default: '' },
-    description: { type: String, default: '' },
-  },
-  template: '<div class="empty-state">{{ title }}|{{ description }}</div>',
-})
 
 const sampleResponse = {
   time_range: '30d' as const,
@@ -89,8 +82,7 @@ describe('OpsOpenAITokenStatsCard', () => {
       props: { refreshToken: 0 },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })
@@ -126,8 +118,7 @@ describe('OpsOpenAITokenStatsCard', () => {
       props: { platformFilter: 'openai', groupIdFilter: 7, refreshToken: 0 },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })
@@ -165,8 +156,7 @@ describe('OpsOpenAITokenStatsCard', () => {
       },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })
@@ -210,8 +200,7 @@ describe('OpsOpenAITokenStatsCard', () => {
       },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })
@@ -265,31 +254,32 @@ describe('OpsOpenAITokenStatsCard', () => {
       props: { refreshToken: 0 },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })
     await flushPromises()
 
-    expect(wrapper.find('.empty-state').exists()).toBe(true)
+    expect(wrapper.text()).toContain('admin.ops.openaiTokenStats.empty')
   })
 
-  it('数据表使用固定高度滚动容器，避免纵向无限增长', async () => {
-    mockGetOpenAITokenStats.mockResolvedValue(sampleResponse)
+  it('分页模式写出当前页与总页数，模型名完整显示', async () => {
+    mockGetOpenAITokenStats.mockResolvedValue({ ...sampleResponse, items: [{ ...sampleResponse.items[0], model: 'a-very-long-model-name-that-wraps-2026-11-01' }] })
 
     const wrapper = mount(OpsOpenAITokenStatsCard, {
       props: { refreshToken: 0 },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })
     await flushPromises()
+    await wrapper.findAllComponents(SelectStub)[1].vm.$emit('update:modelValue', 'pagination')
+    await flushPromises()
 
-    expect(wrapper.find('.max-h-\\[420px\\]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('第 1/2 页')
+    expect(wrapper.get('.ops-tok__model').text()).toBe('a-very-long-model-name-that-wraps-2026-11-01')
   })
 
   it('接口异常时显示错误提示', async () => {
@@ -299,8 +289,7 @@ describe('OpsOpenAITokenStatsCard', () => {
       props: { refreshToken: 0 },
       global: {
         stubs: {
-          Select: SelectStub,
-          EmptyState: EmptyStateStub,
+          UiSegmented: SelectStub,
         },
       },
     })

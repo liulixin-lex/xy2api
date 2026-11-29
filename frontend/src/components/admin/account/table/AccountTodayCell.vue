@@ -68,9 +68,7 @@ function tipCard(): TipCard | '' {
 }
 .today__k {
   min-width: 0;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  text-overflow: ellipsis;
+  color: var(--ink-2);
   white-space: nowrap;
 }
 .today__v {

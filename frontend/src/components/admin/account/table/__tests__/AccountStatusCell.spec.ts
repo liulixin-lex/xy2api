@@ -80,6 +80,13 @@ describe('AccountStatusCell', () => {
 // T1: the detail line shows whole or folds away whole (no "…"); the tip always has it.
 describe('AccountStatusCell detail line', () => {
   it('keeps a detail that fits and folds one wider than its column, the tip still carrying it', async () => {
+    // measured in the observer's first report (as a browser sends it once the cell is laid out), not on mount
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private cb: ResizeObserverCallback) {}
+      observe(el: Element) { this.cb([{ target: el } as ResizeObserverEntry], this as unknown as ResizeObserver) }
+      unobserve() {}
+      disconnect() {}
+    })
     const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('account-status__detail') && this.textContent!.length > 20 ? 300 : 0
     })
@@ -95,5 +102,6 @@ describe('AccountStatusCell detail line', () => {
     expect(long.get('.account-status__detail').classes()).toContain('is-folded')
     expect(long.get('.account-status__detail').text()).not.toContain('…')
     wide.mockRestore()
+    vi.unstubAllGlobals()
   })
 })

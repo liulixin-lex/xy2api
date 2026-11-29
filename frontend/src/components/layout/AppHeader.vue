@@ -1,12 +1,18 @@
 <template>
-  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow }">
+  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow, 'is-wrapped': wrapped, 'is-m': phone }" :data-metric="shellMetric || undefined">
+    <!-- A phone: the expanded bar's mist; a tap on it folds the bar (inside the bars, under them: the column's own
+         stacking context) -->
+    <div v-if="phone" class="m-bar-scrim" :class="{ 'is-on': barOpen }" aria-hidden="true" @click="setBar(false)" @wheel.prevent @touchmove.prevent></div>
     <div
       ref="cbarRef"
       class="cbar"
-      :class="[{ 'is-bulk': state.bulk, 'is-loading': !!state.refresh?.loading }, fitClasses]"
+      :class="[{ 'is-bulk': state.bulk, 'is-loading': !!state.refresh?.loading, 'm-open': phone && barOpen }, fitClasses]"
       :data-fit="fitLevel"
+      @click.capture="onBarClick"
+      @touchstart.passive="onBarTouchStart"
+      @touchend.passive="onBarTouchEnd"
     >
-      <div ref="mainRef" class="cbar__main" :inert="state.bulk || undefined">
+      <div ref="mainRef" class="cbar__main" :inert="(state.bulk && !phone) || undefined">
         <button type="button" class="icon-btn cbar__menu lg:hidden" :aria-label="t('common.toggleMenu')" @click="appStore.toggleMobileSidebar()">
           <Icon name="menu" size="md" />
         </button>
@@ -50,19 +56,33 @@
             @click="refreshNow"
           >
             <Icon name="refresh" size="sm" class="ic" />
-            <svg v-if="state.refresh.ring !== false" :key="ringKey" class="ring" viewBox="0 0 26 26" aria-hidden="true">
+            <svg v-if="state.refresh.ring !== false" :key="ringKey" class="refresh-ring" viewBox="0 0 26 26" aria-hidden="true">
               <circle cx="13" cy="13" r="12" />
             </svg>
           </button>
         </div>
         <div v-show="state.slots.actions" :ref="(el) => setTarget('actions', el)" class="cbar__actions"></div>
       </div>
-      <div :ref="(el) => setTarget('bulk', el)" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
+      <!-- A phone: the bar folds to one line; this opens it in place -->
+      <button
+        v-if="phone && expandable"
+        type="button"
+        class="icon-btn m-more"
+        :aria-expanded="barOpen ? 'true' : 'false'"
+        :aria-label="barOpen ? t('nav.collapseBar') : t('nav.expandBar')"
+        data-test="bar-expand"
+        @click="setBar(!barOpen)"
+      >
+        <Icon name="chevronDown" size="sm" class="ic" />
+      </button>
+      <div v-if="!phone" ref="bulkInBar" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       <span class="cbar__progress" aria-hidden="true"></span>
       <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
 
     <div ref="tbarRef" class="tbar header-tools" role="toolbar" :aria-label="t('nav.tools')">
+      <!-- A phone keeps the avatar only: the other tools are in the "all" sheet's head (PhoneNavTools) -->
+      <template v-if="!phone">
       <!-- Page search (Ctrl/⌘K) -->
       <button
         type="button"
@@ -153,6 +173,7 @@
       <UiPopover v-model:open="appearanceOpen" :anchor="appearanceRef" placement="bottom-end" padded :aria-label="t('nav.appearance')">
         <AppearancePanel />
       </UiPopover>
+      </template>
 
       <!-- Account -->
       <button
@@ -160,6 +181,7 @@
         ref="userMenuButtonRef"
         type="button"
         class="tool tool--avatar"
+        :class="{ 'm-unread': phone && unreadNotice }"
         :aria-label="t('common.userMenu')"
         :aria-expanded="dropdownOpen ? 'true' : 'false'"
         aria-haspopup="menu"
@@ -283,6 +305,13 @@
       data-test="page-title"
       :tabindex="pageDescription ? 0 : undefined"
     >{{ title }}</h1>
+    <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place: in #app, out of the column (it contains
+         fixed positions), so it stays page content for focus and inert (utils/overlayStack) -->
+    <Teleport v-if="phone" :to="dockHost">
+      <div class="m-dock" :class="{ 'is-on': state.bulk }" :data-metric="shellMetric || undefined" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
+        <div ref="bulkInDock" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -316,6 +345,10 @@ import { vTip } from '@/utils/tip'
 import { bindGlint, sheen, watchLens } from '@/utils/liquidGlass'
 import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { RELAYOUT_EVENT } from './shellLayout'
+import { usePhoneShell, useUnreadNotice } from './phoneShell'
+import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { anyOverlayOpen } from '@/utils/overlayStack'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
 
 defineProps<{ stuck?: boolean }>()
 
@@ -342,6 +375,91 @@ const mainRef = ref<HTMLElement | null>(null)
 function setTarget(key: keyof typeof targets, el: unknown) {
   targets[key].value = el instanceof HTMLElement ? el : null
 }
+
+/* ---- A phone (≤820px, prototype mobile.css §1): the tools fold to the avatar, the bar to one line (title, the range
+   it is on, a kept action, refresh) that opens in place into a glass block with everything, and the bulk bar drops to
+   the bottom edge. ---- */
+const phone = usePhoneShell()
+/** The page's metric: the bars' glass and the sticky fog take its light (data-metric on the bars) */
+const shellMetric = useCurrentShellMetric()
+const barOpen = ref(false)
+const bulkInBar = ref<HTMLElement | null>(null)
+/** The page's root (#app) holds the dock; standing alone (a test) the body does. */
+const dockHost = typeof document !== 'undefined' && document.getElementById('app') ? '#app' : 'body'
+const bulkInDock = ref<HTMLElement | null>(null)
+// The bulk slot follows the bar: in it on the desktop, in the dock on a phone (PageBar's teleport moves along).
+watch([phone, bulkInBar, bulkInDock], () => (targets.bulk.value = phone.value ? bulkInDock.value : bulkInBar.value), { immediate: true, flush: 'post' })
+const unreadNotice = useUnreadNotice(phone)
+/** Something to open: the page put a range, filters or actions in the bar, or it refreshes */
+const expandable = computed(() => state.slots.scope || state.slots.filters || state.slots.actions || !!state.refresh || !!state.stamp)
+let openedAt = 0
+function setBar(open: boolean) {
+  const next = open && phone.value && expandable.value
+  if (next === barOpen.value) return
+  barOpen.value = next
+  openedAt = window.scrollY
+}
+/** Folded, a press on the range or the title opens the bar (the range does not change). */
+function onBarClick(e: MouseEvent) {
+  if (!phone.value || barOpen.value || !expandable.value) return
+  const t = e.target as Element | null
+  if (!t?.closest('.cbar__scope, .cbar__title')) return
+  e.preventDefault()
+  e.stopPropagation()
+  setBar(true)
+}
+/** A pull down on the bar opens it, a push up folds it (the arrow is the visible way). */
+let touchY: number | null = null
+function onBarTouchStart(e: TouchEvent) {
+  touchY = phone.value ? e.touches[0]?.clientY ?? null : null
+}
+function onBarTouchEnd(e: TouchEvent) {
+  if (touchY == null) return
+  const d = (e.changedTouches[0]?.clientY ?? touchY) - touchY
+  touchY = null
+  if (!barOpen.value && d > 28) setBar(true)
+  else if (barOpen.value && d < -28) setBar(false)
+}
+function onOutside(e: PointerEvent) {
+  const t = e.target as Element | null
+  if (!barOpen.value || !t || cbarRef.value?.contains(t) || t.closest('.pop, .m-dock, [data-base-dialog], .drawer-host')) return
+  setBar(false)
+}
+function onScroll() {
+  if (barOpen.value && Math.abs(window.scrollY - openedAt) > 48) setBar(false)
+}
+useOverlayLayer(() => phone.value && barOpen.value, { root: cbarRef, modal: false, onEscape: () => setBar(false), onCovered: () => setBar(false) })
+watch(barOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', onOutside, true)
+    window.addEventListener('scroll', onScroll, { passive: true })
+  } else {
+    document.removeEventListener('pointerdown', onOutside, true)
+    window.removeEventListener('scroll', onScroll)
+  }
+  fitSoon()
+})
+/* Crossing 820px swaps the tools: the desktop's balance and appearance popovers belong to buttons that go (and the
+   phone's live in the "all" sheet, which closes). What either layout had open is closed as it leaves, so coming back
+   opens nothing by itself; focus that was in the tools, the sheet or a popover and went with them lands on the avatar,
+   there on both sides. */
+const toolsHold = (el: Element | null) =>
+  !!el && el !== document.body && !userMenuButtonRef.value?.contains(el) && !!(tbarRef.value?.contains(el) || el.closest('.pop, .sidebar.is-mobile-open'))
+watch(phone, (p) => {
+  const held = toolsHold(document.activeElement)
+  balanceOpen.value = false
+  appearanceOpen.value = false
+  if (!p) setBar(false)
+  fitSoon()
+  if (held) {
+    void nextTick(() => {
+      const active = document.activeElement
+      if (active && active !== document.body && active.isConnected) return
+      ;(userMenuButtonRef.value ?? document.getElementById('main'))?.focus({ preventScroll: true })
+    })
+  }
+})
+watch(() => route.path, () => setBar(false))
 
 const user = computed(() => authStore.user)
 const dropdownOpen = ref(false)
@@ -473,20 +591,34 @@ const FIT_STEPS = [
   ['fit-1', 'fit-2'],
   ['fit-1', 'fit-2', 'fit-3'],
   ['fit-1', 'fit-2', 'fit-3', 'fit-6'],
+  // 6 (a narrow desktop, 821–1279px, a page with many controls): the range, filters and actions go to a second row of
+  // the same glass, labels back; then, if that row still overflows, folded as above.
+  ['fit-wrap'],
+  ['fit-wrap', 'fit-1', 'fit-2', 'fit-3'],
   ['fit-1', 'fit-2', 'fit-3', 'fit-6', 'fit-title']
 ]
+/** A phone's folded bar: the range it is on, then the kept action, give way before the title takes a row of its own
+ *  (open, the bar wraps and holds everything). */
+const PHONE_FIT_STEPS = [[], ['m-fit-1'], ['m-fit-1', 'm-fit-2'], ['m-fit-1', 'm-fit-2', 'fit-title']]
+const steps = computed(() => (phone.value ? PHONE_FIT_STEPS : FIT_STEPS))
 const fitLevel = ref(0)
-const fitClasses = computed(() => FIT_STEPS[fitLevel.value])
-const titleRow = computed(() => fitLevel.value === FIT_STEPS.length - 1)
+const fitClasses = computed(() => steps.value[Math.min(fitLevel.value, steps.value.length - 1)])
+const titleRow = computed(() => fitClasses.value.includes('fit-title'))
+const wrapped = computed(() => fitClasses.value.includes('fit-wrap'))
 let fitFrame = 0
 async function fit() {
   fitFrame = 0
   const main = mainRef.value
   if (!main) return
-  for (let level = 0; level < FIT_STEPS.length; level++) {
+  // Open on a phone the bar wraps and holds everything: keep the folded level it had.
+  if (phone.value && barOpen.value) return
+  // The filter chips shrink inside the bar and clip rather than push it wider: a clipped chip does not fit either.
+  const filters = targets.filters.value
+  const list = steps.value
+  for (let level = 0; level < list.length; level++) {
     fitLevel.value = level
     await nextTick()
-    if (main.scrollWidth <= main.clientWidth + 1) return
+    if (main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)) return
   }
 }
 const fitSoon = () => {
@@ -502,12 +634,16 @@ watch(
   }
 )
 
+/** Esc clears the selection only once nothing is open over the page: the first Esc is the top layer's (a dialog opened
+ *  from the bulk bar, a menu, a drawer), whichever registered its key handler first. */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && state.bulk && !e.defaultPrevented && state.onBulkClear) state.onBulkClear()
+  if (e.key !== 'Escape' || e.isComposing || !state.bulk || e.defaultPrevented || barOpen.value || anyOverlayOpen() || !state.onBulkClear) return
+  state.onBulkClear()
 }
 
 const cleanups: Array<() => void> = []
 let resizeObserver: ResizeObserver | null = null
+let chipObserver: MutationObserver | null = null
 
 /* ---- The bars' real height (one row, or two with the title row) for the layout that sizes pages under them
    (--bars-h: app.css --shell-top, shellLayout.ts). ---- */
@@ -535,6 +671,11 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(fitSoon)
     resizeObserver.observe(cbarRef.value)
   }
+  // A chip added or removed changes what the bar has to hold without changing the bar's own size.
+  if (typeof MutationObserver !== 'undefined' && targets.filters.value) {
+    chipObserver = new MutationObserver(fitSoon)
+    chipObserver.observe(targets.filters.value, { childList: true, subtree: true, characterData: true })
+  }
   document.addEventListener('keydown', onKeydown)
   fitSoon()
 })
@@ -542,9 +683,12 @@ onMounted(() => {
 onBeforeUnmount(() => {
   cleanups.forEach((fn) => fn())
   resizeObserver?.disconnect()
+  chipObserver?.disconnect()
   barsObserver?.disconnect()
   document.documentElement.style.removeProperty('--bars-h')
   document.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('pointerdown', onOutside, true)
+  window.removeEventListener('scroll', onScroll)
   if (fitFrame) cancelAnimationFrame(fitFrame)
 })
 </script>

@@ -30,6 +30,15 @@ function pointer(type: string, clientX: number, pointerType = 'mouse') {
   return e
 }
 
+/* A touch event with one finger at (x, y); jsdom's TouchEvent may lack Touch, so the lists are plain objects. */
+function touch(type: string, clientX: number, clientY: number) {
+  const e = new Event(type, { bubbles: true, cancelable: true })
+  const list = type === 'touchend' ? [] : [{ clientX, clientY }]
+  Object.defineProperty(e, 'touches', { value: list })
+  Object.defineProperty(e, 'changedTouches', { value: [{ clientX, clientY }] })
+  return e
+}
+
 const wrappers: VueWrapper[] = []
 function mountIt<T>(c: T, props: Record<string, unknown>, attrs: Record<string, unknown> = {}) {
   const w = mount(c as never, { props, attrs, attachTo: document.body })
@@ -126,19 +135,33 @@ describe('AreaChart', () => {
     expect(w.findAll('.xy-axis-label.is-covered').length).toBeLessThanOrEqual(1)
   })
 
-  it('reads with touch: press-and-drag reads, lifting keeps the reading, a tap outside clears it', async () => {
+  it('reads with touch: a sideways drag reads (past the 10px lock), lifting keeps it, a tap outside clears it', async () => {
     const w = mountIt(AreaChart, { data: base() })
     await nextTick()
     const el = w.find('svg').element
-    el.dispatchEvent(pointer('pointerdown', 124, 'touch'))
-    el.dispatchEvent(pointer('pointermove', 228, 'touch'))
-    el.dispatchEvent(pointer('pointerup', 228, 'touch'))
-    el.dispatchEvent(pointer('pointerleave', 228, 'touch'))
+    el.dispatchEvent(touch('touchstart', 124, 50))
+    const move = touch('touchmove', 228, 52)
+    el.dispatchEvent(move)
+    el.dispatchEvent(touch('touchend', 228, 52))
     await nextTick()
+    expect(move.defaultPrevented).toBe(true)
     expect(w.emitted('cursor')?.at(-1)).toEqual([2])
-    document.body.dispatchEvent(pointer('pointerdown', 0, 'touch'))
+    document.body.dispatchEvent(touch('touchstart', 0, 0))
     await nextTick()
     expect(w.emitted('cursor')?.at(-1)).toEqual([null])
+  })
+
+  it('lets a vertical touch scroll the page: no reading, no preventDefault', async () => {
+    const w = mountIt(AreaChart, { data: base() })
+    await nextTick()
+    const el = w.find('svg').element
+    el.dispatchEvent(touch('touchstart', 124, 50))
+    const move = touch('touchmove', 128, 90)
+    el.dispatchEvent(move)
+    el.dispatchEvent(touch('touchend', 128, 90))
+    await nextTick()
+    expect(move.defaultPrevented).toBe(false)
+    expect(w.emitted('cursor')?.some((c) => c[0] != null) ?? false).toBe(false)
   })
 
   it('emits marker events for keyboard and click', async () => {
@@ -263,6 +286,31 @@ describe('Histogram', () => {
     expect(w.find('rect.xy-bar').attributes('style')).toContain('var(--single-dim')
     expect(w.find('.xy-pmark__label').text()).toBe('P50 150ms')
     expect(w.find('svg').attributes('aria-label')).toBe('延迟')
+  })
+  it('keeps the focused pill clear of the percentile labels when the focused bar is the tallest', async () => {
+    const tall = {
+      buckets: [
+        { label: '<1s', lo: 0, hi: 1000, count: 3 },
+        { label: '1–3s', lo: 1000, hi: 3000, count: 414 },
+        { label: '≥3s', lo: 3000, hi: null, count: 0 }
+      ],
+      marks: [
+        { key: 'P50', ms: 2000 },
+        { key: 'P90', ms: 2050 },
+        { key: 'P95', ms: 2100 },
+        { key: 'P99', ms: 2150 }
+      ],
+      color: 'var(--m-request)',
+      focus: 1
+    }
+    const w = mountIt(Histogram, { data: tall })
+    await nextTick()
+    const pillTop = Number(w.find('.xy-pill rect').attributes('y'))
+    const labelBottom = Math.max(
+      ...w.findAll('.xy-pmark__bg').map((r) => Number(r.attributes('y')) + Number(r.attributes('height')))
+    )
+    expect(w.findAll('.xy-pmark__bg').map((r) => r.attributes('y'))).toEqual(['3', '16', '29', '42'])
+    expect(pillTop).toBeGreaterThanOrEqual(labelBottom + 2)
   })
   it('reads with the keyboard', async () => {
     const w = mountIt(Histogram, { data })

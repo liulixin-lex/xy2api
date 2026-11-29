@@ -38,9 +38,7 @@
       <!-- Usage data -->
       <div v-else-if="usageInfo" class="space-y-1">
         <!-- API error (degraded response) -->
-        <div v-if="usageInfo.error" class="text-xs leading-[18px] text-amber-600 dark:text-amber-400 truncate max-w-[200px]" :title="usageInfo.error">
-          {{ usageInfo.error }}
-        </div>
+        <TruncatedTextPopover v-if="usageInfo.error" :text="usageInfo.error" enabled class="block max-w-[200px] text-xs leading-[18px] text-amber-600 dark:text-amber-400 line-clamp-1" />
         <!-- 5h Window -->
         <UsageProgressBar
           v-if="usageInfo.five_hour"
@@ -131,7 +129,7 @@
           :key="ticket.model"
           class="flex items-center gap-1 text-[10px]"
         >
-          <span class="truncate font-medium text-gray-500 dark:text-gray-400" :title="ticket.model">STATE · {{ shortCodexTicketModel(ticket.model) }}</span>
+          <span class="whitespace-nowrap font-medium text-gray-500 dark:text-gray-400" :title="ticket.model">STATE · {{ shortCodexTicketModel(ticket.model) }}</span>
           <span v-if="ticket.ready" class="text-emerald-600 dark:text-emerald-400">{{ formatCodexTicketRemaining(ticket.remaining_seconds) }}</span>
           <span v-else-if="ticket.blocked" class="text-amber-600 dark:text-amber-400">{{ t('admin.accounts.openai.codexTurnTicketPaused') }}</span>
           <span v-else class="text-gray-500">{{ t('admin.accounts.openai.codexTurnTicketMissing') }}</span>
@@ -436,7 +434,7 @@
             {{ grokQuotaUnknownLabel }}
           </div>
         </template>
-        <div v-if="usageInfo.error" class="truncate text-xs leading-[18px] text-amber-600 dark:text-amber-400 max-w-[200px]" :title="usageInfo.error">
+        <div v-if="usageInfo.error" class="max-w-[200px] text-xs leading-[18px] text-amber-600 [overflow-wrap:anywhere] dark:text-amber-400" :title="usageInfo.error">
           {{ usageErrorLabel }}
         </div>
         <div v-if="grokRetryAfterLabel" class="text-[10px] text-amber-600 dark:text-amber-400">
@@ -693,6 +691,7 @@
 import { isOfficialGeminiBaseUrl } from '@/utils/geminiUpstream'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import { adminAPI } from '@/api/admin'
 import type { Account, AccountUsageInfo, GeminiCredentials, WindowStats } from '@/types'
 import { buildOpenAIUsageRefreshKey } from '@/utils/accountUsageRefresh'

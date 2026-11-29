@@ -2,17 +2,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 const {
   listAccounts,
   getBatchTodayStats,
   getAllProxies,
-  getAllGroups
+  getAllGroups,
+  messages
 } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
   getBatchTodayStats: vi.fn(),
   getAllProxies: vi.fn(),
-  getAllGroups: vi.fn()
+  getAllGroups: vi.fn(),
+  // Keys a test gives a text of its own; any other key reads as itself.
+  messages: {} as Record<string, string>
 }))
 
 // AccountsView loads the quality summary on mount; a real request would fail after the test file finishes.
@@ -58,7 +62,7 @@ vi.mock('vue-i18n', async () => {
   return {
     ...actual,
     useI18n: () => ({
-      t: (key: string) => key
+      t: (key: string) => messages[key] ?? key
     })
   }
 })
@@ -94,6 +98,7 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
@@ -103,6 +108,10 @@ function mountView() {
         ConfirmDialog: true,
         AccountTableActions: { template: '<div><slot name="beforeCreate" /><slot name="after" /></div>' },
         AccountsToolbar: {
+          props: ['groups'],
+          template: '<div data-test="account-filters" :data-group-count="groups.length"></div>'
+        },
+        AccountsToolRow: {
           props: ['groups'],
           template: '<div data-test="account-filters" :data-group-count="groups.length"></div>'
         },
@@ -135,6 +144,7 @@ function mountView() {
 describe('admin AccountsView usage windows hint', () => {
   beforeEach(() => {
     localStorage.clear()
+    for (const key of Object.keys(messages)) delete messages[key]
 
     listAccounts.mockReset()
     getBatchTodayStats.mockReset()
@@ -165,6 +175,8 @@ describe('admin AccountsView usage windows hint', () => {
 
   it('shows the capacity, scheduling and usage windows headers as plain names (ui-proposal 6.1 #12)', async () => {
     localStorage.setItem('account-hidden-columns-v2', '[]')
+    // As in Chinese: the scheduling column's name fits it, so its short label is the name.
+    messages['admin.accounts.columns.schedulableShort'] = 'admin.accounts.columns.schedulable'
     const wrapper = mountView()
     await flushPromises()
 
@@ -174,6 +186,24 @@ describe('admin AccountsView usage windows hint', () => {
       'admin.accounts.columns.usageWindows'
     ])
     expect(wrapper.findAll('[data-test="plain-header"] [data-test="usage-windows-hint"]')).toHaveLength(0)
+  })
+
+  it('labels the scheduling column short where its name is wider than the column; the tip and screen readers have the name (2G)', async () => {
+    messages['admin.accounts.columns.schedulable'] = 'Schedulable'
+    messages['admin.accounts.columns.schedulableShort'] = 'Sched.'
+    const wrapper = mountView()
+    await flushPromises()
+    document.body.appendChild(wrapper.element)
+
+    const head = wrapper.get('[data-test="plain-header"] [data-test="schedulable-head"]')
+    expect(head.get('[aria-hidden="true"]').text()).toBe('Sched.')
+    expect(head.get('.sr-only').text()).toBe('Schedulable')
+    vi.useFakeTimers()
+    head.element.dispatchEvent(new Event('mouseenter'))
+    vi.advanceTimersByTime(400)
+    vi.useRealTimers()
+    expect(document.getElementById('sq-tip')!.textContent).toBe('Schedulable')
+    wrapper.unmount()
   })
 
   it('keeps Ollama Cloud in the single usage column and ignores legacy column preferences', async () => {

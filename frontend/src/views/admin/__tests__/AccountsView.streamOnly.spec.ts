@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listAccounts, clearCapabilityLearning } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -66,12 +67,14 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
         DataTable: DataTableStub,
         AccountStatusCell: { props: ['account'], template: '<span data-test="status-badge">{{ account.status }}</span>' },
         AccountsToolbar: true,
+        AccountsToolRow: true,
         AccountBulkActionsBar: true,
         Pagination: true,
         ConfirmDialog: true,

@@ -96,24 +96,22 @@
           <Icon name="chevronLeft" size="md" />
         </button>
 
-        <!-- Page numbers -->
-        <button
-          v-for="(pageNum, index) in visiblePages"
-          :key="`${pageNum}-${index}`"
-          @click="typeof pageNum === 'number' && goToPage(pageNum)"
-          :disabled="typeof pageNum !== 'number'"
-          :class="[
-            'pager-btn relative inline-flex items-center',
-            pageNum === page && 'is-cur',
-            typeof pageNum !== 'number' && 'cursor-default'
-          ]"
-          :aria-label="
-            typeof pageNum === 'number' ? t('pagination.goToPage', { page: pageNum }) : undefined
-          "
-          :aria-current="pageNum === page ? 'page' : undefined"
-        >
-          {{ pageNum }}
-        </button>
+        <!-- Page numbers; a run of skipped pages is a quiet glyph between them, not a button -->
+        <template v-for="(pageNum, index) in visiblePages" :key="`${pageNum}-${index}`">
+          <span v-if="pageNum === GAP" class="pager-gap" aria-hidden="true" data-test="pagination-gap">
+            <Icon name="more" size="sm" />
+          </span>
+          <button
+            v-else
+            type="button"
+            :class="['pager-btn relative inline-flex items-center', pageNum === page && 'is-cur']"
+            :aria-label="t('pagination.goToPage', { page: pageNum })"
+            :aria-current="pageNum === page ? 'page' : undefined"
+            @click="goToPage(pageNum)"
+          >
+            {{ pageNum }}
+          </button>
+        </template>
 
         <!-- Next button -->
         <button
@@ -147,7 +145,6 @@ interface Props {
   total: number
   page: number
   pageSize: number
-  pageSizeOptions?: number[]
   showPageSizeSelector?: boolean
   showJump?: boolean
   /**
@@ -164,7 +161,6 @@ interface Emits {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  pageSizeOptions: () => getConfiguredTablePageSizeOptions(),
   showPageSizeSelector: true,
   showJump: false,
   totalExact: true
@@ -211,8 +207,10 @@ const wideRef = ref<HTMLElement | null>(null)
 /** The row runs past its edge: its range and page size keep one line and their width, so a tight row overflows. */
 const tooTight = (row: HTMLElement) => row.scrollWidth > row.clientWidth + 1
 
+/** A run of skipped pages between two page buttons */
+const GAP = 'gap' as const
 const visiblePages = computed(() => {
-  const pages: (number | string)[] = []
+  const pages: Array<number | typeof GAP> = []
   const around = siblings.value
   const maxVisible = around * 2 + 3
   const total = totalPages.value
@@ -231,7 +229,7 @@ const visiblePages = computed(() => {
 
     // Add ellipsis before if needed
     if (start > 2) {
-      pages.push('...')
+      pages.push(GAP)
     }
 
     // Add middle pages
@@ -241,7 +239,7 @@ const visiblePages = computed(() => {
 
     // Add ellipsis after if needed
     if (end < total - 1) {
-      pages.push('...')
+      pages.push(GAP)
     }
 
     // Always show last page
@@ -279,24 +277,38 @@ async function fitPages() {
     fitting = false
   }
 }
+/* The row is measured in the next frame, with that frame's layout: a new total arrives with a new list, and reading the
+   row's width right then would lay the whole page out once more (a full-page table switching filters). The first fit
+   and a resize go through the same frame (one measure however many ask in it). */
+let fitFrame = 0
+function fitSoon() {
+  if (fitFrame) return
+  fitFrame = requestAnimationFrame(() => {
+    fitFrame = 0
+    void fitPages()
+  })
+}
 // Touch sizes and wraps the row differently (the styles' own query): a change of pointer refits too.
 const coarse = useMediaQuery('(pointer: coarse)')
-watch(() => [props.page, props.total, props.pageSize, coarse.value], () => { void fitPages() }, { flush: 'post' })
+watch(() => [props.page, props.total, props.pageSize, coarse.value], fitSoon)
 let observer: ResizeObserver | null = null
 let lastWidth = -1
 onMounted(() => {
-  void fitPages()
+  fitSoon()
   if (typeof ResizeObserver === 'undefined' || !wideRef.value?.parentElement) return
   // Its width only: fewer pages can change the row's height (a line of its own on touch), which must not refit.
   observer = new ResizeObserver(([entry]) => {
     const width = Math.round(entry.contentRect.width)
     if (width === lastWidth) return
     lastWidth = width
-    void fitPages()
+    fitSoon()
   })
   observer.observe(wideRef.value.parentElement)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (fitFrame) cancelAnimationFrame(fitFrame)
+})
 
 const goToPage = (newPage: number) => {
   if (newPage >= 1 && newPage <= totalPages.value && newPage !== props.page) {
@@ -371,6 +383,13 @@ const submitJump = () => {
   cursor: default;
 }
 .pager-btn:disabled {
+  color: var(--ink-4);
+}
+.pager-gap {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 30px;
   color: var(--ink-4);
 }
 .pager-btn--icon:disabled,

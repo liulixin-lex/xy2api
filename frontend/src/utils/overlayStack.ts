@@ -41,6 +41,16 @@ export interface OverlayOptions {
   panel: () => HTMLElement | null
   /** Sub-layers: called when a modal layer opens above; the sub-layer should close (a menu under a new dialog). */
   onCovered?: () => void
+  /**
+   * Modal layers: whether opening it closes the sub-layers below (default). False leaves them open and inert under
+   * it, as the layers below a modal one are (a phone's popover sheet over the bar it was opened from).
+   */
+  covers?: boolean
+  /**
+   * The element the layer opens from (its trigger), when it is not the focused one: a tap that never focuses what it
+   * taps (Safari, a programmatic click) leaves focus elsewhere. Defaults to the focused element.
+   */
+  opener?: () => HTMLElement | null | undefined
 }
 
 const layers: Layer[] = []
@@ -169,7 +179,7 @@ export function syncOverlays() {
  */
 export function openOverlay(token: symbol, options: OverlayOptions): number {
   stopSettling?.()
-  const focused = snapshot(document.activeElement)
+  const focused = snapshot(options.opener?.() ?? document.activeElement)
   const index = layers.findIndex((layer) => layer.token === token)
   const previous = index === -1 ? null : layers.splice(index, 1)[0]
   // Reused from inside itself (a drawer switching to the parent account): an element of the layer is no place to
@@ -179,7 +189,7 @@ export function openOverlay(token: symbol, options: OverlayOptions): number {
   const modal = options.modal ?? true
   // A modal layer closes the sub-layers (menus, popovers) below it and is not stacked on their own, much higher
   // z-index, so toasts and tips stay above dialogs.
-  const covered = modal ? layers.filter((layer) => !layer.modal && layer.onCovered) : []
+  const covered = modal && options.covers !== false ? layers.filter((layer) => !layer.modal && layer.onCovered) : []
   const below = layers.filter((layer) => !covered.includes(layer))
   const z = Math.max(options.floor ?? OVERLAY_BASE_Z, ...below.map((layer) => layer.z + 1))
   layers.push({ token, z, modal, root: options.root, panel: options.panel, opener, onCovered: options.onCovered })

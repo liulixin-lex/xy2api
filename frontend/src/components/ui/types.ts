@@ -1,5 +1,6 @@
 /** Shared prop types of the redesign's controls (components/ui). */
 import type Icon from '@/components/icons/Icon.vue'
+import type { HeroParts } from './heroNumber'
 
 /** A name Icon.vue draws */
 export type IconName = InstanceType<typeof Icon>['$props']['name']
@@ -38,6 +39,10 @@ export interface KpiCellDef {
   color?: string
   /** How the main figure is written (components/ui/heroNumber.ts) */
   numberKind?: 'requests' | 'int' | 'tokens' | 'money'
+  /** A custom split of the main figure (percentages, rates); wins over numberKind */
+  format?: (v: number | null | undefined) => HeroParts
+  /** The main figure over its threshold: written in the status ink */
+  tone?: 'err' | 'warn' | null
   /** Hide the colour key before the label */
   key?: boolean
 }

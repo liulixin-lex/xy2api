@@ -25,9 +25,12 @@ const rows = (first: number, count = 10) => Array.from({ length: count }, (_, i)
 }))
 type View = { events: ReturnType<typeof rows>; loading: boolean; loadingMore: boolean; hasMore: boolean; loadMore: () => Promise<void> }
 function mountCard() {
-  const wrapper = shallowMount(OpsAlertEventsCard)
+  // The filters sit in a popover: render it in place so its options can be pressed.
+  const wrapper = shallowMount(OpsAlertEventsCard, { global: { stubs: { UiPopover: { template: '<div><slot /></div>' } } } })
   return { wrapper, vm: wrapper.vm as unknown as View }
 }
+const pickSeverity = (wrapper: ReturnType<typeof mountCard>['wrapper'], value: string) =>
+  wrapper.findAll('.ops-fpop__opt').find((b) => b.text() === value)!.trigger('click')
 
 describe('alert events filtered pagination', () => {
   beforeEach(() => { vi.resetAllMocks() })
@@ -36,7 +39,7 @@ describe('alert events filtered pagination', () => {
     const old = deferred<ReturnType<typeof rows>>()
     listAlertEvents.mockReturnValueOnce(old.promise).mockResolvedValueOnce(rows(100))
     const { wrapper, vm } = mountCard()
-    wrapper.findAllComponents({ name: 'Select' })[1].vm.$emit('change', 'P2')
+    await pickSeverity(wrapper, 'P2')
     await flushPromises()
     if (outcome === 'resolve') old.resolve(rows(1))
     else old.reject(new Error('obsolete request'))
@@ -54,7 +57,7 @@ describe('alert events filtered pagination', () => {
     const { wrapper, vm } = mountCard()
     await flushPromises()
     const oldLoad = vm.loadMore()
-    wrapper.findAllComponents({ name: 'Select' })[1].vm.$emit('change', 'P2')
+    await pickSeverity(wrapper, 'P2')
     await flushPromises()
     expect(vm.loadingMore).toBe(false)
     const nextLoad = vm.loadMore()
@@ -68,5 +71,22 @@ describe('alert events filtered pagination', () => {
     await nextLoad
     expect(vm.events.map(row => row.id)).toEqual([...rows(100), ...rows(110, 1)].map(row => row.id))
     expect(vm.hasMore).toBe(false)
+  })
+
+  it("reads pages ahead for the time charts' marks without listing them", async () => {
+    vi.useFakeTimers()
+    try {
+      listAlertEvents.mockResolvedValueOnce(rows(1)).mockResolvedValueOnce(rows(11)).mockResolvedValueOnce(rows(21, 3))
+      const { wrapper, vm } = mountCard()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(listAlertEvents).toHaveBeenCalledTimes(3)
+      expect(listAlertEvents).toHaveBeenNthCalledWith(2, expect.objectContaining({ before_id: 10 }))
+      expect(listAlertEvents).toHaveBeenNthCalledWith(3, expect.objectContaining({ before_id: 20 }))
+      expect(vm.events).toHaveLength(10)
+      const marks = wrapper.emitted('windowEvents')!.at(-1)![0] as Array<{ id: number }>
+      expect(marks.map((e) => e.id)).toEqual([...rows(1), ...rows(11), ...rows(21, 3)].map((e) => e.id))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

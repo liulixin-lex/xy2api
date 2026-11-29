@@ -18,11 +18,6 @@ export function getSeverityClass(severity: OpsSeverity): string {
   return classes[String(severity || '')] || classes.P3
 }
 
-export function truncateMessage(msg: string, maxLength = 80): string {
-  if (!msg) return ''
-  return msg.length > maxLength ? msg.substring(0, maxLength) + '...' : msg
-}
-
 /**
  * 格式化日期时间（短格式，和旧 Ops 页面一致）。
  * 输出: `MM-DD HH:mm:ss`

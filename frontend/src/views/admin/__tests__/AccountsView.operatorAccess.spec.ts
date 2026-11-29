@@ -5,10 +5,12 @@ import { getActivePinia } from 'pinia'
 import AccountsView from '../AccountsView.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminFlagId, AdminLevel, AdminModuleId } from '@/types/adminAccess'
+import { PageBarStub } from './accountsViewStubs'
 
-const { listAccounts, getUpstreamBalances } = vi.hoisted(() => ({
+const { listAccounts, getUpstreamBalances, getById } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
-  getUpstreamBalances: vi.fn()
+  getUpstreamBalances: vi.fn(),
+  getById: vi.fn()
 }))
 
 // AccountsView loads the quality summary on mount; a real request would fail after the test file finishes.
@@ -17,6 +19,7 @@ vi.mock('@/api/admin', () => ({
   adminAPI: {
     accounts: {
       list: listAccounts,
+      getById,
       getBatchTodayStats: vi.fn().mockResolvedValue({ stats: {} }),
       getBatchUsage: vi.fn().mockResolvedValue({ usage: {}, errors: {} }),
       getUpstreamBalances,
@@ -69,6 +72,7 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
@@ -78,7 +82,8 @@ function mountView() {
         AccountPriorityCell: true,
         AccountGroupPills: { emits: ['edit-groups'], template: '<button data-test="open-groups" @click="$emit(\'edit-groups\', $event)">groups</button>' },
         AccountGroupPicker: { props: ['account'], template: '<div data-test="group-picker" :data-account-id="account?.id" />' },
-        AccountsToolbar: { template: '<div><slot name="more-actions" /></div>' },
+        AccountsToolbar: { template: '<div><slot name="more-actions" /><slot name="tools" /></div>' },
+        AccountsToolRow: { template: '<div><slot name="tools" /></div>' },
         AccountBulkActionsBar: true,
         Pagination: true,
         ConfirmDialog: true,
@@ -93,7 +98,8 @@ function mountView() {
         ErrorPassthroughRulesModal: { name: 'ErrorPassthroughRulesModal', props: ['show', 'readonly'], template: '<div />' },
         TLSFingerprintProfilesModal: { name: 'TLSFingerprintProfilesModal', props: ['show', 'readonly'], template: '<div />' },
         CreateAccountModal: true,
-        EditAccountModal: true,
+        EditAccountModal: { name: 'EditAccountModal', props: ['show', 'account'], template: '<div />' },
+        AccountDrawer: { name: 'AccountDrawer', props: ['canManage', 'open', 'account'], emits: ['full-edit'], template: '<div />' },
         BulkEditAccountModal: true,
         Icon: true,
         Teleport: true
@@ -305,4 +311,42 @@ describe('admin AccountsView for operators', () => {
     await flushPromises()
     expect(adminView.find('[data-testid="revert-proxy-fallback"]').exists()).toBe(true)
   })
+
+  // Review item 4: a view-only role keeps the drawer's read tabs but never reaches the full editor.
+  it.each(['view', 'manage'] as const)('opens the full editor from the drawer only with accounts manage (%s)', async (level) => {
+    seedOperator({ accounts: level })
+    getById.mockReset().mockResolvedValue(row(1))
+    const wrapper = mountView()
+    await flushPromises()
+    const drawer = wrapper.findComponent({ name: 'AccountDrawer' })
+    expect(drawer.props('canManage')).toBe(level === 'manage')
+    drawer.vm.$emit('full-edit', row(1))
+    await flushPromises()
+    const editor = wrapper.findComponent({ name: 'EditAccountModal' })
+    if (level === 'view') {
+      expect(getById).not.toHaveBeenCalled()
+      expect(editor.exists() && editor.props('show')).toBeFalsy()
+    } else {
+      expect(getById).toHaveBeenCalledWith(1)
+      expect(editor.props('show')).toBe(true)
+    }
+  })
+
+  // Review item 16: the keyboard reaches the drawer through a native button in the name cell (a row click is the mouse's).
+  it('opens the drawer from the name cell\'s own button for any role', async () => {
+    seedOperator({ accounts: 'view' })
+    const wrapper = mountView()
+    await flushPromises()
+    const open = wrapper.get('[data-test="name-2"] [data-test="row-open"]')
+    expect(open.element.tagName).toBe('BUTTON')
+    expect(open.attributes('aria-haspopup')).toBe('dialog')
+    expect(open.attributes('aria-expanded')).toBe('false')
+    await open.trigger('click')
+    await flushPromises()
+    const drawer = wrapper.findComponent({ name: 'AccountDrawer' })
+    expect(drawer.props('open')).toBe(true)
+    expect(drawer.props('account')).toMatchObject({ id: 2 })
+    expect(wrapper.get('[data-test="name-2"] [data-test="row-open"]').attributes('aria-expanded')).toBe('true')
+  })
 })
+
