@@ -20,7 +20,7 @@
           :data-category-id="category.id"
           class="h-3.5 w-3.5 shrink-0 rounded border-gray-300 text-primary-500 focus:ring-primary-500 dark:border-dark-500"
         />
-        <span class="truncate">{{ category.name }}</span>
+        <span class="wrap-anywhere">{{ category.name }}</span>
       </label>
     </div>
     <p v-else class="text-sm text-gray-500 dark:text-gray-400">

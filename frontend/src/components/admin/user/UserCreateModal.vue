@@ -5,7 +5,7 @@
     :width="showOperatorPermissions ? 'extra-wide' : 'normal'"
     @close="$emit('close')"
   >
-    <form id="create-user-form" @submit.prevent="submit" class="space-y-5">
+    <form id="create-user-form" @submit.prevent="submit" class="fd space-y-5">
       <fieldset class="space-y-5" :disabled="loading || createdOperatorID !== null">
         <div>
           <label class="input-label">{{ t('admin.users.email') }}</label>
@@ -18,7 +18,7 @@
             <div class="relative flex-1">
               <input v-model="form.password" type="text" required class="input pr-10" :placeholder="t('admin.users.enterPassword')" />
             </div>
-            <button type="button" @click="generateRandomPassword" class="btn btn-secondary px-3">
+            <button type="button" @click="generateRandomPassword" class="btn btn--secondary px-3">
               <Icon name="refresh" size="md" />
             </button>
           </div>
@@ -64,8 +64,8 @@
     </form>
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button @click="$emit('close')" type="button" class="btn btn-secondary">{{ t('common.cancel') }}</button>
-        <button type="submit" form="create-user-form" :disabled="loading" class="btn btn-primary">
+        <button @click="$emit('close')" type="button" class="btn btn--secondary">{{ t('common.cancel') }}</button>
+        <button type="submit" form="create-user-form" :disabled="loading" class="btn btn--primary">
           {{ loading ? t('admin.users.creating') : t('common.create') }}
         </button>
       </div>

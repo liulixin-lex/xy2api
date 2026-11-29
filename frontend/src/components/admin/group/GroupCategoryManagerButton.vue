@@ -81,7 +81,7 @@
           :placeholder="t('admin.groupCategories.namePlaceholder')"
           :aria-label="t('admin.groupCategories.namePlaceholder')"
         />
-        <button type="submit" class="btn btn-secondary shrink-0" :disabled="!newName.trim()">
+        <button type="submit" class="btn btn--secondary shrink-0" :disabled="!newName.trim()">
           <Icon name="plus" size="sm" class="mr-1" />
           {{ t('admin.groupCategories.add') }}
         </button>
@@ -90,12 +90,12 @@
 
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button type="button" class="btn btn-secondary" :disabled="saving" @click="closeManager">
+        <button type="button" class="btn btn--secondary" :disabled="saving" @click="closeManager">
           {{ t('common.cancel') }}
         </button>
         <button
           type="button"
-          class="btn btn-primary"
+          class="btn btn--primary"
           data-test="group-category-save"
           :disabled="saving || loading || loadFailed"
           @click="requestSave"

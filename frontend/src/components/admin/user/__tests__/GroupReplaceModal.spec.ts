@@ -36,18 +36,18 @@ describe('GroupReplaceModal feedback', () => {
   ])('shows API errors and keeps the dialog available for retry', async (error, message) => {
     mocks.replaceGroup.mockRejectedValueOnce(error)
     const wrapper = await selectGroup()
-    await wrapper.get('button.btn-primary').trigger('click')
+    await wrapper.get('button.btn--primary').trigger('click')
     await flushPromises()
     expect(mocks.showError).toHaveBeenCalledWith(message)
     expect(wrapper.emitted('success')).toBeUndefined()
     expect(wrapper.emitted('close')).toBeUndefined()
-    expect(wrapper.get('button.btn-primary').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('button.btn--primary').attributes('disabled')).toBeUndefined()
   })
 
   it('still reports successful migrations and closes', async () => {
     mocks.replaceGroup.mockResolvedValueOnce({ migrated_keys: 3 })
     const wrapper = await selectGroup()
-    await wrapper.get('button.btn-primary').trigger('click')
+    await wrapper.get('button.btn--primary').trigger('click')
     await flushPromises()
     expect(mocks.replaceGroup).toHaveBeenCalledWith(10, 1, 2)
     expect(mocks.showSuccess).toHaveBeenCalledWith('admin.users.replaceGroupSuccess')

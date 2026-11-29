@@ -9,7 +9,7 @@
     @close="closeSchedBoard"
   >
     <template #title>
-      <span class="truncate">{{ board.groupName }}</span>
+      <span class="wrap-anywhere">{{ board.groupName }}</span>
       <SchedPauseMark v-if="board.view === 'order' && data" :global-enabled="data.global_enabled" :stale="data.stale" />
       <SchedPauseMark v-else-if="board.view === 'perf' && perf" :global-enabled="perf.global_enabled" :stale="perf.stale" />
     </template>
@@ -95,7 +95,7 @@
     </div>
     <div v-else-if="!data" class="flex items-center gap-3" data-sq-board-failed>
       <span class="sq-fail-word text-sm">{{ t('admin.schedQuality.result.failed') }}</span>
-      <button type="button" class="btn btn-secondary btn-sm" @click="retry(SCHED_BOARD_TASK)">{{ t('admin.schedQuality.action.retry') }}</button>
+      <button type="button" class="btn btn--secondary btn-sm" @click="retry(SCHED_BOARD_TASK)">{{ t('admin.schedQuality.action.retry') }}</button>
     </div>
     <p v-else-if="!data.rows.length" class="sq-text-3 text-sm">{{ t('admin.schedQuality.state.nodata') }}</p>
     <div v-else class="-mx-3 overflow-x-auto">
