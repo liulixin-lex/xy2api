@@ -1772,6 +1772,7 @@ const toolItems = computed<MenuItem[]>(() => {
     items.push({
       key: `sort-created-${order}`,
       label: `${t('admin.proxies.columns.createdAt')} · ${t(order === 'asc' ? 'common.table.ascending' : 'common.table.descending')}`,
+      icon: order === 'asc' ? 'arrowUp' : 'arrowDown',
       checked: sortState.sort_by === 'created_at' && sortState.sort_order === order,
       separator: index === 0 && items.length > 0
     })
