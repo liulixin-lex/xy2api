@@ -67,6 +67,15 @@ describe('UserTokenRanking', () => {
     expect(wrapper.emitted('select-user')![0]).toEqual([1, 'u1@test.com'])
   })
 
+  it('opens a row from the keyboard too: rows take focus and Enter selects the user', async () => {
+    const wrapper = mountRanking()
+    await flushPromises()
+    const row = wrapper.findAll('tbody tr')[1]
+    expect(row.attributes('tabindex')).toBe('0')
+    await row.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.emitted('select-user')![0]).toEqual([2, 'u2@test.com'])
+  })
+
   it('reloads when shared filters change', async () => {
     const wrapper = mountRanking()
     await flushPromises()
