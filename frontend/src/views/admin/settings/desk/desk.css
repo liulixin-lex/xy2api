@@ -940,6 +940,15 @@
   margin-right: auto;
 }
 
+
+/* A one-line field whose value can be longer than the field: it wraps and grows instead of scrolling out of view */
+textarea.set-autogrow {
+  min-height: 36px;
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+}
+
 /* ---------------------------------------------------------------------
    Token bridge: the older markup inside these pages still writes Tailwind's palette for state (red, amber, green,
    sky). Inside a settings-type page those utilities resolve to the theme's state inks and soft fills, in both

@@ -1064,14 +1064,12 @@
               </SettingsRow>
               <!-- Frontend URL - Only show when password reset is enabled -->
               <SettingsRow v-if="form.email_verify_enabled && form.password_reset_enabled" :label='t("admin.settings.registration.frontendUrl")' :hint='t("admin.settings.registration.frontendUrlHint")'>
-                <input
+                <textarea
                   v-model="form.frontend_url"
-                  type="url"
-                  class="input"
+                  class="input set-autogrow"
                   :placeholder="
                     t('admin.settings.registration.frontendUrlPlaceholder')
-                  "
-                />
+                  " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
               </SettingsRow>
 
               <!-- TOTP 2FA -->
@@ -1652,14 +1650,12 @@
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.linuxdo.redirectUrl")' :hint='t("admin.settings.linuxdo.redirectUrlHint")'>
-                    <input
+                    <textarea
                       v-model="form.linuxdo_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.linuxdo.redirectUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     <div
                       class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
@@ -1744,12 +1740,10 @@
                     </div>
 
                     <SettingsRow :label='localText("后端回调地址", "Backend Callback URL")'>
-                      <input
+                      <textarea
                         v-model="form.github_oauth_redirect_url"
-                        type="url"
-                        class="input font-mono text-sm"
-                        placeholder="https://your-domain.com/api/v1/auth/oauth/github/callback"
-                      />
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="https://your-domain.com/api/v1/auth/oauth/github/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                       <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                         <button
                           type="button"
@@ -1768,12 +1762,10 @@
                     </SettingsRow>
 
                     <SettingsRow :label='localText("前端回跳地址", "Frontend Callback URL")'>
-                      <input
+                      <textarea
                         v-model="form.github_oauth_frontend_redirect_url"
-                        type="text"
-                        class="input font-mono text-sm"
-                        placeholder="/auth/oauth/callback"
-                      />
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="/auth/oauth/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     </SettingsRow>
                   </div>
                 </div>
@@ -1820,12 +1812,10 @@
                     </div>
 
                     <SettingsRow :label='localText("后端回调地址", "Backend Callback URL")'>
-                      <input
+                      <textarea
                         v-model="form.google_oauth_redirect_url"
-                        type="url"
-                        class="input font-mono text-sm"
-                        placeholder="https://your-domain.com/api/v1/auth/oauth/google/callback"
-                      />
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="https://your-domain.com/api/v1/auth/oauth/google/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                       <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                         <button
                           type="button"
@@ -1844,12 +1834,10 @@
                     </SettingsRow>
 
                     <SettingsRow :label='localText("前端回跳地址", "Frontend Callback URL")'>
-                      <input
+                      <textarea
                         v-model="form.google_oauth_frontend_redirect_url"
-                        type="text"
-                        class="input font-mono text-sm"
-                        placeholder="/auth/oauth/callback"
-                      />
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="/auth/oauth/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     </SettingsRow>
                   </div>
                 </div>
@@ -2040,13 +2028,11 @@
 
                 <div class="set-rows">
                   <SettingsRow :label='localText( "浏览器回调地址", "Browser Redirect URL", )' :hint='localText( "用于 PC 应用和公众号的网页回调。移动应用走原生 SDK 时不直接使用这个浏览器回调。", "Used by PC App and Official Account browser callbacks. Native mobile SDK flows do not start from this browser callback directly.", )'>
-                    <input
+                    <textarea
                       data-testid="wechat-connect-redirect-url"
                       v-model="form.wechat_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
-                      :placeholder="t('admin.settings.wechatConnect.redirectUrlPlaceholder')"
-                    />
+                      class="input set-autogrow font-mono text-sm"
+                      :placeholder="t('admin.settings.wechatConnect.redirectUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     
                     <div
                       class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
@@ -2069,13 +2055,11 @@
                 </div>
 
                 <SettingsRow :label='t("admin.settings.wechatConnect.frontendRedirectUrlLabel")' :hint='t("admin.settings.wechatConnect.frontendRedirectUrlHint")'>
-                  <input
+                  <textarea
                     data-testid="wechat-connect-frontend-redirect-url"
                     v-model="form.wechat_connect_frontend_redirect_url"
-                    type="text"
-                    class="input font-mono text-sm"
-                    :placeholder="t('admin.settings.wechatConnect.frontendRedirectUrlPlaceholder')"
-                  />
+                    class="input set-autogrow font-mono text-sm"
+                    :placeholder="t('admin.settings.wechatConnect.frontendRedirectUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                 </SettingsRow>
               </div>
           </SettingsSection>
@@ -2119,14 +2103,12 @@
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.dingtalk.redirectUrl")' :hint='t("admin.settings.dingtalk.redirectUrlHint")'>
-                    <input
+                    <textarea
                       v-model="form.dingtalk_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.dingtalk.redirectUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <!-- Corp Restriction Policy -->
@@ -2331,67 +2313,55 @@
 
                 <div class="set-rows">
                   <SettingsRow :label='t("admin.settings.oidc.issuerUrl")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_issuer_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.issuerUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.discoveryUrl")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_discovery_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.discoveryUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.authorizeUrl")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_authorize_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.authorizeUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.tokenUrl")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_token_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.tokenUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.userinfoUrl")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_userinfo_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.userinfoUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.jwksUrl")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_jwks_url"
-                      type="url"
-                      class="input font-mono text-sm"
-                      :placeholder="t('admin.settings.oidc.jwksUrlPlaceholder')"
-                    />
+                      class="input set-autogrow font-mono text-sm"
+                      :placeholder="t('admin.settings.oidc.jwksUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
                 </div>
 
@@ -2406,14 +2376,12 @@
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.redirectUrl")' :hint='t("admin.settings.oidc.redirectUrlHint")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.redirectUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     <div
                       class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
@@ -2434,14 +2402,12 @@
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.oidc.frontendRedirectUrl")' :hint='t("admin.settings.oidc.frontendRedirectUrlHint")'>
-                    <input
+                    <textarea
                       v-model="form.oidc_connect_frontend_redirect_url"
-                      type="text"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.frontendRedirectUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
                 </div>
 
@@ -3150,7 +3116,7 @@
                   {{ t("admin.settings.gatewayForwarding.codexVersionHint") }}
                 </p>
 
-                <SettingsRow :label='t("admin.settings.gatewayForwarding.codexFingerprintSignals")' :hint='t("admin.settings.gatewayForwarding.codexFingerprintSignalsDesc")'>
+                <SettingsRow stack :label='t("admin.settings.gatewayForwarding.codexFingerprintSignals")' :hint='t("admin.settings.gatewayForwarding.codexFingerprintSignalsDesc")'>
                   
                   <div
                     v-for="(row, i) in codexFingerprintRows"
@@ -3162,12 +3128,13 @@
                       <option value="header_prefix">{{ t("admin.settings.gatewayForwarding.codexFpTypeHeaderPrefix") }}</option>
                       <option value="body_path">{{ t("admin.settings.gatewayForwarding.codexFpTypeBodyPath") }}</option>
                     </select>
-                    <input
+                    <textarea
                       v-model="row.match"
-                      type="text"
-                      class="input flex-1 font-mono text-sm"
+                      rows="1"
+                      class="input set-autogrow flex-1 font-mono text-sm"
                       :placeholder="t('admin.settings.gatewayForwarding.codexFpMatchPlaceholder')"
-                    />
+                      @keydown.enter.prevent
+                    ></textarea>
                     <label class="flex shrink-0 items-center gap-1 text-xs text-gray-600 dark:text-gray-400">
                       <input v-model="row.required" type="checkbox" />
                       {{ t("admin.settings.gatewayForwarding.codexFpRequired") }}
@@ -3197,7 +3164,7 @@
                   />
                 </SettingsRow>
 
-                <SettingsRow :label='t("admin.settings.gatewayForwarding.codexBlacklist")' :hint='t("admin.settings.gatewayForwarding.codexBlacklistDesc")'>
+                <SettingsRow stack :label='t("admin.settings.gatewayForwarding.codexBlacklist")' :hint='t("admin.settings.gatewayForwarding.codexBlacklistDesc")'>
                   
                   <div
                     v-for="(row, i) in codexBlacklistRows"
@@ -3241,7 +3208,7 @@
                   </button>
                 </SettingsRow>
 
-                <SettingsRow :label='t("admin.settings.gatewayForwarding.codexWhitelist")' :hint='t("admin.settings.gatewayForwarding.codexWhitelistDesc")'>
+                <SettingsRow stack :label='t("admin.settings.gatewayForwarding.codexWhitelist")' :hint='t("admin.settings.gatewayForwarding.codexWhitelistDesc")'>
                   
                   <div
                     v-for="(row, i) in codexWhitelistRows"
@@ -3812,16 +3779,17 @@
 
               <!-- OpenAI Codex UA -->
               <SettingsRow :label='t( "admin.settings.gatewayForwarding.openaiCodexUserAgent", )' :hint='t( "admin.settings.gatewayForwarding.openaiCodexUserAgentHint", )'>
-                <input
+                <textarea
                   v-model="form.openai_codex_user_agent"
-                  type="text"
-                  class="input w-full font-mono text-sm"
+                  rows="1"
+                  class="input set-autogrow w-full font-mono text-sm"
+                  @keydown.enter.prevent
                   :placeholder="
                     t(
                       'admin.settings.gatewayForwarding.openaiCodexUserAgentPlaceholder',
                     )
                   "
-                />
+                ></textarea>
               </SettingsRow>
 
               <!-- Codex 客户端版本号 -->
@@ -4301,12 +4269,10 @@
 
               <!-- API Base URL -->
               <SettingsRow :label='t("admin.settings.site.apiBaseUrl")' :hint='t("admin.settings.site.apiBaseUrlHint")'>
-                <input
+                <textarea
                   v-model="form.api_base_url"
-                  type="text"
-                  class="input font-mono text-sm"
-                  :placeholder="t('admin.settings.site.apiBaseUrlPlaceholder')"
-                />
+                  class="input set-autogrow font-mono text-sm"
+                  :placeholder="t('admin.settings.site.apiBaseUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
               </SettingsRow>
 
               <!-- Global Table Preferences -->
@@ -4392,16 +4358,14 @@
                         />
                       </SettingsRow>
                       <SettingsRow :label='t("admin.settings.site.customEndpoints.endpointUrl")'>
-                        <input
+                        <textarea
                           v-model="ep.endpoint"
-                          type="url"
-                          class="input font-mono text-sm"
+                          class="input set-autogrow font-mono text-sm"
                           :placeholder="
                             t(
                               'admin.settings.site.customEndpoints.endpointUrlPlaceholder',
                             )
-                          "
-                        />
+                          " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                       </SettingsRow>
                       <SettingsRow :label='t( "admin.settings.site.customEndpoints.descriptionLabel", )'>
                         <input
@@ -4453,12 +4417,10 @@
 
               <!-- Doc URL -->
               <SettingsRow :label='t("admin.settings.site.docUrl")' :hint='t("admin.settings.site.docUrlHint")'>
-                <input
+                <textarea
                   v-model="form.doc_url"
-                  type="url"
-                  class="input font-mono text-sm"
-                  :placeholder="t('admin.settings.site.docUrlPlaceholder')"
-                />
+                  class="input set-autogrow font-mono text-sm"
+                  :placeholder="t('admin.settings.site.docUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
               </SettingsRow>
 
               <!-- Site Logo Upload -->
@@ -4612,14 +4574,12 @@
 
                   <!-- URL (full width) -->
                   <SettingsRow :label='t("admin.settings.customMenu.url")'>
-                    <input
+                    <textarea
                       v-model="item.url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.customMenu.urlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                   </SettingsRow>
 
                   <SettingsRow :label='t("admin.settings.customMenu.hideOpenButton")' control="switch">
@@ -4762,10 +4722,10 @@
                           />
                         </span>
                         <div class="min-w-0">
-                          <p class="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                          <p class="wrap-anywhere text-sm font-semibold text-gray-900 dark:text-white">
                             {{ doc.title || localText("未命名文档", "Untitled document") }}
                           </p>
-                          <p class="truncate text-xs text-gray-500 dark:text-gray-400">
+                          <p class="wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
                             {{ loginAgreementRoutePath(doc, index) }}
                           </p>
                         </div>
@@ -6152,12 +6112,10 @@
                 </div>
               </SettingsRow>
               <SettingsRow :label='t("admin.settings.balanceNotify.rechargeUrl")' :hint='t("admin.settings.balanceNotify.rechargeUrlHint")'>
-                <input
+                <textarea
                   v-model="form.balance_low_notify_recharge_url"
-                  type="url"
-                  class="input"
-                  :placeholder="currentOrigin"
-                />
+                  class="input set-autogrow"
+                  :placeholder="currentOrigin" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
               </SettingsRow>
           </SettingsSection>
 
@@ -10534,123 +10492,5 @@ const affiliateBatchLayer = useOverlayLayer(() => affiliateBatchModal.open, { ro
 
 .default-sub-delete-btn {
   @apply h-[42px];
-}
-
-/* ============ 系统设置 Tab 导航 ============ */
-.settings-tabs-shell {
-  @apply sticky z-20 -mx-1 rounded-2xl border border-white/80 bg-white/95 p-1.5;
-  top: 4.75rem;
-  box-shadow:
-    0 12px 28px rgb(15 23 42 / 0.07),
-    0 1px 0 rgb(255 255 255 / 0.9) inset;
-}
-
-.settings-tabs-scroll {
-  @apply overflow-x-auto;
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-.settings-tabs-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.settings-tabs {
-  @apply flex min-w-max items-center gap-1;
-}
-
-.settings-tab {
-  @apply relative isolate flex h-10 min-w-[6.75rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-transparent px-3 text-sm font-medium text-gray-600 outline-hidden transition-colors duration-200 ease-out dark:text-gray-300;
-}
-
-@media (min-width: 768px) {
-  .settings-tabs {
-    @apply min-w-full;
-  }
-
-  .settings-tab {
-    @apply min-w-0 flex-1 basis-0 overflow-hidden px-2 text-[13px];
-  }
-
-  .settings-tab-icon {
-    @apply h-6 w-6;
-  }
-}
-
-.settings-tab::before {
-  @apply absolute inset-0 -z-10 rounded-xl opacity-0 transition-opacity duration-200;
-  content: "";
-  background: linear-gradient(135deg, rgb(248 250 252 / 0.95), rgb(241 245 249 / 0.8));
-}
-
-.settings-tab:hover::before,
-.settings-tab:focus-visible::before {
-  opacity: 1;
-}
-
-.settings-tab:focus-visible {
-  @apply ring-2 ring-primary-500/40 ring-offset-2 ring-offset-white dark:ring-offset-dark-900;
-}
-
-.settings-tab-active {
-  @apply border-primary-200/80 bg-white text-primary-700 shadow-sm dark:border-primary-400/30 dark:bg-dark-700/95 dark:text-primary-200;
-  box-shadow:
-    0 8px 18px rgb(15 23 42 / 0.08),
-    0 1px 0 rgb(255 255 255 / 0.92) inset;
-}
-
-.settings-tab-active::before {
-  opacity: 0;
-}
-
-.settings-tab-active::after {
-  position: absolute;
-  right: 0.75rem;
-  bottom: 0.25rem;
-  left: 0.75rem;
-  height: 2px;
-  border-radius: 9999px;
-  content: "";
-  background: linear-gradient(90deg, #14b8a6, #0ea5e9);
-}
-
-.settings-tab-icon {
-  @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 dark:text-gray-400;
-}
-
-.settings-tab:hover .settings-tab-icon,
-.settings-tab:focus-visible .settings-tab-icon {
-  @apply text-gray-700 dark:text-gray-200;
-}
-
-.settings-tab-active .settings-tab-icon {
-  @apply bg-primary-50 text-primary-600 dark:bg-primary-400/10 dark:text-primary-300;
-}
-
-.settings-tab-label {
-  @apply min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-none;
-}
-</style>
-
-<style>
-/* Dark-mode overrides for the settings tabs shell. Kept in an UNSCOPED block
-   because Vue's scoped-CSS compiler was dropping the `:global(.dark) ...`
-   rules in the production build, leaving inactive tabs unreadable on dark. */
-.dark .settings-tabs-shell {
-  border-color: rgb(51 65 85 / 0.65);
-  background: rgb(15 23 42 / 0.95);
-  box-shadow:
-    0 16px 36px rgb(0 0 0 / 0.28),
-    0 1px 0 rgb(255 255 255 / 0.06) inset;
-}
-
-.dark .settings-tab::before {
-  background: linear-gradient(135deg, rgb(30 41 59 / 0.9), rgb(51 65 85 / 0.62));
-}
-
-.dark .settings-tab-active {
-  box-shadow:
-    0 12px 26px rgb(0 0 0 / 0.22),
-    0 1px 0 rgb(255 255 255 / 0.08) inset;
 }
 </style>

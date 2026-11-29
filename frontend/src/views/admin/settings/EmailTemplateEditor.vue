@@ -118,7 +118,7 @@
 
         <div v-else class="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <div class="space-y-4">
-            <SettingsRow label-for="email-template-subject" :label='t("admin.settings.emailTemplates.subject")'>
+            <SettingsRow stack label-for="email-template-subject" :label='t("admin.settings.emailTemplates.subject")'>
               <input
                 id="email-template-subject"
                 v-model="subject"
@@ -129,7 +129,7 @@
               />
             </SettingsRow>
 
-            <SettingsRow label-for="email-template-html" :label='t("admin.settings.emailTemplates.html")'>
+            <SettingsRow stack label-for="email-template-html" :label='t("admin.settings.emailTemplates.html")'>
               <textarea
                 id="email-template-html"
                 v-model="html"

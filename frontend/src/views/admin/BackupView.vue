@@ -6,7 +6,7 @@
           <button type="button" class="set-link" @click="showR2Guide = true">Cloudflare R2</button>
         </template>
         <SettingsRow :label="t('admin.backup.s3.endpoint')" label-for="backup-s3-endpoint">
-          <input id="backup-s3-endpoint" v-model="s3Form.endpoint" class="input font-mono" placeholder="https://<account_id>.r2.cloudflarestorage.com" />
+          <textarea id="backup-s3-endpoint" v-model="s3Form.endpoint" class="input set-autogrow font-mono" placeholder="https://<account_id>.r2.cloudflarestorage.com" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
         </SettingsRow>
         <SettingsRow :label="t('admin.backup.s3.region')" label-for="backup-s3-region">
           <input id="backup-s3-region" v-model="s3Form.region" class="input w-48" placeholder="auto" />
@@ -52,7 +52,7 @@
         </SettingsRow>
         <div v-if="!imageStorageForm.reuse_backup_s3" class="set-nest">
           <SettingsRow :label="t('admin.backup.s3.endpoint')" label-for="backup-image-endpoint">
-            <input id="backup-image-endpoint" v-model="imageStorageForm.endpoint" class="input font-mono" placeholder="https://<account_id>.r2.cloudflarestorage.com" />
+            <textarea id="backup-image-endpoint" v-model="imageStorageForm.endpoint" class="input set-autogrow font-mono" placeholder="https://<account_id>.r2.cloudflarestorage.com" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
           </SettingsRow>
           <SettingsRow :label="t('admin.backup.s3.region')" label-for="backup-image-region">
             <input id="backup-image-region" v-model="imageStorageForm.region" class="input w-48" placeholder="auto" />
@@ -68,7 +68,7 @@
           </SettingsRow>
         </div>
         <SettingsRow :label="t('admin.backup.imageStorage.publicBaseUrl')" label-for="backup-image-public">
-          <input id="backup-image-public" v-model="imageStorageForm.public_base_url" class="input font-mono" :placeholder="t('admin.backup.imageStorage.publicBaseUrlPlaceholder')" />
+          <textarea id="backup-image-public" v-model="imageStorageForm.public_base_url" class="input set-autogrow font-mono" :placeholder="t('admin.backup.imageStorage.publicBaseUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
         </SettingsRow>
         <SettingsRow :label="t('admin.backup.imageStorage.presignExpiryHours')" label-for="backup-image-expiry">
           <input id="backup-image-expiry" v-model.number="imageStorageForm.presign_expiry_hours" type="number" min="1" class="input w-32" />

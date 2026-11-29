@@ -6,7 +6,7 @@
         :key="userId"
         class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-gray-100 px-2.5 py-1.5 text-xs text-gray-700 dark:bg-dark-600 dark:text-gray-200"
       >
-        <span class="max-w-64 truncate font-medium" :title="selectedUserLabel(userId)">
+        <span class="font-medium wrap-anywhere">
           {{ selectedUserLabel(userId) }}
         </span>
         <span class="shrink-0 text-gray-400">#{{ userId }}</span>
@@ -66,7 +66,7 @@
           class="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-600"
           @click="selectUser(user)"
         >
-          <span class="min-w-0 truncate font-medium text-gray-900 dark:text-white">
+          <span class="min-w-0 font-medium wrap-anywhere text-gray-900 dark:text-white">
             {{ user.email }}
             <span v-if="user.deleted" class="ml-1 text-xs font-normal text-gray-400">
               {{ t("admin.settings.openaiFastPolicy.userDeleted") }}

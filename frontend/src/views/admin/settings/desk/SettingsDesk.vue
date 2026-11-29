@@ -54,7 +54,7 @@
  * The settings-type page (系统设置、备份、插件): a sticky section directory on the left and one sheet of paper per
  * section on the right. With `groups` (the settings page's tabs) the directory lists the groups and, under the
  * current one, its sections; a group's content is the page's [data-settings-group] block, shown with v-show.
- * Below 880px of page width the directory becomes a strip of groups (or sections) scrolled sideways, sticky under the
+ * Below 880px of main column the directory becomes a strip of groups (or sections) scrolled sideways, sticky under the
  * floating bar, and the forms go single-column (SettingsRow's own container query).
  */
 import { computed, nextTick, watch } from 'vue'
@@ -100,7 +100,6 @@ watch(
 <style scoped>
 .set-desk {
   --set-nav-top: calc(var(--bar-stick-top) + var(--bars-h, var(--bar-h)) + var(--gutter));
-  container: setdesk / inline-size;
   display: grid;
   max-width: 1280px;
   margin: 0 auto;
@@ -194,8 +193,8 @@ watch(
   min-width: 0;
 }
 
-/* Narrow: the directory is a strip under the floating bar */
-@container setdesk (max-width: 879px) {
+/* Narrow: the directory is a strip under the floating bar (maincol is the shell's main column, see shell.css) */
+@container maincol (max-width: 879px) {
   .set-desk {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 12px;

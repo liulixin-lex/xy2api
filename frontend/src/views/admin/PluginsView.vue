@@ -13,6 +13,7 @@
         <UiButton
           variant="primary"
           icon="upload"
+          :icon-only="isPhone"
           :loading="uploading"
           :label="uploading ? t('common.processing') : t('admin.plugins.upload')"
           @click="fileInput?.click()"
@@ -225,6 +226,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useMediaQuery } from "@vueuse/core";
 import { useI18n } from "vue-i18n";
 import {
   adminAPI,
@@ -263,6 +265,8 @@ interface PluginBridgeMessage {
 const { t } = useI18n();
 const appStore = useAppStore();
 const pluginStepUp = useStepUp();
+// The bar on a phone has room for the install button's icon, not its words
+const isPhone = useMediaQuery("(max-width: 639px)");
 const plugins = ref<PluginInstallation[]>([]);
 const loading = ref(false);
 const uploading = ref(false);
