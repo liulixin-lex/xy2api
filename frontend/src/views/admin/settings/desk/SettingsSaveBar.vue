@@ -4,6 +4,7 @@
   </span>
   <UiButton
     variant="primary"
+    icon="check"
     type="submit"
     :form="form"
     :loading="saving"

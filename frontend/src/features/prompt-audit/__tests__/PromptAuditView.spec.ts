@@ -188,7 +188,9 @@ describe('PromptAuditView', () => {
     expect(wrapper.find('[data-test="pa-phone-actions"]').exists()).toBe(false)
   })
 
-  it('moves the configuration actions to the panel foot on a phone, where the bar holds the tabs only', async () => {
+  // 3F: the phone shell's bar opens (theme/phone.css), so the configuration's actions stay in it as on the settings
+  // page: the save as an icon in the closed bar, the capsule, reset and save in the opened one. No foot bar.
+  it('keeps the configuration actions in the floating bar on a phone, with nothing stuck to the panel foot', async () => {
     const media = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
       matches: !query.includes('min-width: 768px'), media: query, onchange: null,
       addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
@@ -196,13 +198,13 @@ describe('PromptAuditView', () => {
     const wrapper = mountView()
     await flushPromises()
     await wrapper.get('[data-test="tab-config"]').trigger('click')
-    const foot = wrapper.get('[data-test="pa-phone-actions"]')
-    expect(wrapper.findAll('[data-test="save-config"]')).toHaveLength(1)
-    expect(foot.find('[data-test="save-config"]').exists()).toBe(true)
-    expect(foot.find('[data-test="save-config"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-test="pa-phone-actions"]').exists()).toBe(false)
+    const save = wrapper.findAll('[data-test="save-config"]')
+    expect(save).toHaveLength(1)
+    expect(save[0].attributes('disabled')).toBeDefined()
     await wrapper.get('[data-test="store-pass-toggle"]').trigger('click')
-    expect(foot.find('[data-test="settings-dirty"]').exists()).toBe(true)
-    expect(foot.find('[data-test="save-config"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="save-config"]').attributes('disabled')).toBeUndefined()
     media.mockRestore()
   })
 

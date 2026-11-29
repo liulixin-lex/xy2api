@@ -20,10 +20,10 @@
           </button>
         </div>
       </template>
-      <template v-if="draft && activeTab === 'config' && superOnly && !phone" #actions>
+      <template v-if="draft && activeTab === 'config' && superOnly" #actions>
         <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
         <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
-        <UiButton variant="primary" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
+        <UiButton variant="primary" icon="check" class="btn--foldable" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
       </template>
     </PageBar>
 
@@ -75,13 +75,6 @@
             </div></section>
           </template>
 
-          <!-- A phone's bar has room for the tabs only: the capsule, reset and save stick to the bottom of the panel. -->
-          <div v-if="draft && superOnly && phone" class="pa-acts" data-test="pa-phone-actions">
-            <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
-            <span class="pa-acts__gap"></span>
-            <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
-            <UiButton variant="primary" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
-          </div>
         </div>
 
         <div v-show="activeTab === 'events'" class="pa-panel" data-test="tab-panel-events">
@@ -150,7 +143,6 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -194,9 +186,6 @@ const adminAccess = useAdminAccessStore()
 const superOnly = computed(() => !adminAccess.isOperator)
 type PromptAuditPageTab = 'config' | 'events'
 const activeTab = ref<PromptAuditPageTab>('events')
-/** Below 768 the floating bar holds the tabs only; the configuration's actions move to the panel's foot. */
-const wideBar = useMediaQuery('(min-width: 768px)')
-const phone = computed(() => !wideBar.value)
 /** A configuration never saved carries Go's zero time (0001-01-01): no time to show then. */
 const savedAt = (value?: string | null) => !!value && !value.startsWith('0001-')
 const pageTabs = computed(() => [
@@ -516,20 +505,6 @@ onMounted(loadInitial)
   height: 6px;
   border-radius: 999px;
   background: var(--warn);
-}
-.pa-acts {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
-  background: var(--surface-base);
-}
-.pa-acts__gap {
-  flex: 1;
 }
 @media (max-width: 767px) {
   .pa-sec {

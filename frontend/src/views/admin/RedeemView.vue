@@ -13,7 +13,7 @@
       <template v-if="bulkOn" #bulk>
         <UiBulkBar :count="selectedCount" data-test="bulk-bar" @clear="clearSelectedCodes">
           <button type="button" class="btn btn--secondary btn--sm" data-test="batch-update-open" :aria-label="t('admin.redeem.batchUpdate')" :disabled="batchUpdating" @click="openBatchUpdateDialog">
-            <Icon name="edit" size="sm" /><span :class="{ 'sr-only': phone }">{{ t('admin.redeem.batchUpdate') }}</span>
+            <Icon name="edit" size="sm" /><span>{{ t('admin.redeem.batchUpdate') }}</span>
           </button>
         </UiBulkBar>
       </template>
