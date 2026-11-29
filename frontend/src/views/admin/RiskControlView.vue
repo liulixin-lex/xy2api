@@ -26,9 +26,10 @@
           <div v-if="configLoad === 'ok'" class="rc-band">
             <div v-for="item in overviewItems" :key="item.key" class="rc-band__cell" :data-key="item.key">
               <span class="rc-band__k">{{ item.label }}</span>
-              <span class="rc-band__v">{{ item.value }}</span>
+              <span class="rc-band__v" :data-tone="item.tone">{{ item.value }}</span>
               <span class="rc-band__s">
-                <span v-if="item.badge" class="ld-state" :class="{ 'is-quiet': !runtimeOn }"><StatusDot :tone="runtimeOn ? 'ok' : 'off'" />{{ item.badge }}</span>
+                <!-- The runtime's word only when it says more than the value above it ("未启用" twice says it once). -->
+                <span v-if="item.badge && item.badge !== item.value" class="ld-state" :class="{ 'is-quiet': !runtimeOn }"><StatusDot :tone="runtimeOn ? 'ok' : 'off'" />{{ item.badge }}</span>
                 <span v-if="item.meta" class="rc-band__meta">{{ item.meta }}</span>
               </span>
             </div>
@@ -812,6 +813,8 @@ type OverviewItem = {
   iconClass: string
   badge?: string
   badgeClass?: string
+  /** The value's meaning: on (the ok ink) or wanting attention (the warn ink); none keeps the body ink. */
+  tone?: 'ok' | 'warn'
 }
 type ModerationScoreRow = {
   category: string
@@ -1206,6 +1209,7 @@ const overviewItems = computed<OverviewItem[]>(() => [
       : 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400',
     badge: runtimeBadgeText.value,
     badgeClass: runtimeBadgeClass.value,
+    tone: configForm.enabled ? 'ok' : undefined,
   },
   {
     key: 'api-key',
@@ -1214,6 +1218,7 @@ const overviewItems = computed<OverviewItem[]>(() => [
     meta: configForm.api_key_configured ? apiKeyHealthSummary.value || configForm.model || '-' : configForm.model || '-',
     icon: 'key',
     iconClass: 'bg-sky-50 text-sky-600 dark:bg-sky-900/20 dark:text-sky-300',
+    tone: configForm.enabled && !configForm.api_key_configured ? 'warn' : undefined,
   },
   {
     key: 'scope',
@@ -2240,6 +2245,12 @@ onUnmounted(() => {
 .rc-band__k {
   color: var(--ink-3);
   font-size: var(--fs-micro);
+}
+.rc-band__v[data-tone='ok'] {
+  color: var(--ok-ink);
+}
+.rc-band__v[data-tone='warn'] {
+  color: var(--warn-ink);
 }
 .rc-band__v {
   color: var(--ink-1);

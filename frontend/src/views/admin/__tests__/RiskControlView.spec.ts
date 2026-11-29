@@ -464,6 +464,26 @@ describe('admin RiskControlView', () => {
     expect(wrapper.text()).toContain('admin.riskControl.inputDetailContent')
   })
 
+  // Review 10: meaning in colour (a score over its category's threshold, the state of the engine), each word once.
+  it('inks a score over its threshold and the overview by meaning, and writes the runtime word only when it differs', async () => {
+    const record = (id: number, score: number) => ({
+      id, request_id: `req-${id}`, user_id: 41, user_email: 'user41@example.test', api_key_id: 3, api_key_name: 'k', group_id: 2, group_name: 'Alpha',
+      endpoint: '/v1/messages', provider: 'anthropic', model: 'claude-test', mode: 'pre_block', action: 'block', flagged: true, highest_category: 'violence',
+      highest_score: score, matched_keyword: '', category_scores: {}, threshold_snapshot: { violence: 0.8 }, input_excerpt: 'x', upstream_latency_ms: 1, error: '',
+      violation_count: 1, auto_banned: false, email_sent: false, user_status: 'active', queue_delay_ms: 0, created_at: '2026-11-28T01:11:00Z', engine_meta: null,
+    })
+    listLogs.mockResolvedValue({ items: [record(1, 0.97), record(2, 0.12)], total: 2, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    await flushPromises()
+    const scores = wrapper.findAll('[data-test="risk-score"]')
+    expect(scores.map((s) => s.classes().includes('ld-err'))).toEqual([true, false])
+    const band = wrapper.get('[data-test="risk-overview"]')
+    const statusCell = band.get('[data-key="status"]')
+    const value = statusCell.get('.rc-band__v').text()
+    expect(statusCell.findAll('.rc-band__s .ld-state').filter((b) => b.text() === value)).toHaveLength(0)
+    expect(band.get('[data-key="status"] .rc-band__v').attributes('data-tone')).toBe(baseConfig().enabled ? 'ok' : undefined)
+  })
+
   it('submits edited risk control thresholds when saving moderation config', async () => {
     const wrapper = mount(RiskControlView, {
       global: {
