@@ -126,11 +126,6 @@ export default defineConfig(({ mode }) => {
               return 'vendor-ui'
             }
 
-            // 图表库
-            if (id.includes('/chart.js/') || id.includes('/vue-chartjs/')) {
-              return 'vendor-chart'
-            }
-
             // 国际化
             if (id.includes('/vue-i18n/') || id.includes('/@intlify/')) {
               return 'vendor-i18n'
@@ -159,9 +154,6 @@ export default defineConfig(({ mode }) => {
             }
             if (id.includes('/@tanstack/')) {
               return 'vendor-virtual'
-            }
-            if (id.includes('/@kurkle/color/')) {
-              return 'vendor-chart'
             }
 
             // 其他小型第三方库合并

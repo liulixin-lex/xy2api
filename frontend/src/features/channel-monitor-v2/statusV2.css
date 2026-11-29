@@ -199,6 +199,42 @@
 .v2-series > i.is-ttft {
   background: var(--m-request);
 }
+/* The trend's reading: the bucket, then each series' ink, name and value; the two charts under it on one cursor */
+.v2-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  min-height: 20px;
+  margin: -4px 0 6px;
+}
+.v2-read__t {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.v2-read .v2-series {
+  align-self: center;
+}
+.v2-read .v2-series b {
+  margin-left: 2px;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.v2-trend {
+  display: grid;
+  gap: 4px;
+}
+.v2-trend__state {
+  display: grid;
+  height: 280px;
+  place-items: center;
+}
+@media (min-width: 640px) {
+  .v2-trend__state {
+    height: 300px;
+  }
+}
 .v2-tag {
   display: inline-flex;
   align-items: center;

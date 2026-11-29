@@ -63,11 +63,13 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).not.toMatch(RETIRED)
   })
 
-  it('MonitorTrendChart takes its inks from the theme tokens', () => {
+  it('MonitorTrendChart draws with the redesign charts in the theme tokens (no chart.js)', () => {
     const src = read('features/channel-monitor-v2/MonitorTrendChart.vue')
     expect(src).toContain('EmptyState')
     expect(src).toContain('min-h-[360px]')
-    expect(src).toContain("cssVar('--err')")
+    expect(src).toContain("from '@/components/viz'")
+    expect(src).toContain("'var(--err)'")
+    expect(src).not.toMatch(/chart\.js|vue-chartjs/)
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}'|rgba\(/)
   })
