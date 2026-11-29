@@ -22,11 +22,11 @@
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.availability7d') }}</dt>
-          <dd class="ld-num"><span :class="MONITOR_INK[availabilityBand(checkedAvailability(monitor.primary_status, monitor.availability_7d))]">{{ formatAvailability(monitor) }}</span></dd>
+          <dd class="ld-num"><span :class="readingInk(availabilityBand(checkedAvailability(monitor.primary_status, monitor.availability_7d)))">{{ formatAvailability(monitor) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.latency') }}</dt>
-          <dd class="ld-num"><span :class="MONITOR_INK[latencyBand(monitor.primary_latency_ms, 'response')]">{{ formatLatency(monitor.primary_latency_ms) }}</span></dd>
+          <dd class="ld-num"><span :class="readingInk(latencyBand(monitor.primary_latency_ms, 'response'))">{{ formatLatency(monitor.primary_latency_ms) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.enabled') }}</dt>
@@ -46,14 +46,14 @@
             </span>
             <span class="md-read">
               <MonitorStatePill :status="monitor.primary_status" />
-              <span class="ld-num ld-muted"><span :class="MONITOR_INK[latencyBand(monitor.primary_latency_ms, 'response')]">{{ formatLatency(monitor.primary_latency_ms) }}</span></span>
+              <span class="ld-num ld-muted"><span :class="readingInk(latencyBand(monitor.primary_latency_ms, 'response'))">{{ formatLatency(monitor.primary_latency_ms) }}</span></span>
             </span>
           </li>
           <li v-for="model in extraModels" :key="model.model" class="ld-list__row">
             <span class="ld-code">{{ model.model }}</span>
             <span class="md-read">
               <MonitorStatePill :status="model.status" />
-              <span class="ld-num ld-muted"><span :class="MONITOR_INK[latencyBand(model.latency_ms, 'response')]">{{ formatLatency(model.latency_ms) }}</span></span>
+              <span class="ld-num ld-muted"><span :class="readingInk(latencyBand(model.latency_ms, 'response'))">{{ formatLatency(model.latency_ms) }}</span></span>
             </span>
           </li>
         </ul>
@@ -108,7 +108,7 @@ import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand } from '../monitorStatus'
+import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '../monitorStatus'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 
 const props = defineProps<{

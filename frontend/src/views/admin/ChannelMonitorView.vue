@@ -111,11 +111,11 @@
           </template>
 
           <template #cell-availability_7d="{ row }">
-            <span class="ld-num" :class="availabilityTone(row)">{{ formatAvailability(row) }}</span>
+            <span class="ld-num" :class="readingInk(availabilityBand(checkedAvailability(row.primary_status, row.availability_7d)))">{{ formatAvailability(row) }}</span>
           </template>
 
           <template #cell-latency="{ row }">
-            <span class="ld-num" :class="MONITOR_INK[latencyBand(row.primary_latency_ms, 'response')]">{{ formatLatency(row.primary_latency_ms) }}</span>
+            <span class="ld-num" :class="readingInk(latencyBand(row.primary_latency_ms, 'response'))">{{ formatLatency(row.primary_latency_ms) }}</span>
           </template>
 
           <template #cell-enabled="{ row }">
@@ -254,7 +254,7 @@ import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemp
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
 import MonitorPrimaryModelCell from '@/components/admin/monitor/MonitorPrimaryModelCell.vue'
 import MonitorActionsCell from '@/components/admin/monitor/MonitorActionsCell.vue'
-import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand } from '@/components/admin/monitor/monitorStatus'
+import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '@/components/admin/monitor/monitorStatus'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import '@/components/user/monitor/monitorDesk.css'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -422,11 +422,6 @@ const pageRange = computed(() => {
   const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
   return { from, to: count ? from + count - 1 : 0, total: pagination.total }
 })
-/** The 7-day availability in its band's ink (green from 99%, amber from 95%, red below); none yet stays quiet. */
-function availabilityTone(row: ChannelMonitor) {
-  const band = availabilityBand(checkedAvailability(row.primary_status, row.availability_7d))
-  return band === 'none' ? 'ld-muted' : MONITOR_INK[band]
-}
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)

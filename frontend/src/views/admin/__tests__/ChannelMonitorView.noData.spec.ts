@@ -78,6 +78,8 @@ describe('admin channel monitor: a never-checked monitor reads no availability, 
     for (const cell of [wrapper.get('.avail'), wrapper.get('.latency')]) {
       expect(cell.text()).toBe('—')
       expect(hues(cell)).toEqual([])
+      // Both empty marks in the one quiet ink the cards and the detail use (readingInk).
+      expect(cell.get('.ld-num').classes()).toContain('is-none')
     }
     wrapper.unmount()
   })
@@ -95,6 +97,7 @@ describe('admin channel monitor: a never-checked monitor reads no availability, 
     expect(availability.text()).toBe('—')
     expect(latency.text()).toBe('—')
     expect(hues(availability)).toEqual([])
+    for (const dd of [availability, latency]) expect(dd.get('.ld-num > span').classes()).toContain('is-none')
     expect(hues(drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"]').findAll('dd')[1])).toContain('text-red-600')
   })
 })

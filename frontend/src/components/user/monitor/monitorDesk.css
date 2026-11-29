@@ -161,7 +161,12 @@
   line-height: 1.15;
   font-variant-numeric: tabular-nums lining-nums;
 }
-.mc-fig__v.is-none {
+/* A reading without a value (readingInk): the empty mark in the quiet ink, on the card, in the detail, and in the
+   admin list and drawer */
+.mc-fig__v.is-none,
+.md-num > .is-none,
+.ld-num.is-none,
+.ld-num > .is-none {
   color: var(--ink-3);
 }
 .mc-fig__u {
@@ -260,8 +265,4 @@
   font-variant-numeric: tabular-nums lining-nums;
   text-align: right;
   white-space: nowrap;
-}
-/* The cell keeps the body ink; a reading's band ink sits on the number inside it (readingInk) */
-.md-num > .is-none {
-  color: var(--ink-3);
 }
