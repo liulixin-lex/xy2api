@@ -18,7 +18,7 @@
 .pub-prose li { margin: .3em 0; }
 .pub-prose li::marker { color: var(--ink-3); }
 .pub-prose blockquote { margin: 1.4em 0; padding: 2px 0 2px 18px; border-left: 1px solid var(--line-strong); color: var(--ink-2); }
-.pub-prose code { font-family: var(--tp-code, var(--font-mono)); font-size: .86em; padding: 1px 5px; border-radius: var(--r-ctl); background: var(--surface-hover); color: var(--ink-1); }
+.pub-prose code { font-family: var(--tp-code, var(--font-mono)); font-size: max(var(--fs-micro), .86em); padding: 1px 5px; border-radius: var(--r-ctl); background: var(--surface-hover); color: var(--ink-1); }
 .pub-prose pre { margin: 1.4em 0; padding: 14px 16px; overflow-x: auto; border-radius: var(--r-ctl); background: var(--surface-hover); line-height: 1.6; }
 .pub-prose pre code { padding: 0; background: none; font-size: 13.5px; }
 .pub-prose table { display: block; overflow-x: auto; width: 100%; margin: 1.4em 0; border-collapse: collapse; font-size: 14px; }

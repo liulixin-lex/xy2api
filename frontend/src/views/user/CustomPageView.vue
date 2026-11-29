@@ -672,7 +672,7 @@ onUnmounted(() => {
 .markdown-page-content table { width: 100%; margin: 1.2em 0; border-collapse: collapse; font-size: 14px; }
 .markdown-page-content th { padding: 8px 12px; border-bottom: 1px solid var(--line-strong); color: var(--ink-2); font-size: var(--fs-small); font-weight: var(--fw-medium); text-align: left; }
 .markdown-page-content td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.markdown-page-content code { padding: 0.1em 0.35em; border-radius: var(--r-ctl); background: var(--surface-recessed); font-family: var(--tp-code, var(--font-mono)); font-size: 0.87em; }
+.markdown-page-content code { padding: 0.1em 0.35em; border-radius: var(--r-ctl); background: var(--surface-recessed); font-family: var(--tp-code, var(--font-mono)); font-size: max(var(--fs-micro), 0.87em); }
 .markdown-page-content pre { position: relative; margin: 1.2em 0; overflow-x: auto; padding: 14px 16px; border-radius: var(--r-struct); background: var(--surface-recessed); box-shadow: inset 0 0 0 1px var(--line); }
 .markdown-page-content pre code { padding: 0; background: transparent; font-size: 14px; line-height: 1.65; }
 .markdown-page-content hr { height: 1px; margin: 2em 0; border: 0; background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent); }

@@ -24,11 +24,11 @@
       data-testid="support-bubble-mark"
     >
       <span class="text-[18px] font-bold leading-none tracking-[0.02em] sm:text-[19px]">GG</span>
-      <span class="mt-[3px] whitespace-nowrap text-[11px] font-medium leading-none sm:text-[12px]" data-testid="support-bubble-label">{{ t('supportChat.bubble.label') }}</span>
+      <span class="mt-[3px] whitespace-nowrap text-[12px] font-medium leading-none" data-testid="support-bubble-label">{{ t('supportChat.bubble.label') }}</span>
     </span>
     <span
       v-if="badge > 0"
-      class="absolute -right-0.5 -top-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-semibold leading-5 text-white ring-2 ring-white dark:ring-dark-900"
+      class="absolute -right-0.5 -top-0.5 inline-flex min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[12px] font-semibold leading-5 text-white ring-2 ring-white dark:ring-dark-900"
       data-testid="support-bubble-badge"
     >{{ badge > 99 ? '99+' : badge }}</span>
   </button>

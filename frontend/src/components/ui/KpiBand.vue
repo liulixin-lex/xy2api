@@ -162,3 +162,19 @@ onBeforeUnmount(() => {
   window.removeEventListener(RELAYOUT_EVENT, fitSoon)
 })
 </script>
+
+<style>
+/*
+ * Round 10: a unit ("M", "$", "s") is half its figure. When the band steps its figures down (or a phone sets them
+ * smaller) the unit never drops below the smallest text on the page.
+ */
+.kpi-band .kpi .kpi__val.t-hero .u:not(.kpi__of, .pre) {
+  font-size: max(var(--fs-micro), calc(1em * var(--hero-unit-scale, 0.5)));
+}
+.kpi-band .kpi .kpi__val.t-hero .u.pre {
+  font-size: max(var(--fs-micro), calc(1em * var(--hero-unit-scale, 0.5) * 1.06));
+}
+.kpi-band .kpi .kpi__val.t-hero .u.kpi__of {
+  font-size: max(var(--fs-micro), 0.5em);
+}
+</style>
