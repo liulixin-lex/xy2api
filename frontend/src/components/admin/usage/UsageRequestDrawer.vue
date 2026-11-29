@@ -13,7 +13,8 @@
     <template #title>{{ row?.model ?? t('admin.insight.usage.drawer.title') }}</template>
     <template #sub>
       <span v-if="row" class="num" data-testid="usage-request-detail-time">{{ formatFullLogTime(row.created_at) }}</span>
-      <span v-if="row"> · {{ row.user?.email || `#${row.user_id}` }} · #{{ row.id }}</span>
+      <!-- a no-break space before each dot keeps it at the end of a line when the line wraps -->
+      <span v-if="row">&nbsp;· {{ row.user?.email || `#${row.user_id}` }}&nbsp;· #{{ row.id }}</span>
     </template>
     <template v-if="row" #header>
       <dl class="dkv" style="--dkv-cols: 4">
@@ -81,7 +82,7 @@
           <span class="dsec__title">{{ t('admin.insight.usage.drawer.latency') }}</span>
           <span class="dsec__read">{{ t('admin.insight.usage.drawer.totalDur') }} <b class="num">{{ formatLatency(row.duration_ms) }}</b></span>
         </div>
-        <div v-if="row.duration_ms != null && row.duration_ms > 0" class="uq-tl">
+        <div v-if="row.duration_ms != null && row.duration_ms > 0" class="uq-tl" :class="{ 'is-near': marksNear }">
           <div class="uq-tl__track">
             <i class="uq-tl__fill" :style="{ width: row.end_to_end_first_output_ms != null ? pc(row.end_to_end_first_output_ms) : '0%' }"></i>
             <span v-if="row.first_token_ms != null" class="uq-tl__mk is-ft" :class="{ 'is-near': marksNear }" :style="{ left: pc(row.first_token_ms) }"><i></i><em>{{ t('admin.insight.usage.drawer.markFirstToken') }}</em></span>
