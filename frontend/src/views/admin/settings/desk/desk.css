@@ -773,6 +773,173 @@
   max-width: 320px;
 }
 
+
+/* A small labelled field in a section header (expire days) */
+.set-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.set-inline-field .input {
+  min-height: 28px;
+  padding-block: 3px;
+  text-align: right;
+}
+
+/* A checkbox with its text, where a switch would change what the tests and the store expect */
+.set-check {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  cursor: pointer;
+}
+.set-row__v > .set-select-native {
+  max-width: 320px;
+}
+.set-meta--strong {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+}
+
+/* A data table inside a section (backups): two-line cells, mono ids, numbers right-aligned */
+.set-table th,
+.set-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.set-table th:first-child,
+.set-table td:first-child {
+  padding-left: 0;
+}
+.set-table th.is-num,
+.set-table td.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.set-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.set-table__mono {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+.set-table__name {
+  overflow-wrap: anywhere;
+}
+.set-table__sub {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.set-table__time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.set-table__err {
+  margin-top: 4px;
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+}
+.set-table__err summary {
+  cursor: pointer;
+}
+.set-table__err p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.set-table td.set-table__empty {
+  padding: 24px 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+.set-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.set-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+
+/* The monthly archive date picker: a glass popover under its field */
+.set-archive-dates {
+  max-width: 420px;
+}
+.set-archive-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--pop-shadow);
+}
+
+
+/* Plugins: identity, version facts, rollout */
+.set-plugin-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+.set-kv--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 24px;
+  margin-top: 4px;
+}
+.set-kv--grid > div {
+  display: block;
+}
+.set-kv--grid dd {
+  margin-top: 1px;
+  color: var(--ink-1);
+}
+.set-range {
+  display: flex;
+  max-width: 420px;
+  align-items: center;
+  gap: 12px;
+}
+.set-range input[type='range'] {
+  flex: 1;
+  accent-color: var(--ink-1);
+}
+.set-range__v {
+  min-width: 44px;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.set-sec__foot .set-foot-start {
+  margin-right: auto;
+}
+
 /* ---------------------------------------------------------------------
    Token bridge: the older markup inside these pages still writes Tailwind's palette for state (red, amber, green,
    sky). Inside a settings-type page those utilities resolve to the theme's state inks and soft fills, in both

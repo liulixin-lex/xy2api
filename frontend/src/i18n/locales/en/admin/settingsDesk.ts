@@ -6,6 +6,12 @@ export default {
     payment: {
       tiers: 'Tiers',
     },
+    plugins: {
+      identity: 'Identity',
+      rules: 'How plugins run',
+      scope: 'Scope',
+      package: 'Package',
+    },
     unsaved: 'Unsaved changes',
   },
 }

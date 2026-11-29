@@ -1,295 +1,180 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <section
-        class="flex flex-col gap-4 border-b border-gray-200 pb-5 dark:border-dark-700 sm:flex-row sm:items-end sm:justify-between"
-      >
-        <div class="min-w-0">
-          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-            {{ t("admin.plugins.title") }}
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm text-gray-500 dark:text-gray-400">
-            {{ t("admin.plugins.description") }}
-          </p>
-          <div
-            class="mt-3 flex flex-wrap gap-2 text-xs text-gray-600 dark:text-gray-300"
-          >
-            <span class="rounded bg-gray-100 px-2 py-1 dark:bg-dark-700">{{
-              t("admin.plugins.onlyOpenAI")
-            }}</span>
-            <span class="rounded bg-gray-100 px-2 py-1 dark:bg-dark-700">{{
-              t("admin.plugins.noAccountCoupling")
-            }}</span>
-          </div>
-        </div>
+    <PageBar :title="t('admin.plugins.title')">
+      <template #actions>
+        <UiButton
+          icon-only
+          icon="refresh"
+          variant="ghost"
+          :label="t('common.refresh')"
+          :loading="loading"
+          @click="loadPlugins"
+        />
+        <UiButton
+          variant="primary"
+          icon="upload"
+          :loading="uploading"
+          :label="uploading ? t('common.processing') : t('admin.plugins.upload')"
+          @click="fileInput?.click()"
+        />
+      </template>
+    </PageBar>
+    <input
+      ref="fileInput"
+      class="hidden"
+      type="file"
+      accept=".s2plugin,application/zip"
+      @change="handleFileSelected"
+    />
 
-        <div class="flex flex-shrink-0 items-center gap-2">
-          <input
-            ref="fileInput"
-            class="hidden"
-            type="file"
-            accept=".s2plugin,application/zip"
-            @change="handleFileSelected"
-          />
-          <button
-            type="button"
-            class="btn btn-primary"
-            :disabled="uploading"
-            @click="fileInput?.click()"
-          >
-            <Icon name="upload" size="sm" />
-            {{ uploading ? t("common.processing") : t("admin.plugins.upload") }}
-          </button>
-          <button
-            type="button"
-            class="btn btn-secondary"
-            :disabled="loading"
-            :title="t('common.refresh')"
-            @click="loadPlugins"
-          >
-            <Icon name="refresh" size="sm" />
-            <span class="sr-only">{{ t("common.refresh") }}</span>
-          </button>
-        </div>
-      </section>
-
-      <p class="text-xs text-gray-500 dark:text-gray-400">
-        {{ t("admin.plugins.uploadHint") }}
-      </p>
-
-      <div
-        class="border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200"
-      >
-        <p>{{ t("admin.plugins.runtimeNotice") }}</p>
-        <p class="mt-1">{{ t("admin.plugins.menuNotice") }}</p>
+    <SettingsDesk :aria-label="t('admin.settingsDesk.directory')">
+      <div v-if="loading && plugins.length === 0" class="paper set-loading" role="status" :aria-label="t('common.loading')">
+        <span class="set-spin"></span>
       </div>
 
-      <div
-        v-if="loading"
-        class="flex min-h-48 items-center justify-center text-sm text-gray-500"
-      >
-        {{ t("common.loading") }}
-      </div>
-
-      <div
+      <SettingsSection
         v-else-if="plugins.length === 0"
-        class="flex min-h-56 flex-col items-center justify-center border border-dashed border-gray-300 px-6 text-center dark:border-dark-600"
+        :title="t('admin.plugins.empty')"
       >
-        <Icon name="cube" size="xl" class="text-gray-400" />
-        <p class="mt-3 font-medium text-gray-800 dark:text-gray-200">
-          {{ t("admin.plugins.empty") }}
-        </p>
-        <p class="mt-1 max-w-lg text-sm text-gray-500 dark:text-gray-400">
-          {{ t("admin.plugins.emptyHint") }}
-        </p>
-      </div>
+        <div class="empty set-empty-state">
+          <p class="empty__t">{{ t('admin.plugins.emptyHint') }}</p>
+        </div>
+      </SettingsSection>
 
-      <div v-else class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <article
-          v-for="plugin in plugins"
-          :key="plugin.id"
-          class="card overflow-hidden border border-gray-200 dark:border-dark-700"
-        >
-          <div
-            class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 p-5 dark:border-dark-700"
-          >
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h3
-                  class="truncate text-base font-semibold text-gray-900 dark:text-white"
-                >
-                  {{ plugin.name }}
-                </h3>
-                <span class="font-mono text-xs text-gray-500"
-                  >v{{ plugin.version }}</span
-                >
-                <span
-                  class="rounded px-2 py-0.5 text-xs font-medium"
-                  :class="stateClass(plugin.state)"
-                >
-                  {{ t(`admin.plugins.${plugin.state}`) }}
-                </span>
-              </div>
-              <p class="mt-1 text-xs text-gray-500">
-                {{ plugin.plugin_key
-                }}<span v-if="plugin.author"> · {{ plugin.author }}</span>
-              </p>
-              <p
-                v-if="plugin.description"
-                class="mt-2 text-sm text-gray-600 dark:text-gray-300"
-              >
-                {{ plugin.description }}
-              </p>
-            </div>
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              @click="openConfiguration(plugin)"
-            >
-              <Icon name="cog" size="sm" />
-              {{ t("admin.plugins.configure") }}
-            </button>
-          </div>
+      <SettingsSection
+        v-for="plugin in plugins"
+        :key="plugin.id"
+        :title="plugin.name"
+        :hint="plugin.description || ''"
+        :data-plugin="plugin.plugin_key"
+      >
+        <template #actions>
+          <span class="set-state">
+            <StatusDot :tone="stateTone(plugin.state)" />
+            {{ t(`admin.plugins.${plugin.state}`) }}
+          </span>
+          <button type="button" class="btn btn-ghost btn-sm" @click="openConfiguration(plugin)">{{ t('admin.plugins.configure') }}</button>
+        </template>
 
-          <div class="grid grid-cols-1 gap-x-6 gap-y-4 p-5 md:grid-cols-2">
+        <SettingsRow :label="t('admin.settingsDesk.plugins.identity')">
+          <p class="set-plugin-id">
+            <span class="set-code">{{ plugin.plugin_key }}</span>
+            <span class="set-meta">v{{ plugin.version }}<template v-if="plugin.author"> · {{ plugin.author }}</template></span>
+          </p>
+        </SettingsRow>
+
+        <SettingsRow :label="t('admin.plugins.compatibility')">
+          <span class="set-state">
+            <StatusDot :tone="compatibilityTone(plugin.compatibility.status)" />
+            {{ t(`admin.plugins.${plugin.compatibility.status}`) }}
+          </span>
+          <p v-if="plugin.compatibility.message" class="set-meta">{{ plugin.compatibility.message }}</p>
+          <dl class="set-meta set-kv set-kv--grid">
             <div>
-              <p class="text-xs font-medium uppercase text-gray-500">
-                {{ t("admin.plugins.compatibility") }}
-              </p>
-              <div class="mt-2 flex items-center gap-2">
-                <span
-                  class="rounded px-2 py-0.5 text-xs font-medium"
-                  :class="compatibilityClass(plugin.compatibility.status)"
-                >
-                  {{ t(`admin.plugins.${plugin.compatibility.status}`) }}
-                </span>
-                <span class="text-xs text-gray-500 dark:text-gray-400">{{
-                  plugin.compatibility.message
-                }}</span>
-              </div>
-              <dl
-                class="mt-3 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-xs"
-              >
-                <dt class="text-gray-500">
-                  {{ t("admin.plugins.currentXY2APIVersion") }}
-                </dt>
-                <dd class="font-mono text-gray-800 dark:text-gray-200">
-                  {{ plugin.compatibility.current_xy2api_version }}
-                </dd>
-                <dt class="text-gray-500">
-                  {{ t("admin.plugins.currentSub2APICompatVersion") }}
-                </dt>
-                <dd class="font-mono text-gray-800 dark:text-gray-200">
-                  {{ plugin.compatibility.current_sub2api_version }}
-                </dd>
-                <dt class="text-gray-500">
-                  {{ t("admin.plugins.requiredVersion") }}
-                </dt>
-                <dd class="font-mono text-gray-800 dark:text-gray-200">
-                  {{ plugin.compatibility.required_sub2api_version }}
-                </dd>
-                <dt class="text-gray-500">
-                  {{ t("admin.plugins.recommendedVersion") }}
-                </dt>
-                <dd class="font-mono text-gray-800 dark:text-gray-200">
-                  {{ plugin.compatibility.recommended_sub2api_version || "-" }}
-                </dd>
-              </dl>
+              <dt>{{ t('admin.plugins.currentXY2APIVersion') }}</dt>
+              <dd class="font-mono">{{ plugin.compatibility.current_xy2api_version }}</dd>
             </div>
-
             <div>
-              <p class="text-xs font-medium uppercase text-gray-500">
-                {{ t("admin.plugins.runtime") }}
-              </p>
-              <div class="mt-2 flex flex-wrap gap-2 text-xs">
-                <span
-                  class="rounded px-2 py-0.5"
-                  :class="
-                    plugin.runtime_healthy
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                      : 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'
-                  "
-                >
-                  {{
-                    plugin.runtime_healthy
-                      ? t("admin.plugins.healthy")
-                      : t("admin.plugins.unhealthy")
-                  }}
-                </span>
-                <span
-                  class="rounded bg-gray-100 px-2 py-0.5 text-gray-600 dark:bg-dark-700 dark:text-gray-300"
-                >
-                  {{ t("admin.plugins.signature") }}:
-                  {{ t(`admin.plugins.${plugin.signature_status}`) }}
-                </span>
-              </div>
-              <p
-                v-if="plugin.last_error"
-                class="mt-3 break-words text-xs text-red-600 dark:text-red-400"
-              >
-                {{ plugin.last_error }}
-              </p>
-              <p
-                v-else-if="plugin.runtime_message"
-                class="mt-3 break-words text-xs text-gray-500"
-              >
-                {{ plugin.runtime_message }}
-              </p>
+              <dt>{{ t('admin.plugins.currentSub2APICompatVersion') }}</dt>
+              <dd class="font-mono">{{ plugin.compatibility.current_sub2api_version }}</dd>
             </div>
+            <div>
+              <dt>{{ t('admin.plugins.requiredVersion') }}</dt>
+              <dd class="font-mono">{{ plugin.compatibility.required_sub2api_version }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('admin.plugins.recommendedVersion') }}</dt>
+              <dd class="font-mono">{{ plugin.compatibility.recommended_sub2api_version || '—' }}</dd>
+            </div>
+          </dl>
+        </SettingsRow>
 
-            <div class="md:col-span-2">
-              <label
-                class="flex items-center justify-between gap-4 text-xs font-medium text-gray-600 dark:text-gray-300"
-              >
-                <span>{{ t("admin.plugins.rollout") }}</span>
-                <span class="w-11 text-right font-mono"
-                  >{{
-                    rolloutValues[plugin.id] ?? currentRollout(plugin)
-                  }}%</span
-                >
-              </label>
-              <input
-                :value="rolloutValues[plugin.id] ?? currentRollout(plugin)"
-                type="range"
-                min="1"
-                max="100"
-                step="1"
-                class="mt-2 w-full accent-primary-600"
-                :disabled="hasEnabledBinding(plugin)"
-                @input="setRollout(plugin.id, $event)"
-              />
-            </div>
+        <SettingsRow :label="t('admin.plugins.runtime')">
+          <span class="set-state">
+            <StatusDot :tone="plugin.runtime_healthy ? 'ok' : 'off'" />
+            {{ plugin.runtime_healthy ? t('admin.plugins.healthy') : t('admin.plugins.unhealthy') }}
+          </span>
+          <p v-if="plugin.last_error" class="set-meta set-meta__err">{{ plugin.last_error }}</p>
+          <p v-else-if="plugin.runtime_message" class="set-meta">{{ plugin.runtime_message }}</p>
+        </SettingsRow>
+
+        <SettingsRow :label="t('admin.plugins.signature')">
+          <span>{{ t(`admin.plugins.${plugin.signature_status}`) }}</span>
+        </SettingsRow>
+
+        <SettingsRow :label="t('admin.plugins.rollout')" :label-for="`plugin-rollout-${plugin.id}`">
+          <div class="set-range">
+            <input
+              :id="`plugin-rollout-${plugin.id}`"
+              :value="rolloutValues[plugin.id] ?? currentRollout(plugin)"
+              type="range"
+              min="1"
+              max="100"
+              step="1"
+              :disabled="hasEnabledBinding(plugin)"
+              @input="setRollout(plugin.id, $event)"
+            />
+            <span class="set-range__v">{{ rolloutValues[plugin.id] ?? currentRollout(plugin) }}%</span>
           </div>
+        </SettingsRow>
 
-          <div
-            class="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-5 py-4 dark:border-dark-700"
+        <template #foot>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm set-danger-btn set-foot-start"
+            :disabled="busyID === plugin.id || hasEnabledBinding(plugin)"
+            @click="uninstallPlugin(plugin)"
           >
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="busyID === plugin.id"
-              @click="testPlugin(plugin)"
-            >
-              <Icon name="beaker" size="sm" />
-              {{ t("admin.plugins.test") }}
-            </button>
-            <button
-              v-if="hasEnabledBinding(plugin)"
-              type="button"
-              class="btn btn-secondary btn-sm"
-              :disabled="busyID === plugin.id"
-              @click="disablePlugin(plugin)"
-            >
-              <Icon name="ban" size="sm" />
-              {{ t("admin.plugins.disable") }}
-            </button>
-            <button
-              v-else
-              type="button"
-              class="btn btn-primary btn-sm"
-              :disabled="
-                busyID === plugin.id ||
-                plugin.state === 'starting' ||
-                !plugin.compatibility.compatible
-              "
-              @click="enablePlugin(plugin)"
-            >
-              <Icon name="play" size="sm" />
-              {{ t("admin.plugins.enable") }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-danger btn-sm"
-              :disabled="busyID === plugin.id || hasEnabledBinding(plugin)"
-              @click="uninstallPlugin(plugin)"
-            >
-              <Icon name="trash" size="sm" />
-              {{ t("admin.plugins.uninstall") }}
-            </button>
-          </div>
-        </article>
-      </div>
+            {{ t('admin.plugins.uninstall') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :disabled="busyID === plugin.id"
+            @click="testPlugin(plugin)"
+          >
+            {{ t('admin.plugins.test') }}
+          </button>
+          <button
+            v-if="hasEnabledBinding(plugin)"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="busyID === plugin.id"
+            @click="disablePlugin(plugin)"
+          >
+            {{ t('admin.plugins.disable') }}
+          </button>
+          <button
+            v-else
+            type="button"
+            class="btn btn-secondary btn-sm"
+            :disabled="
+              busyID === plugin.id ||
+              plugin.state === 'starting' ||
+              !plugin.compatibility.compatible
+            "
+            @click="enablePlugin(plugin)"
+          >
+            {{ t('admin.plugins.enable') }}
+          </button>
+        </template>
+      </SettingsSection>
 
+      <SettingsSection
+        :title="t('admin.settingsDesk.plugins.rules')"
+        :hint="[t('admin.plugins.description'), t('admin.plugins.runtimeNotice'), t('admin.plugins.menuNotice')].join('\n')"
+      >
+        <SettingsRow :label="t('admin.settingsDesk.plugins.scope')">
+          <p>{{ t('admin.plugins.onlyOpenAI') }}</p>
+          <p class="set-meta">{{ t('admin.plugins.noAccountCoupling') }}</p>
+        </SettingsRow>
+        <SettingsRow :label="t('admin.settingsDesk.plugins.package')">
+          <p>{{ t('admin.plugins.uploadHint') }}</p>
+        </SettingsRow>
+      </SettingsSection>
+    </SettingsDesk>
+
+    <div>
       <BaseDialog
         :show="configPlugin !== null"
         :title="
@@ -350,6 +235,12 @@ import { useAppStore } from "@/stores";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import BaseDialog from "@/components/common/BaseDialog.vue";
 import Icon from "@/components/icons/Icon.vue";
+import PageBar from "@/components/layout/PageBar.vue";
+import UiButton from "@/components/ui/UiButton.vue";
+import StatusDot, { type StatusDotTone } from "@/components/common/StatusDot.vue";
+import SettingsDesk from "@/views/admin/settings/desk/SettingsDesk.vue";
+import SettingsSection from "@/views/admin/settings/desk/SettingsSection.vue";
+import SettingsRow from "@/views/admin/settings/desk/SettingsRow.vue";
 import TotpStepUpDialog from "@/components/auth/TotpStepUpDialog.vue";
 import {
   isStepUpBlocked,
@@ -708,24 +599,19 @@ async function handleBridgeMessage(event: MessageEvent): Promise<void> {
   }
 }
 
-function stateClass(state: PluginInstallation["state"]): string {
-  if (state === "enabled")
-    return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300";
-  if (state === "error" || state === "incompatible")
-    return "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300";
-  if (state === "starting")
-    return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300";
-  return "bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300";
+function stateTone(state: PluginInstallation["state"]): StatusDotTone {
+  if (state === "enabled") return "ok";
+  if (state === "error" || state === "incompatible") return "error";
+  if (state === "starting") return "back";
+  return "off";
 }
 
-function compatibilityClass(
+function compatibilityTone(
   status: PluginInstallation["compatibility"]["status"],
-): string {
-  if (status === "compatible")
-    return "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300";
-  if (status === "untested")
-    return "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300";
-  return "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300";
+): StatusDotTone {
+  if (status === "compatible") return "ok";
+  if (status === "untested") return "back";
+  return "error";
 }
 
 onMounted(() => {

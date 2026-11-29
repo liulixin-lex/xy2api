@@ -6,6 +6,12 @@ export default {
     payment: {
       tiers: '档位',
     },
+    plugins: {
+      identity: '标识',
+      rules: '运行规则',
+      scope: '适用范围',
+      package: '安装包',
+    },
     unsaved: '有未保存的修改',
   },
 }
