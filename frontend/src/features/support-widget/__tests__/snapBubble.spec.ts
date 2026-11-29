@@ -5,6 +5,7 @@ import {
   DEFAULT_BUBBLE_POSITION,
   parseBubblePosition,
   resolveBubblePoint,
+  resolveDefaultBubblePoint,
   snapBubble,
   type BubbleBounds,
 } from '../snapBubble'
@@ -53,5 +54,16 @@ describe('snapBubble', () => {
     expect(parseBubblePosition(JSON.stringify({ side: 'up', topRatio: 7 }))).toEqual({ side: 'right', topRatio: 1 })
     expect(parseBubblePosition('{broken')).toEqual(DEFAULT_BUBBLE_POSITION)
     expect(parseBubblePosition(null)).toEqual(DEFAULT_BUBBLE_POSITION)
+  })
+
+  // 4E: the first spot clears the bottom right corner (the desktop pager reaches 85px up); a phone's tab bar is a
+  // bottom inset, so no spot, dragged or not, sits on it.
+  it('first sits clear of the bottom right corner, above a reserved tab bar', () => {
+    expect(resolveDefaultBubblePoint(bounds(), 104)).toEqual({ x: 1280 - 16 - 56, y: 800 - 104 - 56 })
+    const phone = bounds({ viewportWidth: 390, viewportHeight: 844, bottomInset: 34 + 74 })
+    expect(resolveDefaultBubblePoint(phone, 16)).toEqual({ x: 390 - 16 - 56, y: 844 - 108 - 16 - 56 })
+    expect(clampBubblePoint({ x: 300, y: 840 }, phone).y).toBe(844 - 108 - 16 - 56)
+    // A viewport too short for the clearance keeps the bubble below the header.
+    expect(resolveDefaultBubblePoint(bounds({ viewportHeight: 200 }), 104).y).toBe(80)
   })
 })

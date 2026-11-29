@@ -4,7 +4,7 @@
     :open="open"
     :anchor="bubble.point.value"
     :anchor-size="bubble.size.value"
-    :side="bubble.position.value.side"
+    :side="bubble.side.value"
     :viewport="bubble.viewport.value"
     @close="open = false"
   />
@@ -17,12 +17,15 @@ import { useSupportBadges } from '@/features/support-chat/useSupportBadges'
 import SupportBubble from './SupportBubble.vue'
 import SupportWidgetPanel from './SupportWidgetPanel.vue'
 import { SUPPORT_WIDGET_REOPEN_KEY } from './supportWidgetVisibility'
-import { useFloatingBubble } from './useFloatingBubble'
+import { useFloatingBubble, type BubbleReserve } from './useFloatingBubble'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 
 const WIDGET_SUMMARY_MS = 60_000
 const WIDGET_SUMMARY_AFTER_SEND_MS = 15_000
 const WIDGET_FAST_WINDOW_MS = 10 * 60_000
 const DESKTOP_PX = 1024
+const PHONE_TAB_BAR_PX = 64 + 10
+const DEFAULT_CLEAR_PX = 104
 const SIDEBAR_WIDTH_PX = 256
 const SIDEBAR_COLLAPSED_PX = 72
 
@@ -40,7 +43,16 @@ const leftInset = computed(() => {
   if (viewportWidth.value < DESKTOP_PX || app.sidebarLayouts === 0) return 0
   return app.sidebarCollapsed ? SIDEBAR_COLLAPSED_PX : SIDEBAR_WIDTH_PX
 })
-const bubble = useFloatingBubble(leftInset)
+// Where the bubble keeps clear of the shell (batch 4E): on a phone, above the tab bar (--m-tab-h 64 + --m-tab-gap 10,
+// theme/phone.css), so it never sits on "all", dragged or not. Its first spot also clears the bottom right corner,
+// where a list ends on its pager (85px up on a desktop at 1440 and 1920, 88px above the tab bar on a 390 phone, as
+// measured) and pages on their primary button. A position the user dragged it to is kept as before.
+const phoneShell = usePhoneShell()
+const reserve = computed<BubbleReserve>(() => ({
+  bottom: phoneShell.value && app.sidebarLayouts > 0 ? PHONE_TAB_BAR_PX : 0,
+  defaultClear: DEFAULT_CLEAR_PX,
+}))
+const bubble = useFloatingBubble(leftInset, reserve)
 const badge = computed(() => (auth.isAuthenticated ? userBadge.value : 0))
 // While the panel is open the conversation polls messages itself.
 const conversationVisible = computed(() => open.value)

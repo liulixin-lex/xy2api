@@ -5,6 +5,7 @@ import {
   clampBubblePoint,
   parseBubblePosition,
   resolveBubblePoint,
+  resolveDefaultBubblePoint,
   snapBubble,
   type BubbleBounds,
   type BubblePoint,
@@ -29,11 +30,13 @@ function readSafeAreas(): { top: number; bottom: number } {
   return areas
 }
 
-function loadPosition(): BubblePosition {
+/** The position the user dragged the bubble to, or null before they ever did (the default spot is then computed). */
+function loadPosition(): BubblePosition | null {
   try {
-    return parseBubblePosition(localStorage.getItem(BUBBLE_STORAGE_KEY))
+    const raw = localStorage.getItem(BUBBLE_STORAGE_KEY)
+    return raw === null ? null : parseBubblePosition(raw)
   } catch {
-    return parseBubblePosition(null)
+    return null
   }
 }
 
@@ -51,11 +54,19 @@ function savePosition(position: BubblePosition) {
  * drag is swallowed. The bubble snaps to the nearer side edge on pointerup,
  * pointercancel and lostpointercapture and is re-clamped on resize/rotation.
  */
-export function useFloatingBubble(leftInset: Ref<number>) {
+export interface BubbleReserve {
+  /** Space the page keeps along the bottom edge for itself (a phone's tab bar): the bubble never goes there. */
+  bottom: number
+  /** Where the bubble first sits: its bottom this far above that edge (clear of a pager or a primary button). */
+  defaultClear: number
+}
+
+export function useFloatingBubble(leftInset: Ref<number>, reserve: Ref<BubbleReserve> = ref({ bottom: 0, defaultClear: EDGE_MARGIN_PX })) {
   const { motionReduced: reducedMotion } = useAppearance()
   const viewport = ref({ width: typeof window === 'undefined' ? 1024 : window.innerWidth, height: typeof window === 'undefined' ? 768 : window.innerHeight })
   const safeArea = ref({ top: 0, bottom: 0 })
-  const position = ref<BubblePosition>(loadPosition())
+  const position = ref<BubblePosition | null>(loadPosition())
+  const side = computed(() => position.value?.side ?? 'right')
   const dragPoint = ref<BubblePoint | null>(null)
   let drag: { pointerId: number; startX: number; startY: number; origin: BubblePoint; moved: boolean } | null = null
   let suppressClick = false
@@ -68,9 +79,11 @@ export function useFloatingBubble(leftInset: Ref<number>) {
     margin: EDGE_MARGIN_PX,
     leftInset: leftInset.value,
     topInset: HEADER_HEIGHT_PX + safeArea.value.top,
-    bottomInset: safeArea.value.bottom,
+    bottomInset: safeArea.value.bottom + reserve.value.bottom,
   }))
-  const point = computed(() => dragPoint.value ?? resolveBubblePoint(position.value, bounds.value))
+  const point = computed(
+    () => dragPoint.value ?? (position.value ? resolveBubblePoint(position.value, bounds.value) : resolveDefaultBubblePoint(bounds.value, reserve.value.defaultClear))
+  )
   const dragging = computed(() => dragPoint.value !== null)
   const style = computed(() => ({
     width: `${size.value}px`,
@@ -135,6 +148,7 @@ export function useFloatingBubble(leftInset: Ref<number>) {
 
   return {
     position,
+    side,
     point,
     size,
     bounds,
