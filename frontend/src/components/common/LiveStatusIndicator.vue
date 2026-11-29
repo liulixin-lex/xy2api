@@ -77,7 +77,7 @@ const toggle = () => {
   }
 }
 .live-status:focus-visible {
-  outline: 2px solid theme('colors.primary.500');
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .live-status--stale,

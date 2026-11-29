@@ -311,7 +311,7 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   color: var(--color-text-muted);
 }
 .table-toolbar--compact :deep(.table-toolbar__input:focus-visible) {
-  outline: 2px solid theme('colors.primary.500');
+  outline: 2px solid var(--focus-ring);
   outline-offset: -1px;
   border-color: transparent;
 }
@@ -335,11 +335,12 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   background: var(--color-bg-control);
   color: var(--color-text-primary);
 }
-/* The brand gradient with a soft shadow of its own colour (12.1-5). */
+/* The brand orange with a soft shadow of its own colour (12.1-5; round 10: one colour, the words in --on-brand at
+   5.8:1, where white on the orange was 3.1:1). */
 .table-toolbar--compact :deep(.table-toolbar__btn--primary) {
-  background: linear-gradient(to right, theme('colors.primary.500'), theme('colors.primary.600'));
-  box-shadow: 0 2px 8px -2px theme('colors.primary.500 / 45%');
-  color: #fff;
+  background: var(--btn-primary-bg);
+  box-shadow: 0 2px 8px -2px color-mix(in oklab, var(--btn-primary-bg) 45%, transparent);
+  color: var(--btn-primary-ink);
 }
 .table-toolbar--compact :deep(.table-toolbar__icon-btn) {
   display: inline-grid;
@@ -358,8 +359,8 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
     background: var(--color-bg-control-hover);
   }
   .table-toolbar--compact :deep(.table-toolbar__btn--primary:not(:disabled):hover) {
-    background: linear-gradient(to right, theme('colors.primary.600'), theme('colors.primary.700'));
-    box-shadow: 0 4px 12px -2px theme('colors.primary.500 / 50%');
+    background: color-mix(in oklab, var(--btn-primary-bg) 88%, var(--ink-1));
+    box-shadow: 0 4px 12px -2px color-mix(in oklab, var(--btn-primary-bg) 50%, transparent);
   }
   .table-toolbar--compact :deep(.table-toolbar__icon-btn:not(:disabled):hover) {
     background: var(--color-bg-control-hover);
@@ -373,7 +374,7 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
 }
 .table-toolbar--compact :deep(.table-toolbar__btn:focus-visible),
 .table-toolbar--compact :deep(.table-toolbar__icon-btn:focus-visible) {
-  outline: 2px solid theme('colors.primary.500');
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .table-toolbar--compact :deep(.table-toolbar__divider) {
@@ -588,8 +589,8 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   height: 18px;
   padding: 0 5px;
   border-radius: var(--radius-full);
-  background: theme('colors.primary.500');
-  color: #fff;
+  background: var(--brand);
+  color: var(--on-brand);
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   line-height: 18px;
