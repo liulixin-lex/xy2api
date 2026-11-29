@@ -85,7 +85,10 @@ describe('UsageTable cells', () => {
     const admin = cell(mountTable(ADMIN), 'cost')
     const charged = admin.get('[data-testid="usage-cost-cell"] > span')
     expect(charged.text()).toContain('$1,234.012345')
-    expect(charged.get('span').classes()).toEqual(expect.arrayContaining(['text-green-600', 'dark:text-green-400']))
+    // The site's paid green (styles/status.css .amt-paid → --amt-paid): -700 in light, which keeps 4.5:1 under a
+    // hovered or selected row, where text-green-600 sat at exactly 4.50:1.
+    expect(charged.get('span').classes()).toContain('amt-paid')
+    expect(charged.get('span').classes()).not.toContain('text-green-600')
     expect(charged.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
     const billed = admin.get('[data-testid="usage-account-billed"]')
     expect(billed.text()).toBe('A $0.000237')

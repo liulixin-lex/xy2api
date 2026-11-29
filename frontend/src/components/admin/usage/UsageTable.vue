@@ -282,7 +282,7 @@
                 :title="t('admin.usage.longContextPricingTooltip')"
                 class="inline-flex items-center rounded px-1 py-px text-[10px] font-semibold leading-tight bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30"
               >{{ t('admin.usage.longContext') }}</span>
-              <span class="font-medium text-green-600 dark:text-green-400">{{ formatUsd(row.actual_cost, 6) }}</span>
+              <span class="amt-paid font-medium">{{ formatUsd(row.actual_cost, 6) }}</span>
             </span>
             <button
               type="button"

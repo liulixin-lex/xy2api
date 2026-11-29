@@ -367,7 +367,7 @@ const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.valu
 const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
 
 // ---- The row's action and the drawer ----
-const rowAction = (row: AdminOrderRow) => orderAction(row.status, { canManage: canManage.value, canRefund: canRefund.value })
+const rowAction = (row: AdminOrderRow) => orderAction(row.status, { canManage: canManage.value, canRefund: canRefund.value }, row.paid_at)
 const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
 const drawerOrder = computed(() => (drawer.id === null ? null : detailOrder.value?.id === drawer.id ? detailOrder.value : orders.value.find((o) => o.id === drawer.id) ?? null))
 const rowIds = computed(() => orders.value.map((o) => o.id))
