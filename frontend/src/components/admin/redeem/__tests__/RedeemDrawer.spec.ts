@@ -71,4 +71,35 @@ describe('RedeemDrawer', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.get('[data-test="redeem-edit-msg"]').text()).toContain('admin.commerceDesk.saved')
   })
+
+  it('lets a used code change only its notes, and sends only the notes (3H-20)', async () => {
+    const wrapper = mountDrawer({ tab: 'edit', code: code({ status: 'used', used_by: 12, used_at: '2026-11-02T00:00:00Z', expires_at: '2026-12-01T00:00:00Z' }) })
+    expect(wrapper.find('[data-test="redeem-edit-status"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="redeem-edit-expires"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="redeem-edit-expiry-mode"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="redeem-edit-group"]').exists()).toBe(false)
+    await wrapper.get('[data-test="redeem-edit-notes"]').setValue('given to a partner')
+    await wrapper.get('[data-test="redeem-drawer-edit"]').trigger('submit')
+    await flushPromises()
+    expect(batchUpdate).toHaveBeenCalledWith([7], { notes: 'given to a partner' })
+  })
+
+  it('keeps an edit made while saving as unsaved, and takes only what was sent as saved (3H-10)', async () => {
+    let answer!: (value: unknown) => void
+    batchUpdate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const wrapper = mountDrawer({ tab: 'edit' })
+    const notes = () => wrapper.get<HTMLTextAreaElement>('[data-test="redeem-edit-notes"]')
+    const save = () => wrapper.get<HTMLButtonElement>('[data-test="redeem-edit-save"]').element
+    await notes().setValue('A')
+    await wrapper.get('[data-test="redeem-drawer-edit"]').trigger('submit')
+    await notes().setValue('B')
+    answer({ updated: 1, message: 'ok' })
+    await flushPromises()
+    expect(batchUpdate).toHaveBeenCalledWith([7], { notes: 'A' })
+    expect(notes().element.value).toBe('B')
+    expect(save().disabled).toBe(false)
+    // Putting back what was sent leaves nothing to save.
+    await notes().setValue('A')
+    expect(save().disabled).toBe(true)
+  })
 })
