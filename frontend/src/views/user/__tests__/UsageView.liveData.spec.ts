@@ -7,11 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import UsageView from '../UsageView.vue'
-import UsageTable from '@/components/admin/usage/UsageTable.vue'
-import Select, { type SelectOption } from '@/components/common/Select.vue'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
-import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
 
 const routeState = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 vi.mock('vue-router', () => ({
@@ -188,8 +186,6 @@ function mountUsageView(extraStubs: Record<string, unknown> = {}) {
     },
   })
 }
-
-import UiSegmented from '@/components/ui/UiSegmented.vue'
 
 type ErrorAnswer = { items: Array<{ id: number }>; total: number; page: number; page_size: number; pages: number }
 function deferred<T>() {
