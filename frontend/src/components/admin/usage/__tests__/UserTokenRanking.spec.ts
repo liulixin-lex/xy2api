@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 import UserTokenRanking from '../UserTokenRanking.vue'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, sfcCss, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 const getUserBreakdown = vi.fn()
 
@@ -86,5 +87,36 @@ describe('UserTokenRanking', () => {
 
     expect(getUserBreakdown).toHaveBeenCalledTimes(2)
     expect(getUserBreakdown).toHaveBeenLastCalledWith(expect.objectContaining({ user_id: 9 }))
+  })
+})
+
+// Review 9 #9: the first three ranks in faint gold, silver and bronze (the site's medal tokens), the rest in the quiet
+// ink. The real table with the app's compiled CSS and its own scoped CSS: the final colour of each rank cell.
+describe('UserTokenRanking medals (review 9 #9)', () => {
+  it.each<Theme>(['light', 'dark'])('%s: the first three ranks read in the medal colours, the fourth in the quiet ink', async (theme) => {
+    getUserBreakdown.mockReset().mockResolvedValue({ users: [item(1, 400), item(2, 300), item(3, 200), item(4, 100)] })
+    setTheme(theme)
+    const wrapper = mount(UserTokenRanking, {
+      props: { startDate: '2026-07-01', endDate: '2026-07-08', filters: {} },
+      global: { stubs: { Select: true, LoadingSpinner: true } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const remove = await applyAppStyles({ inline: sfcCss('components/admin/usage/UserTokenRanking.vue', UserTokenRanking as never) })
+    const root = getComputedStyle(document.documentElement)
+    const cells = wrapper.findAll('td.utr__rk').map((td) => td.element)
+    expect(cells.map((td) => td.getAttribute('data-rank'))).toEqual(['1', '2', '3', null])
+    const colours = cells.map((td) => textColor(td))
+    const quiet = parseColor(root.getPropertyValue('--ink-3'))
+    expect(sameColor(colours[3], quiet)).toBe(true)
+    for (const rank of [1, 2, 3]) {
+      const got = colours[rank - 1]
+      expect(sameColor(got, quiet), `rank ${rank} is the quiet ink`).toBe(false)
+      expect(sameColor(got, parseColor(root.getPropertyValue(`--medal-${rank}`))), `rank ${rank}`).toBe(true)
+      expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    }
+    remove()
+    wrapper.unmount()
+    setTheme('light')
   })
 })

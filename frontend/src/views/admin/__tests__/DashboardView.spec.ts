@@ -7,6 +7,7 @@ import type { DashboardStats } from '@/types'
 import DashboardView from '../DashboardView.vue'
 import { AreaChart } from '@/components/viz'
 import { createShellBar, SHELL_BAR_KEY } from '@/components/layout/shellBar'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 const api = vi.hoisted(() => ({
   getSnapshotV2: vi.fn(),
@@ -289,5 +290,32 @@ describe('admin DashboardView', () => {
     expect(w.findComponent(AreaChart).props('data').values[11]).toBe(100)
     expect(w.findComponent(AreaChart).props('data').overlays).toBeUndefined()
   })
-})
 
+  // Review 9 #9: the Top 12's first three ranks in the medal colours. The paper is a rank scope (--rank-1 … --rank-5 are
+  // its chart's ramp from the metric colour): the medals must not take those, and the ramp stays the metric's.
+  it.each<Theme>(['light', 'dark'])('%s: the Top 12 ranks its first three in the medal colours, the chart keeps its ramp', async (theme) => {
+    const today = ymd(new Date())
+    const users = [7, 8, 9, 10].map((id, i) => ({ date: `${today} 00:00`, user_id: id, username: `u${id}`, email: `u${id}@example.com`, requests: 40 - i, tokens: 9000 - i * 1000, cost: 1, actual_cost: 4 - i }))
+    api.getUserUsageTrend.mockResolvedValue({ trend: users })
+    setTheme(theme)
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    const remove = await applyAppStyles({ files: ['components/admin/dashboard/dashboard.css'] })
+    const root = getComputedStyle(document.documentElement)
+    const ranks = w.findAll('.urow__rk').map((el) => el.element)
+    expect(ranks.slice(0, 4).map((el) => el.getAttribute('data-rank'))).toEqual(['1', '2', '3', null])
+    const quiet = parseColor(root.getPropertyValue('--ink-3'))
+    expect(sameColor(textColor(ranks[3]), quiet)).toBe(true)
+    for (const rank of [1, 2, 3]) {
+      const got = textColor(ranks[rank - 1])
+      expect(sameColor(got, quiet), `rank ${rank} is the quiet ink`).toBe(false)
+      expect(sameColor(got, parseColor(root.getPropertyValue(`--medal-${rank}`))), `rank ${rank}`).toBe(true)
+      expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    }
+    // The chart's ramp in the paper's scope: rank 1 is the metric colour itself.
+    const paper = w.get('[data-testid="dash-paper"]').element
+    expect(sameColor(parseColor('var(--rank-1)', paper), parseColor('var(--rank-base)', paper))).toBe(true)
+    remove()
+    setTheme('light')
+  })
+})

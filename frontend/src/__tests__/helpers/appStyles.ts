@@ -141,7 +141,10 @@ const num = (v: string, scale = 1) => (v.endsWith('%') ? (parseFloat(v) / 100) *
  * the app's tokens use. `el` resolves any var() left in a value.
  */
 export function parseColor(value: string, el: Element = document.documentElement): Rgba {
-  const v = value.trim().replace(/var\((--[\w-]+)(?:,\s*([^()]*(?:\([^()]*\))*[^()]*))?\)/g, (_, name: string, fallback?: string) => getComputedStyle(el).getPropertyValue(name).trim() || (fallback ?? ''))
+  let v = value.trim()
+  for (let i = 0; i < 8 && v.includes('var('); i++) {
+    v = v.replace(/var\((--[\w-]+)(?:,\s*([^()]*(?:\([^()]*\))*[^()]*))?\)/g, (_, name: string, fallback?: string) => getComputedStyle(el).getPropertyValue(name).trim() || (fallback ?? ''))
+  }
   if (v === 'transparent') return [0, 0, 0, 0]
   if (v.startsWith('#')) {
     const hex = v.length === 4 ? [...v.slice(1)].map((c) => c + c).join('') : v.slice(1)

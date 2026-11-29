@@ -220,10 +220,11 @@
   --rate-low: var(--color-emerald-700);
   --rate-high: var(--color-amber-700);
 
-  /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). */
-  --rank-1: oklch(54% 0.105 86);
-  --rank-2: oklch(53% 0.016 258);
-  --rank-3: oklch(53% 0.105 52);
+  /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). Their own names: --rank-1 … -5
+     are the charts' ramp from the metric colour (theme/core.css, re-set on every data-rank-scope). */
+  --medal-1: oklch(54% 0.105 86);
+  --medal-2: oklch(53% 0.016 258);
+  --medal-3: oklch(53% 0.105 52);
 }
 .dark {
   --tone-info-ink: var(--color-sky-300);
@@ -235,9 +236,9 @@
   --amt-account: var(--color-orange-300);
   --rate-low: var(--color-emerald-300);
   --rate-high: var(--color-amber-300);
-  --rank-1: oklch(85% 0.105 88);
-  --rank-2: oklch(84% 0.014 258);
-  --rank-3: oklch(79% 0.085 55);
+  --medal-1: oklch(85% 0.105 88);
+  --medal-2: oklch(84% 0.014 258);
+  --medal-3: oklch(79% 0.085 55);
 }
 
 /* Platform identity: an element with data-pf="<platform>" gets --pf-ink (words), --pf-fill (a wash), --pf-line (a
