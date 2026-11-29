@@ -289,7 +289,7 @@
             >
               <Icon name="infoCircle" size="xs" class="text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" />
             </button>
-            <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="whitespace-nowrap text-right text-[11px] text-orange-500 dark:text-orange-400">
+            <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="amt-account whitespace-nowrap text-right text-[11px]">
               A {{ formatUsd(accountBilled(row), 6) }}
             </span>
           </div>

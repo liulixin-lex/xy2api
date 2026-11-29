@@ -7,7 +7,7 @@ import { mount } from '@vue/test-utils'
 
 import UsageTable from '../UsageTable.vue'
 import DataTable from '@/components/common/DataTable.vue'
-import { applyAppStyles, setTheme } from '@/__tests__/helpers/appStyles'
+import { applyAppStyles, contrast, MEASURED_PAPER, over, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 vi.mock('@/utils/ipGeoLookup', () => ({ getEntry: vi.fn(() => ({ status: 'idle' })), fetchOne: vi.fn(), fetchBatch: vi.fn() }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }))
@@ -104,5 +104,21 @@ describe('UsageTable real cells: the frozen identity wraps in its column (review
     const last = cells[cells.length - 1]
     expect(last.element.classList.contains('sticky-col-right')).toBe(true)
     expect(last.find('button').exists()).toBe(true)
+  })
+})
+
+describe('UsageTable real cells: the account charge reads at 4.5:1 (review 9 #7)', () => {
+  it.each<Theme>(['light', 'dark'])('%s: "A $…" in the account-charge orange, on the paper and every row state', async (theme) => {
+    setWidth(1440)
+    setTheme(theme)
+    const w = await mountTable({ viewer: 'admin', columns: ADMIN_COLUMNS })
+    const billed = w.get('[data-testid="usage-account-billed"]').element
+    const root = getComputedStyle(document.documentElement)
+    const got = textColor(billed)
+    expect(sameColor(got, parseColor(root.getPropertyValue('--amt-account')))).toBe(true)
+    const paper = MEASURED_PAPER[theme]
+    // The row's own backgrounds: hover, ticked, ticked under the pointer (tokens over the paper).
+    const states = ['--color-bg-row-hover', '--color-bg-selected', '--color-bg-selected-hover'].map((token) => over(parseColor(root.getPropertyValue(token)), paper))
+    for (const bg of [paper, ...states]) expect(contrast(got, bg), `on ${bg.map(Math.round)}`).toBeGreaterThanOrEqual(4.5)
   })
 })
