@@ -1,0 +1,399 @@
+/*
+ * The batch image jobs (list page type, after the keys page): one paper holding the tool row, the table and the pager;
+ * two-line cells, the job's detail in the drawer. Class names start with bd- (global sheet, imported by the page).
+ * Colours only through the theme's tokens.
+ */
+
+/* ---- The tool row: the list desk's row (ListToolRow) with an open range, the list counting by cursor ---- */
+.bd-tools {
+  --cell-pad-x: 20px;
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 10px var(--cell-pad-x);
+  border-bottom: 1px solid var(--line);
+}
+.bd-search {
+  position: relative;
+  display: inline-flex;
+  width: 240px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transition: box-shadow var(--motion-fast) var(--ease-out);
+}
+.bd-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+.bd-search__i {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.bd-search__in {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px 0 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  outline: none;
+}
+.bd-search__in::placeholder {
+  color: var(--ink-3);
+}
+.bd-search__in::-webkit-search-cancel-button {
+  display: none;
+}
+.bd-filter {
+  width: 128px;
+}
+.bd-filter--key {
+  width: 160px;
+}
+.bd-tools__sp {
+  flex: 1;
+}
+.bd-tools__range {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.bd-sheet__field {
+  display: grid;
+  gap: 6px;
+}
+.bd-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+/* ---- Cells ---- */
+.bd-task {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 4px;
+  /* Names that wrap (a phone's frozen column) never leave one character alone on their last line. */
+  text-wrap: pretty;
+}
+/* Rows without an expander keep its room while any row on the page has one, so the names start in one column. */
+.bd-task.has-lead:not(:has(.bd-expand)) {
+  padding-left: 28px;
+}
+/* A retry under its job: indented by one step from 768px (a phone's frozen column keeps the name's width). */
+@media (min-width: 768px) {
+  .bd-task.has-lead.is-child:not(:has(.bd-expand)) {
+    padding-left: 52px;
+  }
+}
+.bd-expand {
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  margin-top: -3px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.bd-expand::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
+}
+@media (hover: hover) {
+  .bd-expand:hover {
+    background: var(--surface-hover);
+    color: var(--ink-1);
+  }
+}
+.bd-expand:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .bd-task.has-lead:not(:has(.bd-expand)) {
+    padding-left: 36px;
+  }
+  .bd-task.has-lead.is-child:not(:has(.bd-expand)) {
+    padding-left: 36px;
+  }
+  .bd-expand {
+    width: 32px;
+    height: 32px;
+    margin: -7px 0 0 -4px;
+  }
+}
+/* A phone shows about 160px of the scrolling columns between the frozen ones: the model wraps at its hyphens. */
+@media (max-width: 767px) {
+  .bd-model {
+    max-width: 144px;
+    white-space: normal;
+  }
+}
+.bd-err {
+  color: var(--err-ink);
+}
+.bd-danger {
+  color: var(--err-ink);
+}
+.bd-empty {
+  align-items: center;
+  padding: 40px var(--cell-pad-x);
+}
+
+/* ---- The prompt in full: the popover material, beside the item's prompt ---- */
+.bd-prompt-pop {
+  position: fixed;
+  z-index: 9999;
+  max-width: min(420px, calc(100vw - 16px));
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--pop-shadow);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  user-select: text;
+}
+.bd-prompt-pop__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.bd-prompt-pop__copy {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-micro);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.bd-prompt-pop__copy:hover {
+  background: var(--surface-hover);
+}
+.bd-prompt-pop__copy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.bd-prompt-pop__text {
+  max-height: 12rem;
+  margin: 0;
+  overflow-y: auto;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+
+/* ---- The drawer ---- */
+.bd-dhead {
+  --dkv-cols: 4;
+}
+@media (max-width: 559px) {
+  .bd-dhead {
+    --dkv-cols: 2;
+  }
+}
+.bd-dhead dd {
+  overflow-wrap: anywhere;
+}
+.bd-dacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--cell-pad-x);
+  border-top: 1px solid var(--line);
+}
+.bd-dacts__sp {
+  flex: 1;
+}
+.bd-items .dsec__head {
+  align-items: center;
+}
+.bd-items .dsec__read {
+  margin-left: 0;
+}
+.bd-items__refresh {
+  margin-left: auto;
+}
+.bd-items__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bd-item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.bd-item:first-child {
+  border-top: 0;
+}
+.bd-item.is-recovered {
+  color: var(--ink-3);
+}
+.bd-item__thumb {
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.bd-item__shot,
+.bd-item__load,
+.bd-item__none {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+}
+.bd-item__shot,
+.bd-item__load {
+  cursor: pointer;
+}
+.bd-item__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (hover: hover) {
+  .bd-item__load:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--ink-1);
+  }
+}
+.bd-item__load:disabled {
+  cursor: wait;
+}
+.bd-item__shot:focus-visible,
+.bd-item__load:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.bd-item__body {
+  text-wrap: pretty;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 4px;
+}
+.bd-item__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: var(--fs-small);
+}
+.bd-item__id {
+  color: var(--ink-1);
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.bd-item.is-recovered .bd-item__id {
+  color: var(--ink-3);
+}
+.bd-item__prompt {
+  margin: 0;
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  cursor: default;
+}
+.bd-item.is-recovered .bd-item__prompt {
+  color: var(--ink-3);
+}
+.bd-item__prompt:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.bd-item__result {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.bd-dempty__t {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+}
+
+/* ---- The usage guide's instruction and the image preview ---- */
+.bd-guide {
+  max-width: none;
+}
+.bd-guide > :is(p, ol) {
+  max-width: 68ch;
+}
+.bd-guide__code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bd-guide__code:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.bd-shot {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+.bd-shot__frame {
+  display: grid;
+  min-height: 420px;
+  place-items: center;
+  padding: 16px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+}
+.bd-shot__frame img {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+}
+.bd-shot__note {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+}
+
+/* ---- The create dialog's "images per prompt" select ---- */
+.batch-output-count-select {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 34px 0 14px;
+  line-height: 36px;
+}

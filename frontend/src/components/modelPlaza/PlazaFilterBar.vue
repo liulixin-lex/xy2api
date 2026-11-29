@@ -71,7 +71,7 @@
           :disabled="!rateEnabled(r)"
           @click="$emit('update:rate', r)"
         >
-          {{ r }}<span class="pz-chip__unit">x</span>
+          {{ formatRate(r) }}
         </button>
       </div>
     </div>
@@ -108,6 +108,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import type { GroupPlatform } from '@/types'
+import { formatRate } from './plazaRate'
 
 const props = defineProps<{
   /** 数据中出现的平台(去重排序后)。 */
@@ -181,7 +182,6 @@ function rateEnabled(r: number): boolean {
 .pz-chip.is-on { background: var(--seg-thumb-bg, var(--ink-1)); color: var(--seg-thumb-ink, var(--ink-inverse)); box-shadow: none; }
 .pz-chip:disabled { cursor: not-allowed; opacity: .4; }
 .pz-chip--num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-.pz-chip__unit { font-family: var(--tp-unit, var(--font-accent)); font-style: italic; font-size: 1.05em; margin-left: 1px; opacity: .8; font-synthesis: none; }
 .pz-search { position: relative; width: 100%; max-width: 320px; }
 .pz-search__icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
 .pz-search__input.input { min-height: 34px; padding-left: 34px; padding-right: 34px; }
