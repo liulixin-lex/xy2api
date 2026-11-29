@@ -70,12 +70,14 @@
   max-width: min(320px, var(--tip-room-w, 320px));
   max-height: var(--tip-room-h, none);
   overflow: hidden;
-  padding: 4px 8px;
+  padding: 3px 8px;
   background: var(--color-tooltip-bg);
   color: var(--color-tooltip-text);
   box-shadow: var(--shadow-popover);
-  font-size: 13px;
-  line-height: 16px;
+  /* Round 10: 13px on a 20px line (it was 16px: several lines of Chinese, an ⓘ's paragraphs, read cramped); a one-line
+     tip stays about as tall as before (3px + 20px + 3px). */
+  font-size: var(--fs-small);
+  line-height: 20px;
   /* Its own line breaks kept; a line longer than the box (a very long email) wraps inside it instead of running out
      of it (7s-1). Lines that fit size the box as before. */
   white-space: pre-wrap;
@@ -101,6 +103,7 @@
   min-width: min(168px, var(--tip-room-w, 168px));
   max-width: min(340px, var(--tip-room-w, 340px));
   padding: 10px 12px;
+  line-height: 18px; /* a grid of short data lines: a step tighter than a paragraph tip, never 16px */
   border-radius: 10px;
   white-space: normal;
 }
