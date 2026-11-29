@@ -79,25 +79,26 @@
       <h1 class="au-title">{{ t('auth.oauth.callbackTitle') }}</h1>
       <p class="au-lede">{{ t('auth.oauth.callbackHint') }}</p>
 
+      <!-- The values are read-only and written whole (a long URL wraps; 4E), each with its copy button -->
       <div class="au-form">
         <div class="au-field">
           <label for="oauth-code" class="au-label">{{ t('auth.oauth.code') }}</label>
           <div class="au-row">
-            <input id="oauth-code" class="input au-input au-input--mono" :value="code" readonly />
+            <output id="oauth-code" class="au-value">{{ code }}</output>
             <button class="btn btn--secondary" type="button" :disabled="!code" @click="copy(code, 'code')">{{ copiedKey === 'code' ? t('common.copied') : t('common.copy') }}</button>
           </div>
         </div>
         <div class="au-field">
           <label for="oauth-state" class="au-label">{{ t('auth.oauth.state') }}</label>
           <div class="au-row">
-            <input id="oauth-state" class="input au-input au-input--mono" :value="state" readonly />
+            <output id="oauth-state" class="au-value">{{ state }}</output>
             <button class="btn btn--secondary" type="button" :disabled="!state" @click="copy(state, 'state')">{{ copiedKey === 'state' ? t('common.copied') : t('common.copy') }}</button>
           </div>
         </div>
         <div class="au-field">
           <label for="oauth-url" class="au-label">{{ t('auth.oauth.fullUrl') }}</label>
           <div class="au-row">
-            <input id="oauth-url" class="input au-input au-input--mono" :value="fullUrl" readonly />
+            <output id="oauth-url" class="au-value">{{ fullUrl }}</output>
             <button class="btn btn--secondary" type="button" :disabled="!fullUrl" @click="copy(fullUrl, 'url')">{{ copiedKey === 'url' ? t('common.copied') : t('common.copy') }}</button>
           </div>
         </div>

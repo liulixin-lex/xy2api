@@ -110,8 +110,10 @@ describe('OAuthCallbackView', () => {
     expect(wrapper.text()).toContain('auth.oauth.callbackTitle')
     expect(wrapper.text()).toContain('auth.oauth.callbackHint')
     expect(wrapper.text()).toContain('common.copy')
-    expect(wrapper.find('input[value="oauth-code"]').exists()).toBe(true)
-    expect(wrapper.find('input[value="oauth-state"]').exists()).toBe(true)
+    // 4E: read-only values written whole (they wrap), each named by its label
+    expect(wrapper.get('output#oauth-code').text()).toBe('oauth-code')
+    expect(wrapper.get('output#oauth-state').text()).toBe('oauth-state')
+    expect(wrapper.get('label[for="oauth-code"]').exists()).toBe(true)
   })
 
   it('tells callback errors in place with the way back to sign-in, not as a toast', () => {
@@ -137,7 +139,7 @@ describe('OAuthCallbackView', () => {
     expect(exchangePendingOAuthCompletionMock).toHaveBeenCalledTimes(1)
     expect(wrapper.text()).toContain('auth.oauth.invalidCallbackTitle')
     expect(wrapper.text()).toContain('auth.oauth.invalidCallbackHint')
-    expect(wrapper.find('input[readonly]').exists()).toBe(false)
+    expect(wrapper.find('output.au-value').exists()).toBe(false)
   })
 
   it('forwards frontend email oauth provider callbacks back to the backend callback endpoint', async () => {

@@ -87,6 +87,13 @@
 /* A row: an input and its button (a code and "send code") */
 .au-row { display: flex; gap: 10px; min-width: 0; }
 .au-row > .au-input { flex: 1 1 auto; min-width: 0; }
+/* A read-only value to copy (the OAuth code page): the input's box, the code face, written whole (a long URL wraps) */
+.au-value {
+  display: flex; flex: 1 1 auto; min-width: 0; min-height: 44px; align-items: center;
+  padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface-base);
+  color: var(--ink-2); font-family: var(--tp-code, var(--font-mono)); font-size: var(--fs-small); line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .au-row > .btn { flex: none; min-height: 44px; }
 
 /* In place: under a field, above an action. A status dot and the words, never a coloured box. */
