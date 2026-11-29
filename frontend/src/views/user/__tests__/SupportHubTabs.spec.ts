@@ -28,7 +28,6 @@ const stubs = {
   SupportChatConversation: { props: ['active'], template: '<div data-testid="conversation" :data-active="active" />' },
   AdminTicketList: { template: '<div data-testid="admin-ticket-list"><slot name="actions" /></div>' },
   AdminSupportChatInbox: { template: '<div data-testid="chat-inbox"><slot name="header" /></div>' },
-  SupportAlertToggles: { template: '<div data-testid="alert-toggles" />' },
   // The admin hub's switch and alerts live in the floating bar: render its slots in place.
   PageBar: { template: '<div><slot name="scope" /><slot name="actions" /></div>' },
 }

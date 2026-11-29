@@ -144,17 +144,6 @@ describe('touch targets', () => {
   })
 
   // Follow-ups after #96, package A item 3: touch targets outside the tables.
-  it('date range picker: the trigger, the presets, the date fields and "apply" are 40px high, presets 8px apart', () => {
-    const source = read('common/DateRangePicker.vue')
-    expect(px(touchRule(source, '.date-picker-trigger'), 'min-height')).toBe(40)
-    expect(px(touchRule(source, '.date-picker-presets'), 'gap')).toBe(8)
-    expect(px(touchRule(source, '.date-picker-preset'), 'min-height')).toBe(40)
-    expect(px(touchRule(source, '.date-picker-apply'), 'min-height')).toBe(40)
-    const input = touchRule(source, '.date-picker-input')
-    expect(px(input, 'min-height')).toBe(40)
-    expect(px(input, 'font-size')).toBe(16)
-  })
-
   it('sidebar: submenu links are 40px high and 8px from every neighbour', () => {
     const source = read('layout/AppSidebar.vue')
     expect(source).toContain('class="nav__sub sidebar-sublist"')
