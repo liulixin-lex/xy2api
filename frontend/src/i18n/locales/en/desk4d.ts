@@ -3,6 +3,16 @@
  * channels, channel status and the reading pages.
  */
 export default {
+  monitorDesk: {
+    dataThrough: 'Data through',
+    window: 'Window',
+    seconds: 'Every {n}s',
+    minutes: 'Every {n} min',
+    overall: {
+      operational: 'All operational',
+      degraded: 'Degraded'
+    }
+  },
   chatDesk: {
     chat: 'Chat',
     messages: '{count} messages',

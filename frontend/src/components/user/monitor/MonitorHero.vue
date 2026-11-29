@@ -1,66 +1,69 @@
 <template>
-  <section class="py-3 md:py-4">
-    <div class="flex items-center justify-end gap-3 flex-wrap">
-      <div
-        v-roving-tabs role="tablist"
-        class="inline-flex p-0.5 rounded-xl bg-gray-100 dark:bg-dark-800 border border-gray-200/60 dark:border-dark-700/60 text-xs"
-      >
-        <button
-          v-for="opt in windowOptions"
-          :key="opt.value"
-          type="button"
-          role="tab"
-          :aria-selected="window === opt.value"
-          class="px-3 py-1 rounded-lg transition-colors"
-          :class="window === opt.value
-            ? 'bg-white dark:bg-dark-700 shadow-sm text-gray-900 dark:text-white font-semibold'
-            : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'"
-          @click="emit('update:window', opt.value)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
-
-      <span
-        class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold tracking-wider uppercase"
-        :class="overallChipClass"
-      >
-        <span
-          class="w-1.5 h-1.5 rounded-full mr-1.5"
-          :class="overallDotClass"
-        ></span>
-        {{ overallLabel }}
-      </span>
-
-      <button
-        type="button"
-        class="h-8 w-8 rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-dark-700 transition-colors disabled:opacity-50"
-        :disabled="loading"
-        :title="t('common.refresh')"
-        @click="emit('refresh')"
-      >
-        <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-      </button>
-
-      <AutoRefreshButton
-        v-if="autoRefresh"
-        :enabled="autoRefresh.enabled.value"
-        :interval-seconds="autoRefresh.intervalSeconds.value"
-        :countdown="autoRefresh.countdown.value"
-        :intervals="autoRefresh.intervals"
-        @update:enabled="autoRefresh.setEnabled"
-        @update:interval="autoRefresh.setInterval"
+  <!-- The channel status page's part of the floating bar (batch 3 page guide §1): the window, the overall state,
+       auto refresh (its period in a menu) and refresh. -->
+  <PageBar
+    :stamp="stamp"
+    :auto-refresh="autoRefresh ? autoRefresh.enabled.value : undefined"
+    :refresh-interval="(autoRefresh?.intervalSeconds.value ?? intervalSeconds) * 1000"
+    :refreshing="loading"
+    @update:auto-refresh="(v: boolean) => autoRefresh?.setEnabled(v)"
+    @refresh="emit('refresh')"
+  >
+    <template #scope>
+      <UiSegmented
+        :model-value="window"
+        size="sm"
+        :options="windowOptions"
+        :aria-label="t('monitorDesk.window')"
+        data-testid="monitor-window"
+        @update:model-value="(v: MonitorWindow) => emit('update:window', v)"
       />
-    </div>
-  </section>
+    </template>
+    <template #filters>
+      <span class="ld-state mh-overall" :class="{ 'is-quiet': overallStatus === 'operational' }" data-testid="monitor-overall">
+        <StatusDot :tone="overallStatus === 'operational' ? 'ok' : 'back'" />{{ overallLabel }}
+      </span>
+    </template>
+    <template v-if="autoRefresh" #actions>
+      <button
+        ref="periodRef"
+        type="button"
+        class="btn btn-ghost btn-sm mh-period"
+        :aria-expanded="periodOpen ? 'true' : 'false'"
+        aria-haspopup="menu"
+        :aria-label="t('common.autoRefresh.title')"
+        data-testid="monitor-period"
+        @click="periodOpen = !periodOpen"
+      >
+        <span class="num">{{ periodLabel(autoRefresh.intervalSeconds.value) }}</span>
+        <Icon name="chevronDown" size="xs" />
+      </button>
+      <UiMenu
+        v-model:open="periodOpen"
+        :anchor="periodRef"
+        :items="periodItems"
+        :aria-label="t('common.autoRefresh.title')"
+        @select="(item) => autoRefresh?.setInterval(Number(item.key))"
+      />
+    </template>
+  </PageBar>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { vRovingTabs } from '@/utils/rovingTabs'
+/**
+ * The channel status page's bar (batch 4 · 4D): the 7 / 15 / 30 day window, the overall state as a dot and a word,
+ * the bar's auto-refresh switch and refresh (its ring runs the chosen period), and the period itself in a small menu.
+ */
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
-import AutoRefreshButton from '@/components/common/AutoRefreshButton.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem } from '@/components/ui/types'
+import '@/components/admin/listDesk/listDesk.css'
 export type MonitorWindow = '7d' | '15d' | '30d'
 export type OverallStatus = 'operational' | 'degraded'
 
@@ -69,6 +72,8 @@ const props = defineProps<{
   intervalSeconds: number
   window: MonitorWindow
   loading: boolean
+  /** When the list last came back */
+  syncedAt?: Date | null
   autoRefresh?: {
     enabled: { value: boolean }
     intervalSeconds: { value: number }
@@ -92,26 +97,23 @@ const windowOptions = computed<{ value: MonitorWindow; label: string }[]>(() => 
   { value: '30d', label: t('channelStatus.windowTab.30d') },
 ])
 
-const overallLabel = computed(() => t(`channelStatus.overall.${props.overallStatus}`))
+const overallLabel = computed(() => t(`monitorDesk.overall.${props.overallStatus}`))
+const stamp = computed(() => (props.syncedAt ? stampTime(props.syncedAt) : null))
 
-const overallChipClass = computed(() => {
-  switch (props.overallStatus) {
-    case 'operational':
-      return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-    case 'degraded':
-    default:
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-  }
-})
-
-const overallDotClass = computed(() => {
-  switch (props.overallStatus) {
-    case 'operational':
-      return 'bg-emerald-500 animate-pulse'
-    case 'degraded':
-    default:
-      return 'bg-amber-500 animate-pulse'
-  }
-})
-
+const periodRef = ref<HTMLElement | null>(null)
+const periodOpen = ref(false)
+const periodLabel = (seconds: number) => (seconds % 60 === 0 ? t('monitorDesk.minutes', { n: seconds / 60 }) : t('monitorDesk.seconds', { n: seconds }))
+const periodItems = computed<MenuItem[]>(() =>
+  (props.autoRefresh?.intervals ?? []).map((s) => ({ key: String(s), label: periodLabel(s), checked: props.autoRefresh?.intervalSeconds.value === s }))
+)
 </script>
+
+<style scoped>
+.mh-overall {
+  font-size: var(--fs-small);
+}
+.mh-period {
+  gap: 4px;
+  font-size: var(--fs-small);
+}
+</style>
