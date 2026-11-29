@@ -62,21 +62,21 @@
       <div data-field="name">
         <label class="input-label" for="pa-ed-name">{{ t('admin.promptAudit.pool.name') }}</label>
         <div>
-          <input id="pa-ed-name" v-model="editing.name" class="input" :class="{ 'is-invalid': issues.is('name') }" :aria-invalid="issues.is('name') || undefined" :aria-label="t('admin.promptAudit.pool.name')" />
+          <input id="pa-ed-name" v-model="editing.name" class="input" :class="{ 'input-error': issues.is('name') }" :aria-invalid="issues.is('name') || undefined" :aria-label="t('admin.promptAudit.pool.name')" />
           <p v-if="issues.text('name')" class="input-error-text" role="alert">{{ issues.text('name') }}</p>
         </div>
       </div>
       <div data-field="id">
         <label class="input-label" for="pa-ed-id">{{ t('admin.promptAudit.pool.id') }}</label>
         <div>
-          <input id="pa-ed-id" v-model="editing.id" class="input pa-ed__code" :class="{ 'is-invalid': issues.is('id') }" :disabled="editingIndex >= 0" :aria-invalid="issues.is('id') || undefined" :aria-label="t('admin.promptAudit.pool.id')" />
+          <input id="pa-ed-id" v-model="editing.id" class="input pa-ed__code" :class="{ 'input-error': issues.is('id') }" :disabled="editingIndex >= 0" :aria-invalid="issues.is('id') || undefined" :aria-label="t('admin.promptAudit.pool.id')" />
           <p v-if="issues.text('id')" class="input-error-text" role="alert">{{ issues.text('id') }}</p>
         </div>
       </div>
       <div data-field="base_url">
         <label class="input-label" for="pa-ed-url">{{ t('admin.promptAudit.pool.baseUrl') }}</label>
         <div>
-          <input id="pa-ed-url" v-model="editing.base_url" class="input pa-ed__code" :class="{ 'is-invalid': issues.is('base_url') }" inputmode="url" :aria-invalid="issues.is('base_url') || undefined" :aria-label="t('admin.promptAudit.pool.baseUrl')" />
+          <input id="pa-ed-url" v-model="editing.base_url" class="input pa-ed__code" :class="{ 'input-error': issues.is('base_url') }" inputmode="url" :aria-invalid="issues.is('base_url') || undefined" :aria-label="t('admin.promptAudit.pool.baseUrl')" />
           <p v-if="issues.text('base_url')" class="input-error-text" role="alert">{{ issues.text('base_url') }}</p>
         </div>
       </div>
@@ -104,14 +104,14 @@
       <div class="pa-ed__sep" data-field="timeout_ms">
         <label class="input-label" for="pa-ed-timeout">{{ t('admin.promptAudit.pool.timeout') }}</label>
         <div>
-          <input id="pa-ed-timeout" v-model.number="editing.timeout_ms" class="input input--num pa-ed__num" type="number" min="100" max="30000" :class="{ 'is-invalid': issues.is('timeout_ms') }" :aria-invalid="issues.is('timeout_ms') || undefined" :aria-label="t('admin.promptAudit.pool.timeout')" />
+          <input id="pa-ed-timeout" v-model.number="editing.timeout_ms" class="input input--num pa-ed__num" type="number" min="100" max="30000" :class="{ 'input-error': issues.is('timeout_ms') }" :aria-invalid="issues.is('timeout_ms') || undefined" :aria-label="t('admin.promptAudit.pool.timeout')" />
           <p v-if="issues.text('timeout_ms')" class="input-error-text" role="alert">{{ issues.text('timeout_ms') }}</p>
         </div>
       </div>
       <div data-field="input_limit">
         <label class="input-label" for="pa-ed-limit">{{ t('admin.promptAudit.pool.inputLimit') }}</label>
         <div>
-          <input id="pa-ed-limit" v-model.number="editing.input_limit" class="input input--num pa-ed__num" type="number" min="128" max="100000" :class="{ 'is-invalid': issues.is('input_limit') }" :aria-invalid="issues.is('input_limit') || undefined" :aria-label="t('admin.promptAudit.pool.inputLimit')" />
+          <input id="pa-ed-limit" v-model.number="editing.input_limit" class="input input--num pa-ed__num" type="number" min="128" max="100000" :class="{ 'input-error': issues.is('input_limit') }" :aria-invalid="issues.is('input_limit') || undefined" :aria-label="t('admin.promptAudit.pool.inputLimit')" />
           <p v-if="issues.text('input_limit')" class="input-error-text" role="alert">{{ issues.text('input_limit') }}</p>
         </div>
       </div>

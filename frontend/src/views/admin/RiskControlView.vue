@@ -387,7 +387,7 @@
                 <p class="rc-set__lead">{{ apiKeysModeHint }}</p>
               </SettingsRow>
               <SettingsRow :label="t('admin.riskDesk.newKeys')" label-for="rc-set-keys" data-field="api_keys_text">
-                <textarea id="rc-set-keys" v-model="configForm.api_keys_text" class="input rc-set__area rc-code" :class="{ 'is-invalid': issues.is('api_keys_text') }" :placeholder="apiKeysPlaceholder" autocomplete="new-password" :disabled="configForm.clear_api_key" :aria-invalid="issues.is('api_keys_text') || undefined"></textarea>
+                <textarea id="rc-set-keys" v-model="configForm.api_keys_text" class="input rc-set__area rc-code" :class="{ 'input-error': issues.is('api_keys_text') }" :placeholder="apiKeysPlaceholder" autocomplete="new-password" :disabled="configForm.clear_api_key" :aria-invalid="issues.is('api_keys_text') || undefined"></textarea>
                 <p v-if="issues.text('api_keys_text')" class="input-error-text" role="alert">{{ issues.text('api_keys_text') }}</p>
                 <p class="rc-set__meta">
                   <span class="ld-num">{{ t('admin.riskControl.inputApiKeyCount', { count: inputApiKeyCount }) }}</span>
@@ -579,7 +579,7 @@
           <div v-else-if="activeSettingsTab === 'response'" data-settings-tab="response" role="tabpanel">
             <SettingsSection :title="t('admin.riskDesk.blockResponse')">
               <SettingsRow :label="t('admin.riskControl.blockStatus')" label-for="rc-set-status" data-field="block_status">
-                <input id="rc-set-status" v-model.number="configForm.block_status" type="number" min="400" max="599" class="input input--num rc-set__num" :class="{ 'is-invalid': issues.is('block_status') }" :aria-invalid="issues.is('block_status') || undefined" data-test="risk-block-status" />
+                <input id="rc-set-status" v-model.number="configForm.block_status" type="number" min="400" max="599" class="input input--num rc-set__num" :class="{ 'input-error': issues.is('block_status') }" :aria-invalid="issues.is('block_status') || undefined" data-test="risk-block-status" />
                 <p v-if="issues.text('block_status')" class="input-error-text" role="alert">{{ issues.text('block_status') }}</p>
               </SettingsRow>
               <SettingsRow :label="t('admin.riskControl.blockMessage')" label-for="rc-set-message">
@@ -2695,9 +2695,6 @@ onUnmounted(() => {
 }
 .rc-set__invalid {
   box-shadow: 0 0 0 1px var(--err);
-}
-.rc-set .is-invalid {
-  border-color: var(--err);
 }
 .rc-check {
   width: 15px;

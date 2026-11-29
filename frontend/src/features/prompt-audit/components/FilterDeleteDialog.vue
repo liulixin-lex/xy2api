@@ -4,25 +4,23 @@
          preview's facts under them. -->
     <div class="fd fd--wide pa-fd" data-test="filter-delete-form">
       <div data-field="range">
-        <div class="mb-1.5 pa-fd__k">
-          <label class="input-label">{{ t('admin.promptAudit.events.filterTimeRange') }}</label>
-          <SettingsHint :text="t('admin.promptAudit.events.filterTimeRangeHint')" />
-        </div>
+        <!-- The label and its ⓘ in one label cell (a block whose first child is the label takes the form's grid). -->
+        <span class="input-label pa-fd__k">{{ t('admin.promptAudit.events.filterTimeRange') }}<SettingsHint :text="t('admin.promptAudit.events.filterTimeRangeHint')" /></span>
         <div class="pa-fd__v">
           <div class="pa-fd__seg" role="radiogroup" :aria-label="t('admin.promptAudit.events.filterTimeRange')">
             <label v-for="option in DELETE_RANGE_PRESETS" :key="option.id" class="pa-fd__opt">
-              <input v-model="preset" type="radio" name="prompt-delete-range" :value="option.id" class="sr-only" :data-test="`range-preset-${option.id}`" @change="criteriaChanged" />
+              <input v-model="preset" type="radio" name="prompt-delete-range" :value="option.id" class="pa-fd__radio" :data-test="`range-preset-${option.id}`" @change="criteriaChanged" />
               <span>{{ t(`admin.promptAudit.events.timePresets.${option.id}`) }}</span>
             </label>
           </div>
           <div v-if="preset === 'custom'" class="pa-fd__range" data-test="custom-range">
             <label class="pa-fd__when">
               <span class="pa-fd__when-k">{{ t('admin.promptAudit.events.startAt') }}</span>
-              <input v-model="local.start_at" type="datetime-local" class="input input--num" :class="{ 'is-invalid': !canPreview }" :aria-label="t('admin.promptAudit.events.startAt')" @change="criteriaChanged" />
+              <input v-model="local.start_at" type="datetime-local" class="input input--num" :class="{ 'input-error': !canPreview }" :aria-label="t('admin.promptAudit.events.startAt')" @change="criteriaChanged" />
             </label>
             <label class="pa-fd__when">
               <span class="pa-fd__when-k">{{ t('admin.promptAudit.events.endAt') }}</span>
-              <input v-model="local.end_at" type="datetime-local" class="input input--num" :class="{ 'is-invalid': !canPreview }" :aria-label="t('admin.promptAudit.events.endAt')" @change="criteriaChanged" />
+              <input v-model="local.end_at" type="datetime-local" class="input input--num" :class="{ 'input-error': !canPreview }" :aria-label="t('admin.promptAudit.events.endAt')" @change="criteriaChanged" />
             </label>
           </div>
           <p v-if="preset === 'custom' && !canPreview" class="input-error-text" role="alert">{{ t('admin.promptAudit.events.customRangeInvalid') }}</p>
@@ -197,6 +195,9 @@ function formatDate(value: string): string {
   align-items: center;
   gap: 6px;
 }
+.fd .pa-fd__k {
+  display: flex;
+}
 .pa-fd__v {
   display: grid;
   gap: 10px;
@@ -214,6 +215,19 @@ function formatDate(value: string): string {
   padding: 2px;
   border: 1px solid var(--line-strong);
   border-radius: 16px;
+}
+/* The radio itself stays in the form (keyboard, checked state) but out of sight: its pill is the label. */
+.pa-fd__opt {
+  position: relative;
+}
+.pa-fd__radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
 .pa-fd__opt > span {
   display: inline-block;
@@ -258,9 +272,6 @@ function formatDate(value: string): string {
 }
 .pa-fd__num {
   width: 160px;
-}
-.pa-fd .is-invalid {
-  border-color: var(--err);
 }
 .pa-fd__result {
   display: grid;
