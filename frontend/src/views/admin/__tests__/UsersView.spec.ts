@@ -420,7 +420,7 @@ describe('admin UsersView', () => {
     wrapper.unmount()
   })
 
-  it('shows the address and the user name in the identity on a phone; a user name that does not fit folds into the tip a tap shows (7o-5, T1)', async () => {
+  it('shows the address and the user name in the identity on a phone, both whole: a long one wraps, nothing folds (7o-5, T1, 3F)', async () => {
     const matchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: !query.includes('min-width'),
@@ -441,11 +441,7 @@ describe('admin UsersView', () => {
       expect(primary.text()).toBe(email)
       expect(cell.get('.table-identity__secondary').text()).toBe('acceptance')
       expect(wrapper.get('[data-test="columns"]').text().split(',')).not.toContain('username')
-      const secondary = cell.get('.table-identity__secondary')
-      Object.defineProperty(secondary.element, 'scrollWidth', { configurable: true, value: 400 })
-      Object.defineProperty(secondary.element, 'clientWidth', { configurable: true, value: 160 })
-      await cell.trigger('click')
-      expect(document.getElementById('sq-tip')!.textContent).toBe(`${email}\nacceptance`)
+      expect(cell.find('.is-folded').exists()).toBe(false)
       wrapper.unmount()
     } finally {
       window.matchMedia = matchMedia

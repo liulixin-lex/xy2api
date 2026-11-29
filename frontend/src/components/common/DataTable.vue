@@ -1279,8 +1279,7 @@ defineExpose({
 }
 /* From 1024px a frozen identity (TableIdentityCell, or a page's own .table-identity-box) is up to 40% of the table's
    visible width (--dt-view-w, set with the scroll check), so the columns beside it keep room to scroll; a longer name
-   wraps onto another line (TableIdentityCell folds its secondary line into the tip). Below 1024px the pages cap it at
-   240px. */
+   or secondary line wraps onto another line (TableIdentityCell). Below 1024px the pages cap it at 240px. */
 @media (min-width: 1024px) {
   .table-wrapper :deep(.sticky-col .table-identity),
   .table-wrapper :deep(.sticky-col .table-identity-box) {
