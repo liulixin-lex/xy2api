@@ -83,6 +83,8 @@
   min-width: 0;
   align-items: flex-start;
   gap: 4px;
+  /* Names that wrap (a phone's frozen column) never leave one character alone on their last line. */
+  text-wrap: pretty;
 }
 /* Rows without an expander keep its room while any row on the page has one, so the names start in one column. */
 .bd-task.has-lead:not(:has(.bd-expand)) {
@@ -298,6 +300,7 @@
   outline-offset: -2px;
 }
 .bd-item__body {
+  text-wrap: pretty;
   display: grid;
   min-width: 0;
   align-content: start;
