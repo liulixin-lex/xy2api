@@ -111,7 +111,7 @@
           <header class="cell-head">
             <h2 class="cell-head__title">{{ t('admin.insight.dash.models.label') }}</h2>
             <span class="cell-head__spacer"></span>
-            <span class="dash-days num">{{ rangeText }}</span>
+            <span class="dash-days num" data-testid="ud-models-days">{{ dayText || rangeText }}</span>
           </header>
           <FlowList
             v-if="modelRows.length"
@@ -132,7 +132,7 @@
       </div>
 
       <div class="dash-row dash-row--top" :class="{ 'ud-row--solo': !plats.length }">
-        <UserRecentList :rows="d.recent.value" :range-text="rangeText" @all="goUsage()" />
+        <UserRecentList :rows="d.recent.value" :range-text="dayText || rangeText" @all="goUsage()" />
         <UserPlatformPanel v-if="plats.length" :cards="plats" />
       </div>
 
@@ -291,6 +291,12 @@ const customText = computed(() => {
   return c.start === c.end ? shortDay(c.start) : `${shortDay(c.start)} – ${shortDay(c.end)}`
 })
 const rangeText = computed(() => (d.S.range === 'custom' ? customText.value : t(`admin.insight.range.${d.S.range}`)))
+/*
+ * The models, the newest records and "view all" read whole dates (their endpoints take no hours): on the last 24 hours
+ * that is yesterday and today, written beside them; the chart and the KPIs are the 24 whole hours (as the admin
+ * dashboard, 2F).
+ */
+const dayText = computed(() => (d.S.range === 'h24' ? `${shortDay(d.span.value.start)} – ${shortDay(d.span.value.end)}` : ''))
 const granOptions = computed(() => [
   { value: 'hour' as Gran, label: t('admin.insight.gran.hour') },
   { value: 'day' as Gran, label: t('admin.insight.gran.day'), disabled: d.S.range === 'h24' }

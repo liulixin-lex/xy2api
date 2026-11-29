@@ -189,14 +189,21 @@ const formattedRebateRate = computed(() => {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toString()
 })
 
+/** Only the newest read may write the detail; a transfer bumps it so earlier reads land nowhere. */
+let detailSeq = 0
+
 async function loadAffiliateDetail(silent = false): Promise<void> {
+  const seq = ++detailSeq
   if (!silent) {
     loading.value = true
   }
   try {
-    detail.value = await userAPI.getAffiliateDetail()
+    const next = await userAPI.getAffiliateDetail()
+    if (seq !== detailSeq) return
+    detail.value = next
     barStamp.value = stampTime(new Date())
   } catch (error) {
+    if (seq !== detailSeq) return
     appStore.showError(extractApiErrorMessage(error, t('affiliate.loadFailed')))
   } finally {
     if (!silent) {
@@ -218,6 +225,8 @@ async function copyInviteLink(): Promise<void> {
 async function transferQuota(): Promise<void> {
   if (!detail.value || detail.value.aff_quota <= 0 || transferring.value) return
   transferring.value = true
+  // Reads already in flight saw the quota before this transfer.
+  detailSeq++
   try {
     const resp = await userAPI.transferAffiliateQuota()
     appStore.showSuccess(t('affiliate.transfer.success', { amount: formatCurrency(resp.transferred_quota) }))

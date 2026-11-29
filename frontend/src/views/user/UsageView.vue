@@ -33,6 +33,7 @@
 
     <UserUsageInsight
       :stats="usageStats"
+      :stats-failed="statsFailed"
       :trend="trendData"
       :yesterday="yesterdayTrend"
       :range="rangeId"
@@ -51,6 +52,7 @@
       @update:metric="setInsightMetric"
       @update:gran="setGran"
       @filter="filterFromInsight"
+      @retry-stats="loadStats"
     />
 
     <section ref="filtersRootRef" class="paper ux-list" data-testid="usage-list-paper">
@@ -125,7 +127,7 @@
           size="sm"
           :aria-label="t('usage.tabs.usage')"
           data-testid="usage-detail-tabs"
-          @update:model-value="($event as string) === 'errors' ? switchToErrors() : (activeTab = 'usage')"
+          @update:model-value="($event as string) === 'errors' ? switchToErrors() : switchToUsage()"
         />
         <h2 v-else class="uu-list__title">{{ t('usage.tabs.usage') }}</h2>
         <span v-if="!toolbarSheet" class="ux-list__info">
@@ -394,7 +396,8 @@ let modelStatsReqSeq = 0
 let ydayReqSeq = 0
 
 /* ---------------- range (today · 7 days · 30 days · custom), in the browser's calendar ---------------- */
-const todayDate = localDate(new Date())
+/** Today in the browser's calendar; refreshes and the page showing again move it (and a relative range) past midnight. */
+const todayDate = ref(localDate(new Date()))
 const rangeId = ref<RangeId>('today')
 const customSpan = ref<DateSpan | null>(null)
 const initialSpan = spanOf('today', new Date())
@@ -402,10 +405,11 @@ const startDate = ref(initialSpan.start)
 const endDate = ref(initialSpan.end)
 const granularity = ref<Gran>(defaultGran('today', initialSpan))
 const rangeOf = (start: string, end: string): RangeId => {
-  if (end !== todayDate) return 'custom'
-  if (start === todayDate) return 'today'
-  if (start === addDays(todayDate, -6)) return 'd7'
-  if (start === addDays(todayDate, -29)) return 'd30'
+  const today = todayDate.value
+  if (end !== today) return 'custom'
+  if (start === today) return 'today'
+  if (start === addDays(today, -6)) return 'd7'
+  if (start === addDays(today, -29)) return 'd30'
   return 'custom'
 }
 const rangeText = computed(() => {
@@ -413,12 +417,30 @@ const rangeText = computed(() => {
   return startDate.value === endDate.value ? shortDay(startDate.value) : `${shortDay(startDate.value)} – ${shortDay(endDate.value)}`
 })
 function applyDates(span: DateSpan) {
+  todayDate.value = localDate(new Date())
   startDate.value = span.start
   endDate.value = span.end
   rangeId.value = rangeOf(span.start, span.end)
   customSpan.value = rangeId.value === 'custom' ? span : null
   filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
   granularity.value = defaultGran('custom', span)
+}
+/**
+ * Past midnight "today", the last 7 and the last 30 days move to the new date (a span the user chose stays); the
+ * granularity stays as chosen. True when the dates moved: the lists then go back to their first page.
+ */
+function followCalendar(): boolean {
+  const today = localDate(new Date())
+  if (today === todayDate.value) return false
+  todayDate.value = today
+  if (rangeId.value === 'custom') return false
+  const span = spanOf(rangeId.value, new Date())
+  startDate.value = span.start
+  endDate.value = span.end
+  filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
+  pagination.page = 1
+  errorPage.value = 1
+  return true
 }
 function setRange(r: RangeId) {
   if (r === rangeId.value) return
@@ -567,6 +589,8 @@ const loadLogs = async () => {
   }
 }
 
+/** The stats belong to the filters they were read for: a failed read clears the last figures and says so. */
+const statsFailed = ref(false)
 const loadStats = async () => {
   const seq = ++statsReqSeq
   try {
@@ -574,10 +598,13 @@ const loadStats = async () => {
     if (seq !== statsReqSeq) return
     usageStats.value = stats
     inboundEndpointStats.value = stats.endpoints || []
+    statsFailed.value = false
   } catch (error) {
     if (seq !== statsReqSeq) return
     console.error('Failed to load usage stats:', error)
+    usageStats.value = null
     inboundEndpointStats.value = []
+    statsFailed.value = true
   }
 }
 
@@ -634,7 +661,7 @@ const loadYesterday = async () => {
     yesterdayTrend.value = null
     return
   }
-  const y = addDays(todayDate, -1)
+  const y = addDays(todayDate.value, -1)
   try {
     const r = await usageAPI.getDashboardTrend({ ...normalizedFilters.value, start_date: y, end_date: y, granularity: 'hour' })
     if (seq === ydayReqSeq) yesterdayTrend.value = r.trend || []
@@ -670,6 +697,7 @@ const applyFilters = () => {
 
 const refreshData = () => {
   insightMode.value = 'morph'
+  followCalendar()
   void loadLogs()
   loadInsight()
   if (activeTab.value === 'errors') void loadErrors()
@@ -725,12 +753,29 @@ const exportToCSV = async () => {
 const stamp = computed(() => (generatedAt.value ? { time: hhmm(generatedAt.value) ?? '', tip: t('admin.insight.stampTip') } : null))
 const auto = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
+/** A list the automatic refresh skipped while its tab was hidden reads again when the tab shows. */
+const staleLists = new Set<'usage' | 'errors'>()
 function tick() {
   if (document.visibilityState === 'hidden') return
   insightMode.value = 'none'
   insightRoll.value = !isMotionReduced()
+  followCalendar()
+  if (activeTab.value === 'errors') {
+    void loadErrors()
+    staleLists.add('usage')
+  } else {
+    void loadLogs()
+    if (errorRows.value.length) staleLists.add('errors')
+  }
+  loadInsight()
+}
+/** The page showing again after midnight: a relative range reads the new date. */
+function onVisible() {
+  if (document.visibilityState !== 'visible' || !followCalendar()) return
   void loadLogs()
   loadInsight()
+  if (activeTab.value === 'errors') void loadErrors()
+  else if (errorRows.value.length) staleLists.add('errors')
 }
 watch(auto, (on) => {
   clearInterval(timer)
@@ -971,17 +1016,23 @@ const loadFilterOptions = async () => {
   }
 }
 
+let errorReqSeq = 0
 const resetErrorRows = () => {
   errorPage.value = 1
+  staleLists.delete('errors')
   if (activeTab.value === 'errors') {
     void loadErrors()
   } else {
+    errorReqSeq++
+    errorLoading.value = false
     errorRows.value = []
     errorTotal.value = 0
   }
 }
 
+/** Rows, total, the failure message and loading come only from the newest error request (as the usage list). */
 const loadErrors = async () => {
+  const seq = ++errorReqSeq
   errorLoading.value = true
   try {
     const resp = await usageAPI.listMyErrorRequests({
@@ -996,13 +1047,15 @@ const loadErrors = async () => {
       sort_by: errorSortBy.value,
       sort_order: errorSortOrder.value,
     })
+    if (seq !== errorReqSeq) return
     errorRows.value = resp.items
     errorTotal.value = resp.total
   } catch (error) {
+    if (seq !== errorReqSeq) return
     console.error('[UsageView] loadErrors failed:', error)
     appStore.showError(t('usage.errors.failedToLoad'))
   } finally {
-    errorLoading.value = false
+    if (seq === errorReqSeq) errorLoading.value = false
   }
 }
 
@@ -1026,7 +1079,12 @@ const onErrorPageSize = (pageSize: number) => {
 
 const switchToErrors = () => {
   activeTab.value = 'errors'
-  if (errorRows.value.length === 0) void loadErrors()
+  const stale = staleLists.delete('errors')
+  if (stale || errorRows.value.length === 0) void loadErrors()
+}
+const switchToUsage = () => {
+  activeTab.value = 'usage'
+  if (staleLists.delete('usage')) void loadLogs()
 }
 
 /** Links from the dashboard: its dates (start_date, end_date) and a model. */
@@ -1043,6 +1101,7 @@ function applyRouteQuery() {
 }
 
 onMounted(() => {
+  document.addEventListener('visibilitychange', onVisible)
   applyRouteQuery()
   void loadFilterOptions()
   void loadLogs()
@@ -1052,6 +1111,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearInterval(timer)
+  document.removeEventListener('visibilitychange', onVisible)
   abortController?.abort()
 })
 </script>

@@ -833,6 +833,8 @@ export default {
       disable: 'Disable',
       featureDisabled: 'Feature Unavailable',
       featureDisabledHint: 'Two-factor authentication has not been enabled by the administrator',
+      statusLoadFailed: 'Could not read the status',
+      retry: 'Retry',
       setupTitle: 'Set Up Two-Factor Authentication',
       setupStep1: 'Scan the QR code below with your authenticator app',
       setupStep2: 'Enter the 6-digit code from your app',

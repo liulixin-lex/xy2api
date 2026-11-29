@@ -5,7 +5,10 @@
       <div v-if="loading" class="set-loading-row" role="status" :aria-label="t('common.loading')"><span class="set-spin"></span></div>
       <div v-else class="pf-bind">
         <div class="pf-bind__main">
-          <template v-if="status && !status.feature_enabled">
+          <template v-if="loadFailed">
+            <span class="pf-state" data-testid="profile-totp-state"><StatusDot tone="error" />{{ t('profile.totp.statusLoadFailed') }}</span>
+          </template>
+          <template v-else-if="status && !status.feature_enabled">
             <span class="pf-state is-quiet" data-testid="profile-totp-state"><StatusDot tone="off" />{{ t('profile.totp.featureDisabled') }}</span>
             <span class="pf-item__s">{{ t('profile.totp.featureDisabledHint') }}</span>
           </template>
@@ -18,7 +21,12 @@
             <span class="pf-item__s">{{ t('profile.totp.notEnabledHint') }}</span>
           </template>
         </div>
-        <div v-if="status?.feature_enabled !== false && !status?.enabled" class="pf-item__acts">
+        <div v-if="loadFailed" class="pf-item__acts">
+          <button type="button" class="btn btn-secondary" data-testid="profile-totp-retry" @click="loadStatus">
+            {{ t('profile.totp.retry') }}
+          </button>
+        </div>
+        <div v-else-if="status && status.feature_enabled !== false && !status.enabled" class="pf-item__acts">
           <button type="button" class="btn btn-secondary" data-testid="profile-totp-enable" @click="showSetupModal = true">
             {{ t('profile.totp.enable') }}
           </button>
@@ -51,15 +59,21 @@ const { t } = useI18n()
 
 const loading = ref(true)
 const status = ref<TotpStatus | null>(null)
+/** A failed read is its own state: an unknown status never reads as "not enabled" or offers the enable entry. */
+const loadFailed = ref(false)
 const showSetupModal = ref(false)
 
 const loadStatus = async () => {
   loading.value = true
   try {
     status.value = await totpAPI.getStatus()
+    loadFailed.value = false
     emit('status', status.value)
   } catch (error) {
     console.error('Failed to load TOTP status:', error)
+    status.value = null
+    loadFailed.value = true
+    emit('status', null)
   } finally {
     loading.value = false
   }
