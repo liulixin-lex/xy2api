@@ -5,6 +5,13 @@
         <template #actions>
           <button type="button" class="set-link" @click="showR2Guide = true">Cloudflare R2</button>
         </template>
+        <!-- Saving needs this section's own settings as read: until then (or when the read failed) no form, only the
+             state and a retry. -->
+        <p v-if="sectionLoad.s3 !== 'ok'" class="set-note set-loadstate" :class="{ 'set-note--err': sectionLoad.s3 === 'error' }" :role="sectionLoad.s3 === 'error' ? 'alert' : undefined" data-testid="backup-s3-load">
+          <span>{{ sectionLoad.s3 === 'error' ? sectionErrors.s3 : t('common.loading') }}</span>
+          <button v-if="sectionLoad.s3 === 'error'" type="button" class="btn btn-secondary btn-sm" data-testid="backup-s3-load-retry" @click="loadS3Config()">{{ t('admin.insight.retry') }}</button>
+        </p>
+        <template v-else>
         <SettingsRow :label="t('admin.backup.s3.endpoint')" label-for="backup-s3-endpoint">
           <textarea id="backup-s3-endpoint" v-model="s3Form.endpoint" class="input set-autogrow font-mono" placeholder="https://<account_id>.r2.cloudflarestorage.com" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
         </SettingsRow>
@@ -26,7 +33,8 @@
         <SettingsRow :label="t('admin.backup.s3.forcePathStyle')" control="switch">
           <UiSwitch v-model="s3Form.force_path_style" :aria-label="t('admin.backup.s3.forcePathStyle')" />
         </SettingsRow>
-        <template #foot>
+        </template>
+        <template v-if="sectionLoad.s3 === 'ok'" #foot>
           <button type="button" class="btn btn-ghost btn-sm" :disabled="testingS3" @click="testS3">
             {{ testingS3 ? t('common.loading') : t('admin.backup.s3.testConnection') }}
           </button>
@@ -38,6 +46,13 @@
 
       <!-- Async image object storage -->
       <SettingsSection :title="t('admin.backup.imageStorage.title')" :hint="t('admin.backup.imageStorage.description')">
+        <!-- Saving needs this section's own settings as read: until then (or when the read failed) no form, only the
+             state and a retry. -->
+        <p v-if="sectionLoad.image !== 'ok'" class="set-note set-loadstate" :class="{ 'set-note--err': sectionLoad.image === 'error' }" :role="sectionLoad.image === 'error' ? 'alert' : undefined" data-testid="backup-image-load">
+          <span>{{ sectionLoad.image === 'error' ? sectionErrors.image : t('common.loading') }}</span>
+          <button v-if="sectionLoad.image === 'error'" type="button" class="btn btn-secondary btn-sm" data-testid="backup-image-load-retry" @click="loadImageStorageConfig()">{{ t('admin.insight.retry') }}</button>
+        </p>
+        <template v-else>
         <SettingsRow :label="t('admin.backup.imageStorage.enabled')" control="switch">
           <UiSwitch v-model="imageStorageForm.enabled" :aria-label="t('admin.backup.imageStorage.enabled')" />
         </SettingsRow>
@@ -73,7 +88,8 @@
         <SettingsRow :label="t('admin.backup.imageStorage.presignExpiryHours')" label-for="backup-image-expiry">
           <input id="backup-image-expiry" v-model.number="imageStorageForm.presign_expiry_hours" type="number" min="1" class="input w-32" />
         </SettingsRow>
-        <template #foot>
+        </template>
+        <template v-if="sectionLoad.image === 'ok'" #foot>
           <button type="button" class="btn btn-ghost btn-sm" :disabled="testingImageStorage" @click="testImageStorage">
             {{ testingImageStorage ? t('common.loading') : t('admin.backup.s3.testConnection') }}
           </button>
@@ -85,6 +101,13 @@
 
       <!-- Schedule Config -->
       <SettingsSection :title="t('admin.backup.schedule.title')" :hint="t('admin.backup.schedule.description')" data-testid="backup-schedule">
+        <!-- Saving needs this section's own settings as read: until then (or when the read failed) no form, only the
+             state and a retry. -->
+        <p v-if="sectionLoad.schedule !== 'ok'" class="set-note set-loadstate" :class="{ 'set-note--err': sectionLoad.schedule === 'error' }" :role="sectionLoad.schedule === 'error' ? 'alert' : undefined" data-testid="backup-schedule-load">
+          <span>{{ sectionLoad.schedule === 'error' ? sectionErrors.schedule : t('common.loading') }}</span>
+          <button v-if="sectionLoad.schedule === 'error'" type="button" class="btn btn-secondary btn-sm" data-testid="backup-schedule-load-retry" @click="loadSchedule()">{{ t('admin.insight.retry') }}</button>
+        </p>
+        <template v-else>
         <SettingsRow :label="t('admin.backup.scope.label')" label-for="backup-scope" :hint="t('admin.backup.scope.saveHint')">
           <select id="backup-scope" v-model="scheduleForm.backup_scope" class="input set-select-native" aria-describedby="backup-scope-hint">
             <option value="database">{{ t('admin.backup.scope.database') }}</option>
@@ -112,7 +135,8 @@
         <SettingsRow :label="t('admin.backup.schedule.preview')">
           <p class="set-meta set-meta--strong" aria-live="polite">{{ retentionPreview }}</p>
         </SettingsRow>
-        <template #foot>
+        </template>
+        <template v-if="sectionLoad.schedule === 'ok'" #foot>
           <button type="button" class="btn btn-secondary btn-sm" data-testid="backup-schedule-save" :disabled="savingSchedule || !!scheduleValidationError" @click="saveSchedule">
             {{ savingSchedule ? t('common.loading') : t('common.save') }}
           </button>
@@ -325,7 +349,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api'
 import { useAppStore } from '@/stores'
@@ -361,6 +385,31 @@ function reportStepUpBlocked(error: unknown): boolean {
       : t('stepUp.notEnabled')
   )
   return true
+}
+
+/**
+ * Each writable section's read, kept apart: a section saves only once its own settings were read (a failed read never
+ * leaves the defaults to be saved), and another section's success never hides its failure. A failed re-read after a
+ * save keeps the form (its base is what was just saved).
+ */
+type SectionKey = 's3' | 'image' | 'schedule'
+const sectionLoad = reactive<Record<SectionKey, 'loading' | 'ok' | 'error'>>({ s3: 'loading', image: 'loading', schedule: 'loading' })
+const sectionErrors = reactive<Record<SectionKey, string>>({ s3: '', image: '', schedule: '' })
+async function readSection(key: SectionKey, read: () => Promise<void>) {
+  if (sectionLoad[key] !== 'ok') sectionLoad[key] = 'loading'
+  try {
+    await read()
+    sectionLoad[key] = 'ok'
+    sectionErrors[key] = ''
+  } catch (error) {
+    const message = (error as { message?: string })?.message || t('errors.networkError')
+    if (sectionLoad[key] === 'ok') {
+      appStore.showError(message)
+      return
+    }
+    sectionLoad[key] = 'error'
+    sectionErrors[key] = message
+  }
 }
 
 // S3 config
@@ -573,8 +622,8 @@ const r2ConfigRows = computed(() => [
   { field: t('admin.backup.s3.forcePathStyle'), value: t('admin.backup.r2Guide.step4.unchecked') },
 ])
 
-async function loadS3Config() {
-  try {
+function loadS3Config() {
+  return readSection('s3', async () => {
     const cfg = await adminAPI.backup.getS3Config()
     s3Form.value = {
       endpoint: cfg.endpoint || '',
@@ -586,12 +635,11 @@ async function loadS3Config() {
       force_path_style: cfg.force_path_style,
     }
     s3SecretConfigured.value = Boolean(cfg.access_key_id)
-  } catch (error) {
-    appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
-  }
+  })
 }
 
 async function saveS3Config() {
+  if (sectionLoad.s3 !== 'ok') return
   savingS3.value = true
   try {
     await backupStepUp.run(() => adminAPI.backup.updateS3Config(s3Form.value))
@@ -608,8 +656,8 @@ async function saveS3Config() {
   }
 }
 
-async function loadImageStorageConfig() {
-  try {
+function loadImageStorageConfig() {
+  return readSection('image', async () => {
     const { config, secret_configured } = await adminAPI.backup.getImageStorageConfig()
     imageStorageForm.value = {
       ...config,
@@ -618,12 +666,11 @@ async function loadImageStorageConfig() {
       secret_access_key: '',
     }
     imageStorageSecretConfigured.value = secret_configured
-  } catch (error) {
-    appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
-  }
+  })
 }
 
 async function saveImageStorageConfig() {
+  if (sectionLoad.image !== 'ok') return
   savingImageStorage.value = true
   try {
     await backupStepUp.run(() => adminAPI.backup.updateImageStorageConfig(imageStorageForm.value))
@@ -672,8 +719,8 @@ async function testS3() {
   }
 }
 
-async function loadSchedule() {
-  try {
+function loadSchedule() {
+  return readSection('schedule', async () => {
     const cfg = await adminAPI.backup.getSchedule()
     const scope = cfg.backup_scope || 'database'
     if (scope !== 'database' && scope !== 'public') throw new Error(t('admin.backup.scope.unsupported'))
@@ -692,13 +739,11 @@ async function loadSchedule() {
       retain_count: cfg.monthly_archive?.retain_count ?? 0,
     }
     savedArchive.value = cloneArchive(archiveForm.value)
-  } catch (error) {
-    appStore.showError((error as { message?: string })?.message || t('errors.networkError'))
-  }
+  })
 }
 
 async function saveSchedule() {
-  if (scheduleValidationError.value) return
+  if (sectionLoad.schedule !== 'ok' || scheduleValidationError.value) return
   savingSchedule.value = true
   try {
     const archive = archivePayload.value
@@ -872,6 +917,15 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* A section not read yet, or whose read failed: its state and the retry on one line. */
+.set-loadstate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0;
+}
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity 0.2s ease;

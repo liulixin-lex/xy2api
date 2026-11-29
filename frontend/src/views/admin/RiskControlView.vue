@@ -18,7 +18,12 @@
       <template v-else>
         <!-- The overview band: state, keys, scope, records; the engine in force under it. -->
         <section class="paper" data-test="risk-overview">
-          <div class="rc-band">
+          <!-- The configuration did not read: its state is unknown, so no band of defaults, the error and a retry. -->
+          <p v-if="configLoad !== 'ok' && configError" class="set-note set-note--err rc-cfgerr" role="alert" data-test="risk-config-error">
+            <span>{{ configError }}</span>
+            <UiButton variant="secondary" size="sm" :loading="configLoad === 'loading'" :label="t('admin.insight.retry')" data-test="risk-config-error-retry" @click="retryConfig" />
+          </p>
+          <div v-if="configLoad === 'ok'" class="rc-band">
             <div v-for="item in overviewItems" :key="item.key" class="rc-band__cell" :data-key="item.key">
               <span class="rc-band__k">{{ item.label }}</span>
               <span class="rc-band__v">{{ item.value }}</span>
@@ -300,11 +305,19 @@
         </TablePageLayout>
       </template>
 
-      <BaseDialog :show="settingsOpen" :title="t('admin.riskControl.settingsTitle')" width="extra-wide" @close="settingsOpen = false">
+      <BaseDialog :show="settingsOpen" :title="t('admin.riskControl.settingsTitle')" width="extra-wide" @close="closeSettings">
         <!-- Batch 3G: the settings page type inside the dialog — each tab one or more sections of rows, the label on the
              left (13px, secondary ink) and the control on the right, every long description in ⓘ, switches as UiSwitch,
              a bad value told under its own field (useFormIssues). The tabs, the fields and the save are the old ones. -->
-        <div ref="settingsFormRef" class="rc-set" data-test="risk-settings-form">
+        <!-- Without the configuration as last read there is no form to save (its defaults would overwrite it). -->
+        <div v-if="configLoad !== 'ok'" class="rc-set">
+          <p v-if="configLoad === 'loading' && !configError" class="set-note">{{ t('common.loading') }}</p>
+          <p v-else class="set-note set-note--err rc-cfgerr" role="alert" data-test="risk-settings-config-error">
+            <span>{{ configError }}</span>
+            <UiButton variant="secondary" size="sm" :loading="configLoad === 'loading'" :label="t('admin.insight.retry')" data-test="risk-settings-config-error-retry" @click="retryConfig" />
+          </p>
+        </div>
+        <div v-else ref="settingsFormRef" class="rc-set" data-test="risk-settings-form">
           <div class="rc-tabs" role="tablist" :aria-label="t('admin.riskControl.settingsTitle')">
             <button
               v-for="tab in settingsTabs"
@@ -668,8 +681,8 @@
         </div>
 
         <template #footer>
-          <UiButton variant="secondary" :label="t('common.cancel')" @click="settingsOpen = false" />
-          <UiButton v-if="canManage" variant="primary" icon="check" :loading="saving" :disabled="saving" :label="saving ? t('common.saving') : t('admin.riskControl.saveConfig')" data-test="risk-save-config" @click="saveConfig" />
+          <UiButton variant="secondary" :label="t('common.cancel')" data-test="risk-settings-cancel" @click="closeSettings" />
+          <UiButton v-if="canManage && configLoad === 'ok'" variant="primary" icon="check" :loading="saving" :disabled="saving" :label="saving ? t('common.saving') : t('admin.riskControl.saveConfig')" data-test="risk-save-config" @click="saveConfig" />
         </template>
       </BaseDialog>
 
@@ -728,7 +741,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, toRaw } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
@@ -863,6 +876,11 @@ const moderationTestImages = ref<string[]>([])
 const moderationTestResult = ref<ContentModerationTestAuditResult | null>(null)
 const inputDetailRow = ref<ContentModerationLog | null>(null)
 const savedEngine = ref<ModerationEngine>('openai')
+/** The configuration as last read or saved: the settings' every draft starts from it, and saving needs it. */
+const plainCopy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+const configBase = shallowRef<ContentModerationConfig | null>(null)
+const configLoad = ref<'loading' | 'ok' | 'error'>('loading')
+const configError = ref('')
 const engineOptions: SelectOption[] = [{ value: 'openai', label: 'OpenAI' }, { value: 'typesafe', label: 'TypeSafe AI' }]
 const engineLabel = (engine: ModerationEngine) => engine === 'typesafe' ? 'TypeSafe AI' : 'OpenAI'
 let statusTimer: number | null = null
@@ -1404,27 +1422,57 @@ function applyConfig(config: ContentModerationConfig) {
   pendingDeleteApiKeyHashes.value = [...pendingDeletes]
 }
 
+/** The runtime's key states for the engine in the form (the status read carries them fresher than the config). */
+function mergeRuntimeKeyStatuses() {
+  const runtimeStatus = status.value ? toRaw(status.value) : null
+  if (runtimeStatus && (runtimeStatus.engine ?? 'openai') === configForm.engine && Array.isArray(runtimeStatus.api_key_statuses)) {
+    configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
+    prunePendingDeleteAPIKeyHashes()
+  }
+}
+/** The form, the engine drafts and the keys marked for deletion, all back to the configuration as last read. */
+function resetDraftFromBase() {
+  if (!configBase.value) return
+  applyConfig(plainCopy(configBase.value))
+  mergeRuntimeKeyStatuses()
+}
+async function loadConfig() {
+  configLoad.value = 'loading'
+  try {
+    const config = await adminAPI.riskControl.getConfig()
+    configBase.value = plainCopy(config)
+    applyConfig(config)
+    configError.value = ''
+    configLoad.value = 'ok'
+  } catch (err: unknown) {
+    configBase.value = null
+    configError.value = extractApiErrorMessage(err, t('admin.riskControl.loadFailed'))
+    configLoad.value = 'error'
+  }
+}
+async function retryConfig() {
+  await loadConfig()
+  mergeRuntimeKeyStatuses()
+}
+
 async function loadAll() {
   loading.value = true
   try {
-    const [config, groupItems, runtimeStatus, proxyItems] = await Promise.all([
-      adminAPI.riskControl.getConfig(),
+    // The configuration's read is its own: a failure there leaves no form to save, and the other reads still land.
+    const [, groupItems, runtimeStatus, proxyItems] = await Promise.allSettled([
+      loadConfig(),
       adminAPI.groups.getAll(),
       adminAPI.riskControl.getStatus(),
       // 代理列表加载失败不阻塞风控页面（仅影响下拉可选项）
       adminAPI.proxies.getAll().catch(() => [] as Proxy[]),
     ])
-    applyConfig(config)
-    groups.value = groupItems
-    status.value = runtimeStatus
-    proxies.value = proxyItems
-    if ((runtimeStatus.engine ?? 'openai') === configForm.engine && Array.isArray(runtimeStatus.api_key_statuses)) {
-      configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
-      prunePendingDeleteAPIKeyHashes()
-    }
+    if (groupItems.status === 'fulfilled') groups.value = groupItems.value
+    if (runtimeStatus.status === 'fulfilled') status.value = runtimeStatus.value
+    if (proxyItems.status === 'fulfilled') proxies.value = proxyItems.value
+    mergeRuntimeKeyStatuses()
+    const failed = [groupItems, runtimeStatus].find((result) => result.status === 'rejected') as PromiseRejectedResult | undefined
+    if (failed) appStore.showError(extractApiErrorMessage(failed.reason, t('admin.riskControl.loadFailed')))
     await loadLogs()
-  } catch (err: unknown) {
-    appStore.showError(extractApiErrorMessage(err, t('admin.riskControl.loadFailed')))
   } finally {
     loading.value = false
   }
@@ -1473,6 +1521,7 @@ async function loadStatus(silent = true) {
 }
 
 async function saveConfig() {
+  if (!configBase.value || saving.value) return
   saving.value = true
   try {
     issues.clear()
@@ -1542,6 +1591,7 @@ async function saveConfig() {
       }
     }
     const updated = await adminAPI.riskControl.updateConfig(payload)
+    configBase.value = plainCopy(updated)
     applyConfig(updated)
     settingsOpen.value = false
     appStore.showSuccess(t('admin.riskControl.saved'))
@@ -1553,7 +1603,10 @@ async function saveConfig() {
   }
 }
 
+// Only the latest records query writes the rows, the paging, the error and the loading state.
+let logsSeq = 0
 async function loadLogs() {
+  const mine = ++logsSeq
   logsLoading.value = true
   try {
     const params = {
@@ -1567,15 +1620,17 @@ async function loadLogs() {
       to: normalizeDateTimeLocal(filters.to),
     }
     const result = await adminAPI.riskControl.listLogs(params)
+    if (mine !== logsSeq) return
     logs.value = result.items
     pagination.total = result.total
     pagination.page = result.page
     pagination.page_size = result.page_size
     pagination.pages = result.pages
   } catch (err: unknown) {
+    if (mine !== logsSeq) return
     appStore.showError(extractApiErrorMessage(err, t('admin.riskControl.logsFailed')))
   } finally {
-    logsLoading.value = false
+    if (mine === logsSeq) logsLoading.value = false
   }
 }
 
@@ -1643,10 +1698,19 @@ async function clearFlaggedHashes() {
   }
 }
 
+/** Every opening starts from the configuration as last read: nothing a cancelled session changed carries over. */
 function openSettings() {
   issues.clear()
+  resetDraftFromBase()
   activeSettingsTab.value = 'basic'
   settingsOpen.value = true
+}
+/** Cancel, the close button and Esc all discard the session's edits (the form, the engine drafts, the keys marked). */
+function closeSettings() {
+  if (saving.value) return
+  settingsOpen.value = false
+  issues.clear()
+  resetDraftFromBase()
 }
 
 /* In-place validation (batch 3 page guide §4): a failed check opens the field's tab and tells it under the field. */
@@ -2136,6 +2200,14 @@ onUnmounted(() => {
   /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. */
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+.rc-cfgerr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0;
 }
 .rc-loading {
   padding: 64px 0;
