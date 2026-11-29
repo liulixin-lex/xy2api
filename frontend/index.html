@@ -14,6 +14,15 @@
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>XY2API - AI API Gateway</title>
+    <!-- First frame colours (round 10): the warm page ground of each theme (--surface-recessed), so the frame before the
+         styles load is neither a white flash in dark nor a cold grey. In a cascade layer of its own, declared first, so
+         it is the lowest layer and every rule of the app's styles wins over it once they load. -->
+    <style>
+      @layer first-frame {
+        html { background: #f5f3f1; color: #1a1613; color-scheme: light; }
+        html.dark { background: #120f0d; color: #f7f5f2; color-scheme: dark; }
+      }
+    </style>
     <!-- First frame: theme, motion and glass from the stored choice or the system, before the styles paint.
          Same rules as src/composables/useAppearance.ts. The nonce placeholder is filled by the server (CSP). -->
     <script nonce="__CSP_NONCE_VALUE__">

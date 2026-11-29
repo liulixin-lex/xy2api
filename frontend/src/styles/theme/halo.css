@@ -41,7 +41,7 @@
 }
 :root[data-material="halo"][data-theme="dark"] {
   --bar-bg: color-mix(in oklab, var(--surface-base) 60%, transparent);
-  --bar-border: rgba(220, 230, 240, .08);
+  --bar-border: rgba(252, 236, 217, .08);
   --bar-rest-shadow: 0 10px 28px -16px rgba(0, 0, 0, .55);
   --glass-bg: color-mix(in oklab, var(--surface-base) 76%, transparent);
   --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 55%, transparent);

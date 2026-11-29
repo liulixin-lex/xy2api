@@ -224,7 +224,7 @@ onBeforeUnmount(() => {
   background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 80%, var(--fx-amb, transparent)) 14%, transparent);
 }
 :root[data-theme='dark'] .cp-overlay {
-  background: color-mix(in oklab, color-mix(in oklab, #020306 88%, var(--fx-amb, transparent)) 58%, transparent);
+  background: color-mix(in oklab, color-mix(in oklab, #080604 88%, var(--fx-amb, transparent)) 58%, transparent);
 }
 .cp-panel {
   position: relative;

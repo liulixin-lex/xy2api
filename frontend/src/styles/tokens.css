@@ -31,27 +31,29 @@
   --color-text-muted: var(--ink-3);
   --color-text-muted-on-pill: var(--ink-3);
 
-  /* Switches (scheduling and IQ checks): green when on, as the redesign's accounts page (--ok); a hollow ink ring off */
+  /* Switches (scheduling and IQ checks): green when on (--ok), not the brand orange: an "on" switch is a state of the
+     account (taking part), and a column of switches all on stays a quiet green line instead of an orange band
+     (round 10, T1); a hollow ink ring off */
   --color-switch-on: var(--ok);
   --color-switch-off: var(--ink-4);
   --color-switch-thumb: #ffffff;
-  --color-switch-thumb-off: #ffffff;
+  --color-switch-thumb-off: var(--surface-elevated);
 
   /* Status fills (dots) */
   --color-status-ok: var(--ok);
   --color-status-back: var(--warn);
-  --color-status-exempt: #7c3aed;
+  --color-status-exempt: var(--color-violet-500);
   --color-status-observe: var(--ink-4);
   --color-status-stopped: var(--ink-3);
   --color-status-error: var(--err);
-  --color-status-info: #2563eb;
+  --color-status-info: var(--info);
 
   /* Status text */
   --color-status-ok-text: var(--ok-ink);
   --color-status-back-text: var(--warn-ink);
-  --color-status-exempt-text: #6d28d9;
+  --color-status-exempt-text: var(--color-violet-700);
   --color-status-error-text: var(--err-ink);
-  --color-status-info-text: #1d4ed8;
+  --color-status-info-text: var(--info-ink);
 
   /* Second round (spec 12): a ticked row under the pointer, still told apart from a hovered or a ticked one */
   --color-bg-selected-hover: color-mix(in oklab, var(--surface-base) 89%, var(--accent));
@@ -63,14 +65,14 @@
   --color-cap-green-text: var(--ok-ink);
   --color-cap-yellow-bg: var(--warn-soft);
   --color-cap-yellow-text: var(--warn-ink);
-  --color-cap-orange-bg: #ffedd5;
-  --color-cap-orange-text: #c2410c;
+  --color-cap-orange-bg: color-mix(in oklab, var(--color-orange-500) 13%, transparent);
+  --color-cap-orange-text: var(--color-orange-700);
   --color-cap-red-bg: var(--err-soft);
   --color-cap-red-text: var(--err-ink);
   /* The quality panel's pass and fail marks: a filled circle with a white glyph, the same in both themes (12.8) */
   --color-mark-pass: var(--ok);
   --color-mark-fail: var(--err);
-  --color-mark-glyph: #ffffff;
+  --color-mark-glyph: var(--surface-elevated);
 
   /* Tooltips */
   --color-tooltip-bg: var(--ink-1);
@@ -143,11 +145,10 @@
 
 .dark {
   /* Not graphite tokens (categorical states without a graphite counterpart): their own dark steps */
-  --color-status-exempt: #a78bfa;
-  --color-status-info: #60a5fa;
-  --color-status-exempt-text: #c4b5fd;
-  --color-status-info-text: #60a5fa;
-  --color-cap-orange-bg: rgb(251 146 60 / 0.16);
-  --color-cap-orange-text: #fb923c;
-  --color-switch-thumb-off: #c7d0dc;
+  --color-status-exempt: var(--color-violet-400);
+  --color-status-exempt-text: var(--color-violet-300);
+  --color-cap-orange-bg: color-mix(in oklab, var(--color-orange-400) 16%, transparent);
+  --color-cap-orange-text: var(--color-orange-300);
+  --color-switch-thumb-off: var(--ink-2);
+  --color-mark-glyph: var(--ink-inverse);
 }

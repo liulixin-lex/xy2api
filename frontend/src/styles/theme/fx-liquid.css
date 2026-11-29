@@ -198,9 +198,9 @@
   box-shadow: 0 5px 14px -8px color-mix(in oklab, var(--fx-drop-c) 38%, transparent);
 }
 :root[data-fx~="liquid"][data-theme="dark"] .seg__thumb {
-  /* 深色：乳白的水滴，左上最白，往右下透出一点环境的冷色 */
+  /* 深色：底片色的水滴，左上微微透亮，往右下透出一点环境光的颜色 */
   background:
-    radial-gradient(130% 160% at 24% -30%, #fff 0%, transparent 62%),
+    radial-gradient(130% 160% at 24% -30%, color-mix(in oklab, var(--fx-drop-c) 70%, #fff) 0%, transparent 62%),
     linear-gradient(170deg, color-mix(in oklab, var(--fx-drop-c) 94%, transparent) 30%, color-mix(in oklab, var(--fx-drop-c) 86%, var(--fx-amb)) 100%);
   box-shadow: 0 6px 16px -9px rgba(0, 0, 0, .5);
 }
@@ -251,7 +251,7 @@
   transform: translateX(9px) scaleX(1.3);
 }
 /* 轨道：关色打底，「开」色是一层填充，拨动时跟着圆钮扫过去（静止时 0 或 1） */
-:root[data-fx~="liquid"] .tgl.fx-tgl { --fx-t-off: var(--ink-4); --fx-t-on: var(--accent); }
+:root[data-fx~="liquid"] .tgl.fx-tgl { --fx-t-off: var(--ink-4); --fx-t-on: var(--ok); }
 :root[data-fx~="liquid"] .tgl--neutral.fx-tgl { --fx-t-off: var(--grid); --fx-t-on: var(--ink-2); }
 :root[data-fx~="liquid"] .tgl.fx-tgl .tgl__track { background: var(--fx-t-off); }
 :root[data-fx~="liquid"] .fx-tfill {
@@ -288,7 +288,7 @@
 }
 :root[data-fx~="liquid"][data-theme="dark"] .btn--primary {
   background:
-    radial-gradient(130% 160% at 24% -30%, #fff 0%, transparent 62%),
+    radial-gradient(130% 160% at 24% -30%, color-mix(in oklab, var(--fx-drop-c) 70%, #fff) 0%, transparent 62%),
     linear-gradient(170deg, var(--fx-drop-c) 30%, color-mix(in oklab, var(--fx-drop-c) 88%, var(--fx-amb)) 100%);
   box-shadow: 0 6px 16px -9px rgba(0, 0, 0, .5);
 }
