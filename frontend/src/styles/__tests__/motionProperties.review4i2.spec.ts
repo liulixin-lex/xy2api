@@ -42,7 +42,7 @@ describe('transitions (4I-2 · review 4 #22)', () => {
     ])
   })
 
-  it.each([['components/auth/auth.css'], ['components/user/keys/keysDesk.css']])(
+  it.each([['components/auth/auth.css'], ['components/user/keys/keysDesk.css'], ['views/user/KeysView.vue'], ['components/auth/PendingOAuthCreateAccountForm.vue']])(
     '%s animates only transform and opacity; colors, borders and shadows switch at once',
     (path: string) => {
       const text = source(path)
