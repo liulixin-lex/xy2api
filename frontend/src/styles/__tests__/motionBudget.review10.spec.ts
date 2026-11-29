@@ -4,10 +4,12 @@
  * Measured on the production build (980px touch, CPU 4×, 3s of a settled page): the far layer's 64s drift made the
  * compositor draw 60 frames a second forever (180 frames; 0 without it), and the auto-refresh ring's countdown
  * (stroke-dashoffset, which cannot run on the compositor) repainted on the main thread 60 times a second wherever
- * auto-refresh is on (450 paints, 731ms of main thread, 165ms of GPU). Both are slow by nature, so both now move in
- * steps: the drift half a second per step (under a device pixel each), the ring one unit of its 75.4 circumference per
- * step. The only other endless animation in the shell, the bar's loading line, runs only while a request is in
- * flight and moves transform and opacity alone.
+ * auto-refresh is on (450 paints, 731ms of main thread, 165ms of GPU). Both are slow by nature, so they move in steps:
+ * the ring everywhere (one unit of its 75.4 circumference per step), the drift where the primary pointer is touch (half
+ * a second per step, under a device pixel each). With a mouse the drift stays continuous: while frames keep coming,
+ * Chromium resamples wheel input to each frame and a wheel scroll stays even (stepped, it showed the odd 33ms frame).
+ * The only other endless animation in the shell, the bar's loading line, runs only while a request is in flight and
+ * moves transform and opacity alone.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -28,10 +30,11 @@ function endless(css: string): Array<{ selector: string; value: string }> {
 describe('endless animations in the shell (round 10, T7)', () => {
   const all = FILES.flatMap((f) => endless(theme(f)).map((a) => ({ ...a, file: f })))
 
-  it('moves the far layer’s drift in steps', () => {
+  it('moves the far layer’s drift in steps where the primary pointer is touch', () => {
     const drift = all.filter((a) => a.value.startsWith('sp-drift'))
     expect(drift).toHaveLength(1)
-    expect(drift[0].value).toMatch(/\bsteps\(\d+/)
+    const coarse = theme('fx-space').match(/@media \(pointer: coarse\)\s*\{([\s\S]*?\})\s*\}/)?.[1] ?? ''
+    expect(coarse).toMatch(/\.fx-sky\s*\{\s*animation-timing-function:\s*steps\(\d+/)
   })
 
   it('counts the auto-refresh ring down in steps', () => {

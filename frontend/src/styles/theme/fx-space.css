@@ -146,10 +146,15 @@
       transparent 100%);
   will-change: transform;
 }
-/* 第十轮（T7 流畅度）：漂移按 64 级台阶走（每半程 32s 走 64 步，半秒一步、一步不到一个设备像素，看起来仍是缓慢的漂移）。
-   连续的漂移让合成器永远每秒出 60 帧（整屏的远景层，还连带浮条的 backdrop-filter 每帧重算），页面静止时也一样；
-   台阶式每秒 2 帧：980 触屏节流 4 倍静置 3 秒，合成帧 180 → 6，GPU + 合成线程 89ms → 22ms */
-:root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation: sp-drift 64s steps(64, jump-none) infinite alternate; }
+:root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation: sp-drift 64s ease-in-out infinite alternate; }
+/* 第十轮（T7 流畅度）：主指针是触屏时（手机、手机开桌面版网站），漂移按 64 级台阶走（每半程 32s 走 64 步，半秒一步，
+   一步不到一个设备像素，看起来仍是缓慢的漂移）。连续的漂移让合成器永远每秒出 60 帧（整屏的远景层，还连带浮条的
+   backdrop-filter 每帧重算），页面静止时也一样：980 触屏节流 4 倍静置 3 秒，合成帧 180 → 6，GPU + 合成线程 89ms → 22ms；
+   触屏滚动不受影响（帧间隔 p95 18ms）。鼠标为主的桌面保持连续：帧一直在走时，Chromium 把滚轮输入按帧重采样，
+   滚轮滚动更匀（实测台阶式偶有单帧 33ms 的间隔，连续时没有），桌面 GPU 也不在乎这点开销。 */
+@media (pointer: coarse) {
+  :root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation-timing-function: steps(64, jump-none); }
+}
 @keyframes sp-drift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(2.2vw, 1.4vh, 0) scale(1.03); }
