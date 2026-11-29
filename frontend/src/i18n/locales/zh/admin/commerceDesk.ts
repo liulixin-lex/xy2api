@@ -55,6 +55,8 @@ export default {
     zeroUnlimited: '0 为不限'
   },
   affDesk: {
+    since: '{d} 起',
+    until: '至 {d}',
     search: '搜索邮箱、用户名或邀请码',
     from: '开始日期',
     to: '结束日期',

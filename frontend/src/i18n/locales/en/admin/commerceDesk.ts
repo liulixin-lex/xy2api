@@ -55,6 +55,8 @@ export default {
     zeroUnlimited: '0 for unlimited'
   },
   affDesk: {
+    since: 'From {d}',
+    until: 'Until {d}',
     search: 'Search email, user name or invite code',
     from: 'Start date',
     to: 'End date',
