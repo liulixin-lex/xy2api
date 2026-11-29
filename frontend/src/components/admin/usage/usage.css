@@ -28,6 +28,11 @@
 .ux-row { display: grid; grid-template-columns: var(--ux-split); }
 .ux-cell { min-width: 0; position: relative; }
 .ux-cell + .ux-cell { border-left: 1px solid var(--line); }
+/* Narrow desktop: the distribution goes under the chart at full width (as the dashboard's model flow). */
+@container maincol (max-width: 999px) {
+  .ux-row { grid-template-columns: minmax(0, 1fr); }
+  .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
+}
 .ux-trend__head { min-height: 50px; }
 .ux-read { gap: 6px 16px; }
 .ux-read > span { white-space: nowrap; }
