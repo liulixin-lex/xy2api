@@ -1,7 +1,7 @@
 <template>
   <div class="v2-kpi" :title="title || undefined">
     <span class="v2-kpi__k">{{ label }}</span>
-    <strong class="v2-kpi__v" :class="stateClass" :data-band="band"><i v-if="resolvedState" class="v2-dot" :class="MONITOR_FILL[band]" aria-hidden="true"></i>{{ value }}</strong>
+    <strong class="v2-kpi__v" :class="bandClass" :data-band="resolvedBand"><i v-if="resolvedBand" class="v2-dot" :class="MONITOR_FILL[resolvedBand]" aria-hidden="true"></i>{{ value }}</strong>
     <span v-if="detailParts.length > 1" class="v2-kpi__parts">
       <span v-for="(part, index) in detailParts" :key="`${index}:${part}`" class="v2-kpi__part">{{ part }}</span>
     </span>
@@ -11,16 +11,15 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { HealthState } from '@/api/channelMonitorV2'
-import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
-import { healthBand } from './monitorFormat'
+import { MONITOR_FILL, MONITOR_INK, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
 import './statusV2.css'
 
 const props = defineProps<{
   label: string
   value: string
   detail: string
-  state?: HealthState
+  /** The metric's band as healthMetricBand judged it (the model rows read the same); none for an unrated figure. */
+  band?: MonitorBand
   /** Exact numeric tooltip (e.g. uncompacted RPM/TPM). */
   title?: string
 }>()
@@ -40,14 +39,12 @@ const missingValue = computed(() => {
   return value === '' || value === '-' || value === '—'
 })
 
-const resolvedState = computed(() => (missingValue.value ? undefined : props.state))
+const resolvedBand = computed(() => (missingValue.value ? undefined : props.band))
 
-/** The state's band: the value in its ink with a dot of its fill (green healthy, amber warning, red critical). */
-const band = computed(() => healthBand(null, resolvedState.value))
-
-const stateClass = computed(() => {
+/** The value in its band's ink with a dot of its fill (green healthy, amber warning, red critical). */
+const bandClass = computed(() => {
   if (missingValue.value) return 'is-none'
-  if (!resolvedState.value) return ''
-  return band.value === 'none' ? 'is-none' : MONITOR_INK[band.value]
+  if (!resolvedBand.value) return ''
+  return resolvedBand.value === 'none' ? 'is-none' : MONITOR_INK[resolvedBand.value]
 })
 </script>

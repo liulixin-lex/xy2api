@@ -10,13 +10,12 @@ import {
   formatMonitorSuccessRateFromError,
   formatMonitorThroughput,
   formatMonitorTokensPerSecond,
-  healthBand,
   healthFillClass,
+  healthMetricBand,
   healthScoreClass,
   healthStateClass,
   scoreToBand,
   tokensPerSecondFromTpm,
-  ttftDisplayState,
 } from '../monitorFormat'
 import type { MonitorHealth } from '@/api/channelMonitorV2'
 
@@ -127,8 +126,8 @@ describe('monitorFormat accuracy', () => {
       minimum_sample: 20,
     }
     expect(healthScoreClass(health, 'ttft', 200)).toBe('health-unknown')
-    expect(ttftDisplayState('critical', { p50_ms: null, sample_count: 0 })).toBe('unknown')
-    expect(ttftDisplayState('healthy', { p50_ms: 400, sample_count: 20 })).toBe('healthy')
+    expect(healthMetricBand(health, 'ttft', { p50_ms: null })).toBe('none')
+    expect(healthMetricBand(health, 'ttft', { p50_ms: 400 })).toBe('err')
   })
 
   it('formats privacy-safe latency lines with avg/p50/p90', () => {
@@ -145,12 +144,23 @@ describe('monitorFormat accuracy', () => {
     expect(healthFillClass('health-unknown')).toBe('')
   })
 
-  it('bands a score at 70 and 40, else the coarse state', () => {
-    expect(healthBand(85)).toBe('ok')
-    expect(healthBand(70)).toBe('ok')
-    expect(healthBand(55)).toBe('warn')
-    expect(healthBand(12)).toBe('err')
-    expect(healthBand(null, 'warning')).toBe('warn')
-    expect(healthBand(undefined, 'unknown')).toBe('none')
+  it('bands a metric by the backend state, never by a score cut of its own', () => {
+    const health: MonitorHealth = {
+      overall: 'warning',
+      error_rate: 'warning',
+      ttft: 'healthy',
+      cache: 'critical',
+      score: 78,
+      error_rate_score: 75,
+      ttft_score: 40,
+      cache_score: 100,
+      minimum_sample: 50,
+    }
+    expect(healthMetricBand(health, 'overall')).toBe('warn')
+    expect(healthMetricBand(health, 'error_rate')).toBe('warn')
+    expect(healthMetricBand(health, 'ttft', { p50_ms: 4000 })).toBe('ok')
+    expect(healthMetricBand(health, 'cache')).toBe('err')
+    expect(healthMetricBand({ ...health, error_rate: 'unknown' }, 'error_rate')).toBe('none')
+    expect(healthMetricBand(null, 'overall')).toBe('none')
   })
 })

@@ -156,24 +156,32 @@ export function healthFillClass(healthClass: string): string {
   return HEALTH_FILL[healthClass] ?? ''
 }
 
-/** A 0–100 score in three bands (70 and up ok, 40 and up warning, below that error), else the coarse state. */
-export function healthBand(score: number | null | undefined, state?: HealthState): MonitorBand {
-  if (score != null && !Number.isNaN(score)) return score >= 70 ? 'ok' : score >= 40 ? 'warn' : 'err'
-  return state === 'healthy' ? 'ok' : state === 'warning' ? 'warn' : state === 'critical' ? 'err' : 'none'
-}
-
 /** Missing first-token samples are "not applicable", not a failed latency budget. */
 export function isTtftUnavailable(ttft?: { p50_ms?: number | null; sample_count?: number } | null): boolean {
   if (ttft == null) return true
   return ttft.p50_ms == null
 }
 
-export function ttftDisplayState(
-  state: HealthState | undefined,
-  ttft?: { p50_ms?: number | null; sample_count?: number } | null,
-): HealthState | undefined {
-  if (isTtftUnavailable(ttft)) return 'unknown'
-  return state
+/** A health the page colours: the blended overall, the error (success) rate, the first token, the cache. */
+export type HealthMetric = 'overall' | 'error_rate' | 'ttft' | 'cache'
+
+const STATE_BAND: Record<HealthState, MonitorBand> = { healthy: 'ok', warning: 'warn', critical: 'err', unknown: 'none' }
+
+/**
+ * A metric's band as the backend judged it (channel_monitor_v2.go): the error rate and the first token against the
+ * operator's warning / critical thresholds, the blended score at 80 / 50, the cache against its floors. The KPI band
+ * and the model rows both read this, so one metric is one colour on the page and a configured threshold moves both;
+ * the matrix keeps its continuous score ramp. Under the minimum sample the backend says unknown, and a first token
+ * without samples is never judged: both stay quiet.
+ */
+export function healthMetricBand(
+  health: MonitorHealth | null | undefined,
+  metric: HealthMetric,
+  ttft?: { p50_ms?: number | null } | null,
+): MonitorBand {
+  if (metric === 'ttft' && isTtftUnavailable(ttft)) return 'none'
+  const state = health?.[metric]
+  return state ? STATE_BAND[state] : 'none'
 }
 
 export function healthStateClass(state: string | undefined): string {
