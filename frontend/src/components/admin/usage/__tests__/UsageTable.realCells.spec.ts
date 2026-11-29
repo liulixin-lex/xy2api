@@ -88,6 +88,10 @@ describe('UsageTable real cells: the frozen identity wraps in its column (review
     // The key name, a column further, wraps too.
     const key = w.findAll('tbody tr td')[1].findAll('span').find((span) => span.text() === LONG_KEY)!
     expect(getComputedStyle(key.element).whiteSpace).toBe('normal')
+    // Not frozen here: up to 320px on a desktop, beside a frozen column of up to 40% of the view (below 1024px the
+    // 240px cap is behind a media query, which jsdom does not apply).
+    if (width >= 1024) expect(getComputedStyle(key.element).maxWidth).toBe('320px')
+    expect(key.classes()).not.toContain('table-identity-box')
   })
 
   it('user page at 900px: the key name wraps inside the frozen first cell, and the row keeps its detail entry', async () => {

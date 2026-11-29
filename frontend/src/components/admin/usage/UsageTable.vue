@@ -74,7 +74,14 @@
 
         <template #cell-api_key="{ row }">
           <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
-          <span v-else-if="row.api_key?.name" class="table-identity-box block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]" data-testid="usage-key-name">{{ row.api_key.name }}</span>
+          <!-- Frozen (the user page's first column): the identity's share of the view from 1024px. Further right (the admin
+               page) up to 320px, as the endpoint, so a long name never outgrows the room beside the frozen column. -->
+          <span
+            v-else-if="row.api_key?.name"
+            class="block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]"
+            :class="columns[0]?.key === 'api_key' ? 'table-identity-box' : 'max-w-[320px]'"
+            data-testid="usage-key-name"
+          >{{ row.api_key.name }}</span>
           <CellEmpty v-else />
         </template>
 
