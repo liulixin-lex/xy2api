@@ -13,7 +13,7 @@
     aria-haspopup="dialog"
     :aria-label="t('admin.accounts.table.groupsSheetOpen', { name: account.name, n: groups.length })"
     data-test="group-pills"
-    @click="sheetOpen = true"
+    @click="openSheet"
   >
     <span v-if="!groups.length" class="pill pill--empty" aria-hidden="true" data-test="group-pill-empty"><Icon name="plus" size="xs" /></span>
     <span v-for="pill in shownPills" :key="pill.group.id" class="pill" :class="{ 'pill--nodot': !pill.state }" :data-pf="pill.pf" :data-group-id="pill.group.id" aria-hidden="true" data-test="group-pill">
@@ -24,7 +24,7 @@
       <span v-if="restWorst" class="pill__dot"><StatusDot :tone="DOT_TONES[restWorst.state]" /></span>
       <span class="pill__text">+{{ rest.length }}</span>
     </span>
-    <BottomSheet :show="sheetOpen" :title="t('admin.accounts.table.groupsSheetTitle', { name: account.name })" test-id="groups-sheet" @close="sheetOpen = false">
+    <BottomSheet v-if="sheetMounted" :show="sheetOpen" :title="t('admin.accounts.table.groupsSheetTitle', { name: account.name })" test-id="groups-sheet" @close="sheetOpen = false">
       <ul v-if="groups.length" class="gsheet">
         <li v-for="item in sheetItems" :key="item.group.id">
           <button v-if="item.state" type="button" class="gsheet__item" :data-group-id="item.group.id" data-test="groups-sheet-item" @click="openGroup(item.group.id)">
@@ -189,6 +189,15 @@ const rest = computed(() => split.value.rest)
 // ---- Touch: the cell's bottom sheet ----
 const cellRef = ref<HTMLElement | null>(null)
 const sheetOpen = ref(false)
+/**
+ * The sheet is created on first use (round 10): a closed dialog still puts its anchors into <body>, and a row the list
+ * windows into view while it scrolls must not change <body>.
+ */
+const sheetMounted = ref(false)
+const openSheet = () => {
+  sheetMounted.value = true
+  sheetOpen.value = true
+}
 /** The quality panel gives focus back to the element with its opener key: the cell, for the group opened last. */
 const openerKey = ref<string | undefined>(undefined)
 const sheetItems = computed(() => props.groups.map((group) => ({ group, state: stateOf(group) })))

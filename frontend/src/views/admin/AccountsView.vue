@@ -106,6 +106,7 @@
           </template>
         </AccountsToolbar>
         <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col" :class="{ 'is-roomy': columnLayout.roomy, 'is-menu-only': menuOnly, 'overflow-hidden': !stickyHead }" :style="columnLayout.vars" @click.capture="noteRowClickTarget">
+          <span v-if="stickyHead" ref="stuckSentinel" class="acc-stuck-sentinel" aria-hidden="true"></span>
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
             ref="dataTableRef"
@@ -283,7 +284,7 @@
             <template #cell-rate_multiplier="{ row }">
               <div class="acell acell--row">
                 <span class="acc-rate">
-                  <span class="acc-rate__v">{{ rateText(row) }}</span>
+                  <span class="acc-rate__v" :class="rateTierClass(row.rate_multiplier ?? 1)">{{ rateText(row) }}</span>
                   <span v-if="row.extra?.upstream_billing_rate_sync_enabled === true" class="inline-flex flex-none cursor-help text-fg-secondary" :aria-label="t('admin.accounts.upstreamBilling.syncedRateTooltip')" :title="t('admin.accounts.upstreamBilling.syncedRateTooltip')" data-testid="account-rate-sync-indicator"><Icon name="sync" size="xs" /></span>
                 </span>
               </div>
@@ -519,6 +520,7 @@ import { formatRate } from '@/utils/formatters'
 import { accountColumnLayout } from '@/components/admin/account/table/accountColumns'
 import { RECENT_DIMS } from '@/components/admin/account/table/accountRecent'
 import { lastUsedAge } from '@/components/admin/account/table/accountTime'
+import { rateTierClass } from '@/utils/rateTier'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 import { vTip } from '@/utils/tip'
 import { getAccountPlanType, getAntigravityTier, getOpenAIAuthMode, getOpenAICompactMeta, getOpenAICompactTitle } from './accountRowMeta'
@@ -899,17 +901,31 @@ const stickTop = () => {
   const root = getComputedStyle(document.documentElement)
   return (parseFloat(root.getPropertyValue('--bar-stick-top')) || 12) + (parseFloat(root.getPropertyValue('--bar-h')) || 48) + 8
 }
-const readHeadStuck = () => {
-  if (!stickyHead.value) {
+/**
+ * Round 10: an IntersectionObserver tells when the table's top passes under the bar, from a 1px sentinel at the top of
+ * the table: nothing runs while the page scrolls (a scroll listener read the table's box and the root's style on every
+ * scroll event). The line is the bar's bottom and its 8px of air; a resize may move it, so the observer is made again.
+ */
+const stuckSentinel = ref<HTMLElement | null>(null)
+let stuckObserver: IntersectionObserver | null = null
+const observeHeadStuck = () => {
+  stuckObserver?.disconnect()
+  stuckObserver = null
+  const sentinel = stuckSentinel.value
+  if (!stickyHead.value || !sentinel || typeof IntersectionObserver === 'undefined') {
     if (headStuck.value) headStuck.value = false
     return
   }
-  const top = accountTableRef.value?.getBoundingClientRect().top
-  const next = top !== undefined && top < stickTop() - 0.5
-  if (next !== headStuck.value) headStuck.value = next
+  stuckObserver = new IntersectionObserver(([entry]) => {
+    if (!entry) return
+    const next = !entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? stickTop())
+    if (next !== headStuck.value) headStuck.value = next
+  }, { rootMargin: `${-Math.round(stickTop())}px 0px 0px 0px`, threshold: 0 })
+  stuckObserver.observe(sentinel)
 }
-useEventListener(window, 'scroll', readHeadStuck, { passive: true })
-watch(stickyHead, () => void nextTick(readHeadStuck))
+watch([stickyHead, stuckSentinel], () => void nextTick(observeHeadStuck), { flush: 'post' })
+useEventListener(window, 'resize', useDebounceFn(observeHeadStuck, 150), { passive: true })
+onUnmounted(() => stuckObserver?.disconnect())
 /** A new filter or page: back to the top of the list (the tool row under the bar when the page scrolls). */
 const scrollToList = () => {
   if (!stickyHead.value) {
@@ -2031,6 +2047,20 @@ onUnmounted(() => cancelModalPrefetch?.())
 .acc-open:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 0;
+}
+/* The header's stuck line (observeHeadStuck): 1px at the table's top. */
+.acc-stuck-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+/* While the page scrolls (the table fits its paper and never scrolls sideways) the body's frozen cells are plain cells:
+   a sticky cell is a layer of its own for the compositor, three a row, re-layered every frame of the scroll. */
+.accounts-layout.is-page-sticky :deep(tbody .sticky-col) {
+  position: static;
 }
 /* The pencil at the prototype's 14px (7i-8). */
 .acc-op--edit svg {

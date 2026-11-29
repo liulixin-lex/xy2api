@@ -391,4 +391,26 @@ describe('UpstreamBillingRateCell', () => {
     )
     expect(wrapper.text()).not.toContain('-admin.accounts.upstreamBilling.unsupported')
   })
+
+  // Round 10: the rate in force in its tier's colour (utils/rateTier.ts), under 1× green, over 1× amber; a stale one
+  // stays faint, without a tier.
+  it('colours the rate in force by its tier, a stale one not', async () => {
+    const probe = (resolved: number) => ({
+      upstream_billing_probe_enabled: true,
+      upstream_billing_probe: {
+        status: 'ok',
+        data: { ...billingData, peak_rate_enabled: false, resolved_rate_multiplier: resolved, effective_rate_multiplier: resolved },
+        received_at: '2026-07-13T00:00:00Z',
+        fresh_until: '2026-07-14T00:00:00Z',
+        last_attempt_at: '2026-07-13T00:00:00Z',
+        next_probe_at: '2026-07-13T00:30:00Z'
+      }
+    })
+    const wrapper = mount(UpstreamBillingRateCell, { props: { account: makeAccount({ extra: probe(0.6) }), now: Date.now() } })
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('rate-low')
+    await wrapper.setProps({ account: makeAccount({ extra: probe(1.5) }) })
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('rate-high')
+    await wrapper.setProps({ now: Date.parse('2026-07-15T00:00:00Z') })
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).not.toContain('rate-high')
+  })
 })

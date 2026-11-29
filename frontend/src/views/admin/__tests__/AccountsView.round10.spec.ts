@@ -175,4 +175,46 @@ describe('AccountsView rows (round 10)', () => {
     expect(document.querySelector('.account-table')!.classList.contains('is-menu-only')).toBe(false)
     mouse.unmount()
   })
+
+  // The header sticks under the bar while the page scrolls: an IntersectionObserver on a 1px sentinel at the table's
+  // top tells when it is stuck, instead of a scroll listener reading the table's box on every scroll event.
+  it('tells the stuck header from an IntersectionObserver, without a scroll listener', async () => {
+    const observers: { callback: IntersectionObserverCallback; options?: IntersectionObserverInit; targets: Element[] }[] = []
+    vi.stubGlobal('IntersectionObserver', class {
+      targets: Element[] = []
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) { observers.push({ callback, options, targets: this.targets }) }
+      observe(el: Element) { this.targets.push(el) }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() { return [] }
+    })
+    const scrollListeners = vi.spyOn(window, 'addEventListener')
+    try {
+      viewport(1440, true)
+      const wrapper = mountView()
+      await flushPromises()
+      const stuck = observers.find((o) => o.targets.some((el) => el.classList.contains('acc-stuck-sentinel')))!
+      expect(stuck).toBeDefined()
+      expect(stuck.options?.rootMargin).toMatch(/^-\d+px 0px 0px 0px$/)
+      const layout = () => document.querySelector('.accounts-layout')!
+      expect(layout().classList.contains('is-head-stuck')).toBe(false)
+      const entry = (isIntersecting: boolean, top: number) => ({ isIntersecting, boundingClientRect: { top }, rootBounds: { top: 68 } }) as unknown as IntersectionObserverEntry
+      stuck.callback([entry(false, -40)], {} as IntersectionObserver)
+      await flushPromises()
+      expect(layout().classList.contains('is-head-stuck')).toBe(true)
+      stuck.callback([entry(true, 120)], {} as IntersectionObserver)
+      await flushPromises()
+      expect(layout().classList.contains('is-head-stuck')).toBe(false)
+      // Below the screen is not stuck either.
+      stuck.callback([entry(false, 2000)], {} as IntersectionObserver)
+      await flushPromises()
+      expect(layout().classList.contains('is-head-stuck')).toBe(false)
+      // The page adds no passive scroll listener on the window for it (the row menu's capture listener is another).
+      expect(scrollListeners.mock.calls.filter(([name, , options]) => name === 'scroll' && typeof options === 'object' && options && 'passive' in options && !('capture' in options))).toHaveLength(0)
+      wrapper.unmount()
+    } finally {
+      scrollListeners.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
 })

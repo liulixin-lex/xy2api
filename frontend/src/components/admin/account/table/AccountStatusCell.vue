@@ -97,15 +97,25 @@ const measureDetail = () => {
   detailFolded.value = !!el && el.scrollWidth > el.clientWidth
 }
 let detailObserver: ResizeObserver | null = null
-// Measured in the observer's first report, right after layout: a whole page of these cells mounting at once must not
-// each force a layout while the list is being applied.
-onMounted(() => {
-  if (typeof ResizeObserver === 'function' && rootRef.value) {
-    detailObserver = new ResizeObserver(() => measureDetail())
-    detailObserver.observe(rootRef.value)
-  } else measureDetail()
-})
-watch(detail, () => void nextTick(measureDetail))
+/**
+ * Measured in the observer's first report, right after layout: a whole page of these cells mounting at once must not
+ * each force a layout while the list is being applied. Only a cell with a detail line is watched (round 10): most rows
+ * have none, and a row the list windows into view while it scrolls then creates no observer.
+ */
+const watchDetail = () => {
+  if (!detail.value) {
+    detailObserver?.disconnect()
+    detailObserver = null
+    detailFolded.value = false
+    return
+  }
+  if (detailObserver || !rootRef.value) return void nextTick(measureDetail)
+  if (typeof ResizeObserver !== 'function') return void nextTick(measureDetail)
+  detailObserver = new ResizeObserver(() => measureDetail())
+  detailObserver.observe(rootRef.value)
+}
+onMounted(watchDetail)
+watch(detail, watchDetail)
 onBeforeUnmount(() => detailObserver?.disconnect())
 
 const tip = () => {

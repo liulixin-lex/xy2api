@@ -34,12 +34,17 @@ const makeItem = (overrides: Partial<UpstreamBalanceItem> = {}): UpstreamBalance
 
 const mountCell = (item: UpstreamBalanceItem | undefined, now = NOW) =>
   mount(UpstreamBalanceCell, {
-    props: { item, now },
-    global: { stubs: { teleport: true } }
+    attachTo: document.body,
+    props: { item, now }
   })
 
-const text = (wrapper: ReturnType<typeof mountCell>, testid: string) =>
-  wrapper.get(`[data-testid="${testid}"]`).text()
+/** The shared tip card's lines (round 10: v-tip, no tooltip of its own in <body>): basis, reason, last update. */
+const LINES: Record<string, number> = { 'upstream-balance-basis': 0, 'upstream-balance-reason': 1, 'upstream-balance-updated': 2 }
+const text = (wrapper: ReturnType<typeof mountCell>, testid: string) => {
+  ;(wrapper.get('[data-testid="upstream-balance-value"]').element as HTMLElement).click()
+  const cells = Array.from(document.querySelectorAll('#sq-tip .sq-tip__c')).map((el) => el.textContent ?? '')
+  return cells[LINES[testid]]
+}
 
 describe('UpstreamBalanceCell', () => {
   it('shows the dollar amount and greys it out after three minutes without an update', async () => {
@@ -49,21 +54,21 @@ describe('UpstreamBalanceCell', () => {
     const wrapper = mountCell(failedAfter(179_000))
     const value = wrapper.get('[data-testid="upstream-balance-value"]')
     expect(value.text()).toBe('$12.34')
-    expect(value.classes()).toContain('text-gray-800')
+    expect(value.classes()).not.toContain('ubal--stale')
 
     await wrapper.setProps({ item: failedAfter(181_000) })
-    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('text-gray-400')
+    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('ubal--stale')
     expect(wrapper.get('[data-testid="upstream-balance-value"]').text()).toBe('$12.34')
   })
 
   it('stays dark for up to ten minutes when no later attempt failed, and greys after that', async () => {
     const quiet = (ageMs: number) => makeItem({ observed_at: iso(NOW - ageMs), last_attempt_at: iso(NOW - ageMs) })
     const wrapper = mountCell(quiet(9 * 60_000))
-    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('text-gray-800')
+    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).not.toContain('ubal--stale')
     expect(text(wrapper, 'upstream-balance-reason')).toBe(`${P}.reasonLine:${P}.reason.none`)
 
     await wrapper.setProps({ item: quiet(10 * 60_000 + 1_000) })
-    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('text-gray-400')
+    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('ubal--stale')
     expect(text(wrapper, 'upstream-balance-reason')).toBe(`${P}.reasonLine:${P}.reason.stale`)
   })
 
@@ -71,8 +76,8 @@ describe('UpstreamBalanceCell', () => {
     const wrapper = mountCell(makeItem({ unlimited: true, amount_usd: null, observed_at: iso(NOW - 11 * 60_000) }))
     const value = wrapper.get('[data-testid="upstream-balance-value"]')
     expect(value.text()).toBe('∞')
-    expect(value.classes()).toContain('text-gray-400')
-    expect(value.classes()).toContain('font-mono')
+    expect(value.classes()).toContain('ubal--stale')
+    expect(value.classes()).toContain('ubal')
   })
 
   it('uses the clock-corrected now from the page', () => {
@@ -82,7 +87,7 @@ describe('UpstreamBalanceCell', () => {
       makeItem({ observed_at: iso(serverNow - 60_000), last_attempt_at: iso(serverNow - 1_000), reason: 'rate_limited' }),
       serverNow
     )
-    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('text-gray-800')
+    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).not.toContain('ubal--stale')
     expect(text(wrapper, 'upstream-balance-updated')).toBe(`${P}.updatedMinutesAgo:1`)
   })
 
@@ -91,7 +96,7 @@ describe('UpstreamBalanceCell', () => {
 
     const unavailable = mountCell(makeItem({ state: 'unavailable', amount_usd: 5, reason: 'auth_failed' }))
     expect(unavailable.get('[data-testid="upstream-balance-value"]').text()).toBe('—')
-    expect(unavailable.get('[data-testid="upstream-balance-value"]').classes()).not.toContain('font-mono')
+    expect(unavailable.get('[data-testid="upstream-balance-value"]').classes()).toContain('ubal--none')
 
     const notApplicable = mountCell(
       makeItem({ state: 'not_applicable', amount_usd: null, basis: null, upstream_kind: null, observed_at: null, last_attempt_at: null })
@@ -180,5 +185,22 @@ describe('UpstreamBalanceCell', () => {
     const wrapper = mountCell(undefined)
     expect(wrapper.find('[data-testid="upstream-balance-details"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="upstream-balance-value"]').text()).toBe('—')
+  })
+
+  // Round 10: a balance below zero (the upstream owed) reads in the error ink, fresh or stale; -$0.004 is $0.00.
+  it('writes a negative balance in the error ink', async () => {
+    const wrapper = mountCell(makeItem({ amount_usd: -1.13, observed_at: iso(NOW - 5_000), last_attempt_at: iso(NOW - 5_000) }))
+    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).toContain('ubal--neg')
+    await wrapper.setProps({ item: makeItem({ amount_usd: -0.004, observed_at: iso(NOW - 5_000), last_attempt_at: iso(NOW - 5_000) }) })
+    expect(wrapper.get('[data-testid="upstream-balance-value"]').classes()).not.toContain('ubal--neg')
+  })
+
+  // Round 10: a row adds nothing to <body>: the details are the page's one shared tip.
+  it('puts nothing of its own into <body>', () => {
+    const before = document.body.children.length
+    const wrapper = mountCell(makeItem())
+    expect(document.body.children.length).toBe(before + 1)
+    expect(document.querySelectorAll('[role="tooltip"]:not(#sq-tip)')).toHaveLength(0)
+    wrapper.unmount()
   })
 })

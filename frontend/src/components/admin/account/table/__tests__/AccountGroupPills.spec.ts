@@ -400,6 +400,22 @@ describe('AccountGroupPills', () => {
     expect(cardOf(mountPills(0).get('[data-test="group-pill-empty"]'))).toBeUndefined()
   })
 
+  // Round 10: a row the list windows into view while it scrolls must not change <body>; the sheet (a dialog, which puts
+  // its anchors into <body> even closed) is created on the first tap.
+  it('on a touch screen creates its bottom sheet only on the first tap', async () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    onTestFinished(() => { window.matchMedia = matchMedia })
+    const before = document.body.childNodes.length
+    const wrapper = mountPills(3)
+    // attachTo adds the wrapper's own element, nothing else.
+    expect(document.body.childNodes.length).toBe(before + 1)
+    await wrapper.get('button[data-test="group-pills"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-test="groups-sheet"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   // Mobile list plan (review #5): 50x20 pills are too small to hit by touch. The whole cell opens a bottom sheet with
   // every group, 48px each; a group with quality data opens its panel, managers edit the groups from the sheet's foot.
   it('on a touch screen lists every group in a bottom sheet from the whole cell, at any width', async () => {

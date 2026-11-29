@@ -1,7 +1,7 @@
 <template>
   <div v-if="eligible" class="ratio" :class="{ 'ratio--stale': dimmed }">
     <!-- Information only, no control in it: the app's plain tip (7c, 7i-6), shown at once on a tap (touch has no hover). -->
-    <span class="ratio__v" v-tip="rateTip" data-testid="upstream-billing-rate" @click="showTipNow($event.currentTarget)">{{ primaryValue }}</span>
+    <span class="ratio__v" :class="tierClass" v-tip="rateTip" data-testid="upstream-billing-rate" @click="showTipNow($event.currentTarget)">{{ primaryValue }}</span>
     <button
       type="button"
       class="ratio__btn"
@@ -25,6 +25,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { formatShortTime } from '@/components/admin/account/table/accountTime'
 import { showTipNow, vTip } from '@/utils/tip'
 import { probeFailureText, upstreamRateView } from './upstreamBillingRate'
+import { rateTierClass } from '@/utils/rateTier'
 import type { Account, UpstreamBillingProbeSnapshot } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -75,6 +76,8 @@ const primaryValue = computed(() => {
   return '—'
 })
 const dimmed = computed(() => view.value.dimmed)
+/** The rate in force in its tier's colour (round 10, utils/rateTier.ts): under 1× green, over 1× amber; a stale one faint. */
+const tierClass = computed(() => (dimmed.value ? '' : rateTierClass(currentEffectiveRate.value)))
 const failureText = computed(() => probeFailureText(view.value.failure, t))
 /** A time as the tip cards give it: HH:MM today, else MM-DD HH:MM, whatever the interface language (12.12-13). */
 const probeTime = (value?: string) => (value ? formatShortTime(value) : '-')
