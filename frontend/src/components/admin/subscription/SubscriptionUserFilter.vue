@@ -80,7 +80,6 @@ const onEscape = (event: KeyboardEvent) => {
   border-radius: var(--r-ctl);
   background: var(--surface-base);
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  transition: box-shadow var(--motion-fast) var(--ease-out);
 }
 .suf__box:focus-within {
   box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);

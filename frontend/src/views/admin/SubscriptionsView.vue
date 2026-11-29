@@ -164,7 +164,7 @@
             <div v-if="windows(row).length" class="sv-usage">
               <div v-for="window in windows(row)" :key="window.key" class="sv-win" v-tip="window.reset" tabindex="0">
                 <span class="sv-win__k">{{ window.label }}</span>
-                <span class="sv-win__v ld-num"><span :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
+                <span class="sv-win__v ld-num"><span :class="window.tone ? `ld-${window.tone}` : ''">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
                 <span class="ld-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
               </div>
             </div>
@@ -411,7 +411,7 @@
             {{ t('admin.subscriptions.form.adjustDays') }}
             <SettingsHint :text="t('admin.subscriptions.adjustHint')" />
           </label>
-          <input id="sv-adjust-days" v-model.number="extendForm.days" type="number" required class="input sv-days" :placeholder="t('admin.subscriptions.adjustDaysPlaceholder')" />
+          <input id="sv-adjust-days" v-model.number="extendForm.days" type="number" required step="1" min="-36500" max="36500" class="input sv-days" :placeholder="t('admin.subscriptions.adjustDaysPlaceholder')" />
         </div>
       </form>
       <template #footer>
@@ -507,6 +507,7 @@ import BulkSubscriptionActionDialog from '@/components/admin/subscription/BulkSu
 import SubscriptionUserFilter from '@/components/admin/subscription/SubscriptionUserFilter.vue'
 import SubscriptionDrawer, { type SubscriptionDrawerTab } from '@/components/admin/subscription/drawer/SubscriptionDrawer.vue'
 import { subscriptionWindows } from '@/components/admin/subscription/subscriptionWindows'
+import { adjustBlock } from '@/components/admin/subscription/subscriptionAdjust'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
 import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
 import { usePaperList } from '@/components/admin/listDesk/usePaperList'
@@ -1093,14 +1094,11 @@ const closeExtendModal = () => {
 const handleExtendSubscription = async () => {
   if (!extendingSubscription.value) return
 
-  // 前端验证：调整后的过期时间必须在未来
-  if (extendingSubscription.value.expires_at) {
-    const expiresAt = new Date(extendingSubscription.value.expires_at)
-    const newExpiresAt = new Date(expiresAt.getTime() + extendForm.days * 24 * 60 * 60 * 1000)
-    if (newExpiresAt <= new Date()) {
-      appStore.showError(t('admin.subscriptions.adjustWouldExpire'))
-      return
-    }
+  // The server's own refusals, reckoned as it does (an expired subscription counts from now, and only extends).
+  const block = adjustBlock(extendingSubscription.value.expires_at, extendForm.days)
+  if (block) {
+    appStore.showError(t(block === 'shortenExpired' ? 'admin.subscriptionsDesk.drawer.cannotShortenExpired' : 'admin.subscriptions.adjustWouldExpire'))
+    return
   }
 
   submitting.value = true

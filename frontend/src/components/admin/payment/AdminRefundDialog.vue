@@ -105,6 +105,7 @@ import '@/components/admin/commerceDesk/commerceDesk.css'
 import type { PaymentOrder } from '@/types/payment'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
+import { numberIssue } from '@/components/admin/listDesk/numberRules'
 
 const { t } = useI18n()
 
@@ -177,8 +178,15 @@ const formRef = ref<HTMLElement | null>(null)
 const issues = useFormIssues({ root: () => formRef.value, fallback: () => {} })
 
 function handleSubmit() {
-  if (!(form.amount > 0) || form.amount > maxRefundable.value) {
+  // In cents, as the input declares (min 0.01, step 0.01, max what is refundable): never a third decimal.
+  const cents = Math.round(Number(form.amount) * 100)
+  if (!(form.amount > 0) || cents > Math.round(maxRefundable.value * 100)) {
     issues.fail('amount', t('admin.ordersDesk.amountRange', { max: `${creditedAmountSymbol}${maxRefundable.value.toFixed(2)}` }))
+    return
+  }
+  const precision = numberIssue(form.amount, { min: 0.01, step: 0.01 }, t)
+  if (precision) {
+    issues.fail('amount', precision)
     return
   }
   if (!form.reason.trim()) {

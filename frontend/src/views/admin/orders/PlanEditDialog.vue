@@ -55,7 +55,10 @@
         </div>
         <div data-field="original">
           <label class="input-label" for="plan-original">{{ t('payment.admin.originalPrice') }}</label>
-          <input id="plan-original" v-model.number="planForm.original_price" type="number" step="0.01" min="0" class="input fd-num" />
+          <div>
+            <input id="plan-original" v-model.number="planForm.original_price" type="number" step="0.01" min="0" class="input fd-num" />
+            <FormIssueText :issues="issues" field="original" />
+          </div>
         </div>
         <div data-field="currency">
           <label class="input-label" for="plan-currency">{{ t('payment.admin.currency') }}</label>
@@ -73,7 +76,7 @@
           <label class="input-label" for="plan-validity">{{ t('payment.admin.validity') }}</label>
           <div>
             <div class="plan-validity">
-              <input id="plan-validity" v-model.number="planForm.validity_days" type="number" min="1" class="input fd-num" />
+              <input id="plan-validity" v-model.number="planForm.validity_days" type="number" min="1" step="1" class="input fd-num" />
               <Select v-model="planForm.validity_unit" class="plan-validity__unit" :options="validityUnitOptions" :aria-label="t('payment.admin.validityUnit')" />
             </div>
             <FormIssueText :issues="issues" field="validity" />
@@ -85,7 +88,10 @@
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.display') }}</h4>
         <div data-field="sort">
           <label class="input-label" for="plan-sort">{{ t('payment.admin.sortOrder') }}</label>
-          <input id="plan-sort" v-model.number="planForm.sort_order" type="number" min="0" class="input fd-num" />
+          <div>
+            <input id="plan-sort" v-model.number="planForm.sort_order" type="number" min="0" step="1" class="input fd-num" />
+            <FormIssueText :issues="issues" field="sort" />
+          </div>
         </div>
         <div data-field="features">
           <label class="input-label" for="plan-features">{{ t('payment.admin.features') }}</label>
@@ -115,6 +121,7 @@
 import { ref, reactive, computed, watch } from 'vue'
 import { useFormIssues } from '@/composables/useFormIssues'
 import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { numberIssue } from '@/components/admin/listDesk/numberRules'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import '@/components/admin/listDesk/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
@@ -255,6 +262,11 @@ async function handleSavePlan() {
     issues.fail('price', t('payment.admin.priceRequired'))
     return
   }
+  // The inputs' own rules (min, step), checked here as the form is novalidate: cents on the prices, whole days.
+  const priceIssue = numberIssue(planForm.price, { min: 0.01, step: 0.01 }, t)
+  if (priceIssue) return issues.fail('price', priceIssue)
+  const originalIssue = numberIssue(planForm.original_price, { min: 0, step: 0.01, optional: true }, t)
+  if (originalIssue) return issues.fail('original', originalIssue)
   if (planForm.currency.trim() && !/^[a-zA-Z]{3}$/.test(planForm.currency.trim())) {
     issues.fail('currency', t('admin.plansDesk.currencyInvalid'))
     return
@@ -263,6 +275,10 @@ async function handleSavePlan() {
     issues.fail('validity', t('payment.admin.validityRequired'))
     return
   }
+  const validityIssue = numberIssue(planForm.validity_days, { min: 1, step: 1 }, t)
+  if (validityIssue) return issues.fail('validity', validityIssue)
+  const sortIssue = numberIssue(planForm.sort_order, { min: 0, step: 1 }, t)
+  if (sortIssue) return issues.fail('sort', sortIssue)
   saving.value = true
   try {
     const data = buildPlanPayload()

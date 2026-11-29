@@ -75,7 +75,6 @@ onBeforeUnmount(() => clearTimeout(timer))
   color: var(--ink-4);
   vertical-align: -4px;
   cursor: pointer;
-  transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
 /* A 30px reach (40px on touch) without moving the line around it. */
 .pa-copy__btn::after {
