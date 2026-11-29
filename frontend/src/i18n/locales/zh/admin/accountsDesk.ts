@@ -134,7 +134,11 @@ export default {
         full: '完整编辑',
         noGroups: '没有可选分组',
         otherPlatform: '其他平台',
-        mixedConfirm: '所选分组含其他平台，确认后保存'
+        mixedConfirm: '所选分组含其他平台，确认后保存',
+        conflict: '{fields} 刚在别处改过，保存会覆盖',
+        overwrite: '覆盖保存',
+        partSaved: '{fields} 已保存，调度未保存：{reason}',
+        listJoin: '、'
       }
     }
   }

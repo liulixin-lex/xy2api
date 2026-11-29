@@ -134,7 +134,11 @@ export default {
         full: 'Full edit',
         noGroups: 'No groups to choose',
         otherPlatform: 'Other platform',
-        mixedConfirm: 'The groups include another platform; confirm to save'
+        mixedConfirm: 'The groups include another platform; confirm to save',
+        conflict: '{fields} changed elsewhere meanwhile; saving overwrites it',
+        overwrite: 'Overwrite',
+        partSaved: '{fields} saved; scheduling not saved: {reason}',
+        listJoin: ', '
       }
     }
   }
