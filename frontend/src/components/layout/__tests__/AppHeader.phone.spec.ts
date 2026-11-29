@@ -218,3 +218,34 @@ describe('crossing 820px with a tool popover open', () => {
     })
   }
 })
+
+// Review 2D-4: the bar's Esc listener is older than a dialog mounted on first use, so one Esc closed the dialog and
+// cleared the selection with it.
+describe('Esc with the bulk bar on and a dialog opened from it', () => {
+  it('closes the dialog first; only the next Esc clears the selection', async () => {
+    const { default: BaseDialog } = await import('@/components/common/BaseDialog.vue')
+    const show = ref(false)
+    const cleared = vi.fn()
+    const w = mountShell(() =>
+      h('div', [
+        h(PageBar, { bulk: true, onClearBulk: cleared }, { bulk: () => h('button', { class: 'bulk-edit' }, 'edit') }),
+        // mounted on first open, as the page's bulk edit dialog is
+        show.value ? h(BaseDialog, { show: true, title: 'Bulk edit', onClose: () => (show.value = false) }, () => 'form') : null
+      ])
+    )
+    mounted.push(w)
+    await flushPromises()
+    show.value = true
+    await flushPromises()
+    expect(document.querySelector('[data-base-dialog]')).not.toBeNull()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(show.value).toBe(false)
+    expect(cleared).not.toHaveBeenCalled()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(cleared).toHaveBeenCalledTimes(1)
+  })
+})

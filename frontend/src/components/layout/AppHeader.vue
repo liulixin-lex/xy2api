@@ -347,6 +347,7 @@ import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { RELAYOUT_EVENT } from './shellLayout'
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { anyOverlayOpen } from '@/utils/overlayStack'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 
 defineProps<{ stuck?: boolean }>()
@@ -631,8 +632,11 @@ watch(
   }
 )
 
+/** Esc clears the selection only once nothing is open over the page: the first Esc is the top layer's (a dialog opened
+ *  from the bulk bar, a menu, a drawer), whichever registered its key handler first. */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && state.bulk && !e.defaultPrevented && !barOpen.value && state.onBulkClear) state.onBulkClear()
+  if (e.key !== 'Escape' || e.isComposing || !state.bulk || e.defaultPrevented || barOpen.value || anyOverlayOpen() || !state.onBulkClear) return
+  state.onBulkClear()
 }
 
 const cleanups: Array<() => void> = []
