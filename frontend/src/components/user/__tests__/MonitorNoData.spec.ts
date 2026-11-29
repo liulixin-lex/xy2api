@@ -1,0 +1,149 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { UserMonitorView } from '@/api/channelMonitor'
+import zh from '@/i18n/locales/zh/dashboard'
+import en from '@/i18n/locales/en/dashboard'
+import ChannelStatusV1View from '@/views/user/ChannelStatusV1View.vue'
+import MonitorCardGrid from '../monitor/MonitorCardGrid.vue'
+import MonitorDetailDialog from '../MonitorDetailDialog.vue'
+
+const mocks = vi.hoisted(() => ({ list: vi.fn(), status: vi.fn() }))
+vi.mock('@/api/channelMonitor', () => mocks)
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: { channel_monitor_enabled: true }, showError: vi.fn() }) }))
+vi.mock('@/utils/featureFlags', () => ({ isChannelMonitorQuotaVisible: () => false }))
+/** The real empty mark; every other key reads as itself. */
+const EMPTY = zh.monitorCommon.latencyEmpty
+vi.mock('vue-i18n', async () => ({
+  ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
+  useI18n: () => ({ t: (key: string) => (key === 'monitorCommon.latencyEmpty' ? EMPTY : key), te: () => true }),
+}))
+
+enableAutoUnmount(afterEach)
+beforeEach(() => vi.clearAllMocks())
+
+const HUE = /(^|:)text-(emerald|amber|red)-\d+$/
+/** The hue classes on an element and everything inside it. */
+const hues = (w: { classes(): string[]; findAll(s: string): Array<{ classes(): string[] }> }) =>
+  [w, ...w.findAll('*')].flatMap((e) => e.classes()).filter((c) => HUE.test(c))
+
+/** A channel the backend has never checked: an empty state, 0 availability, no latency, no history (MonitorStatusSummary). */
+function unchecked(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
+  return {
+    id: 1,
+    name: 'Fresh',
+    provider: 'openai',
+    group_name: '',
+    primary_model: 'gpt-5.5',
+    primary_status: '' as UserMonitorView['primary_status'],
+    primary_latency_ms: null,
+    primary_ping_latency_ms: null,
+    availability_7d: 0,
+    extra_models: [],
+    timeline: [],
+    ...overrides,
+  }
+}
+
+describe('V1 channel status: no data reports no state', () => {
+  const mountPage = () =>
+    mount(ChannelStatusV1View, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          PageBar: { template: '<div><slot name="scope" /><slot name="filters" /><slot name="actions" /></div>' },
+          UiSegmented: true,
+          UiMenu: true,
+          Icon: true,
+          EmptyState: { props: ['title'], template: '<p class="empty">{{ title }}</p>' },
+          MonitorDetailDialog: true,
+        },
+      },
+    })
+
+  it('shows no overall capsule for an empty list, so no 「全部正常」 beside 「暂无可显示的渠道」', async () => {
+    mocks.list.mockResolvedValue({ items: [] })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('.empty').text()).toBe('channelStatus.empty.title')
+    expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
+  })
+
+  it('shows no overall capsule while only unchecked channels exist, and judges the checked ones alone', async () => {
+    mocks.list.mockResolvedValue({ items: [unchecked()] })
+    const wrapper = mountPage()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
+
+    mocks.list.mockResolvedValue({ items: [unchecked(), unchecked({ id: 2, primary_status: 'operational', availability_7d: 99.5 })] })
+    const ok = mountPage()
+    await flushPromises()
+    expect(ok.get('[data-testid="monitor-overall"]').text()).toBe('monitorDesk.overall.operational')
+
+    mocks.list.mockResolvedValue({ items: [unchecked(), unchecked({ id: 2, primary_status: 'failed' })] })
+    const bad = mountPage()
+    await flushPromises()
+    expect(bad.get('[data-testid="monitor-overall"]').text()).toBe('monitorDesk.overall.degraded')
+  })
+
+  it('writes an unchecked card’s availability and latency as the empty mark in the quiet ink, never a red 0.00%', () => {
+    const wrapper = mount(MonitorCardGrid, {
+      props: { items: [unchecked()], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
+    })
+    const [response, ping, availability] = wrapper.findAll('.mc-fig__v')
+    for (const fig of [response, ping, availability]) {
+      expect(fig.text()).toBe('—')
+      expect(fig.classes()).toContain('is-none')
+      expect(hues(fig)).toEqual([])
+    }
+  })
+
+  it('reads the 15 / 30 day availability through the primary model’s own latest state', () => {
+    const detail = {
+      id: 1, name: 'Fresh', provider: 'openai', group_name: '',
+      models: [{ model: 'gpt-5.5', latest_status: '', latest_latency_ms: null, availability_7d: 0, availability_15d: 0, availability_30d: 0, avg_latency_7d_ms: null }],
+    }
+    const wrapper = mount(MonitorCardGrid, {
+      props: { items: [unchecked()], window: '30d', countdownSeconds: 30, loading: false, detailCache: { 1: detail as never } },
+    })
+    const availability = wrapper.findAll('.mc-fig__v')[2]
+    expect(availability.text()).toBe('—')
+    expect(availability.classes()).toContain('is-none')
+  })
+
+  it('keeps a real 0% red when the channel was checked and failed every time', () => {
+    const wrapper = mount(MonitorCardGrid, {
+      props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
+    })
+    const availability = wrapper.findAll('.mc-fig__v')[2]
+    expect(availability.text()).toBe('0.00%')
+    expect(availability.classes()).toContain('text-red-600')
+  })
+
+  it('writes an unchecked model’s readings in the detail as the empty mark, and keeps a failed model’s real 0%', async () => {
+    mocks.status.mockResolvedValue({
+      id: 1, name: 'Fresh', provider: 'openai', group_name: '',
+      models: [
+        { model: 'gpt-5.5', latest_status: '', latest_latency_ms: null, availability_7d: 0, availability_15d: 0, availability_30d: 0, avg_latency_7d_ms: null },
+        { model: 'gpt-5.5-mini', latest_status: 'failed', latest_latency_ms: null, availability_7d: 0, availability_15d: 0, availability_30d: 0, avg_latency_7d_ms: null },
+      ],
+    })
+    const wrapper = mount(MonitorDetailDialog, {
+      props: { show: true, monitorId: 1, title: 'Fresh' },
+      global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /></div>' } } },
+    })
+    await flushPromises()
+    const [fresh, failed] = wrapper.findAll('tbody tr').map((tr) => tr.findAll('td.md-num'))
+    for (const td of fresh) {
+      expect(td.text()).toBe('—')
+      expect(hues(td)).toEqual([])
+    }
+    expect(failed[1].text()).toBe('0.00%')
+    expect(hues(failed[1])).toContain('text-red-600')
+  })
+
+  it('uses the em dash as the empty mark in both languages', () => {
+    expect(zh.monitorCommon.latencyEmpty).toBe('—')
+    expect(en.monitorCommon.latencyEmpty).toBe('—')
+  })
+})

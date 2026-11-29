@@ -28,6 +28,7 @@ import {
   CHECK_MODE_QUOTA,
   CHECK_MODE_QUOTA_PROBE,
 } from '@/constants/channelMonitor'
+import { checkedAvailability } from '@/components/admin/monitor/monitorStatus'
 
 const NEUTRAL_BADGE = 'bg-gray-100 text-gray-800 dark:bg-dark-700 dark:text-gray-300'
 
@@ -152,13 +153,12 @@ export function useChannelMonitorFormat() {
   }
 
   function formatPercent(v: number | null | undefined): string {
-    if (v == null || Number.isNaN(v)) return '-'
+    if (v == null || Number.isNaN(v)) return t('monitorCommon.latencyEmpty')
     return `${v.toFixed(2)}%`
   }
 
   function formatAvailability(row: AvailabilityRow): string {
-    if (!row.primary_status) return '-'
-    return formatPercent(row.availability_7d)
+    return formatPercent(checkedAvailability(row.primary_status, row.availability_7d))
   }
 
   function formatRelativeTime(iso: string | null | undefined): string {

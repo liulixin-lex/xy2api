@@ -254,7 +254,7 @@ import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemp
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
 import MonitorPrimaryModelCell from '@/components/admin/monitor/MonitorPrimaryModelCell.vue'
 import MonitorActionsCell from '@/components/admin/monitor/MonitorActionsCell.vue'
-import { MONITOR_INK, availabilityBand, latencyBand, providerTagClass } from '@/components/admin/monitor/monitorStatus'
+import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand, providerTagClass } from '@/components/admin/monitor/monitorStatus'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import '@/components/user/monitor/monitorDesk.css'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -424,7 +424,7 @@ const pageRange = computed(() => {
 })
 /** The 7-day availability in its band's ink (green from 99%, amber from 95%, red below); none yet stays quiet. */
 function availabilityTone(row: ChannelMonitor) {
-  const band = row.primary_status ? availabilityBand(row.availability_7d) : 'none'
+  const band = availabilityBand(checkedAvailability(row.primary_status, row.availability_7d))
   return band === 'none' ? 'ld-muted' : MONITOR_INK[band]
 }
 

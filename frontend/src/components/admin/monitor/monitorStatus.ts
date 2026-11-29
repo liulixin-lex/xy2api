@@ -49,6 +49,16 @@ export function monitorDotClass(status: Status): string {
   return MONITOR_FILL[monitorBand(status)]
 }
 
+/**
+ * A model's availability once it has been checked. With no history the backend sends an empty state and 0
+ * (MonitorStatusSummary: an empty PrimaryStatus means no history, Availability7d is then 0): no reading, not 0%. The
+ * user's cards and detail and the admin list and drawer all read it through this, so an unchecked model shows the
+ * empty mark in the quiet ink everywhere; a model that failed every check keeps its real, red 0%.
+ */
+export function checkedAvailability(status: Status, value: number | null | undefined): number | null {
+  return status ? (value ?? null) : null
+}
+
 /** An availability percentage: 99% and up is ok, 95% and up the warning band, below that the error band. */
 export function availabilityBand(value: number | null | undefined): MonitorBand {
   if (value == null || Number.isNaN(value)) return 'none'

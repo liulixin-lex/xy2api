@@ -15,13 +15,13 @@
 
     <MonitorMetricPair
       :primary-label="t('monitorCommon.dialogLatency')"
-      :primary-value="formatLatency(item.primary_latency_ms)"
-      primary-unit="ms"
-      :primary-tone="MONITOR_INK[latencyBand(item.primary_latency_ms, 'response')]"
+      :primary-value="response.value"
+      :primary-unit="response.unit"
+      :primary-tone="response.tone"
       :secondary-label="t('monitorCommon.endpointPing')"
-      :secondary-value="formatLatency(item.primary_ping_latency_ms)"
-      secondary-unit="ms"
-      :secondary-tone="MONITOR_INK[latencyBand(item.primary_ping_latency_ms, 'ping')]"
+      :secondary-value="ping.value"
+      :secondary-unit="ping.unit"
+      :secondary-tone="ping.tone"
     >
       <MonitorAvailabilityRow
         :window-label="availabilityLabel"
@@ -77,6 +77,15 @@ const {
 const quotaVisible = computed(
   () => isChannelMonitorQuotaVisible() && !!props.item.latest_quota
 )
+
+/** A latency in its band's ink with its unit; with no check yet the empty mark alone, in the quiet ink. */
+function latencyFigure(ms: number | null | undefined, kind: 'response' | 'ping') {
+  const band = latencyBand(ms, kind)
+  if (band === 'none') return { value: formatLatency(ms), unit: '', tone: 'is-none' }
+  return { value: formatLatency(ms), unit: 'ms', tone: MONITOR_INK[band] }
+}
+const response = computed(() => latencyFigure(props.item.primary_latency_ms, 'response'))
+const ping = computed(() => latencyFigure(props.item.primary_ping_latency_ms, 'ping'))
 
 const availabilityLabel = computed(() => {
   const win = t(`channelStatus.windowTab.${props.window}`)

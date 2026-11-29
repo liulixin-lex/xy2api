@@ -568,7 +568,7 @@ export default {
     },
     extraModelsHeader: 'Extra Models',
     extraModelsEmpty: 'No extra models',
-    latencyEmpty: '-',
+    latencyEmpty: '—',
     availabilityPrefix: 'Availability',
     dialogLatency: 'Response Time',
     endpointPing: 'Endpoint PING',

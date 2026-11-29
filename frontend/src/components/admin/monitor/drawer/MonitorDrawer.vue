@@ -22,7 +22,7 @@
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.availability7d') }}</dt>
-          <dd class="ld-num"><span :class="MONITOR_INK[monitor.primary_status ? availabilityBand(monitor.availability_7d) : 'none']">{{ formatAvailability(monitor) }}</span></dd>
+          <dd class="ld-num"><span :class="MONITOR_INK[availabilityBand(checkedAvailability(monitor.primary_status, monitor.availability_7d))]">{{ formatAvailability(monitor) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.latency') }}</dt>
@@ -108,7 +108,7 @@ import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { MONITOR_INK, availabilityBand, latencyBand } from '../monitorStatus'
+import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand } from '../monitorStatus'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 
 const props = defineProps<{

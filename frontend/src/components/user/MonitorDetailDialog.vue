@@ -32,9 +32,9 @@
             <td class="md-model">{{ formatMonitorModel(m.model) }}</td>
             <td><MonitorStatePill :status="m.latest_status" /></td>
             <td class="md-num" :class="MONITOR_INK[latencyBand(m.latest_latency_ms, 'response')]">{{ formatLatency(m.latest_latency_ms) }}</td>
-            <td class="md-num" :class="MONITOR_INK[availabilityBand(m.availability_7d)]">{{ formatPercent(m.availability_7d) }}</td>
-            <td class="md-num" :class="MONITOR_INK[availabilityBand(m.availability_15d)]">{{ formatPercent(m.availability_15d) }}</td>
-            <td class="md-num" :class="MONITOR_INK[availabilityBand(m.availability_30d)]">{{ formatPercent(m.availability_30d) }}</td>
+            <td class="md-num" :class="MONITOR_INK[availabilityBand(checkedAvailability(m.latest_status, m.availability_7d))]">{{ formatPercent(checkedAvailability(m.latest_status, m.availability_7d)) }}</td>
+            <td class="md-num" :class="MONITOR_INK[availabilityBand(checkedAvailability(m.latest_status, m.availability_15d))]">{{ formatPercent(checkedAvailability(m.latest_status, m.availability_15d)) }}</td>
+            <td class="md-num" :class="MONITOR_INK[availabilityBand(checkedAvailability(m.latest_status, m.availability_30d))]">{{ formatPercent(checkedAvailability(m.latest_status, m.availability_30d)) }}</td>
             <td class="md-num" :class="MONITOR_INK[latencyBand(m.avg_latency_7d_ms, 'response')]">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
           </tr>
         </tbody>
@@ -53,7 +53,7 @@
 
 <script setup lang="ts">
 import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
-import { MONITOR_INK, availabilityBand, latencyBand } from '@/components/admin/monitor/monitorStatus'
+import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand } from '@/components/admin/monitor/monitorStatus'
 import '@/components/desk/list/listDesk.css'
 import '@/components/user/monitor/monitorDesk.css'
 import { ref, watch } from 'vue'

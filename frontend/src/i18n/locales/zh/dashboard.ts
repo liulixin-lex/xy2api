@@ -572,7 +572,7 @@ export default {
     },
     extraModelsHeader: '附加模型',
     extraModelsEmpty: '无附加模型',
-    latencyEmpty: '-',
+    latencyEmpty: '—',
     availabilityPrefix: '可用性',
     dialogLatency: '响应时间',
     endpointPing: '端点 PING',
