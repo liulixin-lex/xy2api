@@ -51,7 +51,7 @@
         </section>
         <div class="ld-dacts">
           <button type="button" class="btn btn--secondary btn--sm" data-test="promo-drawer-link" @click="emit('copy-link', promo)">
-            <Icon name="link" size="sm" />{{ t('admin.promo.copyRegisterLink') }}
+            <Icon :name="linkCopied ? 'check' : 'link'" size="sm" />{{ linkCopied ? t('common.copied') : t('admin.promo.copyRegisterLink') }}
           </button>
           <button v-if="canEdit" type="button" class="btn btn--ghost btn--sm" data-test="promo-drawer-edit" @click="emit('edit', promo)">
             <Icon name="edit" size="sm" />{{ t('admin.promo.editCode') }}
@@ -119,6 +119,8 @@ const props = defineProps<{
   ids: number[]
   canEdit: boolean
   canDelete: boolean
+  /** The register link was just copied (the button reads "copied" for a moment). */
+  linkCopied?: boolean
 }>()
 const emit = defineEmits<{
   'update:open': [open: boolean]

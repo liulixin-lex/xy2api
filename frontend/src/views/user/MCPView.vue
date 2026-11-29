@@ -1,73 +1,66 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-5xl space-y-6">
-      <section class="card p-5 sm:p-6" aria-labelledby="mcp-connection-title" :aria-busy="connectionLoading">
-        <div class="flex items-start gap-3">
-          <div class="rounded-xl bg-primary-50 p-3 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400">
-            <Icon name="mcp" size="lg" />
+    <PageBar />
+
+    <!-- The settings-type page (batch 3 page guide §2): the connection, then the clients allowed in. -->
+    <SettingsDesk class="pf-desk" :aria-label="t('profileDesk.mcpDirectory')">
+      <SettingsSection
+        :title="t('managementMcp.connectionTitle')"
+        :hint="`${t('managementMcp.connectionDescription')}\n${t('managementMcp.capabilities')}`"
+        heading-id="mcp-connection-title"
+        :aria-busy="connectionLoading"
+      >
+        <SettingsRow :label="t('managementMcp.endpoint')" label-for="mcp-endpoint">
+          <div class="pf-field pf-field--wide">
+            <input id="mcp-endpoint" :value="endpoint" :placeholder="connectionLoading ? t('managementMcp.connectionLoading') : ''" class="input pf-code pf-endpoint" readonly />
+            <button data-testid="copy-endpoint" class="btn btn-secondary" type="button" :disabled="!endpoint || connectionLoading" @click="copyToClipboard(endpoint)">{{ endpointCopied ? t('common.copied') : t('managementMcp.copyEndpoint') }}</button>
           </div>
-          <div>
-            <h2 id="mcp-connection-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('managementMcp.connectionTitle') }}</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.connectionDescription') }}</p>
-          </div>
-        </div>
-        <div class="mt-5">
-          <label for="mcp-endpoint" class="input-label">{{ t('managementMcp.endpoint') }}</label>
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <input id="mcp-endpoint" :value="endpoint" :placeholder="connectionLoading ? t('managementMcp.connectionLoading') : ''" class="input min-w-0 flex-1 font-mono text-sm" readonly />
-            <button data-testid="copy-endpoint" class="btn btn-secondary shrink-0" type="button" :disabled="!endpoint || connectionLoading" @click="copyToClipboard(endpoint)">{{ t('managementMcp.copyEndpoint') }}</button>
-          </div>
-          <div v-if="connectionError" class="mt-3 flex flex-wrap items-center gap-3">
-            <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ connectionError }}</p>
+          <div v-if="connectionError" class="pf-acts">
+            <p role="alert" class="pf-err">{{ connectionError }}</p>
             <button data-testid="retry-connection" class="btn btn-secondary btn-sm" type="button" :disabled="connectionLoading" @click="loadConnection">{{ t('common.refresh') }}</button>
           </div>
-          <ol class="mt-5 list-decimal space-y-2 pl-5 text-sm text-gray-600 dark:text-gray-300">
+        </SettingsRow>
+        <SettingsRow :label="t('profileDesk.mcpSteps')" stack>
+          <ol class="pf-steps">
             <li>{{ t('managementMcp.connectStep1') }}</li>
             <li>{{ t('managementMcp.connectStep2') }}</li>
             <li>{{ t('managementMcp.connectStep3') }}</li>
           </ol>
-        </div>
-        <p class="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">{{ t('managementMcp.capabilities') }}</p>
-      </section>
+        </SettingsRow>
+      </SettingsSection>
 
-      <section class="card" aria-labelledby="mcp-grants-title">
-        <div class="flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 p-5 dark:border-dark-700 sm:p-6">
-          <div class="max-w-xl">
-            <h2 id="mcp-grants-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('managementMcp.grantsTitle') }}</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.grantsDescription') }}</p>
-          </div>
-          <button data-testid="refresh-grants" type="button" class="btn btn-secondary" :disabled="loading || revoking" @click="loadGrants">{{ t('common.refresh') }}</button>
-        </div>
-        <div class="p-5 sm:p-6" :aria-busy="loading">
-          <p v-if="loadError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
-          <p v-else-if="loading" role="status" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.loading') }}</p>
-          <p v-else-if="grants.length === 0" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">{{ t('managementMcp.empty') }}</p>
-          <ul v-else class="divide-y divide-gray-100 dark:divide-dark-700">
-            <li v-for="grant in grants" :key="grant.id" class="flex items-start justify-between gap-4 py-5 first:pt-0 last:pb-0" :data-grant-id="grant.id">
-              <div class="min-w-0 space-y-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="break-all font-medium text-gray-900 dark:text-white">{{ grant.client_name }}</span>
-                  <span class="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-dark-700 dark:text-gray-300">{{ grant.scope === 'admin' ? t('managementMcp.adminScope') : t('managementMcp.userScope') }}</span>
-                  <span class="rounded-md bg-primary-50 px-2 py-0.5 text-xs text-primary-700 dark:bg-primary-900/20 dark:text-primary-300">{{ grant.read_only ? t('managementMcp.readOnly') : t('managementMcp.readWrite') }}</span>
-                  <span class="text-xs" :class="isActive(grant) ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'">{{ grantStatus(grant) }}</span>
-                </div>
-                <p class="truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="grant.client_id">{{ grant.client_id }}</p>
-                <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-                  <span>{{ t('managementMcp.createdAt', { date: formatDate(grant.created_at) }) }}</span>
-                  <span>{{ t('managementMcp.expiresAt', { date: formatDate(grant.expires_at) }) }}</span>
-                  <span>{{ grant.last_used_at ? t('managementMcp.lastUsedAt', { date: formatDate(grant.last_used_at) }) : t('managementMcp.neverUsed') }}</span>
-                </div>
-              </div>
-              <button v-if="!grant.revoked_at" type="button" class="btn btn-ghost btn-sm shrink-0 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/20" :aria-label="`${t('managementMcp.revoke')} ${grant.client_name}`" @click="revokeTarget = grant">{{ t('managementMcp.revoke') }}</button>
-            </li>
-          </ul>
-        </div>
-      </section>
-    </div>
+      <SettingsSection :title="t('managementMcp.grantsTitle')" :hint="t('managementMcp.grantsDescription')" heading-id="mcp-grants-title" :aria-busy="loading">
+        <template #actions>
+          <UiButton data-testid="refresh-grants" variant="ghost" size="sm" icon="refresh" icon-only :label="t('common.refresh')" :loading="loading" :disabled="loading || revoking" @click="loadGrants" />
+        </template>
+        <p v-if="loadError" role="alert" class="pf-err pf-fail">{{ loadError }}</p>
+        <div v-else-if="loading" role="status" class="set-loading-row"><span class="set-spin"></span>{{ t('managementMcp.loading') }}</div>
+        <p v-else-if="grants.length === 0" class="set-empty pf-empty">{{ t('managementMcp.empty') }}</p>
+        <ul v-else class="pf-list">
+          <li v-for="grant in grants" :key="grant.id" class="pf-item pf-item--block" :data-grant-id="grant.id">
+            <div class="pf-item__main">
+              <span class="pf-item__p">
+                {{ grant.client_name }}
+                <span class="pf-tag">{{ grant.scope === 'admin' ? t('managementMcp.adminScope') : t('managementMcp.userScope') }}</span>
+                <span class="pf-tag">{{ grant.read_only ? t('managementMcp.readOnly') : t('managementMcp.readWrite') }}</span>
+              </span>
+              <span class="pf-item__s pf-code">{{ grant.client_id }}</span>
+              <span class="pf-item__s">
+                {{ t('managementMcp.createdAt', { date: formatDate(grant.created_at) }) }}<span class="ld-sep">·</span>{{ t('managementMcp.expiresAt', { date: formatDate(grant.expires_at) }) }}<span class="ld-sep">·</span>{{ grant.last_used_at ? t('managementMcp.lastUsedAt', { date: formatDate(grant.last_used_at) }) : t('managementMcp.neverUsed') }}
+              </span>
+            </div>
+            <div class="pf-item__acts pf-item__acts--col">
+              <span class="pf-state" :class="{ 'is-quiet': isActive(grant) }"><StatusDot :tone="isActive(grant) ? 'ok' : 'off'" />{{ grantStatus(grant) }}</span>
+              <button v-if="!grant.revoked_at" type="button" class="pf-op pf-op--danger" :aria-label="`${t('managementMcp.revoke')} ${grant.client_name}`" @click="revokeTarget = grant">{{ t('managementMcp.revoke') }}</button>
+            </div>
+          </li>
+        </ul>
+      </SettingsSection>
+    </SettingsDesk>
 
     <BaseDialog :show="!!revokeTarget" :title="t('managementMcp.revokeTitle')" width="narrow" :close-on-escape="!revoking" :show-close-button="!revoking" @close="closeRevoke">
-      <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('managementMcp.revokeConfirm', { name: revokeTarget?.client_name || '' }) }}</p>
-      <p v-if="revokeError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">{{ revokeError }}</p>
+      <p class="pf-text">{{ t('managementMcp.revokeConfirm', { name: revokeTarget?.client_name || '' }) }}</p>
+      <p v-if="revokeError" role="alert" class="pf-err pf-dlg-err">{{ revokeError }}</p>
       <template #footer>
         <div class="flex justify-end gap-3">
           <button type="button" class="btn btn-secondary" :disabled="revoking" @click="closeRevoke">{{ t('common.cancel') }}</button>
@@ -79,19 +72,30 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * MCP 设置 (batch 4 · 4D): the settings-type page. The connection (the endpoint to copy, the three steps; what the
+ * connection can do in ⓘ) and the clients allowed in, each revocable after a confirmation.
+ */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { mcpAPI, type MCPGrant } from '@/api/mcp'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import { Icon } from '@/components/icons'
+import StatusDot from '@/components/common/StatusDot.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import SettingsDesk from '@/components/desk/settings/SettingsDesk.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import '@/components/desk/list/listDesk.css'
+import '@/components/user/profile/profileDesk.css'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
 import { formatDate } from '@/utils/format'
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copied: endpointCopied, copyToClipboard } = useClipboard()
 const endpoint = ref('')
 const connectionLoading = ref(false)
 const connectionError = ref('')

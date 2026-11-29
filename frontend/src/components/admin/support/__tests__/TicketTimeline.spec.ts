@@ -30,4 +30,15 @@ describe('TicketTimeline', () => {
     expect(items[0].find('time').attributes('datetime')).toBe('2026-11-28T01:00:00Z')
     expect(wrapper.findAll('.body').map((e) => e.text())).toEqual(messages.map((m) => m.body))
   })
+
+  it('names the sides for the user: "you", and staff only by account id', () => {
+    const wrapper = mount(TicketTimeline, { props: { messages, viewer: 'user' }, global: { stubs: { TicketMessageBody: true } } })
+    expect(wrapper.findAll('[data-testid="ticket-message-author"]').map((e) => e.text())).toEqual([
+      'supportTickets.detail.you',
+      'supportTickets.detail.staff',
+      'supportTickets.detail.staffWithId:{"id":9}',
+      'supportTickets.detail.staff'
+    ])
+    expect(wrapper.text()).not.toContain('值班客服')
+  })
 })

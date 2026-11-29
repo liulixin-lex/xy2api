@@ -9,6 +9,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import UsageView from '../UsageView.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
+import InsightRange from '@/components/admin/insight/InsightRange.vue'
+import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
+import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
+
+const routeState = vi.hoisted(() => ({ query: {} as Record<string, string> }))
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
 
 const {
   query,
@@ -120,6 +129,8 @@ vi.mock('vue-i18n', async () => {
 
 const simpleStub = { template: '<div><slot /></div>' }
 const chartStub = { template: '<div />' }
+/** The bar's slots rendered in place (the page's range, chips and actions), as the shell would show them. */
+const barStub = { template: '<div><slot name="scope" /><slot name="filters" /><slot name="actions" /></div>' }
 
 const usageLog = {
   id: 1,
@@ -159,17 +170,19 @@ function mountUsageView(extraStubs: Record<string, unknown> = {}) {
       stubs: {
 
         AppLayout: simpleStub,
+        PageBar: barStub,
+        UiPopover: simpleStub,
         Pagination: true,
         Select: true,
-        DateRangePicker: true,
         Icon: true,
-        UsageStatsCards: chartStub,
-        UsageTable: { ...chartStub, props: ['columns', 'showCacheHitRate', 'showTokenSpeed', 'showFallbackOrigin', 'viewer'] },
+        UsageTable: {
+          ...chartStub,
+          props: { columns: Array, showCacheHitRate: Boolean, showTokenSpeed: Boolean, showFallbackOrigin: { type: Boolean, default: undefined }, viewer: String, rowOpen: Boolean, data: Array },
+          emits: ['open'],
+        },
         UserErrorRequestsTable: chartStub,
-        ModelDistributionChart: chartStub,
-        GroupDistributionChart: chartStub,
-        EndpointDistributionChart: chartStub,
-        TokenUsageTrend: chartStub,
+        UserUsageInsight: { ...chartStub, props: ['filters', 'span', 'range', 'gran'], emits: ['filter'] },
+        UserRequestDrawer: { ...chartStub, props: ['row', 'index', 'list'] },
         ...extraStubs,
       },
     },
@@ -222,28 +235,76 @@ describe('user UsageView', () => {
     getAvailable.mockResolvedValue([{ id: 1, name: 'default' }])
   })
 
-  // Mobile list plan: below 1024px the cards and charts start collapsed; the date range stays and still filters the list.
-  it('mounts no cards or charts below 1024px until expanded, and the date range still reloads the list', async () => {
-    const media = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({
-      matches: false, media: q, onchange: null,
-      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
-    }) as unknown as MediaQueryList)
+  // Batch 4: the bar's range (today · 7 days · 30 days · custom) drives the list, the stats, the models and the trend.
+  it('reloads the list and the insight paper on the bar\'s range', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    query.mockClear()
+    getStats.mockClear()
+    getDashboardSnapshotV2.mockClear()
+    wrapper.findComponent(InsightRange).vm.$emit('apply-custom', { start: '2026-11-01', end: '2026-11-02' })
+    await flushPromises()
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02', page: 1 }), expect.anything())
+    expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02' }))
+    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02', granularity: 'day' }))
+    expect(wrapper.findComponent(UserUsageInsight).props('range')).toBe('custom')
+    wrapper.unmount()
+  })
+
+  // Batch 4: the dashboard links here with its dates and a model.
+  it('takes the dashboard link\'s dates and model', async () => {
+    routeState.query = { start_date: '2026-11-20', end_date: '2026-11-26', model: 'gpt-5.4' }
     try {
-      const named = (name: string) => ({ name, template: '<div />' })
-      const wrapper = mountUsageView({ UsageStatsCards: named('UsageStatsCards'), ModelDistributionChart: named('ModelDistributionChart'), TokenUsageTrend: named('TokenUsageTrend') })
+      const wrapper = mountUsageView()
       await flushPromises()
-      expect(wrapper.findComponent({ name: 'UsageStatsCards' }).exists()).toBe(false)
-      expect(wrapper.findComponent({ name: 'ModelDistributionChart' }).exists()).toBe(false)
-      query.mockClear()
-      wrapper.findComponent({ name: 'DateRangePicker' }).vm.$emit('change', { startDate: '2026-11-01', endDate: '2026-11-02', preset: null })
-      await flushPromises()
-      expect(query).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-01', end_date: '2026-11-02' }), expect.anything())
-      await wrapper.get('[data-testid="usage-overview-toggle"]').trigger('click')
-      expect(wrapper.findComponent({ name: 'UsageStatsCards' }).exists()).toBe(true)
-      expect(wrapper.findComponent({ name: 'TokenUsageTrend' }).exists()).toBe(true)
+      expect(query).toHaveBeenCalledWith(expect.objectContaining({ start_date: '2026-11-20', end_date: '2026-11-26', model: 'gpt-5.4' }), expect.anything())
+      expect(wrapper.text()).toContain('gpt-5.4')
       wrapper.unmount()
     } finally {
-      media.mockRestore()
+      routeState.query = {}
+    }
+  })
+
+  // Batch 4: a model or group row of the distribution filters the list (and its chip in the bar removes it).
+  it('filters the list from the insight paper\'s distribution', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    query.mockClear()
+    wrapper.findComponent(UserUsageInsight).vm.$emit('filter', { group_id: 1 })
+    await flushPromises()
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ group_id: 1, page: 1 }), expect.anything())
+    expect(wrapper.findComponent(UserUsageInsight).props('filters')).toEqual({ model: undefined, group_id: 1 })
+    wrapper.unmount()
+  })
+
+  // Batch 4: a row opens the request drawer, as on the admin page.
+  it('opens the request drawer from a row', async () => {
+    const wrapper = mountUsageView()
+    await flushPromises()
+    const table = wrapper.findComponent(UsageTable)
+    expect(table.props('viewer')).toBe('user')
+    expect(table.props('rowOpen')).toBe(true)
+    table.vm.$emit('open', usageLog)
+    await flushPromises()
+    expect(wrapper.findComponent(UserRequestDrawer).props('row')).toMatchObject({ id: 1 })
+    expect(wrapper.findComponent(UserRequestDrawer).props('index')).toBe(0)
+    wrapper.unmount()
+  })
+
+  // Batch 4: a saved wide column set from before the two-line cells hides, once, the columns those cells repeat.
+  it('hides the columns the two-line cells repeat once in a saved wide set', async () => {
+    localStorage.setItem('user-usage-hidden-columns', JSON.stringify(['user_agent']))
+    localStorage.removeItem('user-usage-columns-version')
+    try {
+      const wrapper = mountUsageView()
+      await flushPromises()
+      const keys = wrapper.findComponent(UsageTable).props('columns').map((c: { key: string }) => c.key)
+      expect(keys).toEqual(['api_key', 'model', 'endpoint', 'ip_address', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'])
+      expect(localStorage.getItem('user-usage-columns-version')).toBe('2')
+      wrapper.unmount()
+    } finally {
+      localStorage.removeItem('user-usage-hidden-columns')
+      localStorage.removeItem('user-usage-columns-version')
     }
   })
 
@@ -256,6 +317,7 @@ describe('user UsageView', () => {
     }) as unknown as MediaQueryList)
     localStorage.removeItem('user-usage-hidden-columns-narrow')
     localStorage.setItem('user-usage-hidden-columns', JSON.stringify(['model']))
+    localStorage.setItem('user-usage-columns-version', '2')
     try {
       const wrapper = mountUsageView({ Teleport: true })
       await flushPromises()
@@ -286,6 +348,7 @@ describe('user UsageView', () => {
     } finally {
       media.mockRestore()
       localStorage.removeItem('user-usage-hidden-columns')
+      localStorage.removeItem('user-usage-columns-version')
     }
   })
 

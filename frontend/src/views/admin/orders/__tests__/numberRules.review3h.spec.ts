@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
 import PlanEditDialog from '../PlanEditDialog.vue'
-import { numberIssue } from '@/components/admin/listDesk/numberRules'
+import { numberIssue } from '@/components/desk/list/numberRules'
 import type { PaymentOrder } from '@/types/payment'
 
 const api = vi.hoisted(() => ({ createPlan: vi.fn(), updatePlan: vi.fn(), showError: vi.fn() }))

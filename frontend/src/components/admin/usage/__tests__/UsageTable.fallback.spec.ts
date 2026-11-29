@@ -64,7 +64,7 @@ function mountTable(props: Record<string, unknown> = {}) {
 
 describe('UsageTable availability fallback marker', () => {
   it('shows "fallback: origin → serving group" when the admin page asks for it', () => {
-    const wrapper = mountTable({ showFallbackOrigin: true })
+    const wrapper = mountTable({ viewer: 'admin', showFallbackOrigin: true })
     const markers = wrapper.findAll('[data-testid="usage-fallback-marker"]')
     expect(markers).toHaveLength(1)
     const marker = wrapper.get('[data-request-id="req-fallback"]').get('[data-testid="usage-fallback-marker"]')

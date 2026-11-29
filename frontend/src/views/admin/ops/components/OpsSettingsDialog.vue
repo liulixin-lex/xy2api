@@ -8,12 +8,12 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
-import '@/views/admin/settings/desk/desk.css'
+import '@/components/desk/settings/desk.css'
 import type { OpsAlertRuntimeSettings, EmailNotificationConfig, AlertSeverity, OpsAdvancedSettings, OpsMetricThresholds } from '../types'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -301,7 +301,7 @@ async function saveAllSettings() {
   <BaseDialog :show="show" :title="t('admin.ops.settings.title')" width="wide" @close="emit('close')">
     <div v-if="loading" class="ops-set__loading">{{ t('common.loading') }}</div>
 
-    <!-- Batch 3: the settings desk's sections and rows (views/admin/settings/desk), flattened into the dialog: each
+    <!-- Batch 3: the settings desk's sections and rows (components/desk/settings), flattened into the dialog: each
          section a block between hairlines, the label left and the control right, every description in ⓘ, a bad value
          told on its own row. -->
     <div v-else-if="runtimeSettings && emailConfig && advancedSettings" ref="formRef" class="ops-set" data-test="ops-settings-form">
@@ -390,7 +390,7 @@ async function saveAllSettings() {
 
       <fieldset :disabled="!canEditSuperSections" class="ops-set__fs" data-test="ops-advanced-settings">
         <SettingsSection :title="t('admin.ops.settings.advancedSettings')">
-          <div class="set-sub"><h3 class="set-sub__title">{{ t('admin.ops.settings.dataRetention') }}<SettingsHint :text="t('admin.ops.settings.retentionDaysHint')" /></h3></div>
+          <div class="set-sub"><h3 class="set-sub__title">{{ t('admin.ops.settings.dataRetention') }}<UiHint :text="t('admin.ops.settings.retentionDaysHint')" /></h3></div>
           <SettingsRow :label="t('admin.ops.settings.enableCleanup')" control="switch">
             <UiSwitch v-model="advancedSettings.data_retention.cleanup_enabled" :aria-label="t('admin.ops.settings.enableCleanup')" :disabled="!canEditSuperSections" />
           </SettingsRow>
@@ -410,7 +410,7 @@ async function saveAllSettings() {
           </SettingsRow>
 
           <div class="set-sub">
-            <h3 class="set-sub__title">{{ t('admin.ops.settings.openaiQuotaAutoPause') }}<SettingsHint :text="`${t('admin.ops.settings.openaiQuotaAutoPauseHint')}\n${t('admin.ops.settings.openaiQuotaAutoPauseThresholdHint')}`" /></h3>
+            <h3 class="set-sub__title">{{ t('admin.ops.settings.openaiQuotaAutoPause') }}<UiHint :text="`${t('admin.ops.settings.openaiQuotaAutoPauseHint')}\n${t('admin.ops.settings.openaiQuotaAutoPauseThresholdHint')}`" /></h3>
           </div>
           <SettingsRow :label="t('admin.ops.settings.openaiQuotaAutoPauseDefault5h')" label-for="ops-set-q5h">
             <input id="ops-set-q5h" v-model.number="quotaAutoPause5hPercent" type="number" min="0" max="100" step="0.1" class="input input--num w-32" data-testid="ops-quota-auto-pause-5h" :aria-invalid="fieldErr.quota ? 'true' : undefined" />

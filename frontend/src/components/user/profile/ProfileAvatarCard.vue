@@ -1,98 +1,62 @@
 <template>
-  <div :class="props.embedded ? 'space-y-4' : 'card'">
-    <div
-      v-if="!props.embedded"
-      class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-    >
-      <h2 class="text-lg font-medium text-gray-900 dark:text-white">
-        {{ t('profile.avatar.title') }}
-      </h2>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        {{ t('profile.avatar.description') }}
-      </p>
-    </div>
-
-    <div :class="props.embedded ? 'space-y-3' : 'flex flex-col gap-5 px-6 py-6 sm:flex-row sm:items-start'">
-      <div
-        :class="props.embedded
-          ? 'flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 text-xl font-bold text-white shadow-lg shadow-primary-500/20'
-          : 'flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 text-3xl font-bold text-white shadow-lg shadow-primary-500/20'"
-      >
+  <!-- A settings row: the label (the upload rule in ⓘ), then the avatar and its three actions. -->
+  <SettingsRow :label="t('profile.avatar.title')" :hint="t('profile.avatar.uploadHint')" data-testid="profile-avatar-row">
+    <div class="pf-acts pf-avatar-row">
+      <span class="pf-avatar pf-avatar--lg">
         <img
           v-if="avatarPreviewUrl"
           data-testid="profile-avatar-preview"
           :src="avatarPreviewUrl"
           :alt="displayName"
-          class="h-full w-full object-cover"
         >
-        <span v-else>{{ avatarInitial }}</span>
-      </div>
-
-      <div :class="props.embedded ? 'space-y-3' : 'min-w-0 flex-1 space-y-4'">
-        <div class="space-y-1">
-          <p v-if="props.embedded" class="text-sm font-semibold text-gray-900 dark:text-white">
-            {{ t('profile.avatar.title') }}
-          </p>
-          <p v-else class="text-sm font-medium text-gray-900 dark:text-white">
-            {{ displayName }}
-          </p>
-          <p class="text-sm text-gray-500 dark:text-gray-400">
-            {{ t('profile.avatar.uploadHint') }}
-          </p>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-3">
-          <label class="btn btn-secondary btn-sm cursor-pointer">
-            <input
-              data-testid="profile-avatar-file-input"
-              type="file"
-              accept="image/*"
-              class="hidden"
-              @change="handleAvatarFileChange"
-            >
-            {{ t('profile.avatar.uploadAction') }}
-          </label>
-
-          <button
-            data-testid="profile-avatar-save"
-            type="button"
-            class="btn btn-primary btn-sm"
-            :disabled="avatarSaving || !avatarDraft"
-            @click="handleAvatarSave"
-          >
-            {{ t('common.save') }}
-          </button>
-
-          <button
-            data-testid="profile-avatar-delete"
-            type="button"
-            class="btn btn-secondary btn-sm"
-            :disabled="avatarSaving"
-            @click="handleAvatarDelete"
-          >
-            {{ t('common.delete') }}
-          </button>
-        </div>
-      </div>
+        <span v-else aria-hidden="true">{{ avatarInitial }}</span>
+      </span>
+      <label class="btn btn-secondary btn-sm pf-upload">
+        <input
+          data-testid="profile-avatar-file-input"
+          type="file"
+          accept="image/*"
+          class="sr-only"
+          @change="handleAvatarFileChange"
+        >
+        {{ t('profile.avatar.uploadAction') }}
+      </label>
+      <button
+        data-testid="profile-avatar-save"
+        type="button"
+        class="btn btn-primary btn-sm"
+        :disabled="avatarSaving || !avatarDraft"
+        @click="handleAvatarSave"
+      >
+        {{ t('common.save') }}
+      </button>
+      <button
+        data-testid="profile-avatar-delete"
+        type="button"
+        class="btn btn-ghost btn-sm"
+        :disabled="avatarSaving"
+        @click="handleAvatarDelete"
+      >
+        {{ t('common.delete') }}
+      </button>
     </div>
-  </div>
+  </SettingsRow>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { userAPI } from '@/api'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import './profileDesk.css'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import type { User } from '@/types'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   user: User | null
-  embedded?: boolean
-}>(), {
-  embedded: false,
-})
+}>()
 
 const { t } = useI18n()
 const authStore = useAuthStore()

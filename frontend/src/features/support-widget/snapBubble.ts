@@ -58,6 +58,20 @@ export function resolveBubblePoint(position: BubblePosition, bounds: BubbleBound
   }
 }
 
+/**
+ * Where the bubble sits before it was ever dragged: on the right edge, its bottom `clearBottom` above the bottom edge
+ * (and its insets), clear of what pages put in the bottom right corner (the pager, a primary button). Clamped into the
+ * allowed range like any other point.
+ */
+export function resolveDefaultBubblePoint(bounds: BubbleBounds, clearBottom: number): BubblePoint {
+  const horizontal = bubbleLeftRange(bounds)
+  const vertical = bubbleTopRange(bounds)
+  return {
+    x: horizontal.max,
+    y: clamp(bounds.viewportHeight - bounds.bottomInset - clearBottom - bounds.size, vertical.min, vertical.max),
+  }
+}
+
 /** Keeps a point being dragged on screen. */
 export function clampBubblePoint(point: BubblePoint, bounds: BubbleBounds): BubblePoint {
   const horizontal = bubbleLeftRange(bounds)

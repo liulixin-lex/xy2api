@@ -97,4 +97,45 @@ describe('ProfileView', () => {
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-password-form')
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-totp-card')
   })
+
+  it('puts turning 2FA off alone in the last, danger section, only while 2FA is on', async () => {
+    const reload = vi.fn()
+    const TotpStub = {
+      name: 'ProfileTotpCard',
+      emits: ['status'],
+      setup(_: unknown, { expose }: { expose: (api: Record<string, unknown>) => void }) {
+        expose({ reload })
+      },
+      template: '<div data-testid="profile-totp-card" />'
+    }
+    const wrapper = mount(ProfileView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          ProfileInfoCard: true,
+          ProfileBalanceNotifyCard: true,
+          ProfilePasswordForm: true,
+          ProfilePasskeyCard: true,
+          ProfileTotpCard: TotpStub,
+          MCPConnectionsCard: true,
+          TotpDisableDialog: { name: 'TotpDisableDialog', emits: ['success', 'close'], template: '<div data-testid="totp-disable-dialog" />' }
+        }
+      }
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="profile-danger"]').exists()).toBe(false)
+
+    wrapper.findComponent({ name: 'ProfileTotpCard' }).vm.$emit('status', { enabled: true, feature_enabled: true })
+    await flushPromises()
+    const sections = wrapper.findAll('section[data-settings-section]')
+    expect(sections.at(-1)!.attributes('data-testid')).toBe('profile-danger')
+
+    await wrapper.get('[data-testid="profile-totp-disable"]').trigger('click')
+    const dialog = wrapper.get('[data-testid="totp-disable-dialog"]')
+    expect(dialog.exists()).toBe(true)
+    wrapper.findComponent({ name: 'TotpDisableDialog' }).vm.$emit('success')
+    await flushPromises()
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="totp-disable-dialog"]').exists()).toBe(false)
+  })
 })

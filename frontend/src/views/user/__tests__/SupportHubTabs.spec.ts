@@ -28,7 +28,6 @@ const stubs = {
   SupportChatConversation: { props: ['active'], template: '<div data-testid="conversation" :data-active="active" />' },
   AdminTicketList: { template: '<div data-testid="admin-ticket-list"><slot name="actions" /></div>' },
   AdminSupportChatInbox: { template: '<div data-testid="chat-inbox"><slot name="header" /></div>' },
-  SupportAlertToggles: { template: '<div data-testid="alert-toggles" />' },
   // The admin hub's switch and alerts live in the floating bar: render its slots in place.
   PageBar: { template: '<div><slot name="scope" /><slot name="actions" /></div>' },
 }
@@ -43,9 +42,9 @@ beforeEach(() => {
 describe('客户服务 page tabs (user)', () => {
   it('opens the chat by default and switches with ?tab', async () => {
     const wrapper = mount(UserSupportView, { global: { stubs } })
-    expect(wrapper.get('[data-testid="support-tab-chat"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="support-hub-tabs"] [data-value="chat"]').attributes('aria-checked')).toBe('true')
     expect(wrapper.get('[data-testid="conversation"]').attributes('data-active')).toBe('true')
-    await wrapper.get('[data-testid="support-tab-tickets"]').trigger('click')
+    await wrapper.get('[data-testid="support-hub-tabs"] [data-value="tickets"]').trigger('click')
     expect(mocks.replace).toHaveBeenCalledWith({ query: { tab: 'tickets' } })
     mocks.route!.query = { tab: 'tickets' }
     await wrapper.vm.$nextTick()
@@ -57,7 +56,7 @@ describe('客户服务 page tabs (user)', () => {
     mocks.app.cachedPublicSettings = { support_ticket_enabled: true, support_chat_enabled: false }
     mocks.route!.query = { tab: 'chat' }
     const wrapper = mount(UserSupportView, { global: { stubs } })
-    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="support-hub-tabs"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="my-ticket-list"]').exists()).toBe(true)
   })
 
@@ -65,7 +64,7 @@ describe('客户服务 page tabs (user)', () => {
     mocks.auth.canAccessAdmin = true
     mocks.route!.query = { tab: 'chat' }
     const wrapper = mount(UserSupportView, { global: { stubs } })
-    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="support-hub-tabs"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="conversation"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="my-ticket-list"]').exists()).toBe(true)
   })

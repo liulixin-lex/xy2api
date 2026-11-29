@@ -1,40 +1,43 @@
 <template>
-  <!-- From 768px: the button and dropdown the usage pages had, plus "restore default columns". -->
-  <div v-if="variant === 'menu'" ref="menuRef" class="relative">
+  <!-- From 768px: the button and the kit's menu in a popover (batch 4E), plus "restore default columns". -->
+  <div v-if="variant === 'menu'">
     <button
+      ref="buttonRef"
       type="button"
       data-testid="usage-column-settings"
-      class="btn btn-secondary px-2 md:px-3"
+      class="btn btn--secondary px-2 md:px-3"
       :title="t('admin.users.columnSettings')"
+      aria-haspopup="menu"
       :aria-expanded="open"
       @click="open = !open"
     >
       <slot name="icon"><Icon name="grid" size="sm" /></slot>
       <span class="hidden md:inline">{{ t('admin.users.columnSettings') }}</span>
     </button>
-    <div
-      v-if="open"
-      class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
-    >
-      <button
-        v-for="col in columns"
-        :key="col.key"
-        type="button"
-        :data-testid="`usage-column-toggle-${col.key}`"
-        class="flex w-full items-center justify-between px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-        @click="emit('toggle', col.key)"
-      >
-        <span>{{ col.label }}</span>
-        <Icon v-if="isVisible(col.key)" name="check" size="sm" class="text-primary-500" :stroke-width="2" />
-      </button>
-      <button
-        type="button"
-        data-testid="usage-column-reset"
-        class="mt-1 w-full border-t border-gray-100 px-4 py-2 text-left text-sm text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-700 dark:text-gray-400 dark:hover:bg-dark-700"
-        :disabled="atDefault"
-        @click="emit('reset')"
-      >{{ t('common.table.resetColumns') }}</button>
-    </div>
+    <UiPopover :open="open" :anchor="buttonRef" placement="bottom-end" :aria-label="t('admin.users.columnSettings')" @update:open="open = $event">
+      <div class="menu ucs-menu">
+        <button
+          v-for="col in columns"
+          :key="col.key"
+          type="button"
+          :data-testid="`usage-column-toggle-${col.key}`"
+          class="menu__item ucs-menu__item"
+          :aria-pressed="isVisible(col.key) ? 'true' : 'false'"
+          @click="emit('toggle', col.key)"
+        >
+          <span>{{ col.label }}</span>
+          <Icon v-if="isVisible(col.key)" name="check" size="sm" class="ucs-menu__check" :stroke-width="2" />
+        </button>
+        <div class="menu__sep" role="separator"></div>
+        <button
+          type="button"
+          data-testid="usage-column-reset"
+          class="menu__item ucs-menu__reset"
+          :disabled="atDefault"
+          @click="emit('reset')"
+        >{{ t('common.table.resetColumns') }}</button>
+      </div>
+    </UiPopover>
   </div>
 
   <!-- Below 768px: a square tool in the phone toolbar's info row, the list in a bottom sheet. -->
@@ -79,8 +82,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { onClickOutside } from '@vueuse/core'
 import BottomSheet from '@/components/common/BottomSheet.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
 import Icon from '@/components/icons/Icon.vue'
 
 /**
@@ -100,6 +103,23 @@ const emit = defineEmits<{ toggle: [key: string]; reset: [] }>()
 
 const { t } = useI18n()
 const open = ref(false)
-const menuRef = ref<HTMLElement | null>(null)
-onClickOutside(menuRef, () => { open.value = false })
+const buttonRef = ref<HTMLElement | null>(null)
 </script>
+
+<style scoped>
+/* The column menu (from 768px): a ticked column is told by its check alone, as the users page's (12.6-5). */
+.ucs-menu {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.ucs-menu__item {
+  justify-content: space-between;
+}
+.ucs-menu__check {
+  flex: none;
+  color: var(--accent);
+}
+.ucs-menu__reset:not(:disabled) {
+  color: var(--accent-ink);
+}
+</style>

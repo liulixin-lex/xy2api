@@ -19,16 +19,16 @@ function transitioned(source: string): string[] {
 
 describe('transitions (3H review fixes)', () => {
   it.each([
-    ['views/admin/settings/desk/desk.css'],
-    ['views/admin/settings/desk/SettingsDesk.vue'],
-    ['views/admin/settings/desk/SettingsHint.vue'],
+    ['components/desk/settings/desk.css'],
+    ['components/desk/settings/SettingsDesk.vue'],
+    ['components/ui/UiHint.vue'],
     ['features/prompt-audit/components/FilterDeleteDialog.vue'],
     ['features/prompt-audit/components/CopyValue.vue'],
     ['components/admin/subscription/SubscriptionUserFilter.vue'],
     // The same rule for the batch's other new transitions the review listed outside its three examples.
     ['components/account/form/accountForm.css'],
-    ['components/admin/listDesk/ListToolRow.vue'],
-    ['components/admin/listDesk/listDesk.css'],
+    ['components/desk/list/ListToolRow.vue'],
+    ['components/desk/list/listDesk.css'],
     ['components/admin/monitor/MonitorFormDialog.vue'],
     ['components/admin/user/UserAllowedGroupsModal.vue'],
     ['features/support-chat/AdminSupportChatInbox.vue'],

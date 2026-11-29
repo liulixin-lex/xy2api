@@ -582,11 +582,11 @@ import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { MenuItem } from '@/components/ui/types'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
 import UserDrawer from '@/components/admin/user/drawer/UserDrawer.vue'
 import type { UserDrawerAction, UserDrawerTab } from '@/components/admin/user/drawer/userDrawer'
 import DataTable from '@/components/common/DataTable.vue'
@@ -1056,7 +1056,7 @@ const toggleUsageSort = (key: string, metric: UsageMetric) => {
 
 // 点击图标本身不触发排序，仅开关菜单；首次排序由用户在菜单内选择 metric 触发（默认 desc，详见 toggleUsageSort）。
 const usageSortAnchor = ref<HTMLElement | null>(null)
-/** The column the menu was opened for: kept past the close the menu reports before the item it ran. */
+/** The column the menu was opened for: the pick (reported before the close) acts on it. */
 let usageSortKey: string | null = null
 const toggleUsageSortMenu = (key: string, event: MouseEvent) => {
   if (openUsageSortMenu.value === key) {
@@ -1353,8 +1353,8 @@ const applyUserFilters = () => {
 }
 
 // The row's menu (UiMenu, batch 3F: the kit's menu, a bottom sheet on a phone). A second press on the same "⋯" closes it;
-// Escape, a press outside and the focus going back to "⋯" are the menu's. It says "closed" before it reports the item,
-// so the item runs for the user it was opened for.
+// Escape, a press outside and the focus going back to "⋯" are the menu's. The item runs for the user
+// the menu was opened for.
 const activeMenuId = ref<number | null>(null)
 /** The user whose row menu is open. */
 const menuUser = computed(() => (activeMenuId.value === null ? null : users.value.find((user) => user.id === activeMenuId.value) ?? null))

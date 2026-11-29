@@ -1,52 +1,31 @@
 <template>
-  <section
-    class="overflow-hidden rounded-2xl border bg-white shadow-card dark:bg-dark-800/50"
-    :class="[platformBorderStrongClass(group.platform)]"
-  >
-    <!-- 分组头部:名称/平台/倍率徽章/专属/订阅徽章 + 描述 -->
-    <header class="border-b border-gray-100 px-5 py-4 dark:border-dark-700/60">
-      <div class="flex flex-wrap items-center gap-2">
-        <GroupBadge
+  <section class="paper pz-group">
+    <!-- 分组头部:名称/平台/倍率徽章/专属/订阅徽章 + 描述;高峰时段写在下面的提示行 -->
+    <header class="pz-group__head">
+      <div class="pz-group__badges">
+        <PlazaGroupBadge
           :name="group.name"
-          :platform="group.platform as GroupPlatform"
-          :subscription-type="(group.subscription_type || 'standard') as SubscriptionType"
+          :platform="group.platform"
           :rate-multiplier="group.rate_multiplier"
           :user-rate-multiplier="group.user_rate_multiplier ?? null"
-          :peak-rate-enabled="group.peak_rate_enabled"
-          :peak-start="group.peak_start"
-          :peak-end="group.peak_end"
-          :peak-rate-multiplier="group.peak_rate_multiplier"
-          always-show-rate
         />
-        <span
-          v-if="group.is_exclusive && group.show_exclusive_badge !== false"
-          class="inline-flex items-center gap-1 rounded-md bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
-        >
-          <Icon name="shield" size="xs" class="h-3 w-3" />
+        <span v-if="group.is_exclusive && group.show_exclusive_badge !== false" class="pz-tag">
+          <Icon name="shield" size="xs" />
           {{ t('modelPlaza.badges.exclusive') }}
         </span>
-        <span
-          v-if="group.subscription_type === 'subscription'"
-          class="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-600 dark:bg-violet-900/20 dark:text-violet-400"
-        >
+        <span v-if="group.subscription_type === 'subscription'" class="pz-tag">
           {{ t('modelPlaza.badges.subscription') }}
         </span>
       </div>
-      <p v-if="group.description" class="mt-2 text-sm text-gray-500 dark:text-dark-400">
+      <p v-if="group.description" class="pz-group__desc">
         {{ group.description }}
       </p>
-      <p
-        v-if="peakNote"
-        class="mt-1.5 inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
-      >
-        <Icon name="clock" size="xs" class="h-3 w-3" />
+      <p v-if="peakNote" class="pz-group__note pz-group__note--warn">
+        <Icon name="clock" size="xs" />
         {{ peakNote }}
       </p>
-      <p
-        v-if="longContextNote"
-        class="mt-1.5 flex items-center gap-1 text-xs text-gray-500 dark:text-dark-400"
-      >
-        <Icon name="infoCircle" size="xs" class="h-3 w-3" />
+      <p v-if="longContextNote" class="pz-group__note">
+        <Icon name="infoCircle" size="xs" />
         {{ longContextNote }}
       </p>
     </header>
@@ -66,7 +45,7 @@
         :peak-window="peakWindow"
         :peak-rate-multiplier="group.peak_rate_multiplier"
       />
-      <p v-else class="px-5 py-4 text-center text-sm text-gray-400 dark:text-dark-500">
+      <p v-else class="pz-group__empty">
         {{ t('modelPlaza.detail.noModels') }}
       </p>
     </div>
@@ -77,11 +56,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import GroupBadge from '@/components/common/GroupBadge.vue'
+import PlazaGroupBadge from './PlazaGroupBadge.vue'
 import PlazaModelPricingTable from './PlazaModelPricingTable.vue'
 import type { ModelPlazaGroup } from '@/api/modelPlaza'
-import type { GroupPlatform, SubscriptionType } from '@/types'
-import { platformBorderStrongClass } from '@/utils/platformColors'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { useAppStore } from '@/stores/app'
 
@@ -127,3 +104,18 @@ const longContextNote = computed(() => {
   return hasBaseTierOnlyModel ? t('modelPlaza.detail.longContextPartialNote') : ''
 })
 </script>
+
+<style scoped>
+/* A group is one sheet of the app's paper: its badges and notes on top, the price table below a fading rule */
+.pz-group__head { position: relative; padding: 18px 20px 16px; }
+.pz-group__head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--sp-fade-h, var(--line)); }
+.pz-group__badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pz-tag {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 8px; border-radius: var(--chip-radius);
+  font-size: var(--fs-micro); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.pz-group__desc { margin: 10px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
+.pz-group__note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: var(--fs-small); color: var(--ink-3); }
+.pz-group__note--warn { color: var(--warn-ink); }
+.pz-group__empty { margin: 0; padding: 20px; text-align: center; font-size: var(--fs-ui); color: var(--ink-3); }
+</style>

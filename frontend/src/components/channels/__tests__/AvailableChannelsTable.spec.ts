@@ -130,7 +130,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(wrapper.html()).not.toContain('availableChannels.availabilityFallbackTooltip')
   })
 
-  it('keeps the five-column table as the desktop-only surface', () => {
+  it('keeps the four-column table (the description under the name) as the desktop-only surface', () => {
     const wrapper = mountTable()
     const desktop = wrapper.get('[data-testid="desktop-channels"]')
 
@@ -138,7 +138,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     // so these display utilities must remain important at both breakpoints.
     expect(desktop.classes()).toContain('!hidden')
     expect(desktop.classes()).toContain('lg:!table')
-    expect(desktop.findAll('thead th')).toHaveLength(5)
+    expect(desktop.findAll('thead th')).toHaveLength(4)
     expect(desktop.text()).toContain('Primary channel')
     expect(desktop.text()).toContain('Fast and reliable access')
     expect(desktop.findAll('[data-group-badge]')).toHaveLength(2)

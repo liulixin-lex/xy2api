@@ -1,29 +1,20 @@
 <template>
   <AppLayout>
+    <!-- The shell and one paper (batch 4 · 4D): the bar carries the page's name; the content is the admin's, shown as is. -->
+    <PageBar :title="menuItem?.label || undefined" />
     <div class="custom-page-layout">
-      <div class="card flex-1 min-h-0 overflow-hidden">
+      <div class="paper cp-paper flex-1 min-h-0 overflow-hidden">
         <div v-if="loading" class="flex h-full items-center justify-center py-12">
-          <div
-            class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-          ></div>
+          <span class="cp-spin animate-spin"></span>
         </div>
 
         <div
           v-else-if="!menuItem"
           class="flex h-full items-center justify-center p-10 text-center"
         >
-          <div class="max-w-md">
-            <div
-              class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-dark-700"
-            >
-              <Icon name="link" size="lg" class="text-gray-400" />
-            </div>
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('customPage.notFoundTitle') }}
-            </h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">
-              {{ t('customPage.notFoundDesc') }}
-            </p>
+          <div class="cp-empty">
+            <h3 class="cp-empty__t">{{ t('customPage.notFoundTitle') }}</h3>
+            <p class="cp-empty__d">{{ t('customPage.notFoundDesc') }}</p>
           </div>
         </div>
 
@@ -64,13 +55,13 @@
             @click="tocVisible = true"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
-            <span class="ml-1 text-xs">{{ t('customPage.tableOfContents') }}</span>
+            <span>{{ t('customPage.tableOfContents') }}</span>
           </button>
 
           <!-- Content -->
           <div
             ref="markdownContainer"
-            class="markdown-page-content flex-1 h-full overflow-auto p-6 md:p-10"
+            class="markdown-page-content flex-1 h-full overflow-auto"
             v-html="renderedHtml"
             @scroll="onContentScroll"
           ></div>
@@ -78,18 +69,9 @@
 
         <!-- URL not configured -->
         <div v-else-if="!isValidUrl" class="flex h-full items-center justify-center p-10 text-center">
-          <div class="max-w-md">
-            <div
-              class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 dark:bg-dark-700"
-            >
-              <Icon name="link" size="lg" class="text-gray-400" />
-            </div>
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('customPage.notConfiguredTitle') }}
-            </h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">
-              {{ t('customPage.notConfiguredDesc') }}
-            </p>
+          <div class="cp-empty">
+            <h3 class="cp-empty__t">{{ t('customPage.notConfiguredTitle') }}</h3>
+            <p class="cp-empty__d">{{ t('customPage.notConfiguredDesc') }}</p>
           </div>
         </div>
 
@@ -130,10 +112,12 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { buildApiUrl } from '@/api/client'
 import { buildEmbeddedUrl, detectTheme } from '@/utils/embedded-url'
@@ -399,10 +383,10 @@ function injectCopyButtons() {
       try {
         await navigator.clipboard.writeText(code)
         btn.textContent = t('customPage.copiedCode')
-        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, 2000)
+        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, COPY_FEEDBACK_MS)
       } catch {
         btn.textContent = t('customPage.copyCodeFailed')
-        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, 2000)
+        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, COPY_FEEDBACK_MS)
       }
     })
     pre.style.position = 'relative'
@@ -453,19 +437,56 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@reference "../../style.css";
-
+/* One paper as tall as the window under the floating bar; the table of contents a quiet column on its left. */
 .custom-page-layout {
-  @apply flex flex-col;
-  height: calc(100vh - 64px - 4rem);
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--bar-stick-top, 12px) - var(--bars-h, var(--bar-h, 48px)) - 40px);
+  min-height: 24rem;
+}
+.cp-paper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.cp-paper > * {
+  flex: 1;
+  min-height: 0;
+}
+.cp-spin {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--ink-1);
+  border-radius: 999px;
+}
+.cp-empty {
+  max-width: 28rem;
+}
+.cp-empty__t {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+}
+.cp-empty__d {
+  margin: 8px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  line-height: 1.6;
 }
 
 .toc-sidebar {
-  @apply flex flex-col h-full border-r border-gray-200 dark:border-dark-600 bg-gray-50 dark:bg-dark-800;
-  width: min(240px, 30%);
-  min-width: 160px;
+  display: flex;
+  width: min(248px, 30%);
+  min-width: 168px;
   max-width: 280px;
+  height: 100%;
+  flex-direction: column;
   overflow: hidden;
+  border-right: 1px solid var(--line);
+  background: var(--surface-base);
 }
 
 @media (max-width: 640px) {
@@ -474,60 +495,126 @@ onUnmounted(() => {
     left: 0;
     top: 0;
     z-index: 20;
-    width: 70%;
-    max-width: 240px;
+    width: 76%;
+    max-width: 260px;
     height: 100%;
-    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
+    background: var(--surface-elevated);
+    box-shadow: var(--drawer-shadow);
   }
 }
 
 .toc-header {
-  @apply flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-dark-600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
 }
 
 .toc-title {
-  @apply text-sm font-semibold text-gray-700 dark:text-dark-200;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
 }
 
 .toc-close-btn {
-  @apply p-1 rounded text-gray-400 hover:text-gray-600 dark:hover:text-dark-200 hover:bg-gray-200 dark:hover:bg-dark-600 transition-colors;
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.toc-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.toc-close-btn:focus-visible,
+.toc-item:focus-visible,
+.toc-toggle-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .toc-nav {
-  @apply flex-1 overflow-y-auto py-2 px-2;
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
 }
 
+/* An entry: its heading whole (wrapping), the current one marked by the 2px ink edge the side nav uses */
 .toc-item {
-  @apply block px-2 py-1.5 text-sm rounded transition-colors truncate;
-  @apply text-gray-600 dark:text-dark-300 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-dark-600;
+  position: relative;
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
-
+.toc-item:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
 .toc-item.toc-active {
-  @apply text-primary-600 dark:text-primary-400 bg-primary-50 dark:bg-primary-900/20 font-medium;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+  box-shadow: inset 2px 0 0 var(--ink-1);
 }
 
-.toc-level-1 { padding-left: 8px; }
-.toc-level-2 { padding-left: 20px; }
-.toc-level-3 { padding-left: 32px; }
-.toc-level-4 { padding-left: 44px; }
+.toc-level-1 { padding-left: 10px; }
+.toc-level-2 { padding-left: 22px; }
+.toc-level-3 { padding-left: 34px; }
+.toc-level-4 { padding-left: 46px; }
 
 .toc-toggle-btn {
-  @apply absolute left-2 top-2 z-10 flex items-center px-2 py-1.5 rounded-md text-sm;
-  @apply bg-white dark:bg-dark-700 border border-gray-200 dark:border-dark-500;
-  @apply text-gray-600 dark:text-dark-300 hover:bg-gray-100 dark:hover:bg-dark-600;
-  @apply shadow-sm transition-colors cursor-pointer;
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--btn-radius);
+  background: color-mix(in oklab, var(--surface-base) 88%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-1);
+  cursor: pointer;
+  font-size: var(--fs-small);
+}
+.toc-toggle-btn:hover {
+  background: var(--surface-hover);
 }
 
 .custom-embed-shell {
-  @apply relative;
-  @apply h-full w-full overflow-hidden rounded-2xl;
-  @apply bg-gradient-to-b from-gray-50 to-white dark:from-dark-900 dark:to-dark-950;
-  @apply p-0;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+  background: var(--surface-base);
 }
 
 .custom-open-fab {
-  @apply absolute right-3 top-3 z-10 w-max max-w-full touch-none select-none transition-colors;
-  @apply shadow-sm backdrop-blur supports-[backdrop-filter]:bg-white/80 dark:supports-[backdrop-filter]:bg-dark-800/80;
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 10;
+  width: max-content;
+  max-width: 100%;
+  touch-action: none;
+  user-select: none;
+  box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-dropdown, none);
 }
 
 .custom-embed-frame {
@@ -541,48 +628,76 @@ onUnmounted(() => {
   background: transparent;
 }
 </style>
-
 <style>
-@reference "../../style.css";
-
+/* A Markdown page (the admin's content): the reading layer — the type ladder, about 68 characters to the line, code
+   in the code face; colours only through tokens. */
 .markdown-page-content {
-  line-height: 1.7;
-  color: inherit;
+  padding: 40px clamp(20px, 6vw, 72px) 64px;
+  color: var(--ink-1);
+  font-size: var(--tp-read, 15px);
+  line-height: 1.75;
 }
-.markdown-page-content h1 { @apply text-3xl font-bold mt-8 mb-4 pb-2 border-b border-gray-200 dark:border-dark-600; }
-.markdown-page-content h2 { @apply text-2xl font-bold mt-6 mb-3; }
-.markdown-page-content h3 { @apply text-xl font-semibold mt-5 mb-2; }
-.markdown-page-content h4 { @apply text-lg font-semibold mt-4 mb-2; }
-.markdown-page-content p { @apply mb-4; }
-.markdown-page-content ul { @apply list-disc pl-6 mb-4; }
-.markdown-page-content ol { @apply list-decimal pl-6 mb-4; }
-.markdown-page-content li { @apply mb-1; }
-.markdown-page-content a { @apply text-primary-500 hover:text-primary-600 underline; }
-.markdown-page-content blockquote { @apply border-l-4 border-gray-300 dark:border-dark-500 pl-4 italic text-gray-600 dark:text-dark-300 my-4; }
-.markdown-page-content img { @apply max-w-full h-auto rounded-lg my-4; }
-.markdown-page-content table { @apply w-full border-collapse my-4; }
-.markdown-page-content th { @apply border border-gray-300 dark:border-dark-500 px-3 py-2 bg-gray-50 dark:bg-dark-700 font-semibold text-left; }
-.markdown-page-content td { @apply border border-gray-300 dark:border-dark-500 px-3 py-2; }
-.markdown-page-content code { @apply bg-gray-100 dark:bg-dark-700 px-1.5 py-0.5 rounded text-sm font-mono; }
-.markdown-page-content pre { @apply bg-gray-900 dark:bg-dark-900 text-gray-100 p-4 rounded-lg overflow-x-auto my-4 relative; }
-.markdown-page-content pre code { @apply bg-transparent p-0 text-inherit; }
-.markdown-page-content hr { @apply my-6 border-gray-200 dark:border-dark-600; }
+.markdown-page-content > * {
+  max-width: 68ch;
+}
+.markdown-page-content > pre,
+.markdown-page-content > table {
+  max-width: 88ch;
+}
+.markdown-page-content h1,
+.markdown-page-content h2,
+.markdown-page-content h3,
+.markdown-page-content h4 {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-wrap: balance;
+  scroll-margin-top: 16px;
+}
+.markdown-page-content h1 { margin: 0 0 0.9em; font-size: 28px; }
+.markdown-page-content h2 { margin: 1.8em 0 0.6em; padding-bottom: 0.4em; border-bottom: 1px solid var(--line); font-size: 21px; }
+.markdown-page-content h3 { margin: 1.5em 0 0.5em; font-size: 17px; }
+.markdown-page-content h4 { margin: 1.3em 0 0.4em; font-size: 15px; }
+.markdown-page-content p { margin: 0 0 1em; }
+.markdown-page-content ul { margin: 0 0 1em; padding-left: 1.4em; list-style: disc; }
+.markdown-page-content ol { margin: 0 0 1em; padding-left: 1.4em; list-style: decimal; }
+.markdown-page-content li { margin-bottom: 0.35em; }
+.markdown-page-content li::marker { color: var(--ink-3); }
+.markdown-page-content a { color: var(--ink-1); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.markdown-page-content a:hover { text-decoration-color: var(--ink-1); }
+.markdown-page-content blockquote { margin: 1.2em 0; padding: 2px 0 2px 16px; box-shadow: inset 1px 0 0 var(--line-strong); color: var(--ink-2); }
+.markdown-page-content img { max-width: 100%; height: auto; margin: 1.2em 0; border-radius: var(--r-ctl); }
+.markdown-page-content table { width: 100%; margin: 1.2em 0; border-collapse: collapse; font-size: 14px; }
+.markdown-page-content th { padding: 8px 12px; border-bottom: 1px solid var(--line-strong); color: var(--ink-2); font-size: var(--fs-small); font-weight: var(--fw-medium); text-align: left; }
+.markdown-page-content td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.markdown-page-content code { padding: 0.1em 0.35em; border-radius: var(--r-ctl); background: var(--surface-recessed); font-family: var(--tp-code, var(--font-mono)); font-size: 0.87em; }
+.markdown-page-content pre { position: relative; margin: 1.2em 0; overflow-x: auto; padding: 14px 16px; border-radius: var(--r-struct); background: var(--surface-recessed); box-shadow: inset 0 0 0 1px var(--line); }
+.markdown-page-content pre code { padding: 0; background: transparent; font-size: 13px; line-height: 1.65; }
+.markdown-page-content hr { height: 1px; margin: 2em 0; border: 0; background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent); }
 
 .copy-btn {
   position: absolute;
   top: 8px;
   right: 8px;
-  padding: 4px 10px;
-  font-size: 12px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.15);
-  color: #e2e8f0;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--btn-radius);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-1);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.2s, background 0.2s;
   font-family: inherit;
+  font-size: var(--fs-small);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
-.copy-btn:hover { background: rgba(255, 255, 255, 0.25); }
+.copy-btn:hover { background: var(--surface-hover); }
+.copy-btn:focus-visible { opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 pre:hover .copy-btn { opacity: 1; }
+@media (hover: none) {
+  .copy-btn { opacity: 1; }
+}
 </style>

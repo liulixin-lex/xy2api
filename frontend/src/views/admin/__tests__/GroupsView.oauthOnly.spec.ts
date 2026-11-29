@@ -244,10 +244,10 @@ describe("GroupsView form hints", () => {
 
   it("gives each explanation through a hint button, the exclusive one with its use case", async () => {
     const wrapper = await openEdit({ ...oauthGroup, platform: "anthropic" });
-    const hints = wrapper.findAll("[data-settings-hint]");
+    const hints = wrapper.findAll("[data-ui-hint]");
     expect(hints.length).toBeGreaterThan(0);
     expect(wrapper.find(".group-hover\\:opacity-100").exists()).toBe(false);
-    const exclusive = wrapper.findAllComponents({ name: "SettingsHint" }).map((h) => h.props("text") as string).find((s) => s.startsWith("admin.groups.exclusiveTooltip.title"));
+    const exclusive = wrapper.findAllComponents({ name: "UiHint" }).map((h) => h.props("text") as string).find((s) => s.startsWith("admin.groups.exclusiveTooltip.title"));
     expect(exclusive).toBe(
       "admin.groups.exclusiveTooltip.title\nadmin.groups.exclusiveTooltip.description\nadmin.groups.exclusiveTooltip.example admin.groups.exclusiveTooltip.exampleContent",
     );

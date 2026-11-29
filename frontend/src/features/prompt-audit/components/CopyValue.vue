@@ -25,6 +25,7 @@
  */
 import { onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { vTip } from '@/utils/tip'
@@ -49,7 +50,7 @@ async function copy() {
   }
   done.value = true
   clearTimeout(timer)
-  timer = setTimeout(() => (done.value = false), 1600)
+  timer = setTimeout(() => (done.value = false), COPY_FEEDBACK_MS)
 }
 onBeforeUnmount(() => clearTimeout(timer))
 </script>

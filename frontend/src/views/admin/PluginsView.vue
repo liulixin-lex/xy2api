@@ -240,9 +240,9 @@ import Icon from "@/components/icons/Icon.vue";
 import PageBar from "@/components/layout/PageBar.vue";
 import UiButton from "@/components/ui/UiButton.vue";
 import StatusDot, { type StatusDotTone } from "@/components/common/StatusDot.vue";
-import SettingsDesk from "@/views/admin/settings/desk/SettingsDesk.vue";
-import SettingsSection from "@/views/admin/settings/desk/SettingsSection.vue";
-import SettingsRow from "@/views/admin/settings/desk/SettingsRow.vue";
+import SettingsDesk from "@/components/desk/settings/SettingsDesk.vue";
+import SettingsSection from "@/components/desk/settings/SettingsSection.vue";
+import SettingsRow from "@/components/desk/settings/SettingsRow.vue";
 import TotpStepUpDialog from "@/components/auth/TotpStepUpDialog.vue";
 import {
   isStepUpBlocked,

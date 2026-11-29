@@ -1,8 +1,7 @@
 import { ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
-import { i18n } from '@/i18n'
-
-const { t } = i18n.global
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 
 /**
  * 检测是否支持 Clipboard API（需要安全上下文：HTTPS/localhost）
@@ -33,14 +32,30 @@ function fallbackCopy(text: string): boolean {
   }
 }
 
+export type CopyKey = string | number
+
+export interface CopyOptions {
+  /** Which button the copy came from, for pages with several (copiedKey); the copied text when left out. */
+  key?: CopyKey
+  /**
+   * A toast for a copy with no button left to answer on (a menu item that closes, a link that navigates). A copy
+   * button never passes one: the button itself turns to "copied".
+   */
+  toast?: string
+}
+
+/**
+ * Copy with the site's one feedback (batch 4E): the button that asked turns to "copied" in place for 1.5s
+ * (`copied`, or `copiedKey` when a page has several), no toast; a failed copy says so in a toast.
+ */
 export function useClipboard() {
+  const { t } = useI18n()
   const appStore = useAppStore()
   const copied = ref(false)
+  const copiedKey = ref<CopyKey | null>(null)
+  let timer: ReturnType<typeof setTimeout> | undefined
 
-  const copyToClipboard = async (
-    text: string,
-    successMessage?: string
-  ): Promise<boolean> => {
+  const copyToClipboard = async (text: string, options: CopyOptions = {}): Promise<boolean> => {
     if (!text) return false
 
     let success = false
@@ -58,10 +73,14 @@ export function useClipboard() {
 
     if (success) {
       copied.value = true
-      appStore.showSuccess(successMessage || t('common.copiedToClipboard'))
-      setTimeout(() => {
+      copiedKey.value = options.key ?? text
+      if (options.toast) appStore.showSuccess(options.toast)
+      if (timer !== undefined) clearTimeout(timer)
+      timer = setTimeout(() => {
         copied.value = false
-      }, 2000)
+        copiedKey.value = null
+        timer = undefined
+      }, COPY_FEEDBACK_MS)
     } else {
       appStore.showError(t('common.copyFailed'))
     }
@@ -69,5 +88,5 @@ export function useClipboard() {
     return success
   }
 
-  return { copied, copyToClipboard }
+  return { copied, copiedKey, copyToClipboard }
 }

@@ -107,7 +107,7 @@
               <CellEmpty v-else />
             </template>
             <template #cell-order_status="{ row }">
-              <OrderStatusText v-if="row.order_status" :status="row.order_status" />
+              <OrderStatusBadge v-if="row.order_status" :status="row.order_status" />
               <CellEmpty v-else />
             </template>
             <template #cell-total_rebate="{ row }">
@@ -185,12 +185,12 @@ import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import OrderStatusText from '@/components/admin/commerceDesk/OrderStatusText.vue'
+import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import AffiliateOfflineWithdrawDialog from './AffiliateOfflineWithdrawDialog.vue'
 import AffiliateUserCell from './AffiliateUserCell.vue'
 import AffiliateUserDrawer, { type AffiliateFact } from './AffiliateUserDrawer.vue'

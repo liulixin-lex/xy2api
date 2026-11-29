@@ -18,11 +18,20 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
-vi.mock('@/composables/useClipboard', () => ({
-  useClipboard: () => ({
-    copyToClipboard,
-  }),
-}))
+vi.mock('@/composables/useClipboard', async () => {
+  const { ref } = await import('vue')
+  const copiedKey = ref<string | null>(null)
+  return {
+    useClipboard: () => ({
+      copiedKey,
+      copyToClipboard: async (text: string, options?: { key?: string }) => {
+        const ok = await copyToClipboard(text, options)
+        if (ok) copiedKey.value = options?.key ?? text
+        return ok
+      },
+    }),
+  }
+})
 
 import EndpointPopover from '../EndpointPopover.vue'
 
@@ -62,7 +71,7 @@ describe('EndpointPopover', () => {
     await wrapper.find('[role="button"]').trigger('click')
     await flushPromises()
 
-    expect(copyToClipboard).toHaveBeenCalledWith('https://default.example.com/v1', '已复制')
+    expect(copyToClipboard).toHaveBeenCalledWith('https://default.example.com/v1', undefined)
     expect(wrapper.text()).toContain('已复制到剪贴板')
     expect(wrapper.find('button[aria-label="已复制到剪贴板"]').exists()).toBe(true)
   })

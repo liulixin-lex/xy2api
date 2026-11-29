@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { mount } from '@vue/test-utils'
@@ -111,6 +112,30 @@ describe('DataTable below 1024px', () => {
     await th.trigger('click')
     expect(wrapper.emitted('sort')).toEqual([['name', 'asc'], ['name', 'desc']])
     expect(th.attributes('aria-sort')).toBe('descending')
+  })
+
+  // 4E: on a phone the frozen actions column is a 44px square with no room for "Actions"; its header keeps the name for
+  // screen readers on the th, and the phone sheet hides the word.
+  it('names the frozen actions column on its th and lets a phone hide the word', () => {
+    stubPhone()
+    const wrapper = mount(DataTable, {
+      props: { columns: [{ key: 'name', label: 'Name' }, { key: 'actions', label: 'Actions' }], data: rows(1), rowKey: 'id' }
+    })
+    const th = wrapper.findAll('thead th').find((cell) => cell.text() === 'Actions')!
+    expect(th.attributes('aria-label')).toBe('Actions')
+    expect(th.get('.dt-actions-label').text()).toBe('Actions')
+    expect(wrapper.findAll('thead th')[0]!.attributes('aria-label')).toBeUndefined()
+    const table = readFileSync(resolve(__dirname, '../DataTable.vue'), 'utf8')
+    const phone = table.slice(table.indexOf('@media (max-width: 767px) {\n  .dt-layout-table'))
+    expect(phone).toMatch(/\.dt-actions-label \{\s*display: none;\s*\}/)
+  })
+
+  // 2G D4 / 4E: the button's cell-wide ::after took the hover of a tip in the header slot; the slot's content and the arrow
+  // sit above it (jsdom has no hit testing, so the rule is read from the source; the browser check is in the 4E report).
+  it('stacks the header slot and the arrow above the sort button\'s cell-wide ::after', () => {
+    const table = readFileSync(resolve(__dirname, '../DataTable.vue'), 'utf8')
+    expect(table).toMatch(/\.dt-sort::after \{\s*position: absolute;\s*inset: 0;/)
+    expect(table).toMatch(/\.dt-sort > :deep\(\*\) \{\s*position: relative;\s*z-index: 1;\s*\}/)
   })
 
   // Astra review #2: a page's own sort stays the sort when its column is hidden; only a header click stores a choice.

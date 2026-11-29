@@ -213,7 +213,8 @@ describe('RegisterView', () => {
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(showErrorMock).toHaveBeenCalledWith(error)
+    expect(wrapper.get('[data-testid="register-confirm-error"]').text()).toBe(error)
+    expect(showErrorMock).not.toHaveBeenCalled()
     expect(wrapper.get('#confirmPassword').classes()).toContain('input-error')
     expect(registerMock).not.toHaveBeenCalled()
     expect(verifyActionMock).not.toHaveBeenCalled()
@@ -434,9 +435,10 @@ describe('RegisterView', () => {
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
 
-    expect(showErrorMock).toHaveBeenCalledWith(
+    expect(wrapper.get('[data-testid="register-error"]').text()).toBe(
       '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
     )
+    expect(showErrorMock).not.toHaveBeenCalled()
   })
 
   // 域名限量注册开关默认关闭：恢复 PR5423 之前的客户端白名单预检，非白名单域名不发起注册请求。
@@ -456,8 +458,9 @@ describe('RegisterView', () => {
     await flushPromises()
 
     expect(registerMock).not.toHaveBeenCalled()
-    // 校验失败通过 validationToastMessage watcher 弹 toast
-    expect(showErrorMock).toHaveBeenCalledWith('auth.emailSuffixNotAllowedWithAllowed')
+    // 校验失败就地写在邮箱下面，不弹 toast
+    expect(wrapper.get('[data-testid="register-email-error"]').text()).toBe('auth.emailSuffixNotAllowedWithAllowed')
+    expect(showErrorMock).not.toHaveBeenCalled()
     expect(wrapper.get('#email').classes()).toContain('input-error')
   })
 

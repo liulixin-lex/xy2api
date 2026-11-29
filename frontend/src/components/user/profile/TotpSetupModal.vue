@@ -1,16 +1,13 @@
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-50 overflow-y-auto" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
-      <div class="flex min-h-full items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="$emit('close')"></div>
-
-        <div class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-all dark:bg-dark-800">
+    <div class="modal-overlay" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
+        <div class="modal-content max-w-md pf-modal" @click.stop>
           <!-- Header -->
-          <div class="mb-6 text-center">
-            <h3 :id="titleId" class="text-xl font-semibold text-gray-900 dark:text-white">
+          <div class="pf-modal__head">
+            <h3 :id="titleId" class="modal-title">
               {{ t('profile.totp.setupTitle') }}
             </h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            <p class="pf-text pf-modal__lead">
               {{ stepDescription }}
             </p>
           </div>
@@ -19,7 +16,7 @@
           <div v-if="step === 0" class="space-y-6">
             <!-- Loading verification method -->
             <div v-if="methodLoading" class="flex items-center justify-center py-8">
-              <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
+              <div class="set-spin"></div>
             </div>
 
             <template v-else>
@@ -100,11 +97,11 @@
                   <button
                     type="button"
                     class="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-dark-700"
+                    :aria-label="secretCopied ? t('common.copied') : t('common.copy')"
+                    :title="secretCopied ? t('common.copied') : t('common.copy')"
                     @click="copySecret"
                   >
-                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
-                    </svg>
+                    <Icon :name="secretCopied ? 'check' : 'copy'" size="md" />
                   </button>
                 </div>
               </div>
@@ -166,14 +163,16 @@
             </form>
           </div>
         </div>
-      </div>
     </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from '@/composables/useClipboard'
+import Icon from '@/components/icons/Icon.vue'
 import { ref, onMounted, onUnmounted, nextTick, watch, computed, useId } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import './profileDesk.css'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { totpAPI } from '@/api'
@@ -312,15 +311,9 @@ const handlePaste = (event: ClipboardEvent) => {
   })
 }
 
-const copySecret = async () => {
-  if (setupData.value) {
-    try {
-      await navigator.clipboard.writeText(setupData.value.secret)
-      appStore.showSuccess(t('common.copied'))
-    } catch {
-      appStore.showError(t('common.copyFailed'))
-    }
-  }
+const { copied: secretCopied, copyToClipboard } = useClipboard()
+const copySecret = () => {
+  if (setupData.value) void copyToClipboard(setupData.value.secret)
 }
 
 const loadVerificationMethod = async () => {

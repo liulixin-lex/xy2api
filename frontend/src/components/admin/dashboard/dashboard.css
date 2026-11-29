@@ -134,10 +134,13 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
   }
   .dash .dash-kpis > [data-kpi="acct"] .kpi__lab { grid-column: 1; grid-row: 1; }
   .dash .dash-kpis > [data-kpi="acct"] .kpi__val { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 24px; }
-  .dash .dash-kpis > [data-kpi="acct"] .kpi__acct { grid-column: 2; grid-row: 1 / span 2; padding: 0 0 4px; margin: 0; }
-  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount { gap: 4px 12px; }
-  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__item { min-height: 40px; align-content: center; }
+  /* The three kinds as a short list beside the count, one under another: side by side a third of the column held
+     "● Rate-limited 2" in neither language's longer words ("Overloaded" ran under its neighbour). */
+  .dash .dash-kpis > [data-kpi="acct"] .kpi__acct { grid-column: 2; grid-row: 1 / span 2; padding: 0 0 4px; margin: 0; --segcount-cols: 1; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount { gap: 6px; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__item { row-gap: 3px; }
   .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__label { font-size: 12px; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__val { font-size: var(--fs-small); }
   .dash-kpisub { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 10px var(--cell-pad-x) 0; font-size: 11.5px; color: var(--ink-3); line-height: 16px; }
   .dash-kpisub > span { white-space: nowrap; }
   .dash-kpisub b { color: var(--ink-2); font-weight: var(--fw-medium); }

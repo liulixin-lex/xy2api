@@ -58,27 +58,18 @@ function onClick(event: MouseEvent) {
 /* 收起时外圈的细光环：一段渐亮的弧绕按钮转，3.2 秒一圈。
    只转 transform，由合成层完成、不逐帧重绘；开启“减少动画”时不渲染（见 docs/development/frontend.md）。 */
 .support-bubble-halo {
+  /* An arc of the ink brightening round the button (the redesign has no teal and no glow) */
   background: conic-gradient(
-    rgb(20 184 166 / 0) 0deg,
-    rgb(20 184 166 / 0.15) 120deg,
-    rgb(20 184 166 / 0.9) 300deg,
-    theme('colors.primary.300') 350deg,
-    rgb(20 184 166 / 0) 360deg
+    color-mix(in oklab, var(--ink-1) 0%, transparent) 0deg,
+    color-mix(in oklab, var(--ink-1) 12%, transparent) 120deg,
+    color-mix(in oklab, var(--ink-1) 70%, transparent) 300deg,
+    var(--ink-1) 350deg,
+    color-mix(in oklab, var(--ink-1) 0%, transparent) 360deg
   );
   /* 只留最外 2.5px，与按钮之间空出 2.5px */
   mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
   animation: support-bubble-halo-spin 3.2s linear infinite;
   will-change: transform;
-}
-
-:root.dark .support-bubble-halo {
-  background: conic-gradient(
-    rgb(45 212 191 / 0) 0deg,
-    rgb(45 212 191 / 0.15) 120deg,
-    rgb(45 212 191 / 0.9) 300deg,
-    theme('colors.primary.100') 350deg,
-    rgb(45 212 191 / 0) 360deg
-  );
 }
 
 @keyframes support-bubble-halo-spin {

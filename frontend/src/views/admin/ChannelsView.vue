@@ -229,7 +229,7 @@
             <div>
               <label class="input-label">
                 {{ t('admin.channels.form.restrictModels', 'Restrict Models') }}
-                <SettingsHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
+                <UiHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
               </label>
               <div class="cv-inline">
                 <UiSwitch v-model="form.restrict_models" />
@@ -240,7 +240,7 @@
             <div>
               <label class="input-label">
                 {{ t('admin.channels.form.billingModelSource', 'Billing Basis') }}
-                <SettingsHint :text="t('admin.channels.form.billingModelSourceHint', 'Controls which model name is used for pricing lookup')" />
+                <UiHint :text="t('admin.channels.form.billingModelSourceHint', 'Controls which model name is used for pricing lookup')" />
               </label>
               <Select v-model="form.billing_model_source" :options="billingModelSourceOptions" :aria-label="t('admin.channels.form.billingModelSource')" />
             </div>
@@ -271,7 +271,7 @@
             <div class="cv-rule">
               <label class="input-label">
                 {{ t('admin.channels.form.applyPricingToAccountStats') }}
-                <SettingsHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
+                <UiHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
               </label>
               <div class="cv-inline">
                 <UiSwitch
@@ -501,7 +501,7 @@
                 </div>
 
                 <div>
-                  <span class="cv-sub-k">{{ t('admin.channels.form.ruleAccounts') }}<SettingsHint :text="t('admin.channels.form.ruleAccountsHint')" /></span>
+                  <span class="cv-sub-k">{{ t('admin.channels.form.ruleAccounts') }}<UiHint :text="t('admin.channels.form.ruleAccountsHint')" /></span>
                   <!-- Selected account chips -->
                   <div class="mt-1 flex flex-wrap gap-1">
                     <span
@@ -626,13 +626,13 @@ import PageBar from '@/components/layout/PageBar.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { stampTime } from '@/components/layout/shellBar'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ChannelDrawer, { type ChannelDrawerTab } from '@/components/admin/channel/drawer/ChannelDrawer.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
+import UiHint from '@/components/ui/UiHint.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
@@ -1456,7 +1456,7 @@ const onRowClick = (channel: Channel) => {
 const channelRowClass = (channel: Channel) => ({ 'is-active': drawer.open && drawer.id === channel.id })
 
 // ---- A row's "⋯": a phone's edit, then delete ----
-// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+// `picked` is the row the menu was opened for: the pick (reported before the close) acts on it, once.
 const rowMenu = reactive<{ row: Channel | null; anchor: HTMLElement | null; picked: Channel | null }>({ row: null, anchor: null, picked: null })
 const rowMenuItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = []

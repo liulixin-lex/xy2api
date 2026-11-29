@@ -1,0 +1,259 @@
+/*
+ * A ticket's detail page (batch 3 page guide §3), shared by the staff's (3D) and the user's (4D): the main paper (title,
+ * timeline, reply) and a rail of facts and actions beside it from 1024px, stacked on a phone.
+ */
+.td-page {
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.td-grid {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .td-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .td-rail {
+    position: sticky;
+    top: calc(var(--bar-stick-top, 12px) + var(--bar-h, 48px) + 12px);
+  }
+}
+.td-skel {
+  height: 320px;
+}
+.td-error {
+  margin: 0;
+  padding: 20px;
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+}
+.td-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.td-head {
+  padding: 22px 28px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.td-title {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.td-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 6px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.td-thread {
+  padding: 22px 28px 18px;
+}
+.td-foot {
+  padding: 16px 28px 20px;
+  border-top: 1px solid var(--line);
+}
+.td-closed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.td-replystatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.td-replystatus__in {
+  width: 200px;
+}
+.td-rail {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.td-facts {
+  padding: 14px var(--cell-pad-x, 20px) 10px;
+}
+.td-facts .dsec__title {
+  margin: 0 0 6px;
+}
+.td-kv {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+.td-small {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.td-acts {
+  display: grid;
+  gap: 8px;
+  padding: 14px var(--cell-pad-x, 20px);
+}
+.td-danger {
+  color: var(--err-ink);
+}
+@media (max-width: 767px) {
+  .td-head,
+  .td-thread,
+  .td-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* The user's ticket list (4D), after the staff's AdminTicketList: the title whole, a new reply's dot before it */
+.tk-title {
+  min-width: 240px;
+  max-width: 560px;
+  white-space: normal;
+}
+.tk-title__p {
+  display: inline;
+}
+.tk-unread {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--err);
+  vertical-align: 2px;
+}
+.tk-link {
+  color: inherit;
+  text-decoration: none;
+}
+.tk-link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+}
+.tk-link:focus-visible {
+  border-radius: var(--r-ctl);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .tk-link {
+    display: inline-block;
+    min-height: 40px;
+    padding: 10px 0;
+  }
+}
+.mt-open {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.mt-open .num {
+  color: var(--ink-1);
+}
+.mt-error {
+  margin: 0;
+  padding: 20px var(--cell-pad-x, 20px);
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+}
+/* The list's first block without a search (the user's tickets have none): as ListToolRow's row */
+.mt-tools {
+  --cell-pad-x: 20px;
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px var(--cell-pad-x);
+  border-bottom: 1px solid var(--line);
+}
+.mt-tools__sp {
+  flex: 1;
+}
+.mt-tools__range {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .mt-tools {
+    --cell-pad-x: 16px;
+  }
+}
+
+/* The new-ticket form (dialog and widget): the board's notice and the open limit as quiet notes, the secret warning
+   and the counter under the text, the actions at the foot on a hairline */
+.ctf {
+  display: grid;
+  gap: 16px;
+}
+.ctf--compact {
+  gap: 12px;
+}
+.ctf-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-struct);
+  background: var(--surface-recessed);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ctf-note--warn {
+  background: var(--warn-soft);
+}
+.ctf-under {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: var(--fs-small);
+  line-height: 18px;
+}
+.ctf-warn {
+  min-width: 0;
+  flex: 1 1 200px;
+  color: var(--warn-ink);
+}
+.ctf-count {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.ctf-count.is-over {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
+.ctf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.ctf--compact .input-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}

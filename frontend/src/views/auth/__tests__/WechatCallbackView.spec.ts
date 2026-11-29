@@ -647,7 +647,7 @@ describe('WechatCallbackView', () => {
     await wrapper.get('[data-testid="existing-account-submit"]').trigger('click').catch(() => undefined)
     await flushPromises()
 
-    expect(showErrorMock).toHaveBeenCalledWith('bind token failed')
+    expect(wrapper.get('[data-testid="callback-error"]').text()).toBe('bind token failed')
     expect(locationState.current.href).toBe('http://localhost/auth/wechat/callback')
   })
 
@@ -772,7 +772,7 @@ describe('WechatCallbackView', () => {
     )
   })
 
-  it('shows create-account failures through toast without inline error text', async () => {
+  it('tells create-account failures in place, not as a toast', async () => {
     exchangePendingOAuthCompletionMock.mockResolvedValue({
       error: 'email_required',
       redirect: '/welcome',
@@ -796,8 +796,8 @@ describe('WechatCallbackView', () => {
     await wrapper.get('[data-testid="wechat-create-account-submit"]').trigger('click')
     await flushPromises()
 
-    expect(showErrorMock).toHaveBeenCalledWith('create failed')
-    expect(wrapper.text()).not.toContain('create failed')
+    expect(wrapper.text()).toContain('create failed')
+    expect(showErrorMock).not.toHaveBeenCalled()
   })
 
   it('sends a verify code for pending oauth account creation', async () => {
@@ -902,7 +902,7 @@ describe('WechatCallbackView', () => {
 
     await flushPromises()
 
-    await wrapper.get('button.btn-secondary').trigger('click')
+    await wrapper.get('button.btn--secondary').trigger('click')
     await flushPromises()
 
     const createAccountEmail = wrapper.get('[data-testid="wechat-create-account-email"]')

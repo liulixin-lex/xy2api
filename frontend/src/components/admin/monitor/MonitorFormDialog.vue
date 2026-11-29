@@ -241,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/listDesk/formDialog.css'
+import '@/components/desk/list/formDialog.css'
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

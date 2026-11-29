@@ -237,8 +237,8 @@
           <code class="block wrap-anywhere rounded bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-800 dark:bg-dark-800 dark:text-gray-200">
             {{ providerWebhookUrl }}
           </code>
-          <button v-if="form.provider_key === 'stripe_hosted'" type="button" class="inline-flex h-9 w-9 items-center justify-center rounded text-gray-600 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-300 dark:hover:bg-dark-700" :aria-label="t('common.copy')" :title="t('common.copy')" @click="copyWebhook">
-            <Icon name="copy" class="h-4 w-4" />
+          <button v-if="form.provider_key === 'stripe_hosted'" type="button" class="inline-flex h-9 w-9 items-center justify-center rounded text-gray-600 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-300 dark:hover:bg-dark-700" :aria-label="webhookCopied ? t('common.copied') : t('common.copy')" :title="webhookCopied ? t('common.copied') : t('common.copy')" @click="copyWebhook">
+            <Icon :name="webhookCopied ? 'check' : 'copy'" class="h-4 w-4" />
           </button>
           <p v-if="form.provider_key === 'stripe' || form.provider_key === 'stripe_hosted'" class="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
             {{ t('admin.settings.payment.stripeWebhookApiVersionHint', { version: STRIPE_SDK_API_VERSION }) }}
@@ -313,6 +313,7 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from '@/composables/useClipboard'
 import { reactive, computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
@@ -389,9 +390,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-async function copyWebhook() {
-  const { useClipboard } = await import('@/composables/useClipboard')
-  await useClipboard().copyToClipboard(providerWebhookUrl.value)
+const { copied: webhookCopied, copyToClipboard } = useClipboard()
+function copyWebhook() {
+  void copyToClipboard(providerWebhookUrl.value)
 }
 
 interface PaymentGuideItem {

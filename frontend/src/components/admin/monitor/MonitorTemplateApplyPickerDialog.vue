@@ -91,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

@@ -193,7 +193,7 @@
 }
 
 /* ---------------------------------------------------------------------
-   The pop's glass for the app's own panels (Select, DateRangePicker, .dropdown): the same water glass as .pop
+   The pop's glass for the app's own panels (Select, .dropdown): the same water glass as .pop
    (fx-liquid.css §5) without its open and close states, which those panels animate themselves. Solid with reduced
    transparency. One backdrop-filter each, open one at a time.
    --------------------------------------------------------------------- */

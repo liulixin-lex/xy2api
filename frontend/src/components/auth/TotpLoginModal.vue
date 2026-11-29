@@ -1,30 +1,15 @@
 <template>
   <Teleport to="body">
     <div class="fixed inset-0 z-50 overflow-y-auto" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
+      <div class="au-scrim" aria-hidden="true"></div>
       <div class="flex min-h-full items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/50 transition-opacity"></div>
+        <div class="au-dialog">
+          <span v-if="verifying" class="au-busy" aria-hidden="true"><i></i></span>
+          <h2 :id="titleId" class="au-title">{{ t('profile.totp.loginTitle') }}</h2>
+          <p class="au-lede">{{ t('profile.totp.loginHint') }}</p>
+          <p v-if="userEmailMasked" class="au-dialog__who">{{ userEmailMasked }}</p>
 
-        <div class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-all dark:bg-dark-800">
-          <!-- Header -->
-          <div class="mb-6 text-center">
-            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30">
-              <svg class="h-6 w-6 text-primary-600 dark:text-primary-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
-              </svg>
-            </div>
-            <h3 :id="titleId" class="mt-4 text-xl font-semibold text-gray-900 dark:text-white">
-              {{ t('profile.totp.loginTitle') }}
-            </h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('profile.totp.loginHint') }}
-            </p>
-            <p v-if="userEmailMasked" class="mt-1 text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ userEmailMasked }}
-            </p>
-          </div>
-
-          <!-- Code Input -->
-          <div class="mb-6">
+          <div class="au-dialog__body">
             <!-- Hidden input for password manager autofill (autocomplete="one-time-code") -->
             <input
               ref="hiddenOtpInputRef"
@@ -37,7 +22,7 @@
               tabindex="-1"
               @input="handleHiddenOtpInput"
             />
-            <div class="flex justify-center gap-2">
+            <div class="au-otp" role="group" :aria-label="t('profile.totp.loginTitle')">
               <input
                 v-for="(_, index) in 6"
                 :key="index"
@@ -47,29 +32,24 @@
                 inputmode="numeric"
                 pattern="[0-9]"
                 autocomplete="off"
-                class="h-12 w-10 rounded-lg border border-gray-300 text-center text-lg font-semibold focus:border-primary-500 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+                class="input au-otp__cell"
+                :class="{ 'input-error': !!errorText }"
+                :aria-label="`${index + 1} / 6`"
                 :disabled="verifying"
                 @input="handleCodeInput($event, index)"
                 @keydown="handleKeydown($event, index)"
                 @paste="handlePaste"
               />
             </div>
-            <!-- Loading indicator -->
-            <div v-if="verifying" class="mt-3 flex items-center justify-center gap-2 text-sm text-gray-500">
-              <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500"></div>
-              {{ t('common.verifying') }}
-            </div>
+            <p v-if="errorText" class="au-msg au-msg--err" role="alert" data-testid="totp-error">{{ errorText }}</p>
+            <p v-else-if="verifying" class="au-msg au-msg--hint" role="status">{{ t('common.verifying') }}</p>
           </div>
 
-          <!-- Cancel button only -->
-          <button
-            type="button"
-            class="btn btn-secondary w-full"
-            :disabled="verifying"
-            @click="$emit('cancel')"
-          >
-            {{ t('common.cancel') }}
-          </button>
+          <div class="au-dialog__foot">
+            <button type="button" class="btn btn--secondary au-submit" :disabled="verifying" @click="$emit('cancel')">
+              {{ t('common.cancel') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -77,10 +57,10 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/auth/auth.css'
 import { ref, watch, nextTick, onMounted, useId } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
 
 defineProps<{
   tempToken: string
@@ -99,9 +79,10 @@ const titleId = `totp-login-title-${useId()}`
 const layer = useOverlayLayer(() => true, { root: rootRef, floor: 50, initialFocus: () => rootRef.value?.querySelector<HTMLElement>('input:not([tabindex="-1"]), button') ?? null, onEscape: () => { if (!verifying.value) emit('cancel') } })
 
 const { t } = useI18n()
-const appStore = useAppStore()
 
 const verifying = ref(false)
+// A failed code is told in place, under the cells; typing again clears it.
+const errorText = ref('')
 const code = ref<string[]>(['', '', '', '', '', ''])
 const inputRefs = ref<(HTMLInputElement | null)[]>([])
 const hiddenOtpInputRef = ref<HTMLInputElement | null>(null)
@@ -119,9 +100,7 @@ watch(
 defineExpose({
   setVerifying: (value: boolean) => { verifying.value = value },
   setError: (message: string) => {
-    if (message) {
-      appStore.showError(message)
-    }
+    errorText.value = message
     code.value = ['', '', '', '', '', '']
     // Clear input DOM values
     inputRefs.value.forEach(input => {
@@ -145,6 +124,7 @@ const handleCodeInput = (event: Event, index: number) => {
   const input = event.target as HTMLInputElement
   const value = input.value.replace(/[^0-9]/g, '')
   code.value[index] = value
+  if (value) errorText.value = ''
 
   if (value && index < 5) {
     nextTick(() => {

@@ -15,13 +15,13 @@ import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import '@/views/admin/settings/desk/desk.css'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import '@/components/desk/settings/desk.css'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
 import { vTip } from '@/utils/tip'
 
 const { t } = useI18n()
@@ -428,7 +428,7 @@ function cancelDelete() {
 </script>
 
 <template>
-  <!-- Batch 3: the rules on the settings desk (views/admin/settings/desk): one section, a row per rule (its name and
+  <!-- Batch 3: the rules on the settings desk (components/desk/settings): one section, a row per rule (its name and
        description left, its condition, timing, level and state right, edit and delete at the end); the editor is a
        form dialog on one label grid with each problem told on its field. -->
   <div class="ops-set ar" data-test="ops-alert-rules">

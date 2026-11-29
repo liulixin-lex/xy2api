@@ -1,0 +1,528 @@
+/*
+ * 渠道状态 V2 (batch 4 · 4D), the user side: the overview paper (tool row, KPI band, matrix or trend) and the
+ * breakdown paper (models, error categories, user ranking). Health is told by status dots and the state inks; the
+ * matrix's score scale runs from the error ink through the warning ink to the ok ink. No rounded shells or rings.
+ */
+.v2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.v2 > .paper {
+  min-width: 0;
+}
+.v2 > .paper + .paper {
+  margin-top: 0;
+}
+.v2-partial {
+  font-size: var(--fs-small);
+}
+
+/* The first-upgrade backfill: a line of text and a 2px progress line */
+.v2-boot {
+  display: grid;
+  gap: 10px;
+  padding: 14px 20px;
+}
+.v2-boot__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.v2-boot__t {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+.v2-boot__p {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.v2-boot__track {
+  height: 2px;
+  overflow: hidden;
+  background: var(--line);
+}
+.v2-boot__track > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transition: transform 500ms var(--ease-out);
+}
+
+/* The overview paper's first block: the filters, then the view controls at the end */
+.v2-tools {
+  display: flex;
+  min-height: 52px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.v2-tools__sp {
+  flex: 1;
+}
+.v2-groupby {
+  width: 148px;
+}
+
+/* The KPI band: cells on one row between hairlines */
+.v2-kpis {
+  display: grid;
+  border-bottom: 1px solid var(--line);
+}
+.v2-kpis--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.v2-kpis--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.v2-kpi,
+.v2-kpi-skel {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 6px;
+  padding: 16px 20px 18px;
+}
+.v2-kpi + .v2-kpi,
+.v2-kpi-skel + .v2-kpi-skel {
+  box-shadow: inset 1px 0 0 var(--line);
+}
+.v2-kpi-skel {
+  min-height: 96px;
+}
+.v2-kpi__k {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.v2-kpi__v {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-1);
+  font-family: var(--font-num);
+  font-size: var(--fs-num-2, 24px);
+  font-weight: var(--fw-hero, 500);
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums lining-nums;
+  overflow-wrap: anywhere;
+}
+.v2-kpi__v.is-warn {
+  color: var(--warn-ink);
+}
+.v2-kpi__v.is-err {
+  color: var(--err-ink);
+}
+.v2-kpi__v.is-none {
+  color: var(--ink-3);
+}
+.v2-kpi__parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.v2-kpi__part,
+.v2-kpi__d {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.v2-kpi__part {
+  white-space: nowrap;
+}
+
+/* The matrix or the trend under the band */
+.v2-chart {
+  position: relative;
+  min-height: 320px;
+  padding: 16px 20px 20px;
+}
+.v2-viz__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-bottom: 12px;
+}
+.v2-viz__t {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+.v2-viz__sp {
+  flex: 1;
+}
+.v2-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.v2-scale > i {
+  display: block;
+  width: 96px;
+  height: 4px;
+}
+.v2-series {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.v2-series > i {
+  display: block;
+  width: 12px;
+  height: 2px;
+}
+.v2-series > i.is-err {
+  background: var(--err);
+}
+.v2-series > i.is-cache {
+  background: var(--m-cache);
+}
+.v2-series > i.is-ttft {
+  background: var(--m-request);
+}
+/* The trend's reading: the bucket, then each series' ink, name and value; the two charts under it on one cursor */
+.v2-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  min-height: 20px;
+  margin: -4px 0 6px;
+}
+.v2-read__t {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.v2-read .v2-series {
+  align-self: center;
+}
+.v2-read .v2-series b {
+  margin-left: 2px;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.v2-trend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 4px;
+}
+.v2-trend__state {
+  display: grid;
+  height: 280px;
+  place-items: center;
+}
+@media (min-width: 640px) {
+  .v2-trend__state {
+    height: 300px;
+  }
+}
+.v2-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular, 400);
+  white-space: nowrap;
+}
+.v2-tag--self {
+  margin-left: 8px;
+  background: var(--accent-soft);
+  color: var(--ink-1);
+}
+.v2-state {
+  display: grid;
+  min-height: 200px;
+  place-content: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  text-align: center;
+}
+.v2-state__t {
+  margin: 0;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.v2-state__d {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* The breakdown paper: the switch, then a table (or the error list) scrolling inside the paper */
+.v2-tabbar {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.v2-tabbody {
+  max-height: min(52vh, 520px);
+  overflow: auto;
+}
+.v2-scroll {
+  overflow-x: auto;
+}
+.v2-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: var(--fs-ui);
+}
+.v2-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-base);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular, 400);
+  text-align: left;
+  white-space: nowrap;
+}
+.v2-table th.is-num,
+.v2-table td.is-num {
+  text-align: right;
+}
+.v2-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-1);
+  vertical-align: middle;
+}
+.v2-table th:first-child,
+.v2-table td:first-child {
+  padding-left: 20px;
+}
+.v2-table th:last-child,
+.v2-table td:last-child {
+  padding-right: 20px;
+}
+.v2-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.v2-table tr.is-click {
+  cursor: pointer;
+}
+.v2-table tr.is-click:hover > td {
+  background: var(--surface-hover);
+}
+.v2-table tr.is-click:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.v2-table tr.is-self > td {
+  background: color-mix(in oklab, var(--surface-base) 92%, var(--accent));
+}
+.v2-model {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.v2-mono {
+  font-family: var(--tp-code, var(--font-mono));
+  overflow-wrap: anywhere;
+}
+.v2-rank {
+  width: 72px;
+}
+.v2-rankn {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.v2-rankn.is-top {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.v2-user {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+
+/* Error categories: the name, a 4px bar of its rate, the rate, the details under it */
+.v2-errs {
+  margin: 0;
+  padding: 6px 20px 12px;
+  list-style: none;
+}
+.v2-err {
+  border-bottom: 1px solid var(--line);
+}
+.v2-err:last-child {
+  border-bottom: 0;
+}
+.v2-err__row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 64px 20px;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-1);
+  cursor: pointer;
+  font-size: var(--fs-ui);
+  text-align: left;
+}
+.v2-err__row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.v2-err__name {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.v2-err__bar {
+  height: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+.v2-err__bar > i {
+  display: block;
+  height: 100%;
+  background: var(--err);
+  transform-origin: left center;
+}
+.v2-err.is-ignored .v2-err__bar > i {
+  background: var(--ink-4, var(--ink-3));
+}
+.v2-err.is-ignored .v2-err__row {
+  color: var(--ink-3);
+}
+.v2-err__rate {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  text-align: right;
+}
+.v2-err__chev {
+  color: var(--ink-3);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.v2-err__chev.is-open {
+  transform: rotate(180deg);
+}
+.v2-err__more {
+  display: grid;
+  gap: 8px;
+  padding: 0 0 14px;
+}
+.v2-err__detail {
+  padding: 10px 12px;
+  border-radius: var(--r-struct);
+  background: var(--surface-recessed);
+  font-size: var(--fs-small);
+}
+.v2-err__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 4px;
+  color: var(--ink-3);
+}
+.v2-err__count {
+  margin-left: auto;
+}
+.v2-err__msg {
+  margin: 0;
+  color: var(--ink-1);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.v2-err__none {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* The matrix's own parts on the paper */
+.matrix-scroll {
+  padding: 0;
+}
+.matrix-header {
+  background: var(--surface-base);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.matrix-row--body {
+  border-bottom: 1px solid var(--line);
+}
+.dimension-cell,
+.summary-value {
+  background: var(--surface-base);
+}
+.dimension-name {
+  min-width: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.summary-value {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1279px) {
+  .v2-kpis--5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .v2-kpis--4,
+  .v2-kpis--5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .v2-tools,
+  .v2-tabbar,
+  .v2-chart {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .v2-errs {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .v2-err__row {
+    grid-template-columns: minmax(0, 1fr) 56px 20px;
+  }
+  .v2-err__bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

@@ -260,7 +260,7 @@ describe('PendingOAuthCreateAccountForm', () => {
     })
   })
 
-  it('shows send-code failures via toast without rendering inline error text', async () => {
+  it('tells a send-code failure in place under the code field, not as a toast', async () => {
     sendPendingOAuthVerifyCode.mockRejectedValue(new Error('send failed'))
 
     const wrapper = mount(PendingOAuthCreateAccountForm, {
@@ -275,8 +275,8 @@ describe('PendingOAuthCreateAccountForm', () => {
     await wrapper.get('[data-testid="linuxdo-create-account-send-code"]').trigger('click')
     await flushPromises()
 
-    expect(showError).toHaveBeenCalledWith('send failed')
-    expect(wrapper.text()).not.toContain('send failed')
+    expect(wrapper.get('[data-testid="linuxdo-create-account-send-error"]').text()).toBe('send failed')
+    expect(showError).not.toHaveBeenCalled()
   })
 
   it('consumes the captcha proof when sending a verify code fails', async () => {

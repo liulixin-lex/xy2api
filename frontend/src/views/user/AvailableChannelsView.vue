@@ -1,38 +1,16 @@
 <template>
   <AppLayout>
-    <TablePageLayout>
-      <template #filters>
-        <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-          <div class="flex flex-1 flex-wrap items-center gap-3">
-            <div class="relative w-full sm:w-80">
-              <Icon
-                name="search"
-                size="md"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
-              />
-              <input
-                v-model="searchQuery"
-                type="text"
-                :placeholder="t('availableChannels.searchPlaceholder')"
-                class="input pl-10"
-              />
-            </div>
-          </div>
-
-          <div class="flex w-full flex-shrink-0 flex-wrap items-center justify-end gap-3 lg:w-auto">
-            <button
-              @click="loadChannels"
-              :disabled="loading"
-              class="btn btn-secondary"
-              :title="t('common.refresh', 'Refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-          </div>
-        </div>
+    <!-- The floating bar (batch 3 page guide §1): the title, "updated at", refresh. -->
+    <PageBar :stamp="stamp">
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loading" :label="t('common.refresh')" data-testid="channels-refresh" @click="loadChannels" />
       </template>
+    </PageBar>
 
+    <TablePageLayout class="ld-layout ac-layout" table-layout page-scroll>
       <template #table>
+        <!-- The paper's first block: the search (channel, description, platform, group or model) and the count. -->
+        <ListToolRow :search="searchQuery" :placeholder="t('availableChannels.searchPlaceholder')" :range="range" data-testid="channels-tools" @update:search="(v: string) => (searchQuery = v)" />
         <AvailableChannelsTable
           :columns="columnLabels"
           :rows="filteredChannels"
@@ -51,9 +29,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+/**
+ * 可用渠道 (batch 4 · 4D, the list page): the floating bar ("updated at", refresh), one paper holding the tool row
+ * (the search, the count) and the channels table; the whole page scrolls.
+ */
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
-import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import '@/components/desk/list/listDesk.css'
 import AvailableChannelsTable from '@/components/channels/AvailableChannelsTable.vue'
 import userChannelsAPI, { type UserAvailableChannel } from '@/api/channels'
 import userGroupsAPI from '@/api/groups'
@@ -67,6 +53,9 @@ const channels = ref<UserAvailableChannel[]>([])
 const userGroupRates = ref<Record<number, number>>({})
 const loading = ref(false)
 const searchQuery = ref('')
+const syncedAt = ref<Date | null>(null)
+const stamp = computed(() => (syncedAt.value ? stampTime(syncedAt.value) : null))
+const range = computed(() => ({ from: filteredChannels.value.length ? 1 : 0, to: filteredChannels.value.length, total: filteredChannels.value.length }))
 
 const columnLabels = computed(() => ({
   name: t('availableChannels.columns.name'),
@@ -116,6 +105,7 @@ async function loadChannels() {
     ])
     channels.value = list
     userGroupRates.value = rates
+    syncedAt.value = new Date()
   } catch (err: unknown) {
     appStore.showError(extractApiErrorMessage(err, t('common.error')))
   } finally {

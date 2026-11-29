@@ -49,7 +49,7 @@
         <section class="dsec">
           <header class="dsec__head">
             <h3 class="dsec__title">{{ t('admin.promptAudit.events.promptFull') }}</h3>
-            <SettingsHint :text="t('admin.promptAudit.events.promptFullHint')" />
+            <UiHint :text="t('admin.promptAudit.events.promptFullHint')" />
           </header>
           <pre class="pa-d__pre" data-test="summary-prompt-full">{{ displayPrompt(event) }}</pre>
         </section>
@@ -95,7 +95,7 @@
         <section class="dsec" data-test="risk-guard-return">
           <header class="dsec__head">
             <h3 class="dsec__title">{{ t('admin.promptAudit.events.guardReturn') }}</h3>
-            <SettingsHint :text="t('admin.promptAudit.events.guardReturnHint')" />
+            <UiHint :text="t('admin.promptAudit.events.guardReturnHint')" />
           </header>
           <pre class="pa-d__pre pa-d__pre--code">{{ formatGuardReturn(event) }}</pre>
         </section>
@@ -141,9 +141,9 @@ import { useI18n } from 'vue-i18n'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import { breakPoints } from '@/components/admin/audit/auditRows'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import { formatFullLogTime } from '@/utils/format'
 import CopyValue from './CopyValue.vue'
 import type { PromptAuditEvent, PromptIssueSummary } from '../types'

@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-0 flex-1 overflow-y-auto p-4" data-testid="widget-tickets">
+  <div class="sw-tickets min-h-0 flex-1 overflow-y-auto" data-testid="widget-tickets">
     <CreateTicketForm
       v-if="view === 'form'"
       :summary="summary"
@@ -9,36 +9,35 @@
       @created="onCreated"
     />
     <template v-else>
-      <div class="mb-3 flex items-center justify-between gap-2">
-        <router-link to="/support-tickets?tab=tickets" class="text-sm text-primary-600 hover:underline dark:text-primary-400" @click="emit('navigate')">
+      <div class="sw-tickets__head">
+        <router-link to="/support-tickets?tab=tickets" class="sc-link sw-all" @click="emit('navigate')">
           {{ t('supportChat.widget.allTickets') }}
         </router-link>
-        <button type="button" class="btn btn-primary btn-sm" data-testid="widget-ticket-new" @click="view = 'form'">
-          <Icon name="plus" size="sm" class="mr-1" />
+        <button type="button" class="btn btn-secondary btn-sm" data-testid="widget-ticket-new" @click="view = 'form'">
+          <Icon name="plus" size="sm" />
           {{ t('supportTickets.newTicket') }}
         </button>
       </div>
       <div v-if="loading && !tickets.length" class="space-y-2" aria-busy="true">
-        <div v-for="index in 3" :key="index" class="h-14 animate-pulse rounded-xl bg-gray-100 dark:bg-dark-800"></div>
+        <div v-for="index in 3" :key="index" class="sc-skel sw-skel"></div>
       </div>
-      <p v-else-if="loadError" class="py-6 text-center text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
-      <p v-else-if="!tickets.length" class="py-6 text-center text-sm text-gray-500 dark:text-gray-400" data-testid="widget-ticket-empty">
+      <p v-else-if="loadError" class="sc-state sc-err">{{ loadError }}</p>
+      <p v-else-if="!tickets.length" class="sc-state" data-testid="widget-ticket-empty">
         {{ t('supportTickets.empty') }}
       </p>
-      <ul v-else class="space-y-2">
+      <ul v-else class="sw-list">
         <li v-for="ticket in tickets" :key="ticket.id">
           <router-link
             :to="`/support-tickets/${ticket.id}`"
-            class="block rounded-xl px-3 py-2 ring-1 ring-gray-200 transition-colors hover:bg-gray-50 dark:ring-dark-700 dark:hover:bg-dark-800"
+            class="sw-row"
             data-testid="widget-ticket-row"
             @click="emit('navigate')"
           >
-            <div class="flex items-center gap-2">
-              <span v-if="ticket.user_unread" class="h-2 w-2 shrink-0 rounded-full bg-red-500" :title="t('supportTickets.unread')"></span>
-              <span class="min-w-0 flex-1 truncate text-sm font-medium text-gray-900 dark:text-white">{{ ticket.title }}</span>
+            <div class="sw-row__top">
+              <span class="sw-row__t"><span v-if="ticket.user_unread" class="tk-unread" :title="t('supportTickets.unread')"></span>{{ ticket.title }}</span>
               <TicketStatusBadge :status="ticket.status" />
             </div>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">#{{ ticket.id }} · {{ formatRelativeTime(ticket.last_message_at) }}</p>
+            <p class="sw-row__s"><span class="num">#{{ ticket.id }}</span><span class="ld-sep">·</span>{{ formatRelativeTime(ticket.last_message_at) }}</p>
           </router-link>
         </li>
       </ul>
@@ -52,6 +51,9 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import CreateTicketForm from '@/features/support-tickets/CreateTicketForm.vue'
+import '@/components/desk/list/listDesk.css'
+import '@/features/support-tickets/ticketDesk.css'
+import '@/features/support-chat/chatDesk.css'
 import TicketStatusBadge from '@/features/support-tickets/TicketStatusBadge.vue'
 import { supportTicketErrorMessage } from '@/features/support-tickets/supportTickets'
 import {

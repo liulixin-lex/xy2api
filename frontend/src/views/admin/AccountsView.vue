@@ -468,7 +468,7 @@ import AccountToolsMenu, { type AccountToolAction } from '@/components/admin/acc
 import AccountsToolbar from '@/components/admin/account/table/AccountsToolbar.vue'
 import AccountsToolRow from '@/components/admin/account/table/AccountsToolRow.vue'
 import AccountStatusStrip from '@/components/admin/account/table/AccountStatusStrip.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import { FIELD, useAccountFilterOptions, type ToolbarFilterKey, type ToolbarFilters } from '@/components/admin/account/table/accountFilterOptions'
 import { useAccountStatusCounts } from '@/components/admin/account/table/useAccountStatusCounts'
 import { accountMatchesFilters, type AccountListFilters } from '@/components/admin/account/table/accountFilters'
@@ -1756,13 +1756,9 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(thead th > .dt-sort) {
   min-width: 0;
 }
-/* A header label with a tip: it sits above the sort button's cell-wide ::after (DataTable), which would otherwise take
-   its hover, so the tip shows (a click still reaches the button). A two-word label wider than its column goes onto two
-   lines in the 40px header ("Upstream / rate" in the 88/96px rate column with its sort arrow, 74/82px inside the
-   padding); the words are whole. */
+/* A two-word header label wider than its column goes onto two lines in the 40px header ("Upstream / rate" in the 88/96px
+   rate column with its sort arrow, 74/82px inside the padding); the words are whole. */
 .account-table :deep(thead th .acol-head) {
-  position: relative;
-  z-index: 1;
   white-space: normal;
 }
 .account-table :deep(tbody td) {

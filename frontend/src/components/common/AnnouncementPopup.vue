@@ -4,7 +4,7 @@
       <div
         v-if="displayedAnnouncement"
         ref="rootRef"
-        class="fixed inset-0 flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[8vh]"
+        class="ap-scrim"
         :style="{ zIndex: layer.zIndex.value }"
         role="dialog"
         aria-modal="true"
@@ -12,85 +12,33 @@
         data-announcement-popup
         @keydown.tab="layer.trapTab"
       >
-        <div
-          ref="panelRef"
-          tabindex="-1"
-          class="w-full max-w-[680px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 focus:outline-none dark:bg-dark-800 dark:ring-white/10"
-          @click.stop
-        >
-          <!-- Header with warm gradient -->
-          <div class="relative overflow-hidden border-b border-amber-100/80 bg-gradient-to-br from-amber-50/80 via-orange-50/50 to-yellow-50/30 px-8 py-6 dark:border-dark-700/50 dark:from-amber-900/20 dark:via-orange-900/10 dark:to-yellow-900/5">
-            <!-- Decorative background -->
-            <div class="absolute right-0 top-0 h-full w-64 bg-gradient-to-l from-orange-100/30 to-transparent dark:from-orange-900/20"></div>
-            <div class="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gradient-to-br from-amber-400/20 to-orange-500/20 blur-3xl"></div>
-            <div class="absolute -left-4 -bottom-4 h-24 w-24 rounded-full bg-gradient-to-tr from-yellow-400/20 to-amber-500/20 blur-2xl"></div>
+        <!-- A reading dialog on the dialog material: who sent it and when, the title, the text, one action. -->
+        <article ref="panelRef" tabindex="-1" class="ap-panel" @click.stop>
+          <header class="ap-head">
+            <p class="ap-eyebrow">
+              <span v-if="!preview" class="ld-state"><StatusDot tone="info" />{{ t('announcements.unread') }}</span>
+              <span v-if="!preview" class="ld-sep">·</span>
+              <time class="ld-num" :datetime="displayedAnnouncement.created_at">{{ formatRelativeWithDateTime(displayedAnnouncement.created_at) }}</time>
+            </p>
+            <h2 :id="titleId" class="ap-title">{{ displayedAnnouncement.title }}</h2>
+          </header>
 
-            <div class="relative z-10">
-              <!-- Icon and badge -->
-              <div class="mb-3 flex items-center gap-2">
-                <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-lg shadow-amber-500/30">
-                  <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                  </svg>
-                </div>
-                <span class="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 px-2.5 py-1 text-xs font-medium text-white shadow-lg shadow-amber-500/30">
-                  <span class="relative flex h-2 w-2">
-                    <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-75"></span>
-                    <span class="relative inline-flex h-2 w-2 rounded-full bg-white"></span>
-                  </span>
-                  {{ t('announcements.unread') }}
-                </span>
-              </div>
-
-              <!-- Title -->
-              <h2 :id="titleId" class="mb-2 text-2xl font-bold leading-tight text-gray-900 dark:text-white">
-                {{ displayedAnnouncement.title }}
-              </h2>
-
-              <!-- Time -->
-              <div class="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400">
-                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <time>{{ formatRelativeWithDateTime(displayedAnnouncement.created_at) }}</time>
-              </div>
-            </div>
+          <div class="ap-body">
+            <div class="markdown-body ap-md" v-html="renderedContent"></div>
           </div>
 
-          <!-- Body -->
-          <div class="max-h-[50vh] overflow-y-auto bg-white px-8 py-8 dark:bg-dark-800">
-            <div class="relative">
-              <div class="absolute left-0 top-0 bottom-0 w-1 rounded-full bg-gradient-to-b from-amber-500 via-orange-500 to-yellow-500"></div>
-              <div class="pl-6">
-                <div
-                  class="markdown-body prose prose-sm max-w-none dark:prose-invert"
-                  v-html="renderedContent"
-                ></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Footer -->
-          <div class="border-t border-gray-100 bg-gray-50/50 px-8 py-5 dark:border-dark-700 dark:bg-dark-900/30">
-            <div class="flex items-center justify-end">
-              <button
-                @click="handleDismiss"
-                data-testid="announcement-popup-dismiss"
-                class="rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-2.5 text-sm font-medium text-white shadow-lg shadow-amber-500/30 transition-all hover:shadow-xl hover:scale-105"
-              >
-                <span class="flex items-center gap-2">
-                  <svg v-if="preview" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                  <svg v-else class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  {{ preview ? t('common.close') : t('announcements.markRead') }}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+          <footer class="ap-foot">
+            <button
+              type="button"
+              data-testid="announcement-popup-dismiss"
+              class="btn"
+              :class="preview ? 'btn-secondary' : 'btn-primary'"
+              @click="handleDismiss"
+            >
+              {{ preview ? t('common.close') : t('announcements.markRead') }}
+            </button>
+          </footer>
+        </article>
       </div>
     </Transition>
   </Teleport>
@@ -105,6 +53,8 @@ import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeWithDateTime } from '@/utils/format'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import type { Announcement, UserAnnouncement } from '@/types'
+import StatusDot from '@/components/common/StatusDot.vue'
+import '@/components/desk/list/listDesk.css'
 import '@/styles/announcement-markdown.css'
 
 type PreviewAnnouncement = Pick<Announcement | UserAnnouncement, 'title' | 'content' | 'created_at'>
@@ -181,44 +131,107 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.popup-fade-enter-active {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+/* The user's announcement popup (batch 4 · 4D): the scrim of the dialogs, a 680px panel on the dialog material near
+   the top, the title in the display face, the text at a reading measure; no colour blocks, no glow, no bounce. */
+.ap-scrim {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 8vh 16px 16px;
+  background-color: var(--scrim);
+}
+.ap-panel {
+  display: flex;
+  width: 100%;
+  max-width: 680px;
+  max-height: calc(92vh - 16px);
+  flex-direction: column;
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--drawer-shadow);
+  outline: none;
+}
+.ap-head {
+  display: grid;
+  gap: 8px;
+  padding: 24px 32px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.ap-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.ap-eyebrow .ld-state {
+  color: var(--ink-1);
+}
+.ap-title {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ap-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 32px 26px;
+}
+.ap-md {
+  max-width: 68ch;
+  color: var(--ink-1);
+  font-size: var(--tp-read, 15px);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.ap-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 32px 18px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 639px) {
+  .ap-scrim {
+    padding: 12px;
+  }
+  .ap-head,
+  .ap-body,
+  .ap-foot {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+  .ap-title {
+    font-size: 19px;
+  }
 }
 
+.popup-fade-enter-active,
 .popup-fade-leave-active {
-  transition: all 0.2s cubic-bezier(0.4, 0, 1, 1);
+  transition: opacity var(--motion-base, 200ms) var(--ease-out, ease-out);
 }
-
+.popup-fade-enter-active .ap-panel,
+.popup-fade-leave-active .ap-panel {
+  transition: transform var(--motion-base, 200ms) var(--ease-out, ease-out), opacity var(--motion-base, 200ms) var(--ease-out, ease-out);
+}
 .popup-fade-enter-from,
 .popup-fade-leave-to {
   opacity: 0;
 }
-
-.popup-fade-enter-from > div {
-  transform: scale(0.94) translateY(-12px);
+.popup-fade-enter-from .ap-panel,
+.popup-fade-leave-to .ap-panel {
+  transform: translateY(-8px);
   opacity: 0;
-}
-
-.popup-fade-leave-to > div {
-  transform: scale(0.96) translateY(-8px);
-  opacity: 0;
-}
-
-/* Scrollbar Styling */
-.overflow-y-auto::-webkit-scrollbar {
-  width: 8px;
-}
-
-.overflow-y-auto::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.overflow-y-auto::-webkit-scrollbar-thumb {
-  background: linear-gradient(to bottom, #cbd5e1, #94a3b8);
-  border-radius: 4px;
-}
-
-.dark .overflow-y-auto::-webkit-scrollbar-thumb {
-  background: linear-gradient(to bottom, #4b5563, #374151);
 }
 </style>

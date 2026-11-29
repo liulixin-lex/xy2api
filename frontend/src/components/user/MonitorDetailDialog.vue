@@ -5,45 +5,41 @@
     width="wide"
     @close="$emit('close')"
   >
-    <div v-if="loading" class="py-8 text-center text-sm text-gray-500">
+    <div v-if="loading" class="md-state">
       {{ t('common.loading') }}
     </div>
-    <div v-else-if="!detail" class="py-8 text-center text-sm text-gray-500">
+    <div v-else-if="!detail" class="md-state">
       {{ t('channelStatus.detailLoadError') }}
     </div>
-    <div v-else class="overflow-x-auto">
-      <table class="w-full text-left text-sm">
-        <thead class="border-b border-gray-200 dark:border-dark-700">
-          <tr class="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.model') }}</th>
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.latestStatus') }}</th>
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.latestLatency') }}</th>
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.availability7d') }}</th>
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.availability15d') }}</th>
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.availability30d') }}</th>
-            <th class="py-2 pr-3">{{ t('channelStatus.detailColumns.avgLatency7d') }}</th>
+    <div v-else class="md-scroll overflow-x-auto">
+      <table class="md-table">
+        <thead>
+          <tr>
+            <th>{{ t('channelStatus.detailColumns.model') }}</th>
+            <th>{{ t('channelStatus.detailColumns.latestStatus') }}</th>
+            <th>{{ t('channelStatus.detailColumns.latestLatency') }}</th>
+            <th>{{ t('channelStatus.detailColumns.availability7d') }}</th>
+            <th>{{ t('channelStatus.detailColumns.availability15d') }}</th>
+            <th>{{ t('channelStatus.detailColumns.availability30d') }}</th>
+            <th>{{ t('channelStatus.detailColumns.avgLatency7d') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr
             v-for="m in detail.models"
             :key="m.model"
-            class="border-b border-gray-100 dark:border-dark-800"
           >
-            <td class="py-2 pr-3 font-medium text-gray-900 dark:text-gray-100">{{ formatMonitorModel(m.model) }}</td>
+            <td class="md-model">{{ formatMonitorModel(m.model) }}</td>
             <td class="py-2 pr-3">
-              <span
-                class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]"
-                :class="statusBadgeClass(m.latest_status)"
-              >
-                {{ statusLabel(m.latest_status) }}
+              <span class="ld-state" :class="{ 'is-quiet': m.latest_status === 'operational' }">
+                <StatusDot :tone="monitorStatusTone(m.latest_status)" />{{ statusLabel(m.latest_status) }}
               </span>
             </td>
-            <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ formatLatency(m.latest_latency_ms) }}</td>
-            <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ formatPercent(m.availability_7d) }}</td>
-            <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ formatPercent(m.availability_15d) }}</td>
-            <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ formatPercent(m.availability_30d) }}</td>
-            <td class="py-2 pr-3 text-gray-700 dark:text-gray-300">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
+            <td class="md-num">{{ formatLatency(m.latest_latency_ms) }}</td>
+            <td class="md-num">{{ formatPercent(m.availability_7d) }}</td>
+            <td class="md-num">{{ formatPercent(m.availability_15d) }}</td>
+            <td class="md-num">{{ formatPercent(m.availability_30d) }}</td>
+            <td class="md-num">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
           </tr>
         </tbody>
       </table>
@@ -60,6 +56,10 @@
 </template>
 
 <script setup lang="ts">
+import StatusDot from '@/components/common/StatusDot.vue'
+import { monitorStatusTone } from '@/components/admin/monitor/monitorStatus'
+import '@/components/desk/list/listDesk.css'
+import '@/components/user/monitor/monitorDesk.css'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -83,7 +83,7 @@ defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { statusLabel, statusBadgeClass, formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
+const { statusLabel, formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
 
 const detail = ref<UserMonitorDetail | null>(null)
 const loading = ref(false)

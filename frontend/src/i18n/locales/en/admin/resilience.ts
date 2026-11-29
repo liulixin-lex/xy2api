@@ -153,9 +153,7 @@ export default {
     },
     panel: {
       title: 'Gateway Resilience',
-      hint: 'In-memory counters of this instance (last hour); with several instances each reports its own.',
       window: 'Window',
-      refresh: 'Refresh',
       loadFailed: 'Could not load resilience statistics.',
       empty: 'No resilience events in this window.',
       metric: 'Metric',
@@ -203,7 +201,6 @@ export default {
     },
     undelivered: {
       title: 'Undelivered requests',
-      hint: 'Requests whose client left before any output: the upstream was cancelled and nothing was billed (unless over the abuse threshold).',
       empty: 'No undelivered requests.',
       loadFailed: 'Could not load undelivered requests.',
       time: 'Time',
@@ -227,8 +224,6 @@ export default {
     },
     explain: {
       title: 'Selection explain',
-      hint: 'How gateway resilience sees this group and session now: penalty tiers, session failures and avoided accounts, last resort and fallback group.',
-      opsHint: 'Read-only view of any group (original scheduler included): penalty tiers, session failure counts and avoid set, last-resort pick and fallback group decision.',
       group: 'Group',
       groupPlaceholder: 'Select a group',
       model: 'Model (optional)',

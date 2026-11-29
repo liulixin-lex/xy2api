@@ -142,13 +142,13 @@
                 <button
                   type="button"
                   class="ld-op ld-op--inline"
-                  :aria-label="t('admin.proxies.copyProxyUrl')"
-                  v-tip="t('admin.proxies.copyProxyUrl')"
+                  :aria-label="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
+                  v-tip="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
                   data-test="proxy-copy"
                   @click.stop="copyProxyUrl(row)"
                   @contextmenu.prevent="toggleCopyMenu(row, $event)"
                 >
-                  <Icon name="copy" size="sm" />
+                  <Icon :name="copiedKey === `url:${row.id}` ? 'check' : 'copy'" size="sm" />
                 </button>
               </span>
               <span v-if="row.username || row.password" class="ld-c__s px-auth">
@@ -259,7 +259,8 @@
       @navigate="(id: number) => (drawer.id = id)"
       @test="handleTestConnection"
       @quality="handleQualityCheck"
-      @copy="copyProxyUrl"
+      :url-copied="!!drawerProxy && copiedKey === `url:${drawerProxy.id}`"
+      @copy="(proxy: Proxy) => copyProxyUrl(proxy)"
       @full-edit="(proxy: Proxy) => closeDrawerThen(() => handleEdit(proxy))"
       @saved="mergeProxy"
     />
@@ -533,11 +534,11 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import ImportDataModal from '@/components/admin/proxy/ImportDataModal.vue'
 import ProxyDrawer, { type ProxyDrawerTab } from '@/components/admin/proxy/drawer/ProxyDrawer.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -564,7 +565,7 @@ const { t } = useI18n()
 // The actions freeze from 1024px only: below, frozen, they would take a third of the table or more.
 const { desktop, phone } = useTableViewport()
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copiedKey, copyToClipboard } = useClipboard()
 const { canManage, has, isSuperAdmin } = useAdminPermission('proxies')
 // 新建代理、修改代理的协议/主机/端口/账号/密码/备用链需要“显示上游地址”权限
 const canEditNetwork = computed(() => has('accounts.upstream_address'))
@@ -1716,7 +1717,7 @@ const onRowClick = (row: Proxy) => {
 const proxyRowClass = (row: Proxy) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 // ---- A row's "⋯" (a phone's first items: test and edit, the row's own buttons from 768px) ----
-// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+// `picked` is the row the menu was opened for: the pick (reported before the close) acts on it, once.
 const rowMenu = reactive<{ row: Proxy | null; anchor: HTMLElement | null; picked: Proxy | null }>({ row: null, anchor: null, picked: null })
 const openRowMenu = (row: Proxy, event: MouseEvent) => {
   if (rowMenu.row?.id === row.id) {
@@ -1751,7 +1752,7 @@ const runRowItem = (item: MenuItem) => {
   if (item.key === 'test') void handleTestConnection(row)
   else if (item.key === 'edit') handleEdit(row)
   else if (item.key === 'quality') void handleQualityCheck(row)
-  else if (item.key === 'copy') copyProxyUrl(row)
+  else if (item.key === 'copy') copyProxyUrl(row, true)
   else if (item.key === 'accounts') openAccountsModal(row)
   else if (item.key === 'delete') handleDelete(row)
 }
@@ -1815,8 +1816,9 @@ function getCopyFormats(row: any) {
   return formats
 }
 
-function copyProxyUrl(row: any) {
-  copyToClipboard(buildProxyUrl(row), t('admin.proxies.urlCopied'))
+/** The address's copy button and the drawer's answer in place; the row menu's item closes, so it says so in a toast. */
+function copyProxyUrl(row: Proxy, fromMenu = false) {
+  void copyToClipboard(buildProxyUrl(row), { key: `url:${row.id}`, toast: fromMenu ? t('admin.proxies.urlCopied') : undefined })
   copyMenu.value = null
 }
 
@@ -1826,7 +1828,8 @@ function toggleCopyMenu(row: Proxy, event: MouseEvent) {
 }
 
 function copyFormat(value: string) {
-  copyToClipboard(value, t('admin.proxies.urlCopied'))
+  // A pick in the formats menu, which closes: the toast is the answer.
+  void copyToClipboard(value, { toast: t('admin.proxies.urlCopied') })
   copyMenu.value = null
 }
 

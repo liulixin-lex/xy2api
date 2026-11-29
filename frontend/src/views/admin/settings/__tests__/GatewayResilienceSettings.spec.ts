@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GatewayResilienceSettings from '../GatewayResilienceSettings.vue'
-import SettingsHint from '../desk/SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import type { GatewayResilienceSettings as Settings } from '@/api/admin/resilience'
 import { collaborationDefaults, COLLAB_BOOLEAN_FIELDS } from '@/utils/collaborationSettings'
 
@@ -58,8 +58,8 @@ function mountSettings() {
 }
 
 /** What a card says, visible text and the descriptions folded into its ⓘ tips. */
-function readable(w: { findAllComponents: (c: typeof SettingsHint) => Array<{ element: Element; props: (k: 'text') => string }> }, el: { element: Element; text: () => string }) {
-  const tips = w.findAllComponents(SettingsHint).filter((h) => el.element.contains(h.element)).map((h) => h.props('text'))
+function readable(w: { findAllComponents: (c: typeof UiHint) => Array<{ element: Element; props: (k: 'text') => string }> }, el: { element: Element; text: () => string }) {
+  const tips = w.findAllComponents(UiHint).filter((h) => el.element.contains(h.element)).map((h) => h.props('text'))
   return [el.text(), ...tips].join('\n')
 }
 

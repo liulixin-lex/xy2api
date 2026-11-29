@@ -173,7 +173,7 @@
           <div v-for="id in ids" :key="id.key" class="uq-id" :data-testid="`usage-detail-${id.key}`">
             <span class="uq-id__k">{{ id.label }}</span>
             <span class="uq-id__v num">{{ id.value || '—' }}</span>
-            <button v-if="id.value" type="button" class="icon-btn uq-id__c" :aria-label="`${t('keys.copyToClipboard')} ${id.label}`" :title="t('keys.copyToClipboard')" @click="copy(id.value)">
+            <button v-if="id.value" type="button" class="icon-btn uq-id__c" :aria-label="copied === id.value ? t('keys.copied') : `${t('keys.copyToClipboard')} ${id.label}`" :title="copied === id.value ? t('keys.copied') : t('keys.copyToClipboard')" @click="copy(id.value)">
               <Icon :name="copied === id.value ? 'check' : 'copy'" size="sm" />
             </button>
             <span v-else></span>
@@ -207,6 +207,7 @@
  * account, latency on one axis, the attempt chain (looked up only for a request that has one), billing with the
  * existing token and cost breakdowns and tier details, and the identifiers with copy buttons. J / K walk the page.
  */
+import { useClipboard } from '@/composables/useClipboard'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
@@ -217,7 +218,6 @@ import UsageTokenBreakdown from './UsageTokenBreakdown.vue'
 import UsageCostBreakdown from './UsageCostBreakdown.vue'
 import UsageTierDetailsDialog from './UsageTierDetailsDialog.vue'
 import { apiClient } from '@/api/client'
-import { useAppStore } from '@/stores/app'
 import { formatFullLogTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode, isImageUsage } from '@/utils/billingMode'
 import { formatImageBillingSize } from '@/utils/imageUsage'
@@ -252,7 +252,6 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: 'close'): void; (e: 'step', dir: -1 | 1): void }>()
 
 const { t } = useI18n()
-const appStore = useAppStore()
 const tierRow = ref<AdminUsageLog | null>(null)
 
 const RESULT: Record<number, ['ok' | 'warn' | 'err' | 'neutral', string]> = {
@@ -303,17 +302,8 @@ const ids = computed(() => {
     { key: 'gateway_request_id', label: t('admin.insight.usage.drawer.gatewayId'), value: r.gateway_request_id || '' }
   ]
 })
-const copied = ref<string | null>(null)
-async function copy(v: string) {
-  try {
-    await navigator.clipboard.writeText(v)
-    copied.value = v
-    appStore.showSuccess(t('keys.copied'))
-    setTimeout(() => copied.value === v && (copied.value = null), 2000)
-  } catch {
-    appStore.showError(t('common.copyFailed'))
-  }
-}
+const { copiedKey: copied, copyToClipboard } = useClipboard()
+const copy = (v: string) => copyToClipboard(v)
 
 /* ---------------- attempts ---------------- */
 /*

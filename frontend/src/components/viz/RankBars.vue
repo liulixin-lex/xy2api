@@ -5,7 +5,7 @@
  * - `compact`: two lines per row — "name · note · value", then the bar.
  * - `focus`: single highlight — the other bars recede, the focused value becomes a read-out pill.
  * - `active`: the row whose drawer is open (accent wash + 2px bar).
- * Names wrap rather than truncate. Rows are buttons only when a `pick` listener exists.
+ * Names wrap, never cut. Rows are buttons only when a `pick` listener exists.
  */
 import { computed, getCurrentInstance } from 'vue'
 import './viz.css'

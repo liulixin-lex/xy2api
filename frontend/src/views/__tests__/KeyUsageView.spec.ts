@@ -309,15 +309,41 @@ describe('KeyUsageView subscription feature flag', () => {
     wrapper.unmount()
   })
 
-  it('stops the ring animation when the view unmounts', async () => {
-    const wrapper = await mountAndQuery()
+  // Batch 4: an empty key and a failed query say so under the field, not only in a toast.
+  it('says an empty key and a failed query in place', async () => {
+    const wrapper = mount(KeyUsageView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, LocaleSwitcher: true, Icon: true } } })
+    await wrapper.get('[data-testid="kq-query"]').trigger('click')
+    expect(wrapper.get('#kq-error').text()).toBe('keyUsage.enterApiKey')
+    expect(fetch).not.toHaveBeenCalled()
+
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: { message: 'Invalid API key' } }) } as Response)
+    await wrapper.find('input').setValue('sk-bad')
+    await wrapper.find('input').trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.get('#kq-error').text()).toBe('Invalid API key')
+    expect(wrapper.find('[data-testid="kq-paper"]').exists()).toBe(false)
     wrapper.unmount()
+  })
 
-    const frame = vi.fn()
-    vi.stubGlobal('requestAnimationFrame', frame)
-    await new Promise(resolve => setTimeout(resolve, 100))
-
-    expect(frame).not.toHaveBeenCalled()
+  // Batch 4: a quota key's limits are bars (the total and each rate window); the KPI band ends on what is left.
+  it('draws a quota key\'s limits and what is left', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        mode: 'quota_limited', isValid: true, status: 'active',
+        quota: { limit: 10, used: 9.5, remaining: 0.5, unit: 'USD' },
+        rate_limits: [{ window: '5h', limit: 2, used: 1, reset_at: null }],
+        usage: { today: {}, total: {}, rpm: 0, tpm: 0 },
+        daily_usage: []
+      })
+    } as Response)
+    const wrapper = await mountAndQuery()
+    const limits = wrapper.get('[data-testid="kq-limits"]').text()
+    expect(limits).toContain('Total Quota')
+    expect(limits).toContain('$9.50 / $10.00')
+    expect(limits).toContain('5-Hour Limit')
+    expect(wrapper.get('[data-kpi="left"] .kpi__val').attributes('data-tone')).toBe('warn')
+    wrapper.unmount()
   })
 })
 

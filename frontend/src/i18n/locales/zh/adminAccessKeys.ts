@@ -54,7 +54,6 @@ export default {
   "revoked": "密钥已永久撤销",
   "removed": "密钥已从列表移除，历史操作记录仍会继续保留",
   "copied": "密钥已复制",
-  "copyFailed": "复制失败，请手动复制密钥",
   "statusRevoked": "已撤销",
   "statusDisabled": "已停用",
   "statusExpired": "已过期",

@@ -361,7 +361,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.copyAccounts.tooltip')" />
+            <UiHint :text="t('admin.groups.copyAccounts.tooltip')" />
           </div>
           <!-- 已选分组标签 -->
           <div
@@ -468,7 +468,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.form.exclusive") }}
             </label>
-            <SettingsHint :text="exclusiveHint" />
+            <UiHint :text="exclusiveHint" />
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Toggle v-model="createForm.is_exclusive" :disabled="!canAdjustBalance" class="disabled:cursor-not-allowed disabled:opacity-50" />
@@ -1074,7 +1074,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.supportedScopes.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.supportedScopes.tooltip')" />
+            <UiHint :text="t('admin.groups.supportedScopes.tooltip')" />
           </div>
           <div class="space-y-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -1126,7 +1126,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.mcpXml.tooltip')" />
+            <UiHint :text="t('admin.groups.mcpXml.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.mcp_xml_inject" />
@@ -1146,7 +1146,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.claudeCode.tooltip')" />
+            <UiHint :text="t('admin.groups.claudeCode.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.claude_code_only" />
@@ -1631,7 +1631,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.modelRouting.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.modelRouting.tooltip')" />
+            <UiHint :text="t('admin.groups.modelRouting.tooltip')" />
           </div>
           <!-- 启用开关 -->
           <div class="flex items-center gap-3 mb-3">
@@ -1875,7 +1875,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.copyAccounts.tooltipEdit')" />
+            <UiHint :text="t('admin.groups.copyAccounts.tooltipEdit')" />
           </div>
           <!-- 已选分组标签 -->
           <div
@@ -1981,7 +1981,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.form.exclusive") }}
             </label>
-            <SettingsHint :text="exclusiveHint" />
+            <UiHint :text="exclusiveHint" />
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Toggle v-model="editForm.is_exclusive" :disabled="!canAdjustBalance && editingGroup?.is_exclusive === true" class="disabled:cursor-not-allowed disabled:opacity-50" />
@@ -2630,7 +2630,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.supportedScopes.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.supportedScopes.tooltip')" />
+            <UiHint :text="t('admin.groups.supportedScopes.tooltip')" />
           </div>
           <div class="space-y-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -2682,7 +2682,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.mcpXml.tooltip')" />
+            <UiHint :text="t('admin.groups.mcpXml.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.mcp_xml_inject" />
@@ -2702,7 +2702,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.claudeCode.tooltip')" />
+            <UiHint :text="t('admin.groups.claudeCode.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.claude_code_only" />
@@ -3200,7 +3200,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.modelRouting.title") }}
             </label>
-            <SettingsHint :text="t('admin.groups.modelRouting.tooltip')" />
+            <UiHint :text="t('admin.groups.modelRouting.tooltip')" />
           </div>
           <!-- 启用开关 -->
           <div class="flex items-center gap-3 mb-3">
@@ -3964,11 +3964,11 @@ import UiMenu from "@/components/ui/UiMenu.vue";
 import UiPopover from "@/components/ui/UiPopover.vue";
 import UiSegmented from "@/components/ui/UiSegmented.vue";
 import type { MenuItem } from "@/components/ui/types";
-import AccountBarChips, { type BarChip } from "@/components/admin/account/table/AccountBarChips.vue";
-import ListToolRow from "@/components/admin/listDesk/ListToolRow.vue";
-import { usePaperList } from "@/components/admin/listDesk/usePaperList";
-import "@/components/admin/listDesk/listDesk.css";
-import "@/components/admin/listDesk/formDialog.css";
+import AccountBarChips, { type BarChip } from "@/components/desk/AccountBarChips.vue";
+import ListToolRow from "@/components/desk/list/ListToolRow.vue";
+import { usePaperList } from "@/components/desk/list/usePaperList";
+import "@/components/desk/list/listDesk.css";
+import "@/components/desk/list/formDialog.css";
 import GroupDrawer from "@/components/admin/group/drawer/GroupDrawer.vue";
 import type { GroupDrawerTab } from "@/components/admin/group/drawer/groupDrawer";
 import PendingChangesPill from "@/components/common/PendingChangesPill.vue";
@@ -3985,7 +3985,7 @@ import BottomSheet from "@/components/common/BottomSheet.vue";
 import TableSortHint from "@/components/common/TableSortHint.vue";
 import UiChip from "@/components/ui/UiChip.vue";
 import GroupColumnSettings from "@/components/admin/group/GroupColumnSettings.vue";
-import SettingsHint from "@/views/admin/settings/desk/SettingsHint.vue";
+import UiHint from "@/components/ui/UiHint.vue";
 import GroupAliasField from "@/components/admin/group/GroupAliasField.vue";
 import Pagination from "@/components/common/Pagination.vue";
 import Toggle from "@/components/common/Toggle.vue";

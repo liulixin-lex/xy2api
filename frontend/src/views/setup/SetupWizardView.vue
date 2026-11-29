@@ -1,76 +1,42 @@
 <template>
-  <div
-    class="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 p-4 dark:from-dark-900 dark:to-dark-800"
-  >
-    <div class="w-full max-w-2xl">
-      <!-- Logo & Title -->
-      <div class="mb-8 text-center">
-        <div
-          class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 shadow-lg"
-        >
-          <Icon name="cog" size="xl" class="text-white" />
-        </div>
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">{{ t('setup.title') }}</h1>
-        <p class="mt-2 text-gray-500 dark:text-dark-400">{{ t('setup.description') }}</p>
-      </div>
+  <div class="pub-page setup">
+    <AmbientBackdrop />
+    <header class="pub-top">
+      <SiteBrand size="lg" />
+      <PublicTools />
+    </header>
 
-      <!-- Progress Steps -->
-      <div class="mb-8">
-        <div class="flex items-center justify-center">
-          <template v-for="(step, index) in steps" :key="step.id">
-            <div class="flex items-center">
-              <div
-                :class="[
-                  'flex h-10 w-10 items-center justify-center rounded-full text-sm font-semibold transition-all',
-                  currentStep > index
-                    ? 'bg-primary-500 text-white'
-                    : currentStep === index
-                      ? 'bg-primary-500 text-white ring-4 ring-primary-100 dark:ring-primary-900'
-                      : 'bg-gray-200 text-gray-500 dark:bg-dark-700 dark:text-dark-400'
-                ]"
-              >
-                <Icon
-                  v-if="currentStep > index"
-                  name="check"
-                  size="md"
-                  :stroke-width="2"
-                />
-                <span v-else>{{ index + 1 }}</span>
-              </div>
-              <span
-                class="ml-2 hidden text-sm font-medium sm:inline"
-                :class="
-                  currentStep >= index
-                    ? 'text-gray-900 dark:text-white'
-                    : 'text-gray-400 dark:text-dark-500'
-                "
-              >
-                {{ step.title }}
-              </span>
-            </div>
-            <div
-              v-if="index < steps.length - 1"
-              class="mx-2 h-0.5 w-6 sm:mx-3 sm:w-12"
-              :class="currentStep > index ? 'bg-primary-500' : 'bg-gray-200 dark:bg-dark-700'"
-            ></div>
-          </template>
-        </div>
-      </div>
+    <main class="setup-main">
+      <div class="setup-col">
+        <h1 class="setup-title">{{ t('setup.title') }}</h1>
+        <p class="setup-lede">{{ t('setup.description') }}</p>
 
-      <!-- Step Content -->
-      <div class="rounded-2xl bg-white p-8 shadow-xl dark:bg-dark-800">
+        <ol class="setup-steps">
+          <li
+            v-for="(step, index) in steps"
+            :key="step.id"
+            class="setup-step"
+            :class="{ 'is-done': currentStep > index, 'is-current': currentStep === index }"
+            :aria-current="currentStep === index ? 'step' : undefined"
+          >
+            <span class="setup-step__n">
+              <Icon v-if="currentStep > index" name="check" size="xs" :stroke-width="2.4" />
+              <template v-else>{{ String(index + 1).padStart(2, '0') }}</template>
+            </span>
+            <span class="setup-step__t">{{ step.title }}</span>
+          </li>
+        </ol>
+
+        <section class="paper setup-paper">
+          <div class="setup-paper__body">
         <!-- Step 1: Database -->
-        <div v-if="currentStep === 0" class="space-y-6">
-          <div class="mb-6 text-center">
-            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-              {{ t('setup.database.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">
-              {{ t('setup.database.description') }}
-            </p>
+        <div v-if="currentStep === 0" class="setup-step-body">
+          <div class="setup-head">
+            <h2 class="setup-h2">{{ t('setup.database.title') }}</h2>
+            <p class="setup-lede">{{ t('setup.database.description') }}</p>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="setup-grid">
             <div>
               <label class="input-label">{{ t('setup.database.host') }}</label>
               <input
@@ -91,19 +57,7 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between rounded-xl border border-gray-200 p-3 dark:border-dark-700">
-            <div>
-              <p class="text-sm font-medium text-gray-900 dark:text-white">
-                {{ t("setup.redis.enableTls") }}
-              </p>
-              <p class="text-xs text-gray-500 dark:text-dark-400">
-                {{ t("setup.redis.enableTlsHint") }}
-              </p>
-            </div>
-            <Toggle v-model="formData.redis.enable_tls" />
-          </div>
-
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="setup-grid">
             <div>
               <label class="input-label">{{ t('setup.database.username') }}</label>
               <input
@@ -124,7 +78,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="setup-grid">
             <div>
               <label class="input-label">{{ t('setup.database.databaseName') }}</label>
               <input
@@ -151,29 +105,9 @@
           <button
             @click="testDatabaseConnection"
             :disabled="testingDb"
-            class="btn btn-secondary w-full"
+            class="btn btn--secondary setup-test"
           >
-            <svg
-              v-if="testingDb"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            <Icon v-else-if="dbConnected" name="check" size="md" class="mr-2 text-green-500" :stroke-width="2" />
+            <Icon v-if="dbConnected && !testingDb" name="check" size="sm" class="setup-test__ok" :stroke-width="2.4" />
             {{
               testingDb
                 ? t('setup.status.testing')
@@ -185,17 +119,13 @@
         </div>
 
         <!-- Step 2: Redis -->
-        <div v-if="currentStep === 1" class="space-y-6">
-          <div class="mb-6 text-center">
-            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-              {{ t('setup.redis.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">
-              {{ t('setup.redis.description') }}
-            </p>
+        <div v-if="currentStep === 1" class="setup-step-body">
+          <div class="setup-head">
+            <h2 class="setup-h2">{{ t('setup.redis.title') }}</h2>
+            <p class="setup-lede">{{ t('setup.redis.description') }}</p>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="setup-grid">
             <div>
               <label class="input-label">{{ t('setup.redis.host') }}</label>
               <input
@@ -216,7 +146,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="setup-grid">
             <div>
               <label class="input-label">{{ t('setup.redis.username') }}</label>
               <input
@@ -246,12 +176,12 @@
             </div>
           </div>
 
-          <div class="flex items-center justify-between rounded-xl border border-gray-200 p-3 dark:border-dark-700">
+          <div class="setup-row">
             <div>
-              <p class="text-sm font-medium text-gray-900 dark:text-white">
+              <p class="setup-row__label">
                 {{ t("setup.redis.enableTls") }}
               </p>
-              <p class="text-xs text-gray-500 dark:text-dark-400">
+              <p class="setup-row__hint">
                 {{ t("setup.redis.enableTlsHint") }}
               </p>
             </div>
@@ -261,35 +191,9 @@
           <button
             @click="testRedisConnection"
             :disabled="testingRedis"
-            class="btn btn-secondary w-full"
+            class="btn btn--secondary setup-test"
           >
-            <svg
-              v-if="testingRedis"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            <Icon
-              v-else-if="redisConnected"
-              name="check"
-              size="md"
-              class="mr-2 text-green-500"
-              :stroke-width="2"
-            />
+            <Icon v-if="redisConnected && !testingRedis" name="check" size="sm" class="setup-test__ok" :stroke-width="2.4" />
             {{
               testingRedis
                 ? t('setup.status.testing')
@@ -301,14 +205,10 @@
         </div>
 
         <!-- Step 3: Admin -->
-        <div v-if="currentStep === 2" class="space-y-6">
-          <div class="mb-6 text-center">
-            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-              {{ t('setup.admin.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">
-              {{ t('setup.admin.description') }}
-            </p>
+        <div v-if="currentStep === 2" class="setup-step-body">
+          <div class="setup-head">
+            <h2 class="setup-h2">{{ t('setup.admin.title') }}</h2>
+            <p class="setup-lede">{{ t('setup.admin.description') }}</p>
           </div>
 
           <div>
@@ -341,7 +241,7 @@
             />
             <p
               v-if="confirmPassword && formData.admin.password !== confirmPassword"
-              class="input-error-text"
+              class="au-msg au-msg--err"
             >
               {{ t('setup.admin.passwordMismatch') }}
             </p>
@@ -349,107 +249,59 @@
         </div>
 
         <!-- Step 4: Complete -->
-        <div v-if="currentStep === 3" class="space-y-6">
-          <div class="mb-6 text-center">
-            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-              {{ t('setup.ready.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">
-              {{ t('setup.ready.description') }}
-            </p>
+        <div v-if="currentStep === 3" class="setup-step-body">
+          <div class="setup-head">
+            <h2 class="setup-h2">{{ t('setup.ready.title') }}</h2>
+            <p class="setup-lede">{{ t('setup.ready.description') }}</p>
           </div>
 
-          <div class="space-y-4">
-            <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
-              <h3 class="mb-2 text-sm font-medium text-gray-500 dark:text-dark-400">
+          <dl class="au-kv setup-kv">
+            <div>
+              <dt>
                 {{ t('setup.ready.database') }}
-              </h3>
-              <p class="text-gray-900 dark:text-white">
+              </dt>
+              <dd>
                 {{ formData.database.user }}@{{ formData.database.host }}:{{
                   formData.database.port
                 }}/{{ formData.database.dbname }}
-              </p>
+              </dd>
             </div>
 
-            <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
-              <h3 class="mb-2 text-sm font-medium text-gray-500 dark:text-dark-400">
-                {{ t('setup.ready.redis') }}
-              </h3>
-              <p class="text-gray-900 dark:text-white">
-                {{ formData.redis.host }}:{{ formData.redis.port }}
-              </p>
-            </div>
-
-            <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
-              <h3 class="mb-2 text-sm font-medium text-gray-500 dark:text-dark-400">
-                {{ t('setup.ready.adminEmail') }}
-              </h3>
-              <p class="text-gray-900 dark:text-white">{{ formData.admin.email }}</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Error Message -->
-        <div
-          v-if="errorMessage"
-          class="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800/50 dark:bg-red-900/20"
-        >
-          <div class="flex items-start gap-3">
-            <Icon name="exclamationCircle" size="md" class="flex-shrink-0 text-red-500" />
-            <p class="text-sm text-red-700 dark:text-red-400">{{ errorMessage }}</p>
-          </div>
-        </div>
-
-        <!-- Success Message -->
-        <div
-          v-if="installSuccess"
-          class="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 dark:border-green-800/50 dark:bg-green-900/20"
-        >
-          <div class="flex items-start gap-3">
-            <svg
-              v-if="!serviceReady"
-              class="h-5 w-5 flex-shrink-0 animate-spin text-green-500"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            <Icon v-else name="checkCircle" size="md" class="flex-shrink-0 text-green-500" />
             <div>
-              <p class="text-sm font-medium text-green-700 dark:text-green-400">
-                {{ t('setup.status.completed') }}
-              </p>
-              <p class="mt-1 text-sm text-green-600 dark:text-green-500">
-                {{
-                  serviceReady
-                    ? t('setup.status.redirecting')
-                    : t('setup.status.restarting')
-                }}
-              </p>
+              <dt>
+                {{ t('setup.ready.redis') }}
+              </dt>
+              <dd>
+                {{ formData.redis.host }}:{{ formData.redis.port }}
+              </dd>
             </div>
-          </div>
+
+            <div>
+              <dt>
+                {{ t('setup.ready.adminEmail') }}
+              </dt>
+              <dd>{{ formData.admin.email }}</dd>
+            </div>
+          </dl>
         </div>
 
-        <!-- Navigation Buttons -->
-        <div class="mt-8 flex justify-between">
+        <p v-if="errorMessage" class="au-msg au-msg--err au-msg--lg setup-note" role="alert">{{ errorMessage }}</p>
+        <div v-if="installSuccess" class="setup-note setup-done" role="status">
+          <span v-if="!serviceReady" class="au-busy setup-done__busy" aria-hidden="true"><i></i></span>
+          <p class="au-msg au-msg--ok au-msg--lg">{{ t('setup.status.completed') }}</p>
+          <p class="setup-lede">{{ serviceReady ? t('setup.status.redirecting') : t('setup.status.restarting') }}</p>
+        </div>
+          </div>
+        </section>
+
+        <div class="setup-actions">
+          <div class="setup-actions__bar">
           <button
             v-if="currentStep > 0 && !installSuccess"
             @click="currentStep--"
-            class="btn btn-secondary"
+            class="btn btn--secondary"
           >
-            <Icon name="chevronLeft" size="sm" class="mr-2" :stroke-width="2" />
+            <Icon name="chevronLeft" size="sm" />
             {{ t('common.back') }}
           </button>
           <div v-else></div>
@@ -458,47 +310,33 @@
             v-if="currentStep < 3"
             @click="nextStep"
             :disabled="!canProceed"
-            class="btn btn-primary"
+            class="btn btn--primary"
           >
             {{ t('common.next') }}
-            <Icon name="chevronRight" size="sm" class="ml-2" :stroke-width="2" />
+            <Icon name="chevronRight" size="sm" />
           </button>
 
           <button
             v-else-if="!installSuccess"
             @click="performInstall"
             :disabled="installing"
-            class="btn btn-primary"
+            class="btn btn--primary"
           >
-            <svg
-              v-if="installing"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
             {{ installing ? t('setup.status.installing') : t('setup.status.completeInstallation') }}
           </button>
+          </div>
         </div>
       </div>
-    </div>
+    </main>
   </div>
 </template>
 
 <script setup lang="ts">
+import '@/components/public/public.css'
+import '@/components/auth/auth.css'
+import AmbientBackdrop from '@/components/layout/AmbientBackdrop.vue'
+import PublicTools from '@/components/public/PublicTools.vue'
+import SiteBrand from '@/components/public/SiteBrand.vue'
 import { ref, reactive, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { testDatabase, testRedis, install, type InstallRequest } from '@/api/setup'
@@ -684,3 +522,60 @@ async function waitForServiceRestart() {
   errorMessage.value = t('setup.status.timeout')
 }
 </script>
+
+<style scoped>
+/* The install wizard: the settings page type in one column — a step bar, one sheet of paper per step, a sticky
+   action bar at the bottom (the app's floating glass). */
+.setup-main { flex: 1 0 auto; display: grid; justify-items: center; padding: 8px var(--pub-pad) 0; }
+.setup-col { width: 100%; max-width: 720px; min-width: 0; }
+.setup-title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; }
+.setup-lede { margin: 6px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }
+
+.setup-steps { list-style: none; margin: 28px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.setup-step { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding-top: 12px; color: var(--ink-3); font-size: var(--fs-ui); }
+.setup-step::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--line-strong); }
+.setup-step.is-done::before { background: color-mix(in oklab, var(--accent) 55%, transparent); }
+.setup-step.is-current::before { background: var(--accent); }
+.setup-step.is-current, .setup-step.is-done { color: var(--ink-1); }
+.setup-step__n { flex: none; display: inline-grid; place-items: center; min-width: 22px; font-family: var(--tp-code, var(--font-mono)); font-size: 11px; letter-spacing: .04em; color: inherit; }
+.setup-step.is-current .setup-step__n { font-weight: var(--fw-strong); }
+.setup-step__t { min-width: 0; font-weight: var(--fw-medium); overflow-wrap: anywhere; line-height: 1.4; }
+
+.setup-paper__body { padding: 32px clamp(20px, 4vw, 40px) 36px; }
+.setup-step-body { display: grid; gap: 20px; }
+.setup-head { margin-bottom: 4px; }
+.setup-h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: var(--fw-strong); letter-spacing: .02em; line-height: 1.4; }
+.setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+.setup-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; position: relative; }
+.setup-row::before, .setup-row::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: var(--sp-fade-h, var(--line)); }
+.setup-row::before { top: 0; }
+.setup-row::after { bottom: 0; }
+.setup-row__label { margin: 0; font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--ink-1); }
+.setup-row__hint { margin: 2px 0 0; font-size: var(--fs-small); color: var(--ink-3); }
+.setup-test.btn { justify-self: start; min-height: 36px; gap: 8px; }
+.setup-test__ok { color: var(--ok); }
+.setup-kv { margin-top: 0; }
+.setup-note { margin-top: 24px; }
+.setup-done { position: relative; display: grid; gap: 6px; padding-top: 14px; }
+.setup-done__busy { top: 0; }
+
+.setup-actions { position: sticky; bottom: 0; z-index: 5; padding: 20px 0 24px; }
+.setup-actions__bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  height: var(--bar-h); padding: 0 8px; border-radius: var(--bar-radius);
+  background: var(--glass-bg); box-shadow: var(--bar-shadow, var(--pop-shadow));
+}
+:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .setup-actions__bar {
+  background: color-mix(in oklab, var(--fx-tint, var(--surface-base)) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: var(--fx-drop-stuck, var(--pop-shadow));
+}
+.setup-actions__bar .btn { min-height: 36px; gap: 6px; }
+
+@media (max-width: 639px) {
+  .setup-grid { grid-template-columns: 1fr; }
+  .setup-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .setup-step { flex-direction: column; align-items: flex-start; gap: 2px; font-size: var(--fs-small); }
+  .setup-title { font-size: 24px; }
+}
+</style>

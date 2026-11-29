@@ -122,7 +122,7 @@
           <input id="backup-cron" v-model="scheduleForm.cron_expr" class="input w-48 font-mono" placeholder="0 2 * * *" />
         </SettingsRow>
         <div class="set-sub">
-          <h3 class="set-sub__title">{{ t('admin.backup.schedule.ordinaryRetention') }}<SettingsHint :text="t('admin.backup.schedule.ordinaryHint')" /></h3>
+          <h3 class="set-sub__title">{{ t('admin.backup.schedule.ordinaryRetention') }}<UiHint :text="t('admin.backup.schedule.ordinaryHint')" /></h3>
         </div>
         <SettingsRow :label="t('admin.backup.schedule.retainDays')" label-for="backup-retain-days" :hint="t('admin.backup.schedule.retainDaysHint')">
           <input id="backup-retain-days" v-model.number="scheduleForm.retain_days" data-testid="backup-retain-days" type="number" min="0" step="1" class="input w-32" />
@@ -368,9 +368,9 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import BackupArchiveSettings from '@/components/admin/BackupArchiveSettings.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()

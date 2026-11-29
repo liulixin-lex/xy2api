@@ -286,6 +286,7 @@ async function mountSubscriptionPlanList(planCount: number) {
         AppLayout: {
           template: '<div><slot /></div>',
         },
+        UiSegmented: false,
         Teleport: true,
         Transition: false,
       },
@@ -360,17 +361,18 @@ describe('PaymentView help text', () => {
 })
 
 describe('PaymentView subscription plan grid', () => {
-  it.each([3, 4, 6])('keeps %i plans on the existing mobile/tablet/desktop grid', async (planCount) => {
+  it.each([3, 4, 6])('lays %i plans out three across from 1024px', async (planCount) => {
     const wrapper = await mountSubscriptionPlanList(planCount)
     const cards = wrapper.findAllComponents(SubscriptionPlanCard)
 
     expect(cards).toHaveLength(planCount)
-    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining([
-      'grid',
-      'grid-cols-1',
-      'sm:grid-cols-2',
-      'lg:grid-cols-3',
-    ]))
+    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining(['pd-plans', 'pd-plans--3']))
+  })
+
+  it('lays one or two plans out two across', async () => {
+    const wrapper = await mountSubscriptionPlanList(2)
+    const cards = wrapper.findAllComponents(SubscriptionPlanCard)
+    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining(['pd-plans', 'pd-plans--2']))
   })
 })
 
@@ -1038,5 +1040,73 @@ describe('PaymentView recharge form details', () => {
     await flushPromises()
     expect(createOrder).toHaveBeenCalledTimes(1)
     expect(createOrder.mock.calls[0][0]).toMatchObject({ amount: 20 })
+  })
+})
+
+// 第四批审查第 6、7 条:确认金额按币种最小单位算,渠道限额按含手续费的实付校验
+describe('PaymentView recharge amounts in the method currency', () => {
+  async function mountRecharge(overrides: Partial<CheckoutInfoResponse> = {}) {
+    vi.useRealTimers()
+    translate.mockClear()
+    routeState.path = '/purchase'
+    routeState.query = {}
+    createOrder.mockReset().mockRejectedValue(new Error('gateway down'))
+    showError.mockReset()
+    window.localStorage.clear()
+    getCheckoutInfo.mockReset().mockResolvedValue(checkoutInfoFixture(overrides))
+    const wrapper = shallowMount(PaymentView, {
+      global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Teleport: true, Transition: false } },
+    })
+    await flushPromises()
+    return wrapper
+  }
+
+  const method = (limit: Partial<MethodLimit>) => ({ wxpay: { ...checkoutInfoFixture().data.methods.wxpay, ...limit } })
+
+  it('JPY 10 with a 1% fee: the fee rounds up to a whole yen, the button asks for ¥11', async () => {
+    const wrapper = await mountRecharge({ methods: method({ currency: 'JPY' }), recharge_fee_rate: 1 })
+    wrapper.getComponent(AmountInput).vm.$emit('update:modelValue', 10)
+    await flushPromises()
+
+    const button = wrapper.get('[data-testid="recharge-submit"]')
+    expect(button.text()).toBe(`payment.createOrder ${formatPaymentAmount(11, 'JPY')}`)
+    expect(button.attributes('disabled')).toBeUndefined()
+
+    button.element.click()
+    await flushPromises()
+    // The order goes out with the amount as typed; the backend adds the same fee.
+    expect(createOrder.mock.calls[0][0]).toMatchObject({ amount: 10 })
+  })
+
+  it('JPY 10.5 cannot be submitted: the field names whole yen and no order is created', async () => {
+    const wrapper = await mountRecharge({ methods: method({ currency: 'JPY' }), recharge_fee_rate: 1 })
+    const input = wrapper.getComponent(AmountInput)
+    input.vm.$emit('update:modelValue', 10.5)
+    await flushPromises()
+
+    expect(input.props('error')).toBe('payment.amountWholeUnits')
+    expect(wrapper.get('[data-testid="recharge-submit"]').attributes('disabled')).toBeDefined()
+    input.vm.$emit('submit')
+    await flushPromises()
+    expect(createOrder).not.toHaveBeenCalled()
+  })
+
+  it('a 100 cap with a 3% fee: 100 pays 103, over the cap, so it cannot be submitted', async () => {
+    const wrapper = await mountRecharge({ methods: method({ single_max: 100 }), recharge_fee_rate: 3 })
+    const input = wrapper.getComponent(AmountInput)
+    input.vm.$emit('update:modelValue', 100)
+    await flushPromises()
+
+    expect(input.props('error')).toBe('payment.amountTooHigh')
+    expect(wrapper.get('[data-testid="recharge-submit"]').attributes('disabled')).toBeDefined()
+    input.vm.$emit('submit')
+    await flushPromises()
+    expect(createOrder).not.toHaveBeenCalled()
+
+    // 97 pays 97 + 2.91 = 99.91, within the cap.
+    input.vm.$emit('update:modelValue', 97)
+    await flushPromises()
+    expect(input.props('error')).toBe('')
+    expect(wrapper.get('[data-testid="recharge-submit"]').text()).toBe(`payment.createOrder ${formatPaymentAmount(99.91, 'CNY')}`)
   })
 })

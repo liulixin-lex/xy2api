@@ -1,90 +1,54 @@
 <template>
-  <div class="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
-    <!-- Background -->
-    <div
-      class="absolute inset-0 bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
-    ></div>
+  <div class="pub-page au-page" :class="{ 'au-page--wide': wide }">
+    <AmbientBackdrop />
 
-    <!-- Decorative Elements -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden">
-      <!-- Gradient Orbs -->
-      <div
-        class="absolute -right-40 -top-40 h-80 w-80 rounded-full bg-primary-400/20 blur-3xl"
-      ></div>
-      <div
-        class="absolute -bottom-40 -left-40 h-80 w-80 rounded-full bg-primary-500/15 blur-3xl"
-      ></div>
-      <div
-        class="absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-300/10 blur-3xl"
-      ></div>
+    <header class="au-top">
+      <PublicTools />
+    </header>
 
-      <!-- Grid Pattern -->
-      <div
-        class="absolute inset-0 bg-[linear-gradient(rgba(20,184,166,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(20,184,166,0.03)_1px,transparent_1px)] bg-[size:64px_64px]"
-      ></div>
-    </div>
+    <main class="au-main">
+      <div class="au-col">
+        <SiteBrand class="au-brand" to="/home" size="lg" />
 
-    <!-- Content Container -->
-    <div class="relative z-10 w-full max-w-md">
-      <!-- Logo/Brand -->
-      <div class="mb-8 text-center">
-        <!-- Custom Logo or Default Logo -->
-        <template v-if="settingsLoaded">
-          <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl shadow-lg shadow-primary-500/30"
-          >
-            <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
+        <section class="paper au-paper" :aria-busy="busy ? 'true' : undefined">
+          <div class="au-paper__body">
+            <span v-if="busy" class="au-busy" data-testid="auth-busy" aria-hidden="true"><i></i></span>
+            <slot />
           </div>
-          <h1 class="text-gradient mb-2 text-3xl font-bold">
-            {{ siteName }}
-          </h1>
-          <p class="text-sm text-gray-500 dark:text-dark-400">
-            {{ siteSubtitle }}
-          </p>
-        </template>
-      </div>
+        </section>
 
-      <!-- Card Container -->
-      <div class="card-glass rounded-2xl p-8 shadow-glass">
-        <slot />
+        <div v-if="$slots.footer" class="au-after">
+          <slot name="footer" />
+        </div>
       </div>
+    </main>
 
-      <!-- Footer Links -->
-      <div class="mt-6 text-center text-sm">
-        <slot name="footer" />
-      </div>
-
-      <!-- Copyright -->
-      <div class="mt-8 text-center text-xs text-gray-400 dark:text-dark-500">
-        &copy; {{ currentYear }} {{ siteName }}. All rights reserved.
-      </div>
-    </div>
+    <footer class="au-copy">&copy; {{ currentYear }} {{ siteName }}</footer>
   </div>
 </template>
 
 <script setup lang="ts">
+/*
+ * The sign-in family's page (components/auth/auth.css): the app's far light behind, the tool bar (language, light or
+ * dark) at the top right, and one column of about 400px — the site's mark, a sheet of paper holding the page, the
+ * secondary links below it. `busy` runs a thin line along the paper's top edge while a request or a callback works;
+ * `wide` widens the column for the MCP consent's lists.
+ */
+import '@/components/public/public.css'
+import '@/components/auth/auth.css'
 import { computed, onMounted } from 'vue'
 import { useAppStore } from '@/stores'
-import { sanitizeUrl } from '@/utils/url'
+import AmbientBackdrop from './AmbientBackdrop.vue'
+import PublicTools from '@/components/public/PublicTools.vue'
+import SiteBrand from '@/components/public/SiteBrand.vue'
+
+withDefaults(defineProps<{ busy?: boolean; wide?: boolean }>(), { busy: false, wide: false })
 
 const appStore = useAppStore()
-
 const siteName = computed(() => appStore.siteName || 'XY2API')
-const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
-const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'Subscription to API Conversion Platform')
-const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
-
-const currentYear = computed(() => new Date().getFullYear())
+const currentYear = new Date().getFullYear()
 
 onMounted(() => {
   appStore.fetchPublicSettings()
 })
 </script>
-
-<style scoped>
-@reference "../../style.css";
-
-.text-gradient {
-  @apply bg-gradient-to-r from-primary-600 to-primary-500 bg-clip-text text-transparent;
-}
-</style>

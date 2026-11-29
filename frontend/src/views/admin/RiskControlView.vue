@@ -47,12 +47,12 @@
             <div data-test="pre-block-sync-card" class="rc-block">
               <header class="rc-head">
                 <h2 class="rc-h">{{ t('admin.riskControl.preBlockSyncStatus') }}</h2>
-                <SettingsHint :text="t('admin.riskControl.preBlockSyncHint')" />
+                <UiHint :text="t('admin.riskControl.preBlockSyncHint')" />
                 <span class="scope-tag rc-tag">{{ modeLabel(status?.mode ?? configForm.mode) }}</span>
               </header>
               <dl data-test="pre-block-metric-grid" class="rc-nums">
                 <div v-for="item in preBlockMetricItems" :key="item.key" class="rc-nums__cell">
-                  <dt>{{ item.label }}<SettingsHint v-if="item.meta" :text="item.meta" /></dt>
+                  <dt>{{ item.label }}<UiHint v-if="item.meta" :text="item.meta" /></dt>
                   <dd class="ld-num" :class="metricTone(item.key)">{{ item.value }}</dd>
                 </div>
               </dl>
@@ -61,7 +61,7 @@
             <div data-test="pre-block-api-key-load-card" class="rc-block">
               <header class="rc-head">
                 <h2 class="rc-h">{{ t('admin.riskControl.preBlockAPIKeyLoad') }}</h2>
-                <SettingsHint :text="t('admin.riskControl.preBlockAPIKeyLoadHint')" />
+                <UiHint :text="t('admin.riskControl.preBlockAPIKeyLoadHint')" />
                 <span class="rc-head__read">{{ preBlockAPIKeyLoadSummaryText }}</span>
               </header>
               <ol v-if="preBlockAPIKeyLoads.length > 0" data-test="pre-block-api-key-load-list" class="rc-keys">
@@ -91,7 +91,7 @@
           <div class="rc-block">
             <header class="rc-head">
               <h2 class="rc-h">{{ t('admin.riskControl.workerStatus') }}</h2>
-              <SettingsHint :text="t('admin.riskControl.workerStatusHint')" />
+              <UiHint :text="t('admin.riskControl.workerStatusHint')" />
               <span class="rc-head__read">
                 {{ t('admin.riskControl.autoRefresh') }}<template v-if="status?.last_cleanup_at"><span class="ld-sep">·</span>{{ t('admin.riskControl.lastCleanup', { time: formatDateTime(status.last_cleanup_at) }) }}</template>
               </span>
@@ -137,7 +137,7 @@
           <template #table>
             <header class="rc-head rc-list__head">
               <h2 class="rc-h">{{ t('admin.riskControl.records') }}</h2>
-              <SettingsHint :text="t('admin.riskControl.recordsHint')" />
+              <UiHint :text="t('admin.riskControl.recordsHint')" />
               <span class="rc-scope" data-test="risk-model-scope">
                 <span class="rc-scope__k">{{ t('admin.riskControl.modelFilter') }}</span>
                 <span class="rc-scope__v">{{ modelFilterSummary }}</span>
@@ -416,7 +416,7 @@
               </SettingsRow>
 
               <SettingsRow :label="t('admin.riskControl.apiKeyHealth')" :hint="t('admin.riskControl.apiKeyFreezeRule')" data-test="audit-key-statuses">
-                <p v-if="apiKeyRows.length === 0" class="rc-set__empty">{{ t('admin.riskControl.apiKeyHealthEmpty') }}<SettingsHint :text="t('admin.riskControl.apiKeyHealthEmptyHint')" /></p>
+                <p v-if="apiKeyRows.length === 0" class="rc-set__empty">{{ t('admin.riskControl.apiKeyHealthEmpty') }}<UiHint :text="t('admin.riskControl.apiKeyHealthEmptyHint')" /></p>
                 <template v-else>
                   <ul class="rc-keylist" :class="{ 'is-open': apiKeyRowsExpanded }">
                     <li v-for="(row, index) in visibleApiKeyRows" :key="apiKeyRowKey(row, index)" class="rc-keylist__row" :class="{ 'is-leaving': isStoredApiKeyPendingDelete(row) }">
@@ -457,7 +457,7 @@
                       <Icon name="plus" size="sm" />{{ t('admin.riskControl.addAuditTestImage') }}
                       <input type="file" accept="image/*" multiple class="sr-only" @change="handleModerationImageUpload" />
                     </label>
-                    <span class="rc-test__hint">{{ t('admin.riskControl.auditTestImages') }}<SettingsHint :text="t('admin.riskControl.auditTestImagesHint')" /></span>
+                    <span class="rc-test__hint">{{ t('admin.riskControl.auditTestImages') }}<UiHint :text="t('admin.riskControl.auditTestImagesHint')" /></span>
                     <button
                       v-if="moderationTestPrompt || moderationTestImages.length > 0 || moderationTestResult"
                       type="button"
@@ -751,11 +751,11 @@ import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue
 import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import '@/views/admin/settings/desk/desk.css'
-import '@/components/admin/listDesk/listDesk.css'
+import UiHint from '@/components/ui/UiHint.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import '@/components/desk/settings/desk.css'
+import '@/components/desk/list/listDesk.css'
 import { vTip } from '@/utils/tip'
 import Icon from '@/components/icons/Icon.vue'
 import { breakPoints } from '@/components/admin/audit/auditRows'
@@ -767,9 +767,9 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'

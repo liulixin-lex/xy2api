@@ -11,6 +11,10 @@ import admin from './admin'
 import misc from './misc'
 import managementMcp from './managementMcp'
 import mcp from './mcp'
+import userInsight from './userInsight'
+import payDesk from './payDesk'
+import publicPages from './publicPages'
+import desk4d from './desk4d'
 
 export default {
   ...supportTickets,
@@ -26,4 +30,8 @@ export default {
   mcp,
   managementMcp,
   ...misc,
+  ...userInsight,
+  ...payDesk,
+  ...publicPages,
+  ...desk4d,
 }

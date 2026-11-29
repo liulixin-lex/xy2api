@@ -106,7 +106,7 @@ describe('ops undelivered requests', () => {
     const w = mountTable(); await flushPromises()
     await w.get('[data-od-id="ops-undelivered-9"]').trigger('click'); await flushPromises()
     await w.get('[data-od-id="ops-undelivered-copy-gateway"]').trigger('click')
-    expect(mocks.copy).toHaveBeenCalledWith('gw-7f3a', 'admin.usage.requestIdCopied')
+    expect(mocks.copy).toHaveBeenCalledWith('gw-7f3a')
   })
 
   it('reloads when the board refreshes and shows the empty state', async () => {

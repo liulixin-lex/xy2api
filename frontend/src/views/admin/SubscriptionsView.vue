@@ -270,7 +270,7 @@
           <label class="sv-batch">
             <input v-model="batchAssignEnabled" type="checkbox" class="ld-check" :disabled="submitting" @change="resetAssignUsers" />
             <span>{{ t('admin.subscriptions.batchAssign.enable') }}</span>
-            <SettingsHint v-if="batchAssignEnabled" :text="t('admin.subscriptions.batchAssign.hint')" />
+            <UiHint v-if="batchAssignEnabled" :text="t('admin.subscriptions.batchAssign.hint')" />
           </label>
         </div>
         <div>
@@ -328,7 +328,7 @@
         <div>
           <label class="input-label">
             {{ t('admin.subscriptions.form.group') }}
-            <SettingsHint :text="t('admin.subscriptions.groupHint')" />
+            <UiHint :text="t('admin.subscriptions.groupHint')" />
           </label>
           <Select
             v-model="assignForm.group_id"
@@ -362,7 +362,7 @@
         <div>
           <label class="input-label" for="sv-assign-days">
             {{ t('admin.subscriptions.form.validityDays') }}
-            <SettingsHint :text="t('admin.subscriptions.validityHint')" />
+            <UiHint :text="t('admin.subscriptions.validityHint')" />
           </label>
           <input id="sv-assign-days" v-model.number="assignForm.validity_days" type="number" min="1" max="36500" step="1" :disabled="submitting" class="input sv-days" />
         </div>
@@ -409,7 +409,7 @@
         <div>
           <label class="input-label" for="sv-adjust-days">
             {{ t('admin.subscriptions.form.adjustDays') }}
-            <SettingsHint :text="t('admin.subscriptions.adjustHint')" />
+            <UiHint :text="t('admin.subscriptions.adjustHint')" />
           </label>
           <input id="sv-adjust-days" v-model.number="extendForm.days" type="number" required step="1" min="-36500" max="36500" class="input sv-days" :placeholder="t('admin.subscriptions.adjustDaysPlaceholder')" />
         </div>
@@ -508,12 +508,12 @@ import SubscriptionUserFilter from '@/components/admin/subscription/Subscription
 import SubscriptionDrawer, { type SubscriptionDrawerTab } from '@/components/admin/subscription/drawer/SubscriptionDrawer.vue'
 import { subscriptionWindows } from '@/components/admin/subscription/subscriptionWindows'
 import { adjustBlock } from '@/components/admin/subscription/subscriptionAdjust'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
+import UiHint from '@/components/ui/UiHint.vue'
 import type { Column } from '@/components/common/types'
 import type { IconName, MenuItem } from '@/components/ui/types'
 import { formatDateTimeToMinute, formatListDateTime } from '@/utils/format'
@@ -1262,7 +1262,7 @@ const onRowClick = (row: UserSubscription) => {
 const subscriptionRowClass = (row: UserSubscription) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 // ---- A row's "⋯": adjust (a phone's first item), reset quota, revoke or restore (the usage records: the user cell's link) ----
-// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+// `picked` is the row the menu was opened for: the pick (reported before the close) acts on it, once.
 const rowMenu = reactive<{ row: UserSubscription | null; anchor: HTMLElement | null; picked: UserSubscription | null }>({ row: null, anchor: null, picked: null })
 const openRowMenu = (row: UserSubscription, event: MouseEvent) => {
   if (rowMenu.row?.id === row.id) {

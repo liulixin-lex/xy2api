@@ -1,61 +1,25 @@
 <template>
-  <div class="min-h-screen bg-gray-50 px-4 py-10 dark:bg-dark-900">
-    <div class="mx-auto max-w-2xl">
-      <div class="card p-6">
-        <h1 class="text-lg font-semibold text-gray-900 dark:text-white">
-          {{ callbackTitleText }}
-        </h1>
-        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          {{ errorMessage || callbackProcessingText }}
-        </p>
-
-        <div
-          v-if="!errorMessage"
-          class="mt-6 flex items-center justify-center py-10"
-        >
-          <div
-            class="h-8 w-8 animate-spin rounded-full border-4 border-primary-500 border-t-transparent"
-          ></div>
-        </div>
-
-        <div
-          v-else
-          class="mt-6 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/80"
-        >
-          <p class="text-sm text-gray-700 dark:text-gray-300">
-            {{ errorMessage }}
-          </p>
-          <button
-            class="btn btn-primary mt-4"
-            type="button"
-            @click="goBackToPayment"
-          >
-            {{ backToPaymentText }}
-          </button>
-        </div>
-      </div>
+  <AuthLayout :busy="!errorMessage">
+    <h1 class="au-title">{{ callbackTitleText }}</h1>
+    <p v-if="!errorMessage" class="au-lede" role="status">{{ callbackProcessingText }}</p>
+    <div v-else class="au-block">
+      <p class="au-msg au-msg--err au-msg--lg" role="alert" data-testid="callback-error">{{ errorMessage }}</p>
+      <button class="btn btn--primary au-submit" type="button" @click="goBackToPayment">{{ backToPaymentText }}</button>
     </div>
-  </div>
+  </AuthLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { useAppStore } from '@/stores'
+import AuthLayout from '@/components/layout/AuthLayout.vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const appStore = useAppStore()
 
 const errorMessage = ref('')
-
-watch(errorMessage, (message) => {
-  if (message) {
-    appStore.showError(message)
-  }
-})
 
 const callbackProcessingText = computed(() => t('auth.wechatPayment.callbackProcessing'))
 const callbackTitleText = computed(() => t('auth.wechatPayment.callbackTitle'))

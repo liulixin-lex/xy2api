@@ -25,7 +25,7 @@
         />
       </SettingsRow>
       <div class="set-sub">
-        <h3 class="set-sub__title">{{ t('managementMcp.roleAccessTitle') }}<SettingsHint :text="t('managementMcp.roleAccessHint')" /></h3>
+        <h3 class="set-sub__title">{{ t('managementMcp.roleAccessTitle') }}<UiHint :text="t('managementMcp.roleAccessHint')" /></h3>
       </div>
       <SettingsRow :label="t('managementMcp.operators')" :hint="t('managementMcp.operatorAccessHint')">
         <div class="set-switches">
@@ -63,9 +63,9 @@ import { RouterLink } from 'vue-router'
 import { getManagementMCPSettings, updateManagementMCPSettings, type ManagementMCPSettings } from '@/api/admin/managementMcp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import { isStepUpCancelled, useStepUp } from '@/composables/useStepUp'
 import { useAppStore } from '@/stores/app'
 

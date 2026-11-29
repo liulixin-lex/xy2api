@@ -26,7 +26,7 @@
         </div>
         <div>
           <dt>{{ t('payment.orders.status') }}</dt>
-          <dd><OrderStatusText :status="order.status" /></dd>
+          <dd><OrderStatusBadge :status="order.status" /></dd>
         </div>
       </dl>
     </template>
@@ -117,7 +117,7 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import OrderStatusText from '@/components/admin/commerceDesk/OrderStatusText.vue'
+import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
 import { currencySymbol } from '@/components/payment/currency'

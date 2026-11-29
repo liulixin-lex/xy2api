@@ -1,25 +1,19 @@
 <template>
-  <div v-if="hasProviders" class="space-y-4">
-    <div v-if="showDivider" class="flex items-center gap-3">
-      <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
-      <span class="text-xs text-gray-500 dark:text-dark-400">
-        {{ t('auth.oauthOrContinue') }}
-      </span>
-      <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
-    </div>
+  <div v-if="hasProviders" class="au-oauth">
+    <div v-if="showDivider" class="au-or">{{ t('auth.oauthOrContinue') }}</div>
 
-    <div :class="providerGridClass">
+    <div class="au-oauth" :class="{ 'au-oauth--pair': hasMultipleProviders }">
       <button
         v-for="provider in visibleProviders"
         :key="provider"
         type="button"
         :disabled="disabled"
-        class="btn btn-secondary h-12 w-full justify-center gap-2"
+        class="btn btn--secondary au-oauth__btn"
         @click="startLogin(provider)"
       >
-        <GitHubMark v-if="provider === 'github'" class="h-5 w-5 text-gray-800 dark:text-gray-100" />
-        <GoogleMark v-else class="h-5 w-5" />
-        <span class="font-medium">{{ providerLabel(provider) }}</span>
+        <GitHubMark v-if="provider === 'github'" class="au-oauth__mark" />
+        <GoogleMark v-else class="au-oauth__mark" />
+        <span>{{ providerLabel(provider) }}</span>
       </button>
     </div>
   </div>
@@ -63,12 +57,6 @@ const visibleProviders = computed<EmailOAuthProvider[]>(() => {
 
 const hasProviders = computed(() => visibleProviders.value.length > 0)
 const hasMultipleProviders = computed(() => visibleProviders.value.length > 1)
-const providerGridClass = computed(() => [
-  'grid',
-  'grid-cols-1',
-  'gap-3',
-  hasMultipleProviders.value ? 'sm:grid-cols-2' : ''
-])
 
 function providerLabel(provider: EmailOAuthProvider): string {
   const name = provider === 'github' ? 'GitHub' : 'Google'

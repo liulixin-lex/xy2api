@@ -1,91 +1,50 @@
 <template>
-  <div class="min-h-screen bg-gray-50 text-gray-900 dark:bg-dark-950 dark:text-white">
-    <header class="border-b border-gray-200 bg-white/95 dark:border-dark-800 dark:bg-dark-900/95">
-      <div class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-        <RouterLink to="/home" class="flex min-w-0 items-center gap-3">
-          <template v-if="settings">
-            <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-200 dark:bg-dark-800 dark:ring-dark-700">
-              <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
-            </span>
-            <span class="truncate text-base font-semibold text-gray-950 dark:text-white">
-              {{ siteName }}
-            </span>
-          </template>
-          <template v-else>
-            <span class="h-10 w-10 flex-shrink-0 animate-pulse rounded-xl bg-gray-200 dark:bg-dark-700" aria-hidden="true"></span>
-            <span class="h-5 w-28 animate-pulse rounded bg-gray-200 dark:bg-dark-700" aria-hidden="true"></span>
-          </template>
-        </RouterLink>
-        <RouterLink
-          to="/login"
-          class="inline-flex flex-shrink-0 items-center justify-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-primary-600/20 transition hover:bg-primary-700"
-        >
-          {{ t('home.login') }}
-        </RouterLink>
-      </div>
+  <div class="pub-page legal">
+    <AmbientBackdrop />
+    <header class="pub-top">
+      <SiteBrand to="/home" size="lg" />
+      <PublicTools>
+        <template #end>
+          <RouterLink :to="isAuthenticated ? '/dashboard' : '/login'" class="tool tool--entry">
+            {{ isAuthenticated ? t('home.dashboard') : t('home.login') }}
+          </RouterLink>
+        </template>
+      </PublicTools>
     </header>
 
-    <main class="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:py-10">
-      <div v-if="loading" class="flex min-h-[320px] items-center justify-center">
-        <div class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600"></div>
-      </div>
+    <main class="legal-main">
+      <section class="paper legal-paper" :aria-busy="loading ? 'true' : undefined">
+        <div class="legal-paper__body">
+          <span v-if="loading" class="au-busy" aria-hidden="true"><i></i></span>
 
-      <section
-        v-else-if="loadError"
-        class="rounded-lg border border-red-200 bg-red-50 p-6 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200"
-      >
-        <h1 class="text-lg font-semibold">{{ t('legal.loadFailed') }}</h1>
-        <p class="mt-2 text-sm">{{ t('legal.retryLater') }}</p>
-      </section>
+          <div v-if="loading" class="legal-wait" role="status">{{ t('common.loading') }}</div>
 
-      <section
-        v-else-if="!currentDocument"
-        class="rounded-lg border border-gray-200 bg-white p-6 dark:border-dark-700 dark:bg-dark-900"
-      >
-        <div class="flex items-start gap-3">
-          <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-md bg-gray-100 text-gray-600 dark:bg-dark-800 dark:text-dark-300">
-            <Icon name="document" size="sm" />
-          </span>
-          <div>
-            <h1 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('legal.notFound') }}</h1>
-            <p class="mt-2 text-sm leading-6 text-gray-600 dark:text-dark-300">
-              {{ t('legal.notFoundDescription') }}
-            </p>
+          <div v-else-if="loadError" class="legal-state">
+            <h1 class="legal-title">{{ t('legal.loadFailed') }}</h1>
+            <p class="au-msg au-msg--err au-msg--lg" role="alert">{{ t('legal.retryLater') }}</p>
           </div>
+
+          <div v-else-if="!currentDocument" class="legal-state">
+            <h1 class="legal-title">{{ t('legal.notFound') }}</h1>
+            <p class="legal-meta">{{ t('legal.notFoundDescription') }}</p>
+          </div>
+
+          <article v-else>
+            <header class="legal-head">
+              <p class="legal-kicker">{{ documentTypeLabel }}</p>
+              <h1 class="legal-title">{{ currentDocument.title }}</h1>
+              <p v-if="updatedAt" class="legal-meta">{{ t('legal.updatedAt', { date: updatedAt }) }}</p>
+            </header>
+            <div v-if="hasContent" class="pub-prose legal-document-content" v-html="renderedHtml"></div>
+            <p v-else class="legal-meta">{{ t('legal.empty') }}</p>
+          </article>
         </div>
       </section>
-
-      <article v-else>
-        <div class="mb-8 border-b border-gray-200 pb-6 dark:border-dark-700">
-          <div class="flex items-start gap-4">
-            <span class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-md bg-primary-50 text-primary-700 dark:bg-primary-500/10 dark:text-primary-300">
-              <Icon :name="documentIcon" size="md" />
-            </span>
-            <div class="min-w-0">
-              <p class="text-sm font-medium text-primary-700 dark:text-primary-300">{{ documentTypeLabel }}</p>
-              <h1 class="mt-2 break-words text-2xl font-bold tracking-normal text-gray-950 dark:text-white sm:text-3xl">
-                {{ currentDocument.title }}
-              </h1>
-              <p v-if="updatedAt" class="mt-3 text-sm text-gray-500 dark:text-dark-400">
-                {{ t('legal.updatedAt', { date: updatedAt }) }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div
-          v-if="hasContent"
-          class="legal-document-content"
-          v-html="renderedHtml"
-        ></div>
-        <div
-          v-else
-          class="rounded-lg border border-dashed border-gray-300 bg-white px-6 py-14 text-center text-sm text-gray-500 dark:border-dark-700 dark:bg-dark-900 dark:text-dark-400"
-        >
-          {{ t('legal.empty') }}
-        </div>
-      </article>
     </main>
+
+    <footer class="pub-foot">
+      <span>&copy; {{ currentYear }} {{ siteName }}</span>
+    </footer>
   </div>
 </template>
 
@@ -95,19 +54,25 @@ import { useRoute } from 'vue-router'
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/utils/sanitize'
 import { useI18n } from 'vue-i18n'
-import Icon from '@/components/icons/Icon.vue'
+import '@/components/public/public.css'
+import '@/components/public/prose.css'
+import '@/components/auth/auth.css'
+import AmbientBackdrop from '@/components/layout/AmbientBackdrop.vue'
+import PublicTools from '@/components/public/PublicTools.vue'
+import SiteBrand from '@/components/public/SiteBrand.vue'
+import { useAuthStore } from '@/stores/auth'
 import { getLocale } from '@/i18n'
-import { sanitizeUrl } from '@/utils/url'
 import { useAppStore } from '@/stores/app'
 import type { LoginAgreementDocument } from '@/types'
 import zhAdminCompliance from '../../../../docs/legal/admin-compliance.zh.md?raw'
 import enAdminCompliance from '../../../../docs/legal/admin-compliance.en.md?raw'
 
-type LegalDocumentIcon = 'document' | 'shield' | 'globe' | 'cog'
-
 const route = useRoute()
 const { t } = useI18n()
 const appStore = useAppStore()
+const authStore = useAuthStore()
+const isAuthenticated = computed(() => authStore.isAuthenticated)
+const currentYear = new Date().getFullYear()
 const settings = computed(() => appStore.cachedPublicSettings)
 const loading = ref(!settings.value)
 const loadError = ref(false)
@@ -121,10 +86,6 @@ const documentId = computed(() => String(route.params.documentId || ''))
 const isAdminComplianceDocument = computed(() => documentId.value === 'admin-compliance')
 const documents = computed(() => settings.value?.login_agreement_documents ?? [])
 const siteName = computed(() => settings.value?.site_name || 'XY2API')
-const siteLogo = computed(() => sanitizeUrl(settings.value?.site_logo || '', {
-  allowRelative: true,
-  allowDataUrl: true,
-}))
 const updatedAt = computed(() =>
   isAdminComplianceDocument.value ? '' : settings.value?.login_agreement_updated_at || ''
 )
@@ -158,19 +119,6 @@ const renderedHtml = computed(() => {
   return sanitizeHtml(html)
 })
 
-const documentIcon = computed<LegalDocumentIcon>(() => {
-  const title = currentDocument.value?.title || ''
-  if (title.includes('政策') || title.includes('隐私')) {
-    return 'shield'
-  }
-  if (title.includes('国家') || title.includes('地区')) {
-    return 'globe'
-  }
-  if (title.includes('特定')) {
-    return 'cog'
-  }
-  return 'document'
-})
 
 onMounted(async () => {
   loadError.value = false
@@ -183,83 +131,16 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-@reference "../../style.css";
-
-.legal-document-content {
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-  color: inherit;
-}
-
-.legal-document-content :deep(h1) {
-  @apply mb-4 mt-8 border-b border-gray-200 pb-3 text-3xl font-bold dark:border-dark-700;
-}
-
-.legal-document-content :deep(h2) {
-  @apply mb-3 mt-7 text-2xl font-bold;
-}
-
-.legal-document-content :deep(h3) {
-  @apply mb-2 mt-6 text-xl font-semibold;
-}
-
-.legal-document-content :deep(h4) {
-  @apply mb-2 mt-5 text-lg font-semibold;
-}
-
-.legal-document-content :deep(p) {
-  @apply mb-4 text-gray-700 dark:text-dark-200;
-}
-
-.legal-document-content :deep(a) {
-  @apply text-primary-600 underline underline-offset-4 hover:text-primary-700 dark:text-primary-300 dark:hover:text-primary-200;
-}
-
-.legal-document-content :deep(ul) {
-  @apply mb-4 list-disc pl-6;
-}
-
-.legal-document-content :deep(ol) {
-  @apply mb-4 list-decimal pl-6;
-}
-
-.legal-document-content :deep(li) {
-  @apply mb-1 text-gray-700 dark:text-dark-200;
-}
-
-.legal-document-content :deep(blockquote) {
-  @apply my-5 border-l-4 border-gray-300 pl-4 text-gray-600 dark:border-dark-600 dark:text-dark-300;
-}
-
-.legal-document-content :deep(code) {
-  @apply rounded bg-gray-100 px-1.5 py-0.5 font-mono text-sm dark:bg-dark-800;
-}
-
-.legal-document-content :deep(pre) {
-  @apply my-5 overflow-x-auto rounded-lg bg-gray-950 p-4 text-gray-100;
-}
-
-.legal-document-content :deep(pre code) {
-  @apply bg-transparent p-0 text-inherit;
-}
-
-.legal-document-content :deep(table) {
-  @apply my-5 block w-full overflow-x-auto border-collapse;
-}
-
-.legal-document-content :deep(th) {
-  @apply border border-gray-300 bg-gray-50 px-3 py-2 text-left font-semibold dark:border-dark-600 dark:bg-dark-800;
-}
-
-.legal-document-content :deep(td) {
-  @apply border border-gray-300 px-3 py-2 dark:border-dark-600;
-}
-
-.legal-document-content :deep(img) {
-  @apply my-5 h-auto max-w-full rounded-lg;
-}
-
-.legal-document-content :deep(hr) {
-  @apply my-7 border-gray-200 dark:border-dark-700;
-}
+/* A reading page: one sheet of the app's paper on the far light, the measure of the prose (prose.css) inside */
+.legal-main { flex: 1 0 auto; display: grid; justify-items: center; padding: 16px var(--pub-pad) 48px; }
+.legal-paper { width: 100%; max-width: 820px; }
+.legal-paper__body { position: relative; padding: clamp(28px, 5vw, 64px) clamp(20px, 6vw, 80px) clamp(32px, 5vw, 64px); }
+.legal-head { margin-bottom: 36px; }
+.legal-kicker { margin: 0 0 10px; font-size: 11px; letter-spacing: .08em; color: var(--ink-3); }
+.legal-title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); overflow-wrap: anywhere; }
+.legal-meta { margin: 12px 0 0; font-size: var(--fs-small); color: var(--ink-3); line-height: 1.6; }
+.legal-state { display: grid; gap: 12px; }
+.legal-state .au-msg { margin: 0; }
+.legal-wait { min-height: 240px; display: grid; place-items: center; font-size: var(--fs-small); color: var(--ink-3); }
+@media (max-width: 479px) { .legal-title { font-size: 22px; } }
 </style>

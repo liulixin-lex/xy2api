@@ -53,7 +53,6 @@ export default {
       standard: '标准',
       accountCost: '成本',
       rangeOnly: '范围合计',
-      output: '输出'
     },
     stampTip: '快照组装时间',
     loadFailed: '加载失败',
@@ -115,7 +114,6 @@ export default {
         modelFilter: '请求模型筛选',
         mismatch: '上游模型不一致',
         sub: '{kind} · {range}',
-        unfiltered: '未套用筛选',
         topBy: '按{metric}前 {n} 人',
         shareOf: '占这一项',
         none: '这一项没有可定位的贡献记录'
@@ -148,7 +146,6 @@ export default {
         latency: '延迟',
         totalDur: '总耗时',
         e2e: '端到端首输出',
-        firstToken: '上游首 token',
         markFirstToken: '首 token',
         markFirstOutput: '首输出',
         attempts: '尝试链',
@@ -162,9 +159,7 @@ export default {
         billing: '计费',
         tokens: 'Token {n}',
         subtotal: '已采集小计 {n}',
-        rate: '倍率',
         mode: '计费模式',
-        tiers: '计费档位',
         ids: '标识',
         user: '用户',
         key: 'API 密钥',
@@ -173,7 +168,6 @@ export default {
         ip: 'IP',
         ua: 'User-Agent',
         group: '分组',
-        type: '类型',
         reasoning: '推理强度',
         audit: '上游返回模型'
       }
@@ -248,7 +242,6 @@ export default {
         rankingTitle: '实扣总榜',
         rankingSub: '前 {n} 位 · {range}',
         others: '其他用户',
-        noUser: '这位用户在该范围没有用量',
         noRows: '该范围没有记录',
         requests: '请求',
         tokens: 'Token',
@@ -256,7 +249,6 @@ export default {
         standard: '标准',
         accountCost: '成本',
         userId: '用户 #{id}',
-        rangeUsers: '{range} · 实扣前 {n} 位用户'
       }
     }
   }

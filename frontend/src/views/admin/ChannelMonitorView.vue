@@ -7,7 +7,7 @@
       <template #scope>
         <span class="cm-scope">
           <UiSegmented v-model="adminMonitorTab" size="sm" :options="tabOptions" :aria-label="t('channelMonitorV2.admin.tabAria')" data-test="monitor-tabs" />
-          <SettingsHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
+          <UiHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
         </span>
       </template>
       <template v-if="adminMonitorTab === 'legacy' && !phone && barChips.length" #filters>
@@ -217,13 +217,13 @@ import PageBar from '@/components/layout/PageBar.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { stampTime } from '@/components/layout/shellBar'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
 import MonitorDrawer from '@/components/admin/monitor/drawer/MonitorDrawer.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import SettingsSaveBar from '@/views/admin/settings/desk/SettingsSaveBar.vue'
+import UiHint from '@/components/ui/UiHint.vue'
+import SettingsSaveBar from '@/components/desk/settings/SettingsSaveBar.vue'
 import type { MonitorSettingsState } from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
 import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'

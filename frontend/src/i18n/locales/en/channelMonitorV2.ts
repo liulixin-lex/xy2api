@@ -2,8 +2,6 @@
 export default {
   channelMonitorV2: {
     title: 'Channel Monitor',
-    updating: 'Updating data',
-    updatedTo: 'Updated to {time}',
     partialCoverage: 'Partial historical coverage',
     bootstrap: {
       title: 'Building historical monitor data',
@@ -14,8 +12,6 @@ export default {
     },
     timeRange: 'Time range',
     clearFilters: 'Reset',
-    refreshingFilters: 'Filters changed; refreshing matrix, trend, and details…',
-    switchingData: 'Switching filtered data…',
     summaryAria: 'Selected range summary',
     loadFailed: 'Failed to load channel monitor',
     detailLoadFailed: 'Failed to load channel monitor details',
@@ -35,15 +31,12 @@ export default {
     tabs: { aria: 'Detail dimension', models: 'Models', errors: 'Error reasons', users: 'User ranking' },
     metrics: {
       rpm: 'RPM',
-      tpm: 'TPM',
       tps: 'Token throughput',
       rpmDetail: 'Requests per minute',
-      tpmDetail: 'Tokens per minute',
       tpsDetail: 'All tokens / window seconds',
       errorRate: 'Error rate',
       ttft: 'First token',
       ttftP50: 'First token P50',
-      durationP50: 'Duration P50',
       cacheRate: 'Cache read share',
       cacheDetail: 'Based on billing usage',
       successRate: 'Success rate',
@@ -60,10 +53,10 @@ export default {
     empty: { title: 'No data to display', description: 'Try changing the time range or filters' },
     bucket: { minutes: '{count}-minute buckets', hours: '{count}-hour buckets', days: '{count}-day buckets' },
     matrix: {
-      title: 'Availability trend', description: 'Each row is a channel dimension and each block is an aggregate interval; hover for details', wheelZoom: 'Scroll over blocks to zoom in (narrower range, wider blocks)', wheelZoomX: 'Scroll over blocks to zoom in (narrower range, wider blocks)', dimension: 'Channel dimension', emptyTitle: 'No matrix data for the selected window', legendAria: 'Health score legend', bad: 'Bad', good: 'Good', healthyLegend: 'Healthy (≥80)', warningLegend: 'Watch (50–79)', criticalLegend: 'Critical (<50)', unknownLegend: 'No traffic / insufficient samples', noTraffic: 'No traffic in this interval', noTrafficAt: '{time} · no traffic', scoreLine: 'Health score {score}', resetZoom: 'Reset zoom'
+      title: 'Availability trend', description: 'Each row is a channel dimension and each block is an aggregate interval; hover for details', wheelZoomX: 'Scroll over blocks to zoom in (narrower range, wider blocks)', dimension: 'Channel dimension', emptyTitle: 'No matrix data for the selected window', legendAria: 'Health score legend', bad: 'Bad', good: 'Good', healthyLegend: 'Healthy (≥80)', warningLegend: 'Watch (50–79)', criticalLegend: 'Critical (<50)', unknownLegend: 'No traffic / insufficient samples', noTraffic: 'No traffic in this interval', noTrafficAt: '{time} · no traffic', scoreLine: 'Health score {score}', resetZoom: 'Reset zoom'
     },
     chart: {
-      title: 'Availability trend', description: 'Smoothed trend: error rate · first token P50 · cache read share', emptyTitle: 'No trend data for the selected window', errorLegend: 'Error rate (left axis %)', cacheLegend: 'Cache read share (left axis %)', ttftLegend: 'First token P50 (right axis)', errorDataset: 'Error rate trend %', cacheDataset: 'Cache read share trend %', ttftDataset: 'First token trend P50 (ms)', percentAxis: 'Rate %', resetZoom: 'Reset zoom'
+      title: 'Availability trend', description: 'Smoothed trend: error rate · first token P50 · cache read share', emptyTitle: 'No trend data for the selected window', resetZoom: 'Reset zoom'
     },
     errorDetail: { http: 'HTTP {code}', upstream: 'Upstream {code}', noMessage: 'No error message', empty: 'Category rates only (sample messages are admin-only)' },
     errorCategories: {
@@ -78,9 +71,6 @@ export default {
     },
     settings: {
       title: 'V2 data monitor config',
-      description:
-        'Configure passive usage aggregation dimensions (platform / model / group) and refresh cadence. Health colors and details on the user /monitor page show rates, RPM, and TPM — not absolute request volume.',
-      save: 'Save',
       loading: 'Loading…',
       loadFailed: 'Failed to load V2 config',
       saveSuccess: 'V2 monitor config saved',

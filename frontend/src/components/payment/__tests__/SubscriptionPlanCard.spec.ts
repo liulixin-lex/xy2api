@@ -90,61 +90,27 @@ describe("SubscriptionPlanCard", () => {
     ["long Chinese", "企业全球加速专业订阅套餐（含高级模型与优先支持）"],
     ["long English", "Enterprise Global Acceleration Subscription with Priority Support"],
     ["unbroken token", "EnterpriseGlobalAccelerationSubscriptionWithPrioritySupport1234567890"],
-  ])("keeps the full %s plan title accessible in a bounded two-line area", (_label, name) => {
-    const wrapper = mountPlanCard("openai", { name });
-    const title = wrapper.get("h3");
+  ])("writes the %s plan title whole, wrapping instead of clipping", (_label, name) => {
+    const title = mountPlanCard("openai", { name }).get("h3");
 
     expect(title.text()).toBe(name);
-    expect(title.attributes("title")).toBe(name);
-    expect(title.classes()).toEqual(expect.arrayContaining([
-      "min-w-0",
-      "h-12",
-      "break-words",
-      "line-clamp-2",
-      "[overflow-wrap:anywhere]",
-    ]));
-    expect(title.classes()).not.toContain("truncate");
+    expect(title.classes()).toEqual(["pd-plan__name"]);
   });
 
-  it("keeps title, badge, price, description, and purchase action in separate bounded regions", () => {
+  it("keeps the name and platform apart from the price and its period, the action at the foot", () => {
     const wrapper = mountPlanCard("openai", {
       name: "Enterprise Global Acceleration Subscription with Priority Support",
       price: 123.45,
       currency: "USD",
       description: "Includes advanced models and priority support.",
     });
-    const title = wrapper.get("h3");
-    const badge = wrapper.findAll("span").find((node) => node.text() === "OpenAI");
-    const price = wrapper.findAll("span").find((node) => node.text() === "123.45");
 
-    expect(title.element.parentElement?.classList).toContain("min-w-0");
-    expect(title.element.parentElement?.classList).toContain("flex-1");
-    expect(badge?.classes()).toContain("shrink-0");
-    expect([...(badge?.element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining([
-      "flex",
-      "items-center",
-      "justify-end",
-    ]));
-    expect(badge?.element.parentElement?.textContent).toContain("/ 30days");
-    expect(badge?.element.parentElement?.parentElement?.classList).toContain("shrink-0");
-    expect(price?.element.parentElement?.parentElement?.classList).toContain("shrink-0");
+    expect(wrapper.get("h3").element.parentElement?.classList).toContain("pd-plan__id");
+    expect(wrapper.get('[data-testid="plan-platform"]').text()).toBe("OpenAI");
+    const price = wrapper.get('[data-testid="plan-price"]');
+    expect(price.text()).toContain("123.45");
+    expect(price.text()).toContain("/ 30days");
     expect(wrapper.get("p").text()).toBe("Includes advanced models and priority support.");
     expect(wrapper.get("button").text()).toBe("Subscribe now");
-  });
-
-  it("keeps short plan titles compact and aligned", () => {
-    const wrapper = mountPlanCard("openai", { name: "Pro", description: "" });
-    const title = wrapper.get("h3");
-    const badge = wrapper.findAll("span").find((node) => node.text() === "OpenAI");
-
-    expect(title.text()).toBe("Pro");
-    expect(title.attributes("title")).toBe("Pro");
-    expect(title.classes()).toEqual(expect.arrayContaining(["text-base", "font-bold", "h-12"]));
-    expect([...(badge?.element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining([
-      "flex",
-      "items-center",
-      "justify-end",
-    ]));
-    expect(badge?.element.parentElement?.textContent).toContain("/ 30days");
   });
 });

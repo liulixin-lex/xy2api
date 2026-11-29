@@ -87,7 +87,7 @@
                 v-if="id.value"
                 type="button"
                 class="icon-btn"
-                :aria-label="t('keys.copyToClipboard')"
+                :aria-label="copiedId === id.value ? t('keys.copied') : t('keys.copyToClipboard')"
                 :title="copiedId === id.value ? t('keys.copied') : t('keys.copyToClipboard')"
                 :data-od-id="`ops-undelivered-copy-${id.key}`"
                 @click="copyId(id.value)"
@@ -203,14 +203,9 @@ const idRows = computed(() => {
   ]
 })
 
-const { copyToClipboard } = useClipboard()
-const copiedId = ref<string | null>(null)
-async function copyId(id: string) {
-  if (!(await copyToClipboard(id, t('admin.usage.requestIdCopied')))) return
-  copiedId.value = id
-  window.setTimeout(() => {
-    if (copiedId.value === id) copiedId.value = null
-  }, 2000)
+const { copiedKey: copiedId, copyToClipboard } = useClipboard()
+function copyId(id: string) {
+  void copyToClipboard(id)
 }
 
 watch(() => props.refreshToken, () => void load())

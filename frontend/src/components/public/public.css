@@ -1,0 +1,90 @@
+/* The pages without the app's shell (sign-in and its callbacks, home, model plaza, legal documents, 404): the same far
+   light (AmbientBackdrop), the same water-glass tool bar and the same paper as the app, so they read as one product.
+   Colours only through the theme's tokens (theme/graphite-*.css, fx-space.css), both themes. */
+
+/* ---------------------------------------------------------------------
+   The site's mark: the configured logo whole, and the name (a trailing AI in the accent italic)
+   --------------------------------------------------------------------- */
+.site-brand {
+  display: inline-flex; align-items: center; gap: 10px; min-width: 0;
+  color: var(--ink-1); text-decoration: none; border-radius: var(--r-ctl);
+}
+a.site-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.site-brand__logo { flex: none; display: block; width: 28px; height: 28px; border-radius: var(--r-ctl); overflow: hidden; }
+.site-brand--lg .site-brand__logo { width: 32px; height: 32px; }
+.site-brand__img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.site-brand__name {
+  min-width: 0; font-family: var(--font-display); font-size: 15px; font-weight: var(--fw-strong);
+  line-height: 1.3; letter-spacing: .02em; overflow-wrap: anywhere;
+}
+.site-brand--lg .site-brand__name { font-size: 18px; letter-spacing: .01em; }
+.site-brand__name em {
+  font-family: var(--font-accent); font-style: italic; font-weight: 400; font-size: 1.12em; letter-spacing: 0;
+  font-synthesis: none;
+}
+
+/* ---------------------------------------------------------------------
+   The floating tool bar: the app's .tbar glass; on the light field it rests as glass, never stuck
+   --------------------------------------------------------------------- */
+.public-tools { flex: none; height: 44px; padding: 0 4px; gap: 2px; }
+/* The phone shell turns the app's .tbar into one round avatar button (theme/phone.css); this bar keeps its tools. */
+.tbar.public-tools { width: auto; padding: 0 4px; justify-content: flex-start; }
+.public-tools .tool { height: 34px; }
+.public-tools__sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong); flex: none; }
+@media (pointer: coarse) {
+  .public-tools { height: 48px; }
+  .public-tools .tool { min-height: 40px; min-width: 40px; justify-content: center; }
+}
+
+/* ---------------------------------------------------------------------
+   A public page: the far light behind, the content in front (the light is fixed at z 0, as in the app shell)
+   --------------------------------------------------------------------- */
+.pub-page {
+  position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh;
+  display: flex; flex-direction: column; color: var(--ink-1);
+  --pub-pad: clamp(20px, 4.4vw, 64px);
+}
+/* Running text never ends on one or two stranded characters (Chromium 117+; elsewhere it wraps as before). */
+.pub-page :is(p, dd, li, label) { text-wrap: pretty; }
+/* The far light is fixed at z 0 inside the page; everything else is lifted above it. */
+.pub-page > :not(.app-bg) { position: relative; z-index: 1; }
+.pub-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 18px var(--pub-pad) 0; min-height: 80px;
+}
+.pub-top__end { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.pub-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 24px;
+  padding: 20px var(--pub-pad) 24px; font-size: var(--fs-small); color: var(--ink-3); letter-spacing: .02em;
+}
+.pub-foot__links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.pub-link {
+  color: var(--ink-2); text-decoration: none; border-radius: var(--r-ctl);
+  text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.pub-link:hover { color: var(--ink-1); text-decoration-line: underline; text-decoration-color: var(--line-strong); }
+.pub-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* The tool bar's sign-in entry: a tool with its label, the ink of the bar (the page's one ink drop is elsewhere) */
+.public-tools .tool--entry { padding: 0 12px; color: var(--ink-1); font-weight: var(--fw-medium); gap: 6px; }
+
+@media (max-width: 639px) {
+  .pub-top { padding-top: 12px; min-height: 68px; gap: 10px; }
+  .pub-foot { flex-direction: column; align-items: flex-start; }
+}
+
+/* ---------------------------------------------------------------------
+   The home page's ribbon field (HomeRibbons.vue): ink tinted by the sky, so it takes the theme's light
+   --------------------------------------------------------------------- */
+.home-ribbons { display: block; width: 100%; height: 100%; overflow: visible; color: color-mix(in oklab, var(--ink-1) 52%, var(--sp-sky, var(--accent))); }
+.home-ribbons__fill { opacity: calc(var(--home-rib-a, .22) * var(--k, 1)); }
+.home-ribbons__edge { stroke-width: 1px; opacity: .7; }
+.home-ribbons__land { stroke: var(--ink-1); stroke-width: 2px; opacity: .7; }
+.home-ribbons__out { stroke-width: 1px; }
+:root[data-theme="dark"] .home-ribbons { color: color-mix(in oklab, var(--ink-1) 58%, var(--sp-sky, var(--accent))); --home-rib-a: .3; }
+:root[data-theme="dark"] .home-ribbons__edge { opacity: .4; }
+:root[data-motion="full"]:not([data-static]) .home-ribbons__band {
+  animation: home-rib-in 1400ms cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--i) * 70ms + 120ms);
+}
+@keyframes home-rib-in { from { opacity: 0; transform: translateX(-3%); } to { opacity: 1; transform: none; } }

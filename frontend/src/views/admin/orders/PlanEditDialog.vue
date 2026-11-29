@@ -120,10 +120,10 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue'
 import { useFormIssues } from '@/composables/useFormIssues'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
-import { numberIssue } from '@/components/admin/listDesk/numberRules'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
+import { numberIssue } from '@/components/desk/list/numberRules'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import '@/components/admin/listDesk/formDialog.css'
+import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

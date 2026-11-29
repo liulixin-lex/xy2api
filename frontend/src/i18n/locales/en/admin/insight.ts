@@ -53,7 +53,6 @@ export default {
       standard: 'Standard',
       accountCost: 'Cost',
       rangeOnly: 'range total',
-      output: 'Output'
     },
     stampTip: 'Snapshot assembled at',
     loadFailed: 'Failed to load',
@@ -115,7 +114,6 @@ export default {
         modelFilter: 'the requested-model filter',
         mismatch: 'upstream model mismatch',
         sub: '{kind} · {range}',
-        unfiltered: 'filters not applied',
         topBy: 'Top {n} by {metric}',
         shareOf: 'Of this item',
         none: 'No contributions can be traced for this item'
@@ -148,7 +146,6 @@ export default {
         latency: 'Latency',
         totalDur: 'Total',
         e2e: 'End-to-end first output',
-        firstToken: 'Upstream first token',
         markFirstToken: 'First token',
         markFirstOutput: 'First output',
         attempts: 'Attempts',
@@ -162,9 +159,7 @@ export default {
         billing: 'Billing',
         tokens: 'Token {n}',
         subtotal: 'Collected subtotal {n}',
-        rate: 'Rate',
         mode: 'Billing mode',
-        tiers: 'Billing tiers',
         ids: 'Identifiers',
         user: 'User',
         key: 'API key',
@@ -173,7 +168,6 @@ export default {
         ip: 'IP',
         ua: 'User-Agent',
         group: 'Group',
-        type: 'Type',
         reasoning: 'Reasoning effort',
         audit: 'Upstream response model'
       }
@@ -248,7 +242,6 @@ export default {
         rankingTitle: 'Charged ranking',
         rankingSub: 'Top {n} · {range}',
         others: 'Other users',
-        noUser: 'This user has no usage in this range',
         noRows: 'No records in this range',
         requests: 'Requests',
         tokens: 'Token',
@@ -256,7 +249,6 @@ export default {
         standard: 'Standard',
         accountCost: 'Cost',
         userId: 'User #{id}',
-        rangeUsers: '{range} · top {n} users by charge'
       }
     }
   }

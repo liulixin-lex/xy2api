@@ -145,10 +145,10 @@
               <Icon name="exclamationCircle" size="sm" class="flex-shrink-0" />
               {{ file.hint }}
             </p>
-            <div class="bg-gray-900 dark:bg-dark-900 rounded-xl overflow-hidden">
+            <div class="bg-gray-900 dark:bg-dark-900 rounded overflow-hidden">
               <!-- Code Header -->
               <div class="flex items-center justify-between px-4 py-2 bg-gray-800 dark:bg-dark-800 border-b border-gray-700 dark:border-dark-700">
-                <span class="min-w-0 truncate text-xs text-gray-400 font-mono">{{ file.path }}</span>
+                <span class="min-w-0 wrap-anywhere text-xs text-gray-400 font-mono">{{ file.path }}</span>
                 <button
                   type="button"
                   @click="copyContent(file.content, index)"
@@ -185,7 +185,7 @@
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
                 {{ t('keys.useKeyModal.codexModelCatalog.description') }}
               </p>
-              <p class="mt-1 truncate font-mono text-xs text-gray-700 dark:text-gray-300">
+              <p class="mt-1 wrap-anywhere font-mono text-xs text-gray-700 dark:text-gray-300">
                 {{ codexModelCatalogMode === 'remote' ? codexModelCatalogUrl : codexModelCatalogPath }}
               </p>
               <select
@@ -252,9 +252,9 @@
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.description') }}</p>
           <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
             <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.anthropicBaseUrl') }}</dt>
-            <dd class="break-all font-mono text-gray-900 dark:text-gray-100">{{ apiRoot }}</dd>
+            <dd class="wrap-anywhere font-mono text-gray-900 dark:text-gray-100">{{ apiRoot }}</dd>
             <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.openaiBaseUrl') }}</dt>
-            <dd class="break-all font-mono text-gray-900 dark:text-gray-100">{{ apiRoot }}/v1</dd>
+            <dd class="wrap-anywhere font-mono text-gray-900 dark:text-gray-100">{{ apiRoot }}/v1</dd>
             <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.endpoints') }}</dt>
             <dd class="font-mono text-gray-900 dark:text-gray-100">/v1/messages, /v1/chat/completions, /v1/responses</dd>
           </dl>
@@ -329,9 +329,8 @@ const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
 const { t } = useI18n()
-const { copyToClipboard: clipboardCopy } = useClipboard()
+const { copiedKey: copiedIndex, copyToClipboard: clipboardCopy } = useClipboard()
 
-const copiedIndex = ref<number | null>(null)
 const activeTab = ref<string>('unix')
 const activeClientTab = ref<string>('claude')
 type CodexAuthMode = 'legacy' | 'api-key'
@@ -2128,13 +2127,7 @@ function generateOpenCodeConfig(platform: string, baseUrl: string, apiKey: strin
   }
 }
 
-const copyContent = async (content: string, index: number) => {
-  const success = await clipboardCopy(content, t('keys.copied'))
-  if (success) {
-    copiedIndex.value = index
-    setTimeout(() => {
-      copiedIndex.value = null
-    }, 2000)
-  }
+const copyContent = (content: string, index: number) => {
+  void clipboardCopy(content, { key: index })
 }
 </script>

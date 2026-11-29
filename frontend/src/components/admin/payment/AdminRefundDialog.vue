@@ -98,14 +98,14 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import type { PaymentOrder } from '@/types/payment'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
-import { numberIssue } from '@/components/admin/listDesk/numberRules'
+import { numberIssue } from '@/components/desk/list/numberRules'
 
 const { t } = useI18n()
 

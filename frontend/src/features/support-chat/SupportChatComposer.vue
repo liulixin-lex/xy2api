@@ -1,23 +1,23 @@
 <template>
   <form
-    class="border-t border-gray-100 bg-white p-3 dark:border-dark-700 dark:bg-dark-900"
-    :class="dragging ? 'ring-2 ring-inset ring-primary-400' : ''"
+    class="sc-composer"
+    :class="{ 'is-dragging': dragging }"
     data-testid="chat-composer"
     @submit.prevent="submit"
     @dragover.prevent="onDragOver"
     @dragleave="dragging = false"
     @drop.prevent="onDrop"
   >
-    <div v-if="image || compressing" class="mb-2 flex items-center gap-2 rounded-xl bg-gray-50 p-2 dark:bg-dark-800" data-testid="chat-image-chip">
-      <img v-if="previewUrl" :src="previewUrl" alt="" class="h-10 w-10 shrink-0 rounded-lg object-cover" />
-      <Icon v-else name="refresh" size="sm" class="animate-spin text-gray-400" />
-      <span class="min-w-0 flex-1 wrap-anywhere text-xs text-gray-600 dark:text-gray-300" data-testid="chat-image-size">
+    <div v-if="image || compressing" class="sc-chip" data-testid="chat-image-chip">
+      <img v-if="previewUrl" :src="previewUrl" alt="" class="sc-chip__img" />
+      <Icon v-else name="refresh" size="sm" class="animate-spin sc-muted" />
+      <span class="sc-chip__t num" data-testid="chat-image-size">
         {{ image ? `${formatImageBytes(image.originalSize)} → ${formatImageBytes(image.size)}` : t('supportChat.image.compressing') }}
       </span>
       <button
         v-if="image"
         type="button"
-        class="rounded-lg p-1 text-gray-400 hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-dark-700 dark:hover:text-gray-200"
+        class="btn btn-ghost btn-icon btn-sm"
         :aria-label="t('supportChat.image.remove')"
         data-testid="chat-image-remove"
         @click="clearImage"
@@ -42,7 +42,7 @@
       <div class="flex min-w-0 items-center gap-2">
         <button
           type="button"
-          class="btn btn-secondary btn-sm"
+          class="btn btn-ghost btn-icon btn-sm"
           :disabled="disabled || compressing"
           :title="t('supportChat.image.add')"
           :aria-label="t('supportChat.image.add')"
@@ -52,7 +52,7 @@
           <Icon name="upload" size="sm" />
         </button>
         <input ref="fileInput" type="file" accept="image/*" class="hidden" data-testid="chat-image-input" @change="onFileChange" />
-        <span class="wrap-anywhere text-[11px]" :class="tooLong ? 'font-medium text-red-600 dark:text-red-400' : 'text-gray-400'" data-testid="chat-counter">
+        <span class="sc-count" :class="{ 'is-over': tooLong }" data-testid="chat-counter">
           {{ tooLong ? t('supportTickets.form.counter', { count: length, max: SUPPORT_CHAT_BODY_MAX }) : t('supportChat.shortcut') }}
         </span>
       </div>
@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import './chatDesk.css'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'

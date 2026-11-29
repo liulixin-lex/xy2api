@@ -111,7 +111,7 @@ describe('touch targets', () => {
     const app = read('../styles/theme/app.css')
     expect(px(touchRule(app, ':is(.pop .menu, .pop.menu)'), 'gap')).toBe(8)
     expect(px(touchRule(app, ':is(.pop .menu, .pop.menu) .menu__item'), 'min-height')).toBe(40)
-    for (const page of ['../views/admin/UsersView.vue', 'admin/group/GroupActionMenu.vue', 'admin/listDesk/listDesk.css']) {
+    for (const page of ['../views/admin/UsersView.vue', 'admin/group/GroupActionMenu.vue', 'desk/list/listDesk.css']) {
       const touch = mediaBlocks(read(page), '(pointer: coarse)')
       expect(touch, page).not.toMatch(/\.(users-menu|gmenu|menu)\b[^{]*\{[^}]*gap: 8px/)
       expect(touch, page).not.toMatch(/(users-menu > button|gmenu-item|\.menu__item)\s*\{\s*min-height/)
@@ -144,17 +144,6 @@ describe('touch targets', () => {
   })
 
   // Follow-ups after #96, package A item 3: touch targets outside the tables.
-  it('date range picker: the trigger, the presets, the date fields and "apply" are 40px high, presets 8px apart', () => {
-    const source = read('common/DateRangePicker.vue')
-    expect(px(touchRule(source, '.date-picker-trigger'), 'min-height')).toBe(40)
-    expect(px(touchRule(source, '.date-picker-presets'), 'gap')).toBe(8)
-    expect(px(touchRule(source, '.date-picker-preset'), 'min-height')).toBe(40)
-    expect(px(touchRule(source, '.date-picker-apply'), 'min-height')).toBe(40)
-    const input = touchRule(source, '.date-picker-input')
-    expect(px(input, 'min-height')).toBe(40)
-    expect(px(input, 'font-size')).toBe(16)
-  })
-
   it('sidebar: submenu links are 40px high and 8px from every neighbour', () => {
     const source = read('layout/AppSidebar.vue')
     expect(source).toContain('class="nav__sub sidebar-sublist"')
@@ -170,20 +159,5 @@ describe('touch targets', () => {
     const hit = touchRule(source, '.nav-link::after')
     expect(hit).toMatch(/\btop: 0;/)
     expect(hit).toMatch(/\bbottom: 0;/)
-  })
-
-  it('usage charts: every toggle button is 40px high on touch, its neighbours 8px apart', () => {
-    for (const name of ['ModelDistributionChart', 'GroupDistributionChart', 'EndpointDistributionChart']) {
-      const source = read(`charts/${name}.vue`)
-      const buttons = source.match(/class="rounded-md px-2\.5 py-1 text-xs font-medium transition-colors[^"]*"/g) ?? []
-      expect(buttons.length, name).toBeGreaterThan(0)
-      for (const button of buttons) expect(button, name).toContain('[@media(pointer:coarse)]:min-h-10')
-      const groups = source.match(/class="(?:ml-auto )?inline-flex rounded-lg [^"]*"/g) ?? []
-      expect(groups.length, name).toBeGreaterThan(0)
-      for (const group of groups) expect(group, name).toContain('[@media(pointer:coarse)]:gap-2')
-      // Follow-ups review (Astra): at 360 and 320 the English 40px buttons ran off the screen beside the title; the
-      // header wraps, the buttons going under the title when they do not fit beside it.
-      expect(source, name).toContain('<div class="mb-4 flex flex-wrap items-center justify-between gap-3">')
-    }
   })
 })

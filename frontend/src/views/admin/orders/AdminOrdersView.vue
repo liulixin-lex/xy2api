@@ -93,7 +93,7 @@
             </template>
             <template #cell-status="{ row }">
               <div class="ld-c">
-                <OrderStatusText :status="row.status" />
+                <OrderStatusBadge :status="row.status" />
                 <span v-if="row.status === 'REFUND_REQUESTED' && row.refund_amount" class="ld-c__s ld-num" data-test="order-refund-requested">{{ t('admin.ordersDesk.refundRequested', { amount: creditedAmountSymbol + row.refund_amount.toFixed(2) }) }}</span>
               </div>
             </template>
@@ -176,12 +176,12 @@ import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import OrderStatusText from '@/components/admin/commerceDesk/OrderStatusText.vue'
+import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import { useAdminPermission } from '@/composables/useAdminPermission'

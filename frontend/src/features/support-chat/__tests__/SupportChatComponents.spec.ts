@@ -322,7 +322,7 @@ describe('chat composer', () => {
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
     await wrapper.get('textarea').setValue('字'.repeat(5001))
     expect(send.attributes('disabled')).toBeDefined()
-    expect(wrapper.get('[data-testid="chat-counter"]').classes()).toContain('text-red-600')
+    expect(wrapper.get('[data-testid="chat-counter"]').classes()).toContain('is-over')
   })
 
   it('compresses a picked image and shows the size change', async () => {

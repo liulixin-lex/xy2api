@@ -1,14 +1,11 @@
 <template>
-  <div class="space-y-4">
-    <button type="button" :disabled="disabled" class="btn btn-secondary w-full" @click="startLogin">
+  <div class="au-oauth">
+    <button type="button" :disabled="disabled" class="btn btn--secondary au-oauth__btn" @click="startLogin">
       <svg
-        class="icon mr-2"
+        class="au-oauth__mark"
         viewBox="0 0 24 24"
         xmlns="http://www.w3.org/2000/svg"
-        width="20"
-        height="20"
         aria-hidden="true"
-        style="flex-shrink: 0"
       >
         <circle cx="12" cy="12" r="12" fill="#1677FF" />
         <text
@@ -23,14 +20,7 @@
       </svg>
       {{ t('auth.dingtalk.signIn') }}
     </button>
-
-    <div v-if="showDivider" class="flex items-center gap-3">
-      <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
-      <span class="text-xs text-gray-500 dark:text-dark-400">
-        {{ t('auth.oauthOrContinue') }}
-      </span>
-      <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
-    </div>
+    <div v-if="showDivider" class="au-or">{{ t('auth.oauthOrContinue') }}</div>
   </div>
 </template>
 

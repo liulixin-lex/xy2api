@@ -106,7 +106,7 @@ describe('ProxiesView selection', () => {
     expect(wrapper.get('[data-test="pick"]').text()).toBe('')
   })
 
-  it('runs the row menu item on the row it was opened for (the menu closes before it reports the item)', async () => {
+  it('runs the row menu item on the row it was opened for', async () => {
     wrapper = mountView(ROW_TABLE)
     await flushPromises()
     await wrapper.get('[data-row="11"] [data-test="row-more"]').trigger('click')

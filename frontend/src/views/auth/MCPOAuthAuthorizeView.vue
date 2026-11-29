@@ -1,70 +1,74 @@
 <template>
-  <main class="min-h-screen bg-gray-50 px-4 py-8 dark:bg-dark-950 sm:py-12">
-    <section class="card mx-auto max-w-2xl p-5 sm:p-8" aria-labelledby="mcp-consent-title" :aria-busy="loading || submitting">
-      <div class="mb-6 flex items-start gap-3">
-        <div class="rounded-xl bg-primary-50 p-3 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400"><Icon name="mcp" size="lg" /></div>
-        <div>
-          <h1 id="mcp-consent-title" class="text-xl font-semibold text-gray-900 dark:text-white">{{ t('managementMcp.consentTitle') }}</h1>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.consentDescription') }}</p>
-        </div>
+  <AuthLayout wide :busy="loading || submitting">
+    <section aria-labelledby="mcp-consent-title" :aria-busy="loading || submitting">
+      <h1 id="mcp-consent-title" class="au-title">{{ t('managementMcp.consentTitle') }}</h1>
+      <p class="au-lede">{{ t('managementMcp.consentDescription') }}</p>
+
+      <p v-if="loading" role="status" class="au-msg au-msg--hint au-block">{{ t('managementMcp.consentLoading') }}</p>
+
+      <div v-else-if="previewError" class="au-block">
+        <p role="alert" class="au-msg au-msg--err au-msg--lg">{{ previewError }}</p>
+        <p class="au-lede au-lede--flush">{{ t('managementMcp.consentRetryHint') }}</p>
+        <RouterLink to="/settings/mcp" class="btn btn--secondary au-submit">{{ t('managementMcp.backToConnections') }}</RouterLink>
       </div>
-      <p v-if="loading" role="status" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.consentLoading') }}</p>
-      <div v-else-if="previewError" class="space-y-4">
-        <p role="alert" class="text-sm text-red-600 dark:text-red-400">{{ previewError }}</p>
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.consentRetryHint') }}</p>
-        <RouterLink to="/settings/mcp" class="btn btn-secondary">{{ t('managementMcp.backToConnections') }}</RouterLink>
-      </div>
-      <form v-else-if="consent" class="space-y-6" @submit.prevent="decide(true)">
-        <div class="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-900">
-          <dl class="space-y-4 text-sm">
-            <div>
-              <dt class="text-gray-500 dark:text-gray-400">{{ t('managementMcp.applicationName') }}</dt>
-              <dd data-testid="client-name" class="mt-1 break-all text-lg font-semibold text-gray-900 dark:text-white">{{ consent.client_name }}</dd>
-            </div>
-            <div>
-              <dt class="text-gray-500 dark:text-gray-400">{{ t('managementMcp.clientId') }}</dt>
-              <dd class="mt-1 truncate font-mono text-xs text-gray-700 dark:text-gray-200" :title="consent.client_id">{{ consent.client_id }}</dd>
-            </div>
-            <div>
-              <dt class="text-gray-500 dark:text-gray-400">{{ t('managementMcp.returnAddress') }}</dt>
-              <dd data-testid="redirect-origin" class="mt-1 break-all font-semibold text-gray-900 dark:text-white">{{ redirectOrigin }}</dd>
-              <dd data-testid="redirect-uri" class="mt-1 break-all font-mono text-xs text-gray-600 dark:text-gray-300">{{ consent.redirect_uri }}</dd>
-            </div>
-            <div>
-              <dt class="text-gray-500 dark:text-gray-400">{{ t('managementMcp.requestedAccess') }}</dt>
-              <dd class="mt-1 text-gray-700 dark:text-gray-200">{{ t('managementMcp.requestedAccessDescription') }}</dd>
-              <dd class="mt-1 break-all font-mono text-xs text-gray-600 dark:text-gray-300">{{ consent.resource }}</dd>
-            </div>
-          </dl>
-          <p class="mt-4 border-t border-gray-200 pt-4 text-sm text-amber-800 dark:border-dark-700 dark:text-amber-300">{{ t('managementMcp.untrustedApplicationHint') }}</p>
+
+      <form v-else-if="consent" @submit.prevent="decide(true)">
+        <dl class="au-kv">
+          <div>
+            <dt>{{ t('managementMcp.applicationName') }}</dt>
+            <dd data-testid="client-name" class="au-kv__strong">{{ consent.client_name }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('managementMcp.clientId') }}</dt>
+            <dd class="au-kv__code">{{ consent.client_id }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('managementMcp.returnAddress') }}</dt>
+            <dd data-testid="redirect-origin" class="au-kv__strong">{{ redirectOrigin }}</dd>
+            <dd data-testid="redirect-uri" class="au-kv__code">{{ consent.redirect_uri }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('managementMcp.requestedAccess') }}</dt>
+            <dd>{{ t('managementMcp.requestedAccessDescription') }}</dd>
+            <dd class="au-kv__code">{{ consent.resource }}</dd>
+          </div>
+        </dl>
+
+        <div class="au-group au-block">
+          <p class="au-msg au-msg--warn">{{ t('managementMcp.untrustedApplicationHint') }}</p>
+          <p v-if="authStore.user?.email" class="au-msg au-msg--hint">{{ t('managementMcp.signedInAs', { email: authStore.user.email }) }}</p>
         </div>
-        <p v-if="authStore.user?.email" class="break-all text-sm text-gray-600 dark:text-gray-300">{{ t('managementMcp.signedInAs', { email: authStore.user.email }) }}</p>
-        <div>
-          <label for="mcp-consent-scope" class="input-label">{{ t('managementMcp.scope') }}</label>
-          <select id="mcp-consent-scope" v-model="scope" class="input" :disabled="submitting" aria-describedby="mcp-scope-hint">
-            <option value="user">{{ t('managementMcp.userScope') }}</option>
-            <option v-if="authStore.canAccessAdmin" value="admin">{{ t('managementMcp.adminScope') }}</option>
-          </select>
-          <p id="mcp-scope-hint" class="mt-2 text-xs text-gray-500 dark:text-gray-400">{{ scope === 'admin' ? t('managementMcp.adminScopeHint') : t('managementMcp.userScopeHint') }}</p>
-        </div>
-        <div>
-          <label for="mcp-consent-permissions" class="input-label">{{ t('managementMcp.permissions') }}</label>
-          <select id="mcp-consent-permissions" v-model="readOnly" class="input" :disabled="submitting" aria-describedby="mcp-permissions-hint">
-            <option :value="true">{{ t('managementMcp.readOnly') }}</option>
-            <option :value="false">{{ t('managementMcp.readWrite') }}</option>
-          </select>
-          <p id="mcp-permissions-hint" class="mt-2 text-xs" :class="readOnly ? 'text-gray-500 dark:text-gray-400' : 'text-amber-700 dark:text-amber-400'">{{ readOnly ? t('managementMcp.readOnlyHint') : t('managementMcp.readWriteHint') }}</p>
-          <p v-if="scope === 'admin' && !readOnly" data-testid="admin-write-hint" class="mt-1 text-xs text-amber-700 dark:text-amber-400">{{ t('managementMcp.adminWriteHint') }}</p>
-        </div>
-        <p v-if="submitError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ submitError }}</p>
-        <div class="flex justify-end gap-3 border-t border-gray-100 pt-5 dark:border-dark-700">
-          <button data-testid="deny" type="button" class="btn btn-secondary" :disabled="submitting" @click="decide(false)">{{ t('managementMcp.deny') }}</button>
-          <button data-testid="approve" type="submit" class="btn btn-primary" :disabled="submitting">{{ submitting ? t('common.processing') : t('managementMcp.approve') }}</button>
+
+        <div class="au-form">
+          <div class="au-field">
+            <label for="mcp-consent-scope" class="au-label">{{ t('managementMcp.scope') }}</label>
+            <select id="mcp-consent-scope" v-model="scope" class="input au-select" :disabled="submitting" aria-describedby="mcp-scope-hint">
+              <option value="user">{{ t('managementMcp.userScope') }}</option>
+              <option v-if="authStore.canAccessAdmin" value="admin">{{ t('managementMcp.adminScope') }}</option>
+            </select>
+            <p id="mcp-scope-hint" class="au-msg au-msg--hint">{{ scope === 'admin' ? t('managementMcp.adminScopeHint') : t('managementMcp.userScopeHint') }}</p>
+          </div>
+          <div class="au-field">
+            <label for="mcp-consent-permissions" class="au-label">{{ t('managementMcp.permissions') }}</label>
+            <select id="mcp-consent-permissions" v-model="readOnly" class="input au-select" :disabled="submitting" aria-describedby="mcp-permissions-hint">
+              <option :value="true">{{ t('managementMcp.readOnly') }}</option>
+              <option :value="false">{{ t('managementMcp.readWrite') }}</option>
+            </select>
+            <p id="mcp-permissions-hint" class="au-msg" :class="readOnly ? 'au-msg--hint' : 'au-msg--warn'">{{ readOnly ? t('managementMcp.readOnlyHint') : t('managementMcp.readWriteHint') }}</p>
+            <p v-if="scope === 'admin' && !readOnly" data-testid="admin-write-hint" class="au-msg au-msg--warn">{{ t('managementMcp.adminWriteHint') }}</p>
+          </div>
+
+          <p v-if="submitError" role="alert" class="au-msg au-msg--err au-msg--lg">{{ submitError }}</p>
+
+          <div class="au-actions">
+            <button data-testid="deny" type="button" class="btn btn--secondary" :disabled="submitting" @click="decide(false)">{{ t('managementMcp.deny') }}</button>
+            <button data-testid="approve" type="submit" class="btn btn--primary" :disabled="submitting">{{ submitting ? t('common.processing') : t('managementMcp.approve') }}</button>
+          </div>
         </div>
       </form>
     </section>
     <TotpStepUpDialog :controller="stepUp" />
-  </main>
+  </AuthLayout>
 </template>
 
 <script setup lang="ts">
@@ -73,7 +77,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { mcpAPI, type MCPAccessScope, type MCPAuthorization, type MCPConsent } from '@/api/mcp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
-import { Icon } from '@/components/icons'
+import AuthLayout from '@/components/layout/AuthLayout.vue'
 import { isStepUpBlocked, isStepUpCancelled, stepUpBlockReason, useStepUp } from '@/composables/useStepUp'
 import { useAuthStore } from '@/stores/auth'
 

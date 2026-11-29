@@ -11,7 +11,7 @@
       <p>{{ t('adminAccessKeys.secretWarning') }}</p>
       <code class="set-code set-code--block select-all">{{ secret }}</code>
       <div class="set-inline-acts">
-        <button type="button" class="btn btn-secondary btn-sm" @click="copySecret">{{ t('adminAccessKeys.copySecret') }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="copySecret">{{ secretCopied ? t('adminAccessKeys.copied') : t('adminAccessKeys.copySecret') }}</button>
         <button type="button" data-test="dismiss-secret" class="btn btn-ghost btn-sm" @click="secret = ''">{{ t('adminAccessKeys.dismissSecret') }}</button>
       </div>
     </div>
@@ -91,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from '@/composables/useClipboard'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as api from '@/api/admin/adminAccessKeys'
@@ -101,8 +102,8 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import { useAdminAccessKeyPermissions } from '@/composables/useAdminAccessKeyPermissions'
 import { isStepUpCancelled, useStepUp } from '@/composables/useStepUp'
 
@@ -247,7 +248,8 @@ async function deleteRecord(item: AdminKey) {
     notice.value = t('adminAccessKeys.removed')
   })
 }
-async function copySecret() { try { await navigator.clipboard.writeText(secret.value); notice.value = t('adminAccessKeys.copied') } catch { error.value = t('adminAccessKeys.copyFailed') } }
+const { copied: secretCopied, copyToClipboard } = useClipboard()
+function copySecret() { void copyToClipboard(secret.value) }
 function statusTone(item: AdminKey): StatusDotTone { return item.revoked_at ? 'error' : !item.enabled ? 'off' : item.expires_at && new Date(item.expires_at).getTime() <= Date.now() ? 'back' : 'ok' }
 function status(item: AdminKey) { return item.revoked_at ? t('adminAccessKeys.statusRevoked') : !item.enabled ? t('adminAccessKeys.statusDisabled') : item.expires_at && new Date(item.expires_at).getTime() <= Date.now() ? t('adminAccessKeys.statusExpired') : t('adminAccessKeys.statusEnabled') }
 onMounted(load)

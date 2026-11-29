@@ -1,137 +1,154 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <!-- 统计卡、日期范围与图表；1024 以下收起成日期范围 + 一行摘要（日期也控制下面的列表） -->
-      <UsageOverview :stats="usageStats" :show-account-cost="false" :strike-standard-cost="true">
-        <template #range>
-          <div class="flex items-center gap-2">
-            <span class="sr-only text-sm font-medium text-gray-700 dark:text-gray-300 sm:not-sr-only">{{ t('admin.dashboard.timeRange') }}:</span>
-            <DateRangePicker
-              v-model:start-date="startDate"
-              v-model:end-date="endDate"
-              @change="onDateRangeChange"
+    <PageBar
+      :title="t('nav.usage')"
+      :stamp="stamp"
+      :auto-refresh="auto"
+      :refresh-interval="REFRESH_MS"
+      :refreshing="loading || chartsLoading"
+      @update:auto-refresh="auto = $event"
+      @refresh="refreshData"
+    >
+      <template #scope>
+        <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
+      </template>
+      <template v-if="!toolbarSheet && filterTags.length" #filters>
+        <UiChip v-for="c in filterTags" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeFilterTag(c.key)" />
+      </template>
+      <template #actions>
+        <UiButton
+          v-if="!toolbarSheet"
+          ref="filterBtn"
+          variant="secondary"
+          icon="filter"
+          :label="t('admin.insight.usage.actions.filter')"
+          data-testid="usage-filter-open"
+          aria-haspopup="dialog"
+          @click="filterOpen = !filterOpen"
+        />
+        <UiButton ref="barMoreBtn" variant="ghost" icon="more" icon-only :label="t('admin.insight.usage.actions.more')" data-testid="usage-bar-more" aria-haspopup="menu" @click="barMoreOpen = !barMoreOpen" />
+        <UiMenu v-model:open="barMoreOpen" :anchor="barMoreAnchor" :items="barMoreItems" @select="onBarMore" />
+      </template>
+    </PageBar>
+
+    <UserUsageInsight
+      :stats="usageStats"
+      :stats-failed="statsFailed"
+      :trend="trendData"
+      :yesterday="yesterdayTrend"
+      :range="rangeId"
+      :span="{ start: startDate, end: endDate }"
+      :gran="granularity"
+      :now="loadedAt"
+      :range-text="rangeText"
+      :models="requestedModelStats"
+      :models-loading="modelStatsLoading"
+      :groups="groupStats"
+      :endpoints="inboundEndpointStats"
+      :filters="{ model: filters.model, group_id: filters.group_id }"
+      :metric="insightMetric"
+      :mode="insightMode"
+      :roll="insightRoll"
+      @update:metric="setInsightMetric"
+      @update:gran="setGran"
+      @filter="filterFromInsight"
+      @retry-stats="loadStats"
+    />
+
+    <section ref="filtersRootRef" class="paper ux-list" data-testid="usage-list-paper">
+      <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
+      <!-- The tab's fields, defined once: in the bar's popover from 1024px, in the list's bottom sheet below it. Each
+           carries its filter's key (data-filter), so focus can move to the same field when the form changes. -->
+      <DefineFields>
+        <template v-if="activeTab === 'errors'">
+          <div data-filter="error_api_key_id">
+            <label class="input-label">{{ t('usage.errors.keyName') }}</label>
+            <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
+          </div>
+          <div data-filter="error_model">
+            <label class="input-label">{{ t('usage.errors.model') }}</label>
+            <Select
+              v-model="errorFilter.model"
+              :options="errorModelOptions"
+              searchable
+              creatable
+              clearable
+              :placeholder="t('usage.errors.modelPlaceholder')"
+              @change="applyErrorFilters"
             />
+          </div>
+          <div data-filter="error_category">
+            <label class="input-label">{{ t('usage.errors.category') }}</label>
+            <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
+          </div>
+          <div data-filter="error_status_code">
+            <label class="input-label">{{ t('usage.errors.status') }}</label>
+            <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
           </div>
         </template>
-        <template #granularity>
-          <div class="flex items-center gap-2">
-            <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.granularity') }}:</span>
-            <div class="w-28">
-              <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
-            </div>
+        <template v-else>
+          <div data-filter="api_key_id">
+            <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
+            <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="model">
+            <label class="input-label">{{ t('usage.model') }}</label>
+            <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
+          </div>
+          <div data-filter="group_id">
+            <label class="input-label">{{ t('admin.usage.group') }}</label>
+            <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
+          </div>
+          <div data-filter="request_type">
+            <label class="input-label">{{ t('usage.type') }}</label>
+            <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="native_compaction_v2">
+            <label class="input-label">{{ t('usage.compactionFilter') }}</label>
+            <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="billing_type" v-if="subscriptionFeatureEnabled">
+            <label class="input-label">{{ t('admin.usage.billingType') }}</label>
+            <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="billing_mode">
+            <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
+            <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
           </div>
         </template>
-        <template #charts>
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <ModelDistributionChart
-              v-model:metric="modelDistributionMetric"
-              :model-stats="requestedModelStats"
-              :loading="modelStatsLoading"
-              :show-source-toggle="false"
-              :show-metric-toggle="true"
-              :enable-breakdown="false"
-              :show-account-cost="false"
-              :start-date="startDate"
-              :end-date="endDate"
-            />
-            <GroupDistributionChart
-              v-model:metric="groupDistributionMetric"
-              :group-stats="groupStats"
-              :loading="chartsLoading"
-              :show-metric-toggle="true"
-              :enable-breakdown="false"
-              :show-account-cost="false"
-              :start-date="startDate"
-              :end-date="endDate"
-            />
-          </div>
+      </DefineFields>
 
-          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <EndpointDistributionChart
-              v-model:source="endpointDistributionSource"
-              v-model:metric="endpointDistributionMetric"
-              :endpoint-stats="inboundEndpointStats"
-              :upstream-endpoint-stats="upstreamEndpointStats"
-              :endpoint-path-stats="endpointPathStats"
-              :loading="endpointStatsLoading"
-              :show-source-toggle="false"
-              :show-metric-toggle="true"
-              :enable-breakdown="false"
-              :title="t('usage.endpointDistribution')"
-              :start-date="startDate"
-              :end-date="endDate"
-            />
-            <TokenUsageTrend :trend-data="trendData" :loading="chartsLoading" />
-          </div>
-        </template>
-      </UsageOverview>
+      <header class="ux-list__head">
+        <UiSegmented
+          v-if="errorViewEnabled"
+          class="ux-list__tabs"
+          :model-value="activeTab"
+          :options="detailTabs"
+          size="sm"
+          :aria-label="t('usage.tabs.usage')"
+          data-testid="usage-detail-tabs"
+          @update:model-value="($event as string) === 'errors' ? switchToErrors() : switchToUsage()"
+        />
+        <h2 v-else class="uu-list__title">{{ t('usage.tabs.usage') }}</h2>
+        <span v-if="!toolbarSheet" class="ux-list__info">
+          <span class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
+          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        </span>
+        <span v-if="!toolbarSheet" class="ux-list__tools">
+          <UsageColumnSettings
+            :columns="currentToggleableColumns"
+            :is-visible="isCurrentColumnVisible"
+            :at-default="currentColumnsAtDefault"
+            @toggle="toggleCurrentColumn"
+            @reset="resetCurrentColumns"
+          />
+        </span>
+      </header>
 
-      <div ref="filtersRootRef" class="card p-4 sm:p-6">
-        <!-- The tab's fields, defined once: in the row from 1024px, in the phone toolbar's bottom sheet below it. Each
-             carries its filter's key (data-filter), so focus can move to the same field when the form changes. -->
-        <DefineFields>
-          <template v-if="activeTab === 'errors'">
-            <div data-filter="error_api_key_id" class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.errors.keyName') }}</label>
-              <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
-            </div>
-            <div data-filter="error_model" class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.errors.model') }}</label>
-              <Select
-                v-model="errorFilter.model"
-                :options="errorModelOptions"
-                searchable
-                creatable
-                clearable
-                :placeholder="t('usage.errors.modelPlaceholder')"
-                @change="applyErrorFilters"
-              />
-            </div>
-            <div data-filter="error_category" class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('usage.errors.category') }}</label>
-              <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
-            </div>
-            <div data-filter="error_status_code" class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.errors.status') }}</label>
-              <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
-            </div>
-          </template>
-          <template v-else>
-            <div data-filter="api_key_id" class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
-              <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="model" class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.model') }}</label>
-              <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
-            </div>
-            <div data-filter="group_id" class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.group') }}</label>
-              <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
-            </div>
-            <div data-filter="request_type" class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.type') }}</label>
-              <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="native_compaction_v2" class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.compactionFilter') }}</label>
-              <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="billing_type" v-if="subscriptionFeatureEnabled" class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.billingType') }}</label>
-              <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="billing_mode" class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
-              <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
-            </div>
-          </template>
-        </DefineFields>
-
-        <!-- Below 1024px (mobile list plan; the fields are a long form): "Filters n" opens them in a bottom sheet (applied
-             at once), the chosen ones as removable tags; the count, "Filters" (no search here, so it joins this row),
-             refresh, columns and "more" (reset, export) on one row. -->
-        <TableToolbar v-if="toolbarSheet" filter-sheet sheet-below="desktop" :filter-count="filterTags.length" data-testid="usage-filters-phone" @clear-filters="clearAllFilters">
+      <!-- Below 1024px (mobile list plan; the fields are a long form): "Filters n" opens them in a bottom sheet (applied
+           at once), the chosen ones as removable tags; the count, columns and "more" (reset, export) on one row. -->
+      <div v-if="toolbarSheet" class="p-4 pt-2">
+        <TableToolbar filter-sheet sheet-below="desktop" :filter-count="filterTags.length" data-testid="usage-filters-phone" @clear-filters="clearAllFilters">
           <template #sheet>
             <div class="grid gap-4"><ReuseFields /></div>
           </template>
@@ -146,16 +163,6 @@
             </template>
           </template>
           <template #actions>
-            <button
-              type="button"
-              class="table-toolbar__icon-btn table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              :disabled="activeTab === 'errors' ? errorLoading : loading"
-              data-testid="usage-refresh"
-              @click="refreshData"
-            >
-              <Icon name="refresh" size="sm" />
-            </button>
             <UsageColumnSettings
               variant="sheet"
               :columns="currentToggleableColumns"
@@ -164,67 +171,37 @@
               @toggle="toggleCurrentColumn"
               @reset="resetCurrentColumns"
             />
-            <button
-              type="button"
-              class="table-toolbar__icon-btn table-toolbar__icon"
-              aria-haspopup="dialog"
-              :aria-label="t('common.more')"
-              data-testid="usage-more"
-              @click="moreOpen = true"
-            >
-              <Icon name="more" size="sm" />
-            </button>
           </template>
         </TableToolbar>
-        <BottomSheet v-if="toolbarSheet" :show="moreOpen" :title="t('common.more')" test-id="usage-more-sheet" @close="moreOpen = false">
-          <div class="grid gap-3">
-            <button type="button" class="btn btn-secondary w-full" @click="moreOpen = false; resetFilters()">{{ t('common.reset') }}</button>
-            <button v-if="activeTab !== 'errors'" type="button" class="btn btn-primary w-full" :disabled="exporting" @click="moreOpen = false; exportToCSV()">
-              {{ exporting ? t('usage.exporting') : t('usage.exportCsv') }}
-            </button>
-          </div>
-        </BottomSheet>
-
-        <div v-if="!toolbarSheet" ref="filtersRowRef" class="flex flex-wrap items-end justify-between gap-4">
-          <div class="flex flex-1 flex-wrap items-end gap-4 max-lg:basis-full">
-            <ReuseFields />
-          </div>
-
-          <div class="flex w-full flex-wrap items-center justify-end gap-3 sm:ml-auto sm:w-auto">
-            <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
-            <button type="button" @click="refreshData" :disabled="activeTab === 'errors' ? errorLoading : loading" class="btn btn-secondary">
-              {{ t('common.refresh') }}
-            </button>
-            <button type="button" @click="resetFilters" class="btn btn-secondary">
-              {{ t('common.reset') }}
-            </button>
-            <UsageColumnSettings
-              :columns="currentToggleableColumns"
-              :is-visible="isCurrentColumnVisible"
-              :at-default="currentColumnsAtDefault"
-              @toggle="toggleCurrentColumn"
-              @reset="resetCurrentColumns"
-            />
-            <button v-if="activeTab !== 'errors'" type="button" @click="exportToCSV" :disabled="exporting" class="btn btn-primary">
-              {{ exporting ? t('usage.exporting') : t('usage.exportCsv') }}
-            </button>
-          </div>
-        </div>
       </div>
 
+      <UiPopover
+        v-if="!toolbarSheet"
+        :open="filterOpen"
+        :anchor="filterAnchor"
+        placement="bottom-end"
+        padded
+        panel-class="uu-fpop"
+        :aria-label="t('common.filter')"
+        @update:open="(v: boolean) => (filterOpen = v)"
+      >
+        <div ref="filtersRowRef" class="uu-fpop__grid" data-testid="usage-filters-pop">
+          <ReuseFields />
+        </div>
+        <div class="uu-fpop__foot">
+          <button type="button" class="btn btn-secondary" :disabled="!filterTags.length" @click="clearAllFilters">{{ t('common.reset') }}</button>
+        </div>
+      </UiPopover>
+
+      <!-- The export tasks sit flat on the list paper, a band above the table -->
       <UsageExportTasks ref="exportPanel" scope="user" @busy="exporting = $event" />
 
-      <div v-if="errorViewEnabled" class="flex gap-2 border-b border-gray-200 dark:border-dark-700">
-        <button class="tab" :class="{ 'tab-active': activeTab === 'usage' }" @click="activeTab = 'usage'">
-          {{ t('usage.tabs.usage') }}
-        </button>
-        <button class="tab" :class="{ 'tab-active': activeTab === 'errors' }" @click="switchToErrors">
-          {{ t('usage.tabs.errors') }}
-        </button>
-      </div>
-
-      <template v-if="activeTab === 'usage'">
+      <!-- overflow-clip, not hidden: the table's sticky header must follow the page scroll -->
+      <div v-show="activeTab === 'usage'" class="overflow-clip">
         <UsageTable
+          flat
+          row-open
+          :row-class="usageRowClass"
           :data="usageLogs"
           :loading="loading"
           :columns="visibleColumns"
@@ -238,8 +215,8 @@
           :scroll-label="t('usage.tabs.usage')"
           @sort="handleSort"
           @ipGeoBatchFailed="handleIpGeoBatchFailed"
+          @open="openRequest"
         />
-
         <Pagination
           v-if="pagination.total > 0"
           :page="pagination.page"
@@ -248,59 +225,82 @@
           @update:page="handlePageChange"
           @update:pageSize="handlePageSizeChange"
         />
-      </template>
+      </div>
 
-      <UserErrorRequestsTable
-        v-else-if="errorViewEnabled"
-        :rows="errorRows"
-        :total="errorTotal"
-        :loading="errorLoading"
-        :page="errorPage"
-        :page-size="errorPageSize"
-        :visible-column-keys="errVisibleColumnKeys"
-        :sort-by="errorSortBy"
-        :sort-order="errorSortOrder"
-        :scroll-label="t('usage.tabs.errors')"
-        @sort="onErrorSort"
-        @update:page="onErrorPage"
-        @update:pageSize="onErrorPageSize"
-        @ipGeoBatchFailed="handleIpGeoBatchFailed"
-      />
-    </div>
+      <div v-if="errorViewEnabled" v-show="activeTab === 'errors'" class="uu-errors">
+        <UserErrorRequestsTable
+          :rows="errorRows"
+          :total="errorTotal"
+          :loading="errorLoading"
+          :page="errorPage"
+          :page-size="errorPageSize"
+          :visible-column-keys="errVisibleColumnKeys"
+          :sort-by="errorSortBy"
+          :sort-order="errorSortOrder"
+          :scroll-label="t('usage.tabs.errors')"
+          @sort="onErrorSort"
+          @update:page="onErrorPage"
+          @update:pageSize="onErrorPageSize"
+          @ipGeoBatchFailed="handleIpGeoBatchFailed"
+        />
+      </div>
+    </section>
+
+    <UserRequestDrawer
+      :row="openRow"
+      :list="usageLogs.map((r) => r.id)"
+      :index="openIndex"
+      :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
+      :show-cache-hit-rate="appStore.cachedPublicSettings?.user_usage_cache_hit_rate_enabled === true"
+      @close="openRow = null"
+      @step="stepRequest"
+    />
   </AppLayout>
-
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+/*
+ * The user usage page (batch 4, after the admin usage page 2A): the bar (range, the filters' chips, "Filters", ⋯ with
+ * reset and export), the insight paper (KPI band, trend, distribution; a model or a group filters the list), and the
+ * list paper (usage and, when the site allows, error requests; columns; the request drawer). Every filter is the
+ * page's as before; below 1024px the filters sit in the list's bottom sheet.
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
 import { FeatureFlags, resolveFeatureFlag } from '@/utils/featureFlags'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
-import DateRangePicker from '@/components/common/DateRangePicker.vue'
-import UsageOverview from '@/components/admin/usage/UsageOverview.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem } from '@/components/ui/types'
+import InsightRange from '@/components/admin/insight/InsightRange.vue'
+import { addDays, defaultGran, hhmm, localDate, shortDay, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import type { InsightMetric } from '@/components/admin/insight/insightFormat'
+import type { MorphMode } from '@/components/viz'
 import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
 import UsageFilterTags, { type UsageFilterTag } from '@/components/admin/usage/UsageFilterTags.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { useFilterFocusHandoff } from '@/components/admin/usage/useFilterFocusHandoff'
-import BottomSheet from '@/components/common/BottomSheet.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
 import { usePhoneViewport, useTableViewport } from '@/composables/useTableViewport'
 import { createReusableTemplate } from '@vueuse/core'
 import { useColumnVisibility } from '@/composables/useColumnVisibility'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
-import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'
-import GroupDistributionChart from '@/components/charts/GroupDistributionChart.vue'
-import EndpointDistributionChart from '@/components/charts/EndpointDistributionChart.vue'
-import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
-import Icon from '@/components/icons/Icon.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
+import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
+import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
+import { isMotionReduced } from '@/composables/useAppearance'
 import type {
   ApiKey,
   EndpointStat,
@@ -315,26 +315,28 @@ import type {
 } from '@/types'
 import type { Column } from '@/components/common/types'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
+import '@/components/admin/usage/usage.css'
+import '@/components/user/usage/userUsage.css'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const route = useRoute()
 
-type DistributionMetric = 'tokens' | 'actual_cost'
-type EndpointSource = 'inbound' | 'upstream' | 'path'
-
+const REFRESH_MS = 30_000
 const usageStats = ref<UsageStatsResponse | null>(null)
 const usageLogs = ref<UsageLog[]>([])
 const trendData = ref<TrendDataPoint[]>([])
+const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 const requestedModelStats = ref<ModelStat[]>([])
 const groupStats = ref<GroupStat[]>([])
 const inboundEndpointStats = ref<EndpointStat[]>([])
-const upstreamEndpointStats = ref<EndpointStat[]>([])
-const endpointPathStats = ref<EndpointStat[]>([])
+const generatedAt = ref<string | null>(null)
+/** The moment the trend was read for (its running bucket and "now") */
+const loadedAt = ref(Date.now())
 
 const loading = ref(false)
 const chartsLoading = ref(false)
 const modelStatsLoading = ref(false)
-const endpointStatsLoading = ref(false)
 const exporting = ref(false)
 const errorRows = ref<UserErrorRequest[]>([])
 const errorLoading = ref(false)
@@ -391,33 +393,96 @@ let abortController: AbortController | null = null
 let chartReqSeq = 0
 let statsReqSeq = 0
 let modelStatsReqSeq = 0
+let ydayReqSeq = 0
 
-const formatLocalDate = (date: Date): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-
-const getLast24HoursRangeDates = () => {
-  const end = new Date()
-  const start = new Date(end.getTime() - 24 * 60 * 60 * 1000)
-  return { start: formatLocalDate(start), end: formatLocalDate(end) }
+/* ---------------- range (today · 7 days · 30 days · custom), in the browser's calendar ---------------- */
+/** Today in the browser's calendar; refreshes and the page showing again move it (and a relative range) past midnight. */
+const todayDate = ref(localDate(new Date()))
+const rangeId = ref<RangeId>('today')
+const customSpan = ref<DateSpan | null>(null)
+const initialSpan = spanOf('today', new Date())
+const startDate = ref(initialSpan.start)
+const endDate = ref(initialSpan.end)
+const granularity = ref<Gran>(defaultGran('today', initialSpan))
+const rangeOf = (start: string, end: string): RangeId => {
+  const today = todayDate.value
+  if (end !== today) return 'custom'
+  if (start === today) return 'today'
+  if (start === addDays(today, -6)) return 'd7'
+  if (start === addDays(today, -29)) return 'd30'
+  return 'custom'
+}
+const rangeText = computed(() => {
+  if (rangeId.value !== 'custom') return t(`admin.insight.range.${rangeId.value}`)
+  return startDate.value === endDate.value ? shortDay(startDate.value) : `${shortDay(startDate.value)} – ${shortDay(endDate.value)}`
+})
+function applyDates(span: DateSpan) {
+  todayDate.value = localDate(new Date())
+  startDate.value = span.start
+  endDate.value = span.end
+  rangeId.value = rangeOf(span.start, span.end)
+  customSpan.value = rangeId.value === 'custom' ? span : null
+  filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
+  granularity.value = defaultGran('custom', span)
+}
+/**
+ * Past midnight "today", the last 7 and the last 30 days move to the new date (a span the user chose stays); the
+ * granularity stays as chosen. True when the dates moved: the lists then go back to their first page.
+ */
+function followCalendar(): boolean {
+  const today = localDate(new Date())
+  if (today === todayDate.value) return false
+  todayDate.value = today
+  if (rangeId.value === 'custom') return false
+  const span = spanOf(rangeId.value, new Date())
+  startDate.value = span.start
+  endDate.value = span.end
+  filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
+  pagination.page = 1
+  errorPage.value = 1
+  return true
+}
+function setRange(r: RangeId) {
+  if (r === rangeId.value) return
+  insightMode.value = 'morph'
+  applyDates(spanOf(r, new Date()))
+  applyFilters()
+}
+function applyCustom(span: DateSpan) {
+  insightMode.value = 'morph'
+  applyDates(span)
+  applyFilters()
+}
+function setGran(g: Gran) {
+  if (g === granularity.value) return
+  insightMode.value = 'morph'
+  granularity.value = g
+  void loadChartData()
+  void loadYesterday()
 }
 
-const getGranularityForRange = (start: string, end: string): 'day' | 'hour' => {
-  const startTime = new Date(`${start}T00:00:00`).getTime()
-  const endTime = new Date(`${end}T00:00:00`).getTime()
-  return Math.ceil((endTime - startTime) / (1000 * 60 * 60 * 24)) <= 1 ? 'hour' : 'day'
+/* ---------------- insight paper ---------------- */
+const insightMetric = ref<InsightMetric>('tokens')
+const insightMode = ref<MorphMode>('grow')
+const insightRoll = ref(false)
+function setInsightMetric(m: InsightMetric) {
+  insightMode.value = 'morph'
+  insightMetric.value = m
+}
+/** A model or a group row of the distribution filters the list (again: clears it). */
+function filterFromInsight(f: { model?: string; group_id?: number }) {
+  insightMode.value = 'morph'
+  if ('model' in f) filters.value = { ...filters.value, model: f.model }
+  if ('group_id' in f) filters.value = { ...filters.value, group_id: f.group_id }
+  applyFilters()
 }
 
-const defaultRange = getLast24HoursRangeDates()
-const startDate = ref(defaultRange.start)
-const endDate = ref(defaultRange.end)
-const granularity = ref<'day' | 'hour'>(getGranularityForRange(startDate.value, endDate.value))
-
-const modelDistributionMetric = ref<DistributionMetric>('tokens')
-const groupDistributionMetric = ref<DistributionMetric>('tokens')
-const endpointDistributionMetric = ref<DistributionMetric>('tokens')
-const endpointDistributionSource = ref<EndpointSource>('inbound')
 const activeTab = ref<'usage' | 'errors'>('usage')
 const errorViewEnabled = computed(() => appStore.cachedPublicSettings?.allow_user_view_error_requests ?? false)
+const detailTabs = computed(() => [
+  { value: 'usage', label: t('usage.tabs.usage') },
+  { value: 'errors', label: t('usage.tabs.errors') },
+])
 
 const filters = ref<UsageQueryParams>({
   start_date: startDate.value,
@@ -440,10 +505,6 @@ const sortState = reactive({
 /** The sort the list is requested with: the table's headers follow it (DataTable's page-owned sort). */
 const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sort_order }))
 
-const granularityOptions = computed<SelectOption[]>(() => [
-  { value: 'day', label: t('admin.dashboard.day') },
-  { value: 'hour', label: t('admin.dashboard.hour') },
-])
 const requestTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allTypes') },
   { value: 'ws_v2', label: t('usage.ws') },
@@ -528,24 +589,22 @@ const loadLogs = async () => {
   }
 }
 
+/** The stats belong to the filters they were read for: a failed read clears the last figures and says so. */
+const statsFailed = ref(false)
 const loadStats = async () => {
   const seq = ++statsReqSeq
-  endpointStatsLoading.value = true
   try {
     const stats = await usageAPI.getStats(normalizedFilters.value)
     if (seq !== statsReqSeq) return
     usageStats.value = stats
     inboundEndpointStats.value = stats.endpoints || []
-    upstreamEndpointStats.value = []
-    endpointPathStats.value = []
+    statsFailed.value = false
   } catch (error) {
     if (seq !== statsReqSeq) return
     console.error('Failed to load usage stats:', error)
+    usageStats.value = null
     inboundEndpointStats.value = []
-    upstreamEndpointStats.value = []
-    endpointPathStats.value = []
-  } finally {
-    if (seq === statsReqSeq) endpointStatsLoading.value = false
+    statsFailed.value = true
   }
 }
 
@@ -581,8 +640,10 @@ const loadChartData = async () => {
       include_group_stats: true,
     })
     if (seq !== chartReqSeq) return
+    loadedAt.value = Date.now()
     trendData.value = snapshot.trend || []
     groupStats.value = snapshot.groups || []
+    generatedAt.value = snapshot.generated_at ?? generatedAt.value
   } catch (error) {
     if (seq !== chartReqSeq) return
     console.error('Failed to load chart data:', error)
@@ -590,6 +651,22 @@ const loadChartData = async () => {
     groupStats.value = []
   } finally {
     if (seq === chartReqSeq) chartsLoading.value = false
+  }
+}
+
+/** Today by hour: yesterday's same hours, with the same filters, as the trend's dashed line. */
+const loadYesterday = async () => {
+  const seq = ++ydayReqSeq
+  if (rangeId.value !== 'today' || granularity.value !== 'hour') {
+    yesterdayTrend.value = null
+    return
+  }
+  const y = addDays(todayDate.value, -1)
+  try {
+    const r = await usageAPI.getDashboardTrend({ ...normalizedFilters.value, start_date: y, end_date: y, granularity: 'hour' })
+    if (seq === ydayReqSeq) yesterdayTrend.value = r.trend || []
+  } catch {
+    if (seq === ydayReqSeq) yesterdayTrend.value = null
   }
 }
 
@@ -603,36 +680,39 @@ const refreshModelOptions = (models: ModelStat[]) => {
   modelOptionValues.value = Array.from(set).sort()
 }
 
-const applyFilters = () => {
-  pagination.page = 1
-  void loadLogs()
+const loadInsight = () => {
   void loadStats()
   void loadModelStats()
   void loadChartData()
+  void loadYesterday()
+}
+
+const applyFilters = () => {
+  pagination.page = 1
+  openRow.value = null
+  void loadLogs()
+  loadInsight()
   resetErrorRows()
 }
 
 const refreshData = () => {
+  insightMode.value = 'morph'
+  followCalendar()
   void loadLogs()
-  void loadStats()
-  void loadModelStats()
-  void loadChartData()
+  loadInsight()
   if (activeTab.value === 'errors') void loadErrors()
 }
 
 const resetFilters = () => {
-  const range = getLast24HoursRangeDates()
-  startDate.value = range.start
-  endDate.value = range.end
+  applyDates(spanOf('today', new Date()))
   filters.value = {
-    start_date: range.start,
-    end_date: range.end,
+    start_date: startDate.value,
+    end_date: endDate.value,
     request_type: undefined,
     native_compaction_v2: null,
     billing_type: null,
     billing_mode: null,
   }
-  granularity.value = getGranularityForRange(range.start, range.end)
   applyFilters()
   if (activeTab.value === 'errors') {
     errorFilter.value = { model: '', category: '', api_key_id: null, status_code: null }
@@ -640,23 +720,16 @@ const resetFilters = () => {
   }
 }
 
-const onDateRangeChange = (range: { startDate: string; endDate: string; preset: string | null }) => {
-  startDate.value = range.startDate
-  endDate.value = range.endDate
-  filters.value.start_date = range.startDate
-  filters.value.end_date = range.endDate
-  granularity.value = getGranularityForRange(range.startDate, range.endDate)
-  applyFilters()
-}
-
 const handlePageChange = (page: number) => {
   pagination.page = page
+  openRow.value = null
   void loadLogs()
 }
 
 const handlePageSizeChange = (pageSize: number) => {
   pagination.page_size = pageSize
   pagination.page = 1
+  openRow.value = null
   void loadLogs()
 }
 
@@ -676,12 +749,96 @@ const exportToCSV = async () => {
   await exportPanel.value?.create({ ...buildUsageListParams(1, 100) })
 }
 
+/* ---------------- bar: stamp, auto refresh, filters popover, more ---------------- */
+const stamp = computed(() => (generatedAt.value ? { time: hhmm(generatedAt.value) ?? '', tip: t('admin.insight.stampTip') } : null))
+const auto = ref(false)
+let timer: ReturnType<typeof setInterval> | undefined
+/** A list the automatic refresh skipped while its tab was hidden reads again when the tab shows. */
+const staleLists = new Set<'usage' | 'errors'>()
+function tick() {
+  if (document.visibilityState === 'hidden') return
+  insightMode.value = 'none'
+  insightRoll.value = !isMotionReduced()
+  followCalendar()
+  if (activeTab.value === 'errors') {
+    void loadErrors()
+    staleLists.add('usage')
+  } else {
+    void loadLogs()
+    if (errorRows.value.length) staleLists.add('errors')
+  }
+  loadInsight()
+}
+/** The page showing again after midnight: a relative range reads the new date. */
+function onVisible() {
+  if (document.visibilityState !== 'visible' || !followCalendar()) return
+  void loadLogs()
+  loadInsight()
+  if (activeTab.value === 'errors') void loadErrors()
+  else if (errorRows.value.length) staleLists.add('errors')
+}
+watch(auto, (on) => {
+  clearInterval(timer)
+  if (on) timer = setInterval(tick, REFRESH_MS)
+})
+const filterBtn = ref<InstanceType<typeof UiButton> | null>(null)
+const filterAnchor = computed(() => (filterBtn.value?.$el as HTMLElement | undefined) ?? null)
+const filterOpen = ref(false)
+const barMoreBtn = ref<InstanceType<typeof UiButton> | null>(null)
+const barMoreAnchor = computed(() => (barMoreBtn.value?.$el as HTMLElement | undefined) ?? null)
+const barMoreOpen = ref(false)
+const barMoreItems = computed<MenuItem[]>(() => [
+  { key: 'reset', label: t('common.reset'), icon: 'refresh' as const },
+  ...(activeTab.value !== 'errors'
+    ? [{ key: 'export', label: exporting.value ? t('usage.exporting') : t('usage.exportCsv'), icon: 'download' as const, disabled: exporting.value }]
+    : []),
+])
+function onBarMore(item: MenuItem) {
+  if (item.key === 'reset') resetFilters()
+  else if (item.key === 'export') void exportToCSV()
+}
+
+/* ---------------- request drawer ---------------- */
+const openRow = ref<UsageLog | null>(null)
+const openIndex = computed(() => (openRow.value ? usageLogs.value.findIndex((r) => r.id === openRow.value!.id) : -1))
+function openRequest(row: UsageLog) {
+  openRow.value = row
+}
+function stepRequest(dir: -1 | 1) {
+  const next = usageLogs.value[openIndex.value + dir]
+  if (next) openRow.value = next
+}
+const usageRowClass = (row: UsageLog) => (openRow.value && openRow.value.id === row.id ? 'is-active' : undefined)
+
 // Below 768px the first column is frozen as the row's identity: the API key (and the errors tab's key name) cannot be
 // hidden there; from 768px they follow the saved preference as before.
 const phone = usePhoneViewport()
 const ALWAYS_VISIBLE_WIDE = ['created_at']
 const alwaysVisible = computed(() => (phone.value ? ['api_key', ...ALWAYS_VISIBLE_WIDE] : ALWAYS_VISIBLE_WIDE))
-const DEFAULT_HIDDEN_COLUMNS = ['user_agent']
+// The redesign's two-line cells carry the group (under the key), the type and reasoning (under the model); the
+// endpoint, IP and billing mode are in the request drawer. They stay in the column settings.
+const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'user_agent']
+const COLUMNS_VERSION_KEY = 'user-usage-columns-version'
+const COLUMNS_VERSION = 2
+/** A saved wide set from before the two-line cells: the columns those cells now repeat are hidden once. */
+const migrateWideColumns = (hidden: Set<string>) => {
+  let stored = 1
+  try {
+    stored = Number(localStorage.getItem(COLUMNS_VERSION_KEY) ?? '1')
+    if (stored < COLUMNS_VERSION) localStorage.setItem(COLUMNS_VERSION_KEY, String(COLUMNS_VERSION))
+  } catch {
+    return false
+  }
+  if (stored >= COLUMNS_VERSION) return false
+  let changed = false
+  for (const key of ['reasoning_effort', 'group', 'stream']) {
+    if (!hidden.has(key)) {
+      hidden.add(key)
+      changed = true
+    }
+  }
+  return changed
+}
 // Below 768px (mobile list plan): API key (frozen), model, tokens, cost, latency and time; the rest in the settings.
 const NARROW_DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'user_agent']
 const HIDDEN_COLUMNS_KEY = 'user-usage-hidden-columns'
@@ -697,7 +854,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
   { key: 'tokens', label: t('usage.tokens'), sortable: false },
   { key: 'cost', label: t('usage.cost'), sortable: false },
-  { key: 'latency', label: t('usage.latency'), sortable: false },
+  { key: 'latency', label: t('usage.latencyFirstToken'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
   { key: 'user_agent', label: t('usage.userAgent'), sortable: false },
 ])
@@ -705,7 +862,7 @@ const allColumns = computed<Column[]>(() => [
 const toggleableColumns = computed(() => allColumns.value.filter((col) => !alwaysVisible.value.includes(col.key)))
 const usageColumns = useColumnVisibility({
   keys: computed(() => toggleableColumns.value.map((col) => col.key)),
-  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS },
+  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS, migrate: migrateWideColumns },
   narrow: { storageKey: `${HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS },
 })
 const visibleColumns = computed(() =>
@@ -774,13 +931,11 @@ const hiddenSort = computed(() => {
   return { label: column.label, order: (errors ? errorSortOrder.value : sortState.sort_order) as 'asc' | 'desc' }
 })
 
-// ---- Phone toolbar (mobile list plan): the fields in a bottom sheet, the chosen ones as tags ----
+// ---- Filters: the bar's popover from 1024px, the list's bottom sheet below (mobile list plan) ----
 const [DefineFields, ReuseFields] = createReusableTemplate()
-/** Below 1024px the toolbar with the bottom sheet (TableToolbar's sheetBelow 'desktop'); the columns still switch at 768px. */
 const { desktop } = useTableViewport()
 const toolbarSheet = computed(() => !desktop.value)
-const moreOpen = ref(false)
-watch(toolbarSheet, (on) => { if (!on) moreOpen.value = false })
+watch(toolbarSheet, (on) => { if (on) filterOpen.value = false })
 const filtersRootRef = ref<HTMLElement | null>(null)
 const filtersRowRef = ref<HTMLElement | null>(null)
 useFilterFocusHandoff(toolbarSheet, filtersRootRef, filtersRowRef)
@@ -861,17 +1016,23 @@ const loadFilterOptions = async () => {
   }
 }
 
+let errorReqSeq = 0
 const resetErrorRows = () => {
   errorPage.value = 1
+  staleLists.delete('errors')
   if (activeTab.value === 'errors') {
     void loadErrors()
   } else {
+    errorReqSeq++
+    errorLoading.value = false
     errorRows.value = []
     errorTotal.value = 0
   }
 }
 
+/** Rows, total, the failure message and loading come only from the newest error request (as the usage list). */
 const loadErrors = async () => {
+  const seq = ++errorReqSeq
   errorLoading.value = true
   try {
     const resp = await usageAPI.listMyErrorRequests({
@@ -886,13 +1047,15 @@ const loadErrors = async () => {
       sort_by: errorSortBy.value,
       sort_order: errorSortOrder.value,
     })
+    if (seq !== errorReqSeq) return
     errorRows.value = resp.items
     errorTotal.value = resp.total
   } catch (error) {
+    if (seq !== errorReqSeq) return
     console.error('[UsageView] loadErrors failed:', error)
     appStore.showError(t('usage.errors.failedToLoad'))
   } finally {
-    errorLoading.value = false
+    if (seq === errorReqSeq) errorLoading.value = false
   }
 }
 
@@ -916,19 +1079,39 @@ const onErrorPageSize = (pageSize: number) => {
 
 const switchToErrors = () => {
   activeTab.value = 'errors'
-  if (errorRows.value.length === 0) void loadErrors()
+  const stale = staleLists.delete('errors')
+  if (stale || errorRows.value.length === 0) void loadErrors()
+}
+const switchToUsage = () => {
+  activeTab.value = 'usage'
+  if (staleLists.delete('usage')) void loadLogs()
+}
+
+/** Links from the dashboard: its dates (start_date, end_date) and a model. */
+function applyRouteQuery() {
+  const q = (k: string) => (typeof route.query[k] === 'string' && route.query[k] ? (route.query[k] as string) : undefined)
+  const start = q('start_date')
+  const end = q('end_date')
+  if (start || end) {
+    const span = { start: start ?? end!, end: end ?? start! }
+    applyDates(span.start <= span.end ? span : { start: span.end, end: span.start })
+  }
+  const model = q('model')
+  if (model) filters.value = { ...filters.value, model }
 }
 
 onMounted(() => {
+  document.addEventListener('visibilitychange', onVisible)
+  applyRouteQuery()
   void loadFilterOptions()
-  refreshData()
+  void loadLogs()
+  loadInsight()
+  requestAnimationFrame(() => (insightMode.value = 'morph'))
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  document.removeEventListener('visibilitychange', onVisible)
   abortController?.abort()
-})
-
-watch(endpointDistributionSource, () => {
-  // Endpoint source switching is handled by the chart component using already loaded stats.
 })
 </script>

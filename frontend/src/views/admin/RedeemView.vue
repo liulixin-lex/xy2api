@@ -439,7 +439,7 @@ import { useTableSelection } from '@/composables/useTableSelection'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { useFormIssues } from '@/composables/useFormIssues'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
 import { formatListDateTime, getBrowserTimeZone, parseDateTimeLocalInput } from '@/utils/format'
 import type { RedeemCode, RedeemCodeType, Group, GroupPlatform, SubscriptionType, BatchUpdateRedeemCodeFields } from '@/types'
@@ -466,11 +466,11 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
-import { usePaperList } from '@/components/admin/listDesk/usePaperList'
-import '@/components/admin/listDesk/listDesk.css'
-import '@/components/admin/listDesk/formDialog.css'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
+import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import RedeemDrawer from '@/components/admin/redeem/RedeemDrawer.vue'
 import type { RedeemDrawerTab } from '@/components/admin/redeem/redeemDrawer'
@@ -483,7 +483,7 @@ const { canManage, has } = useAdminPermission('redeem_codes')
 // 生成兑换码、批量修改和按兑换码搜索需要“生成兑换码”权限；没有时只能按用户邮箱搜索
 const hasIssue = computed(() => has('redeem_codes.issue'))
 const canIssue = computed(() => canManage.value && hasIssue.value)
-const { copyToClipboard: clipboardCopy } = useClipboard()
+const { copiedKey: copiedCode, copyToClipboard: clipboardCopy } = useClipboard()
 const browserTimeZone = getBrowserTimeZone()
 const { phone, desktop } = useTableViewport()
 
@@ -526,22 +526,17 @@ const textareaHeight = computed(() => {
   return `${Math.min(Math.max(lineCount * lineHeight + padding, 64), 264)}px`
 })
 
-const copiedAll = ref(false)
+/** The copy key of the result dialog's "copy all" (a row's code is its own key). */
+const GENERATED = 'generated-codes'
+const copiedAll = computed(() => copiedCode.value === GENERATED)
 
 const closeResultDialog = () => {
   showResultDialog.value = false
   generatedCodes.value = []
-  copiedAll.value = false
 }
 
-const copyGeneratedCodes = async () => {
-  const success = await clipboardCopy(generatedCodesText.value, t('admin.redeem.copied'))
-  if (success) {
-    copiedAll.value = true
-    setTimeout(() => {
-      copiedAll.value = false
-    }, 2000)
-  }
+const copyGeneratedCodes = () => {
+  void clipboardCopy(generatedCodesText.value, { key: GENERATED })
 }
 
 const downloadBlob = (blob: Blob, name: string) => {
@@ -648,7 +643,6 @@ const showDeleteDialog = ref(false)
 const showDeleteUnusedDialog = ref(false)
 const showBatchUpdateDialog = ref(false)
 const deletingCode = ref<RedeemCode | null>(null)
-const copiedCode = ref<string | null>(null)
 
 const {
   selectedSet: selectedCodeIds,
@@ -1032,14 +1026,8 @@ const handleGenerateCodes = async () => {
   }
 }
 
-const copyToClipboard = async (text: string) => {
-  const success = await clipboardCopy(text, t('admin.redeem.copied'))
-  if (success) {
-    copiedCode.value = text
-    setTimeout(() => {
-      copiedCode.value = null
-    }, 2000)
-  }
+const copyToClipboard = (text: string) => {
+  void clipboardCopy(text)
 }
 
 const handleExportCodes = async () => {

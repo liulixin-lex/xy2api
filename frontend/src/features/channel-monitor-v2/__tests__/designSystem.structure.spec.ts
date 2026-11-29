@@ -13,75 +13,73 @@ function read(rel: string) {
 }
 
 describe('channel-monitor-v2 design system structure', () => {
-  it('user ChannelStatus V2 shell uses page-header, card, btn, tabs utilities', () => {
-    // Route wrapper may switch V1/V2; design chrome lives on the V2 implementation.
+  // Batch 4 · 4D: the user page sits on the redesign's papers and floating bar, not the old rounded ring shells.
+  const RETIRED = /rounded-3xl|ring-gray-900\/5|rounded-2xl|\btruncate\b|text-gray-\d|bg-gray-\d|emerald-|sky-\d/
+
+  it('user ChannelStatus V2: the range and refresh in the floating bar, an overview paper and a breakdown paper', () => {
     const src = read('views/user/ChannelStatusV2View.vue')
-    expect(src).toContain('page-header')
-    expect(src).toContain('page-title')
-    expect(src).toContain('class="card')
-    expect(src).toContain('btn btn-secondary')
-    expect(src).toContain('class="tab')
-    expect(src).toContain('tab-active')
-    expect(src).toContain('badge badge-warning')
-    // Compact single-row toolbar
-    expect(src).toContain('monitor-toolbar')
+    expect(src).toContain('<PageBar')
+    expect(src).toContain('class="paper v2-main"')
+    expect(src).toContain('class="paper v2-tabs-paper"')
     expect(src).toContain('clearFilters')
     expect(src).toContain('healthModeOptions')
     expect(src).toContain("'cache'")
-    // Ops elevation: rounded-3xl + ring surfaces
-    expect(src).toContain('rounded-3xl')
-    expect(src).toContain('ring-1 ring-gray-900/5')
-    // Overview-first KPI strip before primary viz
+    expect(src).not.toMatch(RETIRED)
+    // Overview-first KPI band before the primary viz
     expect(src.indexOf('summaryAria')).toBeLessThan(src.indexOf('MonitorTrendChart'))
     // No page-level fixed min-width that forces viewport horizontal scroll
     expect(src).not.toMatch(/min-width:\s*980px/)
     expect(src).not.toMatch(/min-w-\[980px\]/)
-    // Dense tables scroll internally
-    expect(src).toMatch(/max-h-\[min\(52vh/)
-    expect(src).toContain('overflow-auto')
     // Trend view toggle (pulse matrix / line chart) + default platform/group dimension
-    expect(src).toContain("trendView")
+    expect(src).toContain('trendView')
     expect(src).toContain("'platform_group'")
     expect(src).toContain('MonitorTrendChart')
   })
 
-  it('RelayPulseMatrix uses card chrome, matrix scroll, and hover tooltips (no click modal)', () => {
+  it('user ChannelStatus V2: dense tables scroll inside their paper', () => {
+    const css = read('features/channel-monitor-v2/statusV2.css')
+    expect(css).toMatch(/\.v2-tabbody \{[^}]*max-height: min\(52vh/)
+    expect(css).toMatch(/\.v2-tabbody \{[^}]*overflow: auto/)
+  })
+
+  it('RelayPulseMatrix: matrix scroll, hover tooltips (no click modal), the score scale on the state inks', () => {
     const src = read('features/channel-monitor-v2/RelayPulseMatrix.vue')
-    expect(src).toContain('class="card')
-    expect(src).toContain('card-header')
-    expect(src).toContain('card-body')
     expect(src).toContain('matrix-scroll')
     expect(src).toMatch(/max-h-\[min\(42vh/)
     expect(src).toContain('overflow-auto')
     expect(src).toContain('pulse-tooltip')
-    expect(src).toContain('rounded-3xl')
-    expect(src).toContain('ring-1 ring-gray-900/5')
     expect(src).not.toContain('modal-overlay')
     expect(src).not.toContain('modal-content')
+    expect(src).not.toMatch(RETIRED)
+    expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|rgb\(/)
+    expect(src).toContain('var(--ok)')
+    expect(src).toContain('var(--err)')
   })
 
-  it('MetricCell uses stat-card utility', () => {
+  it('MetricCell is a KPI band cell: label, value, detail; no card shell', () => {
     const src = read('features/channel-monitor-v2/MetricCell.vue')
-    expect(src).toContain('stat-card')
-    expect(src).toContain('stat-label')
-    expect(src).toContain('stat-value')
-    expect(src).toContain('rounded-3xl')
+    expect(src).toContain('v2-kpi__k')
+    expect(src).toContain('v2-kpi__v')
+    expect(src).not.toMatch(RETIRED)
   })
 
-  it('MonitorTrendChart uses Ops chart shell tokens', () => {
+  it('MonitorTrendChart draws with the redesign charts in the theme tokens (no chart.js)', () => {
     const src = read('features/channel-monitor-v2/MonitorTrendChart.vue')
-    expect(src).toContain('class="card')
-    expect(src).toContain('rounded-3xl')
-    expect(src).toContain('ring-1 ring-gray-900/5')
     expect(src).toContain('EmptyState')
     expect(src).toContain('min-h-[360px]')
+    expect(src).toContain("from '@/components/viz'")
+    expect(src).toContain("'var(--err)'")
+    expect(src).not.toMatch(/chart\.js|vue-chartjs/)
+    expect(src).not.toMatch(RETIRED)
+    expect(src).not.toMatch(/#[0-9a-fA-F]{6}'|rgba\(/)
   })
 
-  it('FilterMultiSelect uses rounded-xl input chrome and dropdown utility', () => {
+  it('FilterMultiSelect: the redesign control and its list on the popover material', () => {
     const src = read('features/channel-monitor-v2/FilterMultiSelect.vue')
-    expect(src).toContain('rounded-xl')
     expect(src).toContain('dropdown')
     expect(src).toContain('dropdown-item')
+    expect(src).toContain('var(--r-ctl)')
+    expect(src).not.toMatch(RETIRED)
   })
 
   it('MonitorSettingsPanel sits on the settings desk, saved from the floating bar', () => {

@@ -2,7 +2,7 @@
   <div class="flex flex-col gap-4 sci-root" data-testid="chat-inbox">
     <slot name="header" />
 
-    <div class="grid min-h-0 flex-1 gap-3 lg:grid-cols-[20rem_minmax(0,1fr)_18rem]">
+    <div class="sci-grid grid min-h-0 flex-1 gap-3 lg:grid-cols-[20rem_minmax(0,1fr)_19rem]">
       <!-- List -->
       <section v-show="wide || !selectedId" class="paper sci-paper flex min-h-[24rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-list">
         <div class="sci-head space-y-3 p-3">
@@ -70,14 +70,14 @@
         </div>
       </section>
 
-      <!-- Thread -->
+      <!-- Thread (batch 3 page guide §3, the detail page): who and the chat's state above, the conversation, the reply. -->
       <section v-show="wide || selectedId" class="paper sci-paper flex min-h-[32rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-thread">
         <template v-if="selectedId">
-          <header class="sci-head flex flex-wrap items-center gap-2 px-4 py-3">
+          <header class="sci-thead">
             <button
               v-if="!wide"
               type="button"
-              class="icon-btn -ml-1"
+              class="btn btn-ghost btn-icon sci-back"
               :aria-label="t('supportChat.admin.back')"
               data-testid="chat-back"
               @click="select(0)"
@@ -85,34 +85,14 @@
               <Icon name="arrowLeft" size="md" />
             </button>
             <div class="min-w-0 flex-1">
-              <p class="sci-who text-sm font-semibold">{{ detail?.user.email || detail?.user.username || `#${selectedId}` }}</p>
-              <p class="sci-muted text-xs">
-                {{ detail ? t(`supportChat.status.${detail.status}`) : '' }}<template v-if="detail?.blocked"> · {{ t('supportChat.admin.blockedBadge') }}</template>
+              <h2 class="sci-title" :class="{ 'is-deleted': detail?.user.deleted }">{{ detail?.user.email || detail?.user.username || `#${selectedId}` }}</h2>
+              <p v-if="detail" class="sci-meta">
+                <span class="ld-state" :class="{ 'is-quiet': detail.status === 'resolved' }" data-testid="chat-state">
+                  <StatusDot :tone="detail.status === 'open' ? (detail.waiting_since ? 'back' : 'info') : 'off'" />{{ t(`supportChat.status.${detail.status}`) }}
+                </span>
+                <template v-if="detail.blocked"><span class="ld-sep">·</span><span class="sci-err">{{ t('supportChat.admin.blockedBadge') }}</span></template>
+                <span class="ld-sep">·</span><span class="ld-num">{{ t('chatDesk.messages', { count: detail.message_count }) }}</span>
               </p>
-            </div>
-            <div v-if="canManage && detail" class="flex flex-wrap items-center gap-2">
-              <button
-                v-if="detail.status === 'open'"
-                type="button"
-                class="btn btn-secondary btn-sm"
-                :disabled="busy"
-                data-testid="chat-resolve"
-                @click="resolve"
-              >{{ t('supportChat.admin.resolve') }}</button>
-              <button v-else type="button" class="btn btn-secondary btn-sm" :disabled="busy" data-testid="chat-reopen" @click="reopen">
-                {{ t('supportChat.admin.reopen') }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary btn-sm"
-                :disabled="busy"
-                :aria-pressed="detail.blocked"
-                data-testid="chat-block"
-                @click="toggleBlocked"
-              >{{ detail.blocked ? t('supportChat.admin.unblock') : t('supportChat.admin.block') }}</button>
-              <button type="button" class="btn btn-danger btn-sm" :disabled="busy" data-testid="chat-delete" @click="confirm = { kind: 'chat' }">
-                {{ t('supportChat.admin.deleteChat') }}
-              </button>
             </div>
           </header>
           <SupportChatThread
@@ -130,13 +110,47 @@
         </div>
       </section>
 
-      <!-- User card -->
-      <aside v-if="detail && (wide || selectedId)" class="space-y-4 lg:min-h-0 lg:overflow-y-auto">
-        <AdminSupportUserCard :user="detail.user" :user-id="detail.user_id">
-          <p v-if="detail.blocked && detail.blocked_reason" class="sci-err sci-reason text-xs">
-            {{ detail.blocked_reason }}
-          </p>
-        </AdminSupportUserCard>
+      <!-- The rail: the chat's facts, its actions, the user. -->
+      <aside v-if="detail && (wide || selectedId)" class="sci-rail" data-testid="chat-inbox-rail">
+        <section class="paper"><div class="td-facts">
+          <h3 class="dsec__title">{{ t('chatDesk.chat') }}</h3>
+          <dl class="ld-kv td-kv">
+            <dt>{{ t('supportTickets.columns.status') }}</dt>
+            <dd>
+              <span class="ld-state" :class="{ 'is-quiet': detail.status === 'resolved' }"><StatusDot :tone="detail.status === 'open' ? (detail.waiting_since ? 'back' : 'info') : 'off'" />{{ t(`supportChat.status.${detail.status}`) }}</span>
+              <small v-if="detail.status === 'open' && detail.waiting_since" class="td-small sci-warn">{{ t('supportChat.admin.waitingFor', { minutes: minutesSince(detail.waiting_since, now) }) }}</small>
+            </dd>
+            <dt>{{ t('supportTickets.columns.messages') }}</dt>
+            <dd class="ld-num">{{ detail.message_count }}</dd>
+            <dt>{{ t('supportTickets.columns.updated') }}</dt>
+            <dd>
+              <span class="ld-num">{{ formatDateTimeToMinute(detail.last_message_at) }}</span>
+              <small class="td-small">{{ detail.last_message_role === 'user' ? t('supportTickets.admin.lastFromUser') : t('supportTickets.admin.lastFromAdmin') }}</small>
+            </dd>
+            <template v-if="detail.resolved_at">
+              <dt>{{ t('chatDesk.resolvedAt') }}</dt>
+              <dd class="ld-num">{{ formatDateTimeToMinute(detail.resolved_at) }}</dd>
+            </template>
+            <template v-if="detail.blocked">
+              <dt>{{ t('supportChat.admin.blockedBadge') }}</dt>
+              <dd class="sci-err sci-reason">{{ detail.blocked_reason || '—' }}</dd>
+            </template>
+          </dl>
+        </div></section>
+        <section v-if="canManage" class="paper"><div class="td-acts">
+          <UiButton v-if="detail.status === 'open'" variant="secondary" :disabled="busy" :label="t('supportChat.admin.resolve')" data-testid="chat-resolve" @click="resolve" />
+          <UiButton v-else variant="secondary" :disabled="busy" :label="t('supportChat.admin.reopen')" data-testid="chat-reopen" @click="reopen" />
+          <UiButton
+            variant="secondary"
+            :disabled="busy"
+            :aria-pressed="detail.blocked"
+            :label="detail.blocked ? t('supportChat.admin.unblock') : t('supportChat.admin.block')"
+            data-testid="chat-block"
+            @click="toggleBlocked"
+          />
+          <UiButton variant="ghost" icon="trash" class="td-danger" :disabled="busy" :label="t('supportChat.admin.deleteChat')" data-testid="chat-delete" @click="confirm = { kind: 'chat' }" />
+        </div></section>
+        <AdminSupportUserCard :user="detail.user" :user-id="detail.user_id" />
       </aside>
     </div>
 
@@ -157,7 +171,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import '@/components/desk/list/listDesk.css'
+import '@/features/support-tickets/ticketDesk.css'
 import AdminSupportUserCard from '@/features/support-tickets/AdminSupportUserCard.vue'
 import { useSupportTicketRequests } from '@/features/support-tickets/useSupportTicketRequests'
 import {
@@ -178,7 +196,7 @@ import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAppStore } from '@/stores/app'
 import { useSupportChatStore } from '@/stores/supportChat'
 import { extractApiErrorCode } from '@/utils/apiError'
-import { formatRelativeTime } from '@/utils/format'
+import { formatDateTimeToMinute, formatRelativeTime } from '@/utils/format'
 import { createChatThread } from './chatThread'
 import type { CompressedImage } from './compressImage'
 import SupportChatComposer from './SupportChatComposer.vue'
@@ -481,6 +499,10 @@ onBeforeUnmount(() => {
 .sci-paper {
   border-radius: 0;
 }
+/* The list and the thread sit side by side in the grid: no paper-after-paper gap above the thread */
+.sci-root .sci-grid > .paper.sci-paper {
+  margin-top: 0;
+}
 .sci-head {
   border-bottom: 1px solid var(--line);
 }
@@ -560,8 +582,57 @@ onBeforeUnmount(() => {
   color: var(--err-ink);
 }
 .sci-reason {
-  margin-top: 12px;
   overflow-wrap: anywhere;
+}
+/* The thread's head (the detail page's title block): who, then the chat's state */
+.sci-thead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 24px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.sci-back {
+  margin: -4px 0 0 -10px;
+}
+.sci-title {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sci-title.is-deleted {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.sci-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+/* The rail: facts, actions and the user, scrolling on its own beside the thread */
+.sci-rail {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 12px;
+}
+@media (min-width: 1024px) {
+  .sci-rail {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+@media (max-width: 767px) {
+  .sci-thead {
+    padding: 14px 16px 12px;
+  }
 }
 </style>
 

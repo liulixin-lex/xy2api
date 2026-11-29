@@ -5,18 +5,24 @@
   </AppLayout>
 
   <!-- 独立形态:自带导航条(logo/站名 + 登录/回后台) -->
-  <div v-else class="min-h-screen bg-gray-50 dark:bg-dark-950">
+  <div v-else class="pub-page plaza-page">
+    <AmbientBackdrop />
     <PlazaNavBar />
-    <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <main class="plaza-page__main">
       <ModelPlazaContent :response="data" :loading="loading" :error="loadFailed" />
     </main>
+    <footer class="pub-foot">
+      <span>&copy; {{ currentYear }} {{ appStore.siteName }}</span>
+    </footer>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import '@/components/public/public.css'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import AmbientBackdrop from '@/components/layout/AmbientBackdrop.vue'
 import PlazaNavBar from '@/components/modelPlaza/PlazaNavBar.vue'
 import ModelPlazaContent from '@/components/modelPlaza/ModelPlazaContent.vue'
 import { getModelPlaza, type ModelPlazaResponse } from '@/api/modelPlaza'
@@ -33,6 +39,7 @@ const isEmbedded = computed(() => route.query.embedded === '1' && authStore.isAu
 const data = ref<ModelPlazaResponse | null>(null)
 const loading = ref(true)
 const loadFailed = ref(false)
+const currentYear = new Date().getFullYear()
 
 onMounted(async () => {
   // 独立形态导航条需要站点名/Logo;有 __APP_CONFIG__ 注入时同步命中缓存。
@@ -46,3 +53,7 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.plaza-page__main { flex: 1 0 auto; width: 100%; max-width: 1360px; margin: 0 auto; padding: 8px var(--pub-pad) 40px; min-width: 0; }
+</style>

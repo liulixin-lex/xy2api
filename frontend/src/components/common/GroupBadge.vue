@@ -1,26 +1,19 @@
 <template>
-  <span
-    :class="[
-      'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium transition-colors',
-      badgeClass
-    ]"
-  >
-    <!-- Platform logo -->
-    <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" />
-    <!-- Group name -->
+  <!-- A neutral label: the platform reads from its icon and the name, never from a colour (batch 4E) -->
+  <span class="group-badge" :data-platform="platform || undefined">
+    <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
     <span class="group-badge__name wrap-anywhere">{{ name }}</span>
-    <!-- Right side label -->
-    <span v-if="showLabel" :class="labelClass">
+    <span v-if="showLabel" class="group-badge__label" :class="labelTone">
       <template v-if="hasCustomRate">
-        <!-- 原倍率删除线 + 专属倍率高亮 -->
-        <span class="line-through opacity-50 mr-0.5">{{ rateMultiplier }}x</span>
-        <span class="font-bold">{{ userRateMultiplier }}x</span>
+        <!-- 原倍率删除线 + 专属倍率 -->
+        <s class="group-badge__was">{{ rateMultiplier }}x</s>
+        <span class="group-badge__own">{{ userRateMultiplier }}x</span>
       </template>
       <template v-else>
         {{ labelText }}
       </template>
     </span>
-    <span v-if="hasPeakRate" :class="peakRateClass" :title="peakRateTitle">
+    <span v-if="hasPeakRate" class="group-badge__label group-badge__label--warn" :title="peakRateTitle">
       {{ peakRateText }}
     </span>
   </span>
@@ -48,11 +41,11 @@ interface Props {
   daysRemaining?: number | null // 剩余天数（订阅类型时使用）
   /**
    * 订阅分组默认在右侧 label 展示"订阅"或剩余天数；
-   * 开启后订阅分组也改为显示倍率（保留订阅主题色 label，配合可用渠道这类
+   * 开启后订阅分组也改为显示倍率（配合可用渠道这类
    * 只关心费率、不关心有效期的场景）。
    */
   alwaysShowRate?: boolean
-  /** 平台图标；所在位置已表明平台时（如账号自己的分组）可关闭，平台主题色不变 */
+  /** 平台图标；所在位置已表明平台时（如账号自己的分组）可关闭 */
   showPlatformIcon?: boolean
 }
 
@@ -128,96 +121,55 @@ const labelText = computed(() => {
   return rateLabel
 })
 
-// Label style based on type and days remaining
-const labelClass = computed(() => {
-  const base = 'px-1.5 py-0.5 rounded text-xs font-semibold'
-
-  if (!isSubscription.value) {
-    // Standard: subtle background (不再为专属倍率使用不同的背景色)
-    return `${base} bg-black/10 dark:bg-white/10`
-  }
-
-  // 订阅类型：根据剩余天数显示不同颜色
-  if (props.daysRemaining !== null && props.daysRemaining !== undefined) {
-    if (props.daysRemaining <= 0 || props.daysRemaining <= 3) {
-      // 已过期或紧急（<=3天）：红色
-      return `${base} bg-red-200/80 text-red-800 dark:bg-red-800/50 dark:text-red-300`
-    }
-    if (props.daysRemaining <= 7) {
-      // 警告（<=7天）：橙色
-      return `${base} bg-amber-200/80 text-amber-800 dark:bg-amber-800/50 dark:text-amber-300`
-    }
-  }
-
-  // 正常状态或无天数：根据平台显示主题色
-  if (props.platform === 'anthropic') {
-    return `${base} bg-orange-200/60 text-orange-800 dark:bg-orange-800/40 dark:text-orange-300`
-  }
-  if (props.platform === 'openai') {
-    return `${base} bg-emerald-200/60 text-emerald-800 dark:bg-emerald-800/40 dark:text-emerald-300`
-  }
-  if (props.platform === 'gemini') {
-    return `${base} bg-blue-200/60 text-blue-800 dark:bg-blue-800/40 dark:text-blue-300`
-  }
-  if (props.platform === 'antigravity') {
-    return `${base} bg-purple-200/60 text-purple-800 dark:bg-purple-800/40 dark:text-purple-300`
-  }
-  if (props.platform === 'grok') {
-    return `${base} bg-zinc-300/70 text-zinc-800 dark:bg-zinc-700/60 dark:text-zinc-200`
-  }
-  if (props.platform === 'kimi') {
-    return `${base} bg-pink-200/60 text-pink-800 dark:bg-pink-800/40 dark:text-pink-300`
-  }
-  if (props.platform === 'zhipu') {
-    return `${base} bg-indigo-200/60 text-indigo-800 dark:bg-indigo-800/40 dark:text-indigo-300`
-  }
-  if (props.platform === 'deepseek') {
-    return `${base} bg-teal-200/60 text-teal-800 dark:bg-teal-800/40 dark:text-teal-300`
-  }
-  if (props.platform === 'minimax') {
-    return `${base} bg-rose-200/60 text-rose-800 dark:bg-rose-800/40 dark:text-rose-300`
-  }
-  if (props.platform === 'composite') {
-    return `${base} bg-cyan-200/70 text-cyan-900 dark:bg-cyan-900/50 dark:text-cyan-300`
-  }
-  return `${base} bg-violet-200/60 text-violet-800 dark:bg-violet-800/40 dark:text-violet-300`
-})
-
-const peakRateClass = computed(() => {
-  return 'px-1.5 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-})
-
-// Badge colour by platform. Standard groups: light = upstream sub2api hues (Anthropic orange: amber is the "mid"
-// tier colour of the account list), dark = 300 text on the 400 hue at 12% (ui-proposal section 3).
-const STANDARD_BADGE: Partial<Record<GroupPlatform, string>> = {
-  openai: 'bg-green-50 text-green-700 dark:bg-green-500/[0.12] dark:text-green-300',
-  anthropic: 'bg-orange-50 text-orange-700 dark:bg-orange-400/[0.12] dark:text-orange-300',
-  gemini: 'bg-sky-50 text-sky-700 dark:bg-sky-400/[0.12] dark:text-sky-300',
-  antigravity: 'bg-fuchsia-50 text-fuchsia-700 dark:bg-fuchsia-400/[0.12] dark:text-fuchsia-300',
-  grok: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-400/[0.12] dark:text-zinc-300',
-  kimi: 'bg-pink-50 text-pink-700 dark:bg-pink-400/[0.12] dark:text-pink-300',
-  zhipu: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-400/[0.12] dark:text-indigo-300',
-  deepseek: 'bg-teal-50 text-teal-700 dark:bg-teal-400/[0.12] dark:text-teal-300',
-  minimax: 'bg-rose-50 text-rose-700 dark:bg-rose-400/[0.12] dark:text-rose-300',
-  composite: 'bg-cyan-50 text-cyan-800 dark:bg-cyan-400/[0.12] dark:text-cyan-300'
-}
-const SUBSCRIPTION_BADGE: Partial<Record<GroupPlatform, string>> = {
-  anthropic: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400',
-  openai: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
-  gemini: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  antigravity: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-  grok: 'bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100',
-  kimi: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400',
-  zhipu: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400',
-  deepseek: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
-  minimax: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400',
-  composite: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300'
-}
-const badgeClass = computed(() => {
-  const platform = props.platform
-  if (isSubscription.value) {
-    return (platform && SUBSCRIPTION_BADGE[platform]) || 'bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400'
-  }
-  return (platform && STANDARD_BADGE[platform]) || 'bg-gray-100 text-gray-700 dark:bg-slate-400/[0.14] dark:text-slate-300'
+// The label is neutral; only a subscription close to its end (or past it) takes a status ink.
+const labelTone = computed(() => {
+  if (!isSubscription.value || props.daysRemaining === null || props.daysRemaining === undefined) return ''
+  if (props.daysRemaining <= 3) return 'group-badge__label--err'
+  if (props.daysRemaining <= 7) return 'group-badge__label--warn'
+  return ''
 })
 </script>
+
+<style scoped>
+.group-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 1px 8px;
+  border-radius: var(--chip-radius);
+  font-size: 12px;
+  font-weight: var(--fw-strong, 500);
+  line-height: 1.4;
+  color: var(--ink-1);
+  background: color-mix(in oklab, var(--ink-1) 5%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.group-badge__icon {
+  flex: none;
+  color: var(--ink-2);
+}
+.group-badge__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  padding-left: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-strong, 500);
+  color: var(--ink-2);
+  box-shadow: inset 1px 0 0 var(--line-strong);
+}
+.group-badge__was {
+  color: var(--ink-3);
+}
+.group-badge__own {
+  color: var(--ink-1);
+}
+.group-badge__label--warn {
+  color: var(--warn-ink);
+}
+.group-badge__label--err {
+  color: var(--err-ink);
+}
+</style>

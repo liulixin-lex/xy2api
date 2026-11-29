@@ -1,15 +1,8 @@
 <template>
-  <form class="space-y-4" data-testid="ticket-create-form" @submit.prevent="submit">
-    <p
-      v-if="summary?.notice"
-      class="whitespace-pre-wrap rounded-xl bg-primary-50 px-3 py-2 text-sm text-primary-800 dark:bg-primary-900/30 dark:text-primary-200"
-      data-testid="ticket-notice"
-    >{{ summary.notice }}</p>
-    <p
-      v-if="limitReached"
-      class="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200"
-      data-testid="ticket-open-limit"
-    >{{ t('supportTickets.form.openLimitReached', { max: summary?.max_open }) }}</p>
+  <!-- The form dialog (batch 3 page guide §4): labels and controls on one grid, the actions at the foot. -->
+  <form class="ctf" :class="{ fd: !compact, 'ctf--compact': compact }" data-testid="ticket-create-form" @submit.prevent="submit">
+    <p v-if="summary?.notice" class="ctf-note" data-testid="ticket-notice">{{ summary.notice }}</p>
+    <p v-if="limitReached" class="ctf-note ctf-note--warn" data-testid="ticket-open-limit">{{ t('supportTickets.form.openLimitReached', { max: summary?.max_open }) }}</p>
 
     <div v-if="categories.length">
       <label class="input-label" :for="`${id}-category`">{{ t('supportTickets.form.category') }}</label>
@@ -42,14 +35,14 @@
         :placeholder="t('supportTickets.form.bodyPlaceholder')"
         data-testid="ticket-body"
       ></textarea>
-      <div class="mt-1 flex items-start justify-between gap-3 text-xs">
-        <span class="text-amber-700 dark:text-amber-300">{{ t('supportTickets.form.secretWarning') }}</span>
-        <span class="shrink-0" :class="bodyTooLong ? 'font-medium text-red-600 dark:text-red-400' : 'text-gray-400'" data-testid="ticket-body-counter">
+      <div class="ctf-under">
+        <span class="ctf-warn">{{ t('supportTickets.form.secretWarning') }}</span>
+        <span class="ctf-count num" :class="{ 'is-over': bodyTooLong }" data-testid="ticket-body-counter">
           {{ t('supportTickets.form.counter', { count: bodyLength, max: SUPPORT_TICKET_BODY_MAX }) }}
         </span>
       </div>
     </div>
-    <div class="flex justify-end gap-2">
+    <div class="ctf-acts">
       <button type="button" class="btn btn-secondary" @click="emit('cancel')">{{ t('common.cancel') }}</button>
       <button type="submit" class="btn btn-primary" :disabled="!canSubmit" data-testid="ticket-submit">
         {{ submitting ? t('supportTickets.form.submitting') : t('supportTickets.form.submit') }}
@@ -62,6 +55,8 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Select from '@/components/common/Select.vue'
+import '@/components/desk/list/formDialog.css'
+import './ticketDesk.css'
 import {
   createTicket,
   SUPPORT_TICKET_BODY_MAX,

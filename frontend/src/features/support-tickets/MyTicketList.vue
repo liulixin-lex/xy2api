@@ -1,95 +1,93 @@
 <template>
-  <div class="space-y-4" data-testid="my-ticket-list">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-dark-800" role="group" :aria-label="t('supportTickets.columns.status')">
-        <button
-          v-for="option in statusOptions"
-          :key="option.value"
-          type="button"
-          class="rounded-lg px-3 py-1.5 text-sm font-medium transition"
-          :class="status === option.value
-            ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-600 dark:text-white'
-            : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white'"
-          :aria-pressed="status === option.value"
-          data-testid="ticket-filter"
-          @click="setStatus(option.value)"
-        >
-          {{ option.label }}
-        </button>
+  <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value" data-testid="my-ticket-list">
+    <template #table>
+      <!-- The paper's first block (batch 3 page guide §1): the status, how many are open of how many allowed, the range. -->
+      <div class="mt-tools" data-testid="my-ticket-tools">
+        <UiSegmented v-model="status" size="sm" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-filter" />
+        <span class="mt-tools__sp"></span>
+        <span v-if="summary" class="mt-open" data-testid="ticket-open-count">
+          {{ t('ticketDesk.openOf') }} <span class="num">{{ summary.open_count }} / {{ summary.max_open }}</span>
+        </span>
+        <span class="mt-tools__range num" data-test="list-range">{{ rangeText }}</span>
       </div>
-      <div class="flex items-center gap-2">
-        <button type="button" class="btn btn-secondary" :disabled="loading" :title="t('supportTickets.refresh')" :aria-label="t('supportTickets.refresh')" @click="load">
-          <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-        </button>
-        <button type="button" class="btn btn-primary" data-testid="ticket-new" @click="createOpen = true">
-          <Icon name="plus" size="md" class="mr-1" />
-          {{ t('supportTickets.newTicket') }}
-        </button>
-      </div>
-    </div>
-    <p v-if="summary" class="text-xs text-gray-500 dark:text-gray-400" data-testid="ticket-open-count">
-      {{ t('supportTickets.form.openCount', { count: summary.open_count, max: summary.max_open }) }}
-    </p>
 
-    <div v-if="loading && !tickets.length" class="space-y-3" aria-busy="true">
-      <div v-for="index in 3" :key="index" class="card h-20 animate-pulse"></div>
-    </div>
-    <p v-else-if="loadError" class="card p-6 text-sm text-red-600 dark:text-red-400">{{ loadError }}</p>
-    <div v-else-if="!tickets.length" class="card" data-testid="ticket-empty">
-      <EmptyState :title="t('supportTickets.empty')" :description="t('supportTickets.emptyHint')" />
-    </div>
-    <ul v-else class="space-y-3">
-      <li v-for="ticket in tickets" :key="ticket.id">
-        <router-link
-          :to="`/support-tickets/${ticket.id}`"
-          class="card block p-4 transition hover:ring-2 hover:ring-primary-200 dark:hover:ring-primary-800"
-          data-testid="ticket-row"
+      <p v-if="loadError" class="mt-error" role="alert">{{ loadError }}</p>
+      <div v-else ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
+        <DataTable
+          ref="tableRef"
+          :scroll-label="t('supportTickets.title')"
+          :columns="columns"
+          :data="tickets"
+          :loading="loading"
+          row-key="id"
+          clickable-rows
+          @row-click="openTicket"
         >
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span
-                  v-if="ticket.user_unread"
-                  class="h-2 w-2 shrink-0 rounded-full bg-red-500"
-                  :title="t('supportTickets.unread')"
-                  data-testid="ticket-unread"
-                ></span>
-                <span class="truncate font-medium text-gray-900 dark:text-white">{{ ticket.title }}</span>
-              </div>
-              <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-                <span>#{{ ticket.id }}</span>
-                <span v-if="ticket.category" class="rounded-md bg-gray-100 px-1.5 py-0.5 dark:bg-dark-700">{{ ticket.category }}</span>
-                <span>{{ t('supportTickets.messageCount', { count: ticket.message_count }) }}</span>
-                <span>{{ formatRelativeTime(ticket.last_message_at) }}</span>
-                <span v-if="ticket.user_unread" class="font-medium text-red-600 dark:text-red-400">{{ t('supportTickets.unread') }}</span>
-              </div>
+          <!-- Two lines: the title (whole, wrapping), then the number and the category. A new reply leads with a dot. -->
+          <template #cell-title="{ row }">
+            <TableIdentityCell v-if="phone" :primary="row.title" :secondary="`#${row.id} · ${row.category || t('supportTickets.noCategory')}`">
+              <template #primary>
+                <span v-if="row.user_unread" class="tk-unread" :title="t('supportTickets.unread')" :aria-label="t('supportTickets.unread')" data-testid="ticket-unread"></span>
+                <router-link :to="`/support-tickets/${row.id}`" class="tk-link" data-testid="ticket-row" @click.stop>{{ row.title }}</router-link>
+              </template>
+            </TableIdentityCell>
+            <div v-else class="ld-c tk-title">
+              <span class="ld-c__p ld-c__p--strong tk-title__p">
+                <span v-if="row.user_unread" class="tk-unread" :title="t('supportTickets.unread')" :aria-label="t('supportTickets.unread')" data-testid="ticket-unread"></span>
+                <router-link :to="`/support-tickets/${row.id}`" class="tk-link" data-testid="ticket-row" @click.stop>{{ row.title }}</router-link>
+              </span>
+              <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.category || t('supportTickets.noCategory') }}</span>
             </div>
-            <TicketStatusBadge :status="ticket.status" />
-          </div>
-        </router-link>
-      </li>
-    </ul>
+          </template>
+          <template #cell-status="{ row }">
+            <TicketStatusBadge :status="row.status" />
+          </template>
+          <template #cell-message_count="{ value }">
+            <span class="ld-num">{{ value }}</span>
+          </template>
+          <template #cell-last_message_at="{ row }">
+            <div class="ld-c">
+              <span class="ld-c__p">{{ formatRelativeTime(row.last_message_at) }}</span>
+              <span class="ld-c__s">{{ row.last_message_role === 'user' ? t('ticketDesk.lastFromYou') : t('ticketDesk.lastFromSupport') }}</span>
+            </div>
+          </template>
+          <template #empty>
+            <div data-testid="ticket-empty"><EmptyState :title="t('supportTickets.empty')" /></div>
+          </template>
+        </DataTable>
+      </div>
+      <Pagination v-if="paper.pageScroll.value && total > pageSize" class="ld-pager" :page="page" :total="total" :page-size="pageSize" :show-page-size-selector="false" @update:page="changePage" />
+    </template>
 
-    <Pagination
-      v-if="total > pageSize"
-      :page="page"
-      :total="total"
-      :page-size="pageSize"
-      :show-page-size-selector="false"
-      @update:page="changePage"
-    />
+    <template v-if="!paper.pageScroll.value && total > pageSize" #pagination>
+      <Pagination :page="page" :total="total" :page-size="pageSize" :show-page-size-selector="false" @update:page="changePage" />
+    </template>
+  </TablePageLayout>
 
-    <CreateTicketDialog :show="createOpen" :summary="summary" @close="createOpen = false" @created="onCreated" />
-  </div>
+  <CreateTicketDialog :show="createOpen" :summary="summary" @close="createOpen = false" @created="onCreated" />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+/**
+ * The user's tickets (batch 4 · 4D, the list page like the staff's AdminTicketList): one paper holding the tool row
+ * (the status, open of allowed, the range), the table and the pager; from 1024px the page scrolls and the header
+ * sticks under the bar. A row opens its ticket. The page (SupportTicketsView) owns the floating bar: it calls load()
+ * for refresh and openCreate() for "new ticket", and reads each load's time from `synced`.
+ */
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import DataTable from '@/components/common/DataTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import Icon from '@/components/icons/Icon.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { Column } from '@/components/common/types'
+import { usePaperList } from '@/components/desk/list/usePaperList'
+import '@/components/desk/list/listDesk.css'
+import './ticketDesk.css'
+import { useTableViewport } from '@/composables/useTableViewport'
 import CreateTicketDialog from './CreateTicketDialog.vue'
 import TicketStatusBadge from './TicketStatusBadge.vue'
 import { useSupportTicketRequests } from './useSupportTicketRequests'
@@ -105,8 +103,10 @@ import {
 import { useSupportTicketStore } from '@/stores/supportTickets'
 import { formatRelativeTime } from '@/utils/format'
 
+const emit = defineEmits<{ synced: [at: Date]; 'update:loading': [loading: boolean] }>()
 const { t } = useI18n()
 const router = useRouter()
+const { phone, desktop } = useTableViewport()
 const ticketStore = useSupportTicketStore()
 
 const pageSize = 20
@@ -125,6 +125,13 @@ const requests = useSupportTicketRequests(() => `${status.value}:${page.value}`,
   createOpen.value = false
 })
 const { loading } = requests
+
+const columns = computed<Column[]>(() => [
+  { key: 'title', label: t('supportTickets.columns.ticket') },
+  { key: 'status', label: t('supportTickets.columns.status') },
+  { key: 'message_count', label: t('supportTickets.columns.messages'), class: 'text-right', headerClass: 'text-right' },
+  { key: 'last_message_at', label: t('supportTickets.columns.updated') },
+])
 
 const statusOptions = computed<Array<{ value: SupportTicketStatusFilter; label: string }>>(() => [
   { value: '', label: t('supportTickets.filters.all') },
@@ -146,6 +153,7 @@ async function load() {
     total.value = list.total
     summary.value = mine
     ticketStore.setUserUnread(mine.unread_count)
+    emit('synced', new Date())
   } catch (err) {
     if (request.current()) loadError.value = supportTicketErrorMessage(err, t, 'supportTickets.loadFailed')
   } finally {
@@ -153,16 +161,25 @@ async function load() {
   }
 }
 
-function setStatus(value: SupportTicketStatusFilter) {
-  if (status.value === value) return
-  status.value = value
-  page.value = 1
-  load()
-}
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
+const rangeText = computed(() => {
+  if (!total.value) return '0 / 0'
+  const from = (page.value - 1) * pageSize + 1
+  const to = Math.min(page.value * pageSize, total.value)
+  return t('admin.listDesk.range', { from, to, total: total.value })
+})
 
 function changePage(value: number) {
   page.value = value
+  backToList()
   load()
+}
+
+function openTicket(row: SupportTicket) {
+  router.push(`/support-tickets/${row.id}`)
 }
 
 function onCreated(detail: SupportTicketDetail) {
@@ -170,5 +187,12 @@ function onCreated(detail: SupportTicketDetail) {
   router.push(`/support-tickets/${detail.ticket.id}`)
 }
 
+watch(status, () => {
+  page.value = 1
+  backToList()
+  load()
+})
+watch(loading, (value) => emit('update:loading', value))
+defineExpose({ load, openCreate: () => (createOpen.value = true) })
 onMounted(load)
 </script>

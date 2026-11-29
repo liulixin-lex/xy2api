@@ -17,11 +17,11 @@
           v-if="user?.email"
           type="button"
           class="sup-user__copy"
-          :title="t('supportTickets.admin.copyEmail')"
-          :aria-label="t('supportTickets.admin.copyEmail')"
+          :title="emailCopied ? t('common.copied') : t('supportTickets.admin.copyEmail')"
+          :aria-label="emailCopied ? t('common.copied') : t('supportTickets.admin.copyEmail')"
           @click="copyEmail"
         >
-          <Icon name="copy" size="sm" />
+          <Icon :name="emailCopied ? 'check' : 'copy'" size="sm" />
         </button>
       </dd>
       <dt>{{ t('supportTickets.admin.username') }}</dt>
@@ -42,20 +42,19 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from '@/composables/useClipboard'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import type { SupportTicketUser } from '@/api/supportTickets'
 import { useAdminPermission } from '@/composables/useAdminPermission'
-import { useAppStore } from '@/stores/app'
 import { formatDateTimeToMinute } from '@/utils/format'
 
 // Shared by the ticket detail page and the chat inbox (batch 3: a key-value section on the paper, the detail page's
 // rail); balance and registration date are absent for operators.
 const props = defineProps<{ user: SupportTicketUser | null | undefined; userId: number }>()
 const { t } = useI18n()
-const appStore = useAppStore()
 const usage = useAdminPermission('usage')
 
 const accountStatus = computed(() => {
@@ -64,15 +63,9 @@ const accountStatus = computed(() => {
   return status === 'active' || status === 'disabled' ? t(`supportTickets.admin.accountStatuses.${status}`) : status
 })
 
-async function copyEmail() {
-  const email = props.user?.email
-  if (!email) return
-  try {
-    await navigator.clipboard.writeText(email)
-    appStore.showSuccess(t('supportTickets.admin.emailCopied'))
-  } catch {
-    appStore.showError(t('supportTickets.actionFailed'))
-  }
+const { copied: emailCopied, copyToClipboard } = useClipboard()
+function copyEmail() {
+  if (props.user?.email) void copyToClipboard(props.user.email)
 }
 </script>
 
