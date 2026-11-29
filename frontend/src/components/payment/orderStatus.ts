@@ -27,9 +27,15 @@ export function orderStatus(status: string): { tone: StatusDotTone; key: string 
   return STATUS[status] ?? { tone: 'observe', key: null }
 }
 
-/** Money the order has taken and still holds: its amount reads in the paid green (round 9). */
+/** Statuses whose order has taken the money and still holds it. */
 const HELD = new Set(['PAID', 'RECHARGING', 'COMPLETED', 'REFUND_REQUESTED', 'REFUNDING', 'REFUND_PENDING', 'REFUND_FAILED', 'PARTIALLY_REFUNDED'])
 
-export function orderIsPaid(status: string): boolean {
-  return HELD.has(status)
+/**
+ * Money the order has taken and still holds: its amount reads in the paid green (round 9), on the admin's and the
+ * user's lists alike. FAILED is either a payment that failed or one that came in before the top-up or subscription
+ * failed; the backend keeps paid_at for the latter (payment_fulfillment markFailed, and RetryFulfillment needs it), so
+ * that one counts as paid (review 9 #4). Its status pill still says the order failed. A full refund holds nothing.
+ */
+export function orderIsPaid(order: { status: string; paid_at?: string | null }): boolean {
+  return HELD.has(order.status) || (order.status === 'FAILED' && !!order.paid_at)
 }

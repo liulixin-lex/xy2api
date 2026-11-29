@@ -30,7 +30,7 @@ describe('order status', () => {
   })
 
   it('reads the amount as paid only while the order holds the money', () => {
-    expect(['PAID', 'RECHARGING', 'COMPLETED', 'REFUND_REQUESTED', 'PARTIALLY_REFUNDED'].every(orderIsPaid)).toBe(true)
-    expect(['PENDING', 'PROCESSING', 'EXPIRED', 'CANCELLED', 'FAILED', 'REFUNDED', 'ON_HOLD'].some(orderIsPaid)).toBe(false)
+    expect(['PAID', 'RECHARGING', 'COMPLETED', 'REFUND_REQUESTED', 'PARTIALLY_REFUNDED'].every((status) => orderIsPaid({ status }))).toBe(true)
+    expect(['PENDING', 'PROCESSING', 'EXPIRED', 'CANCELLED', 'FAILED', 'REFUNDED', 'ON_HOLD'].some((status) => orderIsPaid({ status }))).toBe(false)
   })
 })

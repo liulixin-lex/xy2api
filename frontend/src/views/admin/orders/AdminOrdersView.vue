@@ -84,7 +84,7 @@
             <!-- Paid, then what was credited (with its bonus) and the fee when they differ. -->
             <template #cell-pay_amount="{ row }">
               <div class="ld-c ld-c--end">
-                <span class="ld-c__p ld-num" :class="{ 'amt-paid': orderIsPaid(row.status) }">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
+                <span class="ld-c__p ld-num" :class="{ 'amt-paid': orderIsPaid(row) }">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
                 <span v-if="paidSub(row)" class="ld-c__s ld-num">{{ paidSub(row) }}</span>
               </div>
             </template>
