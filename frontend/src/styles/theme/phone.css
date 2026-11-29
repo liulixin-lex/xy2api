@@ -64,7 +64,7 @@
 html { scrollbar-gutter: auto; -webkit-text-size-adjust: 100%; }
 body { overflow-x: hidden; }
 .main-col, :root.sidebar-collapsed .main-col {
-  margin-left: 0;
+  margin-left: 0; --fog-x: 0px;
   padding: var(--bar-stick-top) calc(var(--gutter) + var(--m-safe-r)) var(--m-page-b) calc(var(--gutter) + var(--m-safe-l));
 }
 .bars { gap: 8px; height: var(--bar-h); align-items: flex-start; }

@@ -12,7 +12,7 @@
      滚动时光在纸下流动（零成本）。越「退后」的东西越透（KPI 未选中格、上下文行、分页、侧栏），像空气透视。
    - 边界是过渡不是线：纸没有框线和外圈黑，靠明度台阶 + 极宽极淡、带环境色的投影显出边；
      纸内的分隔改成两端渐隐的短线，竖线在碰到横线前就散掉，不再有十字交汇。
-   - 吸顶：内容滚到浮条上方时被「空气」吞掉——雾带画的是环境本身（同一套渐变，background-attachment: fixed），
+   - 吸顶：内容滚到浮条上方时被「空气」吞掉——雾带画的是环境本身（同一套渐变，按视口对齐），
      不是一块灰色，所以没有边。
    近景（浮条、控件、弹层）的玻璃归 K3（fx-liquid），本层不碰。
 
@@ -328,9 +328,14 @@
 
 /* ---------------------------------------------------------------------
    6. 吸顶雾带（.bars::before）：内容滚到浮条上方时被空气吞掉
-   画的是环境本身（空气 + 天光 + 当前指标光，background-attachment: fixed 和 .app-bg 对齐），不是一块灰；
+   画的是环境本身（空气 + 天光 + 当前指标光，和 .app-bg 对齐），不是一块灰；
    遮罩用缓动曲线的多个停点（ease-in-out），没有线性渐变两端那道看得见的「折痕」。
    仍是 1 块 backdrop-filter（共同说明的预算：浮条 2 + 雾带 1）。
+   第十轮（T7 流畅度）：不用 background-attachment: fixed。随页面滚动的元素上只要有一个固定背景（根元素和固定定位层里的不算），
+   Chromium 就让页面和其中所有滚动容器「滚动时在主线程重绘」，滚动不再走合成线程，主线程一忙就卡：
+   节流 4 倍的 980 触屏账号页，滚动帧 p95 50ms → 18ms；1440 桌面从主线程滚动回到合成线程。
+   雾带只在吸顶时可见（opacity），吸顶时它的上沿就在视口顶上、左缘在主列左缘（--fog-x，shell.css / app.css / phone.css
+   和主列的左边距写在一起），所以把每层渐变铺成一张视口大小的图（100vw × 100vh），向左挪 --fog-x，画面与固定背景相同。
    --------------------------------------------------------------------- */
 :root[data-fx~="space"] .bars::before {
   --sp-fog-hc: var(--halo-token);
@@ -341,14 +346,18 @@
       color-mix(in oklab, var(--sp-fog-hc) calc(var(--sp-halo-a) * 52%), transparent) 36%,
       color-mix(in oklab, var(--sp-fog-hc) calc(var(--sp-halo-a) * 26%), transparent) 54%,
       color-mix(in oklab, var(--sp-fog-hc) calc(var(--sp-halo-a) * 9%), transparent) 72%,
-      transparent 100%) fixed,
+      transparent 100%),
     radial-gradient(78vw 62vh at 26% -6%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 100%), transparent) 0%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 78%), transparent) 20%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 46%), transparent) 42%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 18%), transparent) 66%,
-      transparent 100%) fixed,
-    linear-gradient(180deg, var(--sp-air) 0%, var(--sp-air) 38%, var(--sp-air-deep) 100%) fixed;
+      transparent 100%),
+    linear-gradient(180deg, var(--sp-air) 0%, var(--sp-air) 38%, var(--sp-air-deep) 100%);
+  /* 视口大小的一张图，左移到视口原点（见本节开头）：与 background-attachment: fixed 同样的画面，滚动仍走合成线程 */
+  background-size: 100vw 100vh;
+  background-position: calc(-1 * var(--fog-x, 0px)) 0;
+  background-repeat: no-repeat;
   -webkit-backdrop-filter: blur(var(--sp-mist-blur)); backdrop-filter: blur(var(--sp-mist-blur));
   /* 第九轮：雾带往下延到浮条高度的 .9，遮罩按 smoothstep 取 10 个停点、尾巴拉长到 48px——滚过去的内容是慢慢「沉进」空气里，
      两个胶囊之间的缝和胶囊两端也被雾接住，没有一道看得见的边 */

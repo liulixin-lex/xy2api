@@ -102,8 +102,10 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
   margin-left: var(--sidebar-w); min-width: 0; padding: var(--gutter) var(--gutter) 48px;
   /* margin-left 同上：一次提交，主列用 transform 滑到位 */
   container-type: inline-size; container-name: maincol;
+  /* 吸顶雾带（.bars::before）左缘在视口里的 x：雾带画的是环境，按它对齐（fx-space §6）。每处改主列左边距的地方都同步写它 */
+  --fog-x: var(--sidebar-w);
 }
-:root.sidebar-collapsed .main-col { margin-left: var(--sidebar-w-collapsed); }
+:root.sidebar-collapsed .main-col { margin-left: var(--sidebar-w-collapsed); --fog-x: var(--sidebar-w-collapsed); }
 .bars-sentinel { height: 1px; margin-top: -1px; }
 .bars {
   position: sticky; top: var(--bar-stick-top); z-index: var(--z-bar);
