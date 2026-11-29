@@ -12,7 +12,7 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="order" class="ld-muted">{{ typeLabel }}<span class="ld-sep">·</span><span class="cd-code__t">{{ order.out_trade_no }}</span></span>
+      <span v-if="order" class="ld-muted">{{ typeLabel }}<span class="ld-sep">·</span><span class="cd-code__t od-trade" data-test="order-drawer-trade">{{ order.out_trade_no }}</span></span>
     </template>
     <template v-if="order" #header>
       <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="order-drawer-head">
@@ -171,6 +171,11 @@ const userText = computed(() => {
 </script>
 
 <style scoped>
+/* The trade number moves to the next line whole on a narrow drawer rather than break inside the number. */
+.od-trade {
+  display: inline-block;
+  max-width: 100%;
+}
 .order-logs {
   margin: 0;
   padding: 0;

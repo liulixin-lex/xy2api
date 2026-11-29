@@ -81,14 +81,18 @@
         </div>
 
         <div class="set-block" data-testid="resilience-card-collaborationPlaintext">
-          <SettingsRow :label="t('admin.resilience.settings.sections.collaborationPlaintext')" :hint="[t('admin.resilience.settings.sections.collaborationPlaintextHint'), t('admin.resilience.settings.sections.collaborationPlaintextScope'), t('admin.resilience.settings.sections.collaborationPlaintextOff')].filter(Boolean).join('\n')" control="switch">
-            <Toggle
-              v-model="draft.collaboration_plaintext.enabled"
-              :disabled="saving || !draft.enabled"
-              :aria-label="t('admin.resilience.settings.sections.collaborationPlaintext')"
-              data-testid="resilience-section-collaborationPlaintext"
-              aria-describedby="resilience-collaboration-consent"
-            />
+          <!-- A field row, not a switch row: the consent paragraphs sit under the switch, and a narrow sheet's switch row
+               would squeeze the label beside them to one character a line. -->
+          <SettingsRow :label="t('admin.resilience.settings.sections.collaborationPlaintext')" :hint="[t('admin.resilience.settings.sections.collaborationPlaintextHint'), t('admin.resilience.settings.sections.collaborationPlaintextScope'), t('admin.resilience.settings.sections.collaborationPlaintextOff')].filter(Boolean).join('\n')" class="rs-switch-block" data-testid="resilience-row-collaborationPlaintext">
+            <div class="rs-switch-line">
+              <Toggle
+                v-model="draft.collaboration_plaintext.enabled"
+                :disabled="saving || !draft.enabled"
+                :aria-label="t('admin.resilience.settings.sections.collaborationPlaintext')"
+                data-testid="resilience-section-collaborationPlaintext"
+                aria-describedby="resilience-collaboration-consent"
+              />
+            </div>
             <CollaborationPlaintextConsent id="resilience-collaboration-consent" />
           </SettingsRow>
           <SettingsRow label-for="resilience-collaborationModels" :label="t('admin.resilience.settings.fields.collaborationModels')" :hint="t('admin.resilience.settings.fields.collaborationModelsHint')">
@@ -578,3 +582,14 @@ async function save() {
 onMounted(load)
 onBeforeUnmount(() => { disposed = true })
 </script>
+
+<style scoped>
+/* A switch with paragraphs under it: a field row whose label keeps the switch rows' line height. */
+.rs-switch-block :deep(.set-row__k) {
+  min-height: 32px;
+}
+.rs-switch-line {
+  display: flex;
+  align-items: center;
+}
+</style>

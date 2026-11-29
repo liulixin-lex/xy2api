@@ -929,6 +929,10 @@ describe("admin SettingsView payment visible method controls", () => {
     await openSecurityTab(wrapper);
 
     const settings = wrapper.get('[data-testid="passkey-settings"]');
+    // Review 10: a field row (its paragraphs under the switch), so a narrow sheet puts the label above instead of
+    // squeezing it beside them to one character a line.
+    expect(settings.classes()).not.toContain("set-row--switch");
+    expect(settings.classes()).toContain("set-row--switch-block");
     const toggle = settings.get('[data-testid="passkey-toggle"]');
     expect(toggle.attributes("disabled")).toBeUndefined();
     expect(settings.text()).toContain("sub3.nebula-spaces.com");

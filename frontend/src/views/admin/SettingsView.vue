@@ -1086,18 +1086,22 @@
                   </p>
               </SettingsRow>
 
-              <!-- Passkey sign-in: the switch, and under it what the deployment has configured -->
+              <!-- Passkey sign-in: the switch, and under it what the deployment has configured. A field row, not a
+                   switch row: on a narrow sheet a switch row keeps its label beside an auto-wide control, and this
+                   control holds paragraphs, so the label would be squeezed to one character a line. -->
               <SettingsRow
                 :label='t("admin.settings.security.passkey")'
                 :hint='t("admin.settings.security.passkeyHint")'
-                control="switch"
+                class="set-row--switch-block"
                 data-testid="passkey-settings"
               >
-                <Toggle
-                  v-model="form.passkey_enabled"
-                  data-testid="passkey-toggle"
-                  :disabled="!form.passkey_configured"
-                />
+                <div class="set-switch-line">
+                  <Toggle
+                    v-model="form.passkey_enabled"
+                    data-testid="passkey-toggle"
+                    :disabled="!form.passkey_configured"
+                  />
+                </div>
                 <dl class="set-meta set-kv" data-testid="passkey-config-status">
                   <div class="set-kv__state">
                     <StatusDot :tone="form.passkey_configured ? 'ok' : 'back'" />
@@ -10407,6 +10411,14 @@ watch(
 </script>
 
 <style scoped>
+/* A switch with paragraphs under it (Passkey): a field row whose label keeps the switch rows' line height. */
+.set-row--switch-block :deep(.set-row__k) {
+  min-height: 32px;
+}
+.set-switch-line {
+  display: flex;
+  align-items: center;
+}
 @reference "../../style.css";
 
 .default-sub-group-select :deep(.select-trigger) {
