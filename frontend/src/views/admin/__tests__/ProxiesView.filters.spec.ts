@@ -23,7 +23,7 @@ const mountView = () => shallowMount(ProxiesView, {
       AppLayout: { template: '<div><slot /></div>' },
       PageBar: PageBarStub,
       UiButton: false,
-      PaperToolRow: false,
+      ListToolRow: false,
       TablePageLayout: {
         template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
       },

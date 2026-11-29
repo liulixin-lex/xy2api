@@ -6,7 +6,7 @@
     close-on-click-outside
     @close="handleClose"
   >
-    <form id="import-proxy-data-form" class="pf space-y-4" @submit.prevent="handleImport">
+    <form id="import-proxy-data-form" class="fd space-y-4" @submit.prevent="handleImport">
       <div>
         <label class="input-label">
           {{ t('admin.proxies.dataImportFile') }}
@@ -61,7 +61,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import '@/components/admin/paperList/paperForm.css'
+import '@/components/admin/listDesk/formDialog.css'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import type { AdminDataImportResult } from '@/types'

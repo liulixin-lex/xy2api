@@ -9,7 +9,7 @@
       <div
         v-for="r in results"
         :key="r.model"
-        class="pl-frame flex items-center justify-between gap-3 px-3 py-2 text-sm"
+        class="ld-frame flex items-center justify-between gap-3 px-3 py-2 text-sm"
       >
         <div class="flex flex-col">
           <span class="font-medium text-gray-900 dark:text-white">{{ formatMonitorModel(r.model) }}</span>
@@ -38,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { useI18n } from 'vue-i18n'
 import type { CheckResult } from '@/api/admin/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'

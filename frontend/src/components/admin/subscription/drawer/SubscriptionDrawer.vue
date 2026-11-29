@@ -12,13 +12,13 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="subscription" class="pl-num">{{ userSub }}</span>
+      <span v-if="subscription" class="ld-num">{{ userSub }}</span>
     </template>
     <template v-if="subscription" #header>
-      <dl class="dkv pl-dhead" style="--dkv-cols: 3" data-test="subscription-drawer-head">
+      <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="subscription-drawer-head">
         <div>
           <dt>{{ t('admin.subscriptions.columns.status') }}</dt>
-          <dd><span class="pl-state" :class="{ 'is-quiet': subscription.status === 'active' }"><StatusDot :tone="statusTone" />{{ t(`admin.subscriptions.status.${subscription.status}`) }}</span></dd>
+          <dd><span class="ld-state" :class="{ 'is-quiet': subscription.status === 'active' }"><StatusDot :tone="statusTone" />{{ t(`admin.subscriptions.status.${subscription.status}`) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.subscriptions.columns.group') }}</dt>
@@ -32,9 +32,9 @@
           <dd>
             <template v-if="subscription.expires_at">
               <span class="sd-date">{{ formatListDateTime(subscription.expires_at, { seconds: false }) }}</span>
-              <small v-if="remainingText" :class="{ 'pl-warn': soon }">{{ remainingText }}</small>
+              <small v-if="remainingText" :class="{ 'ld-warn': soon }">{{ remainingText }}</small>
             </template>
-            <span v-else class="pl-muted">{{ t('admin.subscriptions.noExpiration') }}</span>
+            <span v-else class="ld-muted">{{ t('admin.subscriptions.noExpiration') }}</span>
           </dd>
         </div>
       </dl>
@@ -46,39 +46,39 @@
       <div v-if="tab === 'overview'" data-test="subscription-drawer-overview">
         <section class="dsec">
           <div class="dsec__head"><span class="dsec__title">{{ t('admin.subscriptions.columns.usage') }}</span></div>
-          <p v-if="!usage.length" class="pl-dempty">{{ t('admin.subscriptions.unlimited') }}</p>
-          <dl v-else class="pl-kv">
+          <p v-if="!usage.length" class="ld-dempty">{{ t('admin.subscriptions.unlimited') }}</p>
+          <dl v-else class="ld-kv">
             <template v-for="window in usage" :key="window.key">
               <dt>{{ window.label }}</dt>
               <dd>
-                <span class="pl-num" :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span>
-                <span class="pl-muted pl-num"> / {{ money(window.limit) }}</span>
-                <span class="pl-meter sd-meter" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
-                <span class="pl-kv__note">{{ window.reset }}</span>
+                <span class="ld-num" :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span>
+                <span class="ld-muted ld-num"> / {{ money(window.limit) }}</span>
+                <span class="ld-meter sd-meter" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
+                <span class="ld-kv__note">{{ window.reset }}</span>
               </dd>
             </template>
           </dl>
         </section>
         <section class="dsec">
-          <dl class="pl-kv">
+          <dl class="ld-kv">
             <dt>{{ t('admin.subscriptionsDesk.drawer.startsAt') }}</dt>
-            <dd class="pl-num">{{ formatListDateTime(subscription.starts_at, { seconds: false }) || '—' }}</dd>
+            <dd class="ld-num">{{ formatListDateTime(subscription.starts_at, { seconds: false }) || '—' }}</dd>
             <dt>{{ t('admin.subscriptionsDesk.drawer.createdAt') }}</dt>
-            <dd class="pl-num">{{ formatListDateTime(subscription.created_at, { seconds: false }) || '—' }}</dd>
+            <dd class="ld-num">{{ formatListDateTime(subscription.created_at, { seconds: false }) || '—' }}</dd>
             <template v-if="subscription.revoked_at">
               <dt>{{ t('admin.subscriptionsDesk.drawer.revokedAt') }}</dt>
-              <dd class="pl-num">{{ formatListDateTime(subscription.revoked_at, { seconds: false }) }}</dd>
+              <dd class="ld-num">{{ formatListDateTime(subscription.revoked_at, { seconds: false }) }}</dd>
             </template>
           </dl>
         </section>
-        <div class="pl-dacts">
+        <div class="ld-dacts">
           <RouterLink :to="{ path: '/admin/usage', query: { user_id: subscription.user_id } }" class="btn btn--ghost btn--sm" data-test="drawer-usage-link">
             <Icon name="chartBar" size="sm" />{{ t('admin.usage.title') }}
           </RouterLink>
           <button v-if="canAdjust && subscription.status === 'active'" type="button" class="btn btn--secondary btn--sm" data-test="drawer-reset-quota" @click="emit('reset-quota', subscription)">
             <Icon name="refresh" size="sm" />{{ t('admin.subscriptions.resetQuota') }}
           </button>
-          <button v-if="canRevoke && subscription.status === 'active'" type="button" class="btn btn--ghost btn--sm pl-bulk__danger" data-test="drawer-revoke" @click="emit('revoke', subscription)">
+          <button v-if="canRevoke && subscription.status === 'active'" type="button" class="btn btn--ghost btn--sm ld-bulk__danger" data-test="drawer-revoke" @click="emit('revoke', subscription)">
             <Icon name="ban" size="sm" />{{ t('admin.subscriptions.revoke') }}
           </button>
           <button v-if="canAdjust && subscription.status === 'revoked'" type="button" class="btn btn--secondary btn--sm" data-test="drawer-restore" @click="emit('restore', subscription)">
@@ -86,20 +86,20 @@
           </button>
         </div>
       </div>
-      <form v-else class="pl-form" novalidate data-test="subscription-drawer-adjust" @submit.prevent="adjust">
-        <fieldset class="pl-form__g">
-          <label class="pl-form__row">
-            <span class="pl-form__k">{{ t('admin.subscriptions.form.adjustDays') }}</span>
-            <input v-model.number="days" class="input pl-form__in sd-days" :class="{ 'is-invalid': invalid }" type="number" step="1" name="days" data-test="drawer-adjust-days" />
+      <form v-else class="ld-form" novalidate data-test="subscription-drawer-adjust" @submit.prevent="adjust">
+        <fieldset class="ld-form__g">
+          <label class="ld-form__row">
+            <span class="ld-form__k">{{ t('admin.subscriptions.form.adjustDays') }}</span>
+            <input v-model.number="days" class="input ld-form__in sd-days" :class="{ 'is-invalid': invalid }" type="number" step="1" name="days" data-test="drawer-adjust-days" />
           </label>
-          <div class="pl-form__row">
-            <span class="pl-form__k">{{ t('admin.subscriptionsDesk.drawer.newExpiry') }}</span>
-            <span class="pl-num">{{ preview || '—' }}</span>
+          <div class="ld-form__row">
+            <span class="ld-form__k">{{ t('admin.subscriptionsDesk.drawer.newExpiry') }}</span>
+            <span class="ld-num">{{ preview || '—' }}</span>
           </div>
-          <p v-if="invalid" class="pl-form__err">{{ invalid }}</p>
+          <p v-if="invalid" class="ld-form__err">{{ invalid }}</p>
         </fieldset>
-        <div class="pl-form__acts">
-          <span class="pl-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
+        <div class="ld-form__acts">
+          <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
           <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !canAdjust || !days" data-test="drawer-adjust-save">{{ t('admin.subscriptions.adjust') }}</button>
         </div>
       </form>

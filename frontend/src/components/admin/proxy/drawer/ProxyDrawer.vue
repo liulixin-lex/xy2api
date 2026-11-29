@@ -12,32 +12,32 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="proxy" class="pl-code">{{ proxy.protocol.toUpperCase() }} · {{ proxy.host }}:{{ proxy.port }}</span>
+      <span v-if="proxy" class="ld-code">{{ proxy.protocol.toUpperCase() }} · {{ proxy.host }}:{{ proxy.port }}</span>
     </template>
     <template v-if="proxy" #header>
-      <dl class="dkv pl-dhead" style="--dkv-cols: 4" data-test="proxy-drawer-head">
+      <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="proxy-drawer-head">
         <div>
           <dt>{{ t('admin.proxies.columns.status') }}</dt>
-          <dd><span class="pl-state" :class="{ 'is-quiet': proxy.status === 'active' }"><StatusDot :tone="statusTone" />{{ statusLabel }}</span></dd>
+          <dd><span class="ld-state" :class="{ 'is-quiet': proxy.status === 'active' }"><StatusDot :tone="statusTone" />{{ statusLabel }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.proxies.columns.latency') }}</dt>
-          <dd class="pl-num">
-            <span v-if="proxy.latency_status === 'failed'" class="pl-err">{{ t('admin.proxies.latencyFailed') }}</span>
+          <dd class="ld-num">
+            <span v-if="proxy.latency_status === 'failed'" class="ld-err">{{ t('admin.proxies.latencyFailed') }}</span>
             <template v-else-if="typeof proxy.latency_ms === 'number'">{{ proxy.latency_ms }} ms</template>
             <template v-else>—</template>
           </dd>
         </div>
         <div>
           <dt>{{ t('admin.proxies.columns.accounts') }}</dt>
-          <dd class="pl-num">{{ proxy.account_count ?? 0 }}</dd>
+          <dd class="ld-num">{{ proxy.account_count ?? 0 }}</dd>
         </div>
         <div>
           <dt>{{ t('admin.proxies.columns.expiry') }}</dt>
           <dd>
-            <span v-if="!proxy.expires_at" class="pl-muted">{{ t('admin.proxies.neverExpires') }}</span>
+            <span v-if="!proxy.expires_at" class="ld-muted">{{ t('admin.proxies.neverExpires') }}</span>
             <template v-else>
-              <span class="pl-num">{{ formatDate(proxy.expires_at) }}</span>
+              <span class="ld-num">{{ formatDate(proxy.expires_at) }}</span>
               <small :class="expiryTone">{{ expiryText }}</small>
             </template>
           </dd>
@@ -51,11 +51,11 @@
       <div v-if="tab === 'overview'" data-test="proxy-drawer-overview">
         <section class="dsec">
           <div class="dsec__head"><span class="dsec__title">{{ t('admin.proxiesDesk.drawer.connection') }}</span></div>
-          <dl class="pl-kv">
+          <dl class="ld-kv">
             <dt>{{ t('admin.proxies.columns.address') }}</dt>
             <dd>
-              <span class="pl-code">{{ proxy.host }}:{{ proxy.port }}</span>
-              <button type="button" class="pl-op pl-op--inline" :aria-label="t('admin.proxies.copyProxyUrl')" v-tip="t('admin.proxies.copyProxyUrl')" @click="emit('copy', proxy)">
+              <span class="ld-code">{{ proxy.host }}:{{ proxy.port }}</span>
+              <button type="button" class="ld-op ld-op--inline" :aria-label="t('admin.proxies.copyProxyUrl')" v-tip="t('admin.proxies.copyProxyUrl')" @click="emit('copy', proxy)">
                 <Icon name="copy" size="sm" />
               </button>
             </dd>
@@ -65,19 +65,19 @@
             <dd>
               <template v-if="proxy.username || proxy.password">
                 <span v-if="proxy.username">{{ proxy.username }}</span>
-                <span v-if="proxy.username && proxy.password" class="pl-sep">·</span>
-                <span v-if="proxy.password" class="pl-code">{{ showPassword ? proxy.password : '••••••' }}</span>
+                <span v-if="proxy.username && proxy.password" class="ld-sep">·</span>
+                <span v-if="proxy.password" class="ld-code">{{ showPassword ? proxy.password : '••••••' }}</span>
                 <button
                   v-if="proxy.password"
                   type="button"
-                  class="pl-op pl-op--inline"
+                  class="ld-op ld-op--inline"
                   :aria-label="t(showPassword ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')"
                   @click="showPassword = !showPassword"
                 >
                   <Icon :name="showPassword ? 'eyeOff' : 'eye'" size="sm" />
                 </button>
               </template>
-              <span v-else class="pl-muted">—</span>
+              <span v-else class="ld-muted">—</span>
             </dd>
             <dt>{{ t('admin.proxies.fallbackMode') }}</dt>
             <dd>{{ fallbackText }}</dd>
@@ -85,39 +85,39 @@
         </section>
         <section class="dsec">
           <div class="dsec__head"><span class="dsec__title">{{ t('admin.proxiesDesk.drawer.exit') }}</span></div>
-          <dl class="pl-kv">
+          <dl class="ld-kv">
             <dt>{{ t('admin.proxies.qualityExitIP') }}</dt>
-            <dd><span v-if="proxy.ip_address" class="pl-code">{{ proxy.ip_address }}</span><span v-else class="pl-muted">—</span></dd>
+            <dd><span v-if="proxy.ip_address" class="ld-code">{{ proxy.ip_address }}</span><span v-else class="ld-muted">—</span></dd>
             <dt>{{ t('admin.proxies.columns.location') }}</dt>
             <dd>{{ location || '—' }}</dd>
             <dt>{{ t('admin.proxies.columns.latency') }}</dt>
             <dd>
-              <span v-if="proxy.latency_status === 'failed'" class="pl-err">{{ t('admin.proxies.latencyFailed') }}</span>
-              <span v-else-if="typeof proxy.latency_ms === 'number'" class="pl-num">{{ proxy.latency_ms }} ms</span>
-              <span v-else class="pl-muted">—</span>
-              <span v-if="proxy.latency_message" class="pl-kv__note">{{ proxy.latency_message }}</span>
+              <span v-if="proxy.latency_status === 'failed'" class="ld-err">{{ t('admin.proxies.latencyFailed') }}</span>
+              <span v-else-if="typeof proxy.latency_ms === 'number'" class="ld-num">{{ proxy.latency_ms }} ms</span>
+              <span v-else class="ld-muted">—</span>
+              <span v-if="proxy.latency_message" class="ld-kv__note">{{ proxy.latency_message }}</span>
             </dd>
             <dt>{{ t('admin.proxiesDesk.drawer.quality') }}</dt>
             <dd>
               <template v-if="typeof proxy.quality_checked === 'number'">
-                <span class="pl-num">{{ t('admin.proxies.qualityInline', { grade: proxy.quality_grade || '-', score: proxy.quality_score ?? '-' }) }}</span>
-                <span class="pl-sep">·</span>
+                <span class="ld-num">{{ t('admin.proxies.qualityInline', { grade: proxy.quality_grade || '-', score: proxy.quality_score ?? '-' }) }}</span>
+                <span class="ld-sep">·</span>
                 <span :class="qualityTone">{{ qualityLabel }}</span>
-                <span v-if="proxy.quality_summary" class="pl-kv__note">{{ proxy.quality_summary }}</span>
+                <span v-if="proxy.quality_summary" class="ld-kv__note">{{ proxy.quality_summary }}</span>
               </template>
-              <span v-else class="pl-muted">—</span>
+              <span v-else class="ld-muted">—</span>
             </dd>
           </dl>
         </section>
         <section class="dsec">
-          <dl class="pl-kv">
+          <dl class="ld-kv">
             <dt>{{ t('admin.proxies.columns.createdAt') }}</dt>
-            <dd class="pl-num">{{ formatDateTime(proxy.created_at) }}</dd>
+            <dd class="ld-num">{{ formatDateTime(proxy.created_at) }}</dd>
             <dt>{{ t('admin.proxiesDesk.drawer.updatedAt') }}</dt>
-            <dd class="pl-num">{{ formatDateTime(proxy.updated_at) || '—' }}</dd>
+            <dd class="ld-num">{{ formatDateTime(proxy.updated_at) || '—' }}</dd>
           </dl>
         </section>
-        <div v-if="canManage" class="pl-dacts">
+        <div v-if="canManage" class="ld-dacts">
           <button type="button" class="btn btn--secondary btn--sm" :disabled="testing" data-test="drawer-test" @click="emit('test', proxy)">
             <Icon name="play" size="sm" :class="{ 'animate-pulse': testing }" />{{ t('admin.proxies.testConnection') }}
           </button>
@@ -130,14 +130,14 @@
         </div>
       </div>
       <div v-else-if="tab === 'accounts'" class="dsec" data-test="proxy-drawer-accounts">
-        <p v-if="accountsLoading" class="pl-dempty">{{ t('common.loading') }}</p>
-        <p v-else-if="accountsError" class="pl-dempty pl-err">{{ accountsError }}</p>
-        <p v-else-if="!accounts.length" class="pl-dempty">{{ t('admin.proxies.accountsEmpty') }}</p>
-        <ul v-else class="pl-list">
-          <li v-for="account in accounts" :key="account.id" class="pl-list__row">
-            <span class="pl-c">
-              <span class="pl-c__p pl-c__p--strong">{{ account.name }}</span>
-              <span v-if="account.notes" class="pl-c__s">{{ account.notes }}</span>
+        <p v-if="accountsLoading" class="ld-dempty">{{ t('common.loading') }}</p>
+        <p v-else-if="accountsError" class="ld-dempty ld-err">{{ accountsError }}</p>
+        <p v-else-if="!accounts.length" class="ld-dempty">{{ t('admin.proxies.accountsEmpty') }}</p>
+        <ul v-else class="ld-list">
+          <li v-for="account in accounts" :key="account.id" class="ld-list__row">
+            <span class="ld-c">
+              <span class="ld-c__p ld-c__p--strong">{{ account.name }}</span>
+              <span v-if="account.notes" class="ld-c__s">{{ account.notes }}</span>
             </span>
             <PlatformTypeBadge :platform="account.platform" :type="account.type" />
           </li>
@@ -231,10 +231,10 @@ const expiryText = computed(() => {
 })
 const expiryTone = computed(() => {
   const proxy = props.proxy
-  if (!proxy?.expires_at) return 'pl-muted'
-  if (proxy.status === 'expired') return 'pl-err'
+  if (!proxy?.expires_at) return 'ld-muted'
+  if (proxy.status === 'expired') return 'ld-err'
   const days = daysUntil(proxy.expires_at)
-  return days <= EXPIRY_DANGER_DAYS ? 'pl-err' : days <= EXPIRY_WARN_DAYS ? 'pl-warn' : 'pl-muted'
+  return days <= EXPIRY_DANGER_DAYS ? 'ld-err' : days <= EXPIRY_WARN_DAYS ? 'ld-warn' : 'ld-muted'
 })
 const location = computed(() => [props.proxy?.country, props.proxy?.region, props.proxy?.city].filter(Boolean).filter((v, i, all) => all.indexOf(v) === i).join(' · '))
 const fallbackText = computed(() => {
@@ -245,7 +245,7 @@ const fallbackText = computed(() => {
 })
 const qualityTone = computed(() => {
   const status = props.proxy?.quality_status
-  return status === 'healthy' ? 'pl-ok' : status === 'warn' ? 'pl-warn' : 'pl-err'
+  return status === 'healthy' ? 'ld-ok' : status === 'warn' ? 'ld-warn' : 'ld-err'
 })
 const qualityLabel = computed(() => {
   const status = props.proxy?.quality_status

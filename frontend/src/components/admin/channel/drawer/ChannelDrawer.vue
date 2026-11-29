@@ -12,28 +12,28 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="channel" class="pl-num">#{{ channel.id }}</span>
+      <span v-if="channel" class="ld-num">#{{ channel.id }}</span>
     </template>
     <template v-if="channel" #header>
-      <dl class="dkv pl-dhead" style="--dkv-cols: 4" data-test="channel-drawer-head">
+      <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="channel-drawer-head">
         <div>
           <dt>{{ t('admin.channels.columns.status') }}</dt>
-          <dd><span class="pl-state" :class="{ 'is-quiet': channel.status === 'active' }"><StatusDot :tone="channel.status === 'active' ? 'ok' : 'off'" />{{ statusLabel }}</span></dd>
+          <dd><span class="ld-state" :class="{ 'is-quiet': channel.status === 'active' }"><StatusDot :tone="channel.status === 'active' ? 'ok' : 'off'" />{{ statusLabel }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channels.columns.groups') }}</dt>
-          <dd class="pl-num">{{ (channel.group_ids || []).length }}</dd>
+          <dd class="ld-num">{{ (channel.group_ids || []).length }}</dd>
         </div>
         <div>
           <dt>{{ t('admin.channels.columns.pricing') }}</dt>
-          <dd class="pl-num">{{ (channel.model_pricing || []).length }}<small>{{ t('admin.channelsDesk.models', { n: modelCount }) }}</small></dd>
+          <dd class="ld-num">{{ (channel.model_pricing || []).length }}<small>{{ t('admin.channelsDesk.models', { n: modelCount }) }}</small></dd>
         </div>
         <div>
           <dt>{{ t('admin.channels.form.billingModelSource') }}</dt>
           <dd>{{ billingSourceLabel }}</dd>
         </div>
       </dl>
-      <p v-if="channel.description" class="pl-dnote">{{ channel.description }}</p>
+      <p v-if="channel.description" class="ld-dnote">{{ channel.description }}</p>
     </template>
     <template #tabs>
       <UiSegmented :model-value="tab" size="sm" :options="tabOptions" :aria-label="t('admin.channels.title')" data-test="channel-drawer-tabs" @update:model-value="emit('update:tab', $event)" />
@@ -41,15 +41,15 @@
     <template v-if="channel">
       <div v-if="tab === 'overview'" data-test="channel-drawer-overview">
         <section class="dsec">
-          <dl class="pl-kv">
+          <dl class="ld-kv">
             <dt>{{ t('admin.channels.form.restrictModels') }}</dt>
             <dd>{{ channel.restrict_models ? t('common.yes') : t('common.no') }}</dd>
             <dt>{{ t('admin.channels.form.applyPricingToAccountStats') }}</dt>
             <dd>{{ channel.apply_pricing_to_account_stats ? t('common.yes') : t('common.no') }}</dd>
             <dt>{{ t('admin.channels.form.accountStatsPricingRules') }}</dt>
-            <dd class="pl-num">{{ (channel.account_stats_pricing_rules || []).length }}</dd>
+            <dd class="ld-num">{{ (channel.account_stats_pricing_rules || []).length }}</dd>
             <dt>{{ t('admin.channelsDesk.updatedAt') }}</dt>
-            <dd class="pl-num">{{ formatListDateTime(channel.updated_at, { seconds: false }) || '—' }}</dd>
+            <dd class="ld-num">{{ formatListDateTime(channel.updated_at, { seconds: false }) || '—' }}</dd>
           </dl>
         </section>
         <section v-for="section in sections" :key="section.platform" class="dsec" :data-platform="section.platform">
@@ -57,51 +57,51 @@
             <span class="dsec__title">{{ section.label }}</span>
             <span class="dsec__read">{{ t('admin.channelsDesk.models', { n: section.models }) }}</span>
           </div>
-          <dl class="pl-kv">
+          <dl class="ld-kv">
             <dt>{{ t('admin.channels.columns.groups') }}</dt>
             <dd>{{ section.groups.length ? section.groups.join('、') : '—' }}</dd>
             <template v-if="section.mapping.length">
               <dt>{{ t('admin.channels.form.modelMapping') }}</dt>
               <dd>
-                <span v-for="[from, to] in section.mapping" :key="from" class="cd-map"><span class="pl-code">{{ from }}</span> → <span class="pl-code">{{ to }}</span></span>
+                <span v-for="[from, to] in section.mapping" :key="from" class="cd-map"><span class="ld-code">{{ from }}</span> → <span class="ld-code">{{ to }}</span></span>
               </dd>
             </template>
             <template v-for="(entry, i) in section.pricing" :key="i">
               <dt>{{ i === 0 ? t('admin.channels.form.modelPricing') : '' }}</dt>
               <dd>
                 <span class="cd-models">{{ entry.models.join(', ') || '—' }}</span>
-                <span class="pl-kv__note">{{ priceLine(entry) }}</span>
+                <span class="ld-kv__note">{{ priceLine(entry) }}</span>
               </dd>
             </template>
           </dl>
         </section>
-        <div v-if="canManage" class="pl-dacts">
+        <div v-if="canManage" class="ld-dacts">
           <button type="button" class="btn btn--secondary btn--sm" data-test="drawer-full-edit" @click="emit('full-edit', channel)">
             <Icon name="edit" size="sm" />{{ t('admin.channelsDesk.fullEdit') }}
           </button>
-          <button v-if="canDelete" type="button" class="btn btn--ghost btn--sm pl-bulk__danger" data-test="drawer-delete" @click="emit('delete', channel)">
+          <button v-if="canDelete" type="button" class="btn btn--ghost btn--sm ld-bulk__danger" data-test="drawer-delete" @click="emit('delete', channel)">
             <Icon name="trash" size="sm" />{{ t('common.delete') }}
           </button>
         </div>
       </div>
-      <form v-else class="pl-form" novalidate data-test="channel-drawer-edit" @submit.prevent="save">
-        <fieldset class="pl-form__g">
-          <label class="pl-form__row">
-            <span class="pl-form__k">{{ t('admin.channels.form.name') }}</span>
-            <input v-model="form.name" class="input pl-form__in" :class="{ 'is-invalid': invalid }" name="name" data-test="channel-edit-name" />
+      <form v-else class="ld-form" novalidate data-test="channel-drawer-edit" @submit.prevent="save">
+        <fieldset class="ld-form__g">
+          <label class="ld-form__row">
+            <span class="ld-form__k">{{ t('admin.channels.form.name') }}</span>
+            <input v-model="form.name" class="input ld-form__in" :class="{ 'is-invalid': invalid }" name="name" data-test="channel-edit-name" />
           </label>
-          <p v-if="invalid" class="pl-form__err">{{ t('admin.channels.nameRequired') }}</p>
-          <label class="pl-form__row">
-            <span class="pl-form__k">{{ t('admin.channels.form.description') }}</span>
-            <textarea v-model="form.description" class="input pl-form__in pl-form__ta" rows="2" name="description"></textarea>
+          <p v-if="invalid" class="ld-form__err">{{ t('admin.channels.nameRequired') }}</p>
+          <label class="ld-form__row">
+            <span class="ld-form__k">{{ t('admin.channels.form.description') }}</span>
+            <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="2" name="description"></textarea>
           </label>
-          <div class="pl-form__row">
-            <span class="pl-form__k">{{ t('admin.channels.form.status') }}</span>
+          <div class="ld-form__row">
+            <span class="ld-form__k">{{ t('admin.channels.form.status') }}</span>
             <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.channels.form.status')" :class="{ 'cd-locked': !canToggleStatus }" data-test="channel-edit-status" />
           </div>
         </fieldset>
-        <div class="pl-form__acts">
-          <span class="pl-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
+        <div class="ld-form__acts">
+          <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
           <button type="button" class="btn btn--ghost btn--sm" @click="emit('full-edit', channel)">{{ t('admin.channelsDesk.fullEdit') }}</button>
           <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !changed" data-test="channel-edit-save">{{ t('common.save') }}</button>
         </div>

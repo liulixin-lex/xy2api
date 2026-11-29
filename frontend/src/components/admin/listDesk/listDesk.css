@@ -1,5 +1,5 @@
 /*
- * A list on paper (batch 3 page guide §1), shared by the users and groups pages after the accounts page (2C): one
+ * A list on paper (batch 3 page guide §1), shared by every batch-3 list page after the accounts page (2C): one
  * paper holding the tool row, the table and the pager; from 1024px the page scrolls and the header sticks under the
  * floating bar (usePaperList); two-line cells, numbers right-aligned in tabular digits, the row the drawer shows marked.
  * Class names start with ld- (global sheet, imported by the pages).
@@ -477,5 +477,243 @@
 @media (pointer: coarse) {
   .ld-tool-btn-text {
     height: 40px;
+  }
+}
+
+/* ---- The bulk bar's actions (UiBulkBar in the floating bar) ---- */
+.ld-bulk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ld-bulk__sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}
+.ld-bulk__danger {
+  color: var(--err-ink);
+}
+/* Below 1280px the floating bar is narrow: the bulk actions keep their words and drop their icons. */
+@media (max-width: 1279px) {
+  .ld-bulk .btn svg {
+    display: none;
+  }
+}
+
+/* ---- A phone's "⋯": a 40px square centred in the 44px frozen column ---- */
+.ld-more {
+  display: flex;
+  justify-content: center;
+}
+.ld-more__btn {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-2);
+}
+.ld-more__btn.is-open,
+.ld-more__btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+
+/* ---- The tool row's quick filters: a select 128px wide in the row's 32px ---- */
+.ld-select {
+  width: 128px;
+  flex: none;
+}
+.ld-select--wide {
+  width: 168px;
+}
+
+/* ---- A thin bar under a value (usage windows, capacity) ---- */
+.ld-meter {
+  position: relative;
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--r-round);
+  background: var(--surface-press);
+}
+.ld-meter > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--ink-4);
+}
+.ld-meter > i.is-warn {
+  background: var(--warn);
+}
+.ld-meter > i.is-err {
+  background: var(--err);
+}
+
+/* ---- Words in a status ink ---- */
+.ld-ok {
+  color: var(--ok-ink);
+}
+.ld-warn {
+  color: var(--warn-ink);
+}
+.ld-err {
+  color: var(--err-ink);
+}
+/* A plain code value (an address, a model): the mono face, whole. */
+.ld-code {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--fs-micro);
+  overflow-wrap: anywhere;
+}
+
+/* ---- Drawer extras ---- */
+/* A small icon button beside a value (copy, show the password): 24px, 40px on touch. */
+.ld-op--inline {
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.ld-op--inline::after {
+  inset: -8px -4px;
+}
+@media (pointer: coarse) {
+  .ld-op--inline {
+    width: 40px;
+    height: 40px;
+  }
+}
+/* A value's own note under it in a key-value list (a latency's message, a quality summary). */
+.ld-kv__note {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+/* A list of things in a drawer tab (the accounts on a proxy): one row each, the hairline fading out at both ends. */
+.ld-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-list__row {
+  position: relative;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+}
+.ld-list__row + .ld-list__row::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
+  content: '';
+}
+.ld-form__date {
+  max-width: 180px;
+}
+
+/* ---- Dialog pieces (the channel monitor's templates, key picker, run results) ---- */
+/* A framed list or table on the dialog: square, the paper's hairline. */
+.ld-frame {
+  border: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.ld-frame__head {
+  background: var(--surface-raised);
+}
+.ld-frame__row:hover {
+  background: var(--surface-hover);
+}
+/* A small neutral tag (a template's body mode, its API mode): words on the pressed fill, no colour. */
+.ld-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-press);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+/* An underlined tab (the template manager's providers): the chosen one in the body ink over a 2px ink line. */
+.ld-utab {
+  position: relative;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.ld-utab:hover,
+.ld-utab.is-on {
+  color: var(--ink-1);
+}
+.ld-utab.is-on::after {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 2px;
+  background: var(--accent);
+  content: '';
+}
+/* A choice among a few (a provider, an API mode, a body mode): a quiet tile, the chosen one in the accent's soft fill. */
+.ld-opt {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.ld-opt:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.ld-opt.is-on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 55%, var(--line-strong));
+  color: var(--ink-1);
+}
+.ld-opt:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.ld-opt--stack {
+  display: block;
+  text-align: left;
+}
+.ld-opt--stack > span + span {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+@media (pointer: coarse) {
+  .ld-opt,
+  .ld-utab {
+    min-height: 40px;
   }
 }

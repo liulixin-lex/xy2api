@@ -1,22 +1,22 @@
 <template>
-  <form class="pl-form" novalidate data-test="proxy-drawer-edit" @submit.prevent="save">
-    <fieldset class="pl-form__g">
-      <label class="pl-form__row">
-        <span class="pl-form__k">{{ t('admin.proxies.name') }}</span>
-        <input v-model="form.name" class="input pl-form__in" :class="{ 'is-invalid': invalid }" :aria-invalid="invalid ? 'true' : undefined" name="name" required data-test="proxy-edit-name" />
+  <form class="ld-form" novalidate data-test="proxy-drawer-edit" @submit.prevent="save">
+    <fieldset class="ld-form__g">
+      <label class="ld-form__row">
+        <span class="ld-form__k">{{ t('admin.proxies.name') }}</span>
+        <input v-model="form.name" class="input ld-form__in" :class="{ 'is-invalid': invalid }" :aria-invalid="invalid ? 'true' : undefined" name="name" required data-test="proxy-edit-name" />
       </label>
-      <p v-if="invalid" class="pl-form__err">{{ t('admin.proxies.nameRequired') }}</p>
-      <div class="pl-form__row">
-        <span class="pl-form__k">{{ t('admin.proxies.status') }}</span>
+      <p v-if="invalid" class="ld-form__err">{{ t('admin.proxies.nameRequired') }}</p>
+      <div class="ld-form__row">
+        <span class="ld-form__k">{{ t('admin.proxies.status') }}</span>
         <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.proxies.status')" data-test="proxy-edit-status" />
       </div>
-      <label class="pl-form__row">
-        <span class="pl-form__k">{{ t('admin.proxies.expiresAt') }}</span>
-        <input v-model="form.expires_at" class="input pl-form__in pl-form__date" type="date" max="9999-12-31" name="expires_at" data-test="proxy-edit-expiry" />
+      <label class="ld-form__row">
+        <span class="ld-form__k">{{ t('admin.proxies.expiresAt') }}</span>
+        <input v-model="form.expires_at" class="input ld-form__in ld-form__date" type="date" max="9999-12-31" name="expires_at" data-test="proxy-edit-expiry" />
       </label>
     </fieldset>
-    <div class="pl-form__acts">
-      <span class="pl-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
+    <div class="ld-form__acts">
+      <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
       <button type="button" class="btn btn--ghost btn--sm" data-test="proxy-edit-full" @click="emit('full-edit')">{{ t('admin.proxiesDesk.drawer.fullEdit') }}</button>
       <button type="button" class="btn btn--ghost btn--sm" :disabled="saving || !changed" @click="reset">{{ t('admin.proxiesDesk.drawer.revert') }}</button>
       <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !changed || !canManage" data-test="proxy-edit-save">{{ t('common.save') }}</button>

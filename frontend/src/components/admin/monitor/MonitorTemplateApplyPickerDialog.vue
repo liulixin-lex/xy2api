@@ -7,7 +7,7 @@
     <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">
       {{ t('admin.channelMonitor.template.applyPickerHint') }}
     </p>
-    <p v-if="applyNeedsSuperAdmin" class="mb-3 text-sm pl-warn" data-testid="template-apply-super-only">
+    <p v-if="applyNeedsSuperAdmin" class="mb-3 text-sm ld-warn" data-testid="template-apply-super-only">
       {{ t('admin.operatorAccess.templateApplySuperOnly') }}
     </p>
 
@@ -44,11 +44,11 @@
         </span>
       </div>
 
-      <ul class="pl-frame max-h-80 divide-y divide-[var(--line)] overflow-y-auto">
+      <ul class="ld-frame max-h-80 divide-y divide-[var(--line)] overflow-y-auto">
         <li
           v-for="m in monitors"
           :key="m.id"
-          class="pl-frame__row flex cursor-pointer items-center gap-3 px-3 py-2"
+          class="ld-frame__row flex cursor-pointer items-center gap-3 px-3 py-2"
           @click="toggle(m.id)"
         >
           <input
@@ -91,7 +91,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

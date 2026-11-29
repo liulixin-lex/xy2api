@@ -27,6 +27,14 @@ describe('ListToolRow', () => {
     wrapper.unmount()
   })
 
+  it('takes a search field of its own in the search slot (the subscriptions page searches by user)', () => {
+    const wrapper = mountRow({}, { search: '<input data-test="own-search" />', default: '<span data-test="quick" />' })
+    expect(wrapper.find('[data-test="list-search"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="own-search"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="quick"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('focuses the search on "/" outside a field', async () => {
     const wrapper = mountRow()
     const input = wrapper.get('input[type="search"]').element as HTMLInputElement

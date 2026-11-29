@@ -30,7 +30,7 @@ const mountView = (table?: object) => shallowMount(ProxiesView, {
     PageBar: PageBarStub,
     UiBulkBar: { props: ['count'], emits: ['clear'], template: '<div><span>{{ count }}</span><button data-test="bulk-clear" @click="$emit(\'clear\')" /><slot /></div>' },
     UiMenu: MenuStub,
-    PaperToolRow: { template: '<div><slot /><slot name="tools" /></div>' },
+    ListToolRow: { template: '<div><slot /><slot name="tools" /></div>' },
     TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /></div>' },
     DataTable: table ?? {
       props: ['data', 'selectedKeys'],

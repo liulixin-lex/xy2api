@@ -1,12 +1,12 @@
 <template>
-  <div class="pl-c">
+  <div class="ld-c">
     <!-- The model and its last state; the extra models' states in the tip (a hover, focus or tap). A pure-quota monitor's
          "quota" placeholder reads as the mode's name. -->
     <span class="mpm">
-      <span class="pl-c__p pl-code mpm__model">{{ formatMonitorModel(row.primary_model) }}</span>
+      <span class="ld-c__p ld-code mpm__model">{{ formatMonitorModel(row.primary_model) }}</span>
       <HelpTooltip>
         <template #trigger>
-          <span class="pl-state mpm__state" :class="{ 'is-quiet': row.primary_status === 'operational' }">
+          <span class="ld-state mpm__state" :class="{ 'is-quiet': row.primary_status === 'operational' }">
             <StatusDot :tone="monitorStatusTone(row.primary_status)" />{{ statusLabel(row.primary_status) }}
           </span>
         </template>
@@ -33,7 +33,7 @@
         </div>
       </HelpTooltip>
     </span>
-    <span v-if="(row.extra_models?.length ?? 0) > 0" class="pl-c__s">{{ t('admin.monitorDesk.extraModels', { n: row.extra_models.length }) }}</span>
+    <span v-if="(row.extra_models?.length ?? 0) > 0" class="ld-c__s">{{ t('admin.monitorDesk.extraModels', { n: row.extra_models.length }) }}</span>
     <!-- A quota monitor: its latest use / balance snapshot under the model (the admin sees it whatever the user switch). -->
     <MonitorQuotaView :snapshot="row.latest_quota" />
   </div>

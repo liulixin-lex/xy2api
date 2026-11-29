@@ -5,7 +5,7 @@
     width="wide"
     @close="$emit('close')"
   >
-    <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="pf pf--wide space-y-4">
+    <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="fd fd--wide space-y-4">
       <div>
         <label class="input-label">{{ t('admin.channelMonitor.form.name') }} <span class="mfd-req">*</span></label>
         <input v-model="form.name" type="text" required class="input" :placeholder="t('admin.channelMonitor.form.namePlaceholder')" />
@@ -241,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/paperList/paperForm.css'
+import '@/components/admin/listDesk/formDialog.css'
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

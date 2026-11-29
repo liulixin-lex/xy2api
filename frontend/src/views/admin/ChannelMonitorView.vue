@@ -29,7 +29,7 @@
 
     <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" form-id="monitor-v2-form" @state="v2State = $event" />
 
-    <TablePageLayout v-else class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+    <TablePageLayout v-else class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <template v-if="phone" #filters>
         <TableToolbar>
           <template #search>
@@ -51,23 +51,23 @@
       </template>
 
       <template #table>
-        <PaperToolRow
+        <ListToolRow
           v-if="!phone"
           :search="searchQuery"
           :placeholder="t('admin.channelMonitor.searchPlaceholder')"
           :range="pageRange"
           @update:search="onSearchInput"
         >
-          <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="pl-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
+          <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="ld-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
           <UiSegmented :model-value="enabledFilter" size="sm" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
           <template #tools>
-            <button type="button" class="pl-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
+            <button type="button" class="ld-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="sm" />{{ t('admin.channelMonitor.template.manageButton') }}
             </button>
           </template>
-        </PaperToolRow>
+        </ListToolRow>
 
-        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
           ref="dataTableRef"
           :scroll-label="t('admin.channelMonitor.title')"
@@ -82,19 +82,19 @@
         >
           <!-- The monitor: its name, then its group; a key that can no longer be read says so in the error ink. -->
           <template #cell-name="{ row, value }">
-            <div v-if="!phone" class="pl-c cm-name">
-              <span class="pl-c__p pl-c__p--strong">{{ value }}</span>
-              <span v-if="row.api_key_decrypt_failed" class="pl-c__s pl-err">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
-              <span v-else-if="row.group_name" class="pl-c__s">{{ row.group_name }}</span>
+            <div v-if="!phone" class="ld-c cm-name">
+              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+              <span v-if="row.api_key_decrypt_failed" class="ld-c__s ld-err">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
+              <span v-else-if="row.group_name" class="ld-c__s">{{ row.group_name }}</span>
             </div>
             <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.group_name || undefined" /></div>
           </template>
 
           <!-- The provider, then how it is checked (a quota mode in the body ink, a probe quiet). -->
           <template #cell-provider="{ row }">
-            <div class="pl-c provider-cell">
-              <span class="pl-c__p">{{ providerLabel(row.provider) }}</span>
-              <span class="pl-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode">{{ checkModeLabel(row.check_mode) }}</span>
+            <div class="ld-c provider-cell">
+              <span class="ld-c__p">{{ providerLabel(row.provider) }}</span>
+              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode">{{ checkModeLabel(row.check_mode) }}</span>
             </div>
           </template>
 
@@ -103,11 +103,11 @@
           </template>
 
           <template #cell-availability_7d="{ row }">
-            <span class="pl-num" :class="availabilityTone(row)">{{ formatAvailability(row) }}</span>
+            <span class="ld-num" :class="availabilityTone(row)">{{ formatAvailability(row) }}</span>
           </template>
 
           <template #cell-latency="{ row }">
-            <span class="pl-num">{{ formatLatency(row.primary_latency_ms) }}</span>
+            <span class="ld-num">{{ formatLatency(row.primary_latency_ms) }}</span>
           </template>
 
           <template #cell-enabled="{ row }">
@@ -140,7 +140,7 @@
           </template>
         </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
@@ -214,9 +214,9 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
-import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
-import '@/components/admin/paperList/paperList.css'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
 import MonitorDrawer from '@/components/admin/monitor/drawer/MonitorDrawer.vue'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import SettingsSaveBar from '@/views/admin/settings/desk/SettingsSaveBar.vue'
@@ -411,14 +411,14 @@ const pageRange = computed(() => {
 /** The 7-day availability in a status ink below 99% (amber) and 95% (red); none yet stays quiet. */
 function availabilityTone(row: ChannelMonitor) {
   const value = row.availability_7d
-  if (value === null || value === undefined || !row.primary_status) return 'pl-muted'
-  return value < 95 ? 'pl-err' : value < 99 ? 'pl-warn' : ''
+  if (value === null || value === undefined || !row.primary_status) return 'ld-muted'
+  return value < 95 ? 'ld-err' : value < 99 ? 'ld-warn' : ''
 }
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
 const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
 
 // ---- The drawer: a row opens it, the row stays marked ----

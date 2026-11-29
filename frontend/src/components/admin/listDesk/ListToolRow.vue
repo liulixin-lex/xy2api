@@ -1,20 +1,22 @@
 <template>
   <div class="ld-tools" data-test="list-tool-row">
-    <label class="ld-search">
-      <span class="sr-only">{{ label || placeholder }}</span>
-      <Icon name="search" size="sm" class="ld-search__i" />
-      <input
-        ref="searchRef"
-        class="ld-search__in"
-        type="search"
-        autocomplete="off"
-        :value="search"
-        :placeholder="placeholder"
-        data-test="list-search"
-        @input="emit('update:search', ($event.target as HTMLInputElement).value)"
-        @keydown.esc="onSearchEscape"
-      />
-    </label>
+    <slot name="search">
+      <label class="ld-search">
+        <span class="sr-only">{{ label || placeholder }}</span>
+        <Icon name="search" size="sm" class="ld-search__i" />
+        <input
+          ref="searchRef"
+          class="ld-search__in"
+          type="search"
+          autocomplete="off"
+          :value="search"
+          :placeholder="placeholder"
+          data-test="list-search"
+          @input="emit('update:search', ($event.target as HTMLInputElement).value)"
+          @keydown.esc="onSearchEscape"
+        />
+      </label>
+    </slot>
     <slot />
     <button
       v-if="$slots.more"
@@ -57,7 +59,8 @@
 <script setup lang="ts">
 /**
  * A list page's tool row (batch 3 page guide §1, after the accounts page's AccountsToolRow): the paper's first block
- * from 768px. The search ("/" focuses it, Esc clears it), the page's quick filters (default slot), "Filters" for the
+ * from 768px. The search ("/" focuses it, Esc clears it; a page with a search field of its own puts it in the `search`
+ * slot), the page's quick filters (default slot), "Filters" for the
  * rest (a popover: the `more` slot, one row per filter, with "Clear filters" while any is set), then the sort while its
  * column is hidden, the page's range ("1–20 / 128") and the page's tools (`tools` slot). The chosen filters show as
  * chips in the floating bar, not here.
