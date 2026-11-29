@@ -126,6 +126,21 @@ export function recentTitle(quality: Pick<RecentQuality, 'recent_since'> | null,
     : t('admin.accounts.table.tip.recentTitle')
 }
 
+/**
+ * A row's value as it reads ("—" without data), the table cell's text: the same value the tip card's row shows, without
+ * its label and samples (the cell needs neither, and a row the scroll brings in should not write them).
+ */
+export function recentText(quality: RecentQuality | null, key: RecentKey, t: Translate): string {
+  if (!quality) return '—'
+  if (key === 'ttfo') {
+    const median = firstOutputMedian(quality)
+    return median === null ? '—' : median === 'timeout' ? t('admin.accounts.table.recent.timeout') : formatRecentSecondsCompact(median)
+  }
+  if (key === 'slow') return formatSharePercent(quality.slow_10s.slow, quality.slow_10s.n) ?? '—'
+  if (key === 'error') return quality.error.rate == null ? '—' : formatRecentPercent(quality.error.rate)
+  return quality.cache.ratio == null ? '—' : `${cachePercent(quality.cache.ratio)}%`
+}
+
 /** The four rows of the tip card and the panel: first token median, over 10 s, errors, cache over continuation turns. */
 export function recentRows(quality: RecentQuality | null, t: Translate): RecentRow[] {
   const labels: Record<RecentKey, string> = {
@@ -143,17 +158,17 @@ export function recentRows(quality: RecentQuality | null, t: Translate): RecentR
     note: short ? t('admin.accounts.table.tip.tooFew', { note }) : note
   })
   const { first_output: first, slow_10s: slow, error, cache } = quality
-  const median = firstOutputMedian(quality)
+  const value = (key: RecentKey) => { const text = recentText(quality, key, t); return text === '—' ? null : text }
   return [
     row(
       'ttfo',
-      median === null ? null : median === 'timeout' ? t('admin.accounts.table.recent.timeout') : formatRecentSecondsCompact(median),
+      value('ttfo'),
       first.n < RECENT_MIN_SAMPLES,
       t('admin.accounts.table.tip.count', { n: first.n }, first.n)
     ),
     row(
       'slow',
-      formatSharePercent(slow.slow, slow.n),
+      value('slow'),
       slow.n < RECENT_MIN_SAMPLES,
       slow.timeouts > 0
         // n is the timeouts: English takes its plural from it ("1 timeout").
@@ -162,13 +177,13 @@ export function recentRows(quality: RecentQuality | null, t: Translate): RecentR
     ),
     row(
       'error',
-      error.rate == null ? null : formatRecentPercent(error.rate),
+      value('error'),
       error.short,
       t('admin.accounts.table.tip.failed', { failed: error.failed, n: error.n }, error.n)
     ),
     row(
       'cache',
-      cache.ratio == null ? null : `${cachePercent(cache.ratio)}%`,
+      value('cache'),
       cache.turns < RECENT_MIN_SAMPLES,
       t('admin.accounts.table.tip.turns', { n: cache.turns }, cache.turns)
     )

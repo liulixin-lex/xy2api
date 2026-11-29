@@ -36,28 +36,40 @@ import {
   formatExactMoney
 } from '@/utils/compactNumber'
 import { showTipNow, vTip, type TipCard } from '@/utils/tip'
+import { useSharedTexts } from './sharedTexts'
 
 const props = defineProps<{ stats: WindowStats | null | undefined }>()
 const NO_VALUE = formatExactCount(null)
 /** An amount that reads $0.00. */
 const isZeroMoney = (value: number | null | undefined) => value != null && Math.round(value * 100) === 0
+/** A value the formatters write as a number (not "—"). */
+const isKnown = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
 const { t } = useI18n()
+/** The four names, written once for every row (round 10, T9). */
+const labels = useSharedTexts(['admin.accounts.table.todayRequests', 'admin.accounts.table.todayTokens', 'admin.accounts.table.todayCost', 'admin.accounts.table.todayUserCost'])
 
+/** What the cell shows (round 10, T9: the exact counts are the tip's, written when it shows). */
 const lines = computed(() => {
   const s = props.stats
+  const [requests, tokens, cost, userCost] = labels()
   return [
-    { key: 'requests', label: t('admin.accounts.table.todayRequests'), text: formatCompactRequests(s?.requests), exact: formatExactCount(s?.requests), zero: s?.requests === 0 },
-    { key: 'tokens', label: t('admin.accounts.table.todayTokens'), text: formatCompactTokens(s?.tokens), exact: formatExactCount(s?.tokens), zero: s?.tokens === 0 },
-    { key: 'cost', label: t('admin.accounts.table.todayCost'), text: formatExactMoney(s?.cost), exact: formatExactMoney(s?.cost), zero: isZeroMoney(s?.cost) },
-    { key: 'user_cost', label: t('admin.accounts.table.todayUserCost'), text: formatExactMoney(s?.user_cost), exact: formatExactMoney(s?.user_cost), zero: isZeroMoney(s?.user_cost) }
+    { key: 'requests', label: requests, text: formatCompactRequests(s?.requests), zero: s?.requests === 0 },
+    { key: 'tokens', label: tokens, text: formatCompactTokens(s?.tokens), zero: s?.tokens === 0 },
+    { key: 'cost', label: cost, text: formatExactMoney(s?.cost), zero: isZeroMoney(s?.cost) },
+    { key: 'user_cost', label: userCost, text: formatExactMoney(s?.user_cost), zero: isZeroMoney(s?.user_cost) }
   ]
 })
 /** Stats are in: there is something to show whole. */
-const known = computed(() => lines.value.some((line) => line.exact !== NO_VALUE))
-/** Every label whole, every value exact; nothing before the stats are in. */
+const known = computed(() => {
+  const s = props.stats
+  return isKnown(s?.requests) || isKnown(s?.tokens) || isKnown(s?.cost) || isKnown(s?.user_cost)
+})
+/** Every label whole, every value exact (the amounts are exact in the cell already); nothing before the stats are in. */
 function tipCard(): TipCard | '' {
   if (!known.value) return ''
-  return { title: t('admin.accounts.columns.todayStats'), rows: lines.value.map((line) => [line.label, line.exact]) }
+  const s = props.stats
+  const exact = [formatExactCount(s?.requests), formatExactCount(s?.tokens), lines.value[2].text, lines.value[3].text]
+  return { title: t('admin.accounts.columns.todayStats'), rows: lines.value.map((line, index) => [line.label, exact[index]]) }
 }
 </script>
 
