@@ -330,10 +330,8 @@
   cursor: pointer;
   font-size: var(--fs-ui);
   text-align: center;
-  transition:
-    background-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
+  /* The press alone moves; the tint and the frame of hover and pick change at once. */
+  transition: transform var(--motion-fast) var(--ease-out);
 }
 @media (hover: hover) {
   .pd-cell:hover:not(:disabled):not([aria-checked='true']) {

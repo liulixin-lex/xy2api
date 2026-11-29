@@ -391,6 +391,8 @@ export default {
     amountTooLow: '最低金额为 {min}',
     amountTooHigh: '最高金额为 {max}',
     amountNoMethod: '该金额没有可用的支付方式',
+    amountWholeUnits: '{currency} 只能输入整数金额',
+    amountDecimalPlaces: '{currency} 最多 {digits} 位小数',
     payAmountTooLow: '折后最低 {min}',
     payAmountTooHigh: '折后最高 {max}',
     rechargeRatePreview: '当前倍率：1 {currency} = {usd} USD',

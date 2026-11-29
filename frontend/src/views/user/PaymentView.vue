@@ -623,7 +623,35 @@ function roundPaymentAmount(value: number, currency: string): number {
 function ceilPaymentAmount(value: number, currency: string): number {
   if (!Number.isFinite(value)) return 0
   const factor = 10 ** currencyFractionDigits(currency)
-  return Math.ceil(value * factor) / factor
+  // A product such as 1.1 × 100 lands a hair above a whole unit; read it back to 9 places first.
+  return Math.ceil(Number((value * factor).toFixed(9))) / factor
+}
+
+/** Whether an amount fits the currency's smallest unit (whole yen; cents; three places for the dinars). */
+function fitsCurrencyUnit(value: number, currency: string): boolean {
+  const scaled = value * 10 ** currencyFractionDigits(currency)
+  return Math.abs(scaled - Math.round(scaled)) < 1e-6
+}
+
+/** A base plus the top-up fee, as the backend works it: the fee rounded up to the currency's unit, then added. */
+function withRechargeFee(base: number, currency: string): number {
+  if (feeRate.value <= 0 || base <= 0) return base
+  return roundPaymentAmount(base + ceilPaymentAmount((base * feeRate.value) / 100, currency), currency)
+}
+
+/** The top-up's pay base in a currency: the typed amount, or its discount worked to that currency's unit. */
+function rechargePayBaseFor(value: number, currency: string): number {
+  return quoteRechargeBonus(rechargeBonusTiers.value, value, {
+    multiplier: balanceRechargeMultiplier.value,
+    mode: rechargeBonusMode.value,
+    currencyDigits: currencyFractionDigits(currency),
+  }).payBase
+}
+
+/** What a top-up pays through a method (fee included, in the method's currency): the figure its limits are held to. */
+function rechargeTotalFor(value: number, method: string): number {
+  const currency = normalizePaymentCurrency(visibleMethods.value[method]?.currency)
+  return withRechargeFee(rechargePayBaseFor(value, currency), currency)
 }
 
 function subscriptionPaymentAmountForCurrency(value: number, currency: string): number {
@@ -653,6 +681,11 @@ const creditedAmount = computed(() => bonusQuote.value.credited)
 const showBonusRow = computed(() => bonusQuote.value.mode !== 'discount' && bonusQuote.value.bonus > 0)
 const showCreditedBalance = computed(() => balanceRechargeMultiplier.value !== 1 || bonusQuote.value.percent > 0)
 
+/** Whether a method takes the typed top-up: its limits held to what it would charge, fee included. */
+function rechargeFitsMethod(method: string): boolean {
+  return amountFitsMethod(rechargeTotalFor(validAmount.value, method), method)
+}
+
 const methodOptions = computed<PaymentMethodOption[]>(() =>
   enabledMethods.value.map((type) => {
     const ml = visibleMethods.value[type]
@@ -660,42 +693,44 @@ const methodOptions = computed<PaymentMethodOption[]>(() =>
       type,
       display_name: ml?.display_name,
       fee_rate: ml?.fee_rate ?? 0,
-      available: ml?.available !== false && amountFitsMethod(payBaseAmount.value, type),
+      available: ml?.available !== false && rechargeFitsMethod(type),
     }
   })
 )
 
 const feeRate = computed(() => checkout.value?.recharge_fee_rate ?? 0)
-const feeAmount = computed(() =>
-  feeRate.value > 0 && payBaseAmount.value > 0
-    ? Math.ceil(((payBaseAmount.value * feeRate.value) / 100) * 100) / 100
-    : 0
-)
-const totalAmount = computed(() =>
-  feeRate.value > 0 && payBaseAmount.value > 0
-    ? Math.round((payBaseAmount.value + feeAmount.value) * 100) / 100
-    : payBaseAmount.value
-)
+// The confirm figures, to the selected currency's unit: the backend charges exactly these (fee.go, rounded up).
+const totalAmount = computed(() => withRechargeFee(payBaseAmount.value, selectedCurrency.value))
+const feeAmount = computed(() => roundPaymentAmount(totalAmount.value - payBaseAmount.value, selectedCurrency.value))
 const showActualPay = computed(() => feeRate.value > 0 || discountAmount.value > 0)
+/** The typed amount fits the selected currency's unit (the backend refuses 10.5 yen). */
+const amountFitsCurrency = computed(() => fitsCurrencyUnit(validAmount.value, selectedCurrency.value))
 
 const amountError = computed(() => {
   if (validAmount.value <= 0) return ''
+  if (!amountFitsCurrency.value) {
+    const digits = currencyFractionDigits(selectedCurrency.value)
+    return digits === 0
+      ? t('payment.amountWholeUnits', { currency: selectedCurrency.value })
+      : t('payment.amountDecimalPlaces', { currency: selectedCurrency.value, digits })
+  }
   // No method can handle this amount
-  if (!enabledMethods.value.some((m) => amountFitsMethod(payBaseAmount.value, m))) {
+  if (!enabledMethods.value.some((m) => rechargeFitsMethod(m))) {
     return t('payment.amountNoMethod')
   }
   // Selected method can't handle this amount (but others can)
   const ml = selectedLimit.value
   if (ml) {
-    if (ml.single_min > 0 && payBaseAmount.value < ml.single_min) return t('payment.amountTooLow', { min: formatSelectedPaymentAmount(ml.single_min) })
-    if (ml.single_max > 0 && payBaseAmount.value > ml.single_max) return t('payment.amountTooHigh', { max: formatSelectedPaymentAmount(ml.single_max) })
+    if (ml.single_min > 0 && totalAmount.value < ml.single_min) return t('payment.amountTooLow', { min: formatSelectedPaymentAmount(ml.single_min) })
+    if (ml.single_max > 0 && totalAmount.value > ml.single_max) return t('payment.amountTooHigh', { max: formatSelectedPaymentAmount(ml.single_max) })
   }
   return ''
 })
 
 const canSubmit = computed(() =>
   validAmount.value > 0
-    && amountFitsMethod(payBaseAmount.value, selectedMethod.value)
+    && amountFitsCurrency.value
+    && rechargeFitsMethod(selectedMethod.value)
     && selectedLimit.value?.available !== false
 )
 
@@ -709,8 +744,9 @@ const amountPayable = computed(() => validAmount.value > 0 && !amountError.value
 // discounted amount instead. Only the note changes: the limit checks and the amounts are untouched.
 const amountHint = computed(() => {
   if (!amountError.value) return ''
-  const base = payBaseAmount.value
-  const usable = enabledMethods.value.some((m) => amountFitsMethod(base, m))
+  if (!amountFitsCurrency.value) return amountError.value
+  const base = totalAmount.value
+  const usable = enabledMethods.value.some((m) => rechargeFitsMethod(m))
   const considered = usable ? [selectedMethod.value] : enabledMethods.value
   const ranges = considered
     .map((m) => visibleMethods.value[m])
@@ -720,18 +756,19 @@ const amountHint = computed(() => {
   const tooLow = ranges.every((r) => r.min > 0 && base < r.min)
   const tooHigh = ranges.every((r) => r.max > 0 && base > r.max)
   if (!tooLow && !tooHigh) return amountError.value
-  const quoteOptions = {
-    multiplier: balanceRechargeMultiplier.value,
-    mode: rechargeBonusMode.value,
-    currencyDigits: currencyFractionDigits(selectedCurrency.value),
-  }
-  const payable = nearestPayableAmount(
+  // The nearest amount that can be typed: in the currency's unit (whole yen), its total within the limits.
+  const currency = selectedCurrency.value
+  const totalOf = (value: number) => withRechargeFee(rechargePayBaseFor(value, currency), currency)
+  const nearest = nearestPayableAmount(
     validAmount.value,
     tooLow ? 'up' : 'down',
     ranges,
-    (value) => quoteRechargeBonus(rechargeBonusTiers.value, value, quoteOptions).payBase,
+    totalOf,
     rechargeBonusTiers.value.map((tier) => tier.min_amount),
   )
+  const unit = 10 ** currencyFractionDigits(currency)
+  const typeable = nearest === null ? null : (tooLow ? Math.ceil(nearest * unit - 1e-6) : Math.floor(nearest * unit + 1e-6)) / unit
+  const payable = typeable !== null && ranges.some((r) => (r.min <= 0 || totalOf(typeable) >= r.min) && (r.max <= 0 || totalOf(typeable) <= r.max)) ? typeable : null
   if (payable !== null) {
     return tooLow
       ? t('payment.amountTooLow', { min: formatSelectedPaymentAmount(payable) })
@@ -804,10 +841,10 @@ const canSubmitSubscription = computed(() =>
     && selectedLimit.value?.available !== false
 )
 
-// Auto-switch to first available method when current selection can't handle the amount
-watch(() => [payBaseAmount.value, selectedMethod.value] as const, ([amt, method]) => {
-  if (amt <= 0 || amountFitsMethod(amt, method)) return
-  const available = enabledMethods.value.find((m) => amountFitsMethod(amt, m))
+// Auto-switch to first available method when current selection can't handle the amount (its total, fee included)
+watch(() => [validAmount.value, selectedMethod.value] as const, ([amt, method]) => {
+  if (amt <= 0 || rechargeFitsMethod(method)) return
+  const available = enabledMethods.value.find((m) => rechargeFitsMethod(m))
   if (available) selectedMethod.value = available
 })
 

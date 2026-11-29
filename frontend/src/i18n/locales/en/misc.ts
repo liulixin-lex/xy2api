@@ -367,6 +367,8 @@ export default {
     amountTooLow: 'Minimum amount is {min}',
     amountTooHigh: 'Maximum amount is {max}',
     amountNoMethod: 'No payment method available for this amount',
+    amountWholeUnits: 'Enter a whole amount in {currency}',
+    amountDecimalPlaces: '{currency} takes at most {digits} decimal places',
     payAmountTooLow: 'Minimum after discount is {min}',
     payAmountTooHigh: 'Maximum after discount is {max}',
     rechargeRatePreview: 'Current rate: 1 {currency} = {usd} USD',

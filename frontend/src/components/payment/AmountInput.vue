@@ -35,7 +35,7 @@
           :id="inputId"
           ref="inputRef"
           type="text"
-          inputmode="decimal"
+          :inputmode="currencyDigits() === 0 ? 'numeric' : 'decimal'"
           autocomplete="off"
           enterkeyhint="go"
           :value="customText"
@@ -153,7 +153,11 @@ const placeholderText = computed(() => {
   return t('payment.enterAmount')
 })
 
-const AMOUNT_PATTERN = /^\d*(\.\d{0,2})?$/
+/** What the field takes as typed: whole units for a currency without decimals (yen), else up to its places. */
+const amountPattern = computed(() => {
+  const digits = currencyDigits()
+  return digits === 0 ? /^\d*$/ : new RegExp(`^\\d*(\\.\\d{0,${digits}})?$`)
+})
 
 function selectAmount(amt: number) {
   customText.value = String(amt)
@@ -170,7 +174,7 @@ function onEnter(e: KeyboardEvent) {
 function handleInput(e: Event) {
   const input = e.target as HTMLInputElement
   const val = input.value
-  if (!AMOUNT_PATTERN.test(val)) {
+  if (!amountPattern.value.test(val)) {
     input.value = customText.value
     return
   }

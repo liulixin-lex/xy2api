@@ -41,6 +41,24 @@ describe('recharge amount input', () => {
   })
 })
 
+// 第四批审查第 6 条:输入框按币种的最小单位收金额
+describe('recharge amount input in the currency unit', () => {
+  it('JPY takes whole yen only: 10.5 is refused and the keypad is numeric', async () => {
+    const wrapper = mount(AmountInput, { props: { modelValue: 10, currency: 'JPY' } })
+    const input = wrapper.get('input')
+    await input.setValue('10.5')
+    expect((input.element as HTMLInputElement).value).toBe('10')
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
+    expect(input.attributes('inputmode')).toBe('numeric')
+  })
+
+  it('a three-place currency takes three places', async () => {
+    const wrapper = mount(AmountInput, { props: { modelValue: null, currency: 'KWD' } })
+    await wrapper.get('input').setValue('1.255')
+    expect(wrapper.emitted('update:modelValue')).toEqual([[1.255]])
+  })
+})
+
 describe('recharge bonus hints on quick amounts', () => {
   const tiers = [
     { min_amount: 100, bonus_percent: 20 },
