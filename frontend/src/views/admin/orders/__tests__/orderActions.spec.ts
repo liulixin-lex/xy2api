@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { orderAction } from '../orderActions'
-import { orderStatus } from '@/components/admin/commerceDesk/orderStatus'
 
 const all = { canManage: true, canRefund: true }
 
@@ -20,14 +19,5 @@ describe('orderAction', () => {
     expect(orderAction('PENDING', { canManage: false, canRefund: false })).toBeNull()
     expect(orderAction('PENDING', { canManage: true, canRefund: false })?.key).toBe('cancel')
     expect(orderAction('COMPLETED', { canManage: true, canRefund: false })).toBeNull()
-  })
-})
-
-describe('orderStatus', () => {
-  it('reads done quiet, waiting amber, failures red', () => {
-    expect(orderStatus('COMPLETED')).toMatchObject({ tone: 'ok', quiet: true, key: 'payment.status.completed' })
-    expect(orderStatus('REFUND_REQUESTED')).toMatchObject({ tone: 'back', quiet: false })
-    expect(orderStatus('REFUND_FAILED')).toMatchObject({ tone: 'error', quiet: false })
-    expect(orderStatus('SOMETHING_NEW')).toMatchObject({ key: null })
   })
 })

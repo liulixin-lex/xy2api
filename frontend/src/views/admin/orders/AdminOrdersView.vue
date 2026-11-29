@@ -91,7 +91,7 @@
             </template>
             <template #cell-status="{ row }">
               <div class="ld-c">
-                <OrderStatusText :status="row.status" />
+                <OrderStatusBadge :status="row.status" />
                 <span v-if="row.status === 'REFUND_REQUESTED' && row.refund_amount" class="ld-c__s ld-num" data-test="order-refund-requested">{{ t('admin.ordersDesk.refundRequested', { amount: creditedAmountSymbol + row.refund_amount.toFixed(2) }) }}</span>
               </div>
             </template>
@@ -178,7 +178,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import OrderStatusText from '@/components/admin/commerceDesk/OrderStatusText.vue'
+import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import { useAdminPermission } from '@/composables/useAdminPermission'
