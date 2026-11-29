@@ -1123,6 +1123,14 @@ defineExpose({
 <style scoped>
 @reference "../../style.css";
 
+/* The header's measured height is read by the scroll box's own scroll-padding only (round 10, T9): not inherited, so a
+   change of it restyles the box alone. Inherited, each change restyled every row: the height moves by half a collapsed
+   border each time the first row under the header turns from a data row to the virtual scroll's spacer and back. */
+@property --table-head-h {
+  syntax: '*';
+  inherits: false;
+}
+
 /* 表格横向滚动。scroll-padding-top 让出吸顶表头（--table-head-h：表头实测高度，分组表头为两行之和，未测到前用
    40px）：聚焦滚动和 scrollIntoView 不把行停在表头下面 */
 .table-wrapper {

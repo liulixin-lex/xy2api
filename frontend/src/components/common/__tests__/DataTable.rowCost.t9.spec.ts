@@ -58,3 +58,16 @@ describe('DataTable · state classes stay off the rows’ ancestors', () => {
     expect(source).not.toMatch(/\.table-wrapper\.is-scrolled-y/)
   })
 })
+
+describe('DataTable · the header height restyles the scroll box alone', () => {
+  // Measured (980px touch, 4× CPU): --table-head-h flips between 44px and 44.5px whenever the first row under the
+  // header turns from a data row into the virtual scroll's spacer (half the collapsed border); inherited, each flip
+  // restyled the ≈2,500 elements of the table, a 70–80ms task at the start and the end of a swipe.
+  it('registers --table-head-h as not inherited, with no initial value (the stylesheet keeps its 40px fallback)', async () => {
+    const source = (await import('../DataTable.vue?raw')).default as string
+    expect(source).toMatch(/@property --table-head-h \{\s*syntax: '\*';\s*inherits: false;\s*\}/)
+    expect(source).toMatch(/scroll-padding-top: var\(--table-head-h, var\(--header-height, 40px\)\);/)
+    // Nothing below the box reads it (it would get nothing now).
+    expect(source.match(/var\(--table-head-h/g)).toHaveLength(1)
+  })
+})
