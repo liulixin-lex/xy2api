@@ -8,9 +8,7 @@ export default {
     hidePassword: 'Hide password',
     tools: {
       testAll: 'Test all connections',
-      qualityAll: 'Quality check all',
-      testSelected: 'Test {n} ticked',
-      qualitySelected: 'Check {n} ticked'
+      qualityAll: 'Quality check all'
     },
     drawer: {
       tabs: { overview: 'Overview', accounts: 'Accounts', edit: 'Edit' },

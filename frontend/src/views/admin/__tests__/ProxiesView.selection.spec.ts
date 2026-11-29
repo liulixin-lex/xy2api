@@ -92,14 +92,16 @@ describe('ProxiesView selection', () => {
     expect(wrapper.find('[data-test="proxy-bulk-bar"]').exists()).toBe(false)
   })
 
-  it('names the ticked rows in "More actions" and clears the pick from the bulk bar', async () => {
+  // 3F: "More actions" works on the whole list whatever is ticked; the ticked rows are the bulk bar's alone.
+  it('keeps "More actions" on the whole list while rows are ticked, and clears the pick from the bulk bar', async () => {
     wrapper = mountView()
     await flushPromises()
     await wrapper.get('[data-test="proxy-more-actions"]').trigger('click')
     expect(wrapper.get('[data-key="test"]').text()).toBe('admin.proxiesDesk.tools.testAll')
 
     await wrapper.get('[data-test="pick"]').trigger('click')
-    expect(wrapper.get('[data-key="test"]').text()).toBe('admin.proxiesDesk.tools.testSelected')
+    expect(wrapper.get('[data-key="test"]').text()).toBe('admin.proxiesDesk.tools.testAll')
+    expect(wrapper.find('[data-key="delete"]').exists()).toBe(false)
     await wrapper.get('[data-test="bulk-clear"]').trigger('click')
     expect(wrapper.get('[data-test="pick"]').text()).toBe('')
   })

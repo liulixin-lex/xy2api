@@ -8,9 +8,7 @@ export default {
     hidePassword: '隐藏密码',
     tools: {
       testAll: '测试全部连接',
-      qualityAll: '全部质量检测',
-      testSelected: '测试已选 {n} 个',
-      qualitySelected: '检测已选 {n} 个'
+      qualityAll: '全部质量检测'
     },
     drawer: {
       tabs: { overview: '概览', accounts: '使用账号', edit: '编辑' },

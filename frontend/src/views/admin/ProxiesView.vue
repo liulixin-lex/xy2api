@@ -14,15 +14,15 @@
         <UiBulkBar :count="selectedCount" data-test="proxy-bulk-bar" @clear="clearSelectedProxies">
           <div class="ld-bulk">
             <template v-if="canManage">
-              <button type="button" class="btn btn--ghost btn--sm" :disabled="batchTesting || loading" data-test="bulk-test" @click="handleBatchTest">
+              <button type="button" class="btn btn--ghost btn--sm" :disabled="batchTesting || loading" data-test="bulk-test" @click="handleBatchTest()">
                 <Icon name="play" size="sm" />{{ t('admin.proxies.testConnection') }}
               </button>
-              <button type="button" class="btn btn--ghost btn--sm" :disabled="batchQualityChecking || loading" data-test="bulk-quality" @click="handleBatchQualityCheck">
+              <button type="button" class="btn btn--ghost btn--sm" :disabled="batchQualityChecking || loading" data-test="bulk-quality" @click="handleBatchQualityCheck()">
                 <Icon name="shield" size="sm" />{{ t('admin.proxies.qualityCheck') }}
               </button>
             </template>
             <span v-if="canManage && isSuperAdmin" class="ld-bulk__sep" aria-hidden="true"></span>
-            <button v-if="isSuperAdmin" type="button" class="btn btn--ghost btn--sm" data-test="bulk-export" @click="showExportDataDialog = true">
+            <button v-if="isSuperAdmin" type="button" class="btn btn--ghost btn--sm" data-test="bulk-export" @click="openExport(false)">
               <Icon name="download" size="sm" />{{ t('admin.proxies.dataExportSelected') }}
             </button>
             <button v-if="canManage" type="button" class="btn btn--ghost btn--sm ld-bulk__danger" data-test="bulk-delete" @click="openBatchDelete">
@@ -815,9 +815,13 @@ const handleSelectedKeysUpdate = (keys: Array<string | number>) => {
 
 const proxySelectionLabel = (proxy: Proxy) => proxy.name
 
-const dataExportLabel = computed(() =>
-  selectedCount.value > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport')
-)
+// "More actions" works on the list (every proxy the filters find); the bulk bar on the ticked rows (batch 3F: one entry
+// for the selection, the bar's).
+const exportAll = ref(false)
+const openExport = (all: boolean) => {
+  exportAll.value = all
+  showExportDataDialog.value = true
+}
 
 const buildProxyQueryFilters = () => ({
   protocol: filters.protocol || undefined,
@@ -1565,13 +1569,13 @@ const runBatchProxyTests = async (ids: number[]) => {
   await Promise.all(workers)
 }
 
-const handleBatchTest = async () => {
+const handleBatchTest = async (all = false) => {
   if (batchTesting.value) return
 
   batchTesting.value = true
   try {
     let ids: number[] = []
-    if (selectedCount.value > 0) {
+    if (!all && selectedCount.value > 0) {
       ids = Array.from(selectedProxyIds.value)
     } else {
       const allProxies = await fetchAllProxiesForBatch()
@@ -1594,13 +1598,13 @@ const handleBatchTest = async () => {
   }
 }
 
-const handleBatchQualityCheck = async () => {
+const handleBatchQualityCheck = async (all = false) => {
   if (batchQualityChecking.value) return
 
   batchQualityChecking.value = true
   try {
     let ids: number[] = []
-    if (selectedCount.value > 0) {
+    if (!all && selectedCount.value > 0) {
       ids = Array.from(selectedProxyIds.value)
     } else {
       const allProxies = await fetchAllProxiesForBatch()
@@ -1642,7 +1646,7 @@ const handleExportData = async () => {
   exportingData.value = true
   try {
     const dataPayload = await adminAPI.proxies.exportData(
-      selectedCount.value > 0
+      !exportAll.value && selectedCount.value > 0
         ? { ids: Array.from(selectedProxyIds.value) }
         : {
             filters: buildProxyQueryFilters()
@@ -1811,25 +1815,20 @@ const runRowItem = (item: MenuItem) => {
 const toolItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = []
   if (canManage.value) {
-    const n = selectedCount.value
-    items.push({ key: 'test', label: n ? t('admin.proxiesDesk.tools.testSelected', { n }) : t('admin.proxiesDesk.tools.testAll'), icon: 'play', disabled: batchTesting.value || loading.value })
-    items.push({ key: 'quality', label: n ? t('admin.proxiesDesk.tools.qualitySelected', { n }) : t('admin.proxiesDesk.tools.qualityAll'), icon: 'shield', disabled: batchQualityChecking.value || loading.value })
+    items.push({ key: 'test', label: t('admin.proxiesDesk.tools.testAll'), icon: 'play', disabled: batchTesting.value || loading.value })
+    items.push({ key: 'quality', label: t('admin.proxiesDesk.tools.qualityAll'), icon: 'shield', disabled: batchQualityChecking.value || loading.value })
   }
   if (isSuperAdmin.value) {
     items.push({ key: 'import', label: t('admin.proxies.dataImport'), icon: 'upload', separator: items.length > 0 })
-    items.push({ key: 'export', label: dataExportLabel.value, icon: 'download' })
-  }
-  if (phone.value && canManage.value && selectedCount.value > 0) {
-    items.push({ key: 'delete', label: t('admin.proxies.batchDeleteAction'), icon: 'trash', danger: true, separator: true })
+    items.push({ key: 'export', label: t('admin.proxies.dataExport'), icon: 'download' })
   }
   return items
 })
 const runTool = (item: MenuItem) => {
-  if (item.key === 'test') void handleBatchTest()
-  else if (item.key === 'quality') void handleBatchQualityCheck()
+  if (item.key === 'test') void handleBatchTest(true)
+  else if (item.key === 'quality') void handleBatchQualityCheck(true)
   else if (item.key === 'import') showImportData.value = true
-  else if (item.key === 'export') showExportDataDialog.value = true
-  else if (item.key === 'delete') openBatchDelete()
+  else if (item.key === 'export') openExport(true)
 }
 
 // ── Proxy URL copy ──

@@ -119,37 +119,10 @@
             <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnSheet ? 'true' : 'false'" data-test="users-columns" @click="showColumnSheet = true">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
             </button>
-            <!-- The phone's "⋯": the attributes config, then the bulk items (disabled until a row is ticked). -->
-            <div v-if="canManage" ref="bulkRootRef" class="relative">
-              <button
-                ref="bulkButtonRef"
-                type="button"
-                class="table-toolbar__icon-btn table-toolbar__icon"
-                data-test="users-tools"
-                aria-haspopup="menu"
-                :aria-expanded="bulkMenuOpen ? 'true' : 'false'"
-                :aria-label="t('admin.users.moreActions')"
-                @click="bulkMenuOpen = !bulkMenuOpen"
-              >
-                <Icon name="more" size="sm" />
-              </button>
-              <div v-if="bulkMenuOpen" ref="bulkMenuRef" role="menu" class="pop is-open ud-pop ud-pop--right" :style="{ zIndex: bulkMenuLayer.zIndex.value }" data-test="bulk-menu">
-                <div class="menu users-menu">
-                  <button type="button" role="menuitem" class="menu__item" data-test="tools-attributes" @click="bulkMenuOpen = false; showAttributesModal = true">
-                    <Icon name="cog" size="sm" class="menu__icon" />{{ t('admin.users.attributes.configButton') }}
-                  </button>
-                  <div class="menu__sep" role="separator"></div>
-                  <p class="ud-pop__caption" data-test="tools-bulk-caption">
-                    {{ selectedCount ? t('admin.users.bulkSelected', { count: selectedCount }) : t('admin.users.bulkNoneSelected') }}
-                  </p>
-                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-edit-limits" :disabled="selectedCount === 0" @click="bulkMenuOpen = false; showBulkEditModal = true">{{ t('admin.users.bulkLimits.label') }}</button>
-                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-enable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('active')">{{ t('admin.users.enable') }}</button>
-                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-disable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('disabled')">{{ t('admin.users.disable') }}</button>
-                  <div class="menu__sep" role="separator"></div>
-                  <button type="button" role="menuitem" class="menu__item is-danger" data-test="bulk-delete-users" :disabled="selectedCount === 0 || bulkDeleting" @click="bulkMenuOpen = false; bulkDeleteIds = [...selectedIds]">{{ t('common.delete') }}</button>
-                </div>
-              </div>
-            </div>
+            <!-- The phone's tools: the attributes config. Bulk actions are the bottom dock's (the bar's bulk slot), not here. -->
+            <button v-if="canManage" type="button" class="table-toolbar__icon-btn table-toolbar__icon" data-test="users-tools" :aria-label="t('admin.users.attributes.configButton')" v-tip="t('admin.users.attributes.configButton')" @click="showAttributesModal = true">
+              <Icon name="cog" size="sm" />
+            </button>
           </template>
         </TableToolbar>
       </template>
@@ -1327,27 +1300,6 @@ const {
 })
 const usersTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 
-// The phone's tools menu ("⋯") is a sub-layer like the row menu: Escape closes it and gives focus back to its button, a dialog it
-// opens closes it, a press outside closes it (handleClickOutside). It closes when the last row is unticked.
-const bulkMenuOpen = ref(false)
-const bulkRootRef = ref<HTMLElement | null>(null)
-const bulkButtonRef = ref<HTMLButtonElement | null>(null)
-const bulkMenuRef = ref<HTMLElement | null>(null)
-const bulkMenuLayer = useOverlayLayer(bulkMenuOpen, {
-  root: bulkMenuRef,
-  modal: false,
-  floor: 9999,
-  onEscape: () => {
-    bulkMenuOpen.value = false
-    bulkButtonRef.value?.focus({ preventScroll: true })
-  },
-  onCovered: () => { bulkMenuOpen.value = false }
-})
-// The phone's "⋯" menu holds the attributes config too and stays open with nothing ticked, its bulk items disabled.
-// Wider, or on leaving the phone layout, nothing ticked closes it: the wide bulk button is disabled then and could not.
-watch([selectedCount, phone], ([count, isPhone]) => {
-  if (count === 0 && !isPhone) bulkMenuOpen.value = false
-})
 const userRowClass = (row: LiveUser) => ({
   'opacity-60': liveUsers.transitioning.value || liveUsers.isDimmed(row.id),
   'is-active': drawer.open && drawer.id === row.id
@@ -1509,9 +1461,6 @@ const handleClickOutside = (event: MouseEvent) => {
   const target = event.target as HTMLElement
   if (!target.closest('.action-menu-trigger') && !target.closest('.action-menu-content')) {
     closeActionMenu()
-  }
-  if (bulkRootRef.value && !bulkRootRef.value.contains(target)) {
-    bulkMenuOpen.value = false
   }
   // Close usage sort dropdown when clicking outside any usage-sort-trigger
   if (openUsageSortMenu.value !== null && !target.closest('.usage-sort-trigger')) {
