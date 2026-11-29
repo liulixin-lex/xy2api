@@ -674,7 +674,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 5px 10px;
   border-color: var(--color-line-control);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-ctl);
   background-color: var(--color-bg-control);
   color: var(--color-text-secondary);
   font-size: var(--font-size-body);
@@ -755,7 +755,7 @@ onUnmounted(() => {
 .select-dropdown-portal .select-option {
   @apply flex items-center justify-between gap-2;
   @apply px-3 py-2 text-sm;
-  border-radius: var(--r-ctl);
+  border-radius: var(--r-nest);
   color: var(--ink-1);
   cursor: pointer;
   transition: background-color var(--motion-fast);
@@ -900,7 +900,7 @@ onUnmounted(() => {
   .select-dropdown-portal.select-sheet .select-option {
     min-height: 48px;
     padding: 0 14px;
-    border-radius: 10px;
+    border-radius: calc(var(--r-sheet) - 10px);
     font-size: 15px;
   }
   .select-sheet.select-dropdown-enter-from,

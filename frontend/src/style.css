@@ -178,11 +178,11 @@
 
 }
 
-/* The redesign: a card is a sheet of the paper (theme/fx-space.css): square, frosted, no frame, a wide soft shadow
-   tinted by the light. */
+/* The redesign: a card is a sheet of the paper (theme/fx-space.css): frosted, no frame, a wide soft shadow tinted by
+   the light, the paper's corners (--r-struct, round nine). */
 @utility card {
   background-color: var(--sp-paper, var(--surface-base));
-  border-radius: 0;
+  border-radius: var(--r-struct);
   border: 0;
   box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
 }
@@ -331,7 +331,7 @@
     }
   }
 
-  /* ============ 输入框样式（改版：控件 2px 圆角、1px 线；聚焦时外框换强调色加一圈淡光）============ */
+  /* ============ 输入框样式（改版：控件圆角 --r-ctl、1px 线；聚焦时外框换强调色加一圈淡光）============ */
   .input {
     width: 100%;
     min-height: 36px;
@@ -410,7 +410,7 @@
   .glass-card,
   .card-glass {
     background-color: var(--sp-paper, var(--surface-base));
-    border-radius: 0;
+    border-radius: var(--r-struct);
     box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
   }
 
@@ -483,6 +483,7 @@
   /* ============ 表格样式（改版：表头没有灰底带，行线两端渐隐，不做斑马纹）============ */
   .table-container {
     @apply overflow-x-auto;
+    border-radius: var(--r-struct);
     background-color: var(--sp-paper, var(--surface-base));
     box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
   }
@@ -573,7 +574,7 @@
     @apply flex items-center gap-2.5;
     min-height: 34px;
     padding: 0 10px;
-    border-radius: var(--r-ctl);
+    border-radius: var(--r-nest);
     font-size: var(--fs-small);
     color: var(--ink-1);
     cursor: pointer;
@@ -739,7 +740,7 @@
   .code {
     @apply font-mono px-1.5 py-0.5;
     font-size: var(--fs-small);
-    border-radius: var(--r-ctl);
+    border-radius: var(--r-tag);
     background-color: color-mix(in oklab, var(--surface-base) 92%, var(--ink-1));
     color: var(--ink-1);
   }

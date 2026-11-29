@@ -22,7 +22,7 @@
   --m-dock-b: calc(var(--m-safe-b) + var(--m-tab-gap));
   --m-page-b: calc(var(--m-dock-b) + var(--m-tab-h) + 20px);
   --shell-bottom: var(--m-page-b);
-  --m-sheet-r: 14px;
+  --m-sheet-r: var(--r-sheet);
   --m-hit: 44px;
   --m-well: color-mix(in oklab, rgb(var(--shade)) 6%, transparent);
   --m-glass-tint: var(--surface-base);
@@ -335,7 +335,7 @@ body { overflow-x: hidden; }
 .sidebar .nav > li:has(> .nav__sub) { grid-column: 1 / -1; }
 .sidebar .nav__sub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; padding: 0 0 6px; }
 .sidebar .nav-link, :root.sidebar-collapsed .sidebar .nav-link {
-  height: auto; min-height: 48px; padding: 6px 12px 6px 16px; border-radius: 12px; font-size: 15px; gap: 12px; white-space: normal;
+  width: 100%; margin: 0; height: auto; min-height: 48px; padding: 6px 12px 6px 16px; border-radius: var(--r-struct); font-size: 15px; gap: 12px; white-space: normal;
 }
 .sidebar .nav-link::after { inset: 0; }
 .sidebar .nav-link--sub, :root.sidebar-collapsed .sidebar .nav-link--sub { min-height: 44px; padding-left: 46px; font-size: var(--fs-ui); }
@@ -345,7 +345,7 @@ body { overflow-x: hidden; }
 .sidebar .nav__section { padding: 0 16px; }
 .sidebar__foot { flex: none; display: flex; padding: 6px 8px 8px; }
 .sidebar__foot .sidebar-collapse { display: none; }
-.sidebar__foot .nav-link { min-height: 48px; border-radius: 12px; padding: 0 16px; }
+.sidebar__foot .nav-link { min-height: 48px; border-radius: var(--r-struct); padding: 0 16px; }
 
 /* ---------------------------------------------------------------------
    5. Drawers: a bottom sheet (the same drawer: title, previous / next, tabs, body)
@@ -384,7 +384,7 @@ body { overflow-x: hidden; }
 :root:root .pop.pop--pad { padding: 0 18px 16px; }
 .pop .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
 .pop.pop--pad .m-grab { margin: 0 -18px 6px; width: calc(100% + 36px); }
-.pop .menu__item { min-height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
+.pop .menu__item { min-height: 48px; padding: 0 14px; border-radius: calc(var(--r-sheet) - 10px); font-size: 15px; }
 .pop .menu__icon { width: 18px; height: 18px; }
 .pop .menu__sep { margin: 6px 8px; }
 .m-pop-scrim {

@@ -68,11 +68,11 @@
     padding-left: calc(var(--fd-k) + var(--fd-gap));
   }
 }
-/* A card inside a form: a framed block of the paper, square, no shadow. */
+/* A card inside a form: a framed block of the paper, no shadow; the paper's corners (--r-struct). */
 .fd-card {
   position: relative;
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: var(--r-struct);
   background: var(--surface-base);
 }
 

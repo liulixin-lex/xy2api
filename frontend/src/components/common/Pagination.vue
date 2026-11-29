@@ -443,7 +443,7 @@ const submitJump = () => {
     min-height: 40px;
     justify-content: center;
     margin: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--btn-radius);
   }
   .pager-jump {
     min-height: 40px;

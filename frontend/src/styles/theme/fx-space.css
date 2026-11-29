@@ -183,7 +183,10 @@
 /* ---------------------------------------------------------------------
    3. 中景：纸
    纸本身不画底（这样 KPI 带可以比纸更透）；纸的每个直接子块各自铺 --sp-paper，拼起来是一整张。
-   没有框线、没有外圈黑、没有顶边高光；直角不变。
+   没有框线、没有外圈黑、没有顶边高光。
+   第九轮：纸有 --r-struct（12px）的圆角。纸不画底，圆角就落在铺底的子块上：第一块拿纸的上两角、最后一块拿下两角
+   （border-radius: inherit，跟着纸走，纸的圆角在任何页面改了这里也跟着改）；KPI 带在最上面时整条带按上两角裁开
+   （它的格子各自画雾和纸）。自己会裁的纸（表格页的滚动容器，overflow: hidden）不用子块来圆。
    --------------------------------------------------------------------- */
 :root[data-fx~="space"][data-material] .paper {
   background: transparent;
@@ -191,29 +194,36 @@
   box-shadow: var(--sp-paper-shadow);
   --paper-edge: none;
   --mark-display: none;
+  /* 四个角的弧线有多长（椭圆的两条半径：沿上下边、沿左右边）。小纸（登录页）改短，比例不变 */
+  --sp-c1: 168px 132px;
+  --sp-c2: 96px 72px;
+  --sp-c3: 56px 44px;
 }
 :root[data-fx~="space"] { --mark-display: none; }
 :where(:root[data-fx~="space"]) .paper > :not(.mk, .kpi-band) { background-color: var(--sp-paper); }
 :root[data-fx~="space"][data-material] .paper > .kpi-band { background: transparent; }
-/* 纸的 ::before：颗粒 + 四个角。
-   颗粒不用混合模式——纸上任何 mix-blend-mode 都会让浮条的 backdrop-filter 取不到纸上的内容（K3 在 Chromium 158 实测）。
-   角：每个角两条 1px 短线，从角出发沿边渐隐。长度和浓度顺着光和阅读方向递减：左上 1 → 右上、左下 .55 → 右下 .3。
-   直角因此是全纸最利落的地方，边到中间就散了，不是一圈均匀的框。 */
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > :nth-child(1 of :not(.mk)) { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > :nth-last-child(1 of :not(.mk)) { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+:root[data-fx~="space"] .paper > .kpi-band:nth-child(1 of :not(.mk)) { overflow: clip; }
+/* 纸的 ::before：四个角。
+   角：一条 1px 的线沿着角上的圆弧走，从弧出发沿两条边渐隐（遮罩是以角为圆心的椭圆，越远越淡）。
+   长度和浓度顺着光和阅读方向递减：左上 1 → 右上、左下 .55 → 右下 .3。
+   角因此是全纸最清楚的地方，边到中间就散了，不是一圈均匀的框；弧线把横竖两条边接成一笔，不是两根短线对一个尖角。
+   不用混合模式——纸上任何 mix-blend-mode 都会让浮条的 backdrop-filter 取不到纸上的内容（K3 在 Chromium 158 实测）。
+   颗粒（第九轮去掉）：负责人 11-29「此也有一层噪点，去掉它」。 */
 :root[data-fx~="space"] .paper::before {
   content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
-  --c1: var(--sp-corner);
-  --c2: color-mix(in oklab, var(--sp-corner) 55%, transparent);
-  --c3: color-mix(in oklab, var(--sp-corner) 30%, transparent);
-  background:
-    linear-gradient(90deg, var(--c1), transparent) left top / 168px 1px no-repeat,
-    linear-gradient(180deg, var(--c1), transparent) left top / 1px 132px no-repeat,
-    linear-gradient(270deg, var(--c2), transparent) right top / 96px 1px no-repeat,
-    linear-gradient(180deg, var(--c2), transparent) right top / 1px 72px no-repeat,
-    linear-gradient(90deg, var(--c2), transparent) left bottom / 96px 1px no-repeat,
-    linear-gradient(0deg, var(--c2), transparent) left bottom / 1px 72px no-repeat,
-    linear-gradient(270deg, var(--c3), transparent) right bottom / 56px 1px no-repeat,
-    linear-gradient(0deg, var(--c3), transparent) right bottom / 1px 44px no-repeat,
-    var(--sp-grain) 0 0 / 180px 180px;
+  border: 1px solid var(--sp-corner); border-radius: inherit;
+  -webkit-mask:
+    radial-gradient(var(--sp-c1) at 0 0, #000, transparent),
+    radial-gradient(var(--sp-c2) at 100% 0, rgba(0, 0, 0, .55), transparent),
+    radial-gradient(var(--sp-c2) at 0 100%, rgba(0, 0, 0, .55), transparent),
+    radial-gradient(var(--sp-c3) at 100% 100%, rgba(0, 0, 0, .3), transparent);
+  mask:
+    radial-gradient(var(--sp-c1) at 0 0, #000, transparent),
+    radial-gradient(var(--sp-c2) at 100% 0, rgba(0, 0, 0, .55), transparent),
+    radial-gradient(var(--sp-c2) at 0 100%, rgba(0, 0, 0, .55), transparent),
+    radial-gradient(var(--sp-c3) at 100% 100%, rgba(0, 0, 0, .3), transparent);
 }
 /* 纸与纸之间：一段空气，比格子间距宽，读成「两块东西隔着一点距离」，而不是一道缝 */
 :root[data-fx~="space"] .paper + .paper { margin-top: 20px; }
@@ -239,6 +249,10 @@
 }
 :root[data-fx~="space"][data-material] .kpi-band > .kpi-band__cell.is-selected,
 :root[data-fx~="space"][data-palette][data-theme="dark"][data-material] .kpi-band > .kpi-band__cell.is-selected { box-shadow: inset 0 0 0 400px var(--sp-paper); }
+/* 第九轮：选中格是带里的一块高亮——上两角收成 --r-inner（8px），像一张从纸上立起来的页签；下两角不收，由 3b 的弯月面
+   连进主图。上沿 2px 的指标色条（底座的 ::after）被格子自己的圆角裁出两端的弧 */
+:root[data-fx~="space"][data-material] .kpi-band > .kpi-band__cell.is-selected { border-top-left-radius: var(--r-inner); border-top-right-radius: var(--r-inner); }
+:root[data-fx~="space"] .kpi-band > .kpi-band__cell::before { border-radius: inherit; }
 :root[data-fx~="space"] .kpi-band > .kpi-band__cell::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   /* 雾 + 右侧一道两端渐隐的短分隔（选中格的雾淡出时分隔也一起淡出：雾和纸的材质差本身就是边界） */
@@ -250,11 +264,11 @@
 :root[data-fx~="space"] .kpi-band > .kpi-band__cell:last-child::before { background: var(--sp-band); }
 :root[data-fx~="space"] .kpi-band > .kpi-band__cell:not(.is-selected):is(button, [role="tab"]):hover::before { background: var(--sp-fade-v) right top / 1px 100% no-repeat, var(--sp-band-hover); }
 /* ---------- 3b. 选中格到主图：一道弧形的衔接（弯月面） ----------
-   选中格是一张向下敞开、和主图连成一体的纸。它两侧的邻格（雾）在靠近它的那个下角收成 12px 的圆角，
+   选中格是一张向下敞开、和主图连成一体的纸。它两侧的邻格（雾）在靠近它的那个下角收成 --r-struct（12px）的圆角，
    空出来的那一小块由纸补上——纸像液面一样沿着弧线「爬」进选中格。
    沿着这道边画一条 1px 的衔接线：从弧线最浓，沿带的底边和选中格的侧边各自渐隐，线是把两块接起来的，不是切开的。
    邻格用 :has(+ .is-selected)（左）和 .is-selected + *（右）找到；选中格换了，弧线跟着换。 */
-:root[data-fx~="space"] .kpi-band { --sp-r: 12px; }
+:root[data-fx~="space"] .kpi-band { --sp-r: var(--r-struct); }
 :root[data-fx~="space"][data-material] .kpi-band > .kpi-band__cell:not(.is-selected):has(+ .kpi-band__cell.is-selected) {
   background:
     radial-gradient(circle at 0 0, transparent calc(var(--sp-r) - 1px), var(--sp-seam) calc(var(--sp-r) - .5px), transparent var(--sp-r)) right bottom / var(--sp-r) var(--sp-r) no-repeat,

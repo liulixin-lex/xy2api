@@ -6,7 +6,7 @@
 :root[data-material="halo"] {
   --hero-space: 20px;
 
-  /* 浮条：胶囊，半透明白加磨砂，浮在光晕上；纸、格、表格仍是直角 */
+  /* 浮条：胶囊，半透明白加磨砂，浮在光晕上；纸、格、表格是 --r-struct 的圆角（第九轮） */
   --bar-radius: 999px;
   --seg-radius: 999px;
   --seg-thumb-radius: 999px;
