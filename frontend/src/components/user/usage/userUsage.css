@@ -34,3 +34,10 @@
   .uu .ux-kpis > [data-kpi="dur"] .kpi__val { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 24px; }
   .uu .ux-kpis > [data-kpi="dur"] .kpi__sub { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0 0 4px; }
 }
+
+/* The export tasks (shared panel, still in the old card dress): flat on the list paper, a band with a hairline under it */
+.uu-exports > section { margin: 0; padding: 14px var(--cell-pad-x); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.uu-exports h3 { color: var(--ink-1); font-size: var(--fs-ui); font-weight: var(--fw-strong); }
+.uu-exports p { color: var(--ink-2); }
+.uu-exports [role='alert'] { color: var(--err-ink); }
+.uu-exports ul > li { border-color: var(--line); }

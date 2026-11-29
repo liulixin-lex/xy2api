@@ -191,7 +191,8 @@
         </div>
       </UiPopover>
 
-      <UsageExportTasks ref="exportPanel" scope="user" @busy="exporting = $event" />
+      <!-- The export tasks sit flat on the list paper, a band above the table -->
+      <div class="uu-exports"><UsageExportTasks ref="exportPanel" scope="user" @busy="exporting = $event" /></div>
 
       <!-- overflow-clip, not hidden: the table's sticky header must follow the page scroll -->
       <div v-show="activeTab === 'usage'" class="overflow-clip">
