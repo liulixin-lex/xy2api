@@ -67,9 +67,11 @@
           >
             <!-- The order: its number and type, then the merchant's trade number. -->
             <template #cell-id="{ row }">
-              <TableIdentityCell v-if="phone" :primary="`#${row.id} · ${row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder')}`" :secondary="row.out_trade_no" />
+              <TableIdentityCell v-if="phone" :secondary="row.out_trade_no">
+                <template #primary><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</template>
+              </TableIdentityCell>
               <div v-else class="ld-c">
-                <span class="ld-c__p"><span class="ld-num ld-c__p--strong">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
+                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
                 <span class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
               </div>
             </template>
@@ -98,7 +100,7 @@
             <template #cell-created_at="{ value }">
               <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
             </template>
-            <!-- The one action the order's state offers; the order's details are a row click away (the drawer). -->
+            <!-- The one action the order's state offers; the order's number (or the row) opens its drawer. -->
             <template #cell-actions="{ row }">
               <div class="ld-ops">
                 <button
@@ -106,11 +108,11 @@
                   type="button"
                   class="ld-op cd-op--text"
                   :class="{ 'cd-op--danger': rowAction(row)?.key === 'refund' }"
-                  :disabled="rowAction(row)?.key === 'queryRefund' && refundQueryingIds.has(row.id)"
+                  :disabled="actingIds.has(row.id)"
                   :data-test="`order-${rowAction(row)?.key}`"
                   @click="act(rowAction(row)!.key, row)"
                 >
-                  <Icon :name="rowAction(row)!.icon" size="sm" :class="{ 'animate-spin': rowAction(row)?.key === 'queryRefund' && refundQueryingIds.has(row.id) }" />
+                  <Icon :name="rowAction(row)!.icon" size="sm" :class="{ 'animate-spin': rowAction(row)?.key === 'queryRefund' && actingIds.has(row.id) }" />
                   {{ t(rowAction(row)!.label) }}
                 </button>
                 <CellEmpty v-else />
@@ -128,18 +130,19 @@
     </TablePageLayout>
 
     <OrderDrawer
-      v-model:open="drawer.open"
+      :open="drawer.open"
       :order="drawerOrder"
       :ids="rowIds"
       :logs="orderAuditLogs"
       :loading-logs="detailLoading"
       :action="drawerOrder ? rowAction(drawerOrder) : null"
-      :busy="!!drawerOrder && refundQueryingIds.has(drawerOrder.id)"
+      :busy="!!drawerOrder && actingIds.has(drawerOrder.id)"
+      @update:open="onDrawerOpen"
       @navigate="(id: number) => showOrderDetail(orders.find((o) => o.id === id)!)"
       @act="(key: OrderActionKey, order: AdminOrderRow) => act(key, order)"
     />
 
-    <AdminRefundDialog :show="showRefundDialog" :order="selectedOrder" :submitting="refundSubmitting" :require-force="refundRequireForce" :warning="refundWarning" @confirm="handleRefund" @cancel="closeRefundDialog" />
+    <AdminRefundDialog :show="showRefundDialog" :order="refundTarget" :submitting="refundSubmitting" :require-force="refundRequireForce" :warning="refundWarning" @confirm="handleRefund" @cancel="closeRefundDialog" />
   </AppLayout>
 </template>
 
@@ -198,12 +201,16 @@ const orders = ref<AdminOrderRow[]>([])
 const orderSearch = ref('')
 const orderFilters = reactive({ status: '', payment_type: '', order_type: '' })
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
-const selectedOrder = ref<AdminOrderRow | null>(null)
+/** The drawer's order as its detail request read it (only for the order the drawer is on). */
+const detailOrder = ref<AdminOrderRow | null>(null)
+/** The order the refund dialog was opened for, fixed when it opened: the drawer's detail answers never change it. */
+const refundTarget = ref<AdminOrderRow | null>(null)
 const showRefundDialog = ref(false)
 const refundSubmitting = ref(false)
 const refundRequireForce = ref(false)
 const refundWarning = ref('')
-const refundQueryingIds = ref(new Set<number>())
+/** Orders with a write in flight (and the reads that follow it): their action is disabled until the new state is in. */
+const actingIds = ref(new Set<number>())
 const orderAuditLogs = ref<OrderAuditLog[]>([])
 const detailLoading = ref(false)
 const creditedAmountSymbol = currencySymbol('USD')
@@ -245,7 +252,10 @@ function onSearchInput(value: string) {
   debounceLoadOrders()
 }
 
+// Only the latest query writes the rows, the total and the loading state: an earlier one coming back late is dropped.
+let listSeq = 0
 async function loadOrders() {
+  const mine = ++listSeq
   ordersLoading.value = true
   try {
     const res = await adminPaymentAPI.getOrders({
@@ -256,13 +266,15 @@ async function loadOrders() {
       payment_type: orderFilters.payment_type || undefined,
       order_type: orderFilters.order_type || undefined
     })
+    if (mine !== listSeq) return
     orders.value = (res.data.items || []) as AdminOrderRow[]
     orderPagination.total = res.data.total || 0
     syncedAt.value = Date.now()
   } catch (err: unknown) {
+    if (mine !== listSeq) return
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
-    ordersLoading.value = false
+    if (mine === listSeq) ordersLoading.value = false
   }
 }
 
@@ -356,7 +368,7 @@ const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?:
 // ---- The row's action and the drawer ----
 const rowAction = (row: AdminOrderRow) => orderAction(row.status, { canManage: canManage.value, canRefund: canRefund.value })
 const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
-const drawerOrder = computed(() => (drawer.id === null ? null : selectedOrder.value?.id === drawer.id ? selectedOrder.value : orders.value.find((o) => o.id === drawer.id) ?? null))
+const drawerOrder = computed(() => (drawer.id === null ? null : detailOrder.value?.id === drawer.id ? detailOrder.value : orders.value.find((o) => o.id === drawer.id) ?? null))
 const rowIds = computed(() => orders.value.map((o) => o.id))
 const rowClass = (row: AdminOrderRow) => ({ 'is-active': drawer.open && drawer.id === row.id })
 let rowClickOnControl = false
@@ -371,25 +383,63 @@ const onRowClick = (row: AdminOrderRow) => {
   void showOrderDetail(row)
 }
 
+// A detail answer is written only while the drawer is still open on the order it asked for: opening another order,
+// closing the drawer and a write's re-read all move the sequence on.
 let detailSeq = 0
-async function showOrderDetail(order: AdminOrderRow) {
+function showOrderDetail(order: AdminOrderRow) {
   if (!order) return
-  selectedOrder.value = order
+  detailOrder.value = null
   orderAuditLogs.value = []
   drawer.id = order.id
   drawer.open = true
+  void loadDetail(order)
+}
+async function loadDetail(base: AdminOrderRow) {
   const mine = ++detailSeq
   detailLoading.value = true
   try {
-    const res = await adminPaymentAPI.getOrder(order.id)
-    if (mine !== detailSeq) return
+    const res = await adminPaymentAPI.getOrder(base.id)
+    if (mine !== detailSeq || !drawer.open || drawer.id !== base.id) return
     const data = res.data as unknown as Record<string, unknown>
-    if (data.order) selectedOrder.value = { ...order, ...(data.order as AdminOrderRow) }
+    if (data.order) detailOrder.value = { ...base, ...(data.order as AdminOrderRow) }
     orderAuditLogs.value = (data.auditLogs || data.audit_logs || []) as unknown as OrderAuditLog[]
   } catch (_err: unknown) {
-    /* keep cached order data */
+    /* keep the list's order data */
   } finally {
     if (mine === detailSeq) detailLoading.value = false
+  }
+}
+function onDrawerOpen(open: boolean) {
+  drawer.open = open
+  if (open) return
+  detailSeq++
+  detailLoading.value = false
+  detailOrder.value = null
+}
+
+/**
+ * After a write on an order: its cached detail is dropped (the drawer reads the re-read list row meanwhile), then the
+ * list and, when the drawer is on it, the order's detail are read again.
+ */
+async function afterWrite(id: number) {
+  if (detailOrder.value?.id === id) detailOrder.value = null
+  const rereads: Promise<void>[] = [loadOrders()]
+  if (drawer.open && drawer.id === id) {
+    const row = orders.value.find((o) => o.id === id)
+    if (row) rereads.push(loadDetail(row))
+  }
+  await Promise.all(rereads)
+}
+/** One write at a time per order: its action stays disabled from the click until the order's new state is read. */
+async function withActing(id: number, run: () => Promise<void>) {
+  if (actingIds.value.has(id)) return
+  actingIds.value = new Set(actingIds.value).add(id)
+  try {
+    await run()
+  } finally {
+    const next = new Set(actingIds.value)
+    next.delete(id)
+    actingIds.value = next
   }
 }
 
@@ -400,28 +450,36 @@ function act(key: OrderActionKey, order: AdminOrderRow) {
   else openRefundDialog(order)
 }
 
-async function handleCancelOrder(order: AdminOrderRow) {
-  try {
-    await adminPaymentAPI.cancelOrder(order.id)
-    appStore.showSuccess(t('payment.admin.orderCancelled'))
-    void loadOrders()
-  } catch (err: unknown) {
-    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
-  }
+function handleCancelOrder(order: AdminOrderRow) {
+  const id = order.id
+  return withActing(id, async () => {
+    try {
+      await adminPaymentAPI.cancelOrder(id)
+      appStore.showSuccess(t('payment.admin.orderCancelled'))
+    } catch (err: unknown) {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+      return
+    }
+    await afterWrite(id)
+  })
 }
 
-async function handleRetryOrder(order: AdminOrderRow) {
-  try {
-    await adminPaymentAPI.retryRecharge(order.id)
-    appStore.showSuccess(t('payment.admin.retrySuccess'))
-    void loadOrders()
-  } catch (err: unknown) {
-    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
-  }
+function handleRetryOrder(order: AdminOrderRow) {
+  const id = order.id
+  return withActing(id, async () => {
+    try {
+      await adminPaymentAPI.retryRecharge(id)
+      appStore.showSuccess(t('payment.admin.retrySuccess'))
+    } catch (err: unknown) {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+      return
+    }
+    await afterWrite(id)
+  })
 }
 
 function openRefundDialog(order: AdminOrderRow) {
-  selectedOrder.value = order
+  refundTarget.value = { ...order }
   refundRequireForce.value = false
   refundWarning.value = ''
   showRefundDialog.value = true
@@ -438,20 +496,23 @@ function isRefundPendingWarning(warning: string | undefined): boolean {
 }
 
 async function handleRefund(data: { amount: number; reason: string; deduct_balance: boolean; force: boolean }) {
-  if (!selectedOrder.value) return
+  const target = refundTarget.value
+  if (!target || refundSubmitting.value) return
+  const id = target.id
+  const params = { amount: data.amount, reason: data.reason, deduct_balance: data.deduct_balance, force: data.force }
   refundSubmitting.value = true
   try {
-    const res = await adminPaymentAPI.refundOrder(selectedOrder.value.id, { amount: data.amount, reason: data.reason, deduct_balance: data.deduct_balance, force: data.force })
+    const res = await adminPaymentAPI.refundOrder(id, params)
     if (res.data.success) {
       appStore.showSuccess(t('payment.admin.refundSuccess'))
       closeRefundDialog()
-      void loadOrders()
+      void afterWrite(id)
       return
     }
     if (isRefundPendingWarning(res.data.warning)) {
       appStore.showSuccess(t('payment.admin.refundPending'))
       closeRefundDialog()
-      void loadOrders()
+      void afterWrite(id)
       return
     }
     if (res.data.require_force) {
@@ -470,25 +531,24 @@ async function handleRefund(data: { amount: number; reason: string; deduct_balan
   }
 }
 
-async function handleQueryRefund(order: AdminOrderRow) {
-  refundQueryingIds.value = new Set(refundQueryingIds.value).add(order.id)
-  try {
-    const res = await adminPaymentAPI.queryRefund(order.id)
-    if (res.data.success) {
-      appStore.showSuccess(t('payment.admin.refundSuccess'))
-    } else if (isRefundPendingWarning(res.data.warning)) {
-      appStore.showSuccess(t('payment.admin.refundPending'))
-    } else {
-      appStore.showError(res.data.warning || t('common.error'))
+function handleQueryRefund(order: AdminOrderRow) {
+  const id = order.id
+  return withActing(id, async () => {
+    try {
+      const res = await adminPaymentAPI.queryRefund(id)
+      if (res.data.success) {
+        appStore.showSuccess(t('payment.admin.refundSuccess'))
+      } else if (isRefundPendingWarning(res.data.warning)) {
+        appStore.showSuccess(t('payment.admin.refundPending'))
+      } else {
+        appStore.showError(res.data.warning || t('common.error'))
+      }
+    } catch (err: unknown) {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+      return
     }
-    void loadOrders()
-  } catch (err: unknown) {
-    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
-  } finally {
-    const next = new Set(refundQueryingIds.value)
-    next.delete(order.id)
-    refundQueryingIds.value = next
-  }
+    await afterWrite(id)
+  })
 }
 
 onMounted(() => void loadOrders())
