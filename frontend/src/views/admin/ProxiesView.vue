@@ -204,9 +204,6 @@
             </div>
           </template>
 
-          <template #cell-created_at="{ row }">
-            <span class="ld-num ld-muted">{{ formatListDateTime(row.created_at, { seconds: false }) }}</span>
-          </template>
 
           <template #cell-status="{ value }">
             <span class="ld-state" :class="{ 'is-quiet': value === 'active' }"><StatusDot :tone="value === 'active' ? 'ok' : value === 'expired' ? 'error' : 'off'" />{{ value === 'expired' ? t('admin.proxies.expired') : t('admin.accounts.status.' + value) }}</span>
@@ -220,9 +217,6 @@
               </button>
             </div>
             <div v-else class="ld-ops">
-              <button v-if="canManage" type="button" class="ld-op" :disabled="testingProxyIds.has(row.id)" :aria-label="`${t('admin.proxies.testConnection')} ${row.name}`" v-tip="t('admin.proxies.testConnection')" data-test="row-test" @click.stop="handleTestConnection(row)">
-                <Icon name="play" size="sm" :class="{ 'animate-pulse': testingProxyIds.has(row.id) }" />
-              </button>
               <button v-if="canManage" type="button" class="ld-op" :aria-label="`${t('common.edit')} ${row.name}`" v-tip="t('common.edit')" data-test="row-edit" @click.stop="handleEdit(row)">
                 <Icon name="edit" size="sm" />
               </button>
@@ -607,7 +601,8 @@ const editLoaded = reactive({ status: '', expires_at: '' })
 /** Fields of `PUT /proxies/:id` an operator without the upstream-address flag leaves out. */
 const PROXY_NETWORK_FIELDS = ['protocol', 'host', 'port', 'username', 'password', 'fallback_mode', 'backup_proxy_id'] as const
 
-// The address column carries the credentials on its second line (the old auth column).
+// The address column carries the credentials on its second line (the old auth column); the creation time is in the
+// drawer's overview, so the table fits the paper from 1280px and the page scrolls whole (batch 3F).
 const columns = computed<Column[]>(() => [
   { key: 'name', label: t('admin.proxies.columns.name'), sortable: true },
   { key: 'protocol', label: t('admin.proxies.columns.protocol'), sortable: true },
@@ -616,7 +611,6 @@ const columns = computed<Column[]>(() => [
   { key: 'account_count', label: t('admin.proxies.columns.accounts'), sortable: true, class: 'text-right' },
   { key: 'latency', label: t('admin.proxies.columns.latency'), sortable: false },
   { key: 'expiry', label: t('admin.proxies.columns.expiry'), sortable: true },
-  { key: 'created_at', label: t('admin.proxies.columns.createdAt'), sortable: true },
   { key: 'status', label: t('admin.proxies.columns.status'), sortable: true },
   { key: 'actions', label: t('admin.proxies.columns.actions'), sortable: false }
 ])
@@ -1792,10 +1786,9 @@ const rowMenuItems = computed<MenuItem[]>(() => {
   const row = rowMenu.row
   if (!row) return []
   const items: MenuItem[] = []
-  if (phone.value && canManage.value) {
-    items.push({ key: 'test', label: t('admin.proxies.testConnection'), icon: 'play', disabled: testingProxyIds.value.has(row.id) })
-    items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
-  }
+  // The row keeps the pencil and "⋯" (as the accounts, users and groups pages); testing is the menu's first item.
+  if (canManage.value) items.push({ key: 'test', label: t('admin.proxies.testConnection'), icon: 'play', disabled: testingProxyIds.value.has(row.id) })
+  if (phone.value && canManage.value) items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
   if (canManage.value) items.push({ key: 'quality', label: t('admin.proxies.qualityCheck'), icon: 'shield', disabled: qualityCheckingProxyIds.value.has(row.id) })
   items.push({ key: 'copy', label: t('admin.proxies.copyProxyUrl'), icon: 'copy' })
   items.push({ key: 'accounts', label: t('admin.proxiesDesk.drawer.tabs.accounts'), icon: 'users' })
