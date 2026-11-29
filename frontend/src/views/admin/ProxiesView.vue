@@ -1834,9 +1834,11 @@ onUnmounted(() => {
 
 <style scoped>
 /* ---- The cells ---- */
-/* A long name wraps (two lines at most for a usual name) rather than push the table past the page at 1440. */
+/* A long name wraps (two lines at most for a usual name) rather than push the table past the page at 1440; the
+   table's cells keep to one line, so the name says it wraps. */
 .px-name {
   max-width: 11em;
+  white-space: normal;
 }
 /* The protocol: its name in small caps of the secondary ink; SOCKS in the body ink. No coloured chip. */
 .px-proto {

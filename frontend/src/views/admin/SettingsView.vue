@@ -5627,7 +5627,7 @@
                         type="number"
                         min="1"
                         required
-                        class="input w-14 text-center"
+                        class="input w-24 text-center"
                         :disabled="!form.payment_cancel_rate_limit_enabled"
                       />
                       <Select
@@ -5652,7 +5652,7 @@
                         type="number"
                         min="1"
                         required
-                        class="input w-14 text-center"
+                        class="input w-24 text-center"
                         :disabled="!form.payment_cancel_rate_limit_enabled"
                       />
                       <span
