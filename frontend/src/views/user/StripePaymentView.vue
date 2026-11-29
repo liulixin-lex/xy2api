@@ -27,6 +27,11 @@
             <PayDue v-if="order" :amount="formatGatewayAmount(order.pay_amount)" />
           </PaySheet>
 
+          <!-- Stripe still processing: waiting on the order until it is confirmed paid. -->
+          <PaySheet v-else-if="stripeProcessing" tone="wait" :title="t('payment.result.processing')" :lead="t('payment.result.processingHint')" data-testid="stripe-processing">
+            <PayDue v-if="order" :amount="formatGatewayAmount(order.pay_amount)" />
+          </PaySheet>
+
           <!-- 成功状态 -->
           <PaySheet v-else-if="stripeSuccess" tone="ok" :title="t('payment.result.success')" :lead="t('payment.stripeSuccessProcessing')">
             <PayDue v-if="order" :amount="formatGatewayAmount(order.pay_amount)" />
@@ -93,6 +98,7 @@ const initError = ref('')
 const stripeError = ref('')
 const stripeSubmitting = ref(false)
 const stripeSuccess = ref(false)
+const stripeProcessing = ref(false)
 const stripeReady = ref(false)
 const order = ref<PaymentOrder | null>(null)
 const currency = ref('CNY')
@@ -234,18 +240,25 @@ async function handleGenericPay() {
   stripeSubmitting.value = true
   stripeError.value = ''
   try {
-    const { error } = await stripeInstance.confirmPayment({
+    const { error, paymentIntent } = await stripeInstance.confirmPayment({
       elements: elementsInstance,
       confirmParams: {
         return_url: window.location.origin + '/payment/result?order_id=' + route.query.order_id + '&status=success',
       },
       redirect: 'if_required',
     })
+    if (disposed) return
     if (error) {
       stripeError.value = error.message || t('payment.result.failed')
-    } else {
+    } else if (paymentIntent?.status === 'succeeded') {
       stripeSuccess.value = true
       scheduleClose()
+    } else if (paymentIntent?.status === 'requires_payment_method' || paymentIntent?.status === 'canceled') {
+      stripeError.value = t('payment.result.failed')
+    } else {
+      // Processing (or a state the SDK left open): success only once the order itself is paid.
+      stripeProcessing.value = true
+      startPolling()
     }
   } catch (err: unknown) {
     stripeError.value = extractI18nErrorMessage(err, t, 'payment.errors', t('payment.result.failed'))
@@ -261,12 +274,18 @@ function startPolling() {
   if (!orderId || disposed) return
   pollTimer = setInterval(async () => {
     const o = await paymentStore.pollOrderStatus(orderId)
-    if (!o) return
+    if (!o || disposed) return
     if (o.status === 'COMPLETED' || o.status === 'PAID') {
       if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+      stripeProcessing.value = false
       stripeSuccess.value = true
       wechatQrUrl.value = ''
       scheduleClose()
+    } else if (stripeProcessing.value && ['FAILED', 'CANCELLED', 'EXPIRED'].includes(o.status)) {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+      stripeProcessing.value = false
+      showPaymentElement.value = false
+      stripeError.value = t('payment.result.failed')
     }
   }, 3000)
 }

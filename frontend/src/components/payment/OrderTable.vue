@@ -85,11 +85,16 @@ function paymentAmountSymbol(order: PaymentOrder): string {
   return currencySymbol(order.currency)
 }
 
-/** Under the paid amount: what was credited (and its bonus) when it differs, and the fee. */
+/**
+ * Under the paid amount, when it differs: for a top-up what was credited (and its bonus), for a subscription its plan's
+ * price (in the plans' unit, dollars; a subscription credits no balance). Then the fee.
+ */
 function paidNote(order: PaymentOrder): string {
   const parts: string[] = []
   const bonus = order.bonus_amount ?? 0
-  if (order.amount !== order.pay_amount || bonus > 0) {
+  if (order.order_type === 'subscription') {
+    if (order.amount !== order.pay_amount) parts.push(`${t('payment.orders.planPrice')} ${creditedAmountSymbol}${order.amount.toFixed(2)}`)
+  } else if (order.amount !== order.pay_amount || bonus > 0) {
     parts.push(`${t('payment.orders.creditedAmount')} ${creditedAmountSymbol}${order.amount.toFixed(2)}`)
     if (bonus > 0) parts.push(t('payment.orders.bonusIncluded', { amount: creditedAmountSymbol + bonus.toFixed(2) }))
   }

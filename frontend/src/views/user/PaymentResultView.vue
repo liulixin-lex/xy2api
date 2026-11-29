@@ -15,7 +15,12 @@
               <dt>{{ t('payment.orders.orderNo') }}</dt>
               <dd class="pd-mono">{{ order.out_trade_no }}</dd>
             </template>
-            <template v-if="hasAmountFields(order)">
+            <!-- A subscription names its plan's price in the plan's unit; a top-up its base in the payment's. -->
+            <template v-if="hasAmountFields(order) && isSubscriptionOrder(order)">
+              <dt>{{ t('payment.orders.planPrice') }}</dt>
+              <dd data-testid="result-plan-price">{{ formatPlanPrice(order.amount) }}</dd>
+            </template>
+            <template v-else-if="hasAmountFields(order)">
               <dt>{{ t('payment.orders.baseAmount') }}</dt>
               <dd>{{ formatGatewayAmount(baseAmount) }}</dd>
             </template>
@@ -31,9 +36,10 @@
               <dt>{{ t('payment.orders.bonusAmount') }}</dt>
               <dd class="is-plus">+${{ orderBonusAmount(order).toFixed(2) }}</dd>
             </template>
-            <template v-if="hasAmountFields(order) && (order.amount !== order.pay_amount || orderBonusAmount(order) > 0)">
+            <!-- What reaches the balance: top-ups only (a subscription delivers its plan). -->
+            <template v-if="hasAmountFields(order) && !isSubscriptionOrder(order) && (order.amount !== order.pay_amount || orderBonusAmount(order) > 0)">
               <dt>{{ t('payment.orders.creditedAmount') }}</dt>
-              <dd>{{ order.order_type === 'balance' ? '$' + order.amount.toFixed(2) : formatGatewayAmount(order.amount) }}</dd>
+              <dd data-testid="result-credited">${{ order.amount.toFixed(2) }}</dd>
             </template>
             <template v-if="hasPaymentType(order)">
               <dt>{{ t('payment.orders.paymentMethod') }}</dt>
@@ -121,11 +127,13 @@ interface ReturnInfo {
 const returnInfo = ref<ReturnInfo | null>(null)
 
 const SUCCESS_STATUSES = new Set(['COMPLETED', 'PAID', 'RECHARGING'])
+const PLAN_PRICE_CURRENCY = 'USD'
 const PENDING_STATUSES = new Set(['PENDING', 'CREATED', 'WAITING', 'PROCESSING'])
 const STATUS_REFRESH_INTERVAL_MS = 2000
 const STATUS_REFRESH_MAX_ATTEMPTS = 15
 
 let statusRefreshTimer: ReturnType<typeof setTimeout> | null = null
+let disposed = false
 let userBalanceRefreshStarted = false
 const refreshAttempts = ref(0)
 
@@ -197,6 +205,15 @@ function normalizedOrderPaymentType(paymentType: string): string {
 
 function formatGatewayAmount(value: number): string {
   return formatPaymentAmount(value, currency.value, localeCode.value)
+}
+
+/** A plan's price in the unit the plans are priced in (the purchase page's plan cell writes it in dollars). */
+function formatPlanPrice(value: number): string {
+  return formatPaymentAmount(value, PLAN_PRICE_CURRENCY, localeCode.value)
+}
+
+function isSubscriptionOrder(target: PaymentOrder): boolean {
+  return target.order_type === 'subscription'
 }
 
 function setResolvedOrder(nextOrder: ResolvedOrder | null): void {
@@ -362,8 +379,32 @@ function clearStatusRefreshTimer(): void {
   }
 }
 
+/** The order this page is about, as far as it is known: the recovery record is cleared only while it names it. */
+const recoveryTarget = { orderId: 0, outTradeNo: '', resumeToken: '' }
+
+/**
+ * Whether the recovery record (shared by every tab) still belongs to this page's order. Read again at the moment of
+ * clearing: another tab may have put a newer order there since the page opened.
+ */
+function recoveryRecordIsOurs(raw: string | null): boolean {
+  if (!raw) return false
+  let record: { orderId?: unknown; outTradeNo?: unknown; resumeToken?: unknown }
+  try {
+    record = JSON.parse(raw)
+  } catch {
+    return false
+  }
+  const resolved = order.value
+  const orderId = hasOrderId(resolved) ? resolved.id : recoveryTarget.orderId
+  const outTradeNo = (resolved && 'out_trade_no' in resolved && resolved.out_trade_no) || recoveryTarget.outTradeNo
+  if (orderId > 0 && record.orderId === orderId) return true
+  if (outTradeNo && record.outTradeNo === outTradeNo) return true
+  return !!recoveryTarget.resumeToken && record.resumeToken === recoveryTarget.resumeToken
+}
+
 function clearRecoverySnapshot(): void {
   if (typeof window === 'undefined') return
+  if (!recoveryRecordIsOurs(window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY))) return
   clearPaymentRecoverySnapshot(window.localStorage, PAYMENT_RECOVERY_STORAGE_KEY)
 }
 
@@ -383,6 +424,8 @@ function scheduleStatusRefresh(refreshOrder: (() => Promise<ResolvedOrder | null
   statusRefreshTimer = setTimeout(async () => {
     refreshAttempts.value += 1
     const refreshedOrder = await refreshOrder()
+    // A reply that lands after the page has gone changes nothing (least of all another order's record).
+    if (disposed) return
     if (refreshedOrder) {
       setResolvedOrder(refreshedOrder)
       clearRecoverySnapshotForTerminalStatus(refreshedOrder.status)
@@ -415,6 +458,7 @@ onMounted(async () => {
   if (!outTradeNo && restored?.outTradeNo) {
     outTradeNo = restored.outTradeNo
   }
+  recoveryTarget.resumeToken = resumeToken
 
   if (resumeToken) {
     const resolvedOrder = await resolveOrderFromResumeToken(resumeToken)
@@ -463,6 +507,10 @@ onMounted(async () => {
     }
   }
 
+  recoveryTarget.orderId = orderId
+  recoveryTarget.outTradeNo = outTradeNo
+  if (disposed) return
+
   const refreshOrder = async (): Promise<ResolvedOrder | null> => {
     if (hasPaymentType(order.value) && order.value.payment_type === 'stripe_hosted') {
       try { return (await paymentAPI.verifyOrder(order.value.out_trade_no)).data }
@@ -501,6 +549,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   clearStatusRefreshTimer()
 })
 </script>

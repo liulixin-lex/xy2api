@@ -193,4 +193,50 @@ describe('StripePaymentView', () => {
     expect(loadStripe).toHaveBeenCalledWith('pk_test')
     expect(wrapper.text()).toContain(formatPaymentAmount(103, 'HKD', 'zh-CN'))
   })
+  // 第四批审查第 5 条:SDK 说还在处理时,订单确认付款之前不报成功
+  it('Payment Element 返回 processing 时先显示处理中,订单确认已付后才报成功并跳转', async () => {
+    vi.useFakeTimers()
+    stripeInstance.confirmPayment.mockResolvedValueOnce({ paymentIntent: { status: 'processing' } })
+    paymentStore.pollOrderStatus
+      .mockResolvedValueOnce(orderFactory({ status: 'PENDING' }))
+      .mockResolvedValueOnce(orderFactory({ status: 'COMPLETED' }))
+    const wrapper = mountView()
+    await flushPromises()
+    await flushPromises()
+
+    await wrapper.find('.btn--primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('payment.result.processing')
+    expect(wrapper.text()).not.toContain('payment.result.success')
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(paymentStore.pollOrderStatus).toHaveBeenCalledWith(42)
+    expect(wrapper.text()).not.toContain('payment.result.success')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(routerPush).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(wrapper.text()).toContain('payment.result.success')
+    expect(wrapper.find('[data-testid="stripe-processing"]').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(routerPush).toHaveBeenCalledTimes(1)
+  })
+
+  it('处理中的订单最终失败时显示失败,不报成功', async () => {
+    vi.useFakeTimers()
+    stripeInstance.confirmPayment.mockResolvedValueOnce({ paymentIntent: { status: 'processing' } })
+    paymentStore.pollOrderStatus.mockResolvedValueOnce(orderFactory({ status: 'FAILED' }))
+    const wrapper = mountView()
+    await flushPromises()
+    await flushPromises()
+
+    await wrapper.find('.btn--primary').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(wrapper.text()).toContain('payment.result.failed')
+    expect(wrapper.text()).not.toContain('payment.result.success')
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })

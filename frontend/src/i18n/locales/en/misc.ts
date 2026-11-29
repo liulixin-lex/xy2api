@@ -333,6 +333,7 @@ export default {
       amount: 'Amount',
       payAmount: 'Paid',
       creditedAmount: 'Credited Amount',
+      planPrice: 'Plan price',
       bonusAmount: 'Bonus',
       bonusIncluded: 'incl. bonus {amount}',
       fee: 'Fee',

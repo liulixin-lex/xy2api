@@ -357,6 +357,7 @@ export default {
       amount: '金额',
       payAmount: '实付',
       creditedAmount: '到账金额',
+      planPrice: '方案价格',
       bonusAmount: '赠送额度',
       bonusIncluded: '含赠送 {amount}',
       fee: '手续费',
