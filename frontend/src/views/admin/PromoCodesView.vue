@@ -95,15 +95,16 @@
               </div>
             </template>
 
+            <!-- The bonus a sign-up is credited: the paid green. -->
             <template #cell-bonus_amount="{ value }">
-              <span class="ld-c__p ld-num">${{ value.toFixed(2) }}</span>
+              <span class="ld-c__p ld-num ld-c__p--strong" :class="{ 'amt-paid': value > 0 }">${{ value.toFixed(2) }}</span>
             </template>
 
-            <!-- Uses: "used / limit", then what is left (or "unlimited"). -->
+            <!-- Uses: "used / limit", then what is left; an unlimited code's ∞ says it once. -->
             <template #cell-usage="{ row }">
-              <div class="ld-c ld-c--end">
+              <div class="ld-c ld-c--end" data-test="promo-usage">
                 <span class="ld-c__p ld-num">{{ row.used_count }} / {{ row.max_uses === 0 ? '∞' : row.max_uses }}</span>
-                <span class="ld-c__s ld-num">{{ row.max_uses === 0 ? t('admin.promoDesk.unlimited') : t('admin.promoDesk.remaining', { n: Math.max(row.max_uses - row.used_count, 0) }) }}</span>
+                <span v-if="row.max_uses !== 0" class="ld-c__s ld-num">{{ t('admin.promoDesk.remaining', { n: Math.max(row.max_uses - row.used_count, 0) }) }}</span>
               </div>
             </template>
 

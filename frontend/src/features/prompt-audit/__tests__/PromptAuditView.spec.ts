@@ -89,6 +89,20 @@ describe('PromptAuditView', () => {
     expect(wrapper.find('[data-test="events"]').exists()).toBe(true)
   })
 
+  // Review 10: the events carry "updated at" like every list page; switching to the configuration takes it away, which
+  // makes the bar fit the configuration's wider actions again (at 1024 "save" ran 17px past the bar).
+  it('stamps the events with their load time and the configuration with none', async () => {
+    const BarStub = { props: ['bulk', 'stamp'], template: '<div><span data-test="bar-stamp">{{ stamp || "none" }}</span><slot name="scope" /><slot name="actions" /></div>' }
+    const wrapper = mount(PromptAuditView, {
+      global: { stubs: { AppLayout: AppLayoutStub, PageBar: BarStub, RuntimeOverview: RuntimeStub, EndpointPool: EndpointStub, PolicyPanel: PolicyStub, EventWorkspace: EventsStub, EventDetailDrawer: DetailStub, FilterDeleteDialog: FilterDeleteStub, ConfirmDialog: ConfirmStub } },
+    })
+    await flushPromises()
+    expect(wrapper.get('[data-test="bar-stamp"]').text()).toMatch(/^\d{2}:\d{2}/)
+    await wrapper.get('[data-test="tab-config"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-test="bar-stamp"]').text()).toBe('none')
+  })
+
   it('separates configuration and audit events into page tabs', async () => {
     const wrapper = mountView()
     await flushPromises()

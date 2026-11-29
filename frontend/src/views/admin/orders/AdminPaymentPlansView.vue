@@ -47,7 +47,7 @@
               </div>
             </template>
             <template #cell-validity_days="{ value, row }">
-              <span class="ld-num">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
+              <span class="ld-num">{{ value }} {{ t('payment.admin.' + planUnit(row.validity_unit)) }}</span>
             </template>
             <template #cell-for_sale="{ value, row }">
               <UiSwitch :model-value="!!value" size="sm" :disabled="!canEditPlans" :aria-label="`${t('payment.admin.forSale')} ${row.name}`" data-test="plan-for-sale" @update:model-value="toggleForSale(row)" />
@@ -129,6 +129,7 @@ import { currencySymbol } from '@/components/payment/currency'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
+import { planUnit } from './planUnit'
 
 const { t } = useI18n()
 const { phone, desktop } = useTableViewport()

@@ -405,6 +405,8 @@ describe('gateway resilience settings', () => {
   it('saves collaboration plaintext with a trimmed, de-duplicated model list and reloads it', async () => {
     const w = mountSettings(); await flushPromises()
     const card = w.get('[data-testid="resilience-card-collaborationPlaintext"]')
+    // Review 10: a field row (the consent under the switch); a switch row squeezed the label to one character a line at 412.
+    expect(card.get('[data-testid="resilience-row-collaborationPlaintext"]').classes()).not.toContain('set-row--switch')
     for (const key of ['Hint', 'Scope', 'Off']) expect(readable(w, card)).toContain(`admin.resilience.settings.sections.collaborationPlaintext${key}`)
     await card.get('[data-testid="resilience-section-collaborationPlaintext"]').trigger('click')
     expect(card.find('[data-testid="resilience-collaborationModels-empty"]').exists()).toBe(true)

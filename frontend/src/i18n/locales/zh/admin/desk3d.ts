@@ -15,7 +15,8 @@ export default {
     orGroup: '条件组 {n}',
     noChange: '没有改动',
     starts: '开始',
-    ends: '结束'
+    ends: '结束',
+    window: '开始 / 结束'
   },
   auditDesk: {
     rangeAll: '全部',

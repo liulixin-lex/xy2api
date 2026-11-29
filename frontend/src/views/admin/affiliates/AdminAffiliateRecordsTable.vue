@@ -51,7 +51,7 @@
 
       <template #table>
         <!-- From 768px the paper's first block: the search and the two dates. -->
-        <ListToolRow v-if="!phone" :search="filters.search" :placeholder="t('admin.affDesk.search')" :range="pageRange" :sort-hint="null" @update:search="onSearchInput">
+        <ListToolRow v-if="!phone" class="aff-tools" :search="filters.search" :placeholder="t('admin.affDesk.search')" :range="pageRange" :sort-hint="null" @update:search="onSearchInput">
           <span class="aff-dates">
             <input v-model="filters.start_at" type="date" class="input cd-date" :aria-label="t('admin.affDesk.from')" v-tip="t('admin.affDesk.from')" data-test="affiliate-start" @change="reloadFromFirstPage" />
             <span class="ld-muted" aria-hidden="true">–</span>
@@ -111,7 +111,7 @@
               <CellEmpty v-else />
             </template>
             <template #cell-total_rebate="{ row }">
-              <span class="ld-num">{{ money(row.total_rebate) }}</span>
+              <span class="ld-num" :class="{ 'amt-paid ld-c__p--strong': row.total_rebate > 0 }">{{ money(row.total_rebate) }}</span>
             </template>
             <template #cell-order_amount="{ row }">
               <CellEmpty v-if="row.order_amount == null" />
@@ -122,7 +122,7 @@
               <span v-else class="ld-num">¥{{ formatAmount(row.pay_amount) }}</span>
             </template>
             <template #cell-rebate_amount="{ row }">
-              <span class="ld-num ld-c__p--strong">{{ money(row.rebate_amount) }}</span>
+              <span class="ld-num ld-c__p--strong" :class="{ 'amt-paid': row.rebate_amount > 0 }">{{ money(row.rebate_amount) }}</span>
             </template>
             <template #cell-action="{ row }">
               <span :class="{ 'ld-muted': row.action !== 'withdraw' }">{{ outflowTypeLabel(row.action) }}</span>
@@ -134,8 +134,12 @@
               <CellEmpty v-if="row[key] === null || row[key] === undefined" />
               <span v-else class="ld-num">{{ money(row[key]) }}</span>
             </template>
+            <!-- The time over its day (as the risk records), so the column stays narrow. -->
             <template #cell-created_at="{ row }">
-              <span v-if="row.created_at" class="ld-num ld-muted">{{ formatListDateTime(row.created_at) }}</span>
+              <div v-if="row.created_at" class="ld-c">
+                <span class="ld-c__p ld-num">{{ timeOf(row.created_at) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(row.created_at) }}</span>
+              </div>
               <CellEmpty v-else />
             </template>
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
@@ -390,6 +394,9 @@ function formatAmount(value: number | null | undefined): string {
   return Number(value || 0).toFixed(2)
 }
 const money = (value: number | null | undefined) => `$${formatAmount(value)}`
+/** A list time ("11-29 05:27:29", with the year when not this year) as its time and its day. */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
 
 // ---- The bar: "updated at", the dates as one chip ----
 const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
@@ -494,6 +501,14 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* Two e-mails a row: each takes a second line before the table outgrows 1440 with the nav. */
+.ld-table :deep(.cd-wrap) {
+  --cd-wrap: 160px;
+}
+/* The search names three things; it takes the room its placeholder needs. */
+.aff-tools :deep(.ld-search) {
+  width: 264px;
+}
 .aff-dates {
   display: inline-flex;
   align-items: center;

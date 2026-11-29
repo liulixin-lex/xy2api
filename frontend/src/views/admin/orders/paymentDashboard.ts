@@ -20,6 +20,24 @@ export function money(currency: string, amount: number): string {
   return `${sign}${currencySymbol(currency)}${Math.abs(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
+/**
+ * An axis label in a currency: whole amounts, large ones compact in the reader's language ("¥10万", "$100K"), so the
+ * labels keep inside the chart's right margin; the reading line above the chart carries the exact amount.
+ */
+export function moneyAxis(currency: string, amount: number, locale = 'en'): string {
+  const sign = amount < 0 ? '−' : ''
+  const abs = Math.abs(amount)
+  const body = abs >= 10000 ? new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(abs) : Math.round(abs).toLocaleString('en-US')
+  return `${sign}${currencySymbol(currency)}${body}`
+}
+
+/** The chart's value chip in a currency: to the cent under 100, whole above (the reading line keeps the cents). */
+export function moneyChip(currency: string, amount: number): string {
+  if (Math.abs(amount) < 100) return money(currency, amount)
+  const sign = amount < 0 ? '−' : ''
+  return `${sign}${currencySymbol(currency)}${Math.round(Math.abs(amount)).toLocaleString('en-US')}`
+}
+
 /** A KPI's hero figure in a currency (the band sets the symbol apart). */
 export function moneyHero(currency: string): (v: number | null | undefined) => HeroParts {
   return (v) => {
