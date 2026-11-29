@@ -1,18 +1,20 @@
 <template>
   <div class="border-t border-gray-200 pt-4 dark:border-dark-600" data-testid="anthropic-compat-section">
-    <div class="flex items-start justify-between gap-4">
+    <div class="afd-row afd-row--switch flex items-start justify-between gap-4">
       <div class="space-y-1">
-        <label :for="`${id}-enabled`" class="input-label mb-0">{{ t('admin.accounts.anthropic.compatibility') }}</label>
-        <p :id="`${id}-desc`" class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.anthropic.compatibilityDesc') }}</p>
-        <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.anthropic.compatibilityHistory') }}</p>
-        <p :class="['text-xs', passthrough ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400']">{{ t('admin.accounts.anthropic.compatibilityConflict') }}</p>
+        <div class="afd-key">
+          <label :for="`${id}-enabled`" class="input-label mb-0">{{ t('admin.accounts.anthropic.compatibility') }}</label>
+          <FieldInfo :text="compatInfo" />
+        </div>
+        <p :id="`${id}-desc`" class="sr-only">{{ t('admin.accounts.anthropic.compatibilityDesc') }}</p>
+        <p v-if="passthrough" class="text-xs text-amber-700 dark:text-amber-400" data-testid="anthropic-compat-conflict">{{ t('admin.accounts.anthropic.compatibilityConflict') }}</p>
       </div>
       <select v-if="bulk" :id="`${id}-enabled`" :value="toOption(enabled)" class="input w-32 shrink-0 text-sm" data-testid="anthropic-compat-toggle" @change="enabled = fromOption($event)">
         <option v-for="option in bulkOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
       </select>
       <Toggle v-else :id="`${id}-enabled`" :model-value="enabled === true" :disabled="passthrough" :aria-describedby="`${id}-desc`" class="disabled:cursor-not-allowed disabled:opacity-50" data-testid="anthropic-compat-toggle" @update:model-value="enabled = $event" />
     </div>
-    <div v-if="enabled !== false" class="mt-3 flex items-start justify-between gap-4">
+    <div v-if="enabled !== false" class="afd-row afd-row--switch mt-3 flex items-start justify-between gap-4">
       <div class="space-y-1">
         <label :for="`${id}-new-sessions`" class="input-label mb-0">{{ t('admin.accounts.anthropic.compatibilityNewSessions') }}</label>
         <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.anthropic.compatibilityNewSessionsDesc') }}</p>
@@ -30,9 +32,10 @@
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Toggle from '@/components/common/Toggle.vue'
+import FieldInfo from './form/FieldInfo.vue'
 import type { AnthropicCompatDraft } from './anthropicCompat'
 
-defineProps<{ bulk?: boolean; passthrough?: boolean }>()
+const props = defineProps<{ bulk?: boolean; passthrough?: boolean }>()
 const model = defineModel<AnthropicCompatDraft>({ required: true })
 
 const { t } = useI18n()
@@ -42,6 +45,12 @@ const field = (key: keyof AnthropicCompatDraft) => computed({
   get: () => model.value[key],
   set: (value: boolean | null) => { model.value = { ...model.value, [key]: value } }
 })
+// The long description sits behind the label's ⓘ; the conflict with passthrough shows as a warning while it applies.
+const compatInfo = computed(() => [
+  t('admin.accounts.anthropic.compatibilityDesc'),
+  t('admin.accounts.anthropic.compatibilityHistory'),
+  ...(props.passthrough ? [] : [t('admin.accounts.anthropic.compatibilityConflict')])
+].join('\n\n'))
 const enabled = field('enabled')
 const newSessions = field('newSessions')
 

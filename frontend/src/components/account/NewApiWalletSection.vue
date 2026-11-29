@@ -28,7 +28,7 @@
     </button>
 
     <div v-if="expanded" class="mt-3 space-y-3">
-      <div>
+      <div class="afd-row">
         <label class="input-label">{{ t('admin.accounts.newapiWallet.accessToken') }}</label>
         <input
           type="password"
@@ -45,7 +45,7 @@
         />
       </div>
 
-      <div>
+      <div class="afd-row">
         <label class="input-label">{{ t('admin.accounts.newapiWallet.userId') }}</label>
         <input
           type="text"

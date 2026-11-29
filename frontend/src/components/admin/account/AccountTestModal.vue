@@ -5,7 +5,7 @@
     width="normal"
     @close="handleClose"
   >
-    <div class="space-y-4">
+    <div class="afd-skin space-y-4">
       <!-- Account Info Card -->
       <div
         v-if="account"
@@ -21,7 +21,7 @@
             <div class="font-semibold text-gray-900 dark:text-gray-100">{{ account.name }}</div>
             <div class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
               <span
-                class="rounded bg-gray-200 px-1.5 py-0.5 text-[11px] font-medium uppercase dark:bg-dark-500"
+                class="rounded bg-gray-200 px-1.5 py-0.5 text-[12px] font-medium uppercase dark:bg-dark-500"
               >
                 {{ account.type }}
               </span>
@@ -372,6 +372,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/account/form/accountForm.css'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'

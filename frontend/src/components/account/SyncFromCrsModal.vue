@@ -10,7 +10,7 @@
     <form
       v-if="currentStep === 'input'"
       id="sync-from-crs-form"
-      class="space-y-4"
+      class="afd-skin space-y-4"
       @submit.prevent="handlePreview"
     >
       <div class="text-sm text-gray-600 dark:text-dark-300">
@@ -70,7 +70,7 @@
     </form>
 
     <!-- Step 2: Preview & select -->
-    <div v-else-if="currentStep === 'preview' && previewResult" class="space-y-4">
+    <div v-else-if="currentStep === 'preview' && previewResult" class="afd-skin space-y-4">
       <!-- Existing accounts (read-only info) -->
       <div
         v-if="previewResult.existing_accounts.length"
@@ -87,7 +87,7 @@
             class="flex items-center gap-2 py-0.5"
           >
             <span
-              class="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+              class="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[12px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
             >{{ acc.platform }} / {{ acc.type }}</span>
             <span class="min-w-0 [overflow-wrap:anywhere]">{{ acc.name }}</span>
           </div>
@@ -129,7 +129,7 @@
               @change="toggleSelect(acc.crs_account_id)"
             />
             <span
-              class="inline-block rounded bg-green-100 px-1.5 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400"
+              class="inline-block rounded bg-green-100 px-1.5 py-0.5 text-[12px] font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400"
             >{{ acc.platform }} / {{ acc.type }}</span>
             <span class="min-w-0 text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-dark-300">{{ acc.name }}</span>
           </label>
@@ -160,7 +160,7 @@
     </div>
 
     <!-- Step 3: Result -->
-    <div v-else-if="currentStep === 'result' && result" class="space-y-4">
+    <div v-else-if="currentStep === 'result' && result" class="afd-skin space-y-4">
       <div
         class="space-y-2 rounded-xl border border-gray-200 p-4 dark:border-dark-700"
       >
@@ -241,6 +241,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/account/form/accountForm.css'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'

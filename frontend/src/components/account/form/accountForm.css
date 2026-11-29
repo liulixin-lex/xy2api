@@ -13,8 +13,8 @@
  */
 
 .afd {
-  --afd-k: 168px;
-  --afd-gap: 24px;
+  --afd-k: 136px;
+  --afd-gap: 20px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -24,9 +24,9 @@
 .afd-sec {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
-  padding: 20px 0;
+  padding: 16px 0;
 }
 .afd-sec:first-child {
   padding-top: 4px;
@@ -41,13 +41,13 @@
   margin: 0;
   color: var(--ink-1);
   font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-strong);
   letter-spacing: 0.02em;
 }
 .afd-sec__b {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 16px;
   min-width: 0;
 }
 /* The blocks' own rules inside a section: the paper's hairline, a little less air. */
@@ -59,70 +59,95 @@
   border-top: 0;
 }
 
-/* ---- Labels and controls on one grid ---- */
+/* ---- Labels and controls on one grid ----
+   Rows are marked in the markup (round 10), not inferred from it: a field row is .afd-row (its first child the label,
+   or with --head a header line holding the label and an ⓘ or a small action), a switch row .afd-row--switch (its first
+   child the label with the description under it, its last child the switch). Fields set side by side in a grid of
+   their own carry no row class and keep their label above. The production build used to rewrite the :has() selector
+   lists that guessed these rows, which collapsed a switch row's description to one character per line. */
 .afd .input-label {
   color: var(--ink-2);
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   line-height: 18px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .afd .input-hint,
 .afd .input-error-text {
   margin-top: 4px;
   line-height: 18px;
 }
+/* A row's short description reads as a hint: the small size in the third ink; a coloured note (a warning, an error)
+   keeps its colour from the token bridge below (this rule has no weight). */
+:where(.afd .afd-row--switch > :first-child > :not(:first-child)) {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: 18px;
+}
+/* A label with its ⓘ (FieldInfo.vue): the icon follows the label's last word, also when the label wraps. */
+:is(.afd, .afd-skin) .afd-key {
+  min-width: 0;
+  line-height: 18px;
+}
+:is(.afd, .afd-skin) .afd-key > .input-label {
+  display: inline;
+  margin: 0;
+}
 @media (min-width: 640px) {
-  /* A field: its first child the label, or a header row (label and ⓘ) above the control. */
-  .afd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *):not(.flex),
-  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child):not([class*='grid-cols-'] > *) {
+  .afd .afd-row {
     display: grid;
     grid-template-columns: var(--afd-k) minmax(0, 1fr);
     align-items: start;
     column-gap: var(--afd-gap);
     row-gap: 4px;
   }
-  .afd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *):not(.flex) > .input-label:first-child,
-  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child):not([class*='grid-cols-'] > *) > div:first-child {
+  /* The key column: the label (or the header line holding it) beside the control's first lines. */
+  .afd .afd-row > :first-child {
     grid-column: 1;
     grid-row: 1 / span 3;
+    min-width: 0;
     margin: 0;
     padding-top: 8px;
   }
-  .afd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *):not(.flex) > :not(.input-label:first-child),
-  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child):not([class*='grid-cols-'] > *) > :not(div:first-child) {
+  .afd .afd-row > :not(:first-child) {
     grid-column: 2;
     min-width: 0;
   }
-  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child) > div:first-child {
+  .afd .afd-row--head > :first-child {
     flex-wrap: wrap;
   }
 
-  /* A switch row: the label left, the switch (or a short control) on its line, the description under the switch. */
-  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) {
-    display: grid;
-    grid-template-columns: var(--afd-k) minmax(0, 1fr);
-    align-items: start;
-    column-gap: var(--afd-gap);
-    row-gap: 4px;
-  }
-  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > div:first-child {
+  /* A switch row: the label left, the switch on the label's line, the description under the switch. */
+  .afd .afd-row--switch > :first-child {
     display: contents;
   }
-  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > div:first-child > .input-label:first-child {
+  .afd .afd-row--switch > :first-child > :first-child {
     grid-column: 1;
     grid-row: 1 / span 4;
     margin: 0;
-    padding-top: 2px;
+    padding-top: 0;
   }
-  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > div:first-child > :not(.input-label:first-child) {
+  .afd .afd-row--switch > :first-child > :not(:first-child) {
     grid-column: 2;
-    margin-top: 0;
   }
-  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > :last-child:not(div:first-child) {
+  .afd .afd-row--switch > :last-child:not(:first-child) {
     grid-column: 2;
     grid-row: 1;
     justify-self: start;
+    align-self: start;
+    margin-top: 2px;
+  }
+  /* The kit switch keeps its 32px line elsewhere; here it sits on the label's 18px line (its hit area stays). */
+  .afd .afd-row--switch > .tgl:last-child {
+    min-height: 14px;
+  }
+  /* A switch row whose control is a short select or field: the label on the control's text line, as in a field row. */
+  .afd .afd-row--pick > :first-child > :first-child {
+    padding-top: 8px;
+  }
+  .afd .afd-row--pick > :last-child:not(:first-child) {
+    margin-top: 0;
   }
 }
 
@@ -134,8 +159,10 @@
   }
 }
 
-/* ---- The hand-made switches, in the kit's look (theme/kit.css .tgl) ---- */
-.afd button:has(> span[class*='translate-x-']) {
+/* ---- The hand-made switches (.afd-switch in the markup), in the kit's look (theme/kit.css .tgl). The skin parts
+   below (switches, tiles' tokens, the token bridge, radii) also dress the bulk editor (.afd-skin), whose fields keep
+   their label above. ---- */
+:is(.afd, .afd-skin) .afd-switch {
   position: relative;
   display: inline-flex;
   width: 26px;
@@ -147,20 +174,20 @@
   background: var(--ink-4);
   box-shadow: none;
 }
-.afd button:has(> span[class*='translate-x-'])::after {
+:is(.afd, .afd-skin) .afd-switch::after {
   content: '';
   position: absolute;
   inset: -9px -6px;
 }
-.afd button.bg-primary-600:has(> span[class*='translate-x-']) {
+:is(.afd, .afd-skin) .afd-switch.bg-primary-600 {
   background: var(--accent);
 }
-.afd button:has(> span[class*='translate-x-']):focus-visible {
+:is(.afd, .afd-skin) .afd-switch:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
   box-shadow: none;
 }
-.afd button:has(> span[class*='translate-x-']) > span {
+:is(.afd, .afd-skin) .afd-switch > span {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -172,29 +199,31 @@
   translate: 0 0;
   transition: translate var(--motion-base) var(--ease-move);
 }
-.afd button:has(> span[class*='translate-x-']) > span.translate-x-5,
-.afd button:has(> span[class*='translate-x-']) > span.translate-x-4 {
+:is(.afd, .afd-skin) .afd-switch > span:is(.translate-x-5, .translate-x-4) {
   translate: 12px 0;
 }
-.afd button:has(> span[class*='translate-x-']):disabled {
+:is(.afd, .afd-skin) .afd-switch:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 @media (pointer: coarse) {
-  .afd button:has(> span[class*='translate-x-'])::after {
+  :is(.afd, .afd-skin) .afd-switch::after {
     inset: -13px -9px;
   }
 }
 
-/* ---- The platform rows: segmented, the chosen one the paper with ink, no platform colour ---- */
-.afd .flex.flex-wrap.rounded-lg.p-1 {
+/* ---- The platform rows: segmented; each platform led by its dot in its own colour (theme/accents.css data-pf), the
+   chosen one on the brand's tint with its edge. Options size to their names and wrap as whole options. ---- */
+.afd .afd-pf {
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
   background: var(--surface-base);
 }
-.afd .flex.flex-wrap.rounded-lg.p-1 > button {
+.afd .afd-pf > button {
+  flex: 1 0 auto;
+  gap: 8px;
   min-height: 34px;
   padding: 6px 12px;
   border-radius: calc(var(--r-ctl) - 2px);
@@ -202,16 +231,30 @@
   box-shadow: none;
   color: var(--ink-2);
   font-weight: var(--fw-medium);
+  white-space: nowrap;
 }
-.afd .flex.flex-wrap.rounded-lg.p-1 > button:hover {
+.afd .afd-pf > button > :is(svg, img) {
+  display: none;
+}
+.afd .afd-pf > button::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: var(--r-round);
+  background: var(--pf-solid);
+}
+.afd .afd-pf > button:hover {
   background: var(--surface-hover);
   color: var(--ink-1);
 }
-.afd .flex.flex-wrap.rounded-lg.p-1 > button.bg-white {
-  background: var(--ink-1);
-  color: var(--ink-inverse);
+.afd .afd-pf > button[aria-pressed='true'] {
+  background: var(--brand-soft, var(--accent-soft));
+  box-shadow: inset 0 0 0 1px var(--brand, var(--accent));
+  color: var(--ink-1);
+  font-weight: var(--fw-strong);
 }
-.afd .flex.flex-wrap.rounded-lg.p-1 > button:focus-visible {
+.afd .afd-pf > button:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
@@ -225,12 +268,12 @@
   color: var(--ink-1);
 }
 .afd button.border-2:not(.rounded-full):hover {
-  border-color: color-mix(in oklab, var(--accent) 40%, var(--line-strong));
+  border-color: color-mix(in oklab, var(--brand, var(--accent)) 45%, var(--line-strong));
 }
 .afd button.border-2:not(.rounded-full):not(.border-gray-200):not(.border-gray-300) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--brand, var(--accent));
+  background: var(--brand-soft, var(--accent-soft));
+  box-shadow: inset 0 0 0 1px var(--brand, var(--accent));
 }
 .afd button.border-2:not(.rounded-full) > div:is(.h-8, .h-10):first-child {
   width: auto;
@@ -239,7 +282,7 @@
   color: var(--ink-3);
 }
 .afd button.border-2:not(.rounded-full):not(.border-gray-200):not(.border-gray-300) > div:is(.h-8, .h-10):first-child {
-  color: var(--ink-1);
+  color: var(--brand-ink, var(--ink-1));
 }
 .afd button.border-2:not(.rounded-full):focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -247,43 +290,43 @@
 }
 
 /* ---- Token bridge: the palette classes left in the markup resolve to the theme's inks and soft fills ---- */
-:where(.afd) :is([class^='text-red-'], [class*=' text-red-'], [class^='text-rose-'], [class*=' text-rose-']) {
+:where(.afd, .afd-skin) :is([class^='text-red-'], [class*=' text-red-'], [class^='text-rose-'], [class*=' text-rose-']) {
   color: var(--err-ink);
 }
-:where(.afd) :is([class^='text-amber-'], [class*=' text-amber-'], [class^='text-yellow-'], [class*=' text-yellow-'], [class^='text-orange-'], [class*=' text-orange-']) {
+:where(.afd, .afd-skin) :is([class^='text-amber-'], [class*=' text-amber-'], [class^='text-yellow-'], [class*=' text-yellow-'], [class^='text-orange-'], [class*=' text-orange-']) {
   color: var(--warn-ink);
 }
-:where(.afd) :is([class^='text-green-'], [class*=' text-green-'], [class^='text-emerald-'], [class*=' text-emerald-'], [class^='text-teal-'], [class*=' text-teal-']) {
+:where(.afd, .afd-skin) :is([class^='text-green-'], [class*=' text-green-'], [class^='text-emerald-'], [class*=' text-emerald-'], [class^='text-teal-'], [class*=' text-teal-']) {
   color: var(--ok-ink);
 }
-:where(.afd) :is([class^='text-sky-'], [class*=' text-sky-'], [class^='text-blue-'], [class*=' text-blue-'], [class^='text-indigo-'], [class*=' text-indigo-'], [class^='text-purple-'], [class*=' text-purple-'], [class^='text-violet-'], [class*=' text-violet-'], [class^='text-cyan-'], [class*=' text-cyan-']) {
-  color: var(--ink-2);
+:where(.afd, .afd-skin) :is([class^='text-sky-'], [class*=' text-sky-'], [class^='text-blue-'], [class*=' text-blue-'], [class^='text-indigo-'], [class*=' text-indigo-'], [class^='text-purple-'], [class*=' text-purple-'], [class^='text-violet-'], [class*=' text-violet-'], [class^='text-cyan-'], [class*=' text-cyan-']) {
+  color: var(--info-ink, var(--ink-2));
 }
-:where(.afd) :is([class^='bg-red-'], [class*=' bg-red-'], [class^='bg-rose-'], [class*=' bg-rose-']):not(button) {
+:where(.afd, .afd-skin) :is([class^='bg-red-'], [class*=' bg-red-'], [class^='bg-rose-'], [class*=' bg-rose-']):not(button) {
   background-color: var(--err-soft);
 }
-:where(.afd) :is([class^='bg-amber-'], [class*=' bg-amber-'], [class^='bg-yellow-'], [class*=' bg-yellow-'], [class^='bg-orange-'], [class*=' bg-orange-']):not(button) {
+:where(.afd, .afd-skin) :is([class^='bg-amber-'], [class*=' bg-amber-'], [class^='bg-yellow-'], [class*=' bg-yellow-'], [class^='bg-orange-'], [class*=' bg-orange-']):not(button) {
   background-color: var(--warn-soft);
 }
-:where(.afd) :is([class^='bg-green-'], [class*=' bg-green-'], [class^='bg-emerald-'], [class*=' bg-emerald-'], [class^='bg-teal-'], [class*=' bg-teal-']):not(button) {
+:where(.afd, .afd-skin) :is([class^='bg-green-'], [class*=' bg-green-'], [class^='bg-emerald-'], [class*=' bg-emerald-'], [class^='bg-teal-'], [class*=' bg-teal-']):not(button) {
   background-color: var(--ok-soft);
 }
-:where(.afd) :is([class^='bg-sky-'], [class*=' bg-sky-'], [class^='bg-blue-'], [class*=' bg-blue-'], [class^='bg-indigo-'], [class*=' bg-indigo-'], [class^='bg-purple-'], [class*=' bg-purple-'], [class^='bg-violet-'], [class*=' bg-violet-'], [class^='bg-cyan-'], [class*=' bg-cyan-']):not(button) {
-  background-color: var(--surface-raised);
+:where(.afd, .afd-skin) :is([class^='bg-sky-'], [class*=' bg-sky-'], [class^='bg-blue-'], [class*=' bg-blue-'], [class^='bg-indigo-'], [class*=' bg-indigo-'], [class^='bg-purple-'], [class*=' bg-purple-'], [class^='bg-violet-'], [class*=' bg-violet-'], [class^='bg-cyan-'], [class*=' bg-cyan-']):not(button) {
+  background-color: var(--info-soft, var(--surface-raised));
 }
-:where(.afd) :is([class*='border-red-'], [class*='border-rose-'], [class*='border-amber-'], [class*='border-yellow-'], [class*='border-orange-'], [class*='border-green-'], [class*='border-emerald-'], [class*='border-teal-'], [class*='border-sky-'], [class*='border-blue-'], [class*='border-indigo-'], [class*='border-purple-'], [class*='border-violet-'], [class*='border-cyan-']):not(button.border-2) {
+:where(.afd, .afd-skin) :is([class*='border-red-'], [class*='border-rose-'], [class*='border-amber-'], [class*='border-yellow-'], [class*='border-orange-'], [class*='border-green-'], [class*='border-emerald-'], [class*='border-teal-'], [class*='border-sky-'], [class*='border-blue-'], [class*='border-indigo-'], [class*='border-purple-'], [class*='border-violet-'], [class*='border-cyan-']):not(button.border-2) {
   border-color: var(--line);
 }
 /* Preset chips and small action buttons that carry a palette fill: the quiet control look. */
-:where(.afd) button:is([class^='bg-'], [class*=' bg-']):not(.btn):not(.border-2):not(:has(> span[class*='translate-x-'])):not(.flex-1) {
+:where(.afd, .afd-skin) button:is([class^='bg-'], [class*=' bg-']):not(.btn):not(.border-2):not(.afd-switch):not(.flex-1) {
   background-color: var(--surface-raised);
   color: var(--ink-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-:where(.afd) :is(.rounded, .rounded-md, .rounded-lg) {
+:where(.afd, .afd-skin) :is(.rounded, .rounded-md, .rounded-lg) {
   border-radius: var(--r-ctl);
 }
-:where(.afd) :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+:where(.afd, .afd-skin) :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
   border-radius: var(--r-float);
 }
 

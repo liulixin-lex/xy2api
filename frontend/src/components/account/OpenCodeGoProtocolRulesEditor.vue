@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="afd-row afd-row--head">
     <div class="mb-2 flex items-center justify-between gap-2">
       <label class="input-label mb-0">{{ t('admin.accounts.opencodeGo.protocolRules.title') }}</label>
       <button
