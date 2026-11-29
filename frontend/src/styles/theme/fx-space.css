@@ -146,7 +146,10 @@
       transparent 100%);
   will-change: transform;
 }
-:root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation: sp-drift 64s ease-in-out infinite alternate; }
+/* 第十轮（T7 流畅度）：漂移按 64 级台阶走（每半程 32s 走 64 步，半秒一步、一步不到一个设备像素，看起来仍是缓慢的漂移）。
+   连续的漂移让合成器永远每秒出 60 帧（整屏的远景层，还连带浮条的 backdrop-filter 每帧重算），页面静止时也一样；
+   台阶式每秒 2 帧：980 触屏节流 4 倍静置 3 秒，合成帧 180 → 6，GPU + 合成线程 89ms → 22ms */
+:root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation: sp-drift 64s steps(64, jump-none) infinite alternate; }
 @keyframes sp-drift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(2.2vw, 1.4vh, 0) scale(1.03); }
