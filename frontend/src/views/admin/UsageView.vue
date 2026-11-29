@@ -1029,7 +1029,9 @@ const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 let ydaySeq = 0
 const loadYesterday = async () => {
   const s = ++ydaySeq
-  const plain = Object.keys(breakdownFilters.value).length === 0 && !filters.value.model && filters.value.result == null
+  // Yesterday's line is the site's whole day: only a query with no filter the trend follows may compare with it.
+  const plain = Object.keys(breakdownFilters.value).length === 0 && !filters.value.model && filters.value.result == null &&
+    !filters.value.upstream_model_mismatch && filters.value.stream == null
   if (rangeId.value !== 'today' || !plain) {
     yesterdayTrend.value = null
     return

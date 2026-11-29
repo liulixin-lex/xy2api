@@ -12,7 +12,7 @@ import UsageView from '../UsageView.vue'
 const metricSettings = vi.hoisted(() => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }))
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => metricSettings }))
 
-const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
+const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, getUsageTrend, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -27,6 +27,7 @@ const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getM
     getById: vi.fn(),
     getAccountById: vi.fn(),
     getModelStats: vi.fn(),
+    getUsageTrend: vi.fn(),
     listErrorLogs: vi.fn(),
     routeQuery: {} as Record<string, string>,
 		saveAs: vi.fn(),
@@ -64,6 +65,7 @@ vi.mock('@/api/admin', () => ({
     dashboard: {
       getSnapshotV2,
       getModelStats,
+      getUsageTrend,
     },
     users: {
       getById,
@@ -1538,3 +1540,36 @@ describe('admin UsageView live setting and error list order', () => {
     wrapper.unmount()
   })
 })
+
+/* Review suggestion (usage yesterday comparison): yesterday's line is the whole site's day; a filter the trend follows,
+   the upstream-model mismatch or a stream filter included, leaves it out. */
+describe('admin UsageView yesterday comparison', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    Object.keys(routeQuery).forEach((key) => delete routeQuery[key])
+    list.mockReset().mockResolvedValue({ items: [], total: 0, pages: 0 })
+    getStats.mockReset().mockResolvedValue({ total_requests: 0, total_input_tokens: 0, total_output_tokens: 0, total_cache_tokens: 0, total_tokens: 0, total_cost: 0, total_actual_cost: 0, average_duration_ms: 0 })
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+    getUsageTrend.mockReset().mockResolvedValue({ trend: [{ date: '2026-11-28 01:00', requests: 3 }] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['upstream model mismatch', { upstream_model_mismatch: true }],
+    ['stream', { stream: true }]
+  ])('does not compare with the site\'s yesterday under a %s filter', async (_name, patch) => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    const vm = wrapper.vm as any
+    await vm.loadYesterday()
+    expect(vm.yesterdayTrend).not.toBeNull()
+    getUsageTrend.mockClear()
+    Object.assign(vm.filters, patch)
+    await vm.loadYesterday()
+    expect(getUsageTrend).not.toHaveBeenCalled()
+    expect(vm.yesterdayTrend).toBeNull()
+    wrapper.unmount()
+  })
+})
+
