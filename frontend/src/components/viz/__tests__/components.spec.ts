@@ -309,7 +309,7 @@ describe('Histogram', () => {
     const labelBottom = Math.max(
       ...w.findAll('.xy-pmark__bg').map((r) => Number(r.attributes('y')) + Number(r.attributes('height')))
     )
-    expect(w.findAll('.xy-pmark__bg').map((r) => r.attributes('y'))).toEqual(['3', '16', '29', '42'])
+    expect(w.findAll('.xy-pmark__bg').map((r) => r.attributes('y'))).toEqual(['3', '18', '33', '48'])
     expect(pillTop).toBeGreaterThanOrEqual(labelBottom + 2)
   })
   it('reads with the keyboard', async () => {

@@ -52,7 +52,8 @@ const L = 16
 const R = 16
 const B = 30
 /* Percentile label rows: 13px apart, so two stacked labels never touch (a 10.5px label is ~12.7px tall). */
-const ROW = 13
+/** A percentile label's row: 12px digits (round 10) and their background. */
+const ROW = 15
 
 const layout = computed(() => {
   const d = props.data
@@ -62,7 +63,7 @@ const layout = computed(() => {
   const single = d.focus != null && d.focus >= 0
   /* The focused count is a pill 24px above its bar; when that bar is the tallest the pill must still clear the last
      label row (3 + rows·ROW), so a focus reserves 7px more than the plain count text needs. */
-  const T = 22 + Math.min(nm, 4) * ROW + (single ? 7 : 0)
+  const T = 24 + Math.min(nm, 4) * ROW + (single ? 7 : 0)
   const n = Math.max(1, d.buckets.length)
   const bw = (W - L - R) / n
   const max = Math.max(1, ...d.buckets.map((b) => b.count ?? 0))
@@ -179,8 +180,8 @@ onBeforeUnmount(() => off?.())
         </template>
         <text class="xy-axis-label" :x="b.cx" :y="layout.by + 17" text-anchor="middle">{{ b.label }}</text>
         <g v-if="b.text != null && b.focus" class="xy-pill">
-          <rect :x="b.cx - b.pw / 2" :y="b.y - 24" :width="b.pw" height="18" :style="{ fill: color }" />
-          <text :x="b.cx" :y="b.y - 11.5" text-anchor="middle">{{ b.text }}</text>
+          <rect :x="b.cx - b.pw / 2" :y="b.y - 25" :width="b.pw" height="19" :style="{ fill: color }" />
+          <text :x="b.cx" :y="b.y - 11.3" text-anchor="middle">{{ b.text }}</text>
         </g>
         <text v-else-if="b.text != null && !layout.single" class="xy-axis-label xy-bar__val" :x="b.cx" :y="b.y - 5" text-anchor="middle">{{ b.text }}</text>
       </g>
@@ -203,7 +204,7 @@ onBeforeUnmount(() => off?.())
       <g class="xy-pmarks__labels">
         <g v-for="m in layout.marks" :key="m.key" class="xy-pmark__tag">
           <rect class="xy-pmark__bg" :x="m.left ? m.x0 : m.x + 1" :y="3 + m.row * ROW" :width="m.x1 - m.x0 - 1" :height="ROW" />
-          <text class="xy-pmark__label" :x="m.left ? m.x - 4 : m.x + 4" :y="13.3 + m.row * ROW" :text-anchor="m.left ? 'end' : 'start'">{{
+          <text class="xy-pmark__label" :x="m.left ? m.x - 4 : m.x + 4" :y="14.6 + m.row * ROW" :text-anchor="m.left ? 'end' : 'start'">{{
             markText(m.key, m.ms)
           }}</text>
         </g>

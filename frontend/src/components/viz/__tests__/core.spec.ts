@@ -194,7 +194,7 @@ describe('tick give-way', () => {
   })
 
   it('sizes chips from the text, with minimum widths, and keeps the time chip inside the plot', () => {
-    expect(yChipBox(50, 10, 700)).toEqual({ x: 704, y: 41.5, w: 30, h: 17 })
+    expect(yChipBox(50, 10, 700)).toEqual({ x: 704, y: 41, w: 30, h: 18 })
     expect(yChipBox(50, 31, 700).w).toBe(43)
     const left = xChipBox(20, 30, 20, 700, 300)
     expect(left.x).toBe(20)
