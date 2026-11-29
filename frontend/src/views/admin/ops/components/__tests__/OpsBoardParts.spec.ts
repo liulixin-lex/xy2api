@@ -104,16 +104,16 @@ describe('ops band', () => {
     const w = mountBand({ mode: 'grow' })
     await flushPromises()
     const spark = () => w.findAllComponents({ name: 'Spark' })[0]
-    const values = spark().props('data').values
+    const data = spark().props('data')
     expect(spark().props('mode')).toBe('grow')
-    expect(spark().props('data').cursor).toBe(1)
+    expect(spark().props('cursor')).toBe(1)
     const g = crosshairGroup('ops')
     g.publish(T0 + 1e3, 'test')
     await new Promise((r) => setTimeout(r, 40))
     await flushPromises()
-    expect(spark().props('data').cursor).toBe(0)
-    expect(spark().props('data').values).toBe(values)
-    expect(spark().props('mode')).toBe('none')
+    // the cursor is Spark's own prop: the series it draws is the same object, so nothing replays
+    expect(spark().props('cursor')).toBe(0)
+    expect(spark().props('data')).toBe(data)
     g.clear()
     await w.setProps({ rows: rows.map((r) => ({ ...r })) })
     await flushPromises()

@@ -55,7 +55,7 @@
           <span v-for="p in subParts[id]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b>{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
         </template>
         <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
-          <Spark :data="sparkData(id)" :mode="sparkMode" />
+          <Spark :data="sparkData(id)" :cursor="sparkCursor" :mode="sparkMode" />
         </template>
         <template #after-acct>
           <span class="u post kpi__of num">/ {{ full(d.stats.value?.total_accounts, 'requests') }}</span>
@@ -193,7 +193,7 @@
             >
               <span class="urow__rk num">{{ String(k + 1).padStart(2, '0') }}</span>
               <span class="urow__nm">{{ nameHead(u.name) }}<wbr /><span v-if="nameAt(u.name)" class="urow__at">{{ nameAt(u.name) }}</span></span>
-              <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, cursor: t12Cursor ?? d.view.value.pin, color: m.color }" :max="t12Max" :active="u.id === focusId" />
+              <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, color: m.color }" :cursor="t12Cursor ?? d.view.value.pin" :max="t12Max" :active="u.id === focusId" />
               <span v-else class="urow__bar"><i :style="{ width: `${((u.value ?? 0) / listMax) * 100}%` }"></i></span>
               <span class="urow__v num">{{ compact(u.value, m.kind) }}</span>
               <span class="urow__s num">{{ share(u.value, d.siteTotal.value) }}</span>
@@ -531,14 +531,10 @@ const acctItems = computed<CountItem[]>(() => {
 
 function sparkData(id: InsightMetric) {
   const v = d.view.value
-  return {
-    values: d.loading.first ? [] : d.series(id),
-    slots: v.times.length,
-    partial: v.partial,
-    color: METRICS[id].color,
-    cursor: hover.value >= 0 ? hover.value : v.pin
-  }
+  return { values: d.loading.first ? [] : d.series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color }
 }
+/** The KPI sparks' dot: the main chart's cursor, else the pinned bucket */
+const sparkCursor = computed(() => (hover.value >= 0 ? hover.value : d.view.value.pin))
 
 /* ---------------- main chart ---------------- */
 const compareSeries = computed(() => {

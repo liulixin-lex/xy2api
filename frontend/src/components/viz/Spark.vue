@@ -6,6 +6,9 @@
  * - variant 'row' (list rows, e.g. Top 12): a thin line over a hairline base, scaled from 0 against `max` (shared by
  *   the rows so they compare), metric colour and a heavier line when `active`.
  * Decorative (aria-hidden): the numbers it draws are always written next to it.
+ *
+ * The cursor (the dot) is a prop of its own: moving it never replays the shape's animation. The shape animates (by
+ * `mode`) only when the series itself changes — a new data object with the same values is not a change.
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import './viz.css'
@@ -27,8 +30,10 @@ const props = withDefaults(
     max?: number | null
     /** Row variant: the selected row. */
     active?: boolean
+    /** The bucket the dot sits on (the shared cursor, or the pinned bucket); left out, `data.cursor` is used. */
+    cursor?: number | null
   }>(),
-  { mode: 'none', variant: 'kpi', pad: 2, max: null, active: false }
+  { mode: 'none', variant: 'kpi', pad: 2, max: null, active: false, cursor: undefined }
 )
 
 const uid = vizUid('sp')
@@ -78,18 +83,24 @@ const target = computed<MorphState>(() => {
 
 const frame = shallowRef<MorphFrame | null>(null)
 const morph = new Morpher((f) => (frame.value = f))
+const sameValues = (a: ReadonlyArray<number | null> | null | undefined, b: ReadonlyArray<number | null> | null | undefined) =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]))
+/** The series drawn: what makes the shape move (never the cursor) */
+const sameSeries = (a: SparkData, b: SparkData | null) =>
+  !!b && sameValues(a.values, b.values) && sameValues(a.compare, b.compare) && a.slots === b.slots && a.partial === b.partial
 let lastData: SparkData | null = null
 onMounted(() => {
   watch(
     target,
     (s) => {
-      const mode: MorphMode = props.data !== lastData ? props.mode : 'none'
+      const mode: MorphMode = sameSeries(props.data, lastData) ? 'none' : props.mode
       lastData = props.data
       morph.set(s, mode, H.value)
     },
     { immediate: true }
   )
 })
+const cursorAt = computed(() => (props.cursor !== undefined ? props.cursor : props.data.cursor))
 onBeforeUnmount(() => morph.cancel())
 
 const drawn = computed(() => {
@@ -97,7 +108,7 @@ const drawn = computed(() => {
   if (!f) return null
   const v = f.state.v ?? []
   const lt = lineWithTail(v, !!props.data.partial && !isRow.value)
-  const i = props.data.cursor
+  const i = cursorAt.value
   const dot = i != null && i >= 0 ? (v[i] ?? null) : null
   return {
     solid: lt.solid,

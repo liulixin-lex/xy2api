@@ -47,7 +47,7 @@
               <span>{{ t('admin.accountsDesk.drawer.overview.activeDays', { n: view.active }) }}</span>
             </template>
           </span>
-          <span class="ad-kpi__sp"><Spark v-if="view" :data="sparkData(m)" :metric="METRIC_COLOR[m]" :mode="sparkMode" :pad="0" /></span>
+          <span class="ad-kpi__sp"><Spark v-if="view" :data="sparkData(m)" :cursor="hoverIndex ?? pin" :metric="METRIC_COLOR[m]" :mode="sparkMode" :pad="0" /></span>
         </button>
       </div>
       <div class="ad-chart">
@@ -212,8 +212,7 @@ const sparkData = (m: OverviewMetric): SparkData => {
   return {
     values: v.rows.map((row) => (row ? row[METRIC_FIELD[m]] : null)),
     slots: v.rows.length,
-    partial: true,
-    cursor: hoverIndex.value ?? pin.value
+    partial: true
   }
 }
 const axisMoney = (v: number) => (v >= 1000 ? formatCompactMoney(v) : `$${v >= 10 ? Math.round(v) : v.toFixed(1)}`)

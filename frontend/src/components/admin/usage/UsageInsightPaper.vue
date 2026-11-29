@@ -18,7 +18,7 @@
         <SubLine :id="id" />
       </template>
       <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
-        <Spark :data="sparkData(id)" :mode="sparkMode" />
+        <Spark :data="sparkData(id)" :cursor="view.pin" :mode="sparkMode" />
       </template>
       <template #cell-stat>
         <div class="ux-stat" data-stat="dur">
@@ -340,7 +340,7 @@ const sparkMode = computed<MorphMode>(() => (props.mode === 'grow' ? 'grow' : pr
 const chartMode = computed<MorphMode>(() => props.mode)
 function sparkData(id: InsightMetric) {
   const v = view.value
-  return { values: trendOff.value.length ? [] : series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color, cursor: v.pin }
+  return { values: trendOff.value.length ? [] : series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color }
 }
 /** Yesterday at the same hour (today, no filters). */
 const compareRows = computed(() => {
