@@ -98,11 +98,11 @@
             <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.group_name || undefined" /></div>
           </template>
 
-          <!-- The provider, then how it is checked (a quota mode in the body ink, a probe quiet). -->
+          <!-- The provider as a tag in its platform hue, then how it is checked (a quota mode in the info ink, a probe quiet). -->
           <template #cell-provider="{ row }">
             <div class="ld-c provider-cell">
-              <span class="ld-c__p">{{ providerLabel(row.provider) }}</span>
-              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode">{{ checkModeLabel(row.check_mode) }}</span>
+              <span class="ld-c__p"><span class="mprov" :class="providerTagClass(row.provider)"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span></span>
+              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-sky-700 dark:text-sky-300': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
             </div>
           </template>
 
@@ -115,7 +115,7 @@
           </template>
 
           <template #cell-latency="{ row }">
-            <span class="ld-num">{{ formatLatency(row.primary_latency_ms) }}</span>
+            <span class="ld-num" :class="MONITOR_INK[latencyBand(row.primary_latency_ms, 'response')]">{{ formatLatency(row.primary_latency_ms) }}</span>
           </template>
 
           <template #cell-enabled="{ row }">
@@ -254,6 +254,9 @@ import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemp
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
 import MonitorPrimaryModelCell from '@/components/admin/monitor/MonitorPrimaryModelCell.vue'
 import MonitorActionsCell from '@/components/admin/monitor/MonitorActionsCell.vue'
+import { MONITOR_INK, availabilityBand, latencyBand, providerTagClass } from '@/components/admin/monitor/monitorStatus'
+import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
+import '@/components/user/monitor/monitorDesk.css'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import MonitorSettingsPanel from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
@@ -419,11 +422,10 @@ const pageRange = computed(() => {
   const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
   return { from, to: count ? from + count - 1 : 0, total: pagination.total }
 })
-/** The 7-day availability in a status ink below 99% (amber) and 95% (red); none yet stays quiet. */
+/** The 7-day availability in its band's ink (green from 99%, amber from 95%, red below); none yet stays quiet. */
 function availabilityTone(row: ChannelMonitor) {
-  const value = row.availability_7d
-  if (value === null || value === undefined || !row.primary_status) return 'ld-muted'
-  return value < 95 ? 'ld-err' : value < 99 ? 'ld-warn' : ''
+  const band = row.primary_status ? availabilityBand(row.availability_7d) : 'none'
+  return band === 'none' ? 'ld-muted' : MONITOR_INK[band]
 }
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
@@ -566,9 +568,6 @@ onUnmounted(() => {
 }
 .cm-name {
   max-width: 280px;
-}
-.cm-mode.is-quota {
-  color: var(--ink-1);
 }
 .cm-switch {
   display: inline-flex;

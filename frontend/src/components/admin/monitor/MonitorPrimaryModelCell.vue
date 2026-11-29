@@ -6,9 +6,7 @@
       <span class="ld-c__p ld-code mpm__model">{{ formatMonitorModel(row.primary_model) }}</span>
       <HelpTooltip>
         <template #trigger>
-          <span class="ld-state mpm__state" :class="{ 'is-quiet': row.primary_status === 'operational' }">
-            <StatusDot :tone="monitorStatusTone(row.primary_status)" />{{ statusLabel(row.primary_status) }}
-          </span>
+          <MonitorStatePill :status="row.primary_status" class="mpm__state" />
         </template>
         <div class="mpm-tip">
           <div class="mpm-tip__head">
@@ -44,9 +42,8 @@ import { useI18n } from 'vue-i18n'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
-import StatusDot from '@/components/common/StatusDot.vue'
+import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { monitorStatusTone } from './monitorStatus'
 
 defineProps<{
   row: ChannelMonitor
@@ -67,7 +64,6 @@ const { statusLabel, formatLatency, formatMonitorModel } = useChannelMonitorForm
   font-size: var(--fs-small);
 }
 .mpm__state {
-  font-size: var(--fs-small);
   cursor: help;
 }
 .mpm-tip {

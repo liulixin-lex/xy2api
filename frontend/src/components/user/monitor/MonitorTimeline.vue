@@ -23,6 +23,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorTimelinePoint } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import { MONITOR_FILL } from '@/components/admin/monitor/monitorStatus'
 
 const props = withDefaults(defineProps<{
   buckets?: MonitorTimelinePoint[]
@@ -54,11 +55,12 @@ const STATUS_HEIGHT: Record<string, number> = {
   empty: 15,
 }
 
+// The state fills as before the redesign (emerald / amber / red); a slot not yet checked is a hairline stub.
 const STATUS_COLOR: Record<string, string> = {
-  operational: 'is-ok',
-  degraded: 'is-warn',
-  failed: 'is-err',
-  error: 'is-err',
+  operational: MONITOR_FILL.ok,
+  degraded: MONITOR_FILL.warn,
+  failed: MONITOR_FILL.err,
+  error: MONITOR_FILL.err,
   empty: 'is-empty',
 }
 

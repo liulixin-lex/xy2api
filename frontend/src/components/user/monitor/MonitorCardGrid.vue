@@ -1,7 +1,7 @@
 <template>
   <div class="mg">
     <div v-if="loading && items.length === 0" class="mg-grid" aria-busy="true">
-      <div v-for="i in 6" :key="i" class="paper mg-skel"></div>
+      <div v-for="i in 6" :key="i" class="mc mg-skel"></div>
     </div>
 
     <div v-else-if="items.length === 0" class="paper">
