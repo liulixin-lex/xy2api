@@ -20,24 +20,15 @@ export default {
     bar: {
       stampTip: 'Rows update every 3 s; status counts every 30 s',
       chipsMore: '{n} more filters',
-      failed: 'Failed in the last action'
     },
     tools: {
       platforms: 'Platform',
       allPlatforms: 'All',
       allGroups: 'All groups',
       range: '{from}–{to} / {total}',
-      columns: 'Columns'
     },
     bulk: {
-      more: 'More bulk actions',
-      result: '{action} · {ok} done',
-      failed: '{n} failed',
-      showFailed: 'Show the {n} failed accounts',
       selectedAll: 'All {n} results selected'
-    },
-    rate: {
-      overLimit: 'Error rate above the {limit} reference of "{group}"'
     },
     drawer: {
       open: 'Open the details of {name}',
@@ -91,17 +82,10 @@ export default {
         globalOn: 'On site-wide',
         globalOff: 'Off site-wide',
         stale: 'Stale',
-        collectedAt: 'Collected {time}',
-        since: 'Since {time}',
-        lastHour: 'Last hour',
         scope: 'All groups and models · by upstream attempt',
         noSummary: 'No quality summary for this account',
-        noSamples: 'No upstream attempts in the last hour',
         globalOffLine: 'Off site-wide: no group verdict applies, the account is scheduled as usual',
         staleLine: 'The summary is stale: verdicts do not apply for now',
-        groups: 'Groups',
-        verdict: 'Verdict {v}',
-        notEffective: 'not applied',
         openPanel: 'Open the quality panel',
         noGroups: 'No groups',
         exempt: 'Exempt'

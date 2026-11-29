@@ -6,10 +6,6 @@ export default {
       change: 'Change',
       note: 'Note',
       time: 'Time',
-      rules: 'About redeem codes'
     },
-    affiliate: {
-      tips: 'How it works'
-    }
   }
 }

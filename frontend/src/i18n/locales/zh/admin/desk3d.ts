@@ -30,7 +30,6 @@ export default {
       request: '请求',
       actor: '操作者',
       path: '路径',
-      none: '无'
     }
   }
 }

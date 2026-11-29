@@ -153,9 +153,7 @@ export default {
     },
     panel: {
       title: '网关韧性',
-      hint: '统计来自当前实例的内存计数（最近 1 小时），多实例部署时为单实例口径。',
       window: '时间窗口',
-      refresh: '刷新',
       loadFailed: '无法读取韧性统计。',
       empty: '窗口内没有韧性事件。',
       metric: '指标',
@@ -205,7 +203,6 @@ export default {
     },
     undelivered: {
       title: '未送达请求',
-      hint: '客户端在任何输出前断开的请求：上游已取消，不计费（超过滥用阈值的除外）。',
       empty: '暂无未送达请求。',
       loadFailed: '无法读取未送达请求。',
       time: '时间',
@@ -229,8 +226,6 @@ export default {
     },
     explain: {
       title: '选号解释',
-      hint: '网关韧性对该分组与会话的当前判断：罚则档位、会话失败与回避、末位兜底与兜底分组。',
-      opsHint: '只读查看任一分组（含原版调度）的罚则档位、会话失败计数与回避集、末位兜底与兜底分组决策。',
       group: '分组',
       groupPlaceholder: '选择分组',
       model: '模型（可选）',

@@ -28,11 +28,9 @@ export default {
     },
     noCategory: 'Uncategorized',
     empty: 'No tickets yet',
-    emptyHint: 'Use "New ticket" when you need help; a red dot appears here when an admin answers.',
     adminEmpty: 'No matching tickets',
     unread: 'New reply',
     newFromUser: 'New message from the user',
-    messageCount: '{count} messages',
     form: {
       title: 'New ticket',
       category: 'Category',
@@ -45,7 +43,6 @@ export default {
       counter: '{count}/{max}',
       submit: 'Submit',
       submitting: 'Submitting…',
-      openCount: 'You have {count} unclosed tickets (up to {max}).',
       openLimitReached: 'You already have {max} unclosed tickets. Close the solved ones before opening another.',
       created: 'Ticket submitted',
     },
@@ -70,7 +67,6 @@ export default {
       closedByYou: 'You closed this ticket.',
       closedBySupport: 'Support closed this ticket.',
       closedHintUser: 'Still need help? Reopen it or open a new ticket.',
-      autoRefresh: 'Refreshes every 30 seconds',
     },
     admin: {
       replyStatus: 'Status after replying',

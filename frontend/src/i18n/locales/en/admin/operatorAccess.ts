@@ -47,7 +47,6 @@ export default {
     },
     loadFailed: 'Failed to load operator permissions',
     createdPermissionsPending: 'The account was created, but permissions have not been saved. Retry to save permissions or configure them in the edit dialog.',
-    createHint: 'A new operator has no permissions. Set them in the edit dialog.',
     groupExclusiveHint: 'Without "Adjust balance", new groups must be exclusive.',
     searchByEmail: "Search by user email (must contain {'@'})",
     createNoSignupGrants: 'Without "Adjust balance", new users start at balance 0 and get no default subscription.',

@@ -20,24 +20,15 @@ export default {
     bar: {
       stampTip: '行数据每 3 秒更新；状态计数每 30 秒更新',
       chipsMore: '另 {n} 项筛选',
-      failed: '本次操作失败'
     },
     tools: {
       platforms: '平台',
       allPlatforms: '全部',
       allGroups: '全部分组',
       range: '{from}–{to} / {total}',
-      columns: '列设置'
     },
     bulk: {
-      more: '更多批量操作',
-      result: '{action} · 成功 {ok}',
-      failed: '失败 {n}',
-      showFailed: '筛出失败的 {n} 个账号',
       selectedAll: '已选全部 {n} 个结果'
-    },
-    rate: {
-      overLimit: '错误率高于「{group}」参考上限 {limit}'
     },
     drawer: {
       open: '打开 {name} 的明细',
@@ -91,17 +82,10 @@ export default {
         globalOn: '全局开启',
         globalOff: '全局关闭',
         stale: '已陈旧',
-        collectedAt: '采集于 {time}',
-        since: '{time} 起',
-        lastHour: '近 1 小时',
         scope: '全部组、全部模型合计 · 按上游尝试',
         noSummary: '没有这个账号的质量摘要',
-        noSamples: '近 1 小时没有上游尝试',
         globalOffLine: '全局关闭：各组判定都不生效，账号按常规调度',
         staleLine: '摘要已陈旧：判定暂不生效',
-        groups: '各组',
-        verdict: '判定 {v}',
-        notEffective: '不生效',
         openPanel: '打开质量面板',
         noGroups: '没有分组',
         exempt: '豁免'

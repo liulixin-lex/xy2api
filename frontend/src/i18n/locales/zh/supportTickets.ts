@@ -28,11 +28,9 @@ export default {
     },
     noCategory: '未分类',
     empty: '还没有工单',
-    emptyHint: '有问题可以点「提交工单」，管理员回复后这里会出现红点。',
     adminEmpty: '没有符合条件的工单',
     unread: '有新回复',
     newFromUser: '用户有新消息',
-    messageCount: '{count} 条消息',
     form: {
       title: '提交工单',
       category: '分类',
@@ -45,7 +43,6 @@ export default {
       counter: '{count}/{max}',
       submit: '提交',
       submitting: '提交中…',
-      openCount: '你有 {count} 张未关闭的工单（最多 {max} 张）。',
       openLimitReached: '未关闭的工单已达上限 {max} 张，请先关闭已解决的工单再提交。',
       created: '工单已提交',
     },
@@ -70,7 +67,6 @@ export default {
       closedByYou: '你已关闭这张工单。',
       closedBySupport: '客服已关闭这张工单。',
       closedHintUser: '还有问题的话可以重新打开，或者提交新的工单。',
-      autoRefresh: '页面每 30 秒自动刷新',
     },
     admin: {
       replyStatus: '回复后状态',

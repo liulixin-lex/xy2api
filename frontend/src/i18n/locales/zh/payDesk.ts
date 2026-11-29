@@ -6,10 +6,6 @@ export default {
       change: '变动',
       note: '备注',
       time: '时间',
-      rules: '兑换码说明'
     },
-    affiliate: {
-      tips: '使用说明'
-    }
   }
 }

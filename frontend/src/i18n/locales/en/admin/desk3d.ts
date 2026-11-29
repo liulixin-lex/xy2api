@@ -30,7 +30,6 @@ export default {
       request: 'Request',
       actor: 'Actor',
       path: 'Path',
-      none: 'None'
     }
   }
 }
