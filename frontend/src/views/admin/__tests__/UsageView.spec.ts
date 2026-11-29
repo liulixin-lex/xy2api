@@ -1073,6 +1073,8 @@ describe('admin UsageView request ID column visibility', () => {
           GroupDistributionChart: true,
           EndpointDistributionChart: true,
           UserTokenRanking: true,
+          // The column menu is the kit's popover (4E), on body: render it in place.
+          Teleport: true,
         },
       },
     })
@@ -1118,6 +1120,8 @@ describe('admin UsageView request ID column visibility', () => {
           GroupDistributionChart: true,
           EndpointDistributionChart: true,
           UserTokenRanking: true,
+          // The column menu is the kit's popover (4E), on body: render it in place.
+          Teleport: true,
         },
       },
     })
