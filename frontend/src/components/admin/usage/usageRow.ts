@@ -135,11 +135,3 @@ export function endpointPair(row: AdminUsageLog, showUpstreamEndpoint: boolean):
     upstream: showUpstreamEndpoint ? row.upstream_endpoint?.trim() || '' : null,
   }
 }
-
-/** A token total in the stats: "652.44M", "12.30K", below a thousand the count itself. */
-export function formatTokenTotal(value: number): string {
-  if (value >= 1e9) return (value / 1e9).toFixed(2) + 'B'
-  if (value >= 1e6) return (value / 1e6).toFixed(2) + 'M'
-  if (value >= 1e3) return (value / 1e3).toFixed(2) + 'K'
-  return value.toLocaleString()
-}
