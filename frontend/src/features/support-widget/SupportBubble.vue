@@ -20,7 +20,7 @@
     <Icon v-if="expanded" name="x" size="lg" />
     <span
       v-else
-      class="flex flex-col items-center"
+      class="support-bubble__mark flex flex-col items-center"
       aria-hidden="true"
       data-testid="support-bubble-mark"
     >
@@ -84,9 +84,16 @@ function onClick(event: MouseEvent) {
     clip-path: inset(-24px);
   }
 }
-/* A docked half-moon is still: its halo rests (and costs nothing) until the bubble comes out. */
+/* A docked half-moon is still: its halo rests (and costs nothing) until the bubble comes out, and its words wait too:
+   the 12px edge would show a cut sliver of a character, and text is shown whole or not at all. */
+.support-bubble__mark {
+  transition: opacity 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+.support-bubble.is-docked:not(:hover, :focus-visible) .support-bubble__mark,
 .support-bubble.is-docked:not(:hover, :focus-visible) .support-bubble-halo {
   opacity: 0;
+}
+.support-bubble.is-docked:not(:hover, :focus-visible) .support-bubble-halo {
   animation-play-state: paused;
 }
 
