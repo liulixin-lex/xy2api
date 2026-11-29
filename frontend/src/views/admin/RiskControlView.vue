@@ -128,45 +128,6 @@
              scrolls and the header sticks under the floating bar (usePaperList); otherwise the table scrolls sideways
              in its paper. The papers above stay as they are: the layout never takes a bounded region of its own. -->
         <TablePageLayout class="ld-layout rc-list" :class="paper.layoutClass.value" table-layout page-scroll data-test="risk-records">
-          <template v-if="phone" #filters>
-            <TableToolbar compact filter-sheet :filter-count="recordChips.length" @clear-filters="clearRecordFilters">
-              <template #search>
-                <label class="table-toolbar__search-box">
-                  <span class="sr-only">{{ t('admin.riskControl.filters.search') }}</span>
-                  <Icon name="search" size="sm" class="table-toolbar__search-icon" />
-                  <input :value="filters.search" type="search" :placeholder="t('admin.riskControl.filters.search')" class="table-toolbar__input" @input="onRecordSearch(($event.target as HTMLInputElement).value)" />
-                </label>
-              </template>
-              <template #sheet>
-                <div class="rc-sheet__f">
-                  <span class="rc-sheet__k">{{ t('admin.riskControl.table.result') }}</span>
-                  <Select :model-value="filters.result" :options="resultOptions" :aria-label="t('admin.riskControl.table.result')" @update:model-value="setRecordFilter('result', $event)" />
-                </div>
-                <div class="rc-sheet__f">
-                  <span class="rc-sheet__k">{{ t('admin.riskControl.table.group') }}</span>
-                  <Select :model-value="filters.group_id" :options="groupFilterOptions" :aria-label="t('admin.riskControl.table.group')" @update:model-value="setRecordFilter('group_id', $event)" />
-                </div>
-                <div class="rc-sheet__f">
-                  <span class="rc-sheet__k">{{ t('admin.riskControl.table.endpoint') }}</span>
-                  <Select :model-value="filters.endpoint" :options="endpointOptions" :aria-label="t('admin.riskControl.table.endpoint')" @update:model-value="setRecordFilter('endpoint', $event)" />
-                </div>
-                <label class="rc-sheet__f">
-                  <span class="rc-sheet__k">{{ t('admin.riskControl.filters.from') }}</span>
-                  <input :value="filters.from" type="datetime-local" class="input input--num" @change="setRecordWhen('from', $event)" />
-                </label>
-                <label class="rc-sheet__f">
-                  <span class="rc-sheet__k">{{ t('admin.riskControl.filters.to') }}</span>
-                  <input :value="filters.to" type="datetime-local" class="input input--num" @change="setRecordWhen('to', $event)" />
-                </label>
-              </template>
-              <template #tags>
-                <UiChip v-for="chip in recordChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeRecordChip(chip.key)" />
-              </template>
-              <template #info>
-                <span>{{ t('common.table.count', { n: formatNumber(pagination.total) }) }}</span>
-              </template>
-            </TableToolbar>
-          </template>
 
           <template #table>
             <header class="rc-head rc-list__head">
@@ -182,6 +143,46 @@
               </span>
               <UiButton variant="ghost" size="sm" icon="refresh" icon-only :loading="logsLoading" :label="t('admin.riskControl.refresh')" data-test="risk-logs-refresh" @click="loadLogs" />
             </header>
+
+            <!-- A phone (mobile list plan): the toolbar's phone form under the paper's head — the search, every filter in its
+                 sheet, the chosen ones as tags. -->
+              <TableToolbar v-if="phone" class="rc-list__phone" compact filter-sheet :filter-count="recordChips.length" @clear-filters="clearRecordFilters">
+                <template #search>
+                  <label class="table-toolbar__search-box">
+                    <span class="sr-only">{{ t('admin.riskControl.filters.search') }}</span>
+                    <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+                    <input :value="filters.search" type="search" :placeholder="t('admin.riskControl.filters.search')" class="table-toolbar__input" @input="onRecordSearch(($event.target as HTMLInputElement).value)" />
+                  </label>
+                </template>
+                <template #sheet>
+                  <div class="rc-sheet__f">
+                    <span class="rc-sheet__k">{{ t('admin.riskControl.table.result') }}</span>
+                    <Select :model-value="filters.result" :options="resultOptions" :aria-label="t('admin.riskControl.table.result')" @update:model-value="setRecordFilter('result', $event)" />
+                  </div>
+                  <div class="rc-sheet__f">
+                    <span class="rc-sheet__k">{{ t('admin.riskControl.table.group') }}</span>
+                    <Select :model-value="filters.group_id" :options="groupFilterOptions" :aria-label="t('admin.riskControl.table.group')" @update:model-value="setRecordFilter('group_id', $event)" />
+                  </div>
+                  <div class="rc-sheet__f">
+                    <span class="rc-sheet__k">{{ t('admin.riskControl.table.endpoint') }}</span>
+                    <Select :model-value="filters.endpoint" :options="endpointOptions" :aria-label="t('admin.riskControl.table.endpoint')" @update:model-value="setRecordFilter('endpoint', $event)" />
+                  </div>
+                  <label class="rc-sheet__f">
+                    <span class="rc-sheet__k">{{ t('admin.riskControl.filters.from') }}</span>
+                    <input :value="filters.from" type="datetime-local" class="input input--num" @change="setRecordWhen('from', $event)" />
+                  </label>
+                  <label class="rc-sheet__f">
+                    <span class="rc-sheet__k">{{ t('admin.riskControl.filters.to') }}</span>
+                    <input :value="filters.to" type="datetime-local" class="input input--num" @change="setRecordWhen('to', $event)" />
+                  </label>
+                </template>
+                <template #tags>
+                  <UiChip v-for="chip in recordChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeRecordChip(chip.key)" />
+                </template>
+                <template #info>
+                  <span>{{ t('common.table.count', { n: formatNumber(pagination.total) }) }}</span>
+                </template>
+              </TableToolbar>
 
             <!-- From 768px the paper's tool row: the search, the result, the group and the entry; the window in "Filters". -->
             <ListToolRow
@@ -2536,6 +2537,10 @@ onUnmounted(() => {
 .rc-nowrap,
 .rc-c-act .ld-c__s {
   white-space: nowrap;
+}
+.rc-list__phone {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
 }
 .rc-sheet__f {
   display: grid;
