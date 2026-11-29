@@ -73,7 +73,7 @@
   --m-cache: #7e4fe1;
   --m-token-ink: #027b2f;
   --m-request-ink: #036eae;
-  --m-cost-ink: #bf391f;
+  --m-cost-ink: #cf3706;         /* oklch(.565 .195 35)：第十轮收尾，原 #bf391f 与错误红同明度、只差 16°，读作报错；提彩后与错误红、品牌橘字、账号计费都拉开 */
   --m-cache-ink: #6d3bcd;
   /* 图表中性色：「其他」是暖的浅石，对照虚线、背景线用暖墨的透明度（纸上有指标时由 graphite.css 换成指标色） */
   --m-other: #ddd8d3;
