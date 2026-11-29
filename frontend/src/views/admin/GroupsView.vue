@@ -153,7 +153,7 @@
             </template>
 
             <template #cell-platform="{ value }">
-              {{ t('admin.groups.platforms.' + value, platformLabel(value)) }}
+              <span class="gd-pf" :data-pf="value">{{ t('admin.groups.platforms.' + value, platformLabel(value)) }}</span>
             </template>
 
             <!-- The billing type, then a subscription's limits one to a line (amounts on the three-significant-digit rule,
@@ -7079,5 +7079,9 @@ onUnmounted(() => {
 }
 .gd-limited {
   color: var(--warn-ink);
+}
+/* The platform word in its own colour (theme/accents.css data-pf), as on the accounts page */
+.gd-pf {
+  color: var(--pf-ink);
 }
 </style>
