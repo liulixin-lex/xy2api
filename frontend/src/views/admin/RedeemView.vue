@@ -241,12 +241,12 @@
     <ConfirmDialog
       :show="showDeleteUnusedDialog"
       :title="t('admin.redeem.deleteAllUnused')"
-      :message="t('admin.redeem.deleteAllUnusedConfirm')"
+      :message="t('admin.redeem.deleteUnusedCountConfirm', { count: unusedSnapshot.length })"
       :confirm-text="t('admin.redeem.deleteAll')"
       :cancel-text="t('common.cancel')"
       danger
       @confirm="confirmDeleteUnused"
-      @cancel="showDeleteUnusedDialog = false"
+      @cancel="cancelDeleteUnused"
     />
 
     <!-- Generate: the type first, then what it needs, the code's own expiry and the count. -->
@@ -840,7 +840,7 @@ const toolItems = computed<MenuItem[]>(() => {
 })
 const onTool = (item: MenuItem) => {
   if (item.key === 'export') void handleExportCodes()
-  else if (item.key === 'deleteUnused') showDeleteUnusedDialog.value = true
+  else if (item.key === 'deleteUnused') void openDeleteUnused()
 }
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
@@ -1061,25 +1061,65 @@ const confirmDelete = async () => {
   }
 }
 
-const confirmDeleteUnused = async () => {
+// ---- Delete all unused: every page is listed before asking, and the codes are listed again by status when confirmed,
+// so only the ones still unused are sent (the server deletes by id alone). The answer tells deleted / skipped / left.
+const UNUSED_PAGE_SIZE = 1000
+const unusedSnapshot = ref<number[]>([])
+let deleteUnusedBusy = false
+const listAllUnusedIds = async (): Promise<number[]> => {
+  const ids = new Set<number>()
+  for (let page = 1; ; page++) {
+    const res = await adminAPI.redeem.list(page, UNUSED_PAGE_SIZE, { status: 'unused' })
+    const items = res.items ?? []
+    for (const code of items) ids.add(code.id)
+    if (!items.length || page >= (res.pages || Math.ceil(res.total / UNUSED_PAGE_SIZE))) break
+  }
+  return [...ids]
+}
+const openDeleteUnused = async () => {
+  if (deleteUnusedBusy) return
+  deleteUnusedBusy = true
   try {
-    // Get all unused codes and delete them
-    const unusedCodesResponse = await adminAPI.redeem.list(1, 1000, { status: 'unused' })
-    const unusedCodeIds = unusedCodesResponse.items.map((code) => code.id)
-
-    if (unusedCodeIds.length === 0) {
+    const ids = await listAllUnusedIds()
+    if (!ids.length) {
       appStore.showInfo(t('admin.redeem.noUnusedCodes'))
-      showDeleteUnusedDialog.value = false
       return
     }
-
-    const result = await adminAPI.redeem.batchDelete(unusedCodeIds)
-    appStore.showSuccess(t('admin.redeem.codesDeleted', { count: result.deleted }))
-    showDeleteUnusedDialog.value = false
-    loadCodes()
+    unusedSnapshot.value = ids
+    showDeleteUnusedDialog.value = true
+  } catch (error: any) {
+    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToDeleteUnused'))
+    console.error('Error listing unused codes:', error)
+  } finally {
+    deleteUnusedBusy = false
+  }
+}
+const cancelDeleteUnused = () => {
+  showDeleteUnusedDialog.value = false
+  unusedSnapshot.value = []
+}
+const confirmDeleteUnused = async () => {
+  if (deleteUnusedBusy) return
+  deleteUnusedBusy = true
+  const listed = unusedSnapshot.value
+  try {
+    const stillUnused = new Set(await listAllUnusedIds())
+    const targets = listed.filter((id) => stillUnused.has(id))
+    let deleted = 0
+    for (let from = 0; from < targets.length; from += UNUSED_PAGE_SIZE) {
+      deleted += (await adminAPI.redeem.batchDelete(targets.slice(from, from + UNUSED_PAGE_SIZE))).deleted
+    }
+    const remaining = (await adminAPI.redeem.list(1, 1, { status: 'unused' })).total
+    const message = t('admin.redeem.unusedCleanupDone', { deleted, skipped: listed.length - deleted, remaining })
+    if (deleted) appStore.showSuccess(message)
+    else appStore.showInfo(message)
+    cancelDeleteUnused()
   } catch (error: any) {
     appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToDeleteUnused'))
     console.error('Error deleting unused codes:', error)
+  } finally {
+    deleteUnusedBusy = false
+    loadCodes()
   }
 }
 

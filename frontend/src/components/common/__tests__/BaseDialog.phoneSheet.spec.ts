@@ -25,8 +25,9 @@ const panel = async (props: Record<string, unknown>) => {
   return document.querySelector('.modal-content')!.classList
 }
 
-// Batch 3 page guide §4 (3F): on a phone a form dialog is a full-height bottom sheet with its actions at the screen's
-// foot; a confirmation and a sheet placed as one (filters, column settings) keep their content's height.
+// Batch 3 page guide §4 (3F, 3H): on a phone a form dialog is a full-height bottom sheet with its actions at the
+// screen's foot, whatever its desktop width; a confirmation (said by `contentHeight`) and a sheet placed as one
+// (filters, column settings) keep their content's height.
 describe('BaseDialog on a phone', () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -34,18 +35,18 @@ describe('BaseDialog on a phone', () => {
     document.body.classList.remove('modal-open')
   })
 
-  it('is a full-height sheet for a form, any width but a confirmation\'s', async () => {
+  it('is a full-height sheet for a form, any width (a narrow form too)', async () => {
     viewport(true)
-    for (const width of ['normal', 'wide', 'extra-wide']) {
+    for (const width of ['narrow', 'normal', 'wide', 'extra-wide']) {
       const classes = await panel({ width })
       expect([...classes]).toEqual(expect.arrayContaining(['modal-content--sheet', 'modal-content--full']))
       document.body.innerHTML = ''
     }
   })
 
-  it('keeps a confirmation (narrow) and a placed sheet at their content height', async () => {
+  it('keeps a confirmation (contentHeight) and a placed sheet at their content height', async () => {
     viewport(true)
-    expect((await panel({ width: 'narrow' })).contains('modal-content--full')).toBe(false)
+    expect((await panel({ width: 'narrow', contentHeight: true })).contains('modal-content--full')).toBe(false)
     document.body.innerHTML = ''
     const sheet = await panel({ placement: 'sheet' })
     expect(sheet.contains('modal-content--sheet')).toBe(true)

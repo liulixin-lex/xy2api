@@ -31,7 +31,8 @@ export default {
       createdAt: 'Created',
       revokedAt: 'Revoked',
       newExpiry: 'New expiry',
-      saved: 'Adjusted · {time}'
+      saved: 'Adjusted · {time}',
+      cannotShortenExpired: 'An expired subscription can only be extended'
     }
   },
   channelsDesk: {

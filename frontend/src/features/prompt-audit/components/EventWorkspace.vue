@@ -19,9 +19,10 @@
             <span class="pa-sheet__k">{{ t('admin.promptAudit.events.risk') }}</span>
             <Select :model-value="local.risk_level" :options="riskOptions" :aria-label="t('admin.promptAudit.events.risk')" @update:model-value="setFilter('risk_level', $event)" />
           </div>
-          <label v-for="f in textFilters" :key="f.key" class="pa-sheet__f">
+          <label v-for="f in textFilters" :key="f.key" class="pa-sheet__f" :data-filter="f.key">
             <span class="pa-sheet__k">{{ f.label }}</span>
-            <input :value="local[f.key]" type="text" class="input" :inputmode="f.numeric ? 'numeric' : undefined" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
+            <input :value="local[f.key]" type="text" class="input" :class="{ 'input-error': idIssue(f.key) }" :inputmode="f.numeric ? 'numeric' : undefined" :aria-invalid="idIssue(f.key) ? 'true' : undefined" :aria-describedby="idIssue(f.key) ? `pa-id-err-${f.key}` : undefined" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
+            <span v-if="idIssue(f.key)" :id="`pa-id-err-${f.key}`" class="input-error-text pa-id-err" role="alert" data-test="id-filter-error">{{ t('admin.promptAudit.events.idInvalid', { field: f.label }) }}</span>
           </label>
           <label class="pa-sheet__f">
             <span class="pa-sheet__k">{{ t('admin.promptAudit.events.startAt') }}</span>
@@ -64,7 +65,8 @@
         <template #more>
           <label v-for="f in textFilters" :key="f.key" class="ld-filter__row" :data-filter="f.key">
             <span class="ld-filter__k">{{ f.label }}</span>
-            <input :value="local[f.key]" type="text" class="input ld-filter__in" :inputmode="f.numeric ? 'numeric' : undefined" :aria-label="f.label" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
+            <input :value="local[f.key]" type="text" class="input ld-filter__in" :class="{ 'input-error': idIssue(f.key) }" :inputmode="f.numeric ? 'numeric' : undefined" :aria-label="f.label" :aria-invalid="idIssue(f.key) ? 'true' : undefined" :aria-describedby="idIssue(f.key) ? `pa-id-err-${f.key}` : undefined" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
+            <span v-if="idIssue(f.key)" :id="`pa-id-err-${f.key}`" class="input-error-text pa-id-err" role="alert" data-test="id-filter-error">{{ t('admin.promptAudit.events.idInvalid', { field: f.label }) }}</span>
           </label>
           <label class="ld-filter__row" data-filter="start_at">
             <span class="ld-filter__k">{{ t('admin.promptAudit.events.startAt') }}</span>
@@ -217,7 +219,7 @@ import { formatListDateTime } from '@/utils/format'
 import { vTip } from '@/utils/tip'
 import CopyValue from './CopyValue.vue'
 import type { PromptAuditEvent, PromptEventFilters } from '../types'
-import { cloneData, emptyEventFilters } from '../viewModel'
+import { ID_FILTERS, cloneData, emptyEventFilters, invalidIdFilters, isValidIdFilter } from '../viewModel'
 import {
   MORE_TEXT_FILTERS,
   NUMERIC_FILTERS,
@@ -257,8 +259,11 @@ const local = reactive<PromptEventFilters>(cloneData(props.filters))
 watch(() => props.filters, (value) => Object.assign(local, cloneData(value)), { deep: true })
 
 /* ---- the filters: each applies at once ---- */
+/** An id that is not a positive whole number stays in its field, marked; nothing applies until it is fixed. */
+const idIssue = (key: string) => NUMERIC_FILTERS.has(key) && !isValidIdFilter(local[key as MoreTextFilter])
 function apply() {
   clearTimeout(searchTimer)
+  if (invalidIdFilters(local).length) return
   const value = cloneData(local)
   emit('filters-change', value)
   emit('search', value)
@@ -319,7 +324,12 @@ const textFilters = computed(() => MORE_TEXT_FILTERS.map((key) => ({
     prompt_hash: t('admin.promptAudit.events.promptHash'),
   }[key],
 })))
-const chips = computed(() => eventFilterChips(local, t))
+/** The chosen filters as tags: an id still marked invalid is not a filter yet. */
+const chips = computed(() => {
+  const chosen = cloneData(local)
+  for (const key of ID_FILTERS) if (!isValidIdFilter(chosen[key])) chosen[key] = ''
+  return eventFilterChips(chosen, t)
+})
 const moreCount = computed(() => moreFilterCount(local))
 
 /* ---- the table ---- */
@@ -428,6 +438,14 @@ function onMore(item: MenuItem) {
 .pa-sheet__f {
   display: grid;
   gap: 6px;
+}
+.pa-sheet__f > .pa-id-err {
+  margin-top: 0;
+}
+/* In the filter popover's name | control grid, the id's error sits under its control. */
+.ld-filter__row > .pa-id-err {
+  grid-column: 2;
+  margin-top: 0;
 }
 .pa-sheet__k {
   color: var(--ink-2);

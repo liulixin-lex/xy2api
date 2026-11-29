@@ -16,14 +16,14 @@
           <div v-if="preset === 'custom'" class="pa-fd__range" data-test="custom-range">
             <label class="pa-fd__when">
               <span class="pa-fd__when-k">{{ t('admin.promptAudit.events.startAt') }}</span>
-              <input v-model="local.start_at" type="datetime-local" class="input input--num" :class="{ 'input-error': !canPreview }" :aria-label="t('admin.promptAudit.events.startAt')" @change="criteriaChanged" />
+              <input v-model="local.start_at" type="datetime-local" class="input input--num" :class="{ 'input-error': !rangeValid }" :aria-label="t('admin.promptAudit.events.startAt')" @change="criteriaChanged" />
             </label>
             <label class="pa-fd__when">
               <span class="pa-fd__when-k">{{ t('admin.promptAudit.events.endAt') }}</span>
-              <input v-model="local.end_at" type="datetime-local" class="input input--num" :class="{ 'input-error': !canPreview }" :aria-label="t('admin.promptAudit.events.endAt')" @change="criteriaChanged" />
+              <input v-model="local.end_at" type="datetime-local" class="input input--num" :class="{ 'input-error': !rangeValid }" :aria-label="t('admin.promptAudit.events.endAt')" @change="criteriaChanged" />
             </label>
           </div>
-          <p v-if="preset === 'custom' && !canPreview" class="input-error-text" role="alert">{{ t('admin.promptAudit.events.customRangeInvalid') }}</p>
+          <p v-if="!rangeValid" class="input-error-text" role="alert">{{ t('admin.promptAudit.events.customRangeInvalid') }}</p>
         </div>
       </div>
 
@@ -43,13 +43,25 @@
         <label class="input-label" for="pa-fd-keyword">{{ t('admin.promptAudit.events.keyword') }}</label>
         <input id="pa-fd-keyword" v-model="local.keyword" type="text" class="input pa-fd__in" :aria-label="t('admin.promptAudit.events.keyword')" @input="criteriaChanged" />
       </div>
-      <div>
-        <label class="input-label" for="pa-fd-group">{{ t('admin.promptAudit.events.groupId') }}</label>
-        <input id="pa-fd-group" v-model="local.group_id" type="number" class="input input--num pa-fd__num" :aria-label="t('admin.promptAudit.events.groupId')" @input="criteriaChanged" />
-      </div>
-      <div>
-        <label class="input-label" for="pa-fd-user">{{ t('admin.promptAudit.events.userId') }}</label>
-        <input id="pa-fd-user" v-model="local.user_id" type="number" class="input input--num pa-fd__num" :aria-label="t('admin.promptAudit.events.userId')" @input="criteriaChanged" />
+      <!-- The ids keep exactly what was typed (a number input would read bad input as empty, dropping the condition):
+           anything but a positive whole number is marked in place and stops the preview and the delete. -->
+      <div v-for="f in idFields" :key="f.key" :data-field="f.key">
+        <label class="input-label" :for="`pa-fd-${f.key}`">{{ f.label }}</label>
+        <div>
+          <input
+            :id="`pa-fd-${f.key}`"
+            v-model="local[f.key]"
+            type="text"
+            inputmode="numeric"
+            class="input input--num pa-fd__num"
+            :class="{ 'input-error': idIssues.includes(f.key) }"
+            :aria-invalid="idIssues.includes(f.key) ? 'true' : undefined"
+            :aria-describedby="idIssues.includes(f.key) ? `pa-fd-${f.key}-err` : undefined"
+            :data-test="`delete-${f.key}`"
+            @input="criteriaChanged"
+          />
+          <p v-if="idIssues.includes(f.key)" :id="`pa-fd-${f.key}-err`" class="input-error-text" role="alert">{{ t('admin.promptAudit.events.idInvalid', { field: f.label }) }}</p>
+        </div>
       </div>
 
       <div class="pa-fd__sep" data-field="preview">
@@ -71,18 +83,23 @@
     </div>
 
     <template #footer>
-      <p v-if="confirmDisabledReason" class="pa-fd__why" data-test="confirm-disabled-reason">{{ t(confirmDisabledReason) }}</p>
-      <UiButton variant="secondary" :label="t('common.cancel')" @click="$emit('close')" />
-      <UiButton variant="secondary" :disabled="!canPreview || previewing || deleting" :loading="previewing" :label="previewing ? t('admin.promptAudit.events.filterDeletePreviewing') : t('admin.promptAudit.events.filterDeletePreviewAction')" data-test="run-delete-preview" @click="requestPreview" />
-      <UiButton
-        variant="danger"
-        :disabled="confirmDisabled"
-        :loading="deleting"
-        :title="confirmDisabledReason ? t(confirmDisabledReason) : undefined"
-        :label="deleting ? t('common.submitting') : t('admin.promptAudit.events.confirmFilterDelete')"
-        data-test="confirm-filter-delete"
-        @click="requestConfirm"
-      />
+      <!-- Why the delete waits, then the actions: on a narrow dialog the reason takes its own line above them. -->
+      <div class="pa-fd__foot">
+        <p v-if="confirmDisabledReason" class="pa-fd__why" data-test="confirm-disabled-reason">{{ t(confirmDisabledReason) }}</p>
+        <div class="pa-fd__acts">
+          <UiButton variant="secondary" :label="t('common.cancel')" @click="$emit('close')" />
+          <UiButton variant="secondary" :disabled="!canPreview || previewing || deleting" :loading="previewing" :label="previewing ? t('admin.promptAudit.events.filterDeletePreviewing') : t('admin.promptAudit.events.filterDeletePreviewAction')" data-test="run-delete-preview" @click="requestPreview" />
+          <UiButton
+            variant="danger"
+            :disabled="confirmDisabled"
+            :loading="deleting"
+            :title="confirmDisabledReason ? t(confirmDisabledReason) : undefined"
+            :label="deleting ? t('common.submitting') : t('admin.promptAudit.events.confirmFilterDelete')"
+            data-test="confirm-filter-delete"
+            @click="requestConfirm"
+          />
+        </div>
+      </div>
     </template>
   </BaseDialog>
 </template>
@@ -107,8 +124,10 @@ import type { PromptDeletePreview, PromptEventFilters } from '../types'
 import {
   DELETE_RANGE_PRESETS,
   cloneData,
+  deleteCriteriaKey,
   emptyEventFilters,
   hasExplicitDeleteRange,
+  invalidIdFilters,
   resolveDeleteRangeFilters,
   type DeleteRangePreset,
 } from '../viewModel'
@@ -122,8 +141,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   (event: 'close'): void
-  (event: 'preview', value: PromptEventFilters): void
-  (event: 'confirm', value: PromptEventFilters): void
+  /** The criteria with the window resolved, and the key of what was chosen (the page binds a preview to it). */
+  (event: 'preview', value: PromptEventFilters, key: string): void
+  (event: 'confirm', value: PromptEventFilters, key: string): void
   (event: 'criteria-change'): void
 }>()
 const { t, locale } = useI18n()
@@ -153,7 +173,13 @@ const riskOptions = computed(() => [
   ...(['low', 'medium', 'high', 'critical'] as const).map((value) => ({ value, label: t(`admin.promptAudit.riskLevels.${value}`) })),
 ])
 
-const canPreview = computed(() => preset.value !== 'custom' || hasExplicitDeleteRange(local))
+const idFields = computed(() => [
+  { key: 'group_id' as const, label: t('admin.promptAudit.events.groupId') },
+  { key: 'user_id' as const, label: t('admin.promptAudit.events.userId') },
+])
+const rangeValid = computed(() => preset.value !== 'custom' || hasExplicitDeleteRange(local))
+const idIssues = computed(() => invalidIdFilters(local))
+const canPreview = computed(() => rangeValid.value && idIssues.value.length === 0)
 
 // One-click flow: a valid criteria selection is enough to confirm — the parent
 // mints the server-side confirmation token on the fly. The button stays
@@ -164,7 +190,8 @@ const confirmDisabled = computed(
 )
 const confirmDisabledReason = computed(() => {
   if (props.previewing || props.deleting) return ''
-  if (!canPreview.value) return 'admin.promptAudit.events.filterDeleteConfirmInvalidRange'
+  if (!rangeValid.value) return 'admin.promptAudit.events.filterDeleteConfirmInvalidRange'
+  if (idIssues.value.length) return 'admin.promptAudit.events.filterDeleteConfirmInvalidId'
   if (props.preview && props.preview.matched_count === 0) return 'admin.promptAudit.events.filterDeleteConfirmNoMatches'
   return ''
 })
@@ -174,11 +201,11 @@ function criteriaChanged() {
 }
 function requestPreview() {
   if (!canPreview.value) return
-  emit('preview', resolveDeleteRangeFilters(local, preset.value))
+  emit('preview', resolveDeleteRangeFilters(local, preset.value), deleteCriteriaKey(local, preset.value))
 }
 function requestConfirm() {
   if (confirmDisabled.value) return
-  emit('confirm', resolveDeleteRangeFilters(local, preset.value))
+  emit('confirm', resolveDeleteRangeFilters(local, preset.value), deleteCriteriaKey(local, preset.value))
 }
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
@@ -239,7 +266,6 @@ function formatDate(value: string): string {
   line-height: 28px;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 .pa-fd__opt:hover > input:not(:checked) + span {
   background: var(--surface-hover);
@@ -297,8 +323,24 @@ function formatDate(value: string): string {
   color: var(--ink-3);
   font-size: var(--fs-small);
 }
-.pa-fd__why {
+.pa-fd__foot {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.pa-fd__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-left: auto;
+}
+.pa-fd__why {
+  flex: 1 1 240px;
   min-width: 0;
   margin: 0;
   color: var(--ink-3);

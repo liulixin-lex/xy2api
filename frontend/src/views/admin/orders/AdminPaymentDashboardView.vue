@@ -186,17 +186,22 @@ const topGroups = computed(() =>
     }))
 )
 
+// Only the latest period's answer is written: one that comes back after the period changed again is dropped.
+let dashboardSeq = 0
 async function loadDashboard() {
+  const mine = ++dashboardSeq
   loading.value = true
   try {
     const res = await adminPaymentAPI.getDashboard(days.value)
+    if (mine !== dashboardSeq) return
     stats.value = res.data
     syncedAt.value = Date.now()
     readIdx.value = -1
   } catch (err: unknown) {
+    if (mine !== dashboardSeq) return
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
-    loading.value = false
+    if (mine === dashboardSeq) loading.value = false
   }
 }
 

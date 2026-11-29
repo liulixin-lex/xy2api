@@ -51,7 +51,7 @@
             <template v-for="window in usage" :key="window.key">
               <dt>{{ window.label }}</dt>
               <dd>
-                <span class="ld-num" :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span>
+                <span class="ld-num" :class="window.tone ? `ld-${window.tone}` : ''">{{ money(window.used) }}</span>
                 <span class="ld-muted ld-num"> / {{ money(window.limit) }}</span>
                 <span class="ld-meter sd-meter" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
                 <span class="ld-kv__note">{{ window.reset }}</span>
@@ -90,8 +90,8 @@
         <fieldset class="ld-form__g">
           <label class="ld-form__row" data-field="days">
             <span class="ld-form__k">{{ t('admin.subscriptions.form.adjustDays') }}</span>
-            <input v-model.number="days" class="input ld-form__in sd-days" :aria-invalid="wouldExpire ? 'true' : undefined" type="number" step="1" name="days" data-test="drawer-adjust-days" />
-            <FormIssueText field="days" :text="wouldExpire" />
+            <input v-model.number="days" class="input ld-form__in sd-days" :aria-invalid="daysIssue ? 'true' : undefined" type="number" step="1" :min="-MAX_ADJUST_DAYS" :max="MAX_ADJUST_DAYS" name="days" data-test="drawer-adjust-days" />
+            <FormIssueText field="days" :text="daysIssue" />
           </label>
           <div class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.subscriptionsDesk.drawer.newExpiry') }}</span>
@@ -128,6 +128,8 @@ import { stampTime } from '@/components/layout/shellBar'
 import type { UserSubscription } from '@/types'
 import { GROUP_PLATFORM_OPTIONS } from '@/constants/platforms'
 import { subscriptionWindows } from '../subscriptionWindows'
+import { MAX_ADJUST_DAYS, adjustBlock, adjustedExpiry } from '../subscriptionAdjust'
+import { numberIssue } from '@/components/desk/list/numberRules'
 
 export type SubscriptionDrawerTab = 'overview' | 'adjust'
 
@@ -200,20 +202,24 @@ watch(() => props.subscription?.id, () => {
   message.value = ''
   msgTone.value = ''
 })
-const newExpiry = computed(() => {
-  const expires = props.subscription?.expires_at
-  if (!expires || !Number.isFinite(days.value)) return null
-  return new Date(new Date(expires).getTime() + days.value * 86400000)
-})
+// From now when the subscription has expired (as the server reckons it), from its expiry otherwise.
+const newExpiry = computed(() => adjustedExpiry(props.subscription?.expires_at, days.value))
 const preview = computed(() => (newExpiry.value ? formatListDateTime(newExpiry.value, { seconds: false }) : ''))
-// Checked as one types: the adjustment that would end the subscription is told under the days.
-const wouldExpire = computed(() => {
-  if (!Number.isInteger(days.value) || days.value === 0) return ''
-  return newExpiry.value && newExpiry.value <= new Date() ? t('admin.subscriptions.adjustWouldExpire') : ''
+// Checked as one types: the server's refusals (shortening an expired one, an expiry not in the future), told under
+// the days.
+const blockText = computed(() => {
+  const block = adjustBlock(props.subscription?.expires_at, days.value)
+  return block === 'shortenExpired' ? t('admin.subscriptionsDesk.drawer.cannotShortenExpired') : block === 'wouldExpire' ? t('admin.subscriptions.adjustWouldExpire') : ''
 })
+/** The input's own rules (whole days within the server's bound), checked when it is sent. */
+const ruleText = ref('')
+watch(days, () => (ruleText.value = ''))
+const daysIssue = computed(() => ruleText.value || blockText.value)
 const adjust = async () => {
   const row = props.subscription
-  if (!row || wouldExpire.value || !days.value) return
+  if (!row) return
+  ruleText.value = numberIssue(days.value, { min: -MAX_ADJUST_DAYS, max: MAX_ADJUST_DAYS, step: 1 }, t)
+  if (ruleText.value || blockText.value || !days.value) return
   saving.value = true
   message.value = ''
   try {

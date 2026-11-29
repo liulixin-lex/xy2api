@@ -444,7 +444,7 @@
       :can-toggle="!!drawerUser && canActOn(drawerUser)"
       :can-adjust-balance="!!drawerUser && canAdjustBalanceOf(drawerUser)"
       :can-read="!!drawerUser && canReadRow(drawerUser)"
-      @navigate="(id: number) => (drawer.id = id)"
+      @navigate="onDrawerNavigate"
       @saved="handleDrawerSaved"
       @full-edit="(user: AdminUser) => closeDrawerThen(() => handleEdit(user))"
       @open="onDrawerOpen"
@@ -1289,8 +1289,14 @@ const paper = usePaperList({ area: tableAreaRef, scrollBox: () => usersTableRef.
 
 // ---- The user drawer: a row opens it, the row stays marked; previous / next walk the page's rows ----
 const drawer = reactive<{ open: boolean; id: number | null; tab: UserDrawerTab }>({ open: false, id: null, tab: 'overview' })
-const drawerUser = computed(() => (drawer.id === null ? null : users.value.find((user) => user.id === drawer.id) ?? liveUsers.record(drawer.id) ?? null))
-const rowIds = computed(() => users.value.map((user) => user.id))
+const userById = (id: number) => users.value.find((user) => user.id === id) ?? liveUsers.record(id) ?? null
+const drawerUser = computed(() => (drawer.id === null ? null : userById(drawer.id)))
+/** Previous / next walk only the rows this reader may open, the same rule a row's click keeps. */
+const rowIds = computed(() => users.value.filter(canReadRow).map((user) => user.id))
+const onDrawerNavigate = (id: number) => {
+  const target = userById(id)
+  if (target && canReadRow(target)) drawer.id = id
+}
 const closeDrawerThen = (next: () => void) => {
   drawer.open = false
   next()
@@ -1620,6 +1626,7 @@ const handleToggleStatus = async (user: AdminUser) => {
 }
 
 const handleViewApiKeys = (user: AdminUser) => {
+  if (!canReadRow(user)) return
   viewingUser.value = user
   showApiKeysModal.value = true
 }

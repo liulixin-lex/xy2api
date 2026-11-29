@@ -112,15 +112,39 @@ function toISO(value: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
 }
 
+/** The id conditions: each is either empty or a positive whole number the API takes. */
+export const ID_FILTERS = ['group_id', 'user_id', 'api_key_id'] as const
+export type IdFilter = (typeof ID_FILTERS)[number]
+
+export function isValidIdFilter(value: string | number | null | undefined): boolean {
+  const text = String(value ?? '').trim()
+  return text === '' || (/^[1-9]\d*$/.test(text) && Number.isSafeInteger(Number(text)))
+}
+
+/** The id conditions holding something other than a positive whole number (the forms stop on these, in place). */
+export function invalidIdFilters(filters: PromptEventFilters): IdFilter[] {
+  return ID_FILTERS.filter((key) => !isValidIdFilter(filters[key]))
+}
+
+/** Thrown when an id condition is not a positive whole number: it is never left out of a query (that would widen it). */
+export class InvalidIdFilterError extends Error {
+  constructor(readonly fields: IdFilter[]) {
+    super(`invalid id filter: ${fields.join(', ')}`)
+    this.name = 'InvalidIdFilterError'
+  }
+}
+
 export function eventQueryParams(filters: PromptEventFilters): Record<string, string | number> {
   const result: Record<string, string | number> = {}
   for (const key of ['decision', 'risk_level', 'endpoint', 'request_id', 'prompt_hash', 'keyword'] as const) {
     const value = filters[key].trim()
     if (value) result[key] = value
   }
-  for (const key of ['group_id', 'user_id', 'api_key_id'] as const) {
-    const value = Number(filters[key])
-    if (Number.isInteger(value) && value > 0) result[key] = value
+  const invalid = invalidIdFilters(filters)
+  if (invalid.length) throw new InvalidIdFilterError(invalid)
+  for (const key of ID_FILTERS) {
+    const value = String(filters[key] ?? '').trim()
+    if (value) result[key] = Number(value)
   }
   const start = toISO(filters.start_at)
   const end = toISO(filters.end_at)
@@ -131,6 +155,20 @@ export function eventQueryParams(filters: PromptEventFilters): Record<string, st
 
 export function eventFilterPayload(filters: PromptEventFilters): Record<string, unknown> {
   return eventQueryParams(filters)
+}
+
+/**
+ * What the admin chose in the delete-by-filter dialog, as one string: the window's preset and every condition (the
+ * custom window's own bounds; a relative preset's bounds are resolved when its preview is read, and kept from it).
+ */
+export function deleteCriteriaKey(filters: PromptEventFilters, preset: DeleteRangePreset): string {
+  const chosen = cloneData(filters)
+  if (preset !== 'custom') {
+    chosen.start_at = ''
+    chosen.end_at = ''
+  }
+  const fields = Object.keys(chosen).sort().map((key) => [key, String(chosen[key as keyof PromptEventFilters] ?? '').trim()])
+  return JSON.stringify([preset, fields])
 }
 
 export function hasExplicitDeleteRange(filters: PromptEventFilters): boolean {

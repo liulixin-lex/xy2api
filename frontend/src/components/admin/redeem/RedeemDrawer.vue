@@ -74,15 +74,17 @@
       <form v-else :key="`e${code.id}`" ref="formRef" class="ld-form" novalidate data-test="redeem-drawer-edit" @submit.prevent="save">
         <fieldset class="ld-form__g">
           <legend class="ld-form__lg">{{ t('admin.redeemDesk.editTitle') }}</legend>
-          <div class="ld-form__row">
-            <span class="ld-form__k">{{ t('admin.redeem.columns.status') }}</span>
-            <Select v-model="form.status" class="ld-form__in" :options="statusOptions" :aria-label="t('admin.redeem.columns.status')" data-test="redeem-edit-status" />
-          </div>
-          <div class="ld-form__row">
-            <span class="ld-form__k">{{ t('admin.redeemDesk.expiresMode') }}</span>
-            <UiSegmented :model-value="form.expiresMode" size="sm" :options="expiryOptions" :aria-label="t('admin.redeemDesk.expiresMode')" @update:model-value="form.expiresMode = $event as 'never' | 'at'" />
-          </div>
-          <label v-if="form.expiresMode === 'at'" class="ld-form__row" data-field="expires">
+          <template v-if="!usedCode">
+            <div class="ld-form__row">
+              <span class="ld-form__k">{{ t('admin.redeem.columns.status') }}</span>
+              <Select v-model="form.status" class="ld-form__in" :options="statusOptions" :aria-label="t('admin.redeem.columns.status')" data-test="redeem-edit-status" />
+            </div>
+            <div class="ld-form__row">
+              <span class="ld-form__k">{{ t('admin.redeemDesk.expiresMode') }}</span>
+              <UiSegmented :model-value="form.expiresMode" size="sm" :options="expiryOptions" :aria-label="t('admin.redeemDesk.expiresMode')" data-test="redeem-edit-expiry-mode" @update:model-value="form.expiresMode = $event as 'never' | 'at'" />
+            </div>
+          </template>
+          <label v-if="!usedCode && form.expiresMode === 'at'" class="ld-form__row" data-field="expires">
             <span class="ld-form__k">{{ t('admin.redeem.columns.expiresAt') }}</span>
             <input v-model="form.expiresAt" type="datetime-local" class="input ld-form__in" :aria-invalid="issues.is('expires') ? 'true' : undefined" data-test="redeem-edit-expires" />
             <FormIssueText :issues="issues" field="expires" />
@@ -91,7 +93,7 @@
             <span class="ld-form__k">{{ t('admin.redeemDesk.notes') }}</span>
             <textarea v-model="form.notes" class="input ld-form__in ld-form__ta" rows="3" :placeholder="t('admin.redeem.batchNotesPlaceholder')" data-test="redeem-edit-notes"></textarea>
           </label>
-          <div v-if="code.type === 'subscription'" class="ld-form__row">
+          <div v-if="!usedCode && code.type === 'subscription'" class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.redeemDesk.group') }}</span>
             <Select v-model="form.groupId" class="ld-form__in" :options="groupOptions" :placeholder="t('admin.redeem.selectGroupPlaceholder')" :aria-label="t('admin.redeemDesk.group')" data-test="redeem-edit-group" />
           </div>
@@ -112,7 +114,8 @@
  * the page's rows. The head reads the value, the status and the expiry, then the notes. The overview lists the code's
  * facts (the group and the days of a subscription code, who used it and when, created, updated) with copy and delete;
  * the edit tab changes the status, the expiry, the notes and a subscription code's group through the batch update of
- * this one code, sending only what changed.
+ * this one code, sending only what changed. A used code keeps only its notes editable: the server refuses a status,
+ * expiry or group change on it. What a save sent becomes the saved state; an edit made while it ran stays unsaved.
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -171,12 +174,14 @@ const valueText = computed(() => {
   return String(code.value)
 })
 
+/** A used code: the server takes only its notes (a status, expiry or group change fails the whole update). */
+const usedCode = computed(() => props.code?.status === 'used')
 const statusOptions = computed(() => {
   const options = [
     { value: 'unused', label: t('admin.redeem.status.unused') },
     { value: 'disabled', label: t('admin.redeem.status.disabled') }
   ]
-  // A used or expired code shows its own status; choosing another changes it as the batch update does.
+  // An expired code shows its own status; choosing another changes it as the batch update does.
   const own = props.code?.status
   if (own && own !== 'unused' && own !== 'disabled') options.unshift({ value: own, label: t('admin.redeem.status.' + own) })
   return options
@@ -226,23 +231,27 @@ watch(
 const save = async () => {
   const code = props.code
   if (!code || !dirty.value) return
+  // What this save sends: the form as it is now. The saved state becomes this, not the form when the answer comes.
+  const sent = { ...form }
   const fields: BatchUpdateRedeemCodeFields = {}
-  if (form.status !== base.value.status) fields.status = form.status as 'unused' | 'disabled'
-  if (form.expiresMode !== base.value.expiresMode || (form.expiresMode === 'at' && form.expiresAt !== base.value.expiresAt)) {
-    if (form.expiresMode === 'never') fields.expires_at = null
-    else {
-      const at = parseDateTimeLocalInput(form.expiresAt)
-      if (at === null) return issues.fail('expires', t('admin.redeem.expiryDateRequired'))
-      fields.expires_at = new Date(at * 1000).toISOString()
+  if (!usedCode.value) {
+    if (sent.status !== base.value.status) fields.status = sent.status as 'unused' | 'disabled'
+    if (sent.expiresMode !== base.value.expiresMode || (sent.expiresMode === 'at' && sent.expiresAt !== base.value.expiresAt)) {
+      if (sent.expiresMode === 'never') fields.expires_at = null
+      else {
+        const at = parseDateTimeLocalInput(sent.expiresAt)
+        if (at === null) return issues.fail('expires', t('admin.redeem.expiryDateRequired'))
+        fields.expires_at = new Date(at * 1000).toISOString()
+      }
     }
+    if (sent.groupId !== base.value.groupId) fields.group_id = sent.groupId == null ? null : Number(sent.groupId)
   }
-  if (form.notes !== base.value.notes) fields.notes = form.notes
-  if (form.groupId !== base.value.groupId) fields.group_id = form.groupId == null ? null : Number(form.groupId)
+  if (sent.notes !== base.value.notes) fields.notes = sent.notes
   saving.value = true
   message.value = ''
   try {
     await adminAPI.redeem.batchUpdate([code.id], fields)
-    base.value = { ...form }
+    base.value = usedCode.value ? { ...base.value, notes: sent.notes } : sent
     message.value = t('admin.commerceDesk.saved', { time: stampTime(new Date()) })
     msgTone.value = 'ok'
     emit('saved')

@@ -7,7 +7,16 @@ export default {
     range: '{from}–{to} / {total}',
     all: '全部',
     any: '不限',
-    moreActions: '更多操作'
+    moreActions: '更多操作',
+    number: {
+      required: '请填写数值',
+      min: '不能小于 {min}',
+      max: '不能大于 {max}',
+      integer: '需为整数',
+      decimals: '最多 {n} 位小数',
+      step: '需为 {step} 的倍数'
+    },
+    revisionConflict: '已被他人修改'
   },
   usersDesk: {
     stampTip: '余额、并发与最近活动每 10 秒更新；用量每 30 秒更新',

@@ -127,7 +127,6 @@ watch(
   cursor: pointer;
   font-size: var(--fs-ui);
   line-height: 1.4;
-  transition: color var(--motion-fast), background-color var(--motion-fast);
 }
 .set-nav__group:hover {
   color: var(--ink-1);
@@ -159,7 +158,6 @@ watch(
   font-size: var(--fs-small);
   line-height: 1.45;
   text-decoration: none;
-  transition: color var(--motion-fast);
 }
 .set-nav__sec::before {
   top: 6px;

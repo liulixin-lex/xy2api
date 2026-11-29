@@ -43,6 +43,11 @@
           </div>
         </div>
       </div>
+      <div v-if="!loading && apiKeys.length < total" class="flex">
+        <button type="button" class="btn btn--secondary btn--sm" :disabled="loadingMore" data-test="api-keys-more" @click="loadMore">
+          {{ loadingMore ? t('common.loading') : t('admin.ops.board.loadMore') }}
+        </button>
+      </div>
     </div>
   </BaseDialog>
 
@@ -119,9 +124,14 @@ const emit = defineEmits(['close'])
 const { t } = useI18n()
 const appStore = useAppStore()
 
+const PAGE_SIZE = 20
 const apiKeys = ref<ApiKey[]>([])
 const allGroups = ref<AdminGroup[]>([])
 const loading = ref(false)
+const loadingMore = ref(false)
+/** The server's total and the last page read: the list reads a page at a time ("加载更多"). */
+const total = ref(0)
+let page = 0
 let requestVersion = 0
 const updatingKeyIds = ref(new Set<number>())
 const groupSelectorKeyId = ref<number | null>(null)
@@ -155,16 +165,43 @@ const load = async () => {
   if (!props.user) return
   const version = ++requestVersion
   apiKeys.value = []
+  total.value = 0
+  page = 0
   loading.value = true
+  loadingMore.value = false
   groupButtonRefs.value.clear()
   try {
-    const res = await adminAPI.users.getUserApiKeys(props.user.id)
-    if (version === requestVersion) apiKeys.value = res.items || []
+    const res = await adminAPI.users.getUserApiKeys(props.user.id, { page: 1, page_size: PAGE_SIZE })
+    if (version === requestVersion) {
+      apiKeys.value = res.items || []
+      total.value = Math.max(res.total ?? 0, apiKeys.value.length)
+      page = 1
+    }
   } catch (error) {
     if (version !== requestVersion) return
     console.error('Failed to load API keys:', error)
   } finally {
     if (version === requestVersion) loading.value = false
+  }
+}
+
+const loadMore = async () => {
+  if (!props.user || loadingMore.value) return
+  const version = requestVersion
+  loadingMore.value = true
+  try {
+    const res = await adminAPI.users.getUserApiKeys(props.user.id, { page: page + 1, page_size: PAGE_SIZE })
+    if (version !== requestVersion) return
+    const seen = new Set(apiKeys.value.map((key) => key.id))
+    apiKeys.value = [...apiKeys.value, ...(res.items || []).filter((key) => !seen.has(key.id))]
+    total.value = Math.max(res.total ?? 0, apiKeys.value.length)
+    page += 1
+  } catch (error) {
+    if (version !== requestVersion) return
+    appStore.showError(t('admin.users.failedToLoadApiKeys'))
+    console.error('Failed to load API keys:', error)
+  } finally {
+    if (version === requestVersion) loadingMore.value = false
   }
 }
 

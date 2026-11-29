@@ -56,7 +56,9 @@
         :can-read="canRead"
         @open="(action: UserDrawerAction) => emit('open', action, user!)"
       />
-      <UserDrawerKeys v-else-if="tab === 'keys'" :key="`k${user.id}`" :user-id="user.id" @manage="emit('open', 'apiKeys', user!)" />
+      <template v-else-if="tab === 'keys'">
+        <UserDrawerKeys v-if="canRead" :key="`k${user.id}`" :user-id="user.id" @manage="emit('open', 'apiKeys', user!)" />
+      </template>
       <UserDrawerEdit v-else :key="`e${user.id}`" :user="user" :can-edit="canEdit" :can-toggle="canToggle" @saved="emit('saved', $event)" @full-edit="emit('full-edit', user!)" />
     </template>
   </UiDrawer>

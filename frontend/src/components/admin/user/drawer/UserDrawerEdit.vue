@@ -95,17 +95,19 @@ watch(() => props.user, () => {
 
 const save = async () => {
   issues.clear()
+  // What this save sends: the form as it is now. The saved state becomes this, not the form when the answer comes.
+  const sent = { ...form }
   const wholeAtLeastZero = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0
-  if (!wholeAtLeastZero(form.concurrency)) return issues.fail('concurrency', t('admin.users.concurrencyNonNegative'))
-  if (!wholeAtLeastZero(form.rpm === null || (form.rpm as unknown) === '' ? 0 : form.rpm)) return issues.fail('rpm', t('admin.usersDesk.drawer.rpmInvalid'))
+  if (!wholeAtLeastZero(sent.concurrency)) return issues.fail('concurrency', t('admin.users.concurrencyNonNegative'))
+  if (!wholeAtLeastZero(sent.rpm === null || (sent.rpm as unknown) === '' ? 0 : sent.rpm)) return issues.fail('rpm', t('admin.usersDesk.drawer.rpmInvalid'))
   const payload: Record<string, unknown> = {}
   if (props.canEdit) {
-    if (form.username !== base.value.username) payload.username = form.username
-    if (form.notes !== base.value.notes) payload.notes = form.notes
-    if (form.concurrency !== base.value.concurrency) payload.concurrency = form.concurrency
-    if ((Number(form.rpm) || 0) !== (base.value.rpm ?? 0)) payload.rpm_limit = Number(form.rpm) || 0
+    if (sent.username !== base.value.username) payload.username = sent.username
+    if (sent.notes !== base.value.notes) payload.notes = sent.notes
+    if (sent.concurrency !== base.value.concurrency) payload.concurrency = sent.concurrency
+    if ((Number(sent.rpm) || 0) !== (base.value.rpm ?? 0)) payload.rpm_limit = Number(sent.rpm) || 0
   }
-  if (props.canToggle && form.active !== base.value.active) payload.status = form.active ? 'active' : 'disabled'
+  if (props.canToggle && sent.active !== base.value.active) payload.status = sent.active ? 'active' : 'disabled'
   if (!Object.keys(payload).length) return
   saving.value = true
   message.value = ''
@@ -114,7 +116,7 @@ const save = async () => {
     // The update's answer has no list-only fields (current concurrency, subscriptions): only what was edited goes back.
     const patch: Partial<AdminUser> & { id: number } = { id: props.user.id }
     for (const key of Object.keys(payload) as (keyof AdminUser)[]) (patch as Record<string, unknown>)[key] = (updated as AdminUser)?.[key] ?? payload[key]
-    base.value = { ...form }
+    base.value = sent
     msgTone.value = 'ok'
     message.value = t('admin.usersDesk.drawer.saved', { time: stampTime(new Date()) })
     emit('saved', patch)

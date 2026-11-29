@@ -91,6 +91,11 @@ interface Props {
    * the same focus trap, Escape and return of focus as the centred dialog.
    */
   placement?: 'center' | 'sheet'
+  /**
+   * A phone: keep the sheet at its content's height, for a confirmation (ConfirmDialog passes it). Every other dialog
+   * is a form there and takes the full-height sheet, whatever its desktop width.
+   */
+  contentHeight?: boolean
 }
 
 interface Emits {
@@ -104,7 +109,8 @@ const props = withDefaults(defineProps<Props>(), {
   showCloseButton: true,
   zIndex: undefined,
   raiseKey: 0,
-  placement: 'center'
+  placement: 'center',
+  contentHeight: false
 })
 
 const emit = defineEmits<Emits>()
@@ -112,9 +118,10 @@ const emit = defineEmits<Emits>()
 /** A phone (≤820px): every dialog rises from the bottom edge as a sheet (theme/phone.css) */
 const phone = usePhoneShell()
 const asSheet = computed(() => props.placement === 'sheet' || phone.value)
-/** On a phone every dialog but a confirmation (narrow) is a full-height sheet, its actions at the screen's foot (page
- *  guide §4); a sheet placed as one (filters, column settings) and a confirmation keep their content's height. */
-const fullSheet = computed(() => phone.value && props.placement === 'center' && props.width !== 'narrow')
+/** On a phone every dialog is a full-height sheet, its actions at the screen's foot (page guide §4); a sheet placed as
+ *  one (filters, column settings) and a confirmation (said by `contentHeight`, never read off the width) keep their
+ *  content's height. */
+const fullSheet = computed(() => phone.value && props.placement === 'center' && !props.contentHeight)
 /** The grab and a pull close it only where the dialog can be closed (its close button or Esc) */
 const closable = computed(() => props.showCloseButton || props.closeOnEscape)
 

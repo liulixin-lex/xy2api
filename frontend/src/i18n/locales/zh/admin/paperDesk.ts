@@ -31,7 +31,8 @@ export default {
       createdAt: '创建时间',
       revokedAt: '撤销时间',
       newExpiry: '调整后到期',
-      saved: '已调整 · {time}'
+      saved: '已调整 · {time}',
+      cannotShortenExpired: '已过期的订阅只能延长'
     }
   },
   channelsDesk: {

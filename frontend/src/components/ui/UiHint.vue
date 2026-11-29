@@ -39,7 +39,6 @@ const { t } = useI18n()
   color: var(--ink-3);
   cursor: help;
   vertical-align: -2px;
-  transition: color var(--motion-fast);
 }
 /* The hit area reaches 32px (44px under a coarse pointer) without moving the text around it */
 .ui-hint::after {

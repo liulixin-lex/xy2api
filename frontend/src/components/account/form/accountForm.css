@@ -146,7 +146,6 @@
   border-radius: var(--r-round);
   background: var(--ink-4);
   box-shadow: none;
-  transition: background-color var(--motion-fast);
 }
 .afd button:has(> span[class*='translate-x-'])::after {
   content: '';

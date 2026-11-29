@@ -40,7 +40,7 @@
                       @change="toggleExclusiveGroup(config.groupId)"
                       class="peer sr-only"
                     />
-                    <div class="h-4 w-4 rounded-[2px] border border-gray-400 transition-colors peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 dark:border-dark-400">
+                    <div class="h-4 w-4 rounded-[2px] border border-gray-400 peer-checked:border-primary-600 peer-checked:bg-primary-600 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 dark:border-dark-400">
                       <svg v-if="config.isSelected" class="h-full w-full text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
@@ -397,7 +397,6 @@ const handleSave = async () => {
 .ugm-row {
   padding: 12px 12px;
   border-bottom: 1px solid var(--line);
-  transition: background-color var(--motion-fast) var(--ease-out);
 }
 .ugm-row.is-on {
   background: color-mix(in oklab, var(--surface-base) 94%, var(--accent));

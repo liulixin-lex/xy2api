@@ -538,7 +538,6 @@ onBeforeUnmount(() => {
 }
 .sci-row {
   border-bottom: 1px solid var(--line);
-  transition: background-color var(--motion-fast) var(--ease-out);
 }
 .sci-row:hover {
   background: var(--surface-hover);
