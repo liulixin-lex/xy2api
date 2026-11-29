@@ -66,6 +66,9 @@ const previewId = computed<Id | null>(() => {
   return p != null && p !== focusId.value ? p : null
 })
 
+/** No series has a sample: the grid alone, no cursor and no read-out (a single missing bucket still reads). */
+const noSamples = computed(() => isEmpty(props.data.series.map((s) => s.values)))
+
 const cart = useCartesian({
   host,
   svg,
@@ -80,6 +83,7 @@ const cart = useCartesian({
   group: () => props.group,
   id: props.id ?? uid,
   keys: () => props.keys,
+  empty: () => noSamples.value,
   onRead: (i, how) => emit('read', i, how),
   onCursor: (i) => emit('cursor', i),
   onOut: () => emit('out')
@@ -158,7 +162,7 @@ onMounted(() => {
       const mode: MorphMode = props.data !== lastData ? props.mode : 'none'
       lastData = props.data
       morph.set(L.state, mode, g.value.H - g.value.B)
-      if (cart.cursor.value === REST) emit('read', pin.value, 'pin')
+      if (cart.cursor.value === REST && !L.empty) emit('read', pin.value, 'pin')
     },
     { immediate: true }
   )
@@ -197,7 +201,7 @@ const cur = computed(() => {
   const G = g.value
   if (!f || c === OUT) return null
   const i = c >= 0 ? c : pin.value
-  if (i == null || i < 0 || i >= n.value || (L.empty && c < 0)) return null
+  if (i == null || i < 0 || i >= n.value || L.empty) return null
   const x = Math.round(L.X(i)) + 0.5
   const fk = focusIndex.value
   const p = fk >= 0 ? (f.state[`s${fk}`]?.[i] ?? null) : null

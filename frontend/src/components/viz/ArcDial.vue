@@ -6,11 +6,18 @@
  * - a needle at the reading (rotated with transform only);
  * - the reading itself goes in the default slot, centred in the dial.
  * Mirrors the prototype's `new Arc(host, { size }).update({ value, max, tone }, mode)` plus its geometry layer.
- * With reduced motion the arc and needle land at once.
+ *
+ * A new reading moves nothing frame by frame on the main thread (no per-frame custom property, no repaint of the
+ * gradient): the arc is two static faces, each a gradient drawn once for one value, that cross-fade, and the face of the
+ * larger value also turns about the centre (transform) under a fixed mask of the scale, so its solid end travels with
+ * the needle (core/dial.ts); the needle turns with transform. Opacity and transform only, played by the compositor
+ * (Web Animations).
+ * With reduced motion, `mode: 'none'` or no Web Animations the arc and needle land at once.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import './viz.css'
-import { cssMs, tween } from './core/motion'
+import { animOK, cssMs, easeOut } from './core/motion'
+import { dialKeyframes } from './core/dial'
 import { clamp } from './core/scale'
 import type { MorphMode, Tone } from './types'
 
@@ -79,18 +86,61 @@ const geo = computed(() => {
 })
 
 const target = computed(() => (props.value == null ? 0 : clamp(props.value / (props.max || 100), 0, 1)))
-const shown = ref(target.value)
-let stop: (() => void) | null = null
-watch(target, (to) => {
-  stop?.()
-  const from = shown.value
-  if (props.mode === 'none') {
-    shown.value = to
-    return
-  }
-  stop = tween(cssMs('--motion-slow', 420), (t) => (shown.value = from + (to - from) * t))
+const deg = (v: number) => `${(270 * v).toFixed(2)}deg`
+
+/* The two faces: `to` is the reading (the only one seen at rest), `from` the reading being left (seen while it fades). */
+const fromV = ref(target.value)
+const toV = ref(target.value)
+const needle = ref<SVGGElement | null>(null)
+const faceFrom = ref<HTMLElement | null>(null)
+const faceTo = ref<HTMLElement | null>(null)
+let anims: Animation[] = []
+let move: { from: number; to: number; t0: number; dur: number } | null = null
+
+/** Where the dial reads now (part-way through a move, the eased point between its ends). */
+function current(): number {
+  if (!move) return toV.value
+  const t = Math.min(1, Math.max(0, (performance.now() - move.t0) / move.dur))
+  return move.from + (move.to - move.from) * easeOut(t)
+}
+function stopMove() {
+  anims.forEach((a) => a.cancel())
+  anims = []
+  move = null
+}
+
+watch(target, async (to) => {
+  const from = current()
+  stopMove()
+  fromV.value = from
+  toV.value = to
+  const dur = cssMs('--motion-slow', 420)
+  if (props.mode === 'none' || !animOK() || !(dur > 0) || from === to) return
+  await nextTick() // the faces carry their new values
+  const n = needle.value
+  const a = faceFrom.value
+  const b = faceTo.value
+  if (!a || !b || typeof b.animate !== 'function' || toV.value !== to) return
+  const timing = { duration: dur, easing: 'cubic-bezier(.16, 1, .3, 1)' }
+  const keys = dialKeyframes(from, to)
+  anims = [
+    b.animate(keys.to, timing),
+    a.animate(keys.from, timing),
+    ...(n ? [n.animate([{ transform: `rotate(${deg(from)})` }, { transform: `rotate(${deg(to)})` }], timing)] : [])
+  ]
+  move = { from, to, t0: performance.now(), dur }
+  const mine = anims
+  void Promise.all(mine.map((x) => x.finished)).then(
+    () => {
+      if (anims === mine) {
+        anims = []
+        move = null
+      }
+    },
+    () => {}
+  )
 })
-onBeforeUnmount(() => stop?.())
+onBeforeUnmount(stopMove)
 
 const toneVar = computed(() => (props.tone ? `var(--${props.tone})` : 'var(--ink-1)'))
 const R = computed(() => geo.value.r + props.stroke / 2)
@@ -99,13 +149,12 @@ const fillStyle = computed(() => ({
   top: `${geo.value.c - R.value}px`,
   width: `${2 * R.value}px`,
   height: `${2 * R.value}px`,
-  '--v': String(shown.value),
   '--w': `${props.stroke}px`,
   '--tone': toneVar.value,
   opacity: props.value == null ? 0 : 1
 }))
 const needleStyle = computed(() => ({
-  transform: `rotate(${(270 * shown.value).toFixed(2)}deg)`,
+  transform: `rotate(${deg(toV.value)})`,
   transformOrigin: `${geo.value.c}px ${geo.value.c}px`,
   opacity: props.value == null ? 0 : 1
 }))
@@ -121,11 +170,16 @@ const needleStyle = computed(() => ({
         <path class="xy-dial__rim" :d="geo.rim" />
       </g>
       <path class="xy-arc__track" :d="geo.track" :style="{ strokeWidth: stroke }" />
-      <g v-if="ticks" class="xy-dial__needle" :style="needleStyle">
+      <g v-if="ticks" ref="needle" class="xy-dial__needle" :style="needleStyle">
         <path :d="geo.needle" />
       </g>
     </svg>
-    <i class="xy-arc__fill" aria-hidden="true" :style="fillStyle" />
+    <i class="xy-arc__fill" aria-hidden="true" :style="fillStyle">
+      <i class="xy-arc__sweep">
+        <i ref="faceFrom" class="xy-arc__face" data-face="from" :style="{ '--v': String(fromV), opacity: 0 }" />
+        <i ref="faceTo" class="xy-arc__face" data-face="to" :style="{ '--v': String(toV) }" />
+      </i>
+    </i>
     <div class="xy-arc__read" :style="{ height: `${geo.s}px` }"><slot /></div>
   </div>
 </template>
@@ -179,10 +233,22 @@ const needleStyle = computed(() => ({
   stroke-width: 1.5;
   stroke-linecap: butt;
 }
-/* The value arc: a conic gradient from the start of the scale (225°) to the reading, cut to a ring. */
+/* The value arc, cut to a ring. Each face is a conic gradient from the start of the scale (225°) to its reading, drawn
+   once; the sweep holds them to the scale's 270° (a face turned back towards the start would show in the opening). */
 .xy-arc__fill {
   position: absolute;
   pointer-events: none;
+}
+.xy-arc__sweep {
+  position: absolute;
+  inset: 0;
+  -webkit-mask: conic-gradient(from 225deg, #000 0deg, #000 270deg, transparent 270deg);
+  mask: conic-gradient(from 225deg, #000 0deg, #000 270deg, transparent 270deg);
+}
+.xy-arc__face {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
   --end: calc(var(--v) * 270deg);
   background: conic-gradient(
     from 225deg,

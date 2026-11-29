@@ -350,3 +350,146 @@ describe('RankBars', () => {
     expect(w.findAll('.xy-rank__row.is-static')).toHaveLength(2)
   })
 })
+
+/* Review #9: with no sample anywhere, nothing answers the pointer or the keys: no cursor, no read-out. */
+describe('empty charts read nothing', () => {
+  const two = ['00:00', '01:00']
+  const emptyArea = () => base({ values: [null, null], labels: two, times: [0, HOUR] })
+  const emptyLines = () => ({ series: [{ id: 1, name: 'a', values: [null, null] }], labels: two })
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+
+  async function poke(w: VueWrapper) {
+    const svg = w.find('svg')
+    await svg.trigger('keydown', { key: 'ArrowRight' })
+    await svg.trigger('keydown', { key: 'ArrowLeft' })
+    svg.element.dispatchEvent(pointer('pointermove', 124))
+    svg.element.dispatchEvent(pointer('pointerdown', 124, 'touch'))
+    svg.element.dispatchEvent(pointer('pointermove', 300, 'touch'))
+    svg.element.dispatchEvent(pointer('pointerup', 300, 'touch'))
+    await nextTick()
+  }
+
+  it.each([
+    ['AreaChart', AreaChart, emptyArea],
+    ['FocusLines', FocusLines, emptyLines]
+  ] as const)('%s: keys, mouse and touch draw no cursor and emit no read', async (_n, C, data) => {
+    const w = mountIt(C, { data: data() })
+    await nextTick()
+    await poke(w)
+    expect(w.emitted('read')).toBeUndefined()
+    expect(w.emitted('cursor')).toBeUndefined()
+    expect(w.find('.xy-cursor').exists()).toBe(false)
+    expect(w.find('.xy-chart').attributes('data-cursor')).not.toBe('out')
+  })
+
+  it('AreaChart: samples → empty → samples drops the cursor, stays silent, then rests and reads again', async () => {
+    const w = mountIt(AreaChart, { data: base() })
+    await nextTick()
+    await w.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(w.emitted('read')?.at(-1)).toEqual([4, 'pointer'])
+    const reads = () => w.emitted('read')?.length ?? 0
+    await w.setProps({ data: emptyArea() })
+    await nextTick()
+    expect(w.emitted('cursor')?.at(-1)).toEqual([null])
+    expect(w.find('.xy-cursor').exists()).toBe(false)
+    const silent = reads()
+    await poke(w)
+    expect(reads()).toBe(silent)
+    expect(w.find('.xy-cursor').exists()).toBe(false)
+    await w.setProps({ data: base() })
+    await nextTick()
+    expect(w.emitted('read')?.at(-1)).toEqual([5, 'pin'])
+    expect(w.find('.xy-cursor').classes()).toContain('is-pinned')
+    await w.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(w.emitted('read')?.at(-1)).toEqual([4, 'pointer'])
+  })
+
+  it('FocusLines: samples → empty → samples', async () => {
+    const full = { series: [{ id: 1, name: 'a', values: [1, 2] }], labels: two }
+    const w = mountIt(FocusLines, { data: full })
+    await nextTick()
+    await w.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(w.emitted('read')?.at(-1)).toEqual([0, 'pointer'])
+    await w.setProps({ data: emptyLines() })
+    await nextTick()
+    expect(w.emitted('cursor')?.at(-1)).toEqual([null])
+    const silent = w.emitted('read')?.length
+    await poke(w)
+    expect(w.emitted('read')?.length).toBe(silent)
+    expect(w.find('.xy-cursor').exists()).toBe(false)
+    await w.setProps({ data: full })
+    await nextTick()
+    expect(w.emitted('read')?.at(-1)).toEqual([1, 'pin'])
+  })
+
+  it('a single missing bucket in a series with samples still reads', async () => {
+    const w = mountIt(AreaChart, { data: base() }) // bucket 2 is null
+    await nextTick()
+    for (let k = 0; k < 3; k++) await w.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(w.emitted('read')?.at(-1)).toEqual([2, 'pointer'])
+    expect(w.find('.xy-cursor').exists()).toBe(true)
+    const lines = mountIt(FocusLines, {
+      data: { series: [{ id: 1, name: 'a', values: [null, 3, 2] }], labels: ['0', '1', '2'] }
+    })
+    await nextTick()
+    for (let k = 0; k < 2; k++) await lines.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    await nextTick()
+    expect(lines.emitted('read')?.at(-1)).toEqual([0, 'pointer'])
+  })
+
+  it('an empty chart in a crosshair group neither publishes nor answers', async () => {
+    const a = mountIt(AreaChart, { data: base(), group: 'g-empty', id: 'full' })
+    const b = mountIt(AreaChart, { data: base({ values: [null, null, null, null, null, null] }), group: 'g-empty', id: 'none' })
+    await nextTick()
+    await a.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    await frame()
+    await nextTick()
+    expect(a.emitted('read')?.at(-1)).toEqual([4, 'pointer'])
+    expect(b.emitted('read')).toBeUndefined()
+    expect(b.find('.xy-cursor').exists()).toBe(false)
+    const before = a.emitted('read')?.length
+    await b.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    b.find('svg').element.dispatchEvent(pointer('pointermove', 124))
+    await frame()
+    await nextTick()
+    expect(a.emitted('read')?.length).toBe(before)
+    expect(b.emitted('read')).toBeUndefined()
+  })
+
+  it.each([
+    ['no buckets', []],
+    ['no bucket with a count', [{ label: '<100', lo: 0, hi: 100, count: null }]]
+  ] as const)('Histogram with %s: no read, no cursor', async (_n, buckets) => {
+    const w = mountIt(Histogram, { data: { buckets, focus: 0 } })
+    await nextTick()
+    await poke(w)
+    expect(w.emitted('read')).toBeUndefined()
+    expect(w.emitted('cursor')).toBeUndefined()
+    expect(w.findAll('.xy-hbar.is-hover')).toHaveLength(0)
+  })
+
+  it('Histogram: counts → empty drops the cursor without a pin read; a zero count still reads', async () => {
+    const full = {
+      buckets: [
+        { label: 'a', lo: 0, hi: 100, count: 0 },
+        { label: 'b', lo: 100, hi: null, count: 4 }
+      ],
+      focus: 1
+    }
+    const w = mountIt(Histogram, { data: full })
+    await nextTick()
+    await w.find('svg').trigger('keydown', { key: 'ArrowLeft' })
+    expect(w.emitted('read')?.at(-1)).toEqual([0, 'pointer'])
+    const n = w.emitted('read')?.length
+    await w.setProps({ data: { buckets: [], focus: 1 } })
+    await nextTick()
+    expect(w.emitted('cursor')?.at(-1)).toEqual([null])
+    expect(w.emitted('read')?.length).toBe(n)
+    await poke(w)
+    expect(w.emitted('read')?.length).toBe(n)
+  })
+})

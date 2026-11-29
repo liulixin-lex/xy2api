@@ -699,7 +699,7 @@ onUnmounted(() => {
   color: var(--ink-1);
 }
 .select-dropdown-portal .select-search-input::placeholder {
-  color: var(--ink-4);
+  color: var(--ink-placeholder);
 }
 .select-dropdown-portal .select-search-input:focus {
   outline: none;

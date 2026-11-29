@@ -57,7 +57,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
   position: fixed; left: 0; top: 0; bottom: 0; z-index: var(--z-bar);
   width: var(--sidebar-w); display: flex; flex-direction: column;
   background: var(--sidebar-bg); border-right: 1px solid var(--sidebar-border);
-  transition: width var(--motion-base) var(--ease-move);
+  /* 收起／展开不再过渡 width：布局一次提交，位移由 transform 完成（app.css「Folding」、AppLayout → sidebarSlide.ts） */
   overflow: hidden;
 }
 :root.sidebar-collapsed .sidebar { width: var(--sidebar-w-collapsed); }
@@ -105,7 +105,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
    --------------------------------------------------------------------- */
 .main-col {
   margin-left: var(--sidebar-w); min-width: 0; padding: var(--gutter) var(--gutter) 48px;
-  transition: margin-left var(--motion-base) var(--ease-move);
+  /* margin-left 同上：一次提交，主列用 transform 滑到位 */
   container-type: inline-size; container-name: maincol;
 }
 :root.sidebar-collapsed .main-col { margin-left: var(--sidebar-w-collapsed); }

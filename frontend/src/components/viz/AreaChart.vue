@@ -72,6 +72,11 @@ const n = computed(() => Math.max(props.data.slots ?? props.data.values.length, 
 const limit = computed(() => props.data.limit ?? props.data.values.length - 1)
 const pin = computed(() => props.data.pin ?? limit.value)
 
+/** No series has a sample: the grid alone, no cursor and no read-out (a single missing bucket still reads). */
+const noSamples = computed(() =>
+  isEmpty([props.data.values, props.data.compare, ...(props.data.overlays ?? []).map((o) => o.values)])
+)
+
 const cart = useCartesian({
   host,
   svg,
@@ -86,6 +91,7 @@ const cart = useCartesian({
   group: () => props.group,
   id: props.id ?? uid,
   keys: () => props.keys,
+  empty: () => noSamples.value,
   onRead: (i, how) => emit('read', i, how),
   onCursor: (i) => emit('cursor', i),
   onOut: () => emit('out')
@@ -181,7 +187,7 @@ onMounted(() => {
       const mode: MorphMode = props.data !== lastData ? props.mode : 'none'
       lastData = props.data
       morph.set(L.state, mode, g.value.H - g.value.B)
-      if (cart.cursor.value === REST) emit('read', pin.value, 'pin')
+      if (cart.cursor.value === REST && !L.empty) emit('read', pin.value, 'pin')
     },
     { immediate: true }
   )
@@ -199,7 +205,7 @@ const cur = computed(() => {
   const G = g.value
   if (!f || c === OUT) return null
   const i = c >= 0 ? c : pin.value
-  if (i == null || i < 0 || i >= n.value || (L.empty && c < 0)) return null
+  if (i == null || i < 0 || i >= n.value || L.empty) return null
   const x = Math.round(L.X(i)) + 0.5
   const base = G.H - G.B
   const p = f.state.v?.[i] ?? null
