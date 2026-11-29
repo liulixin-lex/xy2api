@@ -43,12 +43,12 @@
       <p v-if="account.notes" class="ad-note">{{ account.notes }}</p>
     </template>
     <template #tabs>
-      <UiSegmented :model-value="tab" size="sm" :options="TAB_OPTIONS" :aria-label="t('admin.accounts.title')" data-test="drawer-tabs" @update:model-value="emit('update:tab', $event)" />
+      <UiSegmented :model-value="shownTab" size="sm" :options="tabOptions" :aria-label="t('admin.accounts.title')" data-test="drawer-tabs" @update:model-value="emit('update:tab', $event)" />
     </template>
     <template v-if="account">
-      <AccountDrawerOverview v-if="tab === 'overview'" :key="`o${account.id}`" :account-id="account.id" @full-stats="emit('full-stats', account)" />
+      <AccountDrawerOverview v-if="shownTab === 'overview'" :key="`o${account.id}`" :account-id="account.id" @full-stats="emit('full-stats', account)" />
       <AccountDrawerQuality
-        v-else-if="tab === 'quality'"
+        v-else-if="shownTab === 'quality'"
         :key="`q${account.id}`"
         :account="account"
         :quality="account.quality"
@@ -57,14 +57,14 @@
         @open-panel="(groupId: number) => emit('open-quality', account!, groupId)"
       />
       <AccountDrawerUsage
-        v-else-if="tab === 'usage'"
+        v-else-if="shownTab === 'usage'"
         :key="`u${account.id}`"
         :account="account"
         @account-updated="emit('saved', $event)"
         @usage-loaded="(usage) => emit('usage-loaded', account!.id, usage)"
       />
       <AccountDrawerEdit
-        v-else
+        v-else-if="canManage"
         :key="`e${account.id}`"
         :account="account"
         :groups="groups"
@@ -127,7 +127,14 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 
-const TAB_OPTIONS = (['overview', 'quality', 'usage', 'edit'] as const).map((value) => ({ value, label: t(`admin.accountsDesk.drawer.tabs.${value}`) }))
+// The edit tab is for those who can manage accounts; a viewer keeps overview, quality and usage.
+const tabOptions = computed(() =>
+  (props.canManage ? (['overview', 'quality', 'usage', 'edit'] as const) : (['overview', 'quality', 'usage'] as const)).map((value) => ({
+    value,
+    label: t(`admin.accountsDesk.drawer.tabs.${value}`)
+  }))
+)
+const shownTab = computed<DrawerTab>(() => (props.tab === 'edit' && !props.canManage ? 'overview' : props.tab))
 
 const index = computed(() => (props.account ? props.ids.indexOf(props.account.id) : -1))
 const go = (step: number) => {

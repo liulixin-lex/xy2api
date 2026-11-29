@@ -58,7 +58,7 @@
           <button data-test="export" class="btn btn-secondary" :disabled="!canExport || session.busy.value" @click="requestExport">{{ t(`${key}.revealExport`) }}</button>
           <div v-if="exported" data-test="exported" class="space-y-3 rounded-lg border border-amber-200 p-3 dark:border-amber-900">
             <p class="text-sm">{{ exported.email }} · {{ t(`${key}.sources.${exported.source}`) }}</p>
-            <p class="break-all font-mono text-sm" data-test="export-secret">{{ exported.secret }}</p>
+            <p class="wrap-anywhere font-mono text-sm" data-test="export-secret">{{ exported.secret }}</p>
             <label class="flex items-center gap-2 text-sm"><input v-model="showQR" data-test="show-qr" type="checkbox" />{{ t(`${key}.showQR`) }}</label>
             <img v-if="qrCode" :src="qrCode" :alt="t(`${key}.qrAlt`)" width="200" height="200" />
             <div class="flex flex-wrap gap-2">

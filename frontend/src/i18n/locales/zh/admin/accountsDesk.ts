@@ -40,6 +40,7 @@ export default {
       overLimit: '错误率高于「{group}」参考上限 {limit}'
     },
     drawer: {
+      open: '打开 {name} 的明细',
       tabs: {
         overview: '概览',
         quality: '质量',
@@ -134,7 +135,11 @@ export default {
         full: '完整编辑',
         noGroups: '没有可选分组',
         otherPlatform: '其他平台',
-        mixedConfirm: '所选分组含其他平台，确认后保存'
+        mixedConfirm: '所选分组含其他平台，确认后保存',
+        conflict: '{fields} 刚在别处改过，保存会覆盖',
+        overwrite: '覆盖保存',
+        partSaved: '{fields} 已保存，调度未保存：{reason}',
+        listJoin: '、'
       }
     }
   }

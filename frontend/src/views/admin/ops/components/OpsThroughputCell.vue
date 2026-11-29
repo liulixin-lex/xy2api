@@ -65,6 +65,7 @@ import { AreaChart, type AreaChartData, type ChartMarker, type MorphMode, type T
 import type { OpsThroughputGroupBreakdownItem, OpsThroughputPlatformBreakdownItem } from '@/api/admin/ops'
 import { fmtCompact, fmtInt, fmtRate, type OpsBucketRow } from '../utils/opsBoard'
 import { downloadSvgPng } from '../utils/svgExport'
+import { useAppStore } from '@/stores/app'
 import { platformName } from '../utils/opsNames'
 
 const props = defineProps<{
@@ -91,6 +92,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const appStore = useAppStore()
 const PAD = { l: 20, r: 62, t: 16, b: 28 }
 const metric = ref<'qps' | 'tps'>('qps')
 const metricOptions = [
@@ -156,6 +158,10 @@ const breakdown = computed(() => {
 const chartHost = ref<HTMLElement | null>(null)
 function download() {
   const svg = chartHost.value?.querySelector('svg')
-  if (svg) void downloadSvgPng(svg, `ops-throughput-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`)
+  if (!svg) return
+  downloadSvgPng(svg, `ops-throughput-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.png`).catch((err: unknown) => {
+    console.error('[OpsThroughputCell] Failed to save the chart image', err)
+    appStore.showError(t('admin.ops.charts.downloadFailed'))
+  })
 }
 </script>

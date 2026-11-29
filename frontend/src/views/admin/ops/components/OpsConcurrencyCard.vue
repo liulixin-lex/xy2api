@@ -349,13 +349,21 @@ const displayRows = computed(() => {
   return platformRows.value
 })
 
+/*
+ * Only the newest read commits: the view (accounts or users) and the filters it was asked for travel with it, so a
+ * late answer for the other view or the old filter cannot land on the one shown.
+ */
+let loadSeq = 0
 async function loadData() {
+  const seq = ++loadSeq
+  const byUser = showByUser.value
   loading.value = true
   errorMessage.value = ''
   try {
-    if (showByUser.value) {
+    if (byUser) {
       // 用户视图模式只加载用户并发数据
       const userData = await opsAPI.getUserConcurrencyStats()
+      if (seq !== loadSeq) return
       userConcurrency.value = userData
     } else {
       // 常规模式加载账号/平台/分组数据
@@ -363,14 +371,16 @@ async function loadData() {
         opsAPI.getConcurrencyStats(props.platformFilter, props.groupIdFilter),
         opsAPI.getAccountAvailabilityStats(props.platformFilter, props.groupIdFilter)
       ])
+      if (seq !== loadSeq) return
       concurrency.value = concData
       availability.value = availData
     }
   } catch (err: any) {
+    if (seq !== loadSeq) return
     console.error('[OpsConcurrencyCard] Failed to load data', err)
     errorMessage.value = err?.response?.data?.detail || t('admin.ops.concurrency.loadFailed')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 

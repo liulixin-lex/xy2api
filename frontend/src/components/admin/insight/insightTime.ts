@@ -6,7 +6,12 @@
  *
  * - today: 24 hour slots from midnight; hours still to come are slots without a value (undefined); the running hour is
  *   the partial bucket (dashed); the reading rests on the last complete hour.
- * - h24: the last 24 whole hours, from the hour 24h before the current one up to it (the running hour is not in it).
+ * - h24: the last 24 whole hours, from the hour 24h before the current one up to it (the running hour is not in it);
+ *   always by hour, so its figures are those 24 hours whichever endpoint the chart reads.
+ * - hours over whole days are the hours that actually pass between the local midnights: 23 on the day clocks spring
+ *   forward, 25 on the day they fall back, so no hour is counted twice or lost.
+ * - points join their slots by the bucket's local label ("YYYY-MM-DD HH:00" / "YYYY-MM-DD"), not by a rebuilt
+ *   timestamp; the repeated hour of a fall-back day takes the labels in order.
  * - several days by day: one slot per day; today, when in the range, is the partial bucket.
  * - a missing bucket is null (the line breaks there); an explicit 0 from the API stays 0.
  */
@@ -62,6 +67,41 @@ export function defaultGran(range: RangeId, span: DateSpan): Gran {
   return span.start === span.end ? 'hour' : 'day'
 }
 
+/** The last 24 hours are 24 whole hours: by day they would read two calendar days instead. */
+export function granFor(range: RangeId, span: DateSpan, chosen: Gran | null): Gran {
+  if (range === 'h24') return 'hour'
+  return chosen ?? defaultGran(range, span)
+}
+
+/** The local bucket label of a slot: "YYYY-MM-DD HH:00" by hour, "YYYY-MM-DD" by day (the API's own labels). */
+export function slotKey(t: number, gran: Gran): string {
+  const d = new Date(t)
+  return gran === 'day' ? localDate(d) : `${localDate(d)} ${pad2(d.getHours())}:00`
+}
+
+/** A trend point's date as a bucket label, or null. */
+export function pointKey(date: string, gran: Gran): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}))?/.exec(date)
+  if (!m) return null
+  return gran === 'day' ? `${m[1]}-${m[2]}-${m[3]}` : `${m[1]}-${m[2]}-${m[3]} ${m[4] ?? '00'}:00`
+}
+
+/**
+ * Puts each point into the slot of the same label, in order: a label seen twice (the repeated hour when clocks fall
+ * back) fills its two slots one after the other, and no point lands in two slots.
+ */
+export function layByKey<T>(times: readonly number[], gran: Gran, points: readonly T[] | null | undefined, dateOf: (p: T) => string): Array<T | null> {
+  const queues = new Map<string, T[]>()
+  for (const p of points ?? []) {
+    const k = pointKey(dateOf(p), gran)
+    if (!k) continue
+    const q = queues.get(k)
+    if (q) q.push(p)
+    else queues.set(k, [p])
+  }
+  return times.map((t) => queues.get(slotKey(t, gran))?.shift() ?? null)
+}
+
 /** Bucket start (ms) of a trend point's date, "YYYY-MM-DD" or "YYYY-MM-DD HH:mm". */
 export function pointTime(date: string): number {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(date)
@@ -107,21 +147,12 @@ export function buildSlots<T extends { date: string }>(points: readonly T[] | nu
     const n = daysIn(o.span)
     for (let i = 0; i < n; i++) times.push(dayStart(addDays(o.span.start, i)))
   } else {
-    const n = daysIn(o.span)
-    for (let d = 0; d < n; d++) {
-      const base = addDays(o.span.start, d)
-      for (let h = 0; h < 24; h++) {
-        const [y, m, dd] = base.split('-').map(Number)
-        times.push(new Date(y, m - 1, dd, h).getTime())
-      }
-    }
+    // The hours that pass between the first midnight and the one after the last day.
+    const stop = dayStart(addDays(o.span.end, 1))
+    for (let t = dayStart(o.span.start); t < stop; t += HOUR) times.push(t)
   }
-  const byTime = new Map<number, T>()
-  for (const p of points ?? []) {
-    const t = pointTime(p.date)
-    if (Number.isFinite(t)) byTime.set(t, p)
-  }
-  const rows = times.map((t) => (t <= o.now ? (byTime.get(t) ?? null) : undefined))
+  const laid = layByKey(times, o.gran, points, (p) => p.date)
+  const rows = times.map((t, i) => (t <= o.now ? laid[i] : undefined))
   let limit = 0
   times.forEach((t, i) => {
     if (t <= o.now) limit = i

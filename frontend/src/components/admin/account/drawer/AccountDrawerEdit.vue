@@ -1,5 +1,5 @@
 <template>
-  <form class="af" novalidate data-test="drawer-edit" @submit.prevent="save(false)">
+  <form class="af" novalidate data-test="drawer-edit" @submit.prevent="save()">
     <fieldset class="af__g">
       <legend class="af__lg">{{ t('admin.accountsDesk.drawer.edit.basics') }}</legend>
       <label class="af__row">
@@ -54,9 +54,10 @@
     </fieldset>
     <div class="af__acts">
       <span class="af__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
-      <button type="button" class="btn btn--ghost btn--sm" data-test="edit-full" @click="emit('full-edit')">{{ t('admin.accountsDesk.drawer.edit.full') }}</button>
-      <button type="button" class="btn btn--ghost btn--sm" :disabled="saving" @click="reset">{{ t('admin.accountsDesk.drawer.edit.revert') }}</button>
-      <button v-if="confirmMixed" type="button" class="btn btn--danger btn--sm" :disabled="saving" data-test="edit-confirm-mixed" @click="save(true)">{{ t('common.confirm') }}</button>
+      <button v-if="canManage" type="button" class="btn btn--ghost btn--sm" data-test="edit-full" @click="emit('full-edit')">{{ t('admin.accountsDesk.drawer.edit.full') }}</button>
+      <button type="button" class="btn btn--ghost btn--sm" :disabled="saving" data-test="edit-revert" @click="reset">{{ t('admin.accountsDesk.drawer.edit.revert') }}</button>
+      <button v-if="pending === 'mixed'" type="button" class="btn btn--danger btn--sm" :disabled="saving" data-test="edit-confirm-mixed" @click="save({ mixed: true })">{{ t('common.confirm') }}</button>
+      <button v-else-if="pending === 'conflict'" type="button" class="btn btn--danger btn--sm" :disabled="saving" data-test="edit-confirm-overwrite" @click="save({ overwrite: true })">{{ t('admin.accountsDesk.drawer.edit.overwrite') }}</button>
       <button v-else type="submit" class="btn btn--primary btn--sm" :disabled="saving || !canManage" data-test="edit-save">{{ t('admin.accountsDesk.drawer.edit.save') }}</button>
     </div>
   </form>
@@ -66,11 +67,16 @@
 /**
  * The account drawer's edit tab (prototype §抽屉 编辑, wiring doc 三·2): the main fields on the first screen in the
  * table's order: name and notes, scheduling and priority, groups, concurrency and (Anthropic OAuth / setup-token) the
- * base RPM, the account rate. Only the fields that changed are sent (PUT /admin/accounts/{id}); scheduling goes through
- * its own endpoint as the switch in the table does. The base RPM lives in the account's extra settings, which a PUT
- * replaces whole: its save reads the full account first (the table's rows are the lite ones) and changes only the RPM
- * keys there, as the full editor does. A mixed-channel conflict (409) asks once and saves again with the confirmation. Everything else, credentials
- * and the platform's own settings, is in the full editor ("完整编辑").
+ * base RPM, the account rate. Everything else, credentials and the platform's own settings, is in the full editor.
+ *
+ * The row underneath is live (another admin, the table's switches), so the form keeps the values it opened with
+ * (`base`) and treats a field as edited only when the form differs from that base. Untouched fields follow the live
+ * row; edited ones keep what was typed. Saving sends only the edited fields (PUT /admin/accounts/{id}); when the live
+ * row has moved on for one of them as well, the save stops and names the fields first. Scheduling goes through its own
+ * endpoint as the switch in the table does, and the two writes report apart. A cleared note is sent as an empty
+ * string (the server clears it; null would leave it). The base RPM lives in the account's extra settings, which a PUT
+ * replaces whole: its save reads the full account first and changes only the RPM keys there, as the full editor
+ * does. A mixed-channel conflict (409) asks once and saves again with the confirmation.
  */
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -87,35 +93,98 @@ const emit = defineEmits<{ saved: [account: Account]; 'full-edit': [] }>()
 const { t } = useI18n()
 const authStore = useAuthStore()
 
-const initial = () => ({
-  name: props.account.name,
-  notes: props.account.notes ?? '',
-  schedulable: !!props.account.schedulable,
-  priority: props.account.priority ?? 0,
-  groupIds: [...(props.account.group_ids ?? [])],
-  concurrency: props.account.concurrency ?? 1,
-  baseRpm: (props.account.base_rpm ?? 0) > 0 ? (props.account.base_rpm as number) : ('' as number | ''),
-  rateMultiplier: props.account.rate_multiplier ?? 1
+const FIELDS = ['name', 'notes', 'schedulable', 'priority', 'groupIds', 'concurrency', 'baseRpm', 'rateMultiplier'] as const
+type Field = (typeof FIELDS)[number]
+type Values = {
+  name: string
+  notes: string
+  schedulable: boolean
+  priority: number
+  groupIds: number[]
+  concurrency: number
+  baseRpm: number | ''
+  rateMultiplier: number
+}
+const FIELD_LABEL: Record<Field, string> = {
+  name: 'name',
+  notes: 'notes',
+  schedulable: 'schedulable',
+  priority: 'priority',
+  groupIds: 'groups',
+  concurrency: 'concurrency',
+  baseRpm: 'baseRpm',
+  rateMultiplier: 'rateMultiplier'
+}
+
+const valuesOf = (a: Account): Values => ({
+  name: a.name,
+  notes: a.notes ?? '',
+  schedulable: !!a.schedulable,
+  priority: a.priority ?? 0,
+  groupIds: [...(a.group_ids ?? [])],
+  concurrency: a.concurrency ?? 1,
+  baseRpm: (a.base_rpm ?? 0) > 0 ? (a.base_rpm as number) : '',
+  rateMultiplier: a.rate_multiplier ?? 1
 })
-const form = reactive(initial())
+/** The base RPM as saved: a positive whole number, or 0 for no limit (empty input). */
+const rpmOf = (value: number | '' | null | undefined) => (typeof value === 'number' && value > 0 ? value : 0)
+const sameIds = (a: number[], b: number[]) => {
+  const x = [...a].sort((m, n) => m - n)
+  const y = [...b].sort((m, n) => m - n)
+  return x.length === y.length && x.every((id, i) => id === y[i])
+}
+function same<F extends Field>(field: F, x: Values[F], y: Values[F]): boolean {
+  switch (field) {
+    case 'name':
+    case 'notes':
+      return String(x).trim() === String(y).trim()
+    case 'groupIds':
+      return sameIds(x as number[], y as number[])
+    case 'baseRpm':
+      return rpmOf(x as number | '') === rpmOf(y as number | '')
+    default:
+      return x === y
+  }
+}
+const copy = <F extends Field>(field: F, v: Values[F]): Values[F] => (field === 'groupIds' ? ([...(v as number[])] as Values[F]) : v)
+const assign = <F extends Field>(target: Values, field: F, v: Values[F]) => { target[field] = copy(field, v) }
+
+const form = reactive<Values>(valuesOf(props.account))
+/** The values the form opened with, moved forward only by saves and by live changes to untouched fields */
+const base = reactive<Values>(valuesOf(props.account))
 const saving = ref(false)
 const invalid = ref<'name' | 'priority' | 'concurrency' | 'rpm' | 'rate' | null>(null)
 const message = ref('')
 const msgTone = ref<'ok' | 'err' | null>(null)
-const confirmMixed = ref(false)
+/** A save waiting on a confirmation: other-platform groups, or fields changed elsewhere meanwhile */
+const pending = ref<'mixed' | 'conflict' | null>(null)
 
 const reset = () => {
-  Object.assign(form, initial())
+  const latest = valuesOf(props.account)
+  for (const f of FIELDS) {
+    assign(form, f, latest[f])
+    assign(base, f, latest[f])
+  }
   invalid.value = null
   message.value = ''
   msgTone.value = null
-  confirmMixed.value = false
+  pending.value = null
 }
 watch(() => props.account.id, reset)
+// Fields the user has not touched follow the live row; edited ones keep what was typed.
+watch(() => valuesOf(props.account), (latest) => {
+  for (const f of FIELDS) {
+    if (!same(f, form[f], base[f])) continue
+    assign(form, f, latest[f])
+    assign(base, f, latest[f])
+  }
+})
+
+// A conflict is confirmed for the values it named; typing again asks afresh.
+watch(form, () => { if (pending.value === 'conflict') pending.value = null })
 
 const rpmApplies = computed(() => props.account.platform === 'anthropic' && (props.account.type === 'oauth' || props.account.type === 'setup-token'))
-/** The base RPM as saved: a positive whole number, or 0 for no limit (empty input). */
-const rpmOf = (value: number | '' | null | undefined) => (typeof value === 'number' && value > 0 ? value : 0)
+const edited = computed(() => FIELDS.filter((f) => (f !== 'baseRpm' || rpmApplies.value) && !same(f, form[f], base[f])))
 
 const groupChoices = computed(() => {
   const own = new Set(props.account.group_ids ?? [])
@@ -140,32 +209,55 @@ function validate(): boolean {
   return true
 }
 
-const sameIds = (a: number[], b: number[]) => a.length === b.length && [...a].sort().every((id, i) => id === [...b].sort()[i])
 const isMixedChannelConflict = (error: unknown) => {
   const apiError = error as { status?: number; error?: string } | null
   return apiError?.status === 409 && apiError.error === 'mixed_channel_warning'
 }
+const fieldNames = (fields: Field[]) => fields.map((f) => t(`admin.accountsDesk.drawer.edit.${FIELD_LABEL[f]}`)).join(t('admin.accountsDesk.drawer.edit.listJoin'))
 
-async function save(confirm = false) {
+/** Brings the saved fields' form and base to what the server answered. */
+function calibrate(fields: Field[], saved: Account) {
+  const answer = valuesOf(saved)
+  for (const f of fields) {
+    assign(form, f, answer[f])
+    assign(base, f, answer[f])
+  }
+}
+
+async function save(confirm: { mixed?: boolean; overwrite?: boolean } = {}) {
   if (!props.canManage || saving.value || !validate()) return
   const a = props.account
-  const patch: UpdateAccountRequest = {}
-  if (form.name.trim() !== a.name) patch.name = form.name.trim()
-  if ((form.notes.trim() || null) !== (a.notes || null)) patch.notes = form.notes.trim() || null
-  if (form.priority !== a.priority) patch.priority = form.priority
-  if (form.concurrency !== a.concurrency) patch.concurrency = form.concurrency
-  if (form.rateMultiplier !== (a.rate_multiplier ?? 1)) patch.rate_multiplier = Math.round(form.rateMultiplier * 10000) / 10000
-  if (!sameIds(form.groupIds, a.group_ids ?? [])) {
-    patch.group_ids = [...form.groupIds]
-    if (confirm) patch.confirm_mixed_channel_risk = true
+  const latest = valuesOf(a)
+  // Already what the row says (both sides made the same change): nothing to send for it.
+  const toSend = edited.value.filter((f) => !same(f, form[f], latest[f]))
+  const conflicts = toSend.filter((f) => !same(f, latest[f], base[f]))
+  if (conflicts.length && !confirm.overwrite) {
+    pending.value = 'conflict'
+    message.value = t('admin.accountsDesk.drawer.edit.conflict', { fields: fieldNames(conflicts) })
+    msgTone.value = 'err'
+    return
   }
-  const schedulableChanged = form.schedulable !== !!a.schedulable
-  const rpmChanged = rpmApplies.value && rpmOf(form.baseRpm) !== rpmOf(a.base_rpm)
+  for (const f of edited.value) if (!toSend.includes(f)) assign(base, f, latest[f])
+
+  const patchFields = toSend.filter((f) => f !== 'schedulable')
+  const patch: UpdateAccountRequest = {}
+  for (const f of patchFields) {
+    if (f === 'name') patch.name = form.name.trim()
+    else if (f === 'notes') patch.notes = form.notes.trim()
+    else if (f === 'priority') patch.priority = form.priority
+    else if (f === 'concurrency') patch.concurrency = form.concurrency
+    else if (f === 'rateMultiplier') patch.rate_multiplier = Math.round(form.rateMultiplier * 10000) / 10000
+    else if (f === 'groupIds') {
+      patch.group_ids = [...form.groupIds]
+      if (confirm.mixed) patch.confirm_mixed_channel_risk = true
+    }
+  }
   saving.value = true
   message.value = ''
   msgTone.value = null
+  let updated: Account | null = null
   try {
-    if (rpmChanged) {
+    if (patchFields.includes('baseRpm')) {
       const full = await adminAPI.accounts.getById(a.id)
       const extra: Record<string, unknown> = { ...((full.extra as Record<string, unknown> | undefined) ?? {}) }
       const rpm = rpmOf(form.baseRpm)
@@ -179,29 +271,43 @@ async function save(confirm = false) {
       }
       patch.extra = extra
     }
-    let updated: Account | null = null
-    if (Object.keys(patch).length) updated = await adminAPI.accounts.update(a.id, patch)
-    // The scheduling answer is the whole account as it was before the save above: only its switch is taken.
-    if (schedulableChanged) {
-      const answer = await adminAPI.accounts.setSchedulable(a.id, form.schedulable)
-      updated = { ...(updated ?? a), schedulable: answer?.schedulable ?? form.schedulable }
+    if (patchFields.length) {
+      updated = await adminAPI.accounts.update(a.id, patch)
+      calibrate(patchFields, updated)
+      emit('saved', updated)
     }
-    confirmMixed.value = false
-    if (updated) emit('saved', updated)
-    message.value = t('admin.accountsDesk.drawer.edit.saved', { time: stampTime(new Date()) })
-    msgTone.value = 'ok'
   } catch (error) {
-    if (!confirm && isMixedChannelConflict(error)) {
-      confirmMixed.value = true
-      message.value = t('admin.accountsDesk.drawer.edit.mixedConfirm')
-      msgTone.value = 'err'
-    } else {
-      message.value = extractApiErrorMessage(error, t('common.error'))
-      msgTone.value = 'err'
-    }
-  } finally {
     saving.value = false
+    if (!confirm.mixed && isMixedChannelConflict(error)) {
+      pending.value = 'mixed'
+      message.value = t('admin.accountsDesk.drawer.edit.mixedConfirm')
+    } else {
+      pending.value = null
+      message.value = extractApiErrorMessage(error, t('common.error'))
+    }
+    msgTone.value = 'err'
+    return
   }
+  pending.value = null
+  if (toSend.includes('schedulable')) {
+    try {
+      // The scheduling answer is the whole account as it was before the save above: only its switch is taken.
+      const answer = await adminAPI.accounts.setSchedulable(a.id, form.schedulable)
+      const next = answer?.schedulable ?? form.schedulable
+      form.schedulable = next
+      base.schedulable = next
+      emit('saved', { ...(updated ?? props.account), schedulable: next })
+    } catch (error) {
+      saving.value = false
+      const reason = extractApiErrorMessage(error, t('common.error'))
+      message.value = patchFields.length ? t('admin.accountsDesk.drawer.edit.partSaved', { fields: fieldNames(patchFields), reason }) : reason
+      msgTone.value = 'err'
+      return
+    }
+  }
+  saving.value = false
+  message.value = t('admin.accountsDesk.drawer.edit.saved', { time: stampTime(new Date()) })
+  msgTone.value = 'ok'
 }
 </script>
 

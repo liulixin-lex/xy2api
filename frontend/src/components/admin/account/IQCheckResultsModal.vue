@@ -38,10 +38,10 @@
           <div class="min-w-0 space-y-1">
             <p class="flex flex-wrap items-center gap-2">
               <span class="badge" :class="verdictBadge(current)">{{ verdictLabel(current) }}</span>
-              <span class="break-all text-sm text-gray-500 dark:text-dark-400">{{ current.model }}</span>
+              <span class="wrap-anywhere text-sm text-gray-500 dark:text-dark-400">{{ current.model }}</span>
             </p>
             <p class="text-sm text-gray-800 dark:text-gray-200" data-testid="iq-verdict-explain">{{ verdictExplain(current) }}</p>
-            <p v-if="current.gate_active && current.gate_model && current.gate_model !== current.model" class="break-all text-xs text-gray-500 dark:text-dark-400" data-testid="iq-gate-model">{{ t('admin.accounts.iqGateModel', { model: current.gate_model }) }}</p>
+            <p v-if="current.gate_active && current.gate_model && current.gate_model !== current.model" class="wrap-anywhere text-xs text-gray-500 dark:text-dark-400" data-testid="iq-gate-model">{{ t('admin.accounts.iqGateModel', { model: current.gate_model }) }}</p>
             <p v-if="current.state === 'paused'" class="text-sm text-amber-700 dark:text-amber-400" data-testid="iq-paused">{{ pausedLine(current) }}</p>
           </div>
           <button type="button" class="btn btn-primary inline-flex shrink-0 items-center gap-2" data-testid="iq-run-target" :disabled="running !== null || iqTargetBusy(current)" @click="run(current.model)">
@@ -129,9 +129,9 @@
                       <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqReportedModel') }}</dt>
                       <dd class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="iq-reported-model">
                         <template v-if="declarations(attempt).length">
-                          <span v-for="item in declarations(attempt)" :key="item.source" class="break-all text-gray-900 dark:text-gray-100"><span class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqDeclarationSources.' + item.source) }}</span> {{ item.values.join(', ') }}</span>
+                          <span v-for="item in declarations(attempt)" :key="item.source" class="wrap-anywhere text-gray-900 dark:text-gray-100"><span class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqDeclarationSources.' + item.source) }}</span> {{ item.values.join(', ') }}</span>
                         </template>
-                        <span v-else class="break-all text-gray-900 dark:text-gray-100">{{ attempt.reported_model || '—' }}</span>
+                        <span v-else class="wrap-anywhere text-gray-900 dark:text-gray-100">{{ attempt.reported_model || '—' }}</span>
                         <span v-if="attempt.model_class" class="badge" :class="classBadge(attempt)" data-testid="iq-model-class">{{ classLabel(attempt.model_class) }}</span>
                         <span v-if="attempt.diagnostic?.model_identity?.flags?.includes('source_disagreement')" class="badge badge-warning">{{ t('admin.accounts.iqSourceDisagreement') }}</span>
                       </dd>
@@ -142,7 +142,7 @@
                     <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-xs">
                       <template v-for="row in technicalRows(attempt)" :key="row.key">
                         <dt class="text-gray-500 dark:text-dark-400">{{ row.label }}</dt>
-                        <dd class="break-words tabular-nums text-gray-900 dark:text-gray-100" :class="row.key === 'request_id' && 'select-all break-all font-mono'" :data-testid="'iq-tech-' + row.key">{{ row.value }}</dd>
+                        <dd class="break-words tabular-nums text-gray-900 dark:text-gray-100" :class="row.key === 'request_id' && 'select-all wrap-anywhere font-mono'" :data-testid="'iq-tech-' + row.key">{{ row.value }}</dd>
                       </template>
                     </dl>
                   </details>

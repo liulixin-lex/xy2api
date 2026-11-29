@@ -74,6 +74,11 @@
 
 /* ---------- request drawer ---------- */
 .uq-empty { margin: 4px 0 8px; color: var(--ink-3); font-size: var(--fs-small); }
+.uq-empty--err { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
+.uq-retry { all: unset; cursor: pointer; color: var(--accent-ink); font-weight: var(--fw-medium); padding: 2px 6px; border-radius: var(--r-ctl); }
+.uq-retry:hover { background: var(--surface-hover); }
+.uq-retry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (pointer: coarse) { .uq-retry { padding: 12px 10px; } }
 .uq-dkv { margin-top: 12px; }
 .uq-dkv dd.uq-sub { margin-top: 2px; font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-chain { display: flex; align-items: stretch; gap: 0; }

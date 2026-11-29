@@ -14,6 +14,8 @@
  * - `swapKey`: a change cross-fades the block (range, metric or source changed); polling keeps it still.
  * - `icons`: a glyph at the row's end says what a press does (funnel = filters the table, arrow = opens the detail,
  *   chevron = lists the rest).
+ * - `aux`: a row may carry a second action of its own (e.g. a row that filters the table also opens the users behind
+ *   it): a button at the row's end, focusable, emitting `aux`.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import FlowRibbons from './FlowRibbons.vue'
@@ -45,6 +47,8 @@ export interface FlowRow {
   icon?: 'filter' | 'chevronRight' | 'chevronDown'
   /** Accessible name for the row's action. */
   actLabel?: string
+  /** A second action at the row's end (its accessible name and tip), emitted as `aux`. */
+  aux?: { label: string }
 }
 
 type Id = string | number
@@ -71,6 +75,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   pick: [row: FlowRow, el: HTMLElement]
   more: [row: FlowRow, el: HTMLElement]
+  aux: [row: FlowRow, el: HTMLElement]
 }>()
 
 const ICON: Record<Exclude<FlowAct, 'none'>, 'filter' | 'chevronRight' | 'chevronDown'> = {
@@ -145,7 +150,7 @@ async function fit() {
   await nextTick()
   const host = list.value
   if (!host || !host.isConnected || !host.getBoundingClientRect().width) return
-  const els = Array.from(host.querySelectorAll<HTMLElement>(':scope > .mrow'))
+  const els = Array.from(host.querySelectorAll<HTMLElement>(':scope > .mrow-li > .mrow'))
   const need: number[] = []
   const wr: boolean[] = []
   els.forEach((el, i) => {
@@ -185,14 +190,14 @@ async function fit() {
 
 function onOver(e: PointerEvent) {
   if (e.pointerType !== 'mouse') return
-  const r = (e.target as Element).closest<HTMLElement>('.mrow')
+  const r = (e.target as Element).closest<HTMLElement>('.mrow, .mrow__aux')
   if (r) preview.value = props.rows.find((x) => same(r.dataset.id, x.id))?.id ?? null
 }
 function onLeave(e: PointerEvent) {
   if (e.pointerType === 'mouse') preview.value = null
 }
 function onFocusIn(e: FocusEvent) {
-  const r = (e.target as Element).closest<HTMLElement>('.mrow')
+  const r = (e.target as Element).closest<HTMLElement>('.mrow, .mrow__aux')
   if (r && r.matches(':focus-visible')) preview.value = props.rows.find((x) => same(r.dataset.id, x.id))?.id ?? null
 }
 function onFocusOut() {
@@ -267,36 +272,47 @@ defineExpose({ fit: refit })
       @focusin="onFocusIn"
       @focusout="onFocusOut"
     >
-      <component
-        :is="live(r) ? 'button' : 'div'"
-        v-for="(r, i) in rows"
-        :key="r.id"
-        v-tip="tipOf(i)"
-        :type="live(r) ? 'button' : undefined"
-        class="mrow"
-        :class="{
-          'is-open': same(open, r.id),
-          'is-on': same(focus, r.id),
-          'is-hl': same(preview, r.id),
-          'is-inert': !live(r),
-          'is-wrap': wrap[i],
-          'is-cut': !!tipOf(i)
-        }"
-        role="listitem"
-        :data-id="r.id"
-        :data-act="live(r) ? r.act : undefined"
-        :aria-pressed="r.act === 'filter' ? String(same(focus, r.id)) : undefined"
-        :aria-label="live(r) && r.actLabel ? r.actLabel : undefined"
-        :tabindex="!live(r) && tipOf(i) ? 0 : undefined"
-        :style="{ '--c': r.color, height: `${rowH}px` }"
-        @click="onClick(r, $event)"
-      >
-        <span class="mrow__nm"><i class="mrow__key"></i><span class="mrow__name">{{ r.name }}</span></span>
-        <span class="mrow__v num">{{ r.value }}</span>
-        <span class="mrow__mt num">{{ metaShown(i) }}</span>
-        <span class="mrow__pc num">{{ pctOf(r) }}</span>
-        <span v-if="icons" class="mrow__go" aria-hidden="true"><Icon v-if="iconOf(r)" :name="iconOf(r)!" size="xs" /></span>
-      </component>
+      <div v-for="(r, i) in rows" :key="r.id" class="mrow-li" :class="{ 'has-aux': !!r.aux }" role="listitem">
+        <component
+          :is="live(r) ? 'button' : 'div'"
+          v-tip="tipOf(i)"
+          :type="live(r) ? 'button' : undefined"
+          class="mrow"
+          :class="{
+            'is-open': same(open, r.id),
+            'is-on': same(focus, r.id),
+            'is-hl': same(preview, r.id),
+            'is-inert': !live(r),
+            'is-wrap': wrap[i],
+            'is-cut': !!tipOf(i)
+          }"
+          :data-id="r.id"
+          :data-act="live(r) ? r.act : undefined"
+          :aria-pressed="r.act === 'filter' ? String(same(focus, r.id)) : undefined"
+          :aria-label="live(r) && r.actLabel ? r.actLabel : undefined"
+          :tabindex="!live(r) && tipOf(i) ? 0 : undefined"
+          :style="{ '--c': r.color, height: `${rowH}px` }"
+          @click="onClick(r, $event)"
+        >
+          <span class="mrow__nm"><i class="mrow__key"></i><span class="mrow__name">{{ r.name }}</span></span>
+          <span class="mrow__v num">{{ r.value }}</span>
+          <span class="mrow__mt num">{{ metaShown(i) }}</span>
+          <span class="mrow__pc num">{{ pctOf(r) }}</span>
+          <span v-if="icons" class="mrow__go" aria-hidden="true"><Icon v-if="iconOf(r)" :name="iconOf(r)!" size="xs" /></span>
+        </component>
+        <button
+          v-if="r.aux"
+          v-tip="r.aux.label"
+          type="button"
+          class="mrow__aux"
+          :class="{ 'is-hl': same(preview, r.id) }"
+          :data-id="r.id"
+          :aria-label="r.aux.label"
+          @click="emit('aux', r, $event.currentTarget as HTMLElement)"
+        >
+          <Icon name="users" size="xs" />
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -315,7 +331,22 @@ defineExpose({ fit: refit })
   transition: opacity var(--motion-fast) var(--ease-out), background-color var(--motion-fast);
 }
 .flow--go .mrow { grid-template-columns: minmax(0, 1fr) auto 12px; column-gap: 8px; padding-right: calc(var(--cell-pad-x) - 6px); }
-.mrow:first-child { border-top-color: transparent; }
+.mrow-li { position: relative; }
+.mrow-li:first-child > .mrow { border-top-color: transparent; }
+.flow .mrow-li.has-aux > .mrow { padding-right: calc(var(--cell-pad-x) + 34px); }
+.mrow__aux {
+  all: unset; box-sizing: border-box; position: absolute; top: 1px; right: calc(var(--cell-pad-x) - 8px); bottom: 0; width: 36px;
+  display: grid; place-items: center; color: var(--ink-3); cursor: pointer; border-radius: var(--r-ctl);
+  transition: color var(--motion-fast), background-color var(--motion-fast);
+}
+.mrow__aux:hover { background: var(--surface-hover); color: var(--ink-1); }
+.mrow__aux:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; color: var(--ink-1); }
+.mrow__aux svg { width: 14px; height: 14px; }
+.flow__rows.is-previewing .mrow__aux:not(.is-hl) { opacity: 0.38; }
+@media (pointer: coarse) {
+  .mrow__aux { width: 44px; }
+  .flow .mrow-li.has-aux > .mrow { padding-right: calc(var(--cell-pad-x) + 42px); }
+}
 button.mrow { cursor: pointer; }
 button.mrow:hover { background: var(--surface-hover); }
 .mrow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }

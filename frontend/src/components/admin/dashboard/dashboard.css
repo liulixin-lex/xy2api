@@ -42,6 +42,7 @@
 .dash-t12__read > span { white-space: nowrap; }
 .dash-t12__chart { padding-bottom: 6px; }
 .dash-ulist__head { gap: 8px; }
+.dash-days { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
 .dash-ulist__h { font-size: var(--fs-micro); color: var(--ink-3); display: inline-flex; gap: 6px; align-items: baseline; padding-right: 54px; }
 .dash-ulist__h b { color: var(--ink-2); font-weight: var(--fw-medium); font-size: var(--fs-small); }
 .dash-ulist__rank {

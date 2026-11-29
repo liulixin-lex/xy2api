@@ -39,7 +39,7 @@
           <span class="dsec__title">{{ t('admin.insight.dash.drawer.topBy', { sort: sortLabel, n: contrib?.length ?? 0 }) }}</span>
           <span class="dsec__read">{{ t('admin.insight.dash.drawer.shareOfModel') }} <b class="num">{{ contribShare }}</b></span>
         </div>
-        <p v-if="busy" class="d-empty">…</p>
+        <p v-if="busy" class="d-empty" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
         <p v-else-if="failed" class="d-empty">{{ t('admin.insight.loadFailed') }}</p>
         <p v-else-if="!contrib?.length" class="d-empty">{{ t('admin.insight.dash.drawer.noRows') }}</p>
         <div v-else class="d-rank" :style="{ '--c': m.color }">
@@ -57,7 +57,7 @@
 
     <!-- user: trend, models, groups -->
     <template v-else-if="kind === 'user'">
-      <p v-if="busy" class="d-empty dsec">…</p>
+      <p v-if="busy" class="d-empty dsec" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
       <p v-else-if="failed" class="d-empty dsec">{{ t('admin.insight.loadFailed') }}</p>
       <template v-else-if="userSnap">
         <div v-if="tab === 'trend'" class="dsec">
@@ -106,7 +106,7 @@
     <!-- charged ranking -->
     <template v-else-if="kind === 'ranking'">
       <div class="dsec">
-        <p v-if="!d.ranking.value" class="d-empty">{{ d.failed.ranking ? t('admin.insight.loadFailed') : '…' }}</p>
+        <p v-if="!d.ranking.value" class="d-empty" :role="d.failed.ranking ? undefined : 'status'">{{ d.failed.ranking ? t('admin.insight.loadFailed') : t('admin.insight.usage.kpi.loading') }}</p>
         <div v-else class="d-rank" style="--c: var(--m-cost)">
           <button v-for="(u, i) in d.ranking.value.ranking" :key="u.user_id" type="button" class="d-rank__row is-link" data-testid="dash-ranking-row" @click="emit('go-usage', u.user_id)">
             <span class="num d-rank__rk">{{ pad2(i + 1) }}</span>

@@ -116,3 +116,65 @@ describe('ops undelivered requests', () => {
     expect(w.find('[data-testid="resilience-undelivered-empty"]').exists()).toBe(true)
   })
 })
+
+/* Review item 20: each list commits only its newest read, so a late answer cannot replace the page or window shown. */
+describe('ops lists keep the newest read', () => {
+  function deferred<T>() {
+    let resolve!: (v: T) => void
+    const promise = new Promise<T>((r) => (resolve = r))
+    return { promise, resolve }
+  }
+  const row = (id: number, model: string) => ({
+    id, gateway_request_id: `gw-${id}`, request_id: `r${id}`, client_request_id: '', user_id: 2, api_key_id: 4, group_id: 3, platform: 'openai',
+    model, inbound_endpoint: '/v1/responses', disconnect_stage: 'pre_output', duration_ms: 1000, estimated_upstream_cost: 0, billed: false, created_at: '2026-10-15T08:00:00Z'
+  })
+  const pageOf = (n: number) => ({ items: [row(n, `model-page-${n}`)], total: 60, page: n, page_size: 20, pages: 3 })
+  beforeEach(() => vi.clearAllMocks())
+
+  it('undelivered: a page-2 answer landing after page 3 was asked for does not replace page 3', async () => {
+    const waits: Array<ReturnType<typeof deferred<ReturnType<typeof pageOf>>>> = []
+    mocks.list.mockImplementation(() => {
+      const d = deferred<ReturnType<typeof pageOf>>()
+      waits.push(d)
+      return d.promise
+    })
+    const w = mount(OpsUndeliveredTable, { props: { refreshToken: 0, groups }, global: { stubs } })
+    waits[0]!.resolve(pageOf(1))
+    await flushPromises()
+    const next = () => w.get('[aria-label="pagination.next"]')
+    await next().trigger('click') // page 2: A
+    await w.setProps({ refreshToken: 1 }) // the board's refresh, page 2 again: B
+    waits[2]!.resolve(pageOf(2)) // B lands, loading ends
+    await flushPromises()
+    await next().trigger('click') // page 3: C
+    waits[3]!.resolve(pageOf(3))
+    await flushPromises()
+    expect(w.text()).toContain('model-page-3')
+    waits[1]!.resolve(pageOf(2)) // A, the leftover page-2 answer
+    await flushPromises()
+    expect(w.text()).toContain('model-page-3')
+    expect(w.text()).not.toContain('model-page-2')
+    expect(w.text()).toContain('41–41')
+  })
+
+  it('resilience: a refresh for the old window answering late does not replace the new window', async () => {
+    const waits: Array<ReturnType<typeof deferred<unknown>>> = []
+    mocks.stats.mockImplementation(() => {
+      const d = deferred<unknown>()
+      waits.push(d)
+      return d.promise
+    })
+    const w = mount(OpsResilienceCard, { props: { refreshToken: 0, groups }, global: { stubs } })
+    await w.setProps({ refreshToken: 1 }) // 1h again
+    w.findComponent({ name: 'UiSegmented' }).vm.$emit('update:modelValue', '5m')
+    await flushPromises()
+    expect(mocks.stats).toHaveBeenLastCalledWith('5m')
+    waits[2]!.resolve({ window_seconds: 300, scope: 'instance', counters: [{ name: 'keepalive_committed', group_id: 3, label: 'x', count: 7 }] })
+    await flushPromises()
+    waits[1]!.resolve({ window_seconds: 3600, scope: 'instance', counters: [{ name: 'keepalive_committed', group_id: 3, label: 'x', count: 99 }] })
+    waits[0]!.resolve({ window_seconds: 3600, scope: 'instance', counters: [] })
+    await flushPromises()
+    expect(w.get('[data-testid="resilience-totals"]').text()).toContain('keepalive_committed 7')
+  })
+})
+

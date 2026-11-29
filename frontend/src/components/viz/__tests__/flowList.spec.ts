@@ -119,4 +119,20 @@ describe('FlowList', () => {
       HTMLElement.prototype.getBoundingClientRect = box
     }
   })
+
+  it('gives a row its own second action: a focusable button at its end that emits aux, not pick', async () => {
+    const withAux = rows.map((r) => (r.id === 'b' ? { ...r, aux: { label: 'users of b' } } : r))
+    const w = mountList({ rows: withAux })
+    expect(w.findAll('[role="listitem"]')).toHaveLength(4)
+    const aux = w.findAll('.mrow__aux')
+    expect(aux).toHaveLength(1)
+    expect(aux[0].element.tagName).toBe('BUTTON')
+    expect(aux[0].attributes('aria-label')).toBe('users of b')
+    await aux[0].trigger('click')
+    expect(w.emitted('aux')?.[0]?.[0]).toMatchObject({ id: 'b' })
+    expect(w.emitted('pick')).toBeUndefined()
+    await w.get('.mrow[data-id="b"]').trigger('click')
+    expect(w.emitted('pick')).toHaveLength(1)
+  })
 })
+

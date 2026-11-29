@@ -1,6 +1,8 @@
 /**
  * Saves a chart's SVG as a PNG. The chart draws with theme variables and stylesheet rules, which a standalone image
  * cannot resolve, so every element's computed paint is written inline first; the paper's colour goes underneath.
+ * The namespace declaration is the serializer's own (the clone is an SVG-namespace element): writing an `xmlns`
+ * attribute by hand would come out twice and the image would not parse. A failure rejects, so the caller can say so.
  */
 const PROPS = [
   'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin',
@@ -17,8 +19,15 @@ export function inlineSvg(svg: SVGSVGElement): SVGSVGElement {
     const style = PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(';')
     dst[i]?.setAttribute('style', style)
   })
-  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   return clone
+}
+
+/** The standalone SVG document for a chart: inline paint, its size, one namespace declaration. */
+export function svgDocument(svg: SVGSVGElement, w: number, h: number): string {
+  const clone = inlineSvg(svg)
+  clone.setAttribute('width', String(w))
+  clone.setAttribute('height', String(h))
+  return new XMLSerializer().serializeToString(clone)
 }
 
 function paperColor(el: Element): string {
@@ -33,10 +42,7 @@ export async function downloadSvgPng(svg: SVGSVGElement, filename: string, scale
   const box = svg.getBoundingClientRect()
   const w = Math.max(1, Math.round(box.width))
   const h = Math.max(1, Math.round(box.height))
-  const clone = inlineSvg(svg)
-  clone.setAttribute('width', String(w))
-  clone.setAttribute('height', String(h))
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }))
+  const url = URL.createObjectURL(new Blob([svgDocument(svg, w, h)], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const img = new Image()
     await new Promise<void>((resolve, reject) => {
@@ -48,7 +54,7 @@ export async function downloadSvgPng(svg: SVGSVGElement, filename: string, scale
     canvas.width = w * scale
     canvas.height = h * scale
     const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    if (!ctx) throw new Error('canvas 2d context unavailable')
     ctx.scale(scale, scale)
     ctx.fillStyle = paperColor(svg)
     ctx.fillRect(0, 0, w, h)

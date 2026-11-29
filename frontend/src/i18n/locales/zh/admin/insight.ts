@@ -36,6 +36,8 @@ export default {
       output: '输出',
       cacheRead: '缓存读',
       cacheWrite: '缓存写',
+      hitRate: '命中率',
+      parts: 'Token 分量',
       standard: '标准',
       actual: '实扣',
       noSample: '无样本'
@@ -84,6 +86,8 @@ export default {
         billingMode: '计费模式'
       },
       dist: {
+        metaCostAcct: 'Token {tok} · 标准 {cost} · 账号成本 {acct}',
+        contrib: '用户贡献',
         label: '分布',
         model: '模型',
         group: '分组',
@@ -107,6 +111,9 @@ export default {
         openContrib: '查看 {name} 的用户贡献'
       },
       contrib: {
+        notIncluded: '未含 {what}',
+        modelFilter: '请求模型筛选',
+        mismatch: '上游模型不一致',
         sub: '{kind} · {range}',
         unfiltered: '未套用筛选',
         topBy: '按{metric}前 {n} 人',
@@ -146,7 +153,8 @@ export default {
         markFirstOutput: '首输出',
         attempts: '尝试链',
         attemptsRead: '{n} 次 · 跨度 {span}',
-        attemptsExpired: '尝试记录已过期或缺样本',
+        attemptsExpired: '尝试记录已过保留期',
+        attemptsNone: '这次请求没有记下尝试样本',
         outcomeOk: '成功',
         outcomeTimeout: '超时',
         outcomeFailed: '失败',

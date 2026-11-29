@@ -13,7 +13,10 @@
       @touchstart.passive="onBandTouchStart"
       @touchend="onBandTouchEnd"
     >
-      <template v-for="id in METRIC_ORDER" :key="`at-${id}`" #[`at-${id}`]>{{ atLabel }}</template>
+      <template v-for="id in METRIC_ORDER" :key="`at-${id}`" #[`at-${id}`]>
+        <span v-if="hover >= 0" class="num">{{ labels.full[hover] }}{{ hoverRow ? '' : ` · ${t('admin.insight.read.noData')}` }}</span>
+        <template v-else>{{ atLabel }}</template>
+      </template>
       <template v-for="id in METRIC_ORDER" :key="`sub-${id}`" #[`sub-${id}`]>
         <SubLine :id="id" />
       </template>
@@ -63,11 +66,7 @@
                 <span v-if="m.id === 'cost'">{{ t('admin.insight.read.actual') }}</span>
                 <span class="ux-read__v num" :style="{ color: trendOff.length ? 'var(--ink-2)' : m.ink }">{{ full(readRow[m.field], m.kind) }}</span>
                 <span v-if="readCompare">{{ readRunning ? t('admin.insight.read.yesterdayWhole') : t('admin.insight.read.yesterday') }} <b class="num">{{ compact(readCompare[m.field], m.kind) }}</b></span>
-                <template v-if="m.id === 'tokens'">
-                  <span>{{ t('admin.insight.read.input') }} <b class="num">{{ compact(readRow.input_tokens, 'tokens') }}</b></span>
-                  <span>{{ t('admin.insight.read.output') }} <b class="num">{{ compact(readRow.output_tokens, 'tokens') }}</b></span>
-                  <span>{{ t('admin.insight.read.cacheRead') }} <b class="num">{{ compact(readRow.cache_read_tokens, 'tokens') }}</b></span>
-                </template>
+                <InsightTokenParts v-if="m.id === 'tokens'" :row="readRow" :selected="part" @select="(p: TokenPart | null) => (part = p)" />
                 <span v-else-if="m.id === 'cost'">{{ t('admin.insight.read.standard') }} <b class="num">{{ full(readRow.cost, 'money') }}</b></span>
                 <span v-else>{{ t('admin.insight.read.perMinute') }} <b class="num">{{ full(readRow.requests / readMinutes, 'requests') }}</b></span>
               </template>
@@ -97,6 +96,7 @@
           :pad="isPhone ? { l: 8, r: 56, t: 18, b: 28 } : { l: 20, r: 62, t: 20, b: 30 }"
           group="usage"
           @read="onRead"
+          @cursor="onCursor"
         />
       </section>
 
@@ -138,6 +138,7 @@
           :aria-label="t('admin.insight.usage.dist.label')"
           @pick="pick"
           @more="openMore"
+          @aux="(row: FlowRow, el: HTMLElement) => contribOf(row, el)"
         />
         <div v-else-if="!distLoading" class="empty"><p class="empty__t">{{ t('admin.insight.usage.dist.empty') }}</p></div>
         <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" placement="bottom-end" @select="pickMore" />
@@ -152,19 +153,21 @@
       @update:open="(v: boolean) => !v && (contrib = null)"
     >
       <template v-if="contribRow" #header>
-        <dl class="dkv" style="--dkv-cols: 4">
+        <dl class="dkv" :style="{ '--dkv-cols': contribRow.account_cost != null ? 5 : 4 }">
           <div><dt>{{ t('admin.insight.dash.drawer.requests') }}</dt><dd class="num">{{ full(contribRow.requests, 'requests') }}</dd></div>
           <div><dt>{{ t('admin.insight.dash.drawer.tokens') }}</dt><dd class="num">{{ compact(contribRow.total_tokens, 'tokens') }}</dd></div>
           <div><dt>{{ t('admin.insight.dash.drawer.actual') }}</dt><dd class="num">{{ full(contribRow.actual_cost, 'money') }}</dd></div>
           <div><dt>{{ t('admin.insight.dash.drawer.standard') }}</dt><dd class="num">{{ full(contribRow.cost, 'money') }}</dd></div>
+          <div v-if="contribRow.account_cost != null" data-testid="contrib-account-cost"><dt>{{ t('admin.insight.usage.kpi.accountCost') }}</dt><dd class="num">{{ full(contribRow.account_cost, 'money') }}</dd></div>
         </dl>
       </template>
       <div class="dsec">
         <div class="dsec__head">
           <span class="dsec__title">{{ t('admin.insight.usage.contrib.topBy', { metric: metricWord, n: contribUsers?.length ?? 0 }) }}</span>
-          <span class="dsec__read">{{ t('admin.insight.usage.contrib.shareOf') }} <b class="num">{{ contribShare }}</b></span>
+          <span v-if="contribUnaligned.length" class="dsec__read" data-testid="contrib-scope">{{ t('admin.insight.usage.contrib.notIncluded', { what: contribUnaligned.join('、') }) }}</span>
+          <span v-else class="dsec__read">{{ t('admin.insight.usage.contrib.shareOf') }} <b class="num">{{ contribShare }}</b></span>
         </div>
-        <p v-if="contribBusy" class="d-empty">…</p>
+        <p v-if="contribBusy" class="d-empty" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
         <p v-else-if="contribFailed" class="d-empty">{{ t('admin.insight.loadFailed') }}</p>
         <p v-else-if="!contribUsers?.length" class="d-empty">{{ t('admin.insight.usage.contrib.none') }}</p>
         <div v-else class="d-rank" :style="{ '--c': m.color }">
@@ -172,9 +175,9 @@
             <span class="num d-rank__rk">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="d-rank__nm">{{ u.email || `#${u.user_id}` }}</span>
             <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
-            <span class="num d-rank__s">{{ share(u[m.field], contribRow?.[m.field]) }}</span>
-            <span class="d-rank__bar"><i :style="{ width: barW(u[m.field], contribRow?.[m.field]) }"></i></span>
-            <span class="num d-rank__meta">{{ t('admin.insight.dash.drawer.requests') }} {{ full(u.requests, 'requests') }} · {{ t('admin.insight.dash.drawer.tokens') }} {{ compact(u.total_tokens, 'tokens') }} · {{ t('admin.insight.dash.drawer.actual') }} {{ full(u.actual_cost, 'money') }}</span>
+            <span class="num d-rank__s">{{ contribUnaligned.length ? '' : share(u[m.field], contribRow?.[m.field]) }}</span>
+            <span class="d-rank__bar"><i :style="{ width: barW(u[m.field], contribUnaligned.length ? contribTop : contribRow?.[m.field]) }"></i></span>
+            <span class="num d-rank__meta">{{ t('admin.insight.dash.drawer.requests') }} {{ full(u.requests, 'requests') }} · {{ t('admin.insight.dash.drawer.tokens') }} {{ compact(u.total_tokens, 'tokens') }} · {{ t('admin.insight.dash.drawer.actual') }} {{ full(u.actual_cost, 'money') }} · {{ t('admin.insight.usage.kpi.accountCost') }} {{ full(u.account_cost, 'money') }}</span>
           </div>
         </div>
       </div>
@@ -202,15 +205,20 @@ import Icon from '@/components/icons/Icon.vue'
 import { AreaChart, FlowList, Spark, type AreaChartData, type FlowRow, type MorphMode, type ReadHow } from '@/components/viz'
 import type { KpiCellDef, MenuItem } from '@/components/ui/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
+import { contribQuery, type Unaligned } from './usageContrib'
+// The contribution drawer's ranked rows (.d-rank) are styled with the dashboard's drawers; a direct visit here needs them too.
+import '@/components/admin/dashboard/dashboard.css'
 import type { AdminUsageStatsResponse, AdminUsageQueryParams } from '@/api/admin/usage'
 import type { EndpointStat, GroupStat, ModelStat, TrendDataPoint, UserBreakdownItem } from '@/types'
 import { buildSlots, elapsedMinutes, hhmm, slotLabels, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
 import { METRICS, METRIC_ORDER, axisFormat, compact, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
 type Dist = 'model' | 'group' | 'endpoint'
 type ModelSource = 'requested' | 'upstream' | 'mapping'
 type EndpointSource = 'inbound' | 'upstream' | 'path'
-interface DistItem { id: string; name: string; requests: number; total_tokens: number; actual_cost: number; cost: number; act: FlowRow['act']; kind: 'model' | 'group' | 'endpoint'; source?: string; groupId?: number }
+interface DistItem { id: string; name: string; requests: number; total_tokens: number; actual_cost: number; cost: number; account_cost?: number; act: FlowRow['act']; kind: 'model' | 'group' | 'endpoint'; source?: string; groupId?: number }
 
 const props = defineProps<{
   stats: AdminUsageStatsResponse | null
@@ -227,7 +235,6 @@ const props = defineProps<{
   groups: GroupStat[]
   endpoints: Record<EndpointSource, EndpointStat[]>
   filters: AdminUsageQueryParams
-  breakdownFilters: Record<string, unknown>
   metric: InsightMetric
   modelSource: ModelSource
   endpointSource: EndpointSource
@@ -285,41 +292,75 @@ const cells = computed<KpiCellDef[]>(() => [
   { id: 'cost', label: t('admin.insight.metric.spend'), metric: 'cost', numberKind: 'money' },
   { id: 'stat', label: t('admin.insight.usage.kpi.avgDur'), role: 'static', key: false }
 ])
-const kpiValues = computed(() => ({
-  requests: props.stats?.total_requests ?? null,
-  tokens: props.stats?.total_tokens ?? null,
-  cost: props.stats?.total_actual_cost ?? null
-}))
+/*
+ * The chart's cursor (a pointer, or a finger held on the chart on a phone) reads its bucket into the three KPIs, as
+ * on the dashboard: arriving takes effect after 60ms, leaving at once restores the range's figures. When the trend
+ * cannot follow the filters (it counts usage logs only), the KPIs stay the range's and the chart keeps its caveat.
+ */
+const hover = ref(-1)
+let hoverT: ReturnType<typeof setTimeout> | undefined
+function onCursor(i: number | null) {
+  clearTimeout(hoverT)
+  if (i == null || trendOff.value.length) {
+    hover.value = -1
+    return
+  }
+  hoverT = setTimeout(() => (hover.value = i), 60)
+}
+onBeforeUnmount(() => clearTimeout(hoverT))
+const hoverRow = computed(() => (hover.value >= 0 ? (view.value.live[hover.value] ?? null) : null))
+const kpiValues = computed(() => {
+  if (hover.value >= 0) {
+    const r = hoverRow.value
+    return { requests: r?.requests ?? null, tokens: r?.total_tokens ?? null, cost: r?.actual_cost ?? null }
+  }
+  return {
+    requests: props.stats?.total_requests ?? null,
+    tokens: props.stats?.total_tokens ?? null,
+    cost: props.stats?.total_actual_cost ?? null
+  }
+})
 const atLabel = computed(() => (props.range === 'today' ? t('admin.insight.usage.kpi.today') : props.rangeText))
 const hasRequests = computed(() => known(props.stats?.total_requests) && (props.stats?.total_requests ?? 0) > 0)
 const hasP50 = computed(() => known(props.stats?.e2e_first_output_samples) && (props.stats?.e2e_first_output_samples ?? 0) > 0 && known(props.stats?.e2e_first_output_p50_ms))
 
-/** The cells' small lines: results (1–3 only; they need not add up to all requests), cache read and output, cost. */
+/**
+ * The cells' small lines: results (1–3 only; they need not add up to all requests), cache read and output, cost.
+ * While the chart's cursor reads a bucket, what the bucket has follows it; what only the range has (results, account
+ * cost) stays and says so.
+ */
 const SubLine = defineComponent({
   props: { id: { type: String, required: true } },
   setup(p) {
     return () => {
       const st = props.stats
+      const row = hover.value >= 0 ? hoverRow.value : null
+      const reading = hover.value >= 0
       const b = (v: string) => h('b', v)
+      const rangeOnly = () => h('span', { class: 'kpi__q' }, t('admin.insight.kpi.rangeOnly'))
       if (p.id === 'requests')
-        return h('span', { class: 'ux-results' }, [
-          ['ok', 'success', st?.success] as const,
-          ['warn', 'rescued', st?.rescued] as const,
-          ['err', 'failed', st?.failed] as const
-        ].map(([tone, k, v]) => h('span', { class: 'ux-res', 'data-tone': tone }, [h('i', { class: 'status__dot' }), t(`admin.insight.usage.kpi.${k}`), b(compact(v, 'requests'))])))
-      if (p.id === 'tokens')
+        return h('span', { class: ['ux-results', { 'is-static': reading }] }, [
+          ...[
+            ['ok', 'success', st?.success] as const,
+            ['warn', 'rescued', st?.rescued] as const,
+            ['err', 'failed', st?.failed] as const
+          ].map(([tone, k, v]) => h('span', { class: 'ux-res', 'data-tone': tone }, [h('i', { class: 'status__dot' }), t(`admin.insight.usage.kpi.${k}`), b(compact(v, 'requests'))])),
+          ...(reading ? [rangeOnly()] : [])
+        ])
+      if (p.id === 'tokens') {
+        const ratio = reading ? partValue(row, 'hit_rate') : st?.cache_ratio != null ? st.cache_ratio * 100 : null
         return [
-          h('span', [t('admin.insight.usage.kpi.cacheRead'), ' ', b(st?.cache_ratio != null ? `${(st.cache_ratio * 100).toFixed(1)}%` : '—')]),
-          h('span', [t('admin.insight.usage.kpi.output'), ' ', b(compact(st?.total_output_tokens, 'tokens'))])
+          h('span', [t('admin.insight.usage.kpi.cacheRead'), ' ', b(ratio != null ? `${ratio.toFixed(1)}%` : '—')]),
+          h('span', [t('admin.insight.usage.kpi.output'), ' ', b(compact(reading ? (row?.output_tokens ?? null) : st?.total_output_tokens, 'tokens'))])
         ]
+      }
       return [
-        h('span', [t('admin.insight.usage.kpi.standard'), ' ', b(compact(st?.total_cost, 'money'))]),
-        h('span', [t('admin.insight.usage.kpi.accountCost'), ' ', b(compact(st?.total_account_cost, 'money'))])
+        h('span', [t('admin.insight.usage.kpi.standard'), ' ', b(compact(reading ? (row?.cost ?? null) : st?.total_cost, 'money'))]),
+        h('span', { class: { 'is-static': reading } }, [t('admin.insight.usage.kpi.accountCost'), ' ', b(compact(st?.total_account_cost, 'money')), ...(reading ? [rangeOnly()] : [])])
       ]
     }
   }
 })
-
 /* ---------------- trend ---------------- */
 const view = computed(() => buildSlots(props.trend, { range: props.range, span: props.span, gran: props.gran, now: props.now }))
 const labels = computed(() => slotLabels(view.value, locale.value))
@@ -354,10 +395,36 @@ const compareRows = computed(() => {
   return view.value.times.map((tm) => byHour.get(new Date(tm).getHours()) ?? null)
 })
 const compareSeries = computed(() => compareRows.value?.map((r) => (r ? (r[m.value.field] ?? null) : null)) ?? null)
+/** Under the Token metric, the part drawn instead of the total (the read-out row's toggles); null is the total. */
+const part = ref<TokenPart | null>(null)
+watch(() => props.metric, (id) => id !== 'tokens' && (part.value = null))
 const trendData = computed<AreaChartData>(() => {
   const v = view.value
   const kind = m.value.kind
   const off = trendOff.value.length > 0
+  const pv = m.value.id === 'tokens' && part.value ? partChart(v.live, part.value) : null
+  if (pv) {
+    const rows = compareRows.value
+    return {
+      values: pv.values,
+      overlays: pv.overlays,
+      slots: v.times.length,
+      times: v.times,
+      bucketMs: v.bucketMs,
+      labels: labels.value.full,
+      tickLabels: labels.value.ticks,
+      unit: v.gran,
+      maxTicks: isPhone.value ? 5 : v.gran === 'day' ? 10 : 12,
+      color: off ? 'var(--ink-3)' : pv.color,
+      partial: v.partial,
+      limit: v.limit,
+      pin: v.pin,
+      compare: off || !rows ? null : rows.map((r) => partValue(r, part.value!)),
+      fmtY: pv.fmtY,
+      fmtChip: pv.fmtChip,
+      ariaLabel: `${t('admin.insight.usage.trend.label')} · ${t('admin.insight.read.parts')}`
+    }
+  }
   return {
     values: series(props.metric),
     slots: v.times.length,
@@ -426,14 +493,14 @@ const distItems = computed<DistItem[]>(() => {
   if (dist.value === 'model') {
     const src = props.modelSource
     return (props.models[src] ?? []).map((x) => ({
-      id: x.model, name: x.model, requests: x.requests, total_tokens: x.total_tokens, actual_cost: x.actual_cost, cost: x.cost,
+      id: x.model, name: x.model, requests: x.requests, total_tokens: x.total_tokens, actual_cost: x.actual_cost, cost: x.cost, account_cost: x.account_cost,
       act: src === 'requested' ? 'filter' : 'drawer', kind: 'model', source: src
     }))
   }
   if (dist.value === 'group')
     return props.groups.map((g) => ({
       id: String(g.group_id), name: g.group_id > 0 ? g.group_name || `#${g.group_id}` : t('admin.insight.usage.dist.ungrouped'),
-      requests: g.requests, total_tokens: g.total_tokens, actual_cost: g.actual_cost, cost: g.cost,
+      requests: g.requests, total_tokens: g.total_tokens, actual_cost: g.actual_cost, cost: g.cost, account_cost: g.account_cost,
       act: g.group_id > 0 ? 'filter' : 'none', kind: 'group', groupId: g.group_id
     }))
   return (props.endpoints[props.endpointSource] ?? []).map((x) => ({
@@ -459,7 +526,9 @@ const distRows = computed<FlowRow[]>(() => {
     m.value.id === 'tokens'
       ? t('admin.insight.usage.dist.metaTokens', { req: compact(x.requests, 'requests'), cost: compact(x.actual_cost, 'money') })
       : m.value.id === 'cost'
-        ? t('admin.insight.usage.dist.metaCost', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.cost, 'money') })
+        ? x.account_cost != null
+          ? t('admin.insight.usage.dist.metaCostAcct', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.cost, 'money'), acct: compact(x.account_cost, 'money') })
+          : t('admin.insight.usage.dist.metaCost', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.cost, 'money') })
         : t('admin.insight.usage.dist.metaRequests', { tok: compact(x.total_tokens, 'tokens'), cost: compact(x.actual_cost, 'money') })
   const rows: FlowRow[] = top.map((x) => ({
     id: x.id,
@@ -470,7 +539,9 @@ const distRows = computed<FlowRow[]>(() => {
     pct: share(x[f], total),
     color: x.act === 'none' ? 'var(--rank-other)' : rankColor(rankSlot(distSpace.value, x.id)),
     act: x.act,
-    actLabel: x.act === 'filter' ? t('admin.insight.usage.dist.filterBy', { name: x.name }) : t('admin.insight.usage.dist.openContrib', { name: x.name })
+    actLabel: x.act === 'filter' ? t('admin.insight.usage.dist.filterBy', { name: x.name }) : t('admin.insight.usage.dist.openContrib', { name: x.name }),
+    // A row that filters the table also opens the users behind it, from its own button.
+    aux: x.act === 'filter' ? { label: t('admin.insight.usage.dist.openContrib', { name: x.name }) } : undefined
   }))
   if (rest.length) {
     const rv = sumOf(rest, (x) => x[f]) ?? 0
@@ -512,60 +583,89 @@ function pick(row: FlowRow, el: HTMLElement) {
 }
 const moreOpen = ref(false)
 const moreAnchor = ref<HTMLElement | null>(null)
-const moreItems = computed<MenuItem[]>(() =>
-  distSorted.value.slice(TOP).map((x) => ({
+const CONTRIB_KEY = 'contrib:'
+/** The rest: each row as in the list; then, for the rows that filter, their users behind a rule. */
+const moreItems = computed<MenuItem[]>(() => {
+  const rest = distSorted.value.slice(TOP)
+  const rows: MenuItem[] = rest.map((x) => ({
     key: x.id,
     label: x.name,
     meta: compact(x[m.value.field], m.value.kind),
     checked: x.act === 'filter' ? x.id === focusId.value : undefined,
     disabled: x.act === 'none'
   }))
-)
+  const contribs: MenuItem[] = rest
+    .filter((x) => x.act === 'filter')
+    .map((x, k) => ({ key: `${CONTRIB_KEY}${x.id}`, label: x.name, icon: 'users', meta: t('admin.insight.usage.dist.contrib'), separator: k === 0 }))
+  return [...rows, ...contribs]
+})
 function openMore(_row: FlowRow, el: HTMLElement) {
   moreAnchor.value = el
   moreOpen.value = true
 }
 function pickMore(item: MenuItem) {
+  if (item.key.startsWith(CONTRIB_KEY)) {
+    const x = distItems.value.find((i) => i.id === item.key.slice(CONTRIB_KEY.length))
+    if (x) openContrib(x)
+    return
+  }
   const x = distItems.value.find((i) => i.id === item.key)
   if (x) pickItem(x)
 }
+function contribOf(row: FlowRow, el: HTMLElement) {
+  const x = distItems.value.find((i) => i.id === row.id)
+  if (x) openContrib(x, el)
+}
 
 /* ---------------- contribution drawer ---------------- */
-const contrib = ref<{ id: string; name: string; dist: Dist; kind: 'model' | 'endpoint'; source: string } | null>(null)
+const contrib = ref<{ id: string; name: string; dist: Dist; kind: 'model' | 'group' | 'endpoint'; source: string; groupId?: number } | null>(null)
 const contribUsers = shallowRef<UserBreakdownItem[] | null>(null)
 const contribBusy = ref(false)
 const contribFailed = ref(false)
 let cseq = 0
-const contribRow = computed(() => {
+const contribRow = computed<{ requests: number; total_tokens: number; actual_cost: number; cost: number; account_cost?: number } | null>(() => {
   const c = contrib.value
   if (!c) return null
   if (c.kind === 'model') return (props.models[c.source as ModelSource] ?? []).find((x) => x.model === c.id) ?? null
+  if (c.kind === 'group') return props.groups.find((g) => g.group_id === c.groupId) ?? null
   return (props.endpoints[c.source as EndpointSource] ?? []).find((x) => x.endpoint === c.id) ?? null
 })
+const UNALIGNED_LABEL: Record<Unaligned, string> = {
+  model: 'admin.insight.usage.contrib.modelFilter',
+  result: 'admin.insight.usage.trend.result',
+  requestId: 'admin.insight.usage.trend.requestId',
+  billingMode: 'admin.insight.usage.trend.billingMode',
+  mismatch: 'admin.insight.usage.contrib.mismatch'
+}
+const contribAsk = computed(() => {
+  const c = contrib.value
+  return c ? contribQuery({ kind: c.kind, id: c.id, source: c.source, groupId: c.groupId }, props.filters) : null
+})
+/** Filters the contribution cannot carry: then no share, the figures alone, and what is left out. */
+const contribUnaligned = computed(() => (contribAsk.value?.unaligned ?? []).map((k) => t(UNALIGNED_LABEL[k])))
+const contribTop = computed(() => Math.max(0, ...(contribUsers.value ?? []).map((u) => u[m.value.field] ?? 0)))
 const contribSub = computed(() => {
   const c = contrib.value
   if (!c) return undefined
-  const kind = t(`admin.insight.usage.dist.${c.kind === 'model' ? c.source : srcKeyOf(c.source)}`)
+  const kind = c.kind === 'group' ? t('admin.insight.usage.dist.group') : t(`admin.insight.usage.dist.${c.kind === 'model' ? c.source : srcKeyOf(c.source)}`)
   return t('admin.insight.usage.contrib.sub', { kind, range: props.rangeText })
 })
 const srcKeyOf = (s: string) => ({ inbound: 'inbound', upstream: 'upstreamEndpoint', path: 'path' } as Record<string, string>)[s] ?? s
 const contribShare = computed(() => share(sumOf(contribUsers.value, (u) => u[m.value.field]), contribRow.value?.[m.value.field]))
 const barW = (v: number | null | undefined, whole: number | null | undefined) =>
   v != null && whole && whole > 0 ? `${Math.max(0.5, Math.min(100, (v / whole) * 100)).toFixed(2)}%` : '0%'
-
 async function loadContrib() {
-  const c = contrib.value
-  if (!c) return
+  const ask = contribAsk.value
+  if (!ask) return
   const s = ++cseq
   contribBusy.value = true
   contribFailed.value = false
   contribUsers.value = null
   try {
     const r = await getUserBreakdown({
-      ...props.breakdownFilters,
+      ...ask.params,
       start_date: props.span.start,
       end_date: props.span.end,
-      ...(c.kind === 'model' ? { model: c.id, model_source: c.source as ModelSource } : { endpoint: c.id, endpoint_type: c.source as EndpointSource }),
       sort_by: m.value.sortBy,
       limit: 50
     })
@@ -577,9 +677,10 @@ async function loadContrib() {
   }
 }
 function openContrib(x: DistItem, _el?: HTMLElement) {
-  contrib.value = { id: x.id, name: x.name, dist: dist.value, kind: x.kind === 'model' ? 'model' : 'endpoint', source: x.source ?? 'requested' }
+  contrib.value = { id: x.id, name: x.name, dist: dist.value, kind: x.kind, source: x.source ?? 'requested', groupId: x.groupId }
   void loadContrib()
 }
 watch(() => props.metric, () => contrib.value && void loadContrib())
+watch(() => props.filters, () => contrib.value && void loadContrib(), { deep: true })
 watch(() => [props.span.start, props.span.end], () => (contrib.value = null))
 </script>

@@ -55,7 +55,7 @@
       <div class="divide-y divide-gray-200 dark:divide-dark-600" aria-live="polite" data-testid="state-model-statuses">
         <div v-for="ticket in status.tickets ?? []" :key="ticket.model" class="space-y-2 py-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="break-all text-sm font-medium text-gray-900 dark:text-white">{{ ticket.model }}</span>
+            <span class="wrap-anywhere text-sm font-medium text-gray-900 dark:text-white">{{ ticket.model }}</span>
             <button type="button" class="btn btn-secondary btn-sm" :disabled="busy || dirty || proxyChanged || !status.enabled || !status.global_enabled" @click="harvest(ticket.model)">{{ t('admin.accounts.stateTicket.reacquire') }}</button>
           </div>
           <dl class="grid gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300 sm:grid-cols-3">

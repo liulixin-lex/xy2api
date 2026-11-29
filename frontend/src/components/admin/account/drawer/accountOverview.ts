@@ -30,6 +30,8 @@ export interface OverviewView {
   sums: { requests: number | null; tokens: number | null; user_cost: number | null; actual_cost: number | null; cost: number | null }
   /** Days with a record. */
   active: number
+  /** The last slot is today, still running. */
+  partial: boolean
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -52,14 +54,23 @@ function sumOf(rows: Array<AccountUsageHistory | null>, field: keyof AccountUsag
   return any ? total : null
 }
 
+const localDay = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
 /**
- * The range's days, ending at the answer's today (its summary's today, else its last history day): `days` slots, the
- * history placed by date.
+ * The range's days, ending on the day the query was asked (the server reads `days` days up to its today): `days` slots,
+ * the history placed by date, a day without a record left empty. The answer names its today only when that day has
+ * usage, so the end is the asking day in the calendar, moved on to the answer's own today or its last history day if
+ * the site's calendar is already ahead. The last slot is running only while it is still today; an account last used
+ * days ago keeps the axis up to today.
  */
-export function buildOverview(stats: AccountUsageStatsResponse, days: number): OverviewView {
+export function buildOverview(stats: AccountUsageStatsResponse, days: number, askedAt: number = Date.now(), now: number = Date.now()): OverviewView {
   const byDate = new Map(stats.history.map((row) => [row.date, row]))
-  const lastDate = stats.summary.today?.date ?? stats.history[stats.history.length - 1]?.date
-  const end = lastDate ? Date.parse(`${lastDate}T00:00:00Z`) : Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate())
+  const candidates = [localDay(askedAt), stats.summary.today?.date, stats.history[stats.history.length - 1]?.date].filter(Boolean) as string[]
+  const endDate = candidates.reduce((a, b) => (b > a ? b : a))
+  const end = Date.parse(`${endDate}T00:00:00Z`)
   const rows: Array<AccountUsageHistory | null> = []
   const times: number[] = []
   const labels: string[] = []
@@ -85,7 +96,8 @@ export function buildOverview(stats: AccountUsageStatsResponse, days: number): O
       actual_cost: sumOf(rows, 'actual_cost'),
       cost: sumOf(rows, 'cost')
     },
-    active: rows.filter(Boolean).length
+    active: rows.filter(Boolean).length,
+    partial: endDate === localDay(now) || endDate === stats.summary.today?.date
   }
 }
 
