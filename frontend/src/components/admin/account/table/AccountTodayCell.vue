@@ -7,18 +7,20 @@
     @click="known && showTipNow($event.currentTarget)"
   >
     <template v-for="line in lines" :key="line.key">
-      <span class="today__k" :data-label="line.key">{{ line.label }}</span>
-      <span class="today__v" :class="{ 'today__v--na': line.text === NO_VALUE }" :data-key="line.key">{{ line.text }}</span>
+      <span class="sr-only" :data-label="line.key">{{ line.label }}</span>
+      <span class="today__v num" :class="{ 'today__v--na': line.text === NO_VALUE, 'today__v--zero': line.zero }" :data-key="line.key">{{ line.text }}</span>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * Today's stats (spec 7a, 7b): four lines (requests, tokens, account cost, user charge), labels left and values right.
- * Counts are compact (three significant digits); amounts are exact, two decimals with thousands separators (mobile
- * list plan: "$1,234.56", not "$1.23K"). Labels are short enough to show whole beside "$99,999.99" in the column's
- * 128px (English "Acct cost", "Charged"); a value never gives way, so past that a label ends in "…".
+ * Today's stats (spec 7a, 7b; round 10): two lines of two values, requests and tokens over the account cost and the
+ * user charge, each right-aligned at a fixed place under its name in the column's two-line header (the names are read
+ * out to screen readers here). Each value takes its metric's or amount's ink: requests sky, tokens green, the account
+ * cost orange, the charge the paid green; a zero reads faint, so the accounts at work stand out. Counts are compact
+ * (three significant digits); amounts are exact, two decimals with thousands separators (mobile list plan:
+ * "$1,234.56", not "$1.23K").
  *
  * The whole cell has one tip card (12.7), on hover, on a tap or click (touch has no hover) and on keyboard focus: every
  * label whole and every value exact. It never depends on measuring what is cut (Astra second re-review #3). Before the
@@ -37,15 +39,17 @@ import { showTipNow, vTip, type TipCard } from '@/utils/tip'
 
 const props = defineProps<{ stats: WindowStats | null | undefined }>()
 const NO_VALUE = formatExactCount(null)
+/** An amount that reads $0.00. */
+const isZeroMoney = (value: number | null | undefined) => value != null && Math.round(value * 100) === 0
 const { t } = useI18n()
 
 const lines = computed(() => {
   const s = props.stats
   return [
-    { key: 'requests', label: t('admin.accounts.table.todayRequests'), text: formatCompactRequests(s?.requests), exact: formatExactCount(s?.requests) },
-    { key: 'tokens', label: t('admin.accounts.table.todayTokens'), text: formatCompactTokens(s?.tokens), exact: formatExactCount(s?.tokens) },
-    { key: 'cost', label: t('admin.accounts.table.todayCost'), text: formatExactMoney(s?.cost), exact: formatExactMoney(s?.cost) },
-    { key: 'user_cost', label: t('admin.accounts.table.todayUserCost'), text: formatExactMoney(s?.user_cost), exact: formatExactMoney(s?.user_cost) }
+    { key: 'requests', label: t('admin.accounts.table.todayRequests'), text: formatCompactRequests(s?.requests), exact: formatExactCount(s?.requests), zero: s?.requests === 0 },
+    { key: 'tokens', label: t('admin.accounts.table.todayTokens'), text: formatCompactTokens(s?.tokens), exact: formatExactCount(s?.tokens), zero: s?.tokens === 0 },
+    { key: 'cost', label: t('admin.accounts.table.todayCost'), text: formatExactMoney(s?.cost), exact: formatExactMoney(s?.cost), zero: isZeroMoney(s?.cost) },
+    { key: 'user_cost', label: t('admin.accounts.table.todayUserCost'), text: formatExactMoney(s?.user_cost), exact: formatExactMoney(s?.user_cost), zero: isZeroMoney(s?.user_cost) }
   ]
 })
 /** Stats are in: there is something to show whole. */
@@ -58,27 +62,38 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
+/* Two lines of two values, each half right-aligned (the header's names sit over them in the same grid). */
 .today {
   display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(max-content, 1fr);
-  column-gap: 6px;
-  row-gap: 1px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+  row-gap: 2px;
   font-size: var(--font-size-small);
-  line-height: 15px;
-}
-.today__k {
-  min-width: 0;
-  color: var(--ink-2);
-  white-space: nowrap;
+  line-height: 18px;
 }
 .today__v {
-  color: var(--color-text-primary);
+  color: var(--ink-1);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
-.today__v--na {
-  color: var(--color-text-muted);
+.today__v[data-key='requests'] {
+  color: var(--m-request-ink);
+}
+.today__v[data-key='tokens'] {
+  color: var(--m-token-ink);
+}
+.today__v[data-key='cost'] {
+  color: var(--amt-account);
+}
+.today__v[data-key='user_cost'] {
+  color: var(--amt-paid);
+}
+.today__v.today__v--zero {
+  color: var(--ink-3);
+}
+.today__v.today__v--na {
+  color: var(--ink-4);
 }
 .today[tabindex] {
   cursor: pointer;

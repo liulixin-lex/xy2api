@@ -1,7 +1,7 @@
 <template>
   <div class="recent sq-focus" :tabindex="quality ? 0 : undefined" data-test="account-recent" v-tip="tipCard" @click="showTipNow($event.currentTarget)">
     <template v-for="line in lines" :key="line.dim">
-      <span class="recent__k">{{ line.label }}</span>
+      <span class="recent__k sr-only">{{ line.label }}</span>
       <span class="recent__v num" :class="line.tone ? `recent__v--${line.tone}` : 'recent__v--na'" :data-dim="line.dim">
         <template v-if="line.spoken"><span aria-hidden="true">{{ line.text }}</span><span class="sr-only">{{ line.spoken }}</span></template>
         <template v-else>{{ line.text }}</template>
@@ -12,7 +12,8 @@
 
 <script setup lang="ts">
 /**
- * Recent status: first token, errors and cache on three lines, from the account's quality summary: the whole
+ * Recent status (round 10): first token, errors and cache on one line, each at a fixed place under its name in the
+ * column's header (the names are read out to screen readers here), from the account's quality summary: the whole
  * account's values over the last hour. First token is the median first output with timeouts counted last ("超时" when
  * more than half timed out), cache the continuation turns. Each value takes the latency colours on the owner's bands
  * (recentTone, judged on the value as shown); "—" without data reads muted. Which group and model fall short is still
@@ -62,15 +63,14 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
-/* Three lines, label and value (prototype): values in ink, right-aligned; the warn and critical bands take their status
-   ink (the lines are the owner's bands, accountRecent.ts), a fast first token the green, "—" the faint ink. */
+/* One line of three values, each right-aligned in its 34px (round 10; the header's names sit over them): every value
+   takes its band's colour on the owner's bands (accountRecent.ts), good green, warn amber, critical red; "—" faint. */
 .recent {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: repeat(3, 34px);
   justify-content: start;
   align-items: baseline;
-  column-gap: 10px;
-  row-gap: 1px;
+  column-gap: 6px;
   margin: -3px -6px;
   padding: 3px 6px;
   border-radius: var(--r-ctl);
@@ -85,23 +85,15 @@ function tipCard(): TipCard | '' {
     background: var(--surface-hover);
   }
 }
-.recent__k {
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  line-height: 18px;
-  white-space: nowrap;
-}
 .recent__v {
-  min-width: 38px;
   color: var(--ink-1);
   font-size: var(--fs-small);
   line-height: 18px;
   text-align: right;
   white-space: nowrap;
 }
-/* Round 9: speed reads in its tier, so a fast first token is green; good error and cache figures keep the ink. */
-.recent__v--good[data-dim='ttfo'] {
-  color: var(--tone-ok-ink);
+.recent__v--good {
+  color: var(--ok-ink);
 }
 .recent__v--warn {
   color: var(--warn-ink);

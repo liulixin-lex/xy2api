@@ -110,9 +110,9 @@ const formatInt = (value: number | null | undefined) => (value == null ? '—' :
   position: relative;
   display: flex;
   min-width: 0;
-  min-height: 104px;
+  min-height: 72px;
   flex-direction: column;
-  padding: 16px 16px 14px;
+  padding: 11px 12px 10px;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   background: var(--surface-raised);
@@ -154,25 +154,22 @@ button.aseg:focus-visible {
 .aseg.is-selected::after {
   background: var(--accent);
 }
-/* A label is written whole: a narrow segment wraps it into the room between the label and the figure. */
+/* A label is written whole, as one run of text: in a narrow segment its words wrap under the dot, the dot staying
+   on the first line (round 10: never alone on a line, never a column of single characters). */
 .aseg__lab {
-  display: flex;
+  display: block;
   min-width: 0;
   min-height: 18px;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 2px 7px;
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 18px;
 }
-.aseg__lab > span {
-  min-width: 0;
-}
 .aseg__dot {
+  display: inline-block;
   width: 6px;
   height: 6px;
-  flex: none;
+  margin: 0 6px 2px 0;
+  vertical-align: middle;
   border-radius: var(--r-round);
   background: var(--ink-4);
 }
@@ -192,15 +189,20 @@ button.aseg:focus-visible {
 }
 .aseg__v {
   margin-top: auto;
-  padding-top: 10px;
+  padding-top: 6px;
   color: var(--ink-1);
   line-height: 1.05;
   white-space: nowrap;
 }
+/* "All" keeps the main figure's weight, at a size the 72px band holds (round 10). */
 .aseg--total .aseg__v {
-  padding-top: 6px;
+  padding-top: 2px;
+  font-size: 34px;
 }
-/* A count of an abnormal status in its status ink; zero falls back to the faint ink. */
+/* A count in its status ink (round 10: normal green, error red, limited amber); zero falls back to the faint ink. */
+.aseg[data-tone='ok']:not([data-zero]) .aseg__v {
+  color: var(--ok-ink);
+}
 .aseg[data-tone='err']:not([data-zero]) .aseg__v {
   color: var(--err-ink);
 }
@@ -218,7 +220,10 @@ button.aseg:focus-visible {
   color: var(--ink-3);
 }
 .aseg--over .aseg__lab .scope-tag {
-  margin-left: 2px;
+  margin-left: 6px;
+}
+.aseg__scope {
+  margin-left: 4px;
 }
 
 /* A narrower desktop: the segments stay on one row, with less padding. */

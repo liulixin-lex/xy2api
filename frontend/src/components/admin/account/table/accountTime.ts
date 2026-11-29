@@ -33,3 +33,15 @@ export function formatShortTime(value: string | number | null | undefined): stri
   const clock = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
   return date.toDateString() === new Date().toDateString() ? clock : `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${clock}`
 }
+
+/**
+ * How long ago an account was last used (round 10, its shade in the table): 'fresh' within the hour, 'recent' within
+ * the week, 'old' before that or never.
+ */
+export function lastUsedAge(value: string | null | undefined, now: number): 'fresh' | 'recent' | 'old' {
+  const time = value ? Date.parse(value) : Number.NaN
+  if (!Number.isFinite(time)) return 'old'
+  const age = now - time
+  if (age <= 60 * 60_000) return 'fresh'
+  return age <= 7 * 24 * 60 * 60_000 ? 'recent' : 'old'
+}

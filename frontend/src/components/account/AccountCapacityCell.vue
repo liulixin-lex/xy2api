@@ -1,18 +1,19 @@
 <template>
   <!-- One line per limit (prototype): its name, what is in use against it, and a 2px bar; the 5h / 7d usage windows
-       follow when the account's usage is loaded. -->
+       follow when the account's usage is loaded. The concurrency, every account's first line, is named in the column's
+       header (round 10): its value starts the line, its name read out to screen readers only. -->
   <div class="cap" data-test="account-capacity">
     <template v-for="line in lines" :key="line.key">
-      <span class="cap__l">{{ line.label }}</span>
-      <span class="cap__v num" :class="`cap__v--${line.tone}`" :data-cap="line.key" v-tip="() => tipOf(line)">
+      <span class="cap__l" :class="{ 'sr-only': line.key === 'concurrency' }">{{ line.label }}</span>
+      <span class="cap__v num" :class="[`cap__v--${line.tone}`, { 'cap__v--lead': line.key === 'concurrency' }]" :data-cap="line.key" v-tip="() => tipOf(line)">
         {{ line.current }}/{{ line.max }}<template v-if="line.group != null"><span class="cap__g">/</span><span class="cap__g" data-test="capacity-group-current">{{ line.group }}</span></template><span v-if="line.suffix" class="cap__suffix">{{ line.suffix }}</span>
       </span>
       <HBar :value="line.ratio" :tone="BAR_TONES[line.tone]" class="cap__bar" />
     </template>
     <template v-for="win in windows" :key="win.key">
       <span class="cap__l">{{ win.label }}</span>
-      <span class="cap__v num" :class="win.tone ? `cap__v--${win.tone}` : ''" :data-cap="win.key">{{ win.text }}</span>
-      <HBar :value="win.value" :tone="win.tone === 'red' ? 'err' : win.tone === 'yellow' ? 'warn' : 'neutral'" class="cap__bar" />
+      <span class="cap__v num" :class="`cap__v--${win.tone}`" :data-cap="win.key">{{ win.text }}</span>
+      <HBar :value="win.value" :tone="win.tone === 'red' ? 'err' : win.tone === 'yellow' ? 'warn' : 'ok'" class="cap__bar" />
     </template>
   </div>
 </template>
@@ -58,8 +59,10 @@ interface CapLine {
   group?: number | null
   suffix?: string
 }
-/** The bar's colour: neutral ink until a soft limit, amber from it, red at the hard one. */
-const BAR_TONES: Record<Tone, 'neutral' | 'warn' | 'err'> = { neutral: 'neutral', green: 'neutral', yellow: 'warn', orange: 'warn', red: 'err' }
+/** The bar's colour, the value's (round 10: by load, low green, high amber, full red); nothing in use, the faint ink. */
+const BAR_TONES: Record<Tone, 'neutral' | 'ok' | 'warn' | 'err'> = { neutral: 'neutral', green: 'ok', yellow: 'warn', orange: 'warn', red: 'err' }
+/** Concurrency in use from this share of the limit reads amber (round 10: low green, high amber, full red). */
+const CONCURRENCY_HIGH = 0.7
 const pctOf = (used: number, limit: number | null | undefined) => (limit != null && limit > 0 ? (used / limit) * 100 : null)
 
 const exactMoney = (value: number | null | undefined) => `$${(value ?? 0).toFixed(2)}`
@@ -90,7 +93,7 @@ function concurrencyLine(): CapLine {
     label: t('admin.accounts.capacity.labels.concurrency'),
     current,
     max,
-    tone: current >= max ? 'red' : current > 0 ? 'yellow' : 'neutral',
+    tone: current <= 0 ? 'neutral' : current >= max ? 'red' : current >= max * CONCURRENCY_HIGH ? 'yellow' : 'green',
     ratio: pctOf(current, max),
     group: group ?? null,
     tip: group == null ? '' : t('admin.accounts.capacity.concurrencyGroup', { current, max, group })
@@ -189,7 +192,7 @@ const windows = computed(() => {
   return ([['five_hour', '5h'], ['seven_day', '7d']] as const).flatMap(([key, label]) => {
     const value = usage[key]?.utilization
     if (value == null || !Number.isFinite(value)) return []
-    const tone: Tone | null = value >= 100 ? 'red' : value >= 80 ? 'yellow' : null
+    const tone: Tone = value >= 100 ? 'red' : value >= 80 ? 'yellow' : value > 0 ? 'green' : 'neutral'
     return [{ key, label, value, text: `${Math.round(value)}%`, tone }]
   })
 })
@@ -197,30 +200,37 @@ const windows = computed(() => {
 
 <style scoped>
 /* A small grid (prototype): name · value · 2px bar. The value is written whole (tabular digits), the bar takes what is
-   left, never less than 24px. */
+   left (none when a long amount takes it all). The concurrency's value starts its line, its name in the header. */
 .cap {
   display: grid;
-  grid-template-columns: auto auto minmax(24px, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 8px;
+  column-gap: 6px;
   row-gap: 1px;
   min-width: 0;
 }
 .cap__l {
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-micro);
-  line-height: 17px;
+  line-height: 18px;
   white-space: nowrap;
 }
 .cap__v {
   color: var(--ink-1);
   font-size: var(--fs-small);
-  line-height: 17px;
+  line-height: 18px;
   text-align: right;
   white-space: nowrap;
 }
+.cap__v--lead {
+  grid-column: 1 / span 2;
+  text-align: left;
+}
 .cap__v--neutral {
   color: var(--ink-3);
+}
+.cap__v--green {
+  color: var(--ok-ink);
 }
 .cap__v--orange,
 .cap__v--yellow {
@@ -234,6 +244,7 @@ const windows = computed(() => {
 .cap__g,
 .cap__suffix {
   color: var(--ink-3);
+  font-weight: normal;
 }
 .cap__suffix {
   margin-left: 3px;
@@ -241,6 +252,6 @@ const windows = computed(() => {
 }
 .cap__bar {
   display: block;
-  min-width: 24px;
+  min-width: 0;
 }
 </style>

@@ -83,9 +83,9 @@ describe('AccountCapacityCell look', () => {
   it('tones each line by use, on the thresholds of the badges before the redesign; nothing in use stays neutral (12.4)', () => {
     const tone = (account: Record<string, unknown>, key: string) =>
       mountCell(account).get(`[data-cap="${key}"]`).classes().find((cls) => cls.startsWith('cap__v--'))
-    // Concurrency: yellow as soon as anything runs, red when full.
-    expect([0, 1, 99, 100].map((n) => tone({ current_concurrency: n }, 'concurrency'))).toEqual(
-      ['cap__v--neutral', 'cap__v--yellow', 'cap__v--yellow', 'cap__v--red']
+    // Concurrency (round 10, by load): green while low, amber from 70%, red when full; nothing running is faint.
+    expect([0, 1, 69, 70, 99, 100].map((n) => tone({ current_concurrency: n }, 'concurrency'))).toEqual(
+      ['cap__v--neutral', 'cap__v--green', 'cap__v--green', 'cap__v--yellow', 'cap__v--yellow', 'cap__v--red']
     )
     // Window cost (limit $30, reserve $10 by default): green, yellow from 80%, orange at the limit, red past the reserve.
     const anthropic = { platform: 'anthropic', type: 'oauth', window_cost_limit: 30 }
@@ -105,10 +105,11 @@ describe('AccountCapacityCell look', () => {
     )
   })
 
-  it('draws the bar at the share in use: neutral ink, amber from the soft limit, red at the hard one', () => {
+  it('draws the bar at the share in use in the value\'s colour: low green, high amber, full red', () => {
     const bar = (account: Record<string, unknown>) => mountCell(account).get('.xy-thin')
     expect(bar({ current_concurrency: 0 }).attributes('data-tone')).toBe('neutral')
-    expect(bar({ current_concurrency: 30 }).attributes('data-tone')).toBe('warn')
+    expect(bar({ current_concurrency: 30 }).attributes('data-tone')).toBe('ok')
+    expect(bar({ current_concurrency: 80 }).attributes('data-tone')).toBe('warn')
     expect(bar({ current_concurrency: 100 }).attributes('data-tone')).toBe('err')
     expect(bar({ current_concurrency: 50 }).get('i').attributes('style')).toContain('scaleX(0.5)')
   })

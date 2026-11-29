@@ -105,7 +105,7 @@
             />
           </template>
         </AccountsToolbar>
-        <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col" :class="{ 'is-roomy': columnLayout.roomy, 'overflow-hidden': !stickyHead }" :style="columnLayout.vars" @click.capture="noteRowClickTarget">
+        <div ref="accountTableRef" class="account-table relative flex min-h-0 flex-1 flex-col" :class="{ 'is-roomy': columnLayout.roomy, 'is-menu-only': menuOnly, 'overflow-hidden': !stickyHead }" :style="columnLayout.vars" @click.capture="noteRowClickTarget">
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
             ref="dataTableRef"
@@ -161,7 +161,7 @@
             </template>
             <template #cell-schedulable="{ row }">
               <div class="acell">
-                <AccountSchedCell :account="row" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
+                <AccountSchedCell :account="row" :show-priority="!isColumnVisible('priority')" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
               </div>
             </template>
             <template #header-groups="{ column }">
@@ -181,6 +181,11 @@
                 />
               </div>
             </template>
+            <!-- Round 10: each row's repeated names go into the header, over the values they name (first token, errors,
+                 cache; the concurrency; today's four figures), the column's name above them. -->
+            <template #header-sq_recent="{ column }">
+              <span class="ahead" data-test="recent-head"><span class="ahead__t">{{ column.label }}</span><span class="ahead__k ahead__k--recent"><span v-for="dim in RECENT_DIMS" :key="dim">{{ t(`admin.accounts.table.dimsShort.${dim}`) }}</span></span></span>
+            </template>
             <template #cell-sq_recent="{ row }">
               <!-- Only OpenAI accounts are counted: any other shows one "—" that says so (mobile list plan, copy). -->
               <div class="acell">
@@ -191,6 +196,9 @@
             <template #cell-iq_check="{ row }">
               <div class="acell"><AccountIQCell :account="row" :disabled="!canManage" :busy="togglingIQ.has(row.id)" @toggle="handleToggleIQCheck(row, $event)" @records="iqRecordsAccount = { ...row }" /></div>
             </template>
+            <template #header-capacity="{ column }">
+              <span class="ahead" data-test="capacity-head"><span class="ahead__t">{{ column.label }}</span><span class="ahead__k">{{ t('admin.accounts.capacity.labels.concurrency') }}</span></span>
+            </template>
             <template #cell-capacity="{ row }">
               <div class="acell"><AccountCapacityCell :account="row" :usage="row.usage_info ?? null" /></div>
             </template>
@@ -200,8 +208,14 @@
             </template>
             <template #cell-upstream_billing_rate="{ row }">
               <div class="acell">
-                <UpstreamBillingRateCell :account="row" :global-probe-enabled="upstreamBillingProbeGloballyEnabled" :now="now" :probing="probingUpstreamBilling.has(row.id)" @probe="handleProbeUpstreamBilling(row)" />
+                <UpstreamBillingRateCell :account="row" :global-probe-enabled="upstreamBillingProbeGloballyEnabled" :now="rowNow" :probing="probingUpstreamBilling.has(row.id)" @probe="handleProbeUpstreamBilling(row)" />
               </div>
+            </template>
+            <template #header-today_stats="{ column }">
+              <span class="ahead ahead--grid" :aria-label="column.label" data-test="today-head">
+                <span aria-hidden="true">{{ t('admin.accounts.table.todayRequestsHead') }}</span><span aria-hidden="true">{{ t('admin.accounts.table.todayTokens') }}</span>
+                <span aria-hidden="true">{{ t('admin.accounts.table.todayCost') }}</span><span aria-hidden="true">{{ t('admin.accounts.table.todayUserCost') }}</span>
+              </span>
             </template>
             <template #cell-today_stats="{ row }">
               <div class="acell"><AccountTodayCell :stats="row.today_stats" /></div>
@@ -275,10 +289,10 @@
               </div>
             </template>
             <template #cell-upstream_balance="{ row }">
-              <div class="acell"><UpstreamBalanceCell :item="row.upstream_balance ?? undefined" :now="now" /></div>
+              <div class="acell"><UpstreamBalanceCell :item="row.upstream_balance ?? undefined" :now="rowNow" /></div>
             </template>
             <template #cell-last_used_at="{ value }">
-              <div class="acell"><span class="text-sm text-fg-secondary">{{ formatRelativeTime(value) }}</span></div>
+              <div class="acell"><span class="acc-age" :data-age="usedAge(value)">{{ formatRelativeTime(value) }}</span></div>
             </template>
             <template #cell-created_at="{ value }">
               <div class="acell">
@@ -303,8 +317,9 @@
               </div>
             </template>
             <template #cell-actions="{ row }">
-              <!-- A phone: only "⋯" in a 44px frozen column; editing is the menu's first item (mobile list plan). -->
-              <div v-if="phone" class="acell acell--end acell--more">
+              <!-- A phone, and a touch screen below 1024px (a phone showing the desktop site, 980px wide): only "⋯" in a
+                   44px frozen column; editing is the menu's first item (mobile list plan, round 10). -->
+              <div v-if="menuOnly" class="acell acell--end acell--more">
                 <button type="button" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" class="acc-op acc-op--phone sq-focus" data-test="row-more" @click="openMenu(row, $event)">
                   <Icon name="more" size="sm" />
                 </button>
@@ -365,7 +380,7 @@
       :save="saveGroups"
       @close="picker.account = null"
     />
-    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" :with-edit="phone" @edit="handleEdit" :recoverable="menuRecoverable(menu.acc)" :recovering="!!menu.acc && isRecovering(menu.acc.id)" @close="menu.show = false" @edit-groups="openGroupsFromMenu" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @iq-run="handleRunIQCheck" @iq-records="iqRecordsAccount = $event" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="recoverOne" @delete="handleDelete" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @manage-openai-totp="handleManageOpenAITotp" />
+    <AccountActionMenu :show="menu.show" :account="menu.acc" :anchor-rect="menu.anchorRect" :with-edit="menuOnly" @edit="handleEdit" :recoverable="menuRecoverable(menu.acc)" :recovering="!!menu.acc && isRecovering(menu.acc.id)" @close="menu.show = false" @edit-groups="openGroupsFromMenu" @test="handleTest" @stats="handleViewStats" @schedule="handleSchedule" @iq-run="handleRunIQCheck" @iq-records="iqRecordsAccount = $event" @duplicate="handleDuplicateAccount" @reauth="handleReAuth" @refresh-token="handleRefresh" @recover-state="recoverOne" @delete="handleDelete" @reset-quota="handleResetQuota" @set-privacy="handleSetPrivacy" @create-spark-shadow="handleCreateSparkShadow" @manage-openai-totp="handleManageOpenAITotp" />
     <OpenAILoginImportDialog v-if="authStore.isAdmin && showOpenAILogin" :show="showOpenAILogin" :proxies="proxies" :groups="groups" @close="showOpenAILogin = false" @imported="handleDataImported" />
     <OpenAITotpDialog v-if="authStore.isAdmin && openAITotpAccount" :show="true" :account="openAITotpAccount" @close="openAITotpAccount = null" />
     <SyncFromCrsModal v-if="syncModalMounted" :show="showSync" @close="showSync = false" @synced="reloadAfterWrite" />
@@ -502,6 +517,8 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatListDateTime, formatRelativeTime } from '@/utils/format'
 import { formatRate } from '@/utils/formatters'
 import { accountColumnLayout } from '@/components/admin/account/table/accountColumns'
+import { RECENT_DIMS } from '@/components/admin/account/table/accountRecent'
+import { lastUsedAge } from '@/components/admin/account/table/accountTime'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 import { vTip } from '@/utils/tip'
 import { getAccountPlanType, getAntigravityTier, getOpenAIAuthMode, getOpenAICompactMeta, getOpenAICompactTitle } from './accountRowMeta'
@@ -533,6 +550,14 @@ const { canManage, isSuperAdmin } = useAdminPermission('accounts')
 // Account management includes placing accounts into groups and removing them.
 const canPlaceGroups = canManage
 const now = useLiveClock()
+/**
+ * The clock the rows read, in whole minutes (round 10): the balance and rate cells' staleness (3 to 10 minutes), the
+ * expiry and the last use's age need no finer, and a row slot that read the one-second clock re-rendered every row
+ * of the page every second.
+ */
+const rowNow = computed(() => Math.floor(now.value / 60_000) * 60_000)
+/** How long ago the account was last used, for the shade of its time: within the hour, within the week, older. */
+const usedAge = (value: string | null | undefined) => lastUsedAge(value, rowNow.value)
 
 const proxies = ref<AccountProxy[]>([])
 const groups = ref<AdminGroup[]>([])
@@ -552,8 +577,10 @@ const PHONE_DEFAULT_HIDDEN_COLUMNS = [...DEFAULT_HIDDEN_COLUMNS, 'iq_check', 'ca
 // A column that loads its own data asks for it once it is shown again.
 const COLUMN_SOURCES: Record<string, string> = { groups: 'quality', sq_recent: 'quality', today_stats: 'today', usage: 'usage', upstream_balance: 'balance' }
 const { phone, coarse, desktop } = useTableViewport()
+/** The row's actions are only "⋯" (its menu starting with "edit"): a phone, or touch below 1024px (round 10, 980t). */
+const menuOnly = computed(() => phone.value || (coarse.value && !desktop.value))
 /** The row height the table windows on before it measures (the --row-height of the page's CSS). */
-const rowEstimate = computed(() => (phone.value ? 78 : 68))
+const rowEstimate = computed(() => (phone.value ? 78 : 60))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
 const columnVisibility = useColumnVisibility({
   keys: toggleableColumnKeys,
@@ -840,7 +867,7 @@ useResizeObserver(() => dataTableRef.value?.tableWrapperEl ?? null, (entries) =>
 const rateText = (row: Account) => formatRate(row.rate_multiplier ?? 1)
 // Column widths: see accountColumns.ts (12.5).
 const columnLayout = computed(() => {
-  const layout = accountColumnLayout(cols.value.map((column) => column.key).filter((key) => key !== 'name'), tableWidth.value, { phone: phone.value, touch: coarse.value })
+  const layout = accountColumnLayout(cols.value.map((column) => column.key).filter((key) => key !== 'name'), tableWidth.value, { phone: menuOnly.value, touch: coarse.value })
   const vars: Record<string, string> = { '--acc-min': `${layout.min}px`, '--acc-cols': `${layout.columns}px` }
   for (const [key, width] of Object.entries(layout.widths)) vars[`--acc-w-${key}`] = `${width}px`
   return { roomy: layout.roomy, min: layout.min, vars }
@@ -1623,7 +1650,7 @@ const proxyExpiryText = (proxy: AccountProxy) => {
 /** An expiry to the minute, the year left out within this one ("12-31 23:59"). */
 const formatExpiresAt = (value: number | null) => (value ? formatListDateTime(value * 1000, { seconds: false }) : '')
 // An expiry already past is read without following the clock (7g-1); one still ahead follows it to the second.
-const isExpired = (value: number | null) => !!value && (value * 1000 <= currentTime() || value * 1000 <= now.value)
+const isExpired = (value: number | null) => !!value && (value * 1000 <= currentTime() || value * 1000 <= rowNow.value)
 
 // ---- Keys and scrolling ----
 // "/" focuses the search box outside text fields; Escape clears the selection. Menus, dialogs and the panel handle
@@ -1684,11 +1711,11 @@ onUnmounted(() => cancelModalPrefetch?.())
 .accounts-layout {
   --table-stick-top: calc(var(--bar-stick-top) + var(--bar-h) + 8px);
 }
-/* From 768px the rows are the prototype's: three short lines (recent status, capacity) and 5px above and below. A
-   phone keeps the taller touch row (#96). */
+/* From 768px a row is 60px (round 10: 56 to 64): two lines of values and 6px at least above and below them; a cell
+   with more (a third row of group pills) makes its row taller. A phone keeps the taller touch row (#96). */
 @media (min-width: 768px) {
   .accounts-layout {
-    --row-height: 68px;
+    --row-height: 60px;
   }
 }
 .accounts-layout .accounts-pagination {
@@ -1730,7 +1757,7 @@ onUnmounted(() => cancelModalPrefetch?.())
 }
 .account-table :deep(thead th) {
   height: var(--header-height);
-  padding: 0 12px;
+  padding: 0 10px;
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
@@ -1762,8 +1789,7 @@ onUnmounted(() => cancelModalPrefetch?.())
   white-space: normal;
 }
 .account-table :deep(tbody td) {
-  height: calc(var(--row-height) - 1px);
-  padding: 0 12px;
+  padding: 6px 10px;
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -1805,14 +1831,14 @@ onUnmounted(() => cancelModalPrefetch?.())
 }
 .account-table :deep(th.acol-groups),
 .account-table :deep(td.acol-groups) {
-  padding: 0 8px;
+  padding: 6px 8px;
 }
 /* The rate columns' tighter padding: "9.9999x" and its button fit 88px (12.5). */
 .account-table :deep(th.acol-upstream_billing_rate),
 .account-table :deep(td.acol-upstream_billing_rate),
 .account-table :deep(th.acol-rate_multiplier),
 .account-table :deep(td.acol-rate_multiplier) {
-  padding: 0 6px 0 8px;
+  padding: 6px 6px 6px 8px;
 }
 /* Today's cell is one tap target as large as the cell, its padding included: the cell's padding moves inside it. */
 .account-table :deep(td.acol-today_stats) {
@@ -1821,11 +1847,14 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(td.acol-today_stats .today) {
   flex: 1 1 auto;
   align-content: center;
-  padding: 0 var(--cell-pad-x);
+  padding: 6px 10px;
+}
+.account-table :deep(td.acol-today_stats .acell) {
+  min-height: calc(var(--row-height) - 1px);
 }
 .account-table :deep(th.acol-actions),
 .account-table :deep(td.acol-actions) {
-  padding-right: 20px;
+  padding-right: 16px;
   padding-left: 4px;
   text-align: right;
 }
@@ -1836,9 +1865,10 @@ onUnmounted(() => cancelModalPrefetch?.())
   justify-content: center;
   gap: 2px;
 }
-/* The row height is the table's least: a cell whose text wraps (a long name) makes its row taller, never cut. */
+/* The row height is the table's least: a cell whose text wraps (a long name) makes its row taller, never cut; the
+   cell's 6px above and below and the row's 1px line are outside it. */
 .account-table :deep(.table-wrapper .acell) {
-  min-height: calc(var(--row-height) - 1px);
+  min-height: calc(var(--row-height) - 13px);
 }
 .account-table :deep(.acell--row) {
   flex-direction: row;
@@ -1880,6 +1910,80 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(th.acol-created_at) { --acc-w: var(--acc-w-created_at); }
 .account-table :deep(th.acol-expires_at) { --acc-w: var(--acc-w-expires_at); }
 .account-table :deep(th.acol-notes) { --acc-w: var(--acc-w-notes); }
+
+/* Round 10: a column's name over the names of its values (each row writes only the values, in their colours, at fixed
+   places): the recent status's three, the capacity's concurrency, and today's four in two lines, over their values. */
+.ahead {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 15px;
+}
+.ahead__t {
+  color: var(--ink-2);
+}
+.ahead__k {
+  color: var(--ink-3);
+}
+.ahead__k--recent {
+  display: grid;
+  grid-template-columns: repeat(3, 34px);
+  column-gap: 6px;
+}
+.ahead__k--recent > span {
+  text-align: right;
+}
+.ahead--grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 10px;
+  color: var(--ink-3);
+}
+.ahead--grid > span {
+  text-align: right;
+}
+.account-table :deep(th.acol-today_stats > div),
+.account-table :deep(th.acol-today_stats > div > *) {
+  width: 100%;
+}
+/* Frozen columns while the table scrolls sideways (round 10): a soft shade off the frozen edge, over the cells that
+   pass under it, rather than a hard line; the frozen cells are solid (DataTable), so nothing shows through them. */
+.account-table :deep(.is-scrollable .sticky-col-left-second::after),
+.account-table :deep(.is-scrollable .sticky-col-right::before) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  content: '';
+  pointer-events: none;
+}
+.account-table :deep(.is-scrollable .sticky-col-left-second::after) {
+  left: 100%;
+  background: linear-gradient(90deg, var(--acc-freeze-shade), transparent);
+}
+.account-table :deep(.is-scrollable .sticky-col-right::before) {
+  right: 100%;
+  background: linear-gradient(270deg, var(--acc-freeze-shade), transparent);
+}
+.account-table {
+  --acc-freeze-shade: rgba(var(--shade), 0.1);
+}
+:global(.dark) .account-table {
+  --acc-freeze-shade: rgba(var(--shade), 0.34);
+}
+/* Last used: within the hour in the body ink, within the week the secondary, older (or never) the faint. */
+.acc-age {
+  color: var(--ink-2);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+.acc-age[data-age='fresh'] {
+  color: var(--ink-1);
+}
+.acc-age[data-age='old'] {
+  color: var(--ink-3);
+}
 
 /* Row buttons: 28px icon squares with a mouse; the touch and phone rules below make them 40px. The base comes first so
    those rules win (same specificity, later in the sheet). */
@@ -1970,6 +2074,17 @@ onUnmounted(() => cancelModalPrefetch?.())
 .acc-num {
   font-size: var(--font-size-body);
   font-variant-numeric: tabular-nums;
+}
+/* Only "⋯" in the row (a phone, or touch below 1024px): the 44px frozen column holds it in its middle. */
+.account-table.is-menu-only :deep(th.acol-actions),
+.account-table.is-menu-only :deep(td.acol-actions) {
+  padding: 0;
+}
+.account-table.is-menu-only :deep(.acell--more) {
+  justify-content: center;
+}
+.account-table.is-menu-only :deep(th.acol-actions > div) {
+  justify-content: center;
 }
 /* A phone (mobile list plan): the frozen name is the identity column's width, the table at least the other columns and
    it; the frozen "⋯" sits in the middle of its 44px. */
