@@ -62,7 +62,8 @@
  * from 768px. The search ("/" focuses it, Esc clears it; a page with a search field of its own puts it in the `search`
  * slot), the page's quick filters (default slot), "Filters" for the
  * rest (a popover: the `more` slot, one row per filter, with "Clear filters" while any is set), then the sort while its
- * column is hidden, the page's range ("1–20 / 128") and the page's tools (`tools` slot). The chosen filters show as
+ * column is hidden, the page's range ("1–20 / 128", or "1–20" for a list counting by cursor) and the page's tools
+ * (`tools` slot). The chosen filters show as
  * chips in the floating bar, not here.
  */
 import { computed, ref } from 'vue'
@@ -78,8 +79,8 @@ const props = withDefaults(
     placeholder: string
     /** The field's name when it says more than the hint */
     label?: string
-    /** The page's first and last row and the list's total */
-    range: { from: number; to: number; total: number }
+    /** The page's first and last row and the list's total (null for a list that counts by cursor: "1–20" alone) */
+    range: { from: number; to: number; total: number | null }
     sortHint?: { label: string; order: 'asc' | 'desc' } | null
     /** How many of the popover's filters are set */
     moreCount?: number
@@ -95,6 +96,7 @@ const { t } = useI18n()
 const rangeText = computed(() => {
   const { from, to, total } = props.range
   const n = (value: number) => value.toLocaleString('en-US')
+  if (total === null) return to > 0 ? `${n(from)}–${n(to)}` : '0'
   return total > 0 ? t('admin.listDesk.range', { from: n(from), to: n(to), total: n(total) }) : '0 / 0'
 })
 

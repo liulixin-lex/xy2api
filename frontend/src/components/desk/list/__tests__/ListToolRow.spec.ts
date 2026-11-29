@@ -49,6 +49,9 @@ describe('ListToolRow', () => {
     expect(wrapper.get('[data-test="list-range"]').text()).toBe('admin.listDesk.range:{"from":"1","to":"20","total":"1,234"}')
     await wrapper.setProps({ range: { from: 0, to: 0, total: 0 } })
     expect(wrapper.get('[data-test="list-range"]').text()).toBe('0 / 0')
+    // 4E: a list counting by cursor has no total: the range alone.
+    await wrapper.setProps({ range: { from: 1001, to: 1020, total: null } })
+    expect(wrapper.get('[data-test="list-range"]').text()).toBe('1,001–1,020')
     wrapper.unmount()
   })
 
