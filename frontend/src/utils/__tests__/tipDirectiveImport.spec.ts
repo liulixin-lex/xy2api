@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parse } from 'vue/compiler-sfc'
 
 /*
  * `v-tip` is not a global directive: a <script setup> that uses it in its template must import `vTip` from
@@ -13,10 +14,13 @@ describe('v-tip: every template that uses it imports vTip', () => {
   })
 
   it('has no v-tip without the import', () => {
-    const template = (src: string) => src.replace(/<script\b[\s\S]*?<\/script>/g, '').replace(/<style\b[\s\S]*?<\/style>/g, '')
     const missing = Object.entries(sources)
-      .filter(([, src]) => /\sv-tip(?=[.=\s>])/.test(template(src)))
-      .filter(([, src]) => !/\bvTip\b/.test(src))
+      .filter(([, src]) => src.includes('v-tip'))
+      .filter(([filename, src]) => {
+        const { descriptor } = parse(src, { filename })
+        return /\sv-tip(?=[.=\s>])/.test(descriptor.template?.content ?? '') &&
+          !/\bvTip\b/.test(descriptor.scriptSetup?.content ?? '')
+      })
       .map(([path]) => path.replace(/^(\.\.\/)+/, 'src/'))
     expect(missing).toEqual([])
   })
