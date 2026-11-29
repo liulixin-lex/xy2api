@@ -103,6 +103,9 @@ export default {
     currency: 'Currency'
   },
   plansDesk: {
+    nameRequired: 'Enter the plan name',
+    descriptionRequired: 'Enter the plan description',
+    currencyInvalid: 'Three letters, such as CNY',
     sections: { plan: 'Plan', price: 'Price', validity: 'Validity', display: 'Display' },
     groupLimits: 'Group limits',
     perDay: 'Day',

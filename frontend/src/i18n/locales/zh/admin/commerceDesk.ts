@@ -103,6 +103,9 @@ export default {
     currency: '币种'
   },
   plansDesk: {
+    nameRequired: '请输入套餐名称',
+    descriptionRequired: '请输入套餐描述',
+    currencyInvalid: '币种是三个字母，例如 CNY',
     sections: { plan: '套餐', price: '价格', validity: '有效期', display: '展示' },
     groupLimits: '分组限额',
     perDay: '日',
