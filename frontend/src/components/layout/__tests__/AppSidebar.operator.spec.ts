@@ -318,7 +318,7 @@ describe('AppSidebar phone shell (820px and below)', () => {
   const asPhoneShell = () => {
     const real = window.matchMedia
     window.matchMedia = ((query: string) => ({
-      matches: !query.includes('min-width'),
+      matches: !query.includes('min-width') && !query.includes('max-width: 820px'),
       media: query,
       onchange: null,
       addListener: vi.fn(),
@@ -384,11 +384,13 @@ function liveViewport(start: number) {
   const real = window.matchMedia
   window.matchMedia = ((query: string) => {
     const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
+    // the shell's own query: not all and (max-width: N) — wider than N
+    const notMax = /^not all and \(max-width:\s*([\d.]+)px\)$/.exec(query)
     const fns = new Set<(e: { matches: boolean; media: string }) => void>()
     const mql = {
       media: query,
       get matches() {
-        return width >= min
+        return notMax ? width > Number(notMax[1]) : width >= min
       },
       onchange: null,
       addListener: (fn: never) => fns.add(fn),

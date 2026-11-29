@@ -375,7 +375,7 @@ describe('UiPopover · keyboard', () => {
 describe('UiPopover · a phone (820px and below)', () => {
   function phonePopover(role: string, slot: string, keyboard = false) {
     vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-      matches: !/min-width:\s*821px/.test(query),
+      matches: !/max-width:\s*820px/.test(query),
       media: query,
       onchange: null,
       addListener: vi.fn(),

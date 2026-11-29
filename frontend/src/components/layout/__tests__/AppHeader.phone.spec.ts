@@ -65,7 +65,7 @@ afterEach(() => {
 /** A viewport where the phone shell is on: the desktop's min-width query answers no. */
 function phoneViewport() {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: !/min-width:\s*821px/.test(query),
+    matches: !/max-width:\s*820px/.test(query),
     media: query,
     onchange: null,
     addListener: vi.fn(),
@@ -165,11 +165,13 @@ function liveViewport(start: number) {
   const lists: Array<{ mql: MediaQueryList; fns: Set<(e: { matches: boolean; media: string }) => void> }> = []
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
     const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
+    // the shell's own query: not all and (max-width: N) — wider than N
+    const notMax = /^not all and \(max-width:\s*([\d.]+)px\)$/.exec(query)
     const fns = new Set<(e: { matches: boolean; media: string }) => void>()
     const mql = {
       media: query,
       get matches() {
-        return width >= min
+        return notMax ? width > Number(notMax[1]) : width >= min
       },
       onchange: null,
       addListener: (fn: never) => fns.add(fn),

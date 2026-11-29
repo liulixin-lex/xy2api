@@ -24,7 +24,7 @@ import { useAnnouncementStore } from '@/stores/announcements'
 /** phone: the desktop's min-width query answers no (the shell's own test convention) */
 function viewport(phone: boolean) {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: phone ? !/min-width:\s*821px/.test(query) : true,
+    matches: phone ? !/max-width:\s*820px/.test(query) : true,
     media: query,
     onchange: null,
     addListener: vi.fn(),
