@@ -281,7 +281,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
 .ops-logs__search { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); color: var(--ink-3); background: var(--surface-base); }
 .ops-logs__search:focus-within { border-color: var(--focus-ring); }
 .ops-logs__q { all: unset; width: 168px; font-size: var(--fs-small); color: var(--ink-1); }
-.ops-logs__q::placeholder { color: var(--ink-4); }
+.ops-logs__q::placeholder { color: var(--ink-placeholder); }
 .ops-logs__table td[data-col="t"] { white-space: nowrap; color: var(--ink-2); width: 118px; }
 .ops-logs__table td[data-col="lv"] { width: 72px; }
 .ops-logs__table td[data-col="comp"] { color: var(--ink-2); white-space: nowrap; overflow-wrap: normal; }

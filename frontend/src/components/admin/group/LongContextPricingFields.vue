@@ -46,7 +46,7 @@
           v-model="query"
           type="text"
           role="combobox"
-          class="min-w-40 flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:ring-0 dark:text-white"
+          class="min-w-40 flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 outline-none placeholder:text-(--ink-placeholder) focus:ring-0 dark:text-white"
           :placeholder="models.length === 0 ? t('admin.groups.modelPricing.longContextModelsPlaceholder') : ''"
           :aria-expanded="dropdownOpen"
           autocomplete="off"
