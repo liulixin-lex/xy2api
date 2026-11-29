@@ -196,4 +196,12 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(wrapper.get('[data-testid="desktop-channels"]').text()).toContain('No channels')
     expect(wrapper.get('[data-testid="mobile-empty"]').text()).toContain('No channels')
   })
+
+  it('names each platform in its identity colour on both surfaces (round 10)', () => {
+    const wrapper = mountTable()
+    const tags = wrapper.findAll('.ac-platform')
+    expect(tags.length).toBeGreaterThan(0)
+    for (const tag of tags) expect(tag.attributes('data-pf')).toBe(tag.text().trim().toLowerCase())
+  })
 })
+
