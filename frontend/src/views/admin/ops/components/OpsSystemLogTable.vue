@@ -119,7 +119,15 @@
             <input v-model="filters.q" type="text" class="input" :placeholder="t('admin.ops.systemLogs.keywordPlaceholder')" />
           </label>
           <div class="ops-form__acts">
-            <UiButton v-if="superOnly" variant="danger" :label="t('admin.ops.systemLogs.cleanCurrentFilters')" data-od-id="ops-system-logs-cleanup" @click="cleanupCurrentFilter" />
+            <UiButton
+              v-if="superOnly"
+              variant="danger"
+              :label="t('admin.ops.systemLogs.cleanCurrentFilters')"
+              :disabled="!cleanupReady"
+              :title="draftDirty ? t('admin.ops.systemLogs.cleanupNeedsSearch') : undefined"
+              data-od-id="ops-system-logs-cleanup"
+              @click="cleanupCurrentFilter"
+            />
             <span class="cell-head__spacer"></span>
             <UiButton variant="ghost" :label="t('common.reset')" @click="resetFilters" />
             <UiButton variant="primary" :label="t('admin.ops.systemLogs.search')" data-od-id="ops-system-logs-apply" @click="applyAndClose" />
@@ -368,54 +376,106 @@ const toRFC3339 = (value: string) => {
   return d.toISOString()
 }
 
-const buildQuery = () => {
-  const query: Record<string, any> = {
-    page: page.value,
-    page_size: pageSize.value,
-    time_range: filters.time_range
-  }
-
-  if (filters.time_range === '30d') {
-    query.time_range = '30d'
-  }
-  if (filters.start_time) query.start_time = toRFC3339(filters.start_time)
-  if (filters.end_time) query.end_time = toRFC3339(filters.end_time)
-  if (filters.host.trim()) query.host = filters.host.trim()
-  if (filters.level.trim()) query.level = filters.level.trim()
-  if (filters.component.trim()) query.component = filters.component.trim()
-  if (filters.request_id.trim()) query.request_id = filters.request_id.trim()
-  if (filters.client_request_id.trim()) query.client_request_id = filters.client_request_id.trim()
-  if (filters.user_id.trim()) {
-    const v = Number.parseInt(filters.user_id.trim(), 10)
-    if (Number.isFinite(v) && v > 0) query.user_id = v
-  }
-  if (filters.api_key_id.trim()) {
-    const v = Number.parseInt(filters.api_key_id.trim(), 10)
-    if (Number.isFinite(v) && v > 0) query.api_key_id = v
-  }
-  if (filters.account_id.trim()) {
-    const v = Number.parseInt(filters.account_id.trim(), 10)
-    if (Number.isFinite(v) && v > 0) query.account_id = v
-  }
-  if (filters.platform.trim()) query.platform = filters.platform.trim()
-  if (filters.model.trim()) query.model = filters.model.trim()
-  if (filters.q.trim()) query.q = filters.q.trim()
-  return query
+/*
+ * The list and "clean up current filters" share one snapshot: the applied conditions plus the exact start and end
+ * instants the list was read with. The window is resolved here (relative ranges against now, a lone start or end
+ * the way the server fills it in) and sent explicitly, so the rows on screen and the rows a cleanup deletes are the
+ * same set [start, end). Typing in the drawer edits only the draft; cleanup is offered for the snapshot on screen.
+ */
+type LogDraft = { -readonly [K in keyof typeof filters]: (typeof filters)[K] }
+type LogConditions = Partial<Record<'host' | 'level' | 'component' | 'request_id' | 'client_request_id' | 'platform' | 'model' | 'q', string>> &
+  Partial<Record<'user_id' | 'api_key_id' | 'account_id', number>>
+interface LogSnapshot {
+  draft: LogDraft
+  start: string
+  end: string
+  conditions: LogConditions
 }
 
-const fetchLogs = async () => {
+const RANGE_MS: Record<LogDraft['time_range'], number> = {
+  '5m': 5 * 60_000,
+  '30m': 30 * 60_000,
+  '1h': 60 * 60_000,
+  '6h': 6 * 60 * 60_000,
+  '24h': 24 * 60 * 60_000,
+  '7d': 7 * 24 * 60 * 60_000,
+  '30d': 30 * 24 * 60 * 60_000
+}
+/** The server's span for a lone end time (parseOpsTimeRange's default for this endpoint). */
+const LONE_END_SPAN_MS = 60 * 60_000
+
+const positiveId = (raw: string) => {
+  const v = Number.parseInt(String(raw || '').trim(), 10)
+  return Number.isFinite(v) && v > 0 ? v : undefined
+}
+
+function conditionsOf(draft: LogDraft): LogConditions {
+  const out: LogConditions = {}
+  for (const k of ['host', 'level', 'component', 'request_id', 'client_request_id', 'platform', 'model', 'q'] as const) {
+    const v = String(draft[k] || '').trim()
+    if (v) out[k] = v
+  }
+  for (const k of ['user_id', 'api_key_id', 'account_id'] as const) {
+    const v = positiveId(draft[k])
+    if (v !== undefined) out[k] = v
+  }
+  return out
+}
+
+function windowOf(draft: LogDraft, now: number): { start: string; end: string } {
+  const s = toRFC3339(draft.start_time)
+  const e = toRFC3339(draft.end_time)
+  if (s || e) {
+    const endMs = e ? Date.parse(e) : now
+    const startMs = s ? Date.parse(s) : endMs - LONE_END_SPAN_MS
+    return { start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString() }
+  }
+  return { start: new Date(now - RANGE_MS[draft.time_range]).toISOString(), end: new Date(now).toISOString() }
+}
+
+function snapshotOf(draft: LogDraft, now = Date.now()): LogSnapshot {
+  const copy = { ...draft }
+  return { draft: copy, ...windowOf(copy, now), conditions: conditionsOf(copy) }
+}
+
+/** Compares what the drawer says with what a snapshot was built from (ids compared as parsed). */
+const draftKey = (draft: LogDraft) =>
+  JSON.stringify([draft.time_range, toRFC3339(draft.start_time) || '', toRFC3339(draft.end_time) || '', conditionsOf(draft)])
+
+/** The snapshot of the rows on screen; set only when that list response lands. */
+const shown = ref<LogSnapshot | null>(null)
+let listSeq = 0
+
+const fetchLogs = async (snap: LogSnapshot) => {
+  const seq = ++listSeq
+  const at = { page: page.value, pageSize: pageSize.value }
   loading.value = true
   try {
-    const res = await opsAPI.listSystemLogs(buildQuery())
+    const res = await opsAPI.listSystemLogs({
+      page: at.page,
+      page_size: at.pageSize,
+      start_time: snap.start,
+      end_time: snap.end,
+      ...snap.conditions
+    })
+    if (seq !== listSeq) return
     logs.value = res.items || []
     total.value = res.total || 0
+    shown.value = snap
   } catch (err: any) {
+    if (seq !== listSeq) return
     console.error('[OpsSystemLogTable] Failed to fetch logs', err)
     appStore.showError(err?.response?.data?.detail || t('admin.ops.systemLogs.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === listSeq) loading.value = false
   }
 }
+/** Reads the draft as a new snapshot (search, reset, platform change). */
+const fetchFromDraft = () => fetchLogs(snapshotOf(filters))
+/** Re-reads the applied conditions with a fresh window (auto refresh, after cleanup). */
+const refetchApplied = () => fetchLogs(shown.value ? snapshotOf(shown.value.draft) : snapshotOf(filters))
+/** Same snapshot, another page (the window does not slide under the pager). */
+const refetchPage = () => fetchLogs(shown.value ?? snapshotOf(filters))
 
 const fetchHealth = async () => {
   try {
@@ -502,29 +562,29 @@ const resetRuntimeConfig = async () => {
   }
 }
 
+/** Cleanup deletes exactly the snapshot on screen, so it waits until the drawer's draft has been searched. */
+const draftDirty = computed(() => !shown.value || draftKey(filters) !== draftKey(shown.value.draft))
+const cleanupReady = computed(() => !loading.value && !draftDirty.value && total.value > 0)
+const fullTime = (iso: string) => {
+  const d = new Date(iso)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
 const cleanupCurrentFilter = async () => {
-  const ok = window.confirm(t('admin.ops.systemLogs.cleanupConfirm'))
+  const snap = shown.value
+  if (!snap || !cleanupReady.value) return
+  const ok = window.confirm(t('admin.ops.systemLogs.cleanupConfirmRange', {
+    start: fullTime(snap.start),
+    end: fullTime(snap.end),
+    count: fmtInt(total.value)
+  }))
   if (!ok) return
   try {
-    const payload = {
-      start_time: toRFC3339(filters.start_time),
-      end_time: toRFC3339(filters.end_time),
-      host: filters.host.trim() || undefined,
-      level: filters.level.trim() || undefined,
-      component: filters.component.trim() || undefined,
-      request_id: filters.request_id.trim() || undefined,
-      client_request_id: filters.client_request_id.trim() || undefined,
-      user_id: filters.user_id.trim() ? Number.parseInt(filters.user_id.trim(), 10) : undefined,
-      api_key_id: filters.api_key_id.trim() ? Number.parseInt(filters.api_key_id.trim(), 10) : undefined,
-      account_id: filters.account_id.trim() ? Number.parseInt(filters.account_id.trim(), 10) : undefined,
-      platform: filters.platform.trim() || undefined,
-      model: filters.model.trim() || undefined,
-      q: filters.q.trim() || undefined
-    }
-    const res = await opsAPI.cleanupSystemLogs(payload)
+    const res = await opsAPI.cleanupSystemLogs({ start_time: snap.start, end_time: snap.end, ...snap.conditions })
     appStore.showSuccess(t('admin.ops.systemLogs.cleanupSuccess', { count: res.deleted || 0 }))
     page.value = 1
-    await Promise.all([fetchLogs(), fetchHealth()])
+    await Promise.all([fetchLogs(snapshotOf(snap.draft)), fetchHealth()])
   } catch (err: any) {
     console.error('[OpsSystemLogTable] Failed to cleanup logs', err)
     appStore.showError(
@@ -551,37 +611,37 @@ const resetFilters = () => {
   filters.model = ''
   filters.q = ''
   page.value = 1
-  fetchLogs()
+  fetchFromDraft()
 }
 
 watch(() => props.platformFilter, (v) => {
   if (v && !filters.platform && started.value) {
     filters.platform = v
     page.value = 1
-    fetchLogs()
+    fetchFromDraft()
   }
 })
 
 watch(() => props.refreshToken, () => {
   if (!started.value) return
-  fetchLogs()
+  refetchApplied()
   fetchHealth()
 })
 
 const onPageChange = (next: number) => {
   page.value = next
-  fetchLogs()
+  refetchPage()
 }
 
 const onPageSizeChange = (next: number) => {
   pageSize.value = next
   page.value = 1
-  fetchLogs()
+  refetchPage()
 }
 
 const applyFilters = () => {
   page.value = 1
-  fetchLogs()
+  fetchFromDraft()
 }
 
 const hasData = computed(() => logs.value.length > 0)
@@ -643,7 +703,7 @@ async function start() {
   io?.disconnect()
   io = null
   if (props.platformFilter) filters.platform = props.platformFilter
-  await Promise.all([fetchLogs(), fetchHealth(), loadRuntimeConfig()])
+  await Promise.all([fetchFromDraft(), fetchHealth(), loadRuntimeConfig()])
 }
 
 onMounted(() => {

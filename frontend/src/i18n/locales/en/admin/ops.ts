@@ -82,7 +82,8 @@ export default {
         resetRuntimeConfigConfirm: 'Reset to startup configuration (env/yaml) and apply immediately?',
         runtimeConfigReset: 'Reset to startup log configuration',
         runtimeConfigResetFailed: 'Failed to reset log configuration',
-        cleanupConfirm: 'Clean up system logs matching the current filters? This cannot be undone.',
+        cleanupConfirmRange: 'Clean up system logs matching the current filters between {start} and {end} ({count} in the list)? This cannot be undone.',
+        cleanupNeedsSearch: 'Search first so the list shows the current filters, then clean up',
         cleanupSuccess: 'Cleanup complete. Deleted {count} log entries.',
         cleanupFilterRequired: 'Cleanup requires at least one filter condition (start/end time or another field)',
         cleanupFailed: 'Failed to clean up system logs'
