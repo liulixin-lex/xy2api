@@ -50,8 +50,6 @@
   --sp-band: linear-gradient(180deg, color-mix(in oklab, var(--surface-base) 40%, transparent) 0%, color-mix(in oklab, var(--surface-base) 36%, transparent) 55%, color-mix(in oklab, var(--surface-base) 66%, transparent) 100%);
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 62%, transparent);
   --sp-recede: color-mix(in oklab, var(--surface-base) 52%, transparent);         /* 退后显示的上下文行、分页 */
-  /* 纸面颗粒：黑色细点，alpha 直接写进噪点（0–4%），不靠混合模式、也不靠整层 opacity（同一层还要画角线） */
-  --sp-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1  0 0 0 0 .12  0 0 0 0 .16  0 0 0 .08 -.028'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   /* 角：全纸最清楚的地方。L 形短线从角出发、沿边往中间渐隐；左上最长最浓，右下最短最淡（光从左上来，视线也从左上进） */
   --sp-corner: rgba(26, 31, 41, .30);
   --sp-seam: rgba(26, 31, 41, .16);              /* 选中格和主图之间那道弧形衔接线 */
@@ -95,7 +93,6 @@
   --sp-band: linear-gradient(180deg, color-mix(in oklab, oklch(.15 .007 262) 34%, transparent) 0%, color-mix(in oklab, oklch(.15 .007 262) 30%, transparent) 55%, color-mix(in oklab, oklch(.155 .007 262) 66%, transparent) 100%);
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 52%, transparent);
   --sp-recede: color-mix(in oklab, oklch(.155 .007 262) 56%, transparent);
-  --sp-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .86  0 0 0 0 .9  0 0 0 0 1  0 0 0 .09 -.032'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
   --sp-corner: rgba(214, 226, 255, .26);         /* 深色：角接住远处的天光，是冷白的细线 */
   --sp-seam: rgba(214, 226, 255, .15);
   --sp-shade: 0, 0, 0;
@@ -110,7 +107,7 @@
   --sp-band: color-mix(in oklab, var(--surface-base) 55%, var(--sp-air));
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 78%, var(--sp-air));
   --sp-recede: color-mix(in oklab, var(--surface-base) 62%, var(--sp-air));
-  --sp-grain: none;   /* 侧栏的渐隐保留：它盖的是背景不是内容（没有东西从侧栏下面滚过），实色反而会在 248px 处切出一道边 */
+  /* 侧栏的渐隐保留：它盖的是背景不是内容（没有东西从侧栏下面滚过），实色反而会在 248px 处切出一道边 */
 }
 :root[data-fx~="space"][data-theme="dark"][data-transparency="reduce"] {
   --sp-band: color-mix(in oklab, var(--surface-base) 60%, var(--surface-recessed));

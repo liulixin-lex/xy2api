@@ -17,7 +17,7 @@
   --shade: 0, 0, 0;
   --g-hl: 214, 226, 255;          /* 冷白：线、高光、顶光的基色（只在本文件里用） */
 
-  /* 页面底：顶上一束冷白顶光，往下沉到近黑；底部再压一层暗角。颗粒（--grain-opacity）压住色带 */
+  /* 页面底：顶上一束冷白顶光，往下沉到近黑；底部再压一层暗角。没有颗粒（第九轮）：色带靠渐变的停点压住 */
   --palette-backdrop:
     radial-gradient(64% 46% at 50% -6%, rgba(var(--g-hl), .062) 0%, rgba(var(--g-hl), .026) 40%, rgba(var(--g-hl), .008) 66%, transparent 82%),
     radial-gradient(110% 70% at 50% 112%, rgba(0, 0, 0, .42) 0%, transparent 62%),
@@ -117,7 +117,6 @@
    --------------------------------------------------------------------- */
 :root[data-palette="graphite"][data-theme="dark"][data-material="halo"] {
   --hero-space: 22px;
-  --grain-opacity: .024;
   --halo-a: .18;            /* 冷石板是 .20；底更黑、光更饱和，所以收一点，免得整页染成墨绿 */
 
   /* 纸：1px 冷白边（--line-strong）外再套 1px 黑，像金属件的倒角；投影短的压边、长的托起 */

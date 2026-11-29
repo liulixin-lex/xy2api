@@ -130,15 +130,7 @@
   --fx-drop: var(--fx-drop-stuck);
 }
 
-/* 细颗粒：overlay 混合，以中灰为零点，只让磨砂有「粉感」，不把颜色拉灰 */
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .cbar::before,
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .tbar::before,
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .pop::before,
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .palette::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
-  background-image: var(--fx-grain); background-size: 160px 160px;
-  mix-blend-mode: overlay; opacity: var(--fx-grain-a);
-}
+/* 颗粒（第九轮去掉）：负责人 11-29「此也有一层噪点，去掉它」。磨砂只靠模糊和底色 */
 
 /* 光学层（JS 插入 .fx-optic）：上沿柔光 + 下沿聚光（遮罩 = JS 生成的光学图）、指针柔光、批量条扫光 */
 :root[data-fx~="liquid"] .fx-optic {
