@@ -1,5 +1,12 @@
 <template>
-  <aside class="sidebar" :class="{ 'is-mobile-open': mobileOpen }" :aria-label="t('nav.mainNavigation')">
+  <aside
+    class="sidebar"
+    :class="{ 'is-mobile-open': mobileOpen }"
+    :aria-label="t('nav.mainNavigation')"
+    :inert="drawerClosed || undefined"
+  >
+    <!-- The sidebar's background on the desktop: a layer of its own, so a fold can scale it (AppLayout / sidebarSlide). -->
+    <span class="sidebar__panel" aria-hidden="true"></span>
     <div class="sidebar__head sidebar-header">
       <router-link :to="homePath" class="sidebar-logo logo-mark" :aria-label="siteName" @click="handleMenuItemClick(homePath)">
         <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="" class="sidebar-logo__img" />
@@ -152,6 +159,7 @@
  * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
  */
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
 import { useRoute, useRouter } from 'vue-router'
@@ -243,6 +251,9 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
+/** Below 1024px the sidebar is a drawer; closed, it is out of reach (inert, and hidden by the styles). */
+const desktop = useMediaQuery('(min-width: 1024px)')
+const drawerClosed = computed(() => !desktop.value && !mobileOpen.value)
 const canAccessAdmin = computed(() => authStore.canAccessAdmin)
 const isSuperAdmin = computed(() => authStore.isAdmin)
 const sidebarNavRef = ref<HTMLElement | null>(null)
@@ -1010,15 +1021,25 @@ onBeforeUnmount(() => {
   display: block;
 }
 
-/* Touch: submenu links at least 40px tall and 8px from every neighbour, including the
-   group button above and the next item below. Mouse sizes are unchanged. */
+/* Touch (#96): every entry at least 40px tall; submenu links 8px from every neighbour, including the group button above
+   and the next entry below. A press lands on the entry's own box (the shell's 3px reach above and below is a mouse
+   nicety that would eat those 8px). Mouse sizes are unchanged. */
 @media (pointer: coarse) {
+  .nav-link {
+    min-height: 40px;
+  }
+
+  .nav-link::after {
+    top: 0;
+    bottom: 0;
+  }
+
   .sidebar-sublist {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 4px;
-    padding-bottom: 4px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 
   .sidebar-sublink {

@@ -147,4 +147,37 @@ describe('the floating bar', () => {
     expect(menu!.textContent).toContain('nav.logout')
     expect(menu!.textContent).toContain('op@example.com')
   })
+
+  // Review 1A-4: a title that does not fit beside the tools even with everything else folded takes a row of its own.
+  it('moves the whole title to its own row under the bars when nothing else can give way', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('cbar__main') && this.querySelector('.cbar__title') ? 500 : 100
+    })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('cbar__main') ? 200 : 0
+    })
+    try {
+      const w = mountShell(() => null)
+      mounted.push(w)
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(w.find('.cbar__title').exists()).toBe(false)
+      const title = w.get('.bars__title')
+      expect(title.text()).toBe('nav.accounts')
+      expect(title.attributes('data-test')).toBe('page-title')
+      expect(w.get('.bars').classes()).toContain('has-title-row')
+    } finally {
+      width.mockRestore()
+      client.mockRestore()
+    }
+  })
+
+  it('keeps the title in the bar when it fits', async () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    await new Promise((r) => setTimeout(r, 40))
+    await flushPromises()
+    expect(w.find('.bars__title').exists()).toBe(false)
+    expect(w.get('.cbar__title').text()).toBe('nav.accounts')
+  })
 })

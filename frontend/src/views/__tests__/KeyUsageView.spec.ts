@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 import KeyUsageView from '../KeyUsageView.vue'
+import { __resetAppearanceForTests, useAppearance } from '@/composables/useAppearance'
 
 const { showInfo, showSuccess, showError, fetchPublicSettings } = vi.hoisted(() => ({
   showInfo: vi.fn(),
@@ -319,3 +320,39 @@ describe('KeyUsageView subscription feature flag', () => {
     expect(frame).not.toHaveBeenCalled()
   })
 })
+
+// Review 1A-3: the key-usage page's theme switch is the site's one appearance state (html.dark and data-theme agree).
+describe('KeyUsageView theme switch', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })
+    })
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 0))
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => window.clearTimeout(id))
+    __resetAppearanceForTests()
+    document.documentElement.className = ''
+    delete document.documentElement.dataset.theme
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('switches the whole site from light to dark and back', async () => {
+    const wrapper = mount(KeyUsageView)
+    await flushPromises()
+    const button = wrapper.findAll('button').find((b) => b.attributes('title') === 'Dark')!
+    await button.trigger('click')
+    const root = document.documentElement
+    expect(root.classList.contains('dark')).toBe(true)
+    expect(root.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+    expect(useAppearance().isDark.value).toBe(true)
+    await button.trigger('click')
+    expect(root.dataset.theme).toBe('light')
+    expect(root.classList.contains('dark')).toBe(false)
+    wrapper.unmount()
+  })
+})
+

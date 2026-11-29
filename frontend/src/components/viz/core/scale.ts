@@ -31,11 +31,21 @@ export function isEmpty(series: ReadonlyArray<ReadonlyArray<number | null | unde
   return !series.some((a) => (a ?? []).some((v) => v != null && Number.isFinite(v)))
 }
 
-/** Grid values from one step up to the top (0 is the baseline, drawn apart). */
+/** At most this many grid lines whatever the input (a nice step gives about `count`). */
+const MAX_GRID_LINES = 50
+
+/**
+ * Grid values from one step up to the top (0 is the baseline, drawn apart). The count comes from max / step, a ratio
+ * (so a tolerance that does not depend on the data's magnitude), and every value is index × step: never a running sum
+ * whose error grows, never a line past the top. A max that is not a positive finite number has no grid.
+ */
 export function gridValues(max: number, count = 4): number[] {
+  if (!Number.isFinite(max) || !(max > 0)) return []
   const st = niceStep(max / count)
+  if (!Number.isFinite(st) || !(st > 0)) return []
+  const lines = Math.min(MAX_GRID_LINES, Math.floor(max / st + 1e-9))
   const out: number[] = []
-  for (let v = st; v <= max + 1e-9; v += st) out.push(v)
+  for (let k = 1; k <= lines; k++) out.push(Number((k * st).toPrecision(12)))
   return out
 }
 

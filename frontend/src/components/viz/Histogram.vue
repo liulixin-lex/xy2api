@@ -9,7 +9,7 @@
  * - Reading: hover / touch-drag / ←→ report the bucket under the pointer (`read`, `cursor`); the page decides what
  *   to select. No threshold line for total duration.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import './viz.css'
 import { useWidth, vizUid } from './internal/useCartesian'
 import { BAR_STOPS, BASE_STOPS, GRID_STOPS, PMARK_STOPS } from './core/gradients'
@@ -88,15 +88,22 @@ const layout = computed(() => {
 })
 
 /* ---------- reading ---------- */
+/** No bucket, or no bucket with a count: nothing to point at or read. */
+const noSamples = computed(() => !props.data.buckets.some((b) => b.count != null))
 const cursor = ref<number | null>(null)
 let off: (() => void) | null = null
 function setCursor(i: number | null) {
+  if (i != null && (noSamples.value || i >= props.data.buckets.length)) i = null
   if (i === cursor.value) return
   cursor.value = i
   emit('cursor', i)
   if (i != null) emit('read', i, 'pointer')
-  else if (props.data.focus != null) emit('read', props.data.focus, 'pin')
+  else if (!noSamples.value && props.data.focus != null && props.data.focus < props.data.buckets.length) emit('read', props.data.focus, 'pin')
 }
+// The buckets emptied under an active cursor: drop it
+watch(noSamples, (none) => {
+  if (none) setCursor(null)
+})
 onMounted(() => {
   if (!svg.value) return
   const el = svg.value
@@ -110,6 +117,7 @@ onMounted(() => {
     leave: () => setCursor(null),
     keys: props.keys
       ? (dir) => {
+          if (noSamples.value) return
           const base = cursor.value ?? props.data.focus ?? (dir > 0 ? -1 : layout.value.n)
           setCursor(clamp(base + dir, 0, layout.value.n - 1))
         }

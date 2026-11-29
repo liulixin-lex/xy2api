@@ -3,17 +3,22 @@
     ref="rootRef"
     v-tip="tip"
     class="table-identity"
-    :class="{ 'table-identity--tap': folded || !!full }"
+    :class="{ 'table-identity--tap': revealable }"
+    :tabindex="revealable ? 0 : undefined"
+    :aria-describedby="revealable ? descId : undefined"
     data-test="table-identity"
     @click="reveal"
+    @keydown.enter.prevent="reveal"
+    @keydown.space.prevent="reveal"
   >
-    <span class="table-identity__primary"><slot name="primary"><template v-for="(part, i) in primaryParts" :key="i"><wbr v-if="i" />{{ part }}</template></slot></span>
+    <span ref="primaryRef" class="table-identity__primary"><slot name="primary"><template v-for="(part, i) in primaryParts" :key="i"><wbr v-if="i" />{{ part }}</template></slot></span>
     <span
       v-if="secondary || $slots.secondary"
       ref="secondaryRef"
       class="table-identity__secondary"
       :class="{ 'is-folded': folded }"
     ><slot name="secondary">{{ secondary }}</slot></span>
+    <span v-if="revealable" :id="descId" class="sr-only">{{ tipText }}</span>
   </div>
 </template>
 
@@ -23,15 +28,22 @@
  * the second. Nothing is cut with "…" (T1): the name is always whole and wraps onto more lines where the column is
  * narrower than it; the secondary line shows whole or folds away whole, and then the cell's tip shows both (on hover,
  * keyboard focus, or at once on a tap or click). `full` replaces the tip's text (for more than the two lines).
+ * Whenever something is folded (or the page gave its own text) the cell takes keyboard focus, Enter or Space shows the
+ * tip at once, and the whole text is its description for screen readers. The text is what the lines render, so a
+ * caller that fills them with slots (an alias pill, a page's own markup) is covered as well as one with string props.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 import { showTipNow, vTip } from '@/utils/tip'
 
 const props = defineProps<{ primary?: string; secondary?: string; full?: string }>()
 
 const rootRef = ref<HTMLElement | null>(null)
+const primaryRef = ref<HTMLElement | null>(null)
 const secondaryRef = ref<HTMLElement | null>(null)
 const folded = ref(false)
+const descId = `table-identity-${useId()}`
+/** The lines' own words, slots included (read when measured). */
+const renderedText = ref<{ primary: string; secondary: string }>({ primary: '', secondary: '' })
 /**
  * Whether the secondary line is wider than the cell. Rounded widths miss an overflow under a pixel (116.484px of text
  * in a 116.391px box reads 116 / 116), so the text's own width is measured too where the browser can, with only a
@@ -46,16 +58,24 @@ const lineCut = (el: HTMLElement) => {
   const text = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect().width : 0
   return text > el.getBoundingClientRect().width + 0.01
 }
+const words = (el: HTMLElement | null) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 const measure = () => {
   folded.value = !!secondaryRef.value && lineCut(secondaryRef.value)
+  renderedText.value = { primary: words(primaryRef.value), secondary: words(secondaryRef.value) }
   return folded.value
 }
 /** The name in whole segments: an address breaks before its "@" first, inside a word only when a segment is wider. */
 const primaryParts = computed(() => (props.primary ?? '').split(/(?=@)/))
-const tipText = computed(() => props.full || [props.primary, props.secondary].filter(Boolean).join('\n'))
+const tipText = computed(
+  () =>
+    props.full ||
+    [props.primary || renderedText.value.primary, props.secondary || renderedText.value.secondary].filter(Boolean).join('\n')
+)
+/** Something to reveal: a folded secondary line, or the page's own text. */
+const revealable = computed(() => folded.value || !!props.full)
 /** The tip only when the secondary line is folded (or the page gave its own text): measured when it would show. */
 const tip = () => (measure() || props.full ? tipText.value : '')
-const reveal = (event: MouseEvent) => {
+const reveal = (event: Event) => {
   if (!props.full && !measure()) return
   showTipNow(event.currentTarget)
 }
@@ -81,6 +101,11 @@ onBeforeUnmount(() => observer?.disconnect())
 }
 .table-identity--tap {
   cursor: pointer;
+}
+.table-identity--tap:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--r-ctl);
 }
 /* The name: whole, onto a second line where the column is narrower (breaking inside a word only when one word is
    wider than the column). */

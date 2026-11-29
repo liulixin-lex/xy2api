@@ -253,8 +253,18 @@ describe('watchLens', () => {
           putImageData: vi.fn()
         }) as unknown as CanvasRenderingContext2D
     )
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
+    return vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
   }
+  /** Chromium (navigator.userAgentData) for a fresh copy of the module. */
+  async function chromium() {
+    Object.defineProperty(navigator, 'userAgentData', { configurable: true, value: { brands: [{ brand: 'Chromium' }] } })
+    vi.resetModules()
+    const fresh = await import('../liquidGlass')
+    expect(fresh.LENS_OK).toBe(true)
+    return fresh
+  }
+  const notChromium = () => delete (navigator as Navigator & { userAgentData?: unknown }).userAgentData
+  const observed = () => new Promise((r) => setTimeout(r, 0))
 
   function sized(w: number, h: number) {
     const el = document.body.appendChild(document.createElement('div'))
@@ -280,19 +290,54 @@ describe('watchLens', () => {
     stop()
   })
 
-  it('off Chromium: the optical mask only, no backdrop lens; the cleanup removes its filter', () => {
+  it('off Chromium: the optical mask only; no lens filter is drawn (nothing would read it)', () => {
     expect(LENS_OK).toBe(false)
-    fakeCanvas()
+    const maps = fakeCanvas()
     const el = sized(40, 20)
     const stop = watchLens(el, 'pop')
     expect(el.style.getPropertyValue('--fx-spec')).toBe('url("data:image/png;base64,AAAA")')
     expect(el.style.getPropertyValue('--fx-lens')).toBe('')
     expect(el.classList.contains('fx-lensed')).toBe(false)
-    const filter = document.querySelector('svg defs filter')
-    expect(filter?.getAttribute('width')).toBe('40')
-    expect(filter?.querySelector('feDisplacementMap')?.getAttribute('scale')).toBe('18')
-    stop()
     expect(document.querySelector('filter')).toBeNull()
+    expect(maps).toHaveBeenCalledTimes(1)
+    stop()
+  })
+
+  /* Review suggestion: with reduced transparency the bars' CSS drops the lens, yet each bar drew both per-pixel maps and
+     an SVG filter on mount. */
+  it('on Chromium with reduced transparency: the mask only; the glass coming back draws the map alone', async () => {
+    try {
+      const fresh = await chromium()
+      const maps = fakeCanvas()
+      html.dataset.transparency = 'reduce'
+      const el = sized(40, 20)
+      const stop = fresh.watchLens(el, 'bar')
+      expect(maps).toHaveBeenCalledTimes(1)
+      expect(el.style.getPropertyValue('--fx-spec')).not.toBe('')
+      expect(document.querySelector('filter')).toBeNull()
+      expect(el.classList.contains('fx-lensed')).toBe(false)
+      html.dataset.transparency = 'full'
+      await observed()
+      expect(maps).toHaveBeenCalledTimes(2)
+      expect(document.querySelector('filter')?.getAttribute('width')).toBe('40')
+      expect(el.classList.contains('fx-lensed')).toBe(true)
+      // Reduced and back again at the same size: nothing is drawn twice.
+      html.dataset.transparency = 'reduce'
+      await observed()
+      html.dataset.transparency = 'full'
+      await observed()
+      expect(maps).toHaveBeenCalledTimes(2)
+      stop()
+      // Unwatched: a later change of look draws nothing for it.
+      html.dataset.transparency = 'reduce'
+      await observed()
+      html.dataset.transparency = 'full'
+      await observed()
+      expect(maps).toHaveBeenCalledTimes(2)
+    } finally {
+      notChromium()
+      delete html.dataset.transparency
+    }
   })
 
   it('on Chromium: the backdrop lens as well', async () => {
@@ -327,23 +372,28 @@ describe('watchLens', () => {
         disconnect = vi.fn()
       }
     )
-    vi.resetModules()
-    const fresh = await import('../liquidGlass')
-    fakeCanvas()
-    const box = { offsetWidth: 40, offsetHeight: 20 }
-    const el = document.body.appendChild(document.createElement('div'))
-    el.className = 'lens-host'
-    stubBox({ 'lens-host': box })
-    const stop = fresh.watchLens(el, 'pop')
-    const filter = () => document.querySelector('filter')
+    try {
+      const fresh = await chromium()
+      const maps = fakeCanvas()
+      const box = { offsetWidth: 40, offsetHeight: 20 }
+      const el = document.body.appendChild(document.createElement('div'))
+      el.className = 'lens-host'
+      stubBox({ 'lens-host': box })
+      const stop = fresh.watchLens(el, 'pop')
+      const filter = () => document.querySelector('filter')
+      expect(maps).toHaveBeenCalledTimes(2)
 
-    box.offsetWidth = 60
-    notify([{ target: el } as unknown as ResizeObserverEntry], {} as ResizeObserver)
-    vi.advanceTimersByTime(89)
-    expect(filter()?.getAttribute('width')).toBe('40')
-    vi.advanceTimersByTime(1)
-    expect(filter()?.getAttribute('width')).toBe('60')
-    stop()
+      box.offsetWidth = 60
+      notify([{ target: el } as unknown as ResizeObserverEntry], {} as ResizeObserver)
+      vi.advanceTimersByTime(89)
+      expect(filter()?.getAttribute('width')).toBe('40')
+      vi.advanceTimersByTime(1)
+      expect(filter()?.getAttribute('width')).toBe('60')
+      expect(maps).toHaveBeenCalledTimes(4)
+      stop()
+    } finally {
+      notChromium()
+    }
   })
 })
 

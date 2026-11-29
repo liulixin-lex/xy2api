@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { __resetAppearanceForTests, useAppearance } from '@/composables/useAppearance'
 import { mount, RouterLinkStub } from '@vue/test-utils'
 
 import HomeView from '../HomeView.vue'
@@ -180,5 +181,33 @@ describe('HomeView compact mode', () => {
     })
 
     expect(modelPlazaDestination(wrapper)).toBeUndefined()
+  })
+})
+
+// Review 1A-3: the home page's theme switch is the site's one appearance state, not a copy that writes the class alone.
+describe('HomeView theme switch', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)
+    __resetAppearanceForTests()
+    document.documentElement.className = ''
+    delete document.documentElement.dataset.theme
+  })
+
+  it('switches the whole site: class, data-theme, the stored choice and the shared state together', async () => {
+    const wrapper = mountHome()
+    const button = wrapper.findAll('button').find((b) => b.attributes('title') === 'home.switchToDark')!
+    await button.trigger('click')
+    const root = document.documentElement
+    expect(root.classList.contains('dark')).toBe(true)
+    expect(root.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+    expect(useAppearance().isDark.value).toBe(true)
+    expect(button.attributes('title')).toBe('home.switchToLight')
+    await button.trigger('click')
+    expect(root.classList.contains('dark')).toBe(false)
+    expect(root.dataset.theme).toBe('light')
+    expect(localStorage.getItem('theme')).toBe('light')
+    wrapper.unmount()
   })
 })
