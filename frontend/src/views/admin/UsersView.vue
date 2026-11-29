@@ -269,7 +269,7 @@
             </template>
 
             <template #cell-role="{ value }">
-              <span class="ud-role-text" :class="{ 'is-staff': value !== 'user' }">{{ t('admin.users.roles.' + value) }}</span>
+              <span class="ud-role-text" :class="{ 'is-staff': value !== 'user', 'hue-tag hue-tag--violet': value === 'admin', 'hue-tag hue-tag--sky': value === 'operator' }">{{ t('admin.users.roles.' + value) }}</span>
             </template>
 
             <template #cell-groups="{ row }">
@@ -315,7 +315,7 @@
             <!-- The balance: the amount opens its history; "deposit" under it for those who may adjust it. -->
             <template #cell-balance="{ value, row }">
               <div class="ld-c ld-c--end">
-                <button type="button" class="ld-link ld-c__p ld-num users-balance" :disabled="!canReadRow(row)" v-tip="canReadRow(row) ? t('admin.users.balanceHistoryTip') : undefined" data-test="user-balance" @click.stop="handleBalanceHistory(row)">${{ value.toFixed(2) }}</button>
+                <button type="button" class="ld-link ld-c__p ld-num users-balance amt-paid" :disabled="!canReadRow(row)" v-tip="canReadRow(row) ? t('admin.users.balanceHistoryTip') : undefined" data-test="user-balance" @click.stop="handleBalanceHistory(row)">${{ value.toFixed(2) }}</button>
                 <button v-if="canAdjustBalanceOf(row)" type="button" class="ud-mini users-balance" data-test="user-deposit" @click.stop="handleDeposit(row)">{{ t('admin.users.deposit') }}</button>
               </div>
             </template>
@@ -1942,11 +1942,11 @@ onUnmounted(() => {
   line-height: 18px;
   white-space: normal;
 }
-.ud-role-text {
+.ud-role-text:not(.hue-tag) {
   color: var(--ink-2);
   white-space: nowrap;
 }
-.ud-role-text.is-staff {
+.ud-role-text.is-staff:not(.hue-tag) {
   color: var(--ink-1);
   font-weight: var(--fw-medium);
 }

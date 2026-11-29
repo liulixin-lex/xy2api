@@ -2704,9 +2704,6 @@ onUnmounted(() => {
 .rc-set__meta .ld-sep {
   margin: 0 -8px;
 }
-.rc-set__flag {
-  color: var(--ink-1);
-}
 .rc-set__read {
   color: var(--ink-3);
   font-size: var(--fs-small);

@@ -153,7 +153,7 @@
             </template>
 
             <template #cell-platform="{ value }">
-              {{ t('admin.groups.platforms.' + value, platformLabel(value)) }}
+              <span class="gd-pf" :data-pf="value">{{ t('admin.groups.platforms.' + value, platformLabel(value)) }}</span>
             </template>
 
             <!-- The billing type, then a subscription's limits one to a line (amounts on the three-significant-digit rule,
@@ -178,7 +178,7 @@
             </template>
 
             <template #cell-rate_multiplier="{ value }">
-              <span class="ld-num">{{ formatRate(value) }}</span>
+              <span class="ld-num" :class="rateTierClass(value)">{{ formatRate(value) }}</span>
             </template>
 
             <template #cell-is_exclusive="{ value }">
@@ -3977,6 +3977,7 @@ import GroupAliasPill from "@/components/common/GroupAliasPill.vue";
 import TableIdentityCell from "@/components/common/TableIdentityCell.vue";
 import CellEmpty from "@/components/common/CellEmpty.vue";
 import { formatRate } from "@/utils/formatters";
+import { rateTierClass } from "@/utils/rateTier";
 import GroupActionMenu from "@/components/admin/group/GroupActionMenu.vue";
 import { groupRowActions, hasRowActions, type GroupRowAction, type GroupRowActions } from "@/components/admin/group/groupRowActions";
 import { useTableViewport } from "@/composables/useTableViewport";
@@ -7071,5 +7072,16 @@ onUnmounted(() => {
 .dense-cells :deep(tbody td) {
   padding-right: var(--cell-pad-x);
   padding-left: var(--cell-pad-x);
+}
+/* Round 9: the accounts that can take a request in the status green, the rate-limited ones in amber. */
+.gd-avail {
+  color: var(--tone-ok-ink);
+}
+.gd-limited {
+  color: var(--warn-ink);
+}
+/* The platform word in its own colour (theme/accents.css data-pf), as on the accounts page */
+.gd-pf {
+  color: var(--pf-ink);
 }
 </style>

@@ -863,12 +863,7 @@
   color: var(--ink-3);
   text-align: center;
 }
-.set-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
+/* .set-state: a status pill (styles/status.css) */
 .set-badge {
   display: inline-block;
   margin-top: 4px;

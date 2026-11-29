@@ -43,7 +43,7 @@
         :data-od-id="`ops-throughput-part-${b.key}`"
         @click="b.pick()"
       >
-        <span>{{ b.name }}</span><b class="num">{{ fmtInt(b.count) }}</b>
+        <i v-if="b.pf" class="ops-thr__dot" :data-pf="b.pf" aria-hidden="true"></i><span>{{ b.name }}</span><b class="num">{{ fmtInt(b.count) }}</b>
       </button>
     </div>
     <div v-if="miss" class="ops-miss"><div class="empty"><p class="empty__t">{{ miss }}</p></div></div>
@@ -143,6 +143,7 @@ const breakdown = computed(() => {
     return props.topGroups.map((g) => ({
       key: `g${g.group_id}`,
       name: g.group_name || `#${g.group_id}`,
+      pf: '',
       count: g.request_count,
       pick: () => emit('selectGroup', g.group_id)
     }))
@@ -150,6 +151,7 @@ const breakdown = computed(() => {
   return props.byPlatform.map((p) => ({
     key: `p-${p.platform}`,
     name: platformName(p.platform),
+    pf: p.platform,
     count: p.request_count,
     pick: () => emit('selectPlatform', p.platform)
   }))
