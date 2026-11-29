@@ -58,7 +58,7 @@
   display: inline-grid; place-items: center; font-size: 10.5px; font-weight: var(--fw-strong); line-height: 1;
   background: var(--err-ink); color: var(--ink-inverse);
 }
-:root.sidebar-collapsed .nav-link__badge { position: absolute; left: 40px; top: 4px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
+:root.sidebar-collapsed .nav-link__badge { position: absolute; left: 30px; top: 4px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
 .nav__section { position: relative; display: flex; align-items: center; height: 32px; margin-top: 10px; padding: 0 24px; }
 .nav__section-text { font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: var(--tp-track-cjk, .02em); transition: opacity var(--motion-fast); }
 .nav__section::after {

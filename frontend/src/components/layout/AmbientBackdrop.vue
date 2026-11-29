@@ -4,14 +4,14 @@
     <div class="fx-sky"></div>
     <div class="bg-2"></div>
     <div class="bg-3"></div>
-    <div class="bg-grain"></div>
   </div>
 </template>
 
 <script setup lang="ts">
 /*
  * The far layer (theme/fx-space.css, halo.css): air, the sky light and its far echo, the metric's light behind the
- * KPI band, a fine grain. Fixed behind everything; nothing in it takes pointer events.
+ * KPI band. No grain (round nine): the gradients' stops keep them free of banding. Fixed behind everything; nothing in
+ * it takes pointer events.
  */
 import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'

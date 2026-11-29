@@ -6,7 +6,7 @@
 :root[data-material="halo"] {
   --hero-space: 20px;
 
-  /* 浮条：胶囊，半透明白加磨砂，浮在光晕上；纸、格、表格仍是直角 */
+  /* 浮条：胶囊，半透明白加磨砂，浮在光晕上；纸、格、表格是 --r-struct 的圆角（第九轮） */
   --bar-radius: 999px;
   --seg-radius: 999px;
   --seg-thumb-radius: 999px;
@@ -16,7 +16,7 @@
   --bar-bg: color-mix(in oklab, var(--surface-base) 62%, transparent);
   --bar-border: color-mix(in oklab, var(--surface-base) 88%, transparent);
   --bar-rest-filter: blur(20px) saturate(1.35);
-  --bar-rest-shadow: 0 0 0 1px rgba(var(--shade), .045), 0 1px 2px rgba(var(--shade), .04), 0 10px 28px -16px rgba(var(--shade), .20);
+  --bar-rest-shadow: 0 10px 28px -16px rgba(var(--shade), .16), 0 22px 44px -26px rgba(var(--shade), .12);
   --glass-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
   --glass-blur: 20px;
   --glass-solid: var(--surface-base);
@@ -26,7 +26,6 @@
   /* 纸：柔和的多层投影（带环境色），直角发丝线框不变 */
   --paper-shadow: 0 1px 2px rgba(var(--shade), .05), 0 10px 28px -14px rgba(var(--shade), .12), 0 36px 72px -40px rgba(var(--shade), .22);
   --paper-edge: none;                  /* 白纸上的白高光看不见，反而会洗掉选中格顶边；磨砂格自带 --band-edge */
-  --grain-opacity: .018;               /* 颗粒 ≤2%，只为压住大面积渐变的色带 */
   --backdrop: var(--palette-backdrop);
   --mark-display: block;
 
@@ -48,7 +47,6 @@
   --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 55%, transparent);
   --paper-shadow: 0 0 0 1px rgba(0, 0, 0, .22), 0 18px 44px -22px rgba(0, 0, 0, .62);
   --paper-edge: inset 0 1px 0 rgba(255, 255, 255, .055);   /* 深色纸顶 1px 高光，底座画在 .paper::after */
-  --grain-opacity: .02;
   --band-bg: color-mix(in oklab, var(--surface-base) 44%, transparent);
   --band-bg-hover: color-mix(in oklab, var(--surface-base) 66%, transparent);
   --band-edge: inset 0 1px 0 rgba(255, 255, 255, .045);
@@ -59,7 +57,7 @@
   --bar-bg: var(--surface-base);
   --bar-border: var(--line);
   --bar-rest-filter: none;
-  --bar-rest-shadow: 0 0 0 1px rgba(var(--shade), .03), 0 1px 2px rgba(var(--shade), .05), 0 8px 22px -14px rgba(var(--shade), .22);
+  --bar-rest-shadow: 0 8px 24px -14px rgba(var(--shade), .2);
   --glass-bg: var(--glass-solid);
   --glass-blur: 0px;
   --sidebar-bg: var(--surface-recessed);

@@ -1178,6 +1178,16 @@ defineExpose({
 .table-wrapper :deep(.table-row-border > td:only-child) {
   background-image: none;
 }
+/* 第九轮：行的悬停、勾选和页面给的状态底都画在 <tr> 上，Chromium 把行底裁进每一格的圆角里——首尾两格收 --r-inner，
+   一行读成一块柔和的高亮，不是一道顶到纸边的直角色带。行线从首尾两格 12px 处才淡入，圆角碰不到它 */
+.table-wrapper :deep(tbody > tr > td:first-child) {
+  border-top-left-radius: var(--r-inner);
+  border-bottom-left-radius: var(--r-inner);
+}
+.table-wrapper :deep(tbody > tr > td:last-child) {
+  border-top-right-radius: var(--r-inner);
+  border-bottom-right-radius: var(--r-inner);
+}
 .table-wrapper :deep(tbody > .table-row-border:first-child > td) {
   background-image: none;
 }

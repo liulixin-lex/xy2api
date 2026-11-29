@@ -299,7 +299,7 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   height: var(--control-height);
   padding: 0 10px 0 30px;
   border: 1px solid var(--color-line-control);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-ctl);
   background: var(--color-bg-control);
   color: var(--color-text-primary);
   font-size: var(--font-size-body);
@@ -324,7 +324,7 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   gap: 6px;
   padding: 0 12px;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--r-ctl);
   font-size: var(--font-size-body);
   font-weight: var(--font-weight-medium);
   white-space: nowrap;
@@ -349,7 +349,7 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   place-items: center;
   padding: 0;
   border: 1px solid var(--color-line-control);
-  border-radius: var(--radius-md);
+  border-radius: var(--r-ctl);
   background: var(--color-bg-control);
   color: var(--color-text-secondary);
 }
