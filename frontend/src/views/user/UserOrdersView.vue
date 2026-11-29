@@ -3,8 +3,10 @@
     <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, the chosen status as a chip; recharging is the
          page's one ink drop. -->
     <PageBar :stamp="barStamp" :refreshing="loading">
-      <template v-if="!phone && currentFilter" #filters>
-        <UiChip :label="t('payment.orders.status')" :value="statusLabel(currentFilter)" data-test="orders-chip" @remove="setFilter('')" />
+      <!-- The slot is always there from 768px (the bar reads whether a page has filters once); the chip inside it
+           comes and goes with the status. -->
+      <template v-if="!phone" #filters>
+        <UiChip v-if="currentFilter" :label="t('payment.orders.status')" :value="statusLabel(currentFilter)" data-test="orders-chip" @remove="setFilter('')" />
       </template>
       <template #actions>
         <UiButton variant="ghost" icon="refresh" icon-only :label="t('common.refresh')" :disabled="loading" data-test="orders-refresh" @click="fetchOrders" />
