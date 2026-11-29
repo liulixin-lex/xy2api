@@ -59,3 +59,36 @@ describe('the phone shell breakpoint', async () => {
     }
   })
 })
+
+// Review 2D suggestion: viewport-fit=cover, and the left and right safe areas (a phone held sideways).
+describe('the safe areas', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { dirname, resolve } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const here = dirname(fileURLToPath(import.meta.url))
+  const read = (path: string) => readFileSync(resolve(here, path), 'utf8')
+  const html = read('../../../../index.html')
+  const phone = read('../../../styles/theme/phone.css')
+  const app = read('../../../styles/theme/app.css')
+
+  it('lets the page reach the screen edges (viewport-fit=cover)', () => {
+    expect(html).toMatch(/<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover" \/>/)
+  })
+
+  it('keeps the phone shell clear of the left and right insets: the column, the tab bar, the dock and the sheets', () => {
+    expect(phone).toContain('--m-safe-l: env(safe-area-inset-left, 0px);')
+    expect(phone).toContain('--m-safe-r: env(safe-area-inset-right, 0px);')
+    expect(phone).toMatch(/padding: var\(--bar-stick-top\) calc\(var\(--gutter\) \+ var\(--m-safe-r\)\) var\(--m-page-b\) calc\(var\(--gutter\) \+ var\(--m-safe-l\)\);/)
+    for (const node of ['.m-tabbar', '.m-dock']) {
+      expect(phone).toMatch(new RegExp(`\\${node} \\{\\s*position: fixed; left: calc\\(var\\(--gutter\\) \\+ var\\(--m-safe-l\\)\\); right: calc\\(var\\(--gutter\\) \\+ var\\(--m-safe-r\\)\\);`))
+    }
+    expect(phone).toMatch(/:root:root \.sidebar, :root:root \.drawer \{[^}]*padding: 0 var\(--m-safe-r\) var\(--m-safe-b\) var\(--m-safe-l\);/)
+    expect(phone).toMatch(/:root:root \.pop \{\s*left: calc\(8px \+ var\(--m-safe-l\)\) !important; right: calc\(8px \+ var\(--m-safe-r\)\) !important;/)
+  })
+
+  it('keeps the desktop sidebar and column clear of them too (0 on screens without insets)', () => {
+    expect(app).toContain('.sidebar { left: var(--safe-l); }')
+    expect(app).toContain('.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); }')
+    expect(app).toContain(':root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }')
+  })
+})

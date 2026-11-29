@@ -2,6 +2,7 @@
   <Teleport to="body">
     <div
       class="pointer-events-none fixed right-4 top-4 z-[9999] space-y-3"
+      :style="{ top: 'calc(1rem + env(safe-area-inset-top, 0px))', right: 'calc(1rem + env(safe-area-inset-right, 0px))' }"
       aria-live="polite"
       aria-atomic="true"
     >

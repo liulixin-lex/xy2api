@@ -12,6 +12,9 @@
 :root {
   --m-safe-t: env(safe-area-inset-top, 0px);
   --m-safe-b: env(safe-area-inset-bottom, 0px);
+  /* (sideways, the notch and the rounded corners: viewport-fit=cover, index.html) */
+  --m-safe-l: env(safe-area-inset-left, 0px);
+  --m-safe-r: env(safe-area-inset-right, 0px);
   --gutter: 12px;
   --bar-stick-top: calc(var(--m-safe-t) + 8px);
   --m-tab-h: 64px;
@@ -62,13 +65,14 @@ html { scrollbar-gutter: auto; -webkit-text-size-adjust: 100%; }
 body { overflow-x: hidden; }
 .main-col, :root.sidebar-collapsed .main-col {
   margin-left: 0;
-  padding: var(--bar-stick-top) var(--gutter) var(--m-page-b);
+  padding: var(--bar-stick-top) calc(var(--gutter) + var(--m-safe-r)) var(--m-page-b) calc(var(--gutter) + var(--m-safe-l));
 }
 .bars { gap: 8px; height: var(--bar-h); align-items: flex-start; }
 .bars.has-title-row { height: auto; }
 /* The sticky fog covers the whole bar on a phone (nothing half-read in the gap between the capsules) and fades 16px
    below it. */
 :root:root .bars:not(.has-title-row)::before {
+  left: calc(-1 * (var(--gutter) + var(--m-safe-l))); right: calc(-1 * (var(--gutter) + var(--m-safe-r)));
   top: calc(-1 * var(--bar-stick-top)); height: calc(var(--bar-stick-top) + var(--bar-h) + 16px);
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 22px), rgba(0, 0, 0, .5) calc(100% - 10px), transparent 100%);
   mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 22px), rgba(0, 0, 0, .5) calc(100% - 10px), transparent 100%);
@@ -152,7 +156,7 @@ body { overflow-x: hidden; }
       segmented control's thumb)
    --------------------------------------------------------------------- */
 .m-tabbar {
-  position: fixed; left: var(--gutter); right: var(--gutter); bottom: var(--m-dock-b); z-index: var(--z-bar);
+  position: fixed; left: calc(var(--gutter) + var(--m-safe-l)); right: calc(var(--gutter) + var(--m-safe-r)); bottom: var(--m-dock-b); z-index: var(--z-bar);
   height: var(--m-tab-h); padding: 6px; border-radius: calc(var(--m-tab-h) / 2);
   display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
   transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
@@ -191,7 +195,7 @@ body { overflow-x: hidden; }
 
 /* ---------- 2a. The bulk bar on the bottom edge, in the tab bar's place (the thumb zone); every action keeps its word ---------- */
 .m-dock {
-  position: fixed; left: var(--gutter); right: var(--gutter); bottom: var(--m-dock-b); z-index: calc(var(--z-bar) + 1);
+  position: fixed; left: calc(var(--gutter) + var(--m-safe-l)); right: calc(var(--gutter) + var(--m-safe-r)); bottom: var(--m-dock-b); z-index: calc(var(--z-bar) + 1);
   min-height: var(--m-tab-h); border-radius: calc(var(--m-tab-h) / 2);
   transform: translateY(calc(100% + var(--m-dock-b) + 12px)); opacity: 0; pointer-events: none;
   transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
@@ -281,7 +285,7 @@ body { overflow-x: hidden; }
   position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto;
   max-height: calc(100dvh - var(--m-safe-t) - 28px);
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0;
-  padding-bottom: var(--m-safe-b);
+  padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l);
   display: flex; flex-direction: column;
 }
 .m-grab {
@@ -365,7 +369,7 @@ body { overflow-x: hidden; }
    6. Popovers and menus: a sheet 8px from the screen's edges (UiPopover renders a mist behind it on a phone)
    --------------------------------------------------------------------- */
 :root:root .pop {
-  left: 8px !important; right: 8px !important; top: auto !important; bottom: calc(var(--m-safe-b) + 8px) !important;
+  left: calc(8px + var(--m-safe-l)) !important; right: calc(8px + var(--m-safe-r)) !important; top: auto !important; bottom: calc(var(--m-safe-b) + 8px) !important;
   min-width: 0 !important; max-width: none; width: auto; max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain;
   border-radius: var(--m-sheet-r); padding: 0 10px 12px;
   transform: translateY(16px);
@@ -376,7 +380,7 @@ body { overflow-x: hidden; }
 :root:root .select-sheet {
   position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; min-width: 0; max-width: none;
   max-height: calc(100dvh - var(--m-safe-t) - 28px); display: flex; flex-direction: column;
-  border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0; padding: 0 10px calc(var(--m-safe-b) + 12px);
+  border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0; padding: 0 calc(10px + var(--m-safe-r)) calc(var(--m-safe-b) + 12px) calc(10px + var(--m-safe-l));
 }
 .select-sheet .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
 :root:root .select-sheet .select-options { min-height: 0; max-height: none; flex: 1 1 auto; overscroll-behavior: contain; padding: 0; }
@@ -410,6 +414,7 @@ body { overflow-x: hidden; }
    --------------------------------------------------------------------- */
 :root .modal-overlay { background: var(--m-scrim) !important; }
 :root .modal-content {
+  padding-left: var(--m-safe-l); padding-right: var(--m-safe-r);
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0 !important;
   max-height: calc(100dvh - var(--m-safe-t) - 20px) !important;
 }
