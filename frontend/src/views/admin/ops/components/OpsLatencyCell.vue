@@ -41,10 +41,13 @@
     <div class="ops-lat__foot">
       <span>{{ t('admin.ops.board.success') }} <b class="num">{{ fmtInt(total) }}</b></span>
       <span>{{ t('admin.ops.board.queryMode') }} {{ t(`admin.ops.board.mode.${queryMode}`) }}</span>
-      <span v-if="outputTps">
-        {{ t('admin.ops.board.outputSpeed') }} P50 <b class="num">{{ fmt1(outputTps.p50) }}</b> · P10 <b class="num">{{ fmt1(outputTps.p10) }}</b> · P5
-        <b class="num">{{ fmt1(outputTps.p5) }}</b> · {{ t('admin.ops.board.avg') }} <b class="num">{{ fmt1(outputTps.avg) }}</b> tokens/s ·
-        {{ t('admin.ops.board.health.samples', { n: fmtInt(outputTps.sample_count) }) }}
+      <span v-if="outputTps" class="ops-lat__speed">
+        <span>{{ t('admin.ops.board.outputSpeed') }}</span>
+        <span>P50 <b class="num">{{ fmt1(outputTps.p50) }}</b></span>
+        <span>P10 <b class="num">{{ fmt1(outputTps.p10) }}</b></span>
+        <span>P5 <b class="num">{{ fmt1(outputTps.p5) }}</b></span>
+        <span>{{ t('admin.ops.board.avg') }} <b class="num">{{ fmt1(outputTps.avg) }}</b> tokens/s</span>
+        <span>{{ t('admin.ops.board.health.samples', { n: fmtInt(outputTps.sample_count) }) }}</span>
       </span>
     </div>
     <div v-if="miss" class="ops-miss"><div class="empty"><p class="empty__t">{{ miss }}</p></div></div>

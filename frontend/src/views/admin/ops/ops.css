@@ -151,6 +151,9 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-pct td[data-tone="err"] { color: var(--err-ink); }
 .ops-lat__foot { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 2px var(--cell-pad-x) 12px; font-size: var(--fs-micro); color: var(--ink-3); line-height: 1.6; }
 .ops-lat__foot b { color: var(--ink-2); font-weight: var(--fw-medium); }
+/* Output speed wraps between its readings, never inside one: a count and its unit stay on the same line */
+.ops-lat__speed { display: inline-flex; flex-wrap: wrap; gap: 0 10px; }
+.ops-lat__speed > span { white-space: nowrap; }
 
 /* status codes (two-line rank rows are kit's .xy-rank--compact) */
 .ops-rank { padding: 0 0 8px; }
