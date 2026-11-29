@@ -1,61 +1,67 @@
 <template>
-  <AuthLayout>
+  <AuthLayout wide :busy="loading || submitting">
     <section aria-labelledby="mcp-consent-title" :aria-busy="loading || submitting">
-      <h2 id="mcp-consent-title" class="text-xl font-semibold text-gray-900 dark:text-white">{{ t('mcp.authorizeTitle') }}</h2>
-      <p class="mt-2 text-sm text-gray-600 dark:text-dark-300">{{ t('mcp.authorizeDescription') }}</p>
+      <h1 id="mcp-consent-title" class="au-title">{{ t('mcp.authorizeTitle') }}</h1>
+      <p class="au-lede">{{ t('mcp.authorizeDescription') }}</p>
 
-      <p v-if="loading" class="mt-6 text-sm" role="status">{{ t('mcp.loading') }}</p>
-      <div v-else-if="!preview" class="mt-6 space-y-4">
-        <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ error }}</p>
-        <button type="button" class="btn btn-secondary" @click="loadPreview">{{ t('mcp.retry') }}</button>
+      <p v-if="loading" class="au-msg au-msg--hint au-block" role="status">{{ t('mcp.loading') }}</p>
+      <div v-else-if="!preview" class="au-block">
+        <p role="alert" class="au-msg au-msg--err au-msg--lg">{{ error }}</p>
+        <button type="button" class="btn btn--secondary au-submit" @click="loadPreview">{{ t('mcp.retry') }}</button>
       </div>
 
       <template v-else>
-        <dl class="mt-6 space-y-4 text-sm">
+        <dl class="au-kv">
           <div>
-            <dt class="text-gray-500 dark:text-dark-400">{{ t('mcp.client') }}</dt>
-            <dd class="mt-1 break-words font-medium">{{ preview.client_name || preview.client_id }}</dd>
-            <dd class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('mcp.unverifiedClient') }}</dd>
+            <dt>{{ t('mcp.client') }}</dt>
+            <dd class="au-kv__strong">{{ preview.client_name || preview.client_id }}</dd>
+            <dd class="au-msg au-msg--warn">{{ t('mcp.unverifiedClient') }}</dd>
           </div>
           <div>
-            <dt class="text-gray-500 dark:text-dark-400">{{ t('mcp.signedInAs') }}</dt>
-            <dd class="mt-1 break-all">{{ authStore.user?.email || authStore.user?.username }}</dd>
+            <dt>{{ t('mcp.signedInAs') }}</dt>
+            <dd>{{ authStore.user?.email || authStore.user?.username }}</dd>
           </div>
           <div>
-            <dt class="text-gray-500 dark:text-dark-400">{{ t('mcp.resource') }}</dt>
-            <dd class="mt-1 break-all font-mono text-xs">{{ preview.resource }}</dd>
+            <dt>{{ t('mcp.resource') }}</dt>
+            <dd class="au-kv__code">{{ preview.resource }}</dd>
           </div>
           <div>
-            <dt class="text-gray-500 dark:text-dark-400">{{ t('mcp.redirect') }}</dt>
-            <dd class="mt-1 break-all font-mono text-xs">{{ preview.redirect_uri }}</dd>
+            <dt>{{ t('mcp.redirect') }}</dt>
+            <dd class="au-kv__code">{{ preview.redirect_uri }}</dd>
           </div>
         </dl>
 
-        <p class="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">{{ t('mcp.sharingNotice') }}</p>
-        <fieldset :disabled="submitting || expired" class="mt-5 min-w-0">
-          <legend class="text-sm font-semibold">{{ t('mcp.allowedTools') }}</legend>
-          <p class="mt-1 text-xs text-gray-600 dark:text-dark-300">{{ t('mcp.permissionNotice') }}</p>
-          <div class="mt-3 max-h-72 overflow-y-auto rounded-lg border border-gray-200 dark:border-dark-600">
-            <label v-for="tool in preview.tools" :key="tool" class="flex cursor-pointer items-start gap-3 border-b border-gray-100 p-3 text-sm last:border-0 hover:bg-gray-50 dark:border-dark-700 dark:hover:bg-dark-800">
-              <input v-model="selectedTools" type="checkbox" :value="tool" class="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
-              <span class="min-w-0">
-                <span class="block">{{ toolLabel(tool, t) }}</span>
-                <span class="mt-0.5 block break-all font-mono text-xs text-gray-500 dark:text-dark-400">{{ tool }}</span>
-              </span>
-            </label>
-          </div>
-          <p v-if="!preview.tools.length" class="mt-2 text-sm">{{ t('mcp.noTools') }}</p>
+        <p class="au-msg au-msg--warn au-block">{{ t('mcp.sharingNotice') }}</p>
+
+        <fieldset :disabled="submitting || expired" class="au-tools-set au-block">
+          <legend class="au-group__title">{{ t('mcp.allowedTools') }}</legend>
+          <p class="au-msg au-msg--hint">{{ t('mcp.permissionNotice') }}</p>
+          <ul v-if="preview.tools.length" class="au-toollist">
+            <li v-for="tool in preview.tools" :key="tool">
+              <label class="au-check au-toollist__item">
+                <input v-model="selectedTools" type="checkbox" :value="tool" />
+                <span>
+                  <span class="block">{{ toolLabel(tool, t) }}</span>
+                  <span class="au-check__sub au-kv__code">{{ tool }}</span>
+                </span>
+              </label>
+            </li>
+          </ul>
+          <p v-else class="au-msg au-msg--hint">{{ t('mcp.noTools') }}</p>
         </fieldset>
 
-        <p v-if="error" role="alert" class="mt-4 text-sm text-red-700 dark:text-red-300">{{ error }}</p>
-        <p v-else-if="expired" role="alert" class="mt-4 text-sm text-red-700 dark:text-red-300">{{ t('mcp.expiredRequest') }}</p>
-        <div class="mt-6 flex flex-wrap gap-3">
-          <button type="button" class="btn btn-primary flex-1" :disabled="submitting || expired || !selectedTools.length" @click="submit(true)">{{ submitting ? t('mcp.submitting') : t('mcp.approve') }}</button>
-          <button type="button" class="btn btn-secondary" :disabled="submitting || expired" @click="submit(false)">{{ t('mcp.deny') }}</button>
+        <p v-if="error" role="alert" class="au-msg au-msg--err au-msg--lg au-block">{{ error }}</p>
+        <p v-else-if="expired" role="alert" class="au-msg au-msg--err au-msg--lg au-block">{{ t('mcp.expiredRequest') }}</p>
+        <div class="au-actions au-block">
+          <button type="button" class="btn btn--secondary" :disabled="submitting || expired" @click="submit(false)">{{ t('mcp.deny') }}</button>
+          <button type="button" class="btn btn--primary" :disabled="submitting || expired || !selectedTools.length" @click="submit(true)">{{ submitting ? t('mcp.submitting') : t('mcp.approve') }}</button>
         </div>
       </template>
-      <RouterLink to="/profile" class="mt-6 inline-block text-sm text-primary-700 underline underline-offset-4 dark:text-primary-300">{{ t('mcp.backToProfile') }}</RouterLink>
     </section>
+
+    <template #footer>
+      <p><RouterLink to="/profile" class="au-link au-link--back">{{ t('mcp.backToProfile') }}</RouterLink></p>
+    </template>
   </AuthLayout>
 </template>
 

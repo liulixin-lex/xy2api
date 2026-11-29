@@ -12,6 +12,7 @@ const { route, login, push, replace, exchangeCompletion } = vi.hoisted(() => ({
   route: { path: '/login', query: {} as Record<string, unknown> },
   login: vi.fn(), push: vi.fn(), replace: vi.fn(), exchangeCompletion: vi.fn()
 }))
+vi.mock('@/components/layout/AuthLayout.vue', () => ({ default: { template: '<div><slot /><slot name="footer" /></div>' } }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push, replace, currentRoute: { value: route } }) }))
 vi.mock('vue-i18n', () => ({
   createI18n: () => ({ global: { t: (key: string) => key } }),

@@ -1,22 +1,32 @@
 <template>
-  <form class="space-y-3" @submit.prevent="handleSubmit">
-    <input
-      v-model="email"
-      :data-testid="`${testIdPrefix}-create-account-email`"
-      type="email"
-      class="input w-full"
-      :placeholder="t('auth.emailPlaceholder')"
-      :disabled="isSubmitting || isSendingCode"
-    />
-    <input
-      v-model="password"
-      :data-testid="`${testIdPrefix}-create-account-password`"
-      type="password"
-      class="input w-full"
-      :placeholder="t('auth.passwordPlaceholder')"
-      :disabled="isSubmitting"
-    />
-    <div v-if="captchaEnabled" class="space-y-2">
+  <form class="au-form au-form--tight" novalidate @submit.prevent="handleSubmit">
+    <div class="au-field">
+      <label :for="`${testIdPrefix}-create-email`" class="au-label">{{ t('auth.emailLabel') }}</label>
+      <input
+        :id="`${testIdPrefix}-create-email`"
+        v-model="email"
+        :data-testid="`${testIdPrefix}-create-account-email`"
+        type="email"
+        autocomplete="email"
+        class="input au-input"
+        :placeholder="t('auth.emailPlaceholder')"
+        :disabled="isSubmitting || isSendingCode"
+      />
+    </div>
+    <div class="au-field">
+      <label :for="`${testIdPrefix}-create-password`" class="au-label">{{ t('auth.passwordLabel') }}</label>
+      <input
+        :id="`${testIdPrefix}-create-password`"
+        v-model="password"
+        :data-testid="`${testIdPrefix}-create-account-password`"
+        type="password"
+        autocomplete="new-password"
+        class="input au-input"
+        :placeholder="t('auth.passwordPlaceholder')"
+        :disabled="isSubmitting"
+      />
+    </div>
+    <div v-if="captchaEnabled">
       <TurnstileWidget
         ref="turnstileRef"
         :site-key="turnstileSiteKey"
@@ -34,74 +44,75 @@
         @error="onTurnstileError"
       />
     </div>
-    <div v-if="emailVerifyEnabled" class="flex gap-3">
+    <div v-if="emailVerifyEnabled" class="au-field">
+      <label :for="`${testIdPrefix}-create-code`" class="au-label">{{ t('auth.verificationCode') }}</label>
+      <div class="au-row">
+        <input
+          :id="`${testIdPrefix}-create-code`"
+          v-model="verifyCode"
+          :data-testid="`${testIdPrefix}-create-account-verify-code`"
+          type="text"
+          inputmode="numeric"
+          maxlength="6"
+          autocomplete="one-time-code"
+          class="input au-input au-input--code"
+          placeholder="123456"
+          :disabled="isSubmitting"
+        />
+        <button
+          :data-testid="`${testIdPrefix}-create-account-send-code`"
+          type="button"
+          class="btn btn--secondary"
+          :disabled="isSubmitting || isSendingCode || countdown > 0 || !email.trim() || (turnstileEnabled && !turnstileToken)"
+          @click="handleSendCode"
+        >
+          {{
+            isSendingCode
+              ? t('auth.sendingCode')
+              : countdown > 0
+                ? t('auth.resendCountdown', { countdown })
+                : t('auth.sendCode')
+          }}
+        </button>
+      </div>
+      <p v-if="sendCodeError" class="au-msg au-msg--err" :data-testid="`${testIdPrefix}-create-account-send-error`">{{ sendCodeError }}</p>
+      <p v-else-if="sendCodeSuccess" class="au-msg au-msg--ok" role="status">{{ t('auth.codeSentSuccess') }}</p>
+      <p v-else class="au-msg au-msg--hint">{{ t('auth.verificationCodeHint') }}</p>
+    </div>
+    <div v-if="invitationCodeEnabled" class="au-field">
+      <label :for="`${testIdPrefix}-create-invite`" class="au-label">{{ t('auth.invitationCodeLabel') }}</label>
       <input
-        v-model="verifyCode"
-        :data-testid="`${testIdPrefix}-create-account-verify-code`"
+        :id="`${testIdPrefix}-create-invite`"
+        v-model="invitationCode"
+        :data-testid="`${testIdPrefix}-create-account-invitation-code`"
         type="text"
-        inputmode="numeric"
-        maxlength="6"
-        class="input min-w-0 flex-1"
-        placeholder="123456"
+        class="input au-input"
+        :placeholder="t('auth.invitationCodePlaceholder')"
         :disabled="isSubmitting"
       />
-      <button
-        :data-testid="`${testIdPrefix}-create-account-send-code`"
-        type="button"
-        class="btn btn-secondary shrink-0"
-        :disabled="isSubmitting || isSendingCode || countdown > 0 || !email.trim() || (turnstileEnabled && !turnstileToken)"
-        @click="handleSendCode"
-      >
-        {{
-          isSendingCode
-            ? t('auth.sendingCode')
-            : countdown > 0
-              ? t('auth.resendCountdown', { countdown })
-              : t('auth.sendCode')
-        }}
-      </button>
     </div>
-    <p v-if="emailVerifyEnabled && sendCodeSuccess" class="text-sm text-green-600 dark:text-green-400">
-      {{ t('auth.codeSentSuccess') }}
-    </p>
-    <p v-else-if="emailVerifyEnabled" class="text-xs text-gray-500 dark:text-dark-400">
-      {{ t('auth.verificationCodeHint') }}
-    </p>
-    <input
-      v-if="invitationCodeEnabled"
-      v-model="invitationCode"
-      :data-testid="`${testIdPrefix}-create-account-invitation-code`"
-      type="text"
-      class="input w-full"
-      :placeholder="t('auth.invitationCodePlaceholder')"
-      :disabled="isSubmitting"
-    />
+    <p v-if="errorMessage" class="au-msg au-msg--err au-msg--lg" role="alert" :data-testid="`${testIdPrefix}-create-account-error`">{{ errorMessage }}</p>
     <button
       :data-testid="`${testIdPrefix}-create-account-submit`"
       type="button"
-      class="btn btn-primary w-full"
+      class="btn btn--primary au-submit"
       :disabled="isSubmitting || !email.trim() || password.length < 6 || (invitationCodeEnabled && !invitationCode.trim()) || (turnstileEnabled && !turnstileToken)"
       @click="handleSubmit"
     >
       {{ isSubmitting ? t('common.processing') : t('auth.createAccount') }}
     </button>
-    <button
-      type="button"
-      class="btn btn-secondary w-full"
-      :disabled="isSubmitting"
-      @click="emitSwitchToBind"
-    >
+    <button type="button" class="btn btn--secondary au-submit" :disabled="isSubmitting" @click="emitSwitchToBind">
       {{ t('auth.alreadyHaveAccount') }}
     </button>
   </form>
 </template>
 
 <script setup lang="ts">
+import '@/components/auth/auth.css'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TurnstileWidget from '@/components/CaptchaChallenge.vue'
 import { getPublicSettings, sendPendingOAuthVerifyCode } from '@/api/auth'
-import { useAppStore } from '@/stores'
 
 export type PendingOAuthCreateAccountPayload = {
   email: string
@@ -126,7 +137,6 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const appStore = useAppStore()
 
 const email = ref('')
 const password = ref('')
@@ -178,17 +188,10 @@ watch(
   { immediate: true }
 )
 
-watch(sendCodeError, value => {
-  if (value) {
-    appStore.showError(value)
-  }
-})
-
 watch(
   () => props.errorMessage,
   value => {
     if (value) {
-      appStore.showError(value)
       if (captchaEnabled.value) {
         resetTurnstile()
       }

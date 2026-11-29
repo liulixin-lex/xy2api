@@ -575,7 +575,7 @@ describe('LinuxDoCallbackView', () => {
     )
   })
 
-  it('shows create-account failures through toast without inline error text', async () => {
+  it('tells create-account failures in place, not as a toast', async () => {
     exchangePendingOAuthCompletion.mockResolvedValue({
       error: 'email_required',
       redirect: '/welcome'
@@ -599,8 +599,8 @@ describe('LinuxDoCallbackView', () => {
     await wrapper.get('[data-testid="linuxdo-create-account-submit"]').trigger('click')
     await flushPromises()
 
-    expect(showError).toHaveBeenCalledWith('create failed')
-    expect(wrapper.text()).not.toContain('create failed')
+    expect(wrapper.text()).toContain('create failed')
+    expect(showError).not.toHaveBeenCalled()
   })
 
   it('sends a verify code for pending oauth account creation', async () => {
