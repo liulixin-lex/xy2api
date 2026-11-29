@@ -16,6 +16,13 @@ export default {
       daily: 'Last 30 days',
       settings: 'Settings',
       unlimited: 'Unlimited'
+    },
+    keyUsage: {
+      showKey: 'Show key',
+      hideKey: 'Hide key',
+      allTime: 'All time',
+      limits: 'Limits',
+      noModels: 'No model usage in this range'
     }
   }
 }

@@ -16,6 +16,13 @@ export default {
       daily: '近 30 天',
       settings: '设置',
       unlimited: '不限'
+    },
+    keyUsage: {
+      showKey: '显示密钥',
+      hideKey: '隐藏密钥',
+      allTime: '累计',
+      limits: '额度',
+      noModels: '该范围没有模型用量'
     }
   }
 }
