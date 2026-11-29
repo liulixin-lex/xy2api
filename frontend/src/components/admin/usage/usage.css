@@ -143,6 +143,9 @@
   .ux .ux-kpis > [role="tab"] .kpi__val { font-size: 22px; margin-top: 6px; }
   .ux .ux-kpis > [role="tab"] .kpi__sub { display: none; }
   .ux .ux-kpis > [role="tab"] .kpi__spark { width: calc(100% + 24px); margin: auto -12px 0; }
+  /* A third of the phone is too narrow for the name and its range or read time on one line ("Requests  Today", "请求
+     12:00 · 无数据"): the range is the bar's chip and the read time heads the chart below, so the tabs show the name. */
+  .ux .ux-kpis > [role="tab"] .kpi__at { display: none; }
   .ux .ux-kpis > [data-kpi="stat"] {
     grid-column: 1 / -1; grid-row: 1; padding: 12px var(--cell-pad-x) 14px; border-right: 0;
     display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto; column-gap: 24px;
