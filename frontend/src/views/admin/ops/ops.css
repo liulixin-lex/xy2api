@@ -426,7 +426,12 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
   .ops-res__nm, .ops-res__v { padding-right: 6px; }
   /* undelivered: two lines a row (time · model · duration / stage · group · billing); entry and user in the drawer */
   .ops-und__tbl thead { display: none; }
+  /* the rows share one set of column tracks (subgrid), so a short stage does not pull its row's model and group left;
+     a long stage wraps at 38% instead of squeezing the model */
+  .ops-und__tbl { display: block; }
+  .ops-und__tbl tbody { display: grid; grid-template-columns: fit-content(38%) minmax(0, 1fr) auto; }
   .ops-und__tbl tbody tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "t model dur" "stage group bill"; column-gap: 10px; row-gap: 4px; padding: 10px var(--cell-pad-x); border-bottom: 1px solid var(--line); }
+  .ops-und__tbl tbody tr { grid-column: 1 / -1; grid-template-columns: subgrid; }
   .ops-und__tbl td { padding: 0 !important; border: 0; }
   .ops-und__tbl td[data-col="t"] { grid-area: t; }
   .ops-und__tbl td[data-col="model"] { grid-area: model; font-weight: var(--fw-medium); }
