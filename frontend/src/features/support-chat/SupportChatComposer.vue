@@ -11,7 +11,7 @@
     <div v-if="image || compressing" class="mb-2 flex items-center gap-2 rounded-xl bg-gray-50 p-2 dark:bg-dark-800" data-testid="chat-image-chip">
       <img v-if="previewUrl" :src="previewUrl" alt="" class="h-10 w-10 shrink-0 rounded-lg object-cover" />
       <Icon v-else name="refresh" size="sm" class="animate-spin text-gray-400" />
-      <span class="min-w-0 flex-1 truncate text-xs text-gray-600 dark:text-gray-300" data-testid="chat-image-size">
+      <span class="min-w-0 flex-1 wrap-anywhere text-xs text-gray-600 dark:text-gray-300" data-testid="chat-image-size">
         {{ image ? `${formatImageBytes(image.originalSize)} → ${formatImageBytes(image.size)}` : t('supportChat.image.compressing') }}
       </span>
       <button
@@ -52,7 +52,7 @@
           <Icon name="upload" size="sm" />
         </button>
         <input ref="fileInput" type="file" accept="image/*" class="hidden" data-testid="chat-image-input" @change="onFileChange" />
-        <span class="truncate text-[11px]" :class="tooLong ? 'font-medium text-red-600 dark:text-red-400' : 'text-gray-400'" data-testid="chat-counter">
+        <span class="wrap-anywhere text-[11px]" :class="tooLong ? 'font-medium text-red-600 dark:text-red-400' : 'text-gray-400'" data-testid="chat-counter">
           {{ tooLong ? t('supportTickets.form.counter', { count: length, max: SUPPORT_CHAT_BODY_MAX }) : t('supportChat.shortcut') }}
         </span>
       </div>

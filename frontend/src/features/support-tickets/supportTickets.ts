@@ -8,6 +8,11 @@ export const SUPPORT_TICKET_STATUS_CLASSES: Record<SupportTicketStatus, string> 
   closed: 'bg-gray-100 text-gray-600 ring-gray-500/20 dark:bg-dark-700 dark:text-gray-300 dark:ring-white/10',
 }
 
+/** A ticket's state as a dot (batch 3): waiting for staff amber, in hand blue, answered green, closed the ring. */
+export function ticketTone(status: SupportTicketStatus): 'back' | 'info' | 'ok' | 'off' {
+  return status === 'pending' ? 'back' : status === 'processing' ? 'info' : status === 'replied' ? 'ok' : 'off'
+}
+
 export type SupportTicketTextPart = { kind: 'text'; text: string } | { kind: 'link'; text: string; href: string }
 
 // Stops at whitespace, quotes, angle brackets and full-width punctuation so a

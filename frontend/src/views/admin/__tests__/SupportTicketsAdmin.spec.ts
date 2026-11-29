@@ -99,7 +99,7 @@ describe('admin ticket list', () => {
     expect(mocks.listTickets).toHaveBeenLastCalledWith(expect.objectContaining({ category: '其他' }))
 
     const calls = mocks.listTickets.mock.calls.length
-    await wrapper.get('[data-testid="ticket-keyword"]').setValue(' alice ')
+    await wrapper.get('[data-test="list-search"]').setValue(' alice ')
     expect(mocks.listTickets).toHaveBeenCalledTimes(calls)
     await vi.advanceTimersByTimeAsync(300)
     expect(mocks.listTickets).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: 'alice' }))
