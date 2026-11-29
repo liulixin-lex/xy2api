@@ -196,12 +196,15 @@ describe('AccountsView rows (round 10)', () => {
       const stuck = observers.find((o) => o.targets.some((el) => el.classList.contains('acc-stuck-sentinel')))!
       expect(stuck).toBeDefined()
       expect(stuck.options?.rootMargin).toMatch(/^-\d+px 0px 0px 0px$/)
-      const layout = () => document.querySelector('.accounts-layout')!
+      // The state is the header's own class (T9): the layout's class list never changes with it.
+      const layout = () => document.querySelector('.accounts-layout thead')!
+      const layoutClass = document.querySelector('.accounts-layout')!.className
       expect(layout().classList.contains('is-head-stuck')).toBe(false)
       const entry = (isIntersecting: boolean, top: number) => ({ isIntersecting, boundingClientRect: { top }, rootBounds: { top: 68 } }) as unknown as IntersectionObserverEntry
       stuck.callback([entry(false, -40)], {} as IntersectionObserver)
       await flushPromises()
       expect(layout().classList.contains('is-head-stuck')).toBe(true)
+      expect(document.querySelector('.accounts-layout')!.className).toBe(layoutClass)
       stuck.callback([entry(true, 120)], {} as IntersectionObserver)
       await flushPromises()
       expect(layout().classList.contains('is-head-stuck')).toBe(false)

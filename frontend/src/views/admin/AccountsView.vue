@@ -41,7 +41,7 @@
         />
       </template>
     </PageBar>
-    <TablePageLayout class="accounts-layout" :class="{ 'is-page-sticky': stickyHead, 'is-head-stuck': stickyHead && headStuck }" table-layout :page-scroll="pageScroll">
+    <TablePageLayout class="accounts-layout" :class="{ 'is-page-sticky': stickyHead }" table-layout :page-scroll="pageScroll">
       <template #table>
         <AccountStatusStrip ref="stripRef" :status="filters.status ?? ''" :total="stripTotal" :counts="statusCounts.counts.value" :overload="statusCounts.overload.value" :scope="stripScope" :roll="rollStrip" @select="setStatusFilter" />
         <AccountsToolRow
@@ -122,6 +122,7 @@
             :sort="tableSort"
             :sort-storage-key="ACCOUNT_SORT_STORAGE_KEY"
             :estimate-row-height="rowEstimate"
+            :head-class="headClass"
             :overscan="5"
             :virtualize-threshold="50"
             @sort="handleSort"
@@ -896,6 +897,12 @@ const pageScroll = computed(() => desktop.value && (paperWidth.value === 0 || co
 const stickyHead = pageScroll
 /** The header is stuck under the bar (rows pass under it): it takes the paper's solid fill then. */
 const headStuck = ref(false)
+/**
+ * The stuck state is the header's own class (round 10, T9): on the layout it restyled every element of the page each
+ * time the header stuck or came loose (a class change restyles the element's whole subtree under the site's
+ * `[class*=…] > *` rules).
+ */
+const headClass = computed(() => (stickyHead.value && headStuck.value ? 'is-head-stuck' : undefined))
 /** The header's top while stuck: under the bar, 8px of air between (theme/kit.css --table-stick-top). */
 const stickTop = () => {
   const root = getComputedStyle(document.documentElement)
@@ -1748,10 +1755,10 @@ onUnmounted(() => cancelModalPrefetch?.())
 }
 /* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
    The fill is each header cell's own strip above it (a table cell in collapsed borders paints no box-shadow). */
-.accounts-layout.is-head-stuck :deep(.sticky-header-cell) {
+.accounts-layout :deep(thead.is-head-stuck .sticky-header-cell) {
   background-color: var(--dt-solid);
 }
-.accounts-layout.is-head-stuck :deep(.sticky-header-cell)::before {
+.accounts-layout :deep(thead.is-head-stuck .sticky-header-cell)::before {
   position: absolute;
   right: 0;
   bottom: 100%;
