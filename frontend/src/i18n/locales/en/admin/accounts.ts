@@ -713,6 +713,7 @@ export default {
         weight: 'Weight',
         status: 'Status',
         schedulable: 'Schedulable',
+        schedulableShort: 'Sched.',
         todayStats: 'Today Stats',
         groups: 'Groups',
         usageWindows: 'Usage Windows',
