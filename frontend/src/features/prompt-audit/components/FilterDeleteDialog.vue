@@ -83,18 +83,23 @@
     </div>
 
     <template #footer>
-      <p v-if="confirmDisabledReason" class="pa-fd__why" data-test="confirm-disabled-reason">{{ t(confirmDisabledReason) }}</p>
-      <UiButton variant="secondary" :label="t('common.cancel')" @click="$emit('close')" />
-      <UiButton variant="secondary" :disabled="!canPreview || previewing || deleting" :loading="previewing" :label="previewing ? t('admin.promptAudit.events.filterDeletePreviewing') : t('admin.promptAudit.events.filterDeletePreviewAction')" data-test="run-delete-preview" @click="requestPreview" />
-      <UiButton
-        variant="danger"
-        :disabled="confirmDisabled"
-        :loading="deleting"
-        :title="confirmDisabledReason ? t(confirmDisabledReason) : undefined"
-        :label="deleting ? t('common.submitting') : t('admin.promptAudit.events.confirmFilterDelete')"
-        data-test="confirm-filter-delete"
-        @click="requestConfirm"
-      />
+      <!-- Why the delete waits, then the actions: on a narrow dialog the reason takes its own line above them. -->
+      <div class="pa-fd__foot">
+        <p v-if="confirmDisabledReason" class="pa-fd__why" data-test="confirm-disabled-reason">{{ t(confirmDisabledReason) }}</p>
+        <div class="pa-fd__acts">
+          <UiButton variant="secondary" :label="t('common.cancel')" @click="$emit('close')" />
+          <UiButton variant="secondary" :disabled="!canPreview || previewing || deleting" :loading="previewing" :label="previewing ? t('admin.promptAudit.events.filterDeletePreviewing') : t('admin.promptAudit.events.filterDeletePreviewAction')" data-test="run-delete-preview" @click="requestPreview" />
+          <UiButton
+            variant="danger"
+            :disabled="confirmDisabled"
+            :loading="deleting"
+            :title="confirmDisabledReason ? t(confirmDisabledReason) : undefined"
+            :label="deleting ? t('common.submitting') : t('admin.promptAudit.events.confirmFilterDelete')"
+            data-test="confirm-filter-delete"
+            @click="requestConfirm"
+          />
+        </div>
+      </div>
     </template>
   </BaseDialog>
 </template>
@@ -318,8 +323,24 @@ function formatDate(value: string): string {
   color: var(--ink-3);
   font-size: var(--fs-small);
 }
-.pa-fd__why {
+.pa-fd__foot {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.pa-fd__acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-left: auto;
+}
+.pa-fd__why {
+  flex: 1 1 240px;
   min-width: 0;
   margin: 0;
   color: var(--ink-3);
