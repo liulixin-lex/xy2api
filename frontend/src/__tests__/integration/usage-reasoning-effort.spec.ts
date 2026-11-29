@@ -284,6 +284,8 @@ describe('usage reasoning effort page display', () => {
           UserTokenRanking: true,
           OpsErrorLogTable: true,
           OpsErrorDetailModal: true,
+          // The column menu is a UiPopover, teleported to the body.
+          Teleport: true,
         },
       },
     })
@@ -319,6 +321,8 @@ describe('usage reasoning effort page display', () => {
           UserTokenRanking: true,
           OpsErrorLogTable: true,
           OpsErrorDetailModal: true,
+          // The column menu is a UiPopover, teleported to the body.
+          Teleport: true,
         },
       },
     })
