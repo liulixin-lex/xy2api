@@ -41,5 +41,14 @@ export default {
       newExpiry: '调整后到期',
       saved: '已调整 · {time}'
     }
+  },
+  channelsDesk: {
+    platforms: '平台',
+    models: '{n} 个模型',
+    intervals: '{n} 个区间',
+    updatedAt: '更新时间',
+    fullEdit: '完整编辑',
+    saved: '已保存 · {time}',
+    tabs: { overview: '概览', edit: '编辑' }
   }
 }

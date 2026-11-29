@@ -41,5 +41,14 @@ export default {
       newExpiry: 'New expiry',
       saved: 'Adjusted · {time}'
     }
+  },
+  channelsDesk: {
+    platforms: 'Platforms',
+    models: '{n} models',
+    intervals: '{n} intervals',
+    updatedAt: 'Updated',
+    fullEdit: 'Full edit',
+    saved: 'Saved · {time}',
+    tabs: { overview: 'Overview', edit: 'Edit' }
   }
 }

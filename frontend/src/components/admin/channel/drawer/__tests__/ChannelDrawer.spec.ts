@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type { Channel } from '@/api/admin/channels'
+import type { AdminGroup } from '@/types'
+
+const { update } = vi.hoisted(() => ({ update: vi.fn() }))
+vi.mock('@/api/admin', () => ({ adminAPI: { channels: { update } } }))
+vi.mock('vue-i18n', async () => ({
+  ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
+  useI18n: () => ({ t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key) })
+}))
+
+import ChannelDrawer from '../ChannelDrawer.vue'
+
+const channel = {
+  id: 2, name: 'OpenAI', description: 'GPT', status: 'active', billing_model_source: 'channel_mapped', restrict_models: false,
+  group_ids: [5, 6], model_mapping: { openai: { 'gpt-a': 'gpt-b' } }, apply_pricing_to_account_stats: false, account_stats_pricing_rules: [],
+  model_pricing: [{ platform: 'openai', models: ['gpt-a', 'gpt-c'], billing_mode: 'token', input_price: 0.0000025, output_price: 0.00001, cache_write_price: null, cache_read_price: null, image_input_price: null, image_output_price: null, per_request_price: null, intervals: [], time_pricing: null }],
+  created_at: '', updated_at: ''
+} as unknown as Channel
+const groups = [{ id: 5, name: 'GPT 标准', platform: 'openai' }, { id: 6, name: 'GPT 高速', platform: 'openai' }] as AdminGroup[]
+const mountDrawer = (props: Record<string, unknown> = {}) =>
+  mount(ChannelDrawer, {
+    props: { open: true, tab: 'overview', channel, ids: [2], groups, canManage: true, canDelete: true, canToggleStatus: true, ...props },
+    global: { stubs: { UiDrawer: { props: ['open'], template: '<div v-if="open"><slot name="header" /><slot name="tabs" /><slot /></div>' }, UiSegmented: { props: ['modelValue'], emits: ['update:modelValue'], template: '<button type="button" @click="$emit(\'update:modelValue\', \'disabled\')" />' } } }
+  })
+
+beforeEach(() => update.mockReset())
+
+describe('ChannelDrawer', () => {
+  it('lists each platform with its groups, mapping and prices per million tokens', () => {
+    const text = mountDrawer().get('[data-platform="openai"]').text()
+    expect(text).toContain('GPT 标准、GPT 高速')
+    expect(text).toContain('gpt-a → gpt-b')
+    expect(text).toContain('gpt-a, gpt-c')
+    expect(text).toContain('$2.5')
+    expect(text).toContain('$10 / MTok')
+  })
+
+  it('sends only the changed name and status, and leaves the status out where the switch is locked', async () => {
+    update.mockResolvedValue({})
+    const wrapper = mountDrawer({ tab: 'edit' })
+    await wrapper.get('[data-test="channel-edit-name"]').setValue('OpenAI 2')
+    await wrapper.get('[data-test="channel-edit-status"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(2, { name: 'OpenAI 2', status: 'disabled' })
+    expect(wrapper.emitted('saved')![0][0]).toMatchObject({ name: 'OpenAI 2', status: 'disabled' })
+
+    update.mockClear()
+    const locked = mountDrawer({ tab: 'edit', canToggleStatus: false })
+    await locked.get('[data-test="channel-edit-status"]').trigger('click')
+    await locked.get('[data-test="channel-edit-name"]').setValue('Renamed')
+    await locked.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(2, { name: 'Renamed' })
+  })
+})

@@ -1,156 +1,154 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <div class="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-          <!-- Left: Search + Filters -->
-          <div class="flex flex-1 flex-wrap items-center gap-3">
-            <div class="relative w-full sm:w-64">
-              <Icon
-                name="search"
-                size="md"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
-              />
-              <input
-                v-model="searchQuery"
-                type="text"
-                :placeholder="t('admin.channels.searchChannels', 'Search channels...')"
-                class="input pl-10"
-                @input="handleSearch"
-              />
-            </div>
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, create; the chosen filters as chips. -->
+    <PageBar :stamp="barStamp">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeBarChip" />
+      </template>
+      <template #actions>
+        <UiButton icon-only icon="refresh" variant="ghost" :label="t('common.refresh')" :loading="loading" data-test="channel-refresh" @click="loadChannels" />
+        <UiButton v-if="canManage" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.channels.createChannel')" data-test="channel-create" @click="openCreateDialog" />
+      </template>
+    </PageBar>
 
-            <Select
-              v-model="filters.status"
-              :options="statusFilterOptions"
-              :placeholder="t('admin.channels.allStatus', 'All Status')"
-              class="w-40"
-              @change="loadChannels"
-            />
-          </div>
-
-          <!-- Right: Actions -->
-          <div class="flex w-full flex-shrink-0 flex-wrap items-center justify-end gap-3 lg:w-auto">
-            <button
-              @click="loadChannels"
-              :disabled="loading"
-              class="btn btn-secondary"
-              :title="t('common.refresh', 'Refresh')"
-              :aria-label="t('common.refresh', 'Refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button v-if="canManage" @click="openCreateDialog" class="btn btn-primary">
-              <Icon name="plus" size="md" class="mr-2" />
-              {{ t('admin.channels.createChannel', 'Create Channel') }}
-            </button>
-          </div>
-        </div>
+    <TablePageLayout class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <template v-if="phone" #filters>
+        <TableToolbar>
+          <template #search>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.channels.searchChannels') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" class="input table-toolbar__input pl-10" @input="handleSearch" />
+            </label>
+          </template>
+          <template #filters>
+            <Select v-model="filters.status" :options="statusFilterOptions" :placeholder="t('admin.channels.allStatus')" class="w-32" @change="applyFilters" />
+          </template>
+        </TableToolbar>
       </template>
 
       <template #table>
+        <PaperToolRow
+          v-if="!phone"
+          :search="searchQuery"
+          :placeholder="t('admin.channels.searchChannels')"
+          :range="pageRange"
+          @update:search="onSearchInput"
+        >
+          <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
+        </PaperToolRow>
+
+        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
+          ref="dataTableRef"
           :scroll-label="t('admin.channels.title')"
           :columns="columns"
           :data="channels"
           :loading="loading"
+          row-key="id"
+          clickable-rows
+          :row-class="channelRowClass"
           :server-side-sort="true"
           :sticky-actions-column="!phone"
           default-sort-key="created_at"
           default-sort-order="desc"
           @sort="handleSort"
+          @row-click="onRowClick"
         >
-          <template #cell-name="{ value }">
-            <!-- The frozen identity column: at most 240px below 1024px, the name cut with "…" and whole on a tap. -->
-            <div class="max-lg:max-w-[240px]"><TableIdentityCell :primary="value" /></div>
+          <!-- The channel: its name, then its description (whole, it wraps). A phone keeps the frozen identity. -->
+          <template #cell-name="{ value, row }">
+            <div v-if="!phone" class="pl-c cv-name">
+              <span class="pl-c__p pl-c__p--strong">{{ value }}</span>
+              <span v-if="row.description" class="pl-c__s">{{ row.description }}</span>
+            </div>
+            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.description || undefined" /></div>
           </template>
 
-          <template #cell-description="{ value }">
-            <span v-if="value" class="text-sm text-gray-600 dark:text-gray-400">{{ value }}</span>
+          <template #cell-platforms="{ row }">
+            <span v-if="channelPlatforms(row).length" class="cv-plats">{{ channelPlatforms(row).join(' · ') }}</span>
             <CellEmpty v-else />
           </template>
 
           <template #cell-status="{ row }">
             <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
-            <label class="inline-flex cursor-pointer items-center [@media(pointer:coarse)]:-my-2 [@media(pointer:coarse)]:min-h-10">
+            <label class="cv-switch">
               <Toggle
                 :modelValue="row.status === 'active'"
                 :disabled="!canToggleStatus(row)"
                 class="disabled:cursor-not-allowed disabled:opacity-50"
                 @update:modelValue="toggleChannelStatus(row)"
               />
+              <span class="cv-switch__w" :class="{ 'pl-muted': row.status !== 'active' }">{{ row.status === 'active' ? t('admin.channels.statusActive') : t('admin.channels.statusDisabled') }}</span>
             </label>
           </template>
 
           <template #cell-group_count="{ row }">
-            <span
-              class="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800 dark:bg-dark-600 dark:text-gray-300"
-            >
-              {{ (row.group_ids || []).length }}
-              {{ t('admin.channels.groupsUnit', 'groups') }}
-            </span>
+            <span class="pl-num" :class="{ 'pl-muted': !(row.group_ids || []).length }" v-tip="groupNames(row) || undefined">{{ (row.group_ids || []).length }}</span>
           </template>
 
           <template #cell-pricing_count="{ row }">
-            <span
-              class="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800 dark:bg-dark-600 dark:text-gray-300"
-            >
-              {{ (row.model_pricing || []).length }}
-              {{ t('admin.channels.pricingUnit', 'pricing rules') }}
-            </span>
+            <div class="pl-c pl-c--end">
+              <span class="pl-c__p pl-num" :class="{ 'pl-muted': !(row.model_pricing || []).length }">{{ (row.model_pricing || []).length }}</span>
+              <span v-if="pricedModels(row)" class="pl-c__s">{{ t('admin.channelsDesk.models', { n: pricedModels(row) }) }}</span>
+            </div>
           </template>
 
           <template #cell-created_at="{ value }">
-            <span v-if="formatDate(value)" class="text-sm text-gray-600 dark:text-gray-400">
-              {{ formatDate(value) }}
-            </span>
+            <span v-if="formatDate(value)" class="pl-num pl-muted">{{ formatDate(value) }}</span>
             <CellEmpty v-else />
           </template>
 
+          <!-- From 768px: edit and "⋯"; a phone: "⋯" alone in the frozen 44px column (its first item edit). -->
           <template #cell-actions="{ row }">
-            <!-- Touch: 40px buttons 8px apart. On a phone the column scrolls with the row (two do not fit its 44px). -->
-            <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2">
-              <button
-                v-if="canManage"
-                @click="openEditDialog(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
-                <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t('common.edit', 'Edit') }}</span>
+            <div v-if="phone" class="pl-more">
+              <button v-if="rowMenuItems.length" type="button" class="pl-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+                <Icon name="more" size="sm" />
               </button>
-              <button
-                v-if="canManage && has('users.balance_adjust')"
-                @click="handleDelete(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <Icon name="trash" size="sm" />
-                <span class="text-xs">{{ t('common.delete', 'Delete') }}</span>
+            </div>
+            <div v-else class="pl-ops">
+              <button v-if="canManage" type="button" class="pl-op" :aria-label="`${t('common.edit')} ${row.name}`" v-tip="t('common.edit')" data-test="row-edit" @click.stop="openEditDialog(row)">
+                <Icon name="edit" size="sm" />
+              </button>
+              <button v-if="rowMenuItems.length" type="button" class="pl-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+                <Icon name="more" size="sm" />
               </button>
             </div>
           </template>
 
           <template #empty>
             <EmptyState
-              :title="t('admin.channels.noChannelsYet', 'No Channels Yet')"
-              :description="t('admin.channels.createFirstChannel', 'Create your first channel to manage model pricing')"
-              :action-text="canManage ? t('admin.channels.createChannel', 'Create Channel') : undefined"
+              :title="t('admin.channels.noChannelsYet')"
+              :description="t('admin.channels.createFirstChannel')"
+              :action-text="canManage ? t('admin.channels.createChannel') : undefined"
               @action="openCreateDialog"
             />
           </template>
         </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
+
+    <UiMenu :open="rowMenu.row !== null" :anchor="rowMenu.anchor" :items="rowMenuItems" :aria-label="t('common.more')" @update:open="!$event && closeRowMenu()" @select="runRowItem" />
+
+    <ChannelDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :channel="drawerChannel"
+      :ids="rowIds"
+      :groups="allGroups"
+      :can-manage="canManage"
+      :can-delete="canManage && has('users.balance_adjust')"
+      :can-toggle-status="!!drawerChannel && canToggleStatus(drawerChannel)"
+      @navigate="(id: number) => (drawer.id = id)"
+      @full-edit="(channel: Channel) => closeDrawerThen(() => openEditDialog(channel))"
+      @delete="(channel: Channel) => closeDrawerThen(() => handleDelete(channel))"
+      @saved="mergeChannel"
+    />
 
     <!-- Create/Edit Dialog -->
     <BaseDialog
@@ -161,13 +159,15 @@
     >
       <div class="channel-dialog-body">
         <!-- Tab Bar -->
-        <div class="flex items-center border-b border-gray-200 dark:border-dark-700 flex-shrink-0 -mx-4 sm:-mx-6 px-4 sm:px-6 -mt-3 sm:-mt-4">
+        <div class="cv-tabs" role="tablist" :aria-label="editingChannel ? t('admin.channels.editChannel') : t('admin.channels.createChannel')">
           <!-- Basic Settings Tab -->
           <button
             type="button"
+            role="tab"
+            :aria-selected="activeTab === 'basic' ? 'true' : 'false'"
             @click="activeTab = 'basic'"
-            class="channel-tab"
-            :class="activeTab === 'basic' ? 'channel-tab-active' : 'channel-tab-inactive'"
+            class="cv-tab"
+            :class="{ 'is-on': activeTab === 'basic' }"
           >
             {{ t('admin.channels.form.basicSettings') }}
           </button>
@@ -176,17 +176,19 @@
             v-for="section in form.platforms.filter(s => s.enabled)"
             :key="section.platform"
             type="button"
+            role="tab"
+            :aria-selected="activeTab === section.platform ? 'true' : 'false'"
             @click="activeTab = section.platform"
-            class="channel-tab group"
-            :class="activeTab === section.platform ? 'channel-tab-active' : 'channel-tab-inactive'"
+            class="cv-tab"
+            :class="{ 'is-on': activeTab === section.platform }"
           >
-            <PlatformIcon :platform="section.platform" size="xs" :class="platformTextClass(section.platform)" />
-            <span :class="platformTextClass(section.platform)">{{ t('admin.groups.platforms.' + section.platform, catalogPlatformLabel(section.platform)) }}</span>
+            <PlatformIcon :platform="section.platform" size="xs" />
+            <span>{{ t('admin.groups.platforms.' + section.platform, catalogPlatformLabel(section.platform)) }}</span>
           </button>
         </div>
 
         <!-- Tab Content -->
-        <form id="channel-form" @submit.prevent="handleSubmit" class="flex-1 overflow-y-auto pt-4">
+        <form id="channel-form" @submit.prevent="handleSubmit" class="pf pf--wide flex-1 overflow-y-auto pt-4">
           <!-- Basic Settings Tab -->
           <div v-show="activeTab === 'basic'" class="space-y-5">
             <!-- Name -->
@@ -220,63 +222,53 @@
 
             <!-- Model Restriction -->
             <div>
-              <label class="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  v-model="form.restrict_models"
-                  class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                />
-                <span class="input-label mb-0">{{ t('admin.channels.form.restrictModels', 'Restrict Models') }}</span>
+              <label class="input-label">
+                {{ t('admin.channels.form.restrictModels', 'Restrict Models') }}
+                <SettingsHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
               </label>
-              <p class="mt-1 ml-6 text-xs text-gray-400">
-                {{ t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.') }}
-              </p>
+              <div class="cv-inline">
+                <Toggle v-model="form.restrict_models" />
+              </div>
             </div>
 
             <!-- Billing Basis -->
             <div>
-              <label class="input-label">{{ t('admin.channels.form.billingModelSource', 'Billing Basis') }}</label>
-              <Select v-model="form.billing_model_source" :options="billingModelSourceOptions" />
-              <p class="mt-1 text-xs text-gray-400">
-                {{ t('admin.channels.form.billingModelSourceHint', 'Controls which model name is used for pricing lookup') }}
-              </p>
+              <label class="input-label">
+                {{ t('admin.channels.form.billingModelSource', 'Billing Basis') }}
+                <SettingsHint :text="t('admin.channels.form.billingModelSourceHint', 'Controls which model name is used for pricing lookup')" />
+              </label>
+              <Select v-model="form.billing_model_source" :options="billingModelSourceOptions" :aria-label="t('admin.channels.form.billingModelSource')" />
             </div>
 
             <!-- Platform Management -->
-            <div class="space-y-3">
-              <label class="input-label mb-0">{{ t('admin.channels.form.platformConfig') }}</label>
-              <div class="flex flex-wrap gap-2">
+            <div>
+              <label class="input-label">{{ t('admin.channels.form.platformConfig') }}</label>
+              <div class="cv-chips">
                 <label
                   v-for="p in platformOrder"
                   :key="p"
-                  class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm transition-colors"
-                  :class="activePlatforms.includes(p)
-                    ? 'bg-primary-50 border-primary-300 dark:bg-primary-900/20 dark:border-primary-700'
-                    : 'border-gray-200 hover:bg-gray-50 dark:border-dark-600 dark:hover:bg-dark-700'"
+                  class="cv-chip"
+                  :class="{ 'is-on': activePlatforms.includes(p) }"
                 >
                   <input
                     type="checkbox"
                     :checked="activePlatforms.includes(p)"
-                    class="h-3.5 w-3.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                    class="pl-check"
                     @change="togglePlatform(p)"
                   />
-                  <PlatformIcon :platform="p" size="xs" :class="platformTextClass(p)" />
-                  <span :class="platformTextClass(p)">{{ t('admin.groups.platforms.' + p, catalogPlatformLabel(p)) }}</span>
+                  <PlatformIcon :platform="p" size="xs" />
+                  <span>{{ t('admin.groups.platforms.' + p, catalogPlatformLabel(p)) }}</span>
                 </label>
               </div>
             </div>
 
             <!-- Apply Pricing to Account Stats (toggle only in basic settings) -->
-            <div class="border-t border-gray-200 pt-4 dark:border-dark-700">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ t('admin.channels.form.applyPricingToAccountStats') }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('admin.channels.form.applyPricingToAccountStatsDesc') }}
-                  </p>
-                </div>
+            <div class="cv-rule">
+              <label class="input-label">
+                {{ t('admin.channels.form.applyPricingToAccountStats') }}
+                <SettingsHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
+              </label>
+              <div class="cv-inline">
                 <Toggle
                   :disabled="pricingLocked"
                   :modelValue="form.apply_pricing_to_account_stats"
@@ -295,44 +287,39 @@
           >
             <!-- Groups -->
             <div>
-              <label class="input-label text-xs">
-                {{ t('admin.channels.form.groups', 'Associated Groups') }} <span class="text-red-500">*</span>
-                <span v-if="section.group_ids.length > 0" class="ml-1 font-normal text-gray-400">
-                  ({{ t('admin.channels.form.selectedCount', { count: section.group_ids.length }) }})
+              <label class="input-label">
+                {{ t('admin.channels.form.groups', 'Associated Groups') }} <span class="cv-req">*</span>
+                <span v-if="section.group_ids.length > 0" class="cv-count">
+                  {{ t('admin.channels.form.selectedCount', { count: section.group_ids.length }) }}
                 </span>
               </label>
-              <div class="max-h-40 overflow-auto rounded-lg border border-gray-200 bg-gray-50 p-2 dark:border-dark-600 dark:bg-dark-900">
+              <div class="cv-box">
                 <div v-if="groupsLoading" class="py-2 text-center text-xs text-gray-500">
                   {{ t('common.loading', 'Loading...') }}
                 </div>
                 <div v-else-if="getGroupsForPlatform(section.platform).length === 0" class="py-2 text-center text-xs text-gray-500">
                   {{ t('admin.channels.form.noGroupsAvailable', 'No groups available') }}
                 </div>
-                <div v-else class="flex flex-wrap gap-1">
+                <div v-else class="cv-chips">
                   <label
                     v-for="group in getGroupsForPlatform(section.platform)"
                     :key="group.id"
-                    class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-gray-200 px-2 py-1 text-xs transition-colors hover:bg-gray-50 dark:border-dark-600 dark:hover:bg-dark-700"
-                    :class="[
-                      section.group_ids.includes(group.id) ? 'bg-primary-50 border-primary-300 dark:bg-primary-900/20 dark:border-primary-700' : '',
-                      isGroupInOtherChannel(group.id, section.platform) ? 'opacity-40' : ''
-                    ]"
+                    class="cv-chip cv-chip--sm"
+                    :class="{ 'is-on': section.group_ids.includes(group.id), 'is-taken': isGroupInOtherChannel(group.id, section.platform) }"
                   >
                     <input
                       type="checkbox"
                       :checked="section.group_ids.includes(group.id)"
                       :disabled="isGroupInOtherChannel(group.id, section.platform) || !has('users.balance_adjust')"
-                      class="h-3 w-3 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                      class="pl-check"
                       @change="toggleGroupInSection(sIdx, group.id)"
                     />
-                    <span :class="['font-medium', platformTextClass(group.platform)]">{{ group.name }}</span>
-                    <span
-                      :class="['rounded-full px-1 py-0 text-xs', platformBadgeLightClass(group.platform)]"
-                    >{{ group.rate_multiplier }}x</span>
-                    <span class="text-xs text-gray-400">{{ group.account_count || 0 }}</span>
+                    <span class="cv-chip__name">{{ group.name }}</span>
+                    <span class="cv-chip__meta">×{{ group.rate_multiplier }}</span>
+                    <span class="cv-chip__meta">{{ group.account_count || 0 }}</span>
                     <span
                       v-if="isGroupInOtherChannel(group.id, section.platform)"
-                      class="text-xs text-gray-400"
+                      class="cv-chip__meta"
                     >{{ getGroupInOtherChannelLabel(group.id) }}</span>
                   </label>
                 </div>
@@ -340,61 +327,43 @@
             </div>
 
             <!-- Web Search Emulation (Anthropic only, hidden when global disabled) -->
-            <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="border-t border-gray-200 pt-3 dark:border-dark-600">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="text-xs font-medium text-gray-700 dark:text-gray-300">
-                    {{ t('admin.channels.form.webSearchEmulation') }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-red-500 dark:text-red-400">
-                    {{ t('admin.channels.form.webSearchEmulationHint') }}
-                  </p>
-                </div>
+            <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="cv-rule">
+              <label class="input-label">{{ t('admin.channels.form.webSearchEmulation') }}</label>
+              <div class="cv-inline">
                 <Toggle v-model="section.web_search_emulation" />
+                <p class="cv-warn">{{ t('admin.channels.form.webSearchEmulationHint') }}</p>
               </div>
             </div>
 
             <!-- Codex Image Generation Bridge (OpenAI only) -->
-            <div v-if="section.platform === 'openai'" class="border-t border-gray-200 pt-3 dark:border-dark-600">
-              <div class="flex items-center justify-between gap-4">
-                <div>
-                  <label class="text-xs font-medium text-gray-700 dark:text-gray-300">
-                    {{ t('admin.channels.form.codexImageGenerationBridge') }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    {{ t('admin.channels.form.codexImageGenerationBridgeHint') }}
-                  </p>
-                </div>
+            <div v-if="section.platform === 'openai'" class="cv-rule">
+              <label class="input-label">{{ t('admin.channels.form.codexImageGenerationBridge') }}</label>
+              <div class="cv-inline">
                 <Toggle v-model="section.codex_image_generation_bridge" />
+                <p class="cv-warn">{{ t('admin.channels.form.codexImageGenerationBridgeHint') }}</p>
               </div>
             </div>
 
             <!-- Bedrock CC Compatibility (Anthropic only) -->
-            <div v-if="section.platform === 'anthropic'" class="border-t border-gray-200 pt-3 dark:border-dark-600">
-              <div class="flex items-center justify-between gap-4">
-                <div>
-                  <label class="text-xs font-medium text-gray-700 dark:text-gray-300">
-                    {{ t('admin.channels.form.bedrockCCCompat') }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    {{ t('admin.channels.form.bedrockCCCompatHint') }}
-                  </p>
-                </div>
+            <div v-if="section.platform === 'anthropic'" class="cv-rule">
+              <label class="input-label">{{ t('admin.channels.form.bedrockCCCompat') }}</label>
+              <div class="cv-inline">
                 <Toggle v-model="section.bedrock_cc_compat" />
+                <p class="cv-warn">{{ t('admin.channels.form.bedrockCCCompatHint') }}</p>
               </div>
             </div>
 
             <!-- Model Mapping -->
-            <div>
-              <div class="mb-1 flex items-center justify-between">
-                <label class="input-label text-xs mb-0">{{ t('admin.channels.form.modelMapping', 'Model Mapping') }}</label>
-                <button type="button" @click="addMappingEntry(sIdx)" class="text-xs text-primary-600 hover:text-primary-700">
-                  + {{ t('common.add', 'Add') }}
+            <div class="cv-block">
+              <div class="cv-block__head">
+                <span class="cv-block__title">{{ t('admin.channels.form.modelMapping', 'Model Mapping') }}</span>
+                <button type="button" @click="addMappingEntry(sIdx)" class="btn btn--ghost btn--sm">
+                  <Icon name="plus" size="sm" />{{ t('common.add', 'Add') }}
                 </button>
               </div>
               <div
                 v-if="Object.keys(section.model_mapping).length === 0"
-                class="rounded border border-dashed border-gray-300 p-2 text-center text-xs text-gray-400 dark:border-dark-500"
+                class="cv-empty"
               >
                 {{ t('admin.channels.form.noMappingRules', 'No mapping rules. Click "Add" to create one.') }}
               </div>
@@ -408,7 +377,6 @@
                     :value="srcModel"
                     type="text"
                     class="input flex-1 text-xs"
-                    :class="platformTextClass(section.platform)"
                     :placeholder="t('admin.channels.form.mappingSource', 'Source model')"
                     @change="renameMappingKey(sIdx, srcModel, ($event.target as HTMLInputElement).value)"
                   />
@@ -417,14 +385,14 @@
                     :value="section.model_mapping[srcModel]"
                     type="text"
                     class="input flex-1 text-xs"
-                    :class="platformTextClass(section.platform)"
                     :placeholder="t('admin.channels.form.mappingTarget', 'Target model')"
                     @input="section.model_mapping[srcModel] = ($event.target as HTMLInputElement).value"
                   />
                   <button
                     type="button"
                     @click="removeMappingEntry(sIdx, srcModel)"
-                    class="rounded p-0.5 text-gray-400 hover:text-red-500"
+                    class="pl-op"
+                    :aria-label="t('common.delete')"
                   >
                     <Icon name="trash" size="sm" />
                   </button>
@@ -433,27 +401,27 @@
             </div>
 
             <!-- Model Pricing -->
-            <fieldset :disabled="pricingLocked" :inert="pricingLocked">
-              <div class="mb-1 flex items-center justify-between">
-                <label class="input-label text-xs mb-0">{{ t('admin.channels.form.modelPricing', 'Model Pricing') }}</label>
+            <fieldset :disabled="pricingLocked" :inert="pricingLocked" class="cv-block">
+              <div class="cv-block__head">
+                <span class="cv-block__title">{{ t('admin.channels.form.modelPricing', 'Model Pricing') }}</span>
                 <div class="flex items-center gap-2">
                   <button
                     v-if="supportsPricingModelSync(section.platform)"
                     type="button"
                     @click="syncLatestModels(sIdx)"
                     :disabled="!!syncingPlatform"
-                    class="text-xs text-gray-500 hover:text-primary-600 disabled:opacity-50"
+                    class="btn btn--ghost btn--sm"
                   >
                     {{ syncingPlatform === section.platform ? t('admin.channels.form.syncingModels') : t('admin.channels.form.syncLatestModels') }}
                   </button>
-                  <button type="button" @click="addPricingEntry(sIdx)" class="text-xs text-primary-600 hover:text-primary-700">
-                    + {{ t('common.add', 'Add') }}
+                  <button type="button" @click="addPricingEntry(sIdx)" class="btn btn--ghost btn--sm">
+                    <Icon name="plus" size="sm" />{{ t('common.add', 'Add') }}
                   </button>
                 </div>
               </div>
               <div
                 v-if="section.model_pricing.length === 0"
-                class="rounded border border-dashed border-gray-300 p-2 text-center text-xs text-gray-400 dark:border-dark-500"
+                class="cv-empty"
               >
                 {{ t('admin.channels.form.noPricingRules', 'No pricing rules yet. Click "Add" to create one.') }}
               </div>
@@ -472,24 +440,22 @@
             </fieldset>
 
             <!-- Account Stats Pricing Rules (per-platform, always visible) -->
-            <fieldset :disabled="pricingLocked" :inert="pricingLocked" data-testid="account-stats-pricing" class="mt-4 border-t border-gray-200 pt-4 dark:border-dark-700 space-y-3">
-              <div class="flex items-center justify-between">
-                <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.channels.form.accountStatsPricingRules') }}
-                </h4>
+            <fieldset :disabled="pricingLocked" :inert="pricingLocked" data-testid="account-stats-pricing" class="cv-block space-y-3">
+              <div class="cv-block__head">
+                <span class="cv-block__title">{{ t('admin.channels.form.accountStatsPricingRules') }}</span>
                 <button
                   type="button"
                   @click="addAccountStatsRule(sIdx)"
-                  class="rounded-lg border border-primary-300 px-3 py-1 text-xs font-medium text-primary-600 hover:bg-primary-50 dark:border-primary-600 dark:text-primary-400 dark:hover:bg-primary-900/20"
+                  class="btn btn--ghost btn--sm"
                 >
-                  + {{ t('admin.channels.form.addRule') }}
+                  <Icon name="plus" size="sm" />{{ t('admin.channels.form.addRule') }}
                 </button>
               </div>
 
               <!-- Filter rules for this platform's groups -->
               <p
                 v-if="section.account_stats_pricing_rules.length === 0"
-                class="text-xs italic text-gray-400 dark:text-gray-500"
+                class="cv-empty"
               >
                 {{ t('admin.channels.form.noRulesConfigured') }}
               </p>
@@ -497,32 +463,31 @@
               <div
                 v-for="(rule, ruleIndex) in section.account_stats_pricing_rules"
                 :key="ruleIndex"
-                class="space-y-3 rounded-lg border border-gray-200 p-4 dark:border-dark-600"
+                class="cv-card space-y-3"
               >
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-3">
                   <input
                     v-model="rule.name"
                     :placeholder="t('admin.channels.form.ruleName')"
-                    class="bg-transparent text-sm font-medium text-gray-700 placeholder-gray-400 outline-none dark:text-gray-300"
+                    :aria-label="t('admin.channels.form.ruleName')"
+                    class="input cv-rule-name"
                   />
-                  <button type="button" @click="removeAccountStatsRule(sIdx, ruleIndex)" class="text-xs text-red-500 hover:text-red-700">
+                  <button type="button" @click="removeAccountStatsRule(sIdx, ruleIndex)" class="btn btn--ghost btn--sm pl-bulk__danger">
                     {{ t('common.delete') }}
                   </button>
                 </div>
 
                 <div>
-                  <label class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.ruleGroups') }}</label>
-                  <div class="mt-1 flex flex-wrap gap-1">
+                  <span class="cv-sub-k">{{ t('admin.channels.form.ruleGroups') }}</span>
+                  <div class="cv-chips mt-1">
                     <label
                       v-for="gid in section.group_ids"
                       :key="gid"
-                      class="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors"
-                      :class="rule.group_ids.includes(gid)
-                        ? 'border-primary-300 bg-primary-50 dark:border-primary-700 dark:bg-primary-900/20'
-                        : 'border-gray-200 hover:bg-gray-50 dark:border-dark-600 dark:hover:bg-dark-700'"
+                      class="cv-chip cv-chip--sm"
+                      :class="{ 'is-on': rule.group_ids.includes(gid) }"
                     >
-                      <input type="checkbox" :checked="rule.group_ids.includes(gid)" class="h-3 w-3 rounded border-gray-300 text-primary-600 focus:ring-primary-500" @change="rule.group_ids.includes(gid) ? rule.group_ids.splice(rule.group_ids.indexOf(gid), 1) : rule.group_ids.push(gid)" />
-                      <span :class="['font-medium', platformTextClass(section.platform)]">{{ getGroupNameById(gid) }}</span>
+                      <input type="checkbox" :checked="rule.group_ids.includes(gid)" class="pl-check" @change="rule.group_ids.includes(gid) ? rule.group_ids.splice(rule.group_ids.indexOf(gid), 1) : rule.group_ids.push(gid)" />
+                      <span class="cv-chip__name">{{ getGroupNameById(gid) }}</span>
                     </label>
                   </div>
                   <p v-if="section.group_ids.length === 0" class="mt-1 text-xs text-gray-400">
@@ -531,16 +496,16 @@
                 </div>
 
                 <div>
-                  <label class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.ruleAccounts') }}</label>
+                  <span class="cv-sub-k">{{ t('admin.channels.form.ruleAccounts') }}<SettingsHint :text="t('admin.channels.form.ruleAccountsHint')" /></span>
                   <!-- Selected account chips -->
                   <div class="mt-1 flex flex-wrap gap-1">
                     <span
                       v-for="accountId in rule.account_ids"
                       :key="accountId"
-                      class="inline-flex items-center gap-1 rounded-md border border-primary-300 bg-primary-50 px-2 py-0.5 text-xs dark:border-primary-700 dark:bg-primary-900/20"
+                      class="cv-chip cv-chip--sm is-on"
                     >
-                      <span :class="['font-medium', platformTextClass(section.platform)]">{{ getRuleAccountLabel(accountId) }}</span>
-                      <button type="button" @click="removeRuleAccount(rule, accountId)" class="text-gray-400 hover:text-red-500">
+                      <span class="cv-chip__name">{{ getRuleAccountLabel(accountId) }}</span>
+                      <button type="button" @click="removeRuleAccount(rule, accountId)" class="cv-chip__x" :aria-label="t('common.remove')">
                         <Icon name="x" size="xs" />
                       </button>
                     </span>
@@ -558,35 +523,31 @@
                     <!-- Search results dropdown -->
                     <div
                       v-if="showRuleAccountDropdown[`${section.platform}-${ruleIndex}`] && (ruleAccountSearchResults[`${section.platform}-${ruleIndex}`]?.length ?? 0) > 0"
-                      class="absolute z-50 mt-1 max-h-48 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                      class="cv-pick"
                     >
                       <button
                         v-for="account in ruleAccountSearchResults[`${section.platform}-${ruleIndex}`]"
                         :key="account.id"
                         type="button"
                         @click="selectRuleAccount(rule, account, section.platform, ruleIndex)"
-                        class="w-full px-3 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-700"
-                        :class="{ 'opacity-50': rule.account_ids.includes(account.id) }"
+                        class="cv-pick__opt"
                         :disabled="rule.account_ids.includes(account.id)"
                       >
-                        <span :class="platformTextClass(account.platform)">{{ account.name }}</span>
-                        <span class="ml-2 text-xs text-gray-400">#{{ account.id }}</span>
+                        <span class="cv-chip__name">{{ account.name }}</span>
+                        <span class="pl-muted pl-num">#{{ account.id }}</span>
                       </button>
                     </div>
                   </div>
-                  <p class="mt-1 text-xs text-gray-400">
-                    {{ t('admin.channels.form.ruleAccountsHint') }}
-                  </p>
                 </div>
 
                 <div>
                   <div class="mb-1 flex items-center justify-between">
-                    <label class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.channels.form.ruleModelPricing') }}</label>
-                    <button type="button" @click="addRulePricingEntry(sIdx, ruleIndex)" class="text-xs text-primary-600 hover:text-primary-700">
-                      + {{ t('common.add') }}
+                    <span class="cv-sub-k">{{ t('admin.channels.form.ruleModelPricing') }}</span>
+                    <button type="button" @click="addRulePricingEntry(sIdx, ruleIndex)" class="btn btn--ghost btn--sm">
+                      <Icon name="plus" size="sm" />{{ t('common.add') }}
                     </button>
                   </div>
-                  <div v-if="rule.pricing.length === 0" class="rounded border border-dashed border-gray-300 p-2 text-center text-xs text-gray-400 dark:border-dark-500">
+                  <div v-if="rule.pricing.length === 0" class="cv-empty">
                     {{ t('admin.channels.form.noPricingRules') }}
                   </div>
                   <div v-else class="space-y-2">
@@ -608,14 +569,14 @@
 
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="closeDialog" type="button" class="btn btn-secondary">
+          <button @click="closeDialog" type="button" class="btn btn--secondary">
             {{ t('common.cancel', 'Cancel') }}
           </button>
           <button
             type="submit"
             form="channel-form"
             :disabled="submitting"
-            class="btn btn-primary"
+            class="btn btn--primary"
           >
             {{ submitting
               ? t('common.submitting', 'Submitting...')
@@ -643,7 +604,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
@@ -653,10 +614,25 @@ import type { PricingFormEntry } from '@/components/admin/channel/types'
 import { apiIntervalsToForm, apiTimePricingToForm, createDefaultTimePricingForm, findModelConflict, formIntervalsToAPI, formReasoningEffortMultipliersToAPI, formTimePricingToAPI, tierMultipliersToAPI, tierMultiplierError, mTokToPerToken, perTokenToMTok, validateIntervals, validateReasoningEffortMultipliers, validateTimePricing } from '@/components/admin/channel/types'
 import type { AdminGroup, GroupPlatform } from '@/types'
 import type { Column } from '@/components/common/types'
-import { platformTextClass, platformBadgeLightClass, platformLabel as catalogPlatformLabel } from '@/utils/platformColors'
+import { platformLabel as catalogPlatformLabel } from '@/utils/platformColors'
 import { listPlatformIds, supportsPricingModelSync } from '@/constants/platformCatalog'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ChannelDrawer, { type ChannelDrawerTab } from '@/components/admin/channel/drawer/ChannelDrawer.vue'
+import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
+import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
+import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/paperList/paperForm.css'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem } from '@/components/ui/types'
+import { vTip } from '@/utils/tip'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -667,7 +643,7 @@ import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import { formatListDateTime } from '@/utils/format'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import { useTableViewport } from '@/composables/useTableViewport'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import PricingEntryCard from '@/components/admin/channel/PricingEntryCard.vue'
@@ -677,7 +653,7 @@ import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
 const appStore = useAppStore()
 const { canManage, has } = useAdminPermission('channels')
 const adminAccess = useAdminAccessStore()
@@ -723,11 +699,12 @@ interface PlatformSection {
 
 // ── Table columns ──
 const columns = computed<Column[]>(() => [
+  // The description is the name's second line (batch 3: two-line cells); the platforms come from the groups and prices.
   { key: 'name', label: t('admin.channels.columns.name', 'Name'), sortable: true },
-  { key: 'description', label: t('admin.channels.columns.description', 'Description'), sortable: false },
+  { key: 'platforms', label: t('admin.channelsDesk.platforms'), sortable: false },
+  { key: 'group_count', label: t('admin.channels.columns.groups', 'Groups'), sortable: false, class: 'text-right' },
+  { key: 'pricing_count', label: t('admin.channels.columns.pricing', 'Pricing'), sortable: false, class: 'text-right' },
   { key: 'status', label: t('admin.channels.columns.status', 'Status'), sortable: true },
-  { key: 'group_count', label: t('admin.channels.columns.groups', 'Groups'), sortable: false },
-  { key: 'pricing_count', label: t('admin.channels.columns.pricing', 'Pricing'), sortable: false },
   { key: 'created_at', label: t('admin.channels.columns.createdAt', 'Created'), sortable: true },
   { key: 'actions', label: t('admin.channels.columns.actions', 'Actions'), sortable: false }
 ])
@@ -1322,6 +1299,7 @@ async function loadChannels() {
     if (ctrl.signal.aborted || abortController !== ctrl) return
     channels.value = response.items || []
     pagination.total = response.total
+    syncedAt.value = Date.now()
   } catch (error: unknown) {
     const e = error as { name?: string; code?: string }
     if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return
@@ -1360,12 +1338,14 @@ function handleSearch() {
   clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => {
     pagination.page = 1
+    scrollToList()
     loadChannels()
   }, 300)
 }
 
 function handlePageChange(page: number) {
   pagination.page = page
+  scrollToList()
   loadChannels()
 }
 
@@ -1380,6 +1360,120 @@ function handleSort(key: string, order: 'asc' | 'desc') {
   sortState.sort_order = order
   pagination.page = 1
   loadChannels()
+}
+
+// ---- The floating bar: "updated at" (each list read), the chosen filters as chips ----
+const syncedAt = ref<number | null>(null)
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const barChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (filters.status) chips.push({ key: 'status', label: t('admin.channels.columns.status'), value: statusFilterOptions.value.find((option) => option.value === filters.status)?.label ?? filters.status })
+  if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
+  return chips
+})
+const applyFilters = () => {
+  pagination.page = 1
+  scrollToList()
+  loadChannels()
+}
+const removeBarChip = (key: string) => {
+  if (key === 'search') searchQuery.value = ''
+  else filters.status = ''
+  applyFilters()
+}
+const setStatusFilter = (value: string) => {
+  if (filters.status === value) return
+  filters.status = value
+  applyFilters()
+}
+const onSearchInput = (value: string) => {
+  searchQuery.value = value
+  handleSearch()
+}
+const statusSegments = computed(() => statusFilterOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const pageRange = computed(() => {
+  const count = channels.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
+
+// ---- The cells ----
+const groupById = computed(() => new Map(allGroups.value.map((group) => [group.id, group])))
+/** The platforms a channel prices or groups, in the catalogue's order. */
+const channelPlatforms = (channel: Channel) => {
+  const set = new Set<string>()
+  for (const id of channel.group_ids || []) {
+    const platform = groupById.value.get(id)?.platform
+    if (platform) set.add(platform)
+  }
+  for (const entry of channel.model_pricing || []) if (entry.platform) set.add(entry.platform)
+  return platformOrder.value.filter((platform) => set.has(platform)).map((platform) => t('admin.groups.platforms.' + platform, catalogPlatformLabel(platform)))
+}
+const groupNames = (channel: Channel) => (channel.group_ids || []).map((id) => groupById.value.get(id)?.name ?? `#${id}`).join('\n')
+const pricedModels = (channel: Channel) => (channel.model_pricing || []).reduce((sum, entry) => sum + (entry.models?.length ?? 0), 0)
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
+
+// ---- The drawer: a row opens it, the row stays marked ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: ChannelDrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerChannel = computed(() => (drawer.id === null ? null : channels.value.find((channel) => channel.id === drawer.id) ?? null))
+const rowIds = computed(() => channels.value.map((channel) => channel.id))
+watch(drawerChannel, (channel) => {
+  if (!channel && drawer.open) drawer.open = false
+})
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+const mergeChannel = (next: Channel) => {
+  const target = channels.value.find((channel) => channel.id === next.id)
+  if (target) Object.assign(target, next)
+}
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [role="switch"], [data-stop]')
+}
+const onRowClick = (channel: Channel) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  drawer.id = channel.id
+  drawer.tab = 'overview'
+  drawer.open = true
+}
+const channelRowClass = (channel: Channel) => ({ 'is-active': drawer.open && drawer.id === channel.id })
+
+// ---- A row's "⋯": a phone's edit, then delete ----
+const rowMenu = reactive<{ row: Channel | null; anchor: HTMLElement | null }>({ row: null, anchor: null })
+const rowMenuItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = []
+  if (phone.value && canManage.value) items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
+  if (canManage.value && has('users.balance_adjust')) items.push({ key: 'delete', label: t('common.delete'), icon: 'trash', danger: true, separator: items.length > 0 })
+  return items
+})
+const openRowMenu = (channel: Channel, event: MouseEvent) => {
+  if (rowMenu.row?.id === channel.id) {
+    closeRowMenu()
+    return
+  }
+  rowMenu.row = channel
+  rowMenu.anchor = event.currentTarget as HTMLElement
+}
+const closeRowMenu = () => {
+  rowMenu.row = null
+  rowMenu.anchor = null
+}
+const runRowItem = (item: MenuItem) => {
+  const channel = rowMenu.row
+  closeRowMenu()
+  if (!channel) return
+  if (item.key === 'edit') void openEditDialog(channel)
+  else if (item.key === 'delete') handleDelete(channel)
 }
 
 // A grouped channel uses these rules for billing too (R8-5).
@@ -1752,24 +1846,265 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-@reference "../../style.css";
+/* ---- The cells ---- */
+.cv-name {
+  max-width: 320px;
+}
+.cv-plats {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+/* The status: the switch and its word; the label is its 40px touch area. */
+.cv-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .cv-switch {
+    min-height: 40px;
+    margin: -8px 0;
+  }
+}
 
+/* ---- The channel editor ---- */
 .channel-dialog-body {
   display: flex;
   flex-direction: column;
   height: 70vh;
   min-height: 400px;
 }
-
-.channel-tab {
-  @apply flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap;
+/* The tabs: basics, then one per platform; the chosen one in the body ink over a 2px ink line. */
+.cv-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  margin: -12px -24px 0;
+  padding: 0 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
 }
-
-.channel-tab-active {
-  @apply border-primary-600 text-primary-600 dark:border-primary-400 dark:text-primary-400;
+@media (max-width: 639px) {
+  .cv-tabs {
+    margin: -12px -16px 0;
+    padding: 0 16px;
+  }
 }
-
-.channel-tab-inactive {
-  @apply border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 dark:text-gray-400 dark:hover:text-gray-300;
+.cv-tab {
+  position: relative;
+  display: inline-flex;
+  min-height: 40px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cv-tab:hover {
+  color: var(--ink-1);
+}
+.cv-tab.is-on {
+  color: var(--ink-1);
+}
+.cv-tab.is-on::after {
+  position: absolute;
+  right: 6px;
+  bottom: -1px;
+  left: 6px;
+  height: 2px;
+  background: var(--accent);
+  content: '';
+}
+.cv-tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.cv-inline {
+  display: flex;
+  min-height: 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.cv-warn {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--warn-ink);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+.cv-rule {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.cv-req {
+  color: var(--err-ink);
+}
+.cv-count {
+  margin-left: 4px;
+  color: var(--ink-3);
+  font-weight: normal;
+}
+/* A framed area of choices (a platform's groups): square, the paper's hairline. */
+.cv-box {
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.cv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* A choice chip: a check box and its name; a chosen one in the accent's soft fill and edge. */
+.cv-chip {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: var(--r-ctl);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.cv-chip:hover {
+  background: var(--surface-hover);
+}
+.cv-chip.is-on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, var(--line-strong));
+}
+.cv-chip.is-taken {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cv-chip--sm {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: var(--fs-micro);
+}
+.cv-chip__name {
+  overflow-wrap: anywhere;
+}
+.cv-chip__meta {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.cv-chip__x {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-round);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.cv-chip__x:hover {
+  background: var(--surface-press);
+  color: var(--ink-1);
+}
+@media (pointer: coarse) {
+  .cv-chip,
+  .cv-chip--sm {
+    min-height: 40px;
+  }
+}
+/* A block of the platform tab (mapping, pricing, account stats rules): its title and its add button on one line. */
+.cv-block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.cv-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cv-block__title {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.cv-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  text-align: center;
+}
+.cv-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.cv-rule-name {
+  max-width: 280px;
+  font-weight: var(--fw-medium);
+}
+.cv-sub-k {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.cv-pick {
+  position: absolute;
+  z-index: 50;
+  display: flex;
+  width: 100%;
+  max-height: 192px;
+  flex-direction: column;
+  margin-top: 6px;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--pop-shadow);
+}
+.cv-pick__opt {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+.cv-pick__opt:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.cv-pick__opt:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 </style>

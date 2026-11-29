@@ -1,0 +1,278 @@
+<template>
+  <UiDrawer
+    :open="open"
+    :title="channel?.name ?? ''"
+    :width="600"
+    navigable
+    :has-prev="index > 0"
+    :has-next="index >= 0 && index < ids.length - 1"
+    :position-text="index >= 0 ? `${index + 1} / ${ids.length}` : undefined"
+    @update:open="emit('update:open', $event)"
+    @prev="go(-1)"
+    @next="go(1)"
+  >
+    <template #sub>
+      <span v-if="channel" class="pl-num">#{{ channel.id }}</span>
+    </template>
+    <template v-if="channel" #header>
+      <dl class="dkv pl-dhead" style="--dkv-cols: 4" data-test="channel-drawer-head">
+        <div>
+          <dt>{{ t('admin.channels.columns.status') }}</dt>
+          <dd><span class="pl-state" :class="{ 'is-quiet': channel.status === 'active' }"><StatusDot :tone="channel.status === 'active' ? 'ok' : 'off'" />{{ statusLabel }}</span></dd>
+        </div>
+        <div>
+          <dt>{{ t('admin.channels.columns.groups') }}</dt>
+          <dd class="pl-num">{{ (channel.group_ids || []).length }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('admin.channels.columns.pricing') }}</dt>
+          <dd class="pl-num">{{ (channel.model_pricing || []).length }}<small>{{ t('admin.channelsDesk.models', { n: modelCount }) }}</small></dd>
+        </div>
+        <div>
+          <dt>{{ t('admin.channels.form.billingModelSource') }}</dt>
+          <dd>{{ billingSourceLabel }}</dd>
+        </div>
+      </dl>
+      <p v-if="channel.description" class="pl-dnote">{{ channel.description }}</p>
+    </template>
+    <template #tabs>
+      <UiSegmented :model-value="tab" size="sm" :options="tabOptions" :aria-label="t('admin.channels.title')" data-test="channel-drawer-tabs" @update:model-value="emit('update:tab', $event)" />
+    </template>
+    <template v-if="channel">
+      <div v-if="tab === 'overview'" data-test="channel-drawer-overview">
+        <section class="dsec">
+          <dl class="pl-kv">
+            <dt>{{ t('admin.channels.form.restrictModels') }}</dt>
+            <dd>{{ channel.restrict_models ? t('common.yes') : t('common.no') }}</dd>
+            <dt>{{ t('admin.channels.form.applyPricingToAccountStats') }}</dt>
+            <dd>{{ channel.apply_pricing_to_account_stats ? t('common.yes') : t('common.no') }}</dd>
+            <dt>{{ t('admin.channels.form.accountStatsPricingRules') }}</dt>
+            <dd class="pl-num">{{ (channel.account_stats_pricing_rules || []).length }}</dd>
+            <dt>{{ t('admin.channelsDesk.updatedAt') }}</dt>
+            <dd class="pl-num">{{ formatListDateTime(channel.updated_at, { seconds: false }) || '—' }}</dd>
+          </dl>
+        </section>
+        <section v-for="section in sections" :key="section.platform" class="dsec" :data-platform="section.platform">
+          <div class="dsec__head">
+            <span class="dsec__title">{{ section.label }}</span>
+            <span class="dsec__read">{{ t('admin.channelsDesk.models', { n: section.models }) }}</span>
+          </div>
+          <dl class="pl-kv">
+            <dt>{{ t('admin.channels.columns.groups') }}</dt>
+            <dd>{{ section.groups.length ? section.groups.join('、') : '—' }}</dd>
+            <template v-if="section.mapping.length">
+              <dt>{{ t('admin.channels.form.modelMapping') }}</dt>
+              <dd>
+                <span v-for="[from, to] in section.mapping" :key="from" class="cd-map"><span class="pl-code">{{ from }}</span> → <span class="pl-code">{{ to }}</span></span>
+              </dd>
+            </template>
+            <template v-for="(entry, i) in section.pricing" :key="i">
+              <dt>{{ i === 0 ? t('admin.channels.form.modelPricing') : '' }}</dt>
+              <dd>
+                <span class="cd-models">{{ entry.models.join(', ') || '—' }}</span>
+                <span class="pl-kv__note">{{ priceLine(entry) }}</span>
+              </dd>
+            </template>
+          </dl>
+        </section>
+        <div v-if="canManage" class="pl-dacts">
+          <button type="button" class="btn btn--secondary btn--sm" data-test="drawer-full-edit" @click="emit('full-edit', channel)">
+            <Icon name="edit" size="sm" />{{ t('admin.channelsDesk.fullEdit') }}
+          </button>
+          <button v-if="canDelete" type="button" class="btn btn--ghost btn--sm pl-bulk__danger" data-test="drawer-delete" @click="emit('delete', channel)">
+            <Icon name="trash" size="sm" />{{ t('common.delete') }}
+          </button>
+        </div>
+      </div>
+      <form v-else class="pl-form" novalidate data-test="channel-drawer-edit" @submit.prevent="save">
+        <fieldset class="pl-form__g">
+          <label class="pl-form__row">
+            <span class="pl-form__k">{{ t('admin.channels.form.name') }}</span>
+            <input v-model="form.name" class="input pl-form__in" :class="{ 'is-invalid': invalid }" name="name" data-test="channel-edit-name" />
+          </label>
+          <p v-if="invalid" class="pl-form__err">{{ t('admin.channels.nameRequired') }}</p>
+          <label class="pl-form__row">
+            <span class="pl-form__k">{{ t('admin.channels.form.description') }}</span>
+            <textarea v-model="form.description" class="input pl-form__in pl-form__ta" rows="2" name="description"></textarea>
+          </label>
+          <div class="pl-form__row">
+            <span class="pl-form__k">{{ t('admin.channels.form.status') }}</span>
+            <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.channels.form.status')" :class="{ 'cd-locked': !canToggleStatus }" data-test="channel-edit-status" />
+          </div>
+        </fieldset>
+        <div class="pl-form__acts">
+          <span class="pl-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
+          <button type="button" class="btn btn--ghost btn--sm" @click="emit('full-edit', channel)">{{ t('admin.channelsDesk.fullEdit') }}</button>
+          <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !changed" data-test="channel-edit-save">{{ t('common.save') }}</button>
+        </div>
+      </form>
+    </template>
+  </UiDrawer>
+</template>
+
+<script setup lang="ts">
+/**
+ * A channel's drawer (batch 3 page guide §1): the row opens it, previous / next (K / J) walk the page's rows. The head
+ * reads the status, the groups, the pricing rules and the billing basis; the overview lists, per platform, the
+ * groups, the model mapping and each pricing rule (its models and prices per million tokens); a quick edit changes
+ * the name, the description and the status (the status only where the row's switch may), the rest stays in the full
+ * editor.
+ */
+import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import UiDrawer from '@/components/ui/UiDrawer.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import Icon from '@/components/icons/Icon.vue'
+import { adminAPI } from '@/api/admin'
+import { extractApiErrorMessage } from '@/utils/apiError'
+import { formatListDateTime } from '@/utils/format'
+import { stampTime } from '@/components/layout/shellBar'
+import { platformLabel } from '@/utils/platformColors'
+import { perTokenToMTok } from '../types'
+import type { Channel, ChannelModelPricing, UpdateChannelRequest } from '@/api/admin/channels'
+import type { AdminGroup } from '@/types'
+
+export type ChannelDrawerTab = 'overview' | 'edit'
+
+const props = defineProps<{
+  open: boolean
+  tab: ChannelDrawerTab
+  channel: Channel | null
+  ids: number[]
+  groups: AdminGroup[]
+  canManage: boolean
+  canDelete: boolean
+  /** The status may change (a grouped channel's needs "Adjust balance") */
+  canToggleStatus: boolean
+}>()
+const emit = defineEmits<{
+  'update:open': [value: boolean]
+  'update:tab': [value: ChannelDrawerTab]
+  navigate: [id: number]
+  'full-edit': [channel: Channel]
+  delete: [channel: Channel]
+  saved: [channel: Channel]
+}>()
+const { t } = useI18n()
+
+const index = computed(() => (props.channel ? props.ids.indexOf(props.channel.id) : -1))
+const go = (step: number) => {
+  const id = props.ids[index.value + step]
+  if (id !== undefined) emit('navigate', id)
+}
+const tabOptions = computed(() => [
+  { value: 'overview' as const, label: t('admin.channelsDesk.tabs.overview') },
+  ...(props.canManage ? [{ value: 'edit' as const, label: t('admin.channelsDesk.tabs.edit') }] : [])
+])
+const statusOptions = computed(() => [
+  { value: 'active', label: t('admin.channels.statusActive') },
+  { value: 'disabled', label: t('admin.channels.statusDisabled') }
+])
+const statusLabel = computed(() => (props.channel?.status === 'active' ? t('admin.channels.statusActive') : t('admin.channels.statusDisabled')))
+const billingSourceLabel = computed(() => {
+  const source = props.channel?.billing_model_source
+  const keys: Record<string, string> = { channel_mapped: 'ChannelMapped', requested: 'Requested', upstream: 'Upstream', response_model: 'Response' }
+  const key = source ? keys[source] ?? '' : ''
+  return key ? t(`admin.channels.form.billingModelSource${key}`) : '—'
+})
+const modelCount = computed(() => (props.channel?.model_pricing || []).reduce((sum, entry) => sum + (entry.models?.length ?? 0), 0))
+
+/** One block per platform the channel touches: its groups, its mapping, its pricing rules. */
+const sections = computed(() => {
+  const channel = props.channel
+  if (!channel) return []
+  const byId = new Map(props.groups.map((group) => [group.id, group]))
+  const platforms = new Set<string>()
+  for (const id of channel.group_ids || []) {
+    const platform = byId.get(id)?.platform
+    if (platform) platforms.add(platform)
+  }
+  for (const entry of channel.model_pricing || []) if (entry.platform) platforms.add(entry.platform)
+  for (const platform of Object.keys(channel.model_mapping || {})) platforms.add(platform)
+  return [...platforms].map((platform) => {
+    const pricing = (channel.model_pricing || []).filter((entry) => entry.platform === platform)
+    return {
+      platform,
+      label: t(`admin.groups.platforms.${platform}`, platformLabel(platform)),
+      groups: (channel.group_ids || []).map((id) => byId.get(id)).filter((group): group is AdminGroup => group?.platform === platform).map((group) => group.name),
+      mapping: Object.entries(channel.model_mapping?.[platform] || {}),
+      pricing,
+      models: pricing.reduce((sum, entry) => sum + (entry.models?.length ?? 0), 0)
+    }
+  })
+})
+const price = (value: number | null | undefined) => (value === null || value === undefined ? null : `$${value}`)
+/** A pricing rule's mode and its main prices: per million tokens, per request, per image or per second. */
+const priceLine = (entry: ChannelModelPricing) => {
+  const mode = { token: 'token', per_request: 'perRequest', image: 'image', video: 'video' }[entry.billing_mode] ?? 'token'
+  const parts = [t(`admin.channels.billingMode.${mode}`)]
+  if (entry.billing_mode === 'token' || !entry.billing_mode) {
+    const input = price(perTokenToMTok(entry.input_price))
+    const output = price(perTokenToMTok(entry.output_price))
+    if (input) parts.push(`${t('admin.channels.form.inputPrice')} ${input}`)
+    if (output) parts.push(`${t('admin.channels.form.outputPrice')} ${output}`)
+    if (input || output) parts.push('/ MTok')
+  } else {
+    const per = price(entry.per_request_price ?? entry.image_output_price)
+    if (per) parts.push(per)
+  }
+  if (entry.intervals?.length) parts.push(t('admin.channelsDesk.intervals', { n: entry.intervals.length }))
+  return parts.join(' · ').replace(' · / MTok', ' / MTok')
+}
+
+// ---- Quick edit: the name, the description, the status ----
+const form = reactive({ name: '', description: '', status: 'active' as string })
+const loaded = ref({ name: '', description: '', status: 'active' })
+const reset = () => {
+  const channel = props.channel
+  loaded.value = { name: channel?.name ?? '', description: channel?.description ?? '', status: channel?.status ?? 'active' }
+  Object.assign(form, loaded.value)
+}
+watch(() => props.channel?.id, reset, { immediate: true })
+const changed = computed(() => form.name !== loaded.value.name || form.description !== loaded.value.description || form.status !== loaded.value.status)
+const invalid = ref(false)
+const saving = ref(false)
+const message = ref('')
+const msgTone = ref<'ok' | 'err' | ''>('')
+const save = async () => {
+  const channel = props.channel
+  invalid.value = !form.name.trim()
+  if (!channel || invalid.value || !changed.value) return
+  const payload: UpdateChannelRequest = {}
+  if (form.name !== loaded.value.name) payload.name = form.name.trim()
+  if (form.description !== loaded.value.description) payload.description = form.description
+  if (form.status !== loaded.value.status && props.canToggleStatus) payload.status = form.status as Channel['status']
+  saving.value = true
+  message.value = ''
+  try {
+    await adminAPI.channels.update(channel.id, payload)
+    const next = { ...channel, ...payload } as Channel
+    loaded.value = { name: next.name, description: next.description, status: next.status }
+    Object.assign(form, loaded.value)
+    msgTone.value = 'ok'
+    message.value = t('admin.channelsDesk.saved', { time: stampTime(new Date()) })
+    emit('saved', next)
+  } catch (error) {
+    msgTone.value = 'err'
+    message.value = extractApiErrorMessage(error, t('admin.channels.updateError'))
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<style scoped>
+.cd-map {
+  display: block;
+  font-size: var(--fs-small);
+}
+.cd-models {
+  overflow-wrap: anywhere;
+}
+/* A status the row's switch may not change (a grouped channel without "Adjust balance"): read, not chosen. */
+.cd-locked {
+  opacity: 0.5;
+  pointer-events: none;
+}
+</style>
