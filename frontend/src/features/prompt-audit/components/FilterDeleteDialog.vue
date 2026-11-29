@@ -1,125 +1,110 @@
 <template>
   <BaseDialog :show="show" :title="t('admin.promptAudit.events.filterDeleteDialogTitle')" width="wide" @close="$emit('close')">
-    <div class="space-y-5 text-sm">
-      <p class="text-gray-500 dark:text-dark-300">{{ t('admin.promptAudit.events.filterDeleteDialogDesc') }}</p>
-
-      <fieldset>
-        <legend class="text-xs font-medium text-gray-600 dark:text-dark-200">{{ t('admin.promptAudit.events.filterTimeRange') }}</legend>
-        <div class="mt-2 flex flex-wrap gap-2" role="radiogroup" :aria-label="t('admin.promptAudit.events.filterTimeRange')">
-          <label
-            v-for="option in DELETE_RANGE_PRESETS"
-            :key="option.id"
-            class="cursor-pointer"
-          >
-            <input v-model="preset" type="radio" name="prompt-delete-range" :value="option.id" class="peer sr-only" :data-test="`range-preset-${option.id}`" @change="criteriaChanged" />
-            <span class="inline-flex items-center rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors peer-checked:border-red-500 peer-checked:bg-red-50 peer-checked:text-red-700 peer-focus-visible:ring-2 peer-focus-visible:ring-red-500/30 dark:border-dark-600 dark:text-dark-300 dark:peer-checked:border-red-500 dark:peer-checked:bg-red-950/40 dark:peer-checked:text-red-300">
-              {{ t(`admin.promptAudit.events.timePresets.${option.id}`) }}
-            </span>
-          </label>
+    <!-- The form dialog (batch 3 page guide §4): the window, then the conditions, on one label | control grid; the
+         preview's facts under them. -->
+    <div class="fd fd--wide pa-fd" data-test="filter-delete-form">
+      <div data-field="range">
+        <div class="mb-1.5 pa-fd__k">
+          <label class="input-label">{{ t('admin.promptAudit.events.filterTimeRange') }}</label>
+          <SettingsHint :text="t('admin.promptAudit.events.filterTimeRangeHint')" />
         </div>
-        <p class="mt-2 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.promptAudit.events.filterTimeRangeHint') }}</p>
-        <div v-if="preset === 'custom'" class="mt-3 grid gap-3 sm:grid-cols-2" data-test="custom-range">
-          <label class="text-xs text-gray-600 dark:text-dark-200">
-            <span>{{ t('admin.promptAudit.events.startAt') }}</span>
-            <input v-model="local.start_at" type="datetime-local" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.startAt')" @change="criteriaChanged" />
-          </label>
-          <label class="text-xs text-gray-600 dark:text-dark-200">
-            <span>{{ t('admin.promptAudit.events.endAt') }}</span>
-            <input v-model="local.end_at" type="datetime-local" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.endAt')" @change="criteriaChanged" />
-          </label>
-          <p v-if="!canPreview" class="text-xs text-red-600 dark:text-red-400 sm:col-span-2">{{ t('admin.promptAudit.events.customRangeInvalid') }}</p>
+        <div class="pa-fd__v">
+          <div class="pa-fd__seg" role="radiogroup" :aria-label="t('admin.promptAudit.events.filterTimeRange')">
+            <label v-for="option in DELETE_RANGE_PRESETS" :key="option.id" class="pa-fd__opt">
+              <input v-model="preset" type="radio" name="prompt-delete-range" :value="option.id" class="sr-only" :data-test="`range-preset-${option.id}`" @change="criteriaChanged" />
+              <span>{{ t(`admin.promptAudit.events.timePresets.${option.id}`) }}</span>
+            </label>
+          </div>
+          <div v-if="preset === 'custom'" class="pa-fd__range" data-test="custom-range">
+            <label class="pa-fd__when">
+              <span class="pa-fd__when-k">{{ t('admin.promptAudit.events.startAt') }}</span>
+              <input v-model="local.start_at" type="datetime-local" class="input input--num" :class="{ 'is-invalid': !canPreview }" :aria-label="t('admin.promptAudit.events.startAt')" @change="criteriaChanged" />
+            </label>
+            <label class="pa-fd__when">
+              <span class="pa-fd__when-k">{{ t('admin.promptAudit.events.endAt') }}</span>
+              <input v-model="local.end_at" type="datetime-local" class="input input--num" :class="{ 'is-invalid': !canPreview }" :aria-label="t('admin.promptAudit.events.endAt')" @change="criteriaChanged" />
+            </label>
+          </div>
+          <p v-if="preset === 'custom' && !canPreview" class="input-error-text" role="alert">{{ t('admin.promptAudit.events.customRangeInvalid') }}</p>
         </div>
-      </fieldset>
-
-      <div class="grid gap-3 sm:grid-cols-2">
-        <label class="text-xs text-gray-600 dark:text-dark-200">
-          <span>{{ t('admin.promptAudit.events.decision') }}</span>
-          <select v-model="local.decision" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.decision')" data-test="delete-decision" @change="criteriaChanged">
-            <option value="">{{ t('common.all') }}</option>
-            <option value="pass">{{ t('admin.promptAudit.decisions.pass') }}</option>
-            <option value="flag">{{ t('admin.promptAudit.decisions.flag') }}</option>
-            <option value="critical">{{ t('admin.promptAudit.decisions.critical') }}</option>
-          </select>
-        </label>
-        <label class="text-xs text-gray-600 dark:text-dark-200">
-          <span>{{ t('admin.promptAudit.events.risk') }}</span>
-          <select v-model="local.risk_level" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.risk')" data-test="delete-risk" @change="criteriaChanged">
-            <option value="">{{ t('common.all') }}</option>
-            <option value="low">{{ t('admin.promptAudit.riskLevels.low') }}</option>
-            <option value="medium">{{ t('admin.promptAudit.riskLevels.medium') }}</option>
-            <option value="high">{{ t('admin.promptAudit.riskLevels.high') }}</option>
-            <option value="critical">{{ t('admin.promptAudit.riskLevels.critical') }}</option>
-          </select>
-        </label>
       </div>
 
-      <details class="rounded-xl border border-gray-200 px-4 py-3 dark:border-dark-700/60" data-test="more-conditions">
-        <summary class="cursor-pointer select-none text-xs font-medium text-gray-600 dark:text-dark-200">{{ t('admin.promptAudit.events.moreConditions') }}</summary>
-        <div class="mt-3 grid gap-3 sm:grid-cols-2">
-          <label class="text-xs text-gray-600 dark:text-dark-200">
-            <span>{{ t('admin.promptAudit.events.endpoint') }}</span>
-            <input v-model="local.endpoint" type="text" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.endpoint')" @input="criteriaChanged" />
-          </label>
-          <label class="text-xs text-gray-600 dark:text-dark-200">
-            <span>{{ t('admin.promptAudit.events.keyword') }}</span>
-            <input v-model="local.keyword" type="text" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.keyword')" @input="criteriaChanged" />
-          </label>
-          <label class="text-xs text-gray-600 dark:text-dark-200">
-            <span>{{ t('admin.promptAudit.events.groupId') }}</span>
-            <input v-model="local.group_id" type="number" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.groupId')" @input="criteriaChanged" />
-          </label>
-          <label class="text-xs text-gray-600 dark:text-dark-200">
-            <span>{{ t('admin.promptAudit.events.userId') }}</span>
-            <input v-model="local.user_id" type="number" class="input mt-1 w-full" :aria-label="t('admin.promptAudit.events.userId')" @input="criteriaChanged" />
-          </label>
-        </div>
-      </details>
-
-      <div v-if="preview" class="rounded-xl border border-red-200 bg-red-50/60 px-4 py-3 dark:border-red-900/60 dark:bg-red-950/20" data-test="delete-preview-result">
-        <p class="text-sm font-semibold text-red-700 dark:text-red-300">{{ t('admin.promptAudit.events.filterDeleteCount', { count: preview.matched_count }) }}</p>
-        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-dark-300">
-          <dt>{{ t('admin.promptAudit.events.snapshotMax') }}</dt>
-          <dd>{{ preview.snapshot_max_id }}</dd>
-          <dt>Filter SHA-256</dt>
-          <dd class="wrap-anywhere font-mono">{{ preview.filter_hash }}</dd>
-          <dt>{{ t('admin.promptAudit.events.expiresAt') }}</dt>
-          <dd>{{ formatDate(preview.expires_at) }}</dd>
-        </dl>
-        <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{{ t('admin.promptAudit.events.filterDeleteWarning') }}</p>
+      <div class="pa-fd__sep">
+        <label class="input-label">{{ t('admin.promptAudit.events.decision') }}</label>
+        <Select v-model="local.decision" class="pa-fd__sel" :options="decisionOptions" :aria-label="t('admin.promptAudit.events.decision')" data-test="delete-decision" @change="criteriaChanged" />
       </div>
-      <p v-else class="rounded-xl border border-dashed border-gray-300 px-4 py-3 text-xs text-gray-500 dark:border-dark-600 dark:text-dark-400" data-test="delete-preview-empty">
-        {{ t('admin.promptAudit.events.filterDeleteNeedPreview') }}
-      </p>
+      <div>
+        <label class="input-label">{{ t('admin.promptAudit.events.risk') }}</label>
+        <Select v-model="local.risk_level" class="pa-fd__sel" :options="riskOptions" :aria-label="t('admin.promptAudit.events.risk')" data-test="delete-risk" @change="criteriaChanged" />
+      </div>
+      <div>
+        <label class="input-label" for="pa-fd-endpoint">{{ t('admin.promptAudit.events.endpoint') }}</label>
+        <input id="pa-fd-endpoint" v-model="local.endpoint" type="text" class="input pa-fd__in" :aria-label="t('admin.promptAudit.events.endpoint')" @input="criteriaChanged" />
+      </div>
+      <div>
+        <label class="input-label" for="pa-fd-keyword">{{ t('admin.promptAudit.events.keyword') }}</label>
+        <input id="pa-fd-keyword" v-model="local.keyword" type="text" class="input pa-fd__in" :aria-label="t('admin.promptAudit.events.keyword')" @input="criteriaChanged" />
+      </div>
+      <div>
+        <label class="input-label" for="pa-fd-group">{{ t('admin.promptAudit.events.groupId') }}</label>
+        <input id="pa-fd-group" v-model="local.group_id" type="number" class="input input--num pa-fd__num" :aria-label="t('admin.promptAudit.events.groupId')" @input="criteriaChanged" />
+      </div>
+      <div>
+        <label class="input-label" for="pa-fd-user">{{ t('admin.promptAudit.events.userId') }}</label>
+        <input id="pa-fd-user" v-model="local.user_id" type="number" class="input input--num pa-fd__num" :aria-label="t('admin.promptAudit.events.userId')" @input="criteriaChanged" />
+      </div>
+
+      <div class="pa-fd__sep" data-field="preview">
+        <span class="input-label">{{ t('admin.promptDesk.previewRow') }}</span>
+        <div v-if="preview" class="pa-fd__result" data-test="delete-preview-result">
+          <p class="pa-fd__count">{{ t('admin.promptAudit.events.filterDeleteCount', { count: preview.matched_count }) }}</p>
+          <dl class="ld-kv pa-fd__kv">
+            <dt>{{ t('admin.promptAudit.events.snapshotMax') }}</dt>
+            <dd class="ld-num">{{ preview.snapshot_max_id }}</dd>
+            <dt>Filter SHA-256</dt>
+            <dd class="pa-fd__code">{{ preview.filter_hash }}</dd>
+            <dt>{{ t('admin.promptAudit.events.expiresAt') }}</dt>
+            <dd class="ld-num">{{ formatDate(preview.expires_at) }}</dd>
+          </dl>
+          <p class="set-note set-note--warn">{{ t('admin.promptAudit.events.filterDeleteWarning') }}</p>
+        </div>
+        <p v-else class="pa-fd__empty" data-test="delete-preview-empty">{{ t('admin.promptAudit.events.filterDeleteNeedPreview') }}</p>
+      </div>
     </div>
 
     <template #footer>
-      <div class="flex flex-wrap items-center justify-end gap-3">
-        <p v-if="confirmDisabledReason" class="mr-auto text-xs text-gray-500 dark:text-dark-400" data-test="confirm-disabled-reason">
-          {{ t(confirmDisabledReason) }}
-        </p>
-        <button type="button" class="btn btn-secondary" @click="$emit('close')">{{ t('common.cancel') }}</button>
-        <button type="button" class="btn btn-secondary" :disabled="!canPreview || previewing || deleting" data-test="run-delete-preview" @click="requestPreview">
-          {{ previewing ? t('admin.promptAudit.events.filterDeletePreviewing') : t('admin.promptAudit.events.filterDeletePreviewAction') }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-danger"
-          :disabled="confirmDisabled"
-          :title="confirmDisabledReason ? t(confirmDisabledReason) : undefined"
-          data-test="confirm-filter-delete"
-          @click="requestConfirm"
-        >
-          {{ deleting ? t('common.submitting') : t('admin.promptAudit.events.confirmFilterDelete') }}
-        </button>
-      </div>
+      <p v-if="confirmDisabledReason" class="pa-fd__why" data-test="confirm-disabled-reason">{{ t(confirmDisabledReason) }}</p>
+      <UiButton variant="secondary" :label="t('common.cancel')" @click="$emit('close')" />
+      <UiButton variant="secondary" :disabled="!canPreview || previewing || deleting" :loading="previewing" :label="previewing ? t('admin.promptAudit.events.filterDeletePreviewing') : t('admin.promptAudit.events.filterDeletePreviewAction')" data-test="run-delete-preview" @click="requestPreview" />
+      <UiButton
+        variant="danger"
+        :disabled="confirmDisabled"
+        :loading="deleting"
+        :title="confirmDisabledReason ? t(confirmDisabledReason) : undefined"
+        :label="deleting ? t('common.submitting') : t('admin.promptAudit.events.confirmFilterDelete')"
+        data-test="confirm-filter-delete"
+        @click="requestConfirm"
+      />
     </template>
   </BaseDialog>
 </template>
 
 <script setup lang="ts">
+/**
+ * Delete by filter (batch 3 page guide §4, the form dialog). The window defaults to "older than 7 days" unless the
+ * list already has an explicit range (then it is the custom one); the decision, risk, entry, keyword, group and user
+ * narrow it. Confirming needs no preview first (the page mints the token on the fly); a preview shows the matched
+ * count, the snapshot's high-water mark, the filter hash and when its token expires, and any change of the criteria
+ * discards it.
+ */
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import Select from '@/components/common/Select.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import '@/components/admin/listDesk/formDialog.css'
+import '@/components/admin/listDesk/listDesk.css'
 import type { PromptDeletePreview, PromptEventFilters } from '../types'
 import {
   DELETE_RANGE_PRESETS,
@@ -161,6 +146,15 @@ watch(
   { immediate: true },
 )
 
+const decisionOptions = computed(() => [
+  { value: '', label: t('common.all') },
+  ...(['pass', 'flag', 'critical'] as const).map((value) => ({ value, label: t(`admin.promptAudit.decisions.${value}`) })),
+])
+const riskOptions = computed(() => [
+  { value: '', label: t('common.all') },
+  ...(['low', 'medium', 'high', 'critical'] as const).map((value) => ({ value, label: t(`admin.promptAudit.riskLevels.${value}`) })),
+])
+
 const canPreview = computed(() => preset.value !== 'custom' || hasExplicitDeleteRange(local))
 
 // One-click flow: a valid criteria selection is enough to confirm — the parent
@@ -192,3 +186,111 @@ function formatDate(value: string): string {
   return new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(value))
 }
 </script>
+
+<style scoped>
+.pa-fd {
+  display: grid;
+  gap: 16px;
+}
+.pa-fd__k {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pa-fd__v {
+  display: grid;
+  gap: 10px;
+}
+.pa-fd__sep {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+/* The window's presets: a quiet segmented row (the settings desk's), wrapping on a narrow dialog. */
+.pa-fd__seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+}
+.pa-fd__opt > span {
+  display: inline-block;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-round);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 28px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.pa-fd__opt:hover > input:not(:checked) + span {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.pa-fd__opt > input:checked + span {
+  background: var(--ink-1);
+  color: var(--ink-inverse);
+}
+.pa-fd__opt > input:focus-visible + span {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.pa-fd__range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.pa-fd__when {
+  display: grid;
+  gap: 4px;
+}
+.pa-fd__when-k {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.pa-fd__sel,
+.pa-fd__in {
+  max-width: 320px;
+}
+.pa-fd__num {
+  width: 160px;
+}
+.pa-fd .is-invalid {
+  border-color: var(--err);
+}
+.pa-fd__result {
+  display: grid;
+  gap: 8px;
+}
+.pa-fd__count {
+  margin: 0;
+  padding-top: 8px;
+  color: var(--err-ink);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+.pa-fd__kv {
+  grid-template-columns: 132px minmax(0, 1fr);
+}
+.pa-fd__code {
+  font-family: var(--tp-code, var(--font-mono));
+  overflow-wrap: anywhere;
+}
+.pa-fd__empty {
+  margin: 0;
+  padding-top: 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.pa-fd__why {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+</style>
