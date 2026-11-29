@@ -59,6 +59,18 @@ describe('UsageInsightPaper', () => {
     expect(w.get('[data-stat="p50"]').text()).toContain('900')
   })
 
+  // Round 9: the speed readings take the list's latency inks (fast green … red), the account cost the list's "A $" orange.
+  it('inks the average duration and the P50 by speed tier, and the account cost in the list\'s orange', () => {
+    const w = mountPaper()
+    expect(w.get('[data-testid="usage-avg-dur"] .n').classes()).toEqual(expect.arrayContaining(['text-emerald-600', 'dark:text-emerald-400']))
+    expect(w.get('[data-testid="usage-p50"] .n').classes()).toContain('text-emerald-600')
+    const slow = mountPaper({ stats: { ...base().stats, average_duration_ms: 200_000, e2e_first_output_p50_ms: 12_000 } })
+    expect(slow.get('[data-testid="usage-avg-dur"] .n').classes()).toContain('text-orange-600')
+    expect(slow.get('[data-testid="usage-p50"] .n').classes()).toContain('text-amber-600')
+    const cost = mountPaper({ metric: 'cost' })
+    expect(cost.get('[data-testid="usage-kpi-account-cost"]').classes()).toEqual(expect.arrayContaining(['text-orange-500', 'dark:text-orange-400']))
+  })
+
   it('says the P50 is loading or unknown while the stats are not this filter\'s', () => {
     expect(mountPaper({ statsPhase: 'loading' }).get('[data-testid="usage-p50"]').text()).toBe('admin.insight.usage.kpi.loading')
     expect(mountPaper({ statsPhase: 'failed' }).get('[data-testid="usage-p50"]').text()).toBe('admin.insight.usage.kpi.unknown')

@@ -1,5 +1,5 @@
 <template>
-  <UiPaper class="ux uu" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="uu-insight">
+  <UiPaper class="ux uu" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" :data-dur-sev="durSev" data-testid="uu-insight">
     <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
     <KpiBand
       class="ux-kpis"
@@ -129,6 +129,7 @@ import type { HeroParts } from '@/components/ui/heroNumber'
 import type { EndpointStat, GroupStat, ModelStat, TrendDataPoint, UsageStatsResponse } from '@/types'
 import { buildSlots, elapsedMinutes, hhmm, slotLabels, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
 import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import { durationSeverity } from '@/utils/latencyHealth'
 import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
 import { METRICS, METRIC_ORDER, axisFormat, compact, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
@@ -234,6 +235,11 @@ const kpiValues = computed(() => {
 })
 const atLabel = computed(() => (props.range === 'today' ? t('admin.insight.usage.kpi.today') : props.rangeText))
 const hasRequests = computed(() => known(props.stats?.total_requests) && (props.stats?.total_requests ?? 0) > 0)
+/** The average duration's speed tier: its figure takes the list's latency ink (userUsage.css). */
+const durSev = computed(() => {
+  const v = props.stats?.average_duration_ms
+  return hasRequests.value && known(v) ? durationSeverity(v) : undefined
+})
 
 /** Per request: the range's (or the read bucket's) Token and charge over its requests. */
 function perRequest(v: number | null | undefined, n: number | null | undefined) {
