@@ -76,7 +76,7 @@
           <tr v-for="event in events" v-else :key="event.id" :data-test="`event-${event.id}`" class="align-top hover:bg-gray-50/70 dark:hover:bg-dark-800/70">
             <td class="px-3 py-3"><input type="checkbox" :checked="selectedIds.includes(event.id)" :aria-label="t('admin.promptAudit.events.selectEvent', { id: event.id })" @change="toggleOne(event.id)" /></td>
             <td class="whitespace-nowrap px-3 py-3 text-xs text-gray-600 dark:text-dark-300">{{ formatDate(event.created_at) }}</td>
-            <td class="px-3 py-3">
+            <td class="min-w-[280px] px-3 py-3">
               <CopyLine :label="t('admin.promptAudit.events.user')" :value="event.snapshot.username" />
               <CopyLine :label="t('admin.promptAudit.events.email')" :value="event.snapshot.user_email" />
               <CopyLine :label="t('admin.promptAudit.events.apiKey')" :value="event.snapshot.api_key_name" />
@@ -87,10 +87,10 @@
               <p class="mt-1 text-xs text-gray-500">{{ event.snapshot.model }} · {{ event.snapshot.protocol }} · {{ event.snapshot.stage || 'http' }}</p>
             </td>
             <td class="px-3 py-3">
-              <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="decisionClass(event.decision)">{{ formatDecisionRisk(event.decision, event.risk_level) }}</span>
-              <p class="mt-2 max-w-48 wrap-anywhere text-xs text-gray-500" :title="formatCategories(event.categories)">{{ formatCategories(event.categories) }}</p>
+              <span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium" :class="decisionClass(event.decision)">{{ formatDecisionRisk(event.decision, event.risk_level) }}</span>
+              <p class="mt-2 max-w-48 text-xs text-gray-500" :title="formatCategories(event.categories)"><template v-for="(piece, i) in breakPoints(formatCategories(event.categories))" :key="i">{{ piece }}<wbr /></template></p>
             </td>
-            <td class="max-w-xs px-3 py-3"><TruncatedTextPopover class="line-clamp-2 text-gray-600 dark:text-dark-300" :text="event.snapshot.redacted_preview || '—'" enabled /></td>
+            <td class="max-w-xs px-3 py-3"><TruncatedTextPopover class="line-clamp-3 text-gray-600 dark:text-dark-300" :text="event.snapshot.redacted_preview || '—'" enabled /></td>
             <td class="whitespace-nowrap px-3 py-3 text-right">
               <button type="button" class="btn btn-ghost btn-sm" @click="$emit('view', event.id)">{{ t('common.view') }}</button>
               <button v-if="canDelete" type="button" class="btn btn-ghost btn-sm text-red-600" @click="$emit('delete', event.id)">{{ t('common.delete') }}</button>
@@ -110,6 +110,7 @@ import { useI18n } from 'vue-i18n'
 import Pagination from '@/components/common/Pagination.vue'
 import type { PromptAuditEvent, PromptEventFilters } from '../types'
 import { cloneData, emptyEventFilters, SCANNER_CATALOG } from '../viewModel'
+import { breakPoints } from '@/components/admin/audit/auditRows'
 
 const props = withDefaults(defineProps<{
   events: PromptAuditEvent[]; total: number; page: number; pageSize: number
@@ -151,7 +152,7 @@ const FilterInput = defineComponent({
 const CopyLine = defineComponent({
   props: { label: { type: String, required: true }, value: { type: String, default: '' } },
   setup(componentProps) {
-    return () => h('div', { class: 'flex max-w-56 items-center gap-1 text-xs' }, [
+    return () => h('div', { class: 'flex max-w-72 items-center gap-1 text-xs' }, [
       h('span', { class: 'w-16 flex-none text-gray-500 dark:text-dark-400' }, componentProps.label),
       h('span', { class: 'min-w-0 flex-1 wrap-anywhere text-gray-800 dark:text-dark-100' }, componentProps.value || '—'),
       componentProps.value ? h('button', {

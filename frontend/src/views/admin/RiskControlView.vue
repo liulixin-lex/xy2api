@@ -188,7 +188,7 @@
                     </td>
                     <td>
                       <div class="ld-c">
-                        <span class="ld-c__p rc-code">{{ row.endpoint || '-' }}</span>
+                        <span class="ld-c__p rc-code rc-path"><template v-for="(piece, i) in breakPoints(row.endpoint || '-')" :key="i">{{ piece }}<wbr /></template></span>
                         <span class="ld-c__s rc-wrap">{{ row.provider || '-' }} / {{ row.model || '-' }}</span>
                       </div>
                     </td>
@@ -200,7 +200,7 @@
                         <span v-if="row.matched_keyword" class="ld-c__s rc-hit rc-wrap">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
                       </div>
                     </td>
-                    <td>
+                    <td class="rc-act">
                       <div class="ld-c">
                         <span class="ld-c__p">{{ violationCountText(row) }}</span>
                         <span class="ld-c__s">{{ row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}<template v-if="row.auto_banned"><span class="ld-sep">·</span>{{ t('admin.riskControl.autoBanned') }}</template></span>
@@ -209,7 +209,7 @@
                         </button>
                       </div>
                     </td>
-                    <td class="is-num">
+                    <td class="is-num rc-lat">
                       <div class="ld-c ld-c--end">
                         <span class="ld-c__p ld-num">{{ latencyText(row.upstream_latency_ms) }}</span>
                         <span v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="ld-c__s">{{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}</span>
@@ -217,7 +217,7 @@
                     </td>
                     <td class="rc-input">
                       <div class="rc-input__row">
-                        <TruncatedTextPopover class="rc-input__text line-clamp-2" :text="inputSummaryText(row)" enabled />
+                        <TruncatedTextPopover class="rc-input__text line-clamp-3" :text="inputSummaryText(row)" enabled />
                         <button type="button" class="ld-op" :aria-label="t('admin.riskControl.inputDetailTitle')" v-tip="t('admin.riskControl.inputDetailTitle')" data-test="risk-input-open" @click="openInputDetail(row)">
                           <Icon name="eye" size="sm" />
                         </button>
@@ -1014,6 +1014,7 @@ import '@/views/admin/settings/desk/desk.css'
 import '@/components/admin/listDesk/listDesk.css'
 import { vTip } from '@/utils/tip'
 import Icon from '@/components/icons/Icon.vue'
+import { breakPoints } from '@/components/admin/audit/auditRows'
 import Select from '@/components/common/Select.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -2557,6 +2558,16 @@ onUnmounted(() => {
 }
 .rc-wrap {
   overflow-wrap: anywhere;
+}
+/* A path breaks only after its slashes, dots, dashes and underscores (the <wbr> marks), never inside a word. */
+.rc-path {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/* Short words that read as one: "未发邮件", "排队 13 ms". */
+.rc-act .ld-c__s,
+.rc-lat .ld-c__s {
+  white-space: nowrap;
 }
 .rc-workers {
   display: grid;
