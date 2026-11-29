@@ -28,7 +28,7 @@
         </div>
         <div>
           <dt>{{ t('admin.redeem.columns.expiresAt') }}</dt>
-          <dd class="num" :class="{ 'cd-ink-err': code.status === 'expired' }">{{ code.expires_at ? formatListDateTime(code.expires_at) : t('admin.redeem.neverExpires') }}</dd>
+          <dd class="num" :class="{ 'ld-err': code.status === 'expired' }">{{ code.expires_at ? formatListDateTime(code.expires_at) : t('admin.redeem.neverExpires') }}</dd>
         </div>
       </dl>
       <p v-if="code.notes" class="ld-dnote">{{ code.notes }}</p>
@@ -71,7 +71,7 @@
         </div>
       </div>
 
-      <form v-else :key="`e${code.id}`" class="ld-form" novalidate data-test="redeem-drawer-edit" @submit.prevent="save">
+      <form v-else :key="`e${code.id}`" ref="formRef" class="ld-form" novalidate data-test="redeem-drawer-edit" @submit.prevent="save">
         <fieldset class="ld-form__g">
           <legend class="ld-form__lg">{{ t('admin.redeemDesk.editTitle') }}</legend>
           <div class="ld-form__row">
@@ -82,11 +82,11 @@
             <span class="ld-form__k">{{ t('admin.redeemDesk.expiresMode') }}</span>
             <UiSegmented :model-value="form.expiresMode" size="sm" :options="expiryOptions" :aria-label="t('admin.redeemDesk.expiresMode')" @update:model-value="form.expiresMode = $event as 'never' | 'at'" />
           </div>
-          <label v-if="form.expiresMode === 'at'" class="ld-form__row">
+          <label v-if="form.expiresMode === 'at'" class="ld-form__row" data-field="expires">
             <span class="ld-form__k">{{ t('admin.redeem.columns.expiresAt') }}</span>
-            <input v-model="form.expiresAt" type="datetime-local" class="input ld-form__in" :class="{ 'is-invalid': invalid }" :aria-invalid="invalid ? 'true' : undefined" data-test="redeem-edit-expires" />
+            <input v-model="form.expiresAt" type="datetime-local" class="input ld-form__in" :aria-invalid="issues.is('expires') ? 'true' : undefined" data-test="redeem-edit-expires" />
+            <FormIssueText :issues="issues" field="expires" />
           </label>
-          <p v-if="invalid" class="ld-form__err" role="alert">{{ t('admin.redeem.expiryDateRequired') }}</p>
           <label class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.redeemDesk.notes') }}</span>
             <textarea v-model="form.notes" class="input ld-form__in ld-form__ta" rows="3" :placeholder="t('admin.redeem.batchNotesPlaceholder')" data-test="redeem-edit-notes"></textarea>
@@ -124,6 +124,8 @@ import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue
 import Icon from '@/components/icons/Icon.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import { stampTime } from '@/components/layout/shellBar'
 import { formatListDateTime, parseDateTimeLocalInput } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -199,15 +201,17 @@ const initial = () => ({
 })
 const form = reactive(initial())
 const base = ref(initial())
-const invalid = ref(false)
 const saving = ref(false)
 const message = ref('')
 const msgTone = ref<'' | 'ok' | 'err'>('')
+const formRef = ref<HTMLFormElement | null>(null)
+// A field told wrong on its row; were the row not on screen, on the actions' line.
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
 
 const dirty = computed(() => (Object.keys(base.value) as (keyof ReturnType<typeof initial>)[]).some((key) => form[key] !== base.value[key]))
 const reset = () => {
   Object.assign(form, base.value)
-  invalid.value = false
+  issues.clear()
   message.value = ''
   msgTone.value = ''
 }
@@ -218,7 +222,6 @@ watch(
     reset()
   }
 )
-watch(() => form.expiresAt, () => (invalid.value = false))
 
 const save = async () => {
   const code = props.code
@@ -229,10 +232,7 @@ const save = async () => {
     if (form.expiresMode === 'never') fields.expires_at = null
     else {
       const at = parseDateTimeLocalInput(form.expiresAt)
-      if (at === null) {
-        invalid.value = true
-        return
-      }
+      if (at === null) return issues.fail('expires', t('admin.redeem.expiryDateRequired'))
       fields.expires_at = new Date(at * 1000).toISOString()
     }
   }

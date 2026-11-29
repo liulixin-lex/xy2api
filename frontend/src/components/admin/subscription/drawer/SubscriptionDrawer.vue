@@ -88,15 +88,15 @@
       </div>
       <form v-else class="ld-form" novalidate data-test="subscription-drawer-adjust" @submit.prevent="adjust">
         <fieldset class="ld-form__g">
-          <label class="ld-form__row">
+          <label class="ld-form__row" data-field="days">
             <span class="ld-form__k">{{ t('admin.subscriptions.form.adjustDays') }}</span>
-            <input v-model.number="days" class="input ld-form__in sd-days" :class="{ 'is-invalid': invalid }" type="number" step="1" name="days" data-test="drawer-adjust-days" />
+            <input v-model.number="days" class="input ld-form__in sd-days" :aria-invalid="wouldExpire ? 'true' : undefined" type="number" step="1" name="days" data-test="drawer-adjust-days" />
+            <FormIssueText field="days" :text="wouldExpire" />
           </label>
           <div class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.subscriptionsDesk.drawer.newExpiry') }}</span>
             <span class="ld-num">{{ preview || '—' }}</span>
           </div>
-          <p v-if="invalid" class="ld-form__err">{{ invalid }}</p>
         </fieldset>
         <div class="ld-form__acts">
           <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
@@ -118,6 +118,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
@@ -205,13 +206,14 @@ const newExpiry = computed(() => {
   return new Date(new Date(expires).getTime() + days.value * 86400000)
 })
 const preview = computed(() => (newExpiry.value ? formatListDateTime(newExpiry.value, { seconds: false }) : ''))
-const invalid = computed(() => {
+// Checked as one types: the adjustment that would end the subscription is told under the days.
+const wouldExpire = computed(() => {
   if (!Number.isInteger(days.value) || days.value === 0) return ''
   return newExpiry.value && newExpiry.value <= new Date() ? t('admin.subscriptions.adjustWouldExpire') : ''
 })
 const adjust = async () => {
   const row = props.subscription
-  if (!row || invalid.value || !days.value) return
+  if (!row || wouldExpire.value || !days.value) return
   saving.value = true
   message.value = ''
   try {

@@ -84,13 +84,13 @@
           </button>
         </div>
       </div>
-      <form v-else class="ld-form" novalidate data-test="channel-drawer-edit" @submit.prevent="save">
+      <form v-else ref="formRef" class="ld-form" novalidate data-test="channel-drawer-edit" @submit.prevent="save">
         <fieldset class="ld-form__g">
-          <label class="ld-form__row">
+          <label class="ld-form__row" data-field="name">
             <span class="ld-form__k">{{ t('admin.channels.form.name') }}</span>
-            <input v-model="form.name" class="input ld-form__in" :class="{ 'is-invalid': invalid }" name="name" data-test="channel-edit-name" />
+            <input v-model="form.name" class="input ld-form__in" :aria-invalid="issues.is('name') ? 'true' : undefined" name="name" data-test="channel-edit-name" />
+            <FormIssueText :issues="issues" field="name" />
           </label>
-          <p v-if="invalid" class="ld-form__err">{{ t('admin.channels.nameRequired') }}</p>
           <label class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.channels.form.description') }}</span>
             <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="2" name="description"></textarea>
@@ -122,6 +122,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
@@ -231,14 +233,17 @@ const reset = () => {
 }
 watch(() => props.channel?.id, reset, { immediate: true })
 const changed = computed(() => form.name !== loaded.value.name || form.description !== loaded.value.description || form.status !== loaded.value.status)
-const invalid = ref(false)
 const saving = ref(false)
 const message = ref('')
 const msgTone = ref<'ok' | 'err' | ''>('')
+const formRef = ref<HTMLFormElement | null>(null)
+// A field told wrong on its row; were the row not on screen, on the actions' line.
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
 const save = async () => {
   const channel = props.channel
-  invalid.value = !form.name.trim()
-  if (!channel || invalid.value || !changed.value) return
+  if (!channel) return
+  if (!form.name.trim()) return issues.fail('name', t('admin.channels.nameRequired'))
+  if (!changed.value) return
   const payload: UpdateChannelRequest = {}
   if (form.name !== loaded.value.name) payload.name = form.name.trim()
   if (form.description !== loaded.value.description) payload.description = form.description

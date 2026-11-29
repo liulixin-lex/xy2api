@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 const { update } = vi.hoisted(() => ({ update: vi.fn() }))
@@ -23,7 +23,10 @@ const mountEdit = (props: Record<string, unknown> = {}) =>
 describe('UserDrawerEdit', () => {
   beforeEach(() => {
     update.mockReset().mockImplementation(async (id: number, patch: Record<string, unknown>) => ({ ...user, ...patch, id }))
+    // The drawer's rows are laid out (jsdom lays nothing out): a bad number is told on its row (useFormIssues).
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
   })
+  afterEach(() => vi.restoreAllMocks())
 
   it('sends only the fields that changed, the status with them, and hands the row its new values', async () => {
     const wrapper = mountEdit()
@@ -50,7 +53,7 @@ describe('UserDrawerEdit', () => {
     await flushPromises()
     expect(update).toHaveBeenCalledTimes(1)
     expect(wrapper.get('[data-test="edit-concurrency"]').attributes('aria-invalid')).toBe('true')
-    expect(wrapper.find('.ld-form__err').exists()).toBe(true)
+    expect(wrapper.get('[data-field="concurrency"] .form-issue').text()).toBe('admin.users.concurrencyNonNegative')
   })
 
   it('offers no status switch to someone who may not toggle, and never sends it', async () => {

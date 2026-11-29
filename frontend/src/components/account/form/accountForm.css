@@ -288,15 +288,6 @@
   border-radius: var(--r-float);
 }
 
-/* A field told it is wrong (FormIssueText under it): the control's edge and ring in the error ink. */
-.afd [data-field]:has(> .afd-issue) :is(.input, .select-trigger, textarea) {
-  border-color: var(--err);
-  box-shadow: 0 0 0 3px var(--err-soft);
-}
-.afd .afd-issue {
-  color: var(--err-ink);
-}
-
 /* The group picker's head (search and category tabs) in a narrow dialog: the tabs take a line of their own rather
    than pushing past the dialog's edge. */
 @media (max-width: 639px) {

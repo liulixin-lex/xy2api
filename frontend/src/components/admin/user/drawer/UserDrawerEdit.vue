@@ -1,5 +1,5 @@
 <template>
-  <form class="ld-form" novalidate data-test="user-drawer-edit" @submit.prevent="save">
+  <form ref="formRef" class="ld-form" novalidate data-test="user-drawer-edit" @submit.prevent="save">
     <fieldset class="ld-form__g">
       <legend class="ld-form__lg">{{ t('admin.usersDesk.drawer.basics') }}</legend>
       <label class="ld-form__row">
@@ -17,16 +17,16 @@
     </fieldset>
     <fieldset class="ld-form__g">
       <legend class="ld-form__lg">{{ t('admin.usersDesk.drawer.limits') }}</legend>
-      <label class="ld-form__row">
+      <label class="ld-form__row" data-field="concurrency">
         <span class="ld-form__k">{{ t('admin.users.columns.concurrency') }}</span>
-        <input v-model.number="form.concurrency" class="input ld-form__num num" :class="{ 'is-invalid': invalid === 'concurrency' }" :aria-invalid="invalid === 'concurrency' ? 'true' : undefined" type="number" min="0" step="1" name="concurrency" :disabled="!canEdit" data-test="edit-concurrency" />
+        <input v-model.number="form.concurrency" class="input ld-form__num num" :aria-invalid="issues.is('concurrency') ? 'true' : undefined" type="number" min="0" step="1" name="concurrency" :disabled="!canEdit" data-test="edit-concurrency" />
+        <FormIssueText :issues="issues" field="concurrency" />
       </label>
-      <p v-if="invalid === 'concurrency'" class="ld-form__err">{{ t('admin.users.concurrencyNonNegative') }}</p>
-      <label class="ld-form__row">
+      <label class="ld-form__row" data-field="rpm">
         <span class="ld-form__k">{{ t('admin.usersDesk.drawer.rpm') }}</span>
-        <input v-model.number="form.rpm" class="input ld-form__num num" :class="{ 'is-invalid': invalid === 'rpm' }" :aria-invalid="invalid === 'rpm' ? 'true' : undefined" type="number" min="0" step="1" name="rpm_limit" :placeholder="t('admin.usersDesk.drawer.unlimited')" :disabled="!canEdit" data-test="edit-rpm" />
+        <input v-model.number="form.rpm" class="input ld-form__num num" :aria-invalid="issues.is('rpm') ? 'true' : undefined" type="number" min="0" step="1" name="rpm_limit" :placeholder="t('admin.usersDesk.drawer.unlimited')" :disabled="!canEdit" data-test="edit-rpm" />
+        <FormIssueText :issues="issues" field="rpm" />
       </label>
-      <p v-if="invalid === 'rpm'" class="ld-form__err">{{ t('admin.usersDesk.drawer.rpmInvalid') }}</p>
     </fieldset>
     <div class="ld-form__acts">
       <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
@@ -50,6 +50,8 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import { isStepUpBlocked, isStepUpCancelled, stepUpBlockReason, useStepUp } from '@/composables/useStepUp'
 import { stampTime } from '@/components/layout/shellBar'
 import type { AdminUser } from '@/types'
@@ -70,15 +72,17 @@ const initial = () => ({
 })
 const form = reactive(initial())
 const base = ref(initial())
-const invalid = ref<'' | 'concurrency' | 'rpm'>('')
 const saving = ref(false)
 const message = ref('')
 const msgTone = ref<'' | 'ok' | 'err'>('')
+const formRef = ref<HTMLFormElement | null>(null)
+// A bad number is told on its row; were the row not on screen, on the actions' line.
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
 
 const dirty = computed(() => (Object.keys(base.value) as (keyof ReturnType<typeof initial>)[]).some((key) => form[key] !== base.value[key]))
 const reset = () => {
   Object.assign(form, base.value)
-  invalid.value = ''
+  issues.clear()
   message.value = ''
 }
 // Another user (previous / next) is a new component (keyed); the same user's live row changing under an unchanged form
@@ -90,11 +94,10 @@ watch(() => props.user, () => {
 })
 
 const save = async () => {
-  invalid.value = ''
+  issues.clear()
   const wholeAtLeastZero = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0
-  if (!wholeAtLeastZero(form.concurrency)) invalid.value = 'concurrency'
-  else if (!wholeAtLeastZero(form.rpm === null || (form.rpm as unknown) === '' ? 0 : form.rpm)) invalid.value = 'rpm'
-  if (invalid.value) return
+  if (!wholeAtLeastZero(form.concurrency)) return issues.fail('concurrency', t('admin.users.concurrencyNonNegative'))
+  if (!wholeAtLeastZero(form.rpm === null || (form.rpm as unknown) === '' ? 0 : form.rpm)) return issues.fail('rpm', t('admin.usersDesk.drawer.rpmInvalid'))
   const payload: Record<string, unknown> = {}
   if (props.canEdit) {
     if (form.username !== base.value.username) payload.username = form.username

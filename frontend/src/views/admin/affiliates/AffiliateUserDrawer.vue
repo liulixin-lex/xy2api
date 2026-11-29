@@ -36,7 +36,7 @@
         <span class="dsec__title">{{ t('admin.affiliates.overview.title') }}</span>
       </div>
       <p v-if="loading && !overview" class="ld-dempty">{{ t('common.loading') }}</p>
-      <p v-else-if="failed" class="ld-dempty cd-ink-err">{{ failed }}</p>
+      <p v-else-if="failed" class="ld-dempty ld-err">{{ failed }}</p>
       <dl v-else-if="overview" class="ld-kv">
         <dt>{{ t('admin.affiliates.overview.affCode') }}</dt>
         <dd class="font-mono">{{ overview.aff_code || '—' }}</dd>

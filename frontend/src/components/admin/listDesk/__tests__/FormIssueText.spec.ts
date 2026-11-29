@@ -17,13 +17,21 @@ describe('FormIssueText', () => {
       template: '<div><FormIssueText :issues="issues" field="name" /><FormIssueText :issues="issues" field="key" /></div>'
     }
     const wrapper = mount(Host)
-    expect(wrapper.find('.afd-issue').exists()).toBe(false)
+    expect(wrapper.find('.form-issue').exists()).toBe(false)
     issues.state.field = 'key'
     issues.state.message = 'API key required'
     await nextTick()
-    expect(wrapper.findAll('.afd-issue').map((p) => [p.attributes('data-issue'), p.text()])).toEqual([['key', 'API key required']])
+    expect(wrapper.findAll('.form-issue').map((p) => [p.attributes('data-issue'), p.text()])).toEqual([['key', 'API key required']])
     issues.clear()
     await nextTick()
-    expect(wrapper.find('.afd-issue').exists()).toBe(false)
+    expect(wrapper.find('.form-issue').exists()).toBe(false)
+  })
+
+  it("shows a check's own text (one that runs as one types) before the issues' message", async () => {
+    const wrapper = mount(FormIssueText, { props: { field: 'days', text: '' } })
+    expect(wrapper.find('.form-issue').exists()).toBe(false)
+    await wrapper.setProps({ text: 'Between 1 and 3650' })
+    expect(wrapper.get('.form-issue').text()).toBe('Between 1 and 3650')
+    expect(wrapper.get('.form-issue').attributes('data-issue')).toBe('days')
   })
 })

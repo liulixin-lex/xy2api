@@ -367,15 +367,11 @@
   width: 140px;
   text-align: right;
 }
-.ld-form__err {
+/* A row's in-place message (FormIssueText, useFormIssues): under its control. */
+.ld-form__row > .form-issue {
   grid-column: 2;
   margin: 0 0 4px;
-  color: var(--err-ink);
   font-size: var(--fs-micro);
-}
-.ld-form .is-invalid {
-  border-color: var(--err);
-  box-shadow: 0 0 0 3px var(--err-soft);
 }
 .ld-form__acts {
   position: sticky;

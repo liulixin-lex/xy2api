@@ -11,7 +11,7 @@
         <span><span class="fd-facts__k">{{ t('payment.orders.orderId') }}</span><span class="fd-facts__v">#{{ order?.id }}</span></span>
         <span><span class="fd-facts__k">{{ t('payment.orders.creditedAmount') }}</span><span class="fd-facts__v">{{ creditedAmountSymbol }}{{ order?.amount?.toFixed(2) }}</span></span>
         <span><span class="fd-facts__k">{{ t('payment.orders.payAmount') }}</span><span class="fd-facts__v">{{ paymentAmountSymbol }}{{ order?.pay_amount?.toFixed(2) }}</span></span>
-        <span v-if="actuallyRefunded > 0"><span class="fd-facts__k">{{ t('payment.admin.alreadyRefunded') }}</span><span class="fd-facts__v cd-ink-err">{{ creditedAmountSymbol }}{{ actuallyRefunded.toFixed(2) }}</span></span>
+        <span v-if="actuallyRefunded > 0"><span class="fd-facts__k">{{ t('payment.admin.alreadyRefunded') }}</span><span class="fd-facts__v ld-err">{{ creditedAmountSymbol }}{{ actuallyRefunded.toFixed(2) }}</span></span>
       </div>
 
       <!-- A refund the user asked for: when and why. -->
@@ -45,36 +45,36 @@
         </div>
       </div>
 
-      <div data-field="amount" :class="{ 'is-invalid': issues.is('amount') }">
+      <div data-field="amount">
         <label class="input-label" for="refund-amount">{{ t('payment.admin.refundAmount') }}</label>
         <div>
           <div class="refund-amount">
             <span class="refund-amount__sym">{{ creditedAmountSymbol }}</span>
             <input id="refund-amount" v-model.number="form.amount" type="number" step="0.01" min="0.01" :max="maxRefundable" class="input fd-num" />
           </div>
-          <p v-if="issues.text('amount')" class="input-error-text" role="alert">{{ issues.text('amount') }}</p>
+          <FormIssueText v-if="issues.text('amount')" :issues="issues" field="amount" />
           <p v-else class="input-hint num">{{ t('payment.admin.maxRefundable') }}: {{ creditedAmountSymbol }}{{ maxRefundable.toFixed(2) }}</p>
         </div>
       </div>
 
-      <div data-field="reason" :class="{ 'is-invalid': issues.is('reason') }">
+      <div data-field="reason">
         <label class="input-label" for="refund-reason">{{ t('payment.admin.refundReason') }}</label>
         <div>
           <textarea id="refund-reason" v-model="form.reason" rows="3" class="input" :placeholder="t('payment.admin.refundReasonPlaceholder')"></textarea>
-          <p v-if="issues.text('reason')" class="input-error-text" role="alert">{{ issues.text('reason') }}</p>
+          <FormIssueText :issues="issues" field="reason" />
         </div>
       </div>
 
       <p v-if="warning" class="refund-note" role="status"><StatusDot tone="back" /><span>{{ warning }}</span></p>
 
-      <div v-if="requireForce" data-field="force" :class="{ 'is-invalid': issues.is('force') }">
+      <div v-if="requireForce" data-field="force">
         <label class="input-label" for="force-refund">{{ t('payment.admin.forceRefund') }}</label>
         <div>
           <label class="refund-check">
             <input id="force-refund" v-model="form.force" type="checkbox" class="ld-check" />
-            <span class="cd-ink-err">{{ t('payment.admin.forceRefund') }}</span>
+            <span class="ld-err">{{ t('payment.admin.forceRefund') }}</span>
           </label>
-          <p v-if="issues.text('force')" class="input-error-text" role="alert">{{ issues.text('force') }}</p>
+          <FormIssueText :issues="issues" field="force" />
         </div>
       </div>
     </form>
@@ -98,6 +98,7 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import '@/components/admin/listDesk/listDesk.css'
 import '@/components/admin/listDesk/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
