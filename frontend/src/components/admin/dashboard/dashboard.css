@@ -11,6 +11,11 @@
 .dash-kpis.is-skeleton .kpi__num { color: var(--ink-4); }
 .dash-kpis .kpi__sub, .dash-kpis .kpi__acct { transition: opacity var(--motion-base) var(--ease-out); }
 .dash-kpis .kpi__at .num { color: var(--ink-1); }
+/* Round 10: a sub-line figure in its meaning colour (a range-only figure while the chart is read stays quiet) */
+.dash :not(.is-static) > b[data-c="request"] { color: var(--m-request-ink); }
+.dash :not(.is-static) > b[data-c="token"] { color: var(--m-token-ink); }
+.dash :not(.is-static) > b[data-c="cache"] { color: var(--m-cache-ink); }
+.dash :not(.is-static) > b[data-c="account"] { color: var(--amt-account); }
 
 /* ---------- middle row: chart 8 | models 4 ---------- */
 .dash-row { display: grid; grid-template-columns: var(--dash-split); }
@@ -29,7 +34,7 @@
 .dash-read > span { white-space: nowrap; }
 .dash-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
 .dash-read__v { font-size: var(--fs-ui); font-weight: var(--fw-strong); }
-.dash-read__tag { font-size: 11.5px; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-tag); padding: 0 4px; line-height: 16px; }
+.dash-read__tag { font-size: var(--fs-micro); color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-tag); padding: 0 4px; line-height: 16px; }
 .dash-read__none { color: var(--ink-3); }
 .dash-trend__note { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
 .dash-legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -125,7 +130,8 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
 @media (max-width: 820px) {
   .dash .dash-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; touch-action: pan-y; }
   .dash .dash-kpis > .kpi { min-height: 0; padding: 12px 12px 0; }
-  .dash .dash-kpis > .kpi .kpi__val { font-size: 22px; margin-top: 6px; }
+  /* round 10: the unit ("M", "%") stays at 12px+ beside a 22px figure (.54 of it was 11.88px) */
+  .dash .dash-kpis > .kpi .kpi__val { font-size: 22px; margin-top: 6px; --hero-unit-scale: .56; }
   .dash .dash-kpis > [role="tab"] .kpi__sub { display: none; }
   .dash .dash-kpis > .kpi .kpi__spark { width: calc(100% + 24px); margin: auto -12px 0; }
   .dash .dash-kpis > [data-kpi="acct"] {

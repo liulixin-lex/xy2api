@@ -475,7 +475,7 @@ function whyOf(view: PerfView): string {
 .gperf__arrow {
   display: inline-block;
   width: 0.8em;
-  font-size: 10px;
+  font-size: 12px;
 }
 .gperf__main,
 .gperf__sub {

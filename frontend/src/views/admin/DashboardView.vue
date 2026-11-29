@@ -52,7 +52,7 @@
           <span v-if="hover >= 0" class="num">{{ labels.full[hover] }}{{ hoverRow ? '' : ` · ${t('admin.insight.read.noData')}` }}</span>
         </template>
         <template v-for="id in METRIC_ORDER" :key="`sub-${id}`" #[`sub-${id}`]>
-          <span v-for="p in subParts[id]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b>{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
+          <span v-for="p in subParts[id]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
         </template>
         <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
           <Spark :data="sparkData(id)" :cursor="sparkCursor" :mode="sparkMode" />
@@ -65,7 +65,7 @@
         </template>
       </KpiBand>
       <div class="dash-kpisub num" data-testid="dash-kpisub">
-        <span v-for="p in subParts[d.S.metric]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b>{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
+        <span v-for="p in subParts[d.S.metric]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b :data-c="p.c">{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
       </div>
 
       <div class="dash-row dash-row--mid">
@@ -526,20 +526,23 @@ const cacheReadShare = computed(() => {
 })
 
 /** The KPI cells' small lines: one source for the cells and the phone's row under the band. */
-const subParts = computed<Record<InsightMetric, Array<{ k: string; v: string; q?: string; dim?: boolean }>>>(() => {
+/** c: the figure's meaning colour (round 10 token contract): request sky, token green, cache violet, account charge
+ *  orange; plain figures keep the band's ink. */
+type SubPart = { k: string; v: string; q?: string; dim?: boolean; c?: 'request' | 'token' | 'cache' | 'account' }
+const subParts = computed<Record<InsightMetric, SubPart[]>>(() => {
   const reading = hover.value >= 0
   return {
     requests: [
-      { k: t('admin.insight.kpi.rpm'), v: full(st.value?.rpm, 'requests'), q: t('admin.insight.kpi.last5') },
+      { k: t('admin.insight.kpi.rpm'), v: full(st.value?.rpm, 'requests'), q: t('admin.insight.kpi.last5'), c: 'request' },
       { k: t('admin.insight.kpi.avgDur'), v: avgDur.value, q: t('admin.insight.kpi.siteWide') }
     ],
     tokens: [
-      { k: t('admin.insight.kpi.cacheRead'), v: cacheReadShare.value },
-      { k: t('admin.insight.kpi.tpm'), v: compact(st.value?.tpm, 'tokens'), q: t('admin.insight.kpi.last5') }
+      { k: t('admin.insight.kpi.cacheRead'), v: cacheReadShare.value, c: 'cache' },
+      { k: t('admin.insight.kpi.tpm'), v: compact(st.value?.tpm, 'tokens'), q: t('admin.insight.kpi.last5'), c: 'token' }
     ],
     cost: [
       { k: t('admin.insight.kpi.standard'), v: compact(reading ? (hoverRow.value?.cost ?? null) : d.sums.value.cost, 'money') },
-      { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: reading ? t('admin.insight.kpi.rangeOnly') : dayText.value || undefined, dim: reading }
+      { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: reading ? t('admin.insight.kpi.rangeOnly') : dayText.value || undefined, dim: reading, c: 'account' }
     ]
   }
 })

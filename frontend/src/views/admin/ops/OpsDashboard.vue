@@ -777,8 +777,15 @@ function natural(el: HTMLElement | null): number {
   }
   return h
 }
+/** The 8 | 4 rows stack when the main column is under 1000px (ops.css, container maincol): then the charts keep
+ *  their own heights instead of matching a neighbour that is no longer beside them. */
+function stacked(): boolean {
+  const row = latRef.value?.parentElement
+  if (!row) return window.matchMedia('(max-width: 1023.98px)').matches
+  return getComputedStyle(row).gridTemplateColumns.trim().split(/\s+/).length < 2
+}
 function fit() {
-  if (window.matchMedia('(max-width: 1023.98px)').matches) {
+  if (stacked()) {
     heights.thr = 232
     heights.err = 220
     heights.sw = 200

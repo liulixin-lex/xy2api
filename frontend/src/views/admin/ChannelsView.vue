@@ -74,7 +74,8 @@
           </template>
 
           <template #cell-platforms="{ row }">
-            <span v-if="channelPlatforms(row).length" class="cv-plats">{{ channelPlatforms(row).join(' · ') }}</span>
+            <!-- Round 10: each platform word in its own colour (theme/accents.css data-pf), as the groups and accounts pages -->
+            <span v-if="channelPlatformIds(row).length" class="cv-plats"><template v-for="(pf, i) in channelPlatformIds(row)" :key="pf"><span v-if="i" class="ld-sep">·</span><span class="cv-pf" :data-pf="pf">{{ platformWord(pf) }}</span></template></span>
             <CellEmpty v-else />
           </template>
 
@@ -1407,15 +1408,16 @@ const pageRange = computed(() => {
 // ---- The cells ----
 const groupById = computed(() => new Map(allGroups.value.map((group) => [group.id, group])))
 /** The platforms a channel prices or groups, in the catalogue's order. */
-const channelPlatforms = (channel: Channel) => {
+const channelPlatformIds = (channel: Channel) => {
   const set = new Set<string>()
   for (const id of channel.group_ids || []) {
     const platform = groupById.value.get(id)?.platform
     if (platform) set.add(platform)
   }
   for (const entry of channel.model_pricing || []) if (entry.platform) set.add(entry.platform)
-  return platformOrder.value.filter((platform) => set.has(platform)).map((platform) => t('admin.groups.platforms.' + platform, catalogPlatformLabel(platform)))
+  return platformOrder.value.filter((platform) => set.has(platform))
 }
+const platformWord = (platform: string) => t('admin.groups.platforms.' + platform, catalogPlatformLabel(platform))
 const groupNames = (channel: Channel) => (channel.group_ids || []).map((id) => groupById.value.get(id)?.name ?? `#${id}`).join('\n')
 const pricedModels = (channel: Channel) => (channel.model_pricing || []).reduce((sum, entry) => sum + (entry.models?.length ?? 0), 0)
 
@@ -1858,10 +1860,15 @@ onUnmounted(() => {
 /* ---- The cells ---- */
 .cv-name {
   max-width: 320px;
+  /* Round 10: the cell is nowrap (DataTable); without this a long name ran past its box into the next column */
+  white-space: normal;
 }
 .cv-plats {
   color: var(--ink-2);
   font-size: var(--fs-small);
+}
+.cv-pf {
+  color: var(--pf-ink);
 }
 /* The status: the switch and its word; the label is its 40px touch area. */
 .cv-switch {

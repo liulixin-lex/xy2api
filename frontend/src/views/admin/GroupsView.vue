@@ -138,11 +138,11 @@
             <!-- From 768px two lines: the alias pill and the name, then the platform, the type and the id. On a phone the
                  frozen identity column (the alias pill on its second line). -->
             <template #cell-name="{ row, value }">
-              <div v-if="!phone" class="ld-c gd-identity" data-test="group-name">
+              <div v-if="!phone" class="ld-c gd-identity table-identity-box" data-test="group-name">
                 <span class="ld-c__p ld-c__p--strong"><GroupAliasPill :group="row" class="mr-2 align-top" />{{ value }}</span>
                 <span class="ld-c__s">{{ nameLine(row) }}</span>
               </div>
-              <TableIdentityCell v-else class="[@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:py-2.5" :primary="value" data-test="group-name">
+              <TableIdentityCell v-else class="gd-ident" :primary="value" data-test="group-name">
                 <template #primary>{{ value }}</template>
                 <template v-if="row.alias" #secondary><GroupAliasPill :group="row" /></template>
               </TableIdentityCell>
@@ -160,7 +160,8 @@
                  the exact one in the tip) and its total. -->
             <template #cell-billing_type="{ row }">
               <div class="ld-c">
-                <span class="ld-c__p">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard') }}</span>
+                <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
+                <span class="ld-c__p" :class="{ 'gd-plain': row.subscription_type !== 'subscription' }" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
                 <template v-if="row.subscription_type === 'subscription'">
                   <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
                     <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
@@ -186,7 +187,11 @@
             </template>
             <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
 
-            <!-- Available of all accounts, the rate-limited ones under them when there are any. -->
+            <!-- Available of all accounts, the rate-limited ones under them when there are any. Round 10: the header's
+                 "(available / total)" on its own second line, so the column is as wide as its figures, not its name. -->
+            <template #header-account_count>
+              <span class="gd-uh"><span>{{ t('admin.groups.accountsHead') }}</span><span class="gd-uh__s">{{ t('admin.groups.accountsHeadSub') }}</span></span>
+            </template>
             <template #cell-account_count="{ row }">
               <div class="ld-c ld-c--end" data-test="group-account-count">
                 <span class="ld-c__p ld-num"><b class="gd-avail">{{ (row.active_account_count || 0).toLocaleString() }}</b><span class="ld-sep">/</span>{{ (row.account_count || 0).toLocaleString() }}</span>
@@ -201,6 +206,7 @@
 
             <template #cell-capacity="{ row }">
               <GroupCapacityBadge
+                class="gd-cap"
                 v-if="row.capacity"
                 :concurrency-used="row.capacity.concurrencyUsed"
                 :concurrency-max="row.capacity.concurrencyMax"
@@ -213,13 +219,18 @@
               <CellEmpty v-else />
             </template>
 
-            <!-- Today's cost, then yesterday's and the total (the accounts page's three-significant-digit rule). -->
+            <!-- Today's cost, then yesterday's and the total (the accounts page's three-significant-digit rule). Round 10:
+                 the words are the header's two lines, the cell holds the figures in the same places (screen readers keep
+                 the words). -->
+            <template #header-usage>
+              <span class="gd-uh"><span>{{ t('admin.groups.usageHeadToday') }}</span><span class="gd-uh__s">{{ t('admin.groups.usageHeadRest') }}</span></span>
+            </template>
             <template #cell-usage="{ row }">
               <CellEmpty v-if="!row.usage_summary" />
               <div v-else class="ld-c ld-c--end">
-                <span class="ld-c__p ld-num" v-tip="exactMoneyTip(row.usage_summary.today_cost)"><span class="ld-muted">{{ t('admin.groups.usageToday') }}</span> {{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
+                <span class="ld-c__p ld-num gd-cost" v-tip="exactMoneyTip(row.usage_summary.today_cost)"><span class="sr-only">{{ t('admin.groups.usageToday') }} </span>{{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
                 <span class="ld-c__s ld-num">
-                  {{ t('admin.groups.usageYesterday') }} <b v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{ formatCompactMoney(row.usage_summary.yesterday_cost) }}</b><span class="ld-sep">·</span>{{ t('admin.groups.usageTotal') }} <b v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{ formatCompactMoney(row.usage_summary.total_cost) }}</b>
+                  <span class="sr-only">{{ t('admin.groups.usageYesterday') }} </span><b v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{ formatCompactMoney(row.usage_summary.yesterday_cost) }}</b><span class="ld-sep">·</span><span class="sr-only">{{ t('admin.groups.usageTotal') }} </span><b v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{ formatCompactMoney(row.usage_summary.total_cost) }}</b>
                 </span>
               </div>
             </template>
@@ -624,7 +635,7 @@
                   {{ item.id }}
                   <span
                     v-if="item.id.includes('*')"
-                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[11px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[12px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
                   >
                     {{ t("admin.groups.modelAllowlist.wildcardTag") }}
                   </span>
@@ -2144,7 +2155,7 @@
                   {{ item.id }}
                   <span
                     v-if="item.id.includes('*')"
-                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[11px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[12px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
                   >
                     {{ t("admin.groups.modelAllowlist.wildcardTag") }}
                   </span>
@@ -7083,5 +7094,61 @@ onUnmounted(() => {
 /* The platform word in its own colour (theme/accents.css data-pf), as on the accounts page */
 .gd-pf {
   color: var(--pf-ink);
+}
+/* Round 10: capacity's three readings (concurrency, sessions, RPM) side by side, wrapping to a second line, not three
+   stacked lines (rows were ~97px for this cell alone). Each reading keeps its load colour and icon. */
+.gd-cap {
+  flex-flow: row wrap !important;
+  align-items: center;
+  gap: 4px !important;
+  max-width: 164px;
+}
+/* The usage header's two lines over the cell's two lines, right-aligned like the figures */
+.gd-uh {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+.gd-uh__s {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.gd-cost {
+  color: var(--m-cost-ink);
+  font-weight: var(--fw-strong);
+}
+/* The standard billing type is every ordinary group's: quieter than a subscription, which carries its limits */
+.gd-plain {
+  color: var(--ink-3);
+}
+/* Round 10: the frozen name wraps (the cell is nowrap): a long name made the frozen column so wide that the columns
+   scrolling beside it had no room to be seen whole. From 1024px DataTable caps it at 40% of the table's width
+   (.table-identity-box); below, 240px as the other pages. */
+.gd-identity {
+  white-space: normal;
+}
+@media (max-width: 1023.98px) {
+  .gd-identity {
+    max-width: 240px;
+  }
+}
+/* A phone's frozen name takes taps over the cell's own padding (6px), not 10px: a long name that sets the row's
+   height left the old hit area 4px inside the next row (round 10). */
+@media (pointer: coarse) {
+  .gd-ident {
+    margin-block: -6px;
+    padding-block: 6px;
+  }
+}
+
+/* Round 10: on a phone the frozen actions column is a 44px square (DataTable) but the list desk's last-column 16px
+   right padding still applied, leaving 28px for the 30-40px "⋯": it ran out of its cell. The square carries no
+   padding of its own (the desk rule is shared; noted for the orchestrator). */
+@media (max-width: 767px) {
+  .ld-layout :deep(.ld-table tbody td.sticky-col-right:last-child),
+  .ld-layout :deep(.ld-table thead th.sticky-col-right:last-child) {
+    padding-right: 0;
+  }
 }
 </style>
