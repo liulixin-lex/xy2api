@@ -1,167 +1,138 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <TableToolbar>
+    <!-- The floating bar (batch 3 page guide §1): the chosen status as a chip (from 768px), "updated at", refresh and
+         the one primary action, create. -->
+    <PageBar :stamp="barStamp">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeFilter" />
+      </template>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loading" :label="t('common.refresh')" data-test="ann-refresh" @click="loadAnnouncements" />
+        <UiButton v-if="canManage" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.announcements.createAnnouncement')" data-test="ann-create" @click="openCreateDialog" />
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the search and the status in one row, the count below. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="filters.status ? 1 : 0" @clear-filters="removeFilter('status')">
           <template #search>
-            <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="t('admin.announcements.searchAnnouncements')"
-              class="input"
-              @input="handleSearch"
-            />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.announcements.searchAnnouncements') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="search" :placeholder="t('admin.announcements.searchAnnouncements')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
           </template>
-          <template #filters>
-            <Select
-              v-model="filters.status"
-              :options="statusFilterOptions"
-              class="w-40"
-              @change="handleStatusChange"
-            />
+          <template #sheet>
+            <div class="ann-sheet__f">
+              <span class="ann-sheet__k">{{ t('admin.announcements.status') }}</span>
+              <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.announcements.status')" @update:model-value="setStatus($event)" />
+            </div>
           </template>
-          <template #actions>
-            <button
-              @click="loadAnnouncements"
-              :disabled="loading"
-              class="btn btn-secondary table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button v-if="canManage" @click="openCreateDialog" class="btn btn-primary">
-              <Icon name="plus" size="md" class="mr-1" />
-              {{ t('admin.announcements.createAnnouncement') }}
-            </button>
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeFilter(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
         </TableToolbar>
       </template>
 
       <template #table>
-        <DataTable
-          :scroll-label="t('admin.announcements.title')"
-          :columns="columns"
-          :data="announcements"
-          :loading="loading"
-          :server-side-sort="true"
-          :sticky-actions-column="!phone"
-          default-sort-key="created_at"
-          default-sort-order="desc"
-          @sort="handleSort"
+        <ListToolRow
+          v-if="!phone"
+          :search="searchQuery"
+          :placeholder="t('admin.announcements.searchAnnouncements')"
+          :range="pageRange"
+          :sort-hint="null"
+          @update:search="onSearchInput"
         >
-          <template #cell-title="{ value, row }">
-            <!-- The frozen identity column: at most 240px below 1024px, both lines cut with "…" and whole on a tap. -->
-            <div class="max-lg:max-w-[240px]">
-              <TableIdentityCell :primary="value" :secondary="`#${row.id} · ${formatListDateTime(row.created_at)}`" />
-            </div>
-          </template>
+          <UiSegmented size="sm" :model-value="filters.status" :options="statusSegments" :aria-label="t('admin.announcements.status')" data-test="ann-status-seg" @update:model-value="setStatus($event)" />
+        </ListToolRow>
 
-          <template #cell-status="{ value }">
-            <span
-              :class="[
-                'badge',
-                value === 'active'
-                  ? 'badge-success'
-                  : value === 'draft'
-                    ? 'badge-gray'
-                    : 'badge-warning'
-              ]"
-            >
-              {{ statusLabel(value) }}
-            </span>
-          </template>
-
-          <template #cell-notify_mode="{ row }">
-            <span
-              :class="[
-                'badge',
-                row.notify_mode === 'popup'
-                  ? 'badge-warning'
-                  : 'badge-gray'
-              ]"
-            >
-              {{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}
-            </span>
-          </template>
-
-          <template #cell-targeting="{ row }">
-            <span class="text-sm text-gray-600 dark:text-gray-300">
-              {{ targetingSummary(row.targeting) }}
-            </span>
-          </template>
-
-          <template #cell-timeRange="{ row }">
-            <div class="text-sm text-gray-600 dark:text-gray-300">
-              <div>
-                <span class="font-medium">{{ t('admin.announcements.form.startsAt') }}:</span>
-                <span class="ml-1">{{ row.starts_at ? formatListDateTime(row.starts_at) : t('admin.announcements.timeImmediate') }}</span>
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t('admin.announcements.title')"
+            :columns="columns"
+            :data="announcements"
+            :loading="loading"
+            row-key="id"
+            :row-class="rowClass"
+            clickable-rows
+            :server-side-sort="true"
+            :sort="tableSort"
+            @sort="handleSort"
+            @row-click="openDrawer"
+          >
+            <template #cell-title="{ value, row }">
+              <div v-if="!phone" class="ld-c ann-title">
+                <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+                <span class="ld-c__s ld-num">#{{ row.id }}</span>
               </div>
-              <div class="mt-0.5">
-                <span class="font-medium">{{ t('admin.announcements.form.endsAt') }}:</span>
-                <span class="ml-1">{{ row.ends_at ? formatListDateTime(row.ends_at) : t('admin.announcements.timeNever') }}</span>
+              <TableIdentityCell v-else :primary="value" :secondary="`#${row.id}`" />
+            </template>
+
+            <template #cell-status="{ value }">
+              <span class="ld-state" :class="{ 'is-quiet': value !== 'active' }"><StatusDot :tone="announcementTone(value)" />{{ announcementStatusLabel(value, t) }}</span>
+            </template>
+
+            <template #cell-notify_mode="{ row }">
+              <span :class="row.notify_mode === 'popup' ? '' : 'ld-muted'">{{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}</span>
+            </template>
+
+            <template #cell-targeting="{ row }">
+              <span :class="{ 'ld-muted': !(row.targeting?.any_of?.length) }">{{ targetingSummary(row.targeting) }}</span>
+            </template>
+
+            <template #cell-timeRange="{ row }">
+              <div class="ld-c">
+                <span class="ld-c__p ann-when"><span class="ann-when__k">{{ t('admin.annDesk.starts') }}</span><span class="ld-num">{{ row.starts_at ? formatListDateTime(row.starts_at) : t('admin.announcements.timeImmediate') }}</span></span>
+                <span class="ld-c__s ann-when"><span class="ann-when__k">{{ t('admin.annDesk.ends') }}</span><span class="ld-num">{{ row.ends_at ? formatListDateTime(row.ends_at) : t('admin.announcements.timeNever') }}</span></span>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #cell-created_at="{ value }">
-            <span class="text-sm text-gray-500 dark:text-dark-400">{{ formatListDateTime(value) }}</span>
-          </template>
+            <template #cell-created_at="{ value }">
+              <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+            </template>
 
-          <template #cell-actions="{ row }">
-            <!-- Touch: 40px buttons 8px apart. On a phone the column scrolls with the row (four buttons do not fit its 44px). -->
-            <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2">
-              <button
-                @click="openPreview(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
-                :title="t('admin.announcements.preview')"
-                :aria-label="t('admin.announcements.preview')"
-              >
-                <Icon name="eye" size="sm" />
-              </button>
-              <button
-                @click="openReadStatus(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
-                :title="t('admin.announcements.readStatus')"
-                :aria-label="t('admin.announcements.readStatus')"
-              >
-                <Icon name="chartBar" size="sm" />
-              </button>
-              <button
-                v-if="canManage"
-                @click="openEditDialog(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-dark-600 dark:hover:text-gray-300"
-                :title="t('common.edit')"
-                :aria-label="t('common.edit')"
-              >
-                <Icon name="edit" size="sm" />
-              </button>
-              <button
-                v-if="canManage"
-                @click="handleDelete(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-                :title="t('common.delete')"
-                :aria-label="t('common.delete')"
-              >
-                <Icon name="trash" size="sm" />
-              </button>
-            </div>
-          </template>
+            <template #header-actions>
+              <span class="sr-only">{{ t('admin.announcements.columns.actions') }}</span>
+            </template>
+            <template #cell-actions="{ row }">
+              <div class="ld-ops">
+                <button v-if="canManage" type="button" class="ld-op" :aria-label="t('common.edit')" v-tip="t('common.edit')" data-test="ann-edit" @click.stop="openEditDialog(row)">
+                  <Icon name="edit" size="sm" />
+                </button>
+                <button type="button" class="ld-op" :class="{ 'is-open': menu.open && menu.id === row.id }" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="menu.open && menu.id === row.id ? 'true' : 'false'" data-test="ann-more" @click.stop="openRowMenu(row, $event)">
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+            </template>
 
-          <template #empty>
-            <EmptyState
-              :title="t('empty.noData')"
-              :description="t('admin.announcements.createFirstAnnouncement')"
-              :action-text="canManage ? t('admin.announcements.createAnnouncement') : undefined"
-              @action="openCreateDialog"
-            />
-          </template>
-        </DataTable>
+            <template #empty>
+              <EmptyState
+                :title="t('empty.noData')"
+                :description="t('admin.announcements.createFirstAnnouncement')"
+                :action-text="canManage ? t('admin.announcements.createAnnouncement') : undefined"
+                @action="openCreateDialog"
+              />
+            </template>
+          </DataTable>
+        </div>
+        <Pagination
+          v-if="paper.pageScroll.value && pagination.total > 0"
+          class="ld-pager"
+          :page="pagination.page"
+          :total="pagination.total"
+          :page-size="pagination.page_size"
+          @update:page="handlePageChange"
+          @update:pageSize="handlePageSizeChange"
+        />
       </template>
 
-      <template #pagination>
+      <template v-if="!paper.pageScroll.value && pagination.total > 0" #pagination>
         <Pagination
-          v-if="pagination.total > 0"
           :page="pagination.page"
           :total="pagination.total"
           :page-size="pagination.page_size"
@@ -171,64 +142,61 @@
       </template>
     </TablePageLayout>
 
-    <!-- Create/Edit Dialog -->
+    <AnnouncementDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :item="drawerItem"
+      :ids="rowIds"
+      :groups="subscriptionGroups"
+      :can-manage="canManage"
+      @navigate="(id: number) => (drawer.id = id)"
+      @act="onAct"
+      @saved="onSaved"
+    />
+
+    <UiMenu v-model:open="menu.open" :anchor="menu.anchor" :items="rowMenuItems" :aria-label="t('admin.listDesk.moreActions')" @select="onRowMenu" />
+
+<!-- Create / edit (batch 3 page guide §4): the form on one label grid, the footer stuck at the bottom. -->
     <BaseDialog
       :show="showEditDialog"
       :title="isEditing ? t('admin.announcements.editAnnouncement') : t('admin.announcements.createAnnouncement')"
       width="wide"
       @close="closeEdit"
     >
-      <form id="announcement-form" @submit.prevent="handleSave" class="space-y-4">
+      <form id="announcement-form" class="fd ann-form" @submit.prevent="handleSave">
         <div>
-          <label class="input-label">{{ t('admin.announcements.form.title') }}</label>
-          <input v-model="form.title" type="text" class="input" required />
+          <label class="input-label" for="ann-f-title">{{ t('admin.announcements.form.title') }}</label>
+          <input id="ann-f-title" v-model="form.title" type="text" class="input" required data-test="ann-form-title" />
         </div>
-
         <div>
-          <label class="input-label">{{ t('admin.announcements.form.content') }}</label>
-          <textarea v-model="form.content" rows="6" class="input" required></textarea>
+          <label class="input-label" for="ann-f-content">{{ t('admin.announcements.form.content') }}</label>
+          <textarea id="ann-f-content" v-model="form.content" rows="6" class="input" required data-test="ann-form-content"></textarea>
         </div>
-
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label class="input-label">{{ t('admin.announcements.form.status') }}</label>
-            <Select v-model="form.status" :options="statusOptions" />
-          </div>
-          <div>
-            <label class="input-label">{{ t('admin.announcements.form.notifyMode') }}</label>
-            <Select v-model="form.notify_mode" :options="notifyModeOptions" />
-            <p class="input-hint">{{ t('admin.announcements.form.notifyModeHint') }}</p>
-          </div>
+        <div>
+          <span class="input-label">{{ t('admin.announcements.form.status') }}</span>
+          <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.announcements.form.status')" class="ann-form__seg" />
         </div>
-
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label class="input-label">{{ t('admin.announcements.form.startsAt') }}</label>
-            <input v-model="form.starts_at_str" type="datetime-local" max="9999-12-31T23:59" class="input" />
-            <p class="input-hint">{{ t('admin.announcements.form.startsAtHint') }}</p>
-          </div>
-          <div>
-            <label class="input-label">{{ t('admin.announcements.form.endsAt') }}</label>
-            <input v-model="form.ends_at_str" type="datetime-local" max="9999-12-31T23:59" class="input" />
-            <p class="input-hint">{{ t('admin.announcements.form.endsAtHint') }}</p>
-          </div>
+        <div>
+          <span class="input-label">{{ t('admin.announcements.form.notifyMode') }}</span>
+          <UiSegmented v-model="form.notify_mode" size="sm" :options="notifyModeOptions" :aria-label="t('admin.announcements.form.notifyMode')" class="ann-form__seg" />
+          <p class="input-hint">{{ t('admin.announcements.form.notifyModeHint') }}</p>
         </div>
-
-        <AnnouncementTargetingEditor
-          v-model="form.targeting"
-          :groups="subscriptionGroups"
-        />
+        <div>
+          <label class="input-label" for="ann-f-starts">{{ t('admin.announcements.form.startsAt') }}</label>
+          <input id="ann-f-starts" v-model="form.starts_at_str" type="datetime-local" max="9999-12-31T23:59" class="input input--num ann-form__time" />
+          <p class="input-hint">{{ t('admin.announcements.form.startsAtHint') }}</p>
+        </div>
+        <div>
+          <label class="input-label" for="ann-f-ends">{{ t('admin.announcements.form.endsAt') }}</label>
+          <input id="ann-f-ends" v-model="form.ends_at_str" type="datetime-local" max="9999-12-31T23:59" class="input input--num ann-form__time" />
+          <p class="input-hint">{{ t('admin.announcements.form.endsAtHint') }}</p>
+        </div>
+        <AnnouncementTargetingEditor v-model="form.targeting" :groups="subscriptionGroups" />
       </form>
 
       <template #footer>
-        <div class="flex justify-end gap-3">
-          <button type="button" @click="closeEdit" class="btn btn-secondary">
-            {{ t('common.cancel') }}
-          </button>
-          <button type="submit" form="announcement-form" :disabled="saving" class="btn btn-primary">
-            {{ saving ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
+        <UiButton variant="secondary" :label="t('common.cancel')" @click="closeEdit" />
+        <UiButton variant="primary" type="submit" form="announcement-form" :loading="saving" :label="saving ? t('common.saving') : t('common.save')" data-test="ann-form-save" />
       </template>
     </BaseDialog>
 
@@ -260,16 +228,24 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Announcements (batch 3 page guide §1, the list page after the accounts page): one paper holding the tool row (the
+ * search and the status), the table and the pager; from 1024px the page scrolls and the header sticks under the bar.
+ * A row opens the announcement in the drawer (overview, quick edit); the pencil opens the full editor, the row's "⋯"
+ * the preview, the read status and delete. Every existing action, filter, sort and the editor's audience rules stay.
+ */
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { adminAPI } from '@/api/admin'
-import { formatDateTimeLocalInput, formatListDateTime, parseDateTimeLocalInput } from '@/utils/format'
+import { formatListDateTime, parseDateTimeLocalInput } from '@/utils/format'
 import type { AdminGroup, Announcement, AnnouncementTargeting } from '@/types'
 import type { Column } from '@/components/common/types'
 
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -278,18 +254,31 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem } from '@/components/ui/types'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 import AnnouncementTargetingEditor from '@/components/admin/announcements/AnnouncementTargetingEditor.vue'
 import AnnouncementReadStatusDialog from '@/components/admin/announcements/AnnouncementReadStatusDialog.vue'
+import AnnouncementDrawer, { type AnnouncementAct } from '@/components/admin/announcements/drawer/AnnouncementDrawer.vue'
+import { announcementPatch, announcementStatusLabel, announcementTone, draftOf } from '@/components/admin/announcements/announcementRows'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
 const appStore = useAppStore()
 const { canManage } = useAdminPermission('announcements')
 
@@ -341,11 +330,22 @@ const columns = computed<Column[]>(() => [
   { key: 'actions', label: t('admin.announcements.columns.actions') }
 ])
 
-const statusLabel = (status: string) => {
-  if (status === 'draft') return t('admin.announcements.statusLabels.draft')
-  if (status === 'active') return t('admin.announcements.statusLabels.active')
-  if (status === 'archived') return t('admin.announcements.statusLabels.archived')
-  return status
+const statusSegments = computed(() => statusFilterOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.listDesk.all') })))
+const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sort_order }))
+const updatedAt = ref<Date | null>(null)
+const barStamp = computed(() => (updatedAt.value ? stampTime(updatedAt.value) : null))
+
+const barChips = computed<BarChip[]>(() =>
+  filters.status ? [{ key: 'status', label: t('admin.announcements.status'), value: announcementStatusLabel(filters.status, t) }] : []
+)
+function setStatus(value: unknown) {
+  const next = String(value ?? '')
+  if (filters.status === next) return
+  filters.status = next
+  handleStatusChange()
+}
+function removeFilter(key: string) {
+  if (key === 'status') setStatus('')
 }
 
 const targetingSummary = (targeting: AnnouncementTargeting) => {
@@ -375,6 +375,7 @@ async function loadAnnouncements() {
     if (signal.aborted || currentController !== requestController) return
 
     announcements.value = res.items
+    updatedAt.value = new Date()
     pagination.total = res.total
     pagination.pages = res.pages
     pagination.page = res.page
@@ -398,8 +399,19 @@ async function loadAnnouncements() {
   }
 }
 
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
+const pageRange = computed(() => ({
+  from: pagination.total ? (pagination.page - 1) * pagination.page_size + 1 : 0,
+  to: Math.min(pagination.page * pagination.page_size, pagination.total),
+  total: pagination.total
+}))
+
 function handlePageChange(page: number) {
   pagination.page = page
+  backToList()
   loadAnnouncements()
 }
 
@@ -411,6 +423,7 @@ function handlePageSizeChange(pageSize: number) {
 
 function handleStatusChange() {
   pagination.page = 1
+  backToList()
   loadAnnouncements()
 }
 
@@ -422,10 +435,12 @@ function handleSort(key: string, order: 'asc' | 'desc') {
 }
 
 let searchDebounceTimer: number | null = null
-function handleSearch() {
+function onSearchInput(value: string) {
+  searchQuery.value = value
   if (searchDebounceTimer) window.clearTimeout(searchDebounceTimer)
   searchDebounceTimer = window.setTimeout(() => {
     pagination.page = 1
+    backToList()
     loadAnnouncements()
   }, 300)
 }
@@ -470,16 +485,7 @@ function resetForm() {
 }
 
 function fillFormFromAnnouncement(a: Announcement) {
-  form.title = a.title
-  form.content = a.content
-  form.status = a.status
-  form.notify_mode = a.notify_mode || 'silent'
-
-  // Backend returns RFC3339 strings
-  form.starts_at_str = a.starts_at ? formatDateTimeLocalInput(Math.floor(new Date(a.starts_at).getTime() / 1000)) : ''
-  form.ends_at_str = a.ends_at ? formatDateTimeLocalInput(Math.floor(new Date(a.ends_at).getTime() / 1000)) : ''
-
-  form.targeting = a.targeting ?? { any_of: [] }
+  Object.assign(form, draftOf(a))
 }
 
 function openCreateDialog() {
@@ -515,33 +521,7 @@ function buildCreatePayload() {
 }
 
 function buildUpdatePayload(original: Announcement) {
-  const payload: any = {}
-
-  if (form.title !== original.title) payload.title = form.title
-  if (form.content !== original.content) payload.content = form.content
-  if (form.status !== original.status) payload.status = form.status
-  if (form.notify_mode !== (original.notify_mode || 'silent')) payload.notify_mode = form.notify_mode
-
-  // starts_at / ends_at: distinguish unchanged vs clear(0) vs set
-  const originalStarts = original.starts_at ? Math.floor(new Date(original.starts_at).getTime() / 1000) : null
-  const originalEnds = original.ends_at ? Math.floor(new Date(original.ends_at).getTime() / 1000) : null
-
-  const newStarts = parseDateTimeLocalInput(form.starts_at_str)
-  const newEnds = parseDateTimeLocalInput(form.ends_at_str)
-
-  if (newStarts !== originalStarts) {
-    payload.starts_at = newStarts === null ? 0 : newStarts
-  }
-  if (newEnds !== originalEnds) {
-    payload.ends_at = newEnds === null ? 0 : newEnds
-  }
-
-  // targeting: do shallow compare by JSON
-  if (JSON.stringify(form.targeting ?? {}) !== JSON.stringify(original.targeting ?? {})) {
-    payload.targeting = form.targeting
-  }
-
-  return payload
+  return announcementPatch(original, form)
 }
 
 async function handleSave() {
@@ -623,6 +603,48 @@ function openReadStatus(row: Announcement) {
   showReadStatusDialog.value = true
 }
 
+// ===== Drawer and the row's "⋯" =====
+const drawer = reactive({ open: false, id: 0, tab: 'overview' as 'overview' | 'edit' })
+const rowIds = computed(() => announcements.value.map((a) => a.id))
+const drawerItem = computed(() => announcements.value.find((a) => a.id === drawer.id) ?? null)
+function openDrawer(row: Announcement) {
+  drawer.id = row.id
+  drawer.open = true
+}
+const rowClass = (row: Announcement) => (drawer.open && drawer.id === row.id ? 'is-active' : '')
+function onSaved(item: Announcement) {
+  const i = announcements.value.findIndex((a) => a.id === item.id)
+  if (i >= 0) announcements.value.splice(i, 1, item)
+}
+function onAct(act: AnnouncementAct, item: Announcement) {
+  if (act === 'preview') openPreview(item)
+  else if (act === 'reads') openReadStatus(item)
+  else if (act === 'edit') {
+    drawer.open = false
+    openEditDialog(item)
+  } else {
+    drawer.open = false
+    handleDelete(item)
+  }
+}
+
+const menu = reactive({ open: false, id: 0, anchor: null as HTMLElement | null })
+const rowMenuItems = computed<MenuItem[]>(() => [
+  { key: 'preview', label: t('admin.announcements.preview'), icon: 'eye' },
+  { key: 'reads', label: t('admin.announcements.readStatus'), icon: 'chartBar' },
+  ...(canManage.value ? [{ key: 'delete', label: t('common.delete'), icon: 'trash' as const, danger: true, separator: true }] : [])
+])
+function openRowMenu(row: Announcement, event: MouseEvent) {
+  const same = menu.open && menu.id === row.id
+  menu.id = row.id
+  menu.anchor = event.currentTarget as HTMLElement
+  menu.open = !same
+}
+function onRowMenu(item: MenuItem) {
+  const row = announcements.value.find((a) => a.id === menu.id)
+  if (row) onAct(item.key as AnnouncementAct, row)
+}
+
 onMounted(async () => {
   await loadSubscriptionGroups()
   await loadAnnouncements()
@@ -633,3 +655,39 @@ onUnmounted(() => {
   currentController?.abort()
 })
 </script>
+
+<style scoped>
+.ann-title {
+  width: max-content;
+  min-width: 200px;
+  max-width: 360px;
+  white-space: normal;
+}
+.ann-when {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ann-when__k {
+  color: var(--ink-3);
+}
+.ann-sheet__f {
+  display: grid;
+  gap: 6px;
+}
+.ann-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.ann-form {
+  display: grid;
+  gap: 16px;
+}
+.ann-form__seg {
+  justify-self: start;
+}
+.ann-form__time {
+  max-width: 260px;
+}
+</style>
+

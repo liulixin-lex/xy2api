@@ -33,9 +33,18 @@ export interface ShellRefresh {
   onRefresh: () => void
 }
 
+/** A detail page's way back to its list (batch 3 page guide §3): an arrow before the title. */
+export interface ShellBack {
+  to: string
+  /** The link's accessible name and tip, e.g. "返回工单列表" */
+  label: string
+}
+
 export interface ShellBarState {
   /** Overrides the route's title */
   title: string | null
+  /** A detail page's back link, before the title */
+  back?: ShellBack | null
   stamp: ShellStamp | null
   refresh: ShellRefresh | null
   /** The bulk bar replaces the bar's content in place (160ms cross-fade, nothing below moves) */
@@ -66,6 +75,7 @@ export function createShellBar(): ShellBarContext {
   return {
     state: reactive<ShellBarState>({
       title: null,
+      back: null,
       stamp: null,
       refresh: null,
       bulk: false,

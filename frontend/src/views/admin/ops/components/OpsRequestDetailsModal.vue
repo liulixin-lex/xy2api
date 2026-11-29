@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import { vTip } from '@/utils/tip'
+import '@/components/admin/listDesk/listDesk.css'
 import { normalizeTablePageSize } from '@/utils/tablePreferences'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores'
@@ -41,8 +45,6 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 
-// 与 DataTable 一致：< 768px 切换为卡片视图，避免宽表在移动端被截断。
-const isDesktopViewport = useMediaQuery('(min-width: 768px)')
 
 const loading = ref(false)
 const items = ref<OpsRequestDetail[]>([])
@@ -192,177 +194,182 @@ function openErrorDetail(errorId: number | null | undefined) {
   emit('openErrorDetail', errorId)
 }
 
-const kindBadgeClass = (kind: string) => {
-  if (kind === 'error') return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-  return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-}
+/** The platform as the old table wrote it (upper case), "unknown" when the record has none. */
+const platformLabel = (platform?: string | null) => (platform || 'unknown').toUpperCase()
 </script>
 
 <template>
   <BaseDialog :show="modelValue" :title="props.preset.title || t('admin.ops.requestDetails.title')" width="full" @close="close">
-    <template #default>
-      <div class="flex h-full min-h-0 flex-col">
-        <div class="mb-4 flex flex-shrink-0 items-center justify-between">
-          <div class="text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.ops.requestDetails.rangeLabel', { range: rangeLabel }) }}
-          </div>
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="fetchData"
-          >
-            {{ t('common.refresh') }}
-          </button>
-        </div>
-
-        <!-- Loading -->
-        <div v-if="loading" class="flex flex-1 items-center justify-center py-16">
-          <div class="flex flex-col items-center gap-3">
-            <svg class="h-8 w-8 animate-spin text-blue-500" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            <span class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ t('common.loading') }}</span>
-          </div>
-        </div>
-
-        <!-- Table -->
-        <div v-else class="flex min-h-0 flex-1 flex-col">
-          <div v-if="items.length === 0" class="rounded border border-dashed border-gray-200 p-10 text-center dark:border-dark-700">
-            <div class="text-sm font-medium text-gray-600 dark:text-gray-300">{{ t('admin.ops.requestDetails.empty') }}</div>
-            <div class="mt-1 text-xs text-gray-400">{{ t('admin.ops.requestDetails.emptyHint') }}</div>
-          </div>
-
-          <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-gray-200 dark:border-dark-700">
-            <div class="min-h-0 flex-1 overflow-auto">
-              <div v-if="!isDesktopViewport" class="divide-y divide-gray-100 dark:divide-dark-800">
-                <div v-for="(row, idx) in items" :key="idx" class="space-y-2 p-4">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <span class="rounded-full px-2 py-1 text-[10px] font-bold" :class="kindBadgeClass(row.kind)">
-                      {{ row.kind === 'error' ? t('admin.ops.requestDetails.kind.error') : t('admin.ops.requestDetails.kind.success') }}
-                    </span>
-                    <span class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ (row.platform || 'unknown').toUpperCase() }}</span>
-                    <span class="ml-auto text-[11px] text-gray-500 dark:text-gray-400">{{ formatDateTime(row.created_at) }}</span>
-                  </div>
-                  <div class="wrap-anywhere text-xs text-gray-600 dark:text-gray-300">{{ row.model || '-' }}</div>
-                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
-                    <span>{{ latencyLabel }}: {{ formatLatency(row) }}</span>
-                    <span>{{ row.status_code ?? '-' }}</span>
-                  </div>
-                  <div v-if="row.request_id" class="flex items-center gap-2">
-                    <span class="min-w-0 flex-1 wrap-anywhere font-mono text-[11px] text-gray-700 dark:text-gray-200">
-                      {{ row.request_id }}
-                    </span>
-                    <button
-                      class="shrink-0 rounded-md bg-gray-100 px-2 py-1 text-[10px] font-bold text-gray-600 hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
-                      @click="handleCopyRequestId(row.request_id)"
-                    >
-                      {{ t('admin.ops.requestDetails.copy') }}
-                    </button>
-                  </div>
-                  <button
-                    v-if="row.kind === 'error' && row.error_id"
-                    class="w-full rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
-                    @click="openErrorDetail(row.error_id)"
-                  >
-                    {{ t('admin.ops.requestDetails.viewError') }}
-                  </button>
-                </div>
-              </div>
-              <table v-else class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
-                <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-dark-900">
-                <tr>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.time') }}
-                  </th>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.kind') }}
-                  </th>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.platform') }}
-                  </th>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.model') }}
-                  </th>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ latencyLabel }}
-                  </th>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.status') }}
-                  </th>
-                  <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.requestId') }}
-                  </th>
-                  <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                    {{ t('admin.ops.requestDetails.table.actions') }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-800">
-                <tr v-for="(row, idx) in items" :key="idx" class="hover:bg-gray-50 dark:hover:bg-dark-700/50">
-                  <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
-                    {{ formatDateTime(row.created_at) }}
-                  </td>
-                  <td class="whitespace-nowrap px-4 py-3">
-                    <span class="rounded-full px-2 py-1 text-[10px] font-bold" :class="kindBadgeClass(row.kind)">
-                      {{ row.kind === 'error' ? t('admin.ops.requestDetails.kind.error') : t('admin.ops.requestDetails.kind.success') }}
-                    </span>
-                  </td>
-                  <td class="whitespace-nowrap px-4 py-3 text-xs font-medium text-gray-700 dark:text-gray-200">
-                    {{ (row.platform || 'unknown').toUpperCase() }}
-                  </td>
-                  <td class="max-w-[240px] break-words px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
-                    {{ row.model || '-' }}
-                  </td>
-                  <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
-                    {{ formatLatency(row) }}
-                  </td>
-                  <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
-                    {{ row.status_code ?? '-' }}
-                  </td>
-                  <td class="px-4 py-3">
-                    <div v-if="row.request_id" class="flex items-center gap-2">
-                      <span class="max-w-[220px] wrap-anywhere font-mono text-[11px] text-gray-700 dark:text-gray-200">
-                        {{ row.request_id }}
-                      </span>
-                      <button
-                        class="rounded-md bg-gray-100 px-2 py-1 text-[10px] font-bold text-gray-600 hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
-                        @click="handleCopyRequestId(row.request_id)"
-                      >
-                        {{ t('admin.ops.requestDetails.copy') }}
-                      </button>
-                    </div>
-                    <span v-else class="text-xs text-gray-400">-</span>
-                  </td>
-                  <td class="whitespace-nowrap px-4 py-3 text-right">
-                    <button
-                      v-if="row.kind === 'error' && row.error_id"
-                      class="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600 hover:bg-red-100 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30"
-                      @click="openErrorDetail(row.error_id)"
-                    >
-                      {{ t('admin.ops.requestDetails.viewError') }}
-                    </button>
-                    <span v-else class="text-xs text-gray-400">-</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            </div>
-
-            <Pagination
-              :total="total"
-              :page="page"
-              :page-size="pageSize"
-              @update:page="handlePageChange"
-              @update:pageSize="handlePageSizeChange"
-            />
-          </div>
-        </div>
+    <!-- Batch 3: a paper list inside the dialog — the window and refresh on one line, then the table (two-line
+         cells, the result as a dot and a word, numbers right-aligned, request ids whole and copyable), then the pager. -->
+    <div class="ord" data-test="ops-request-details">
+      <div class="ord__head">
+        <span class="ord__range">{{ t('admin.ops.requestDetails.rangeLabel', { range: rangeLabel }) }}</span>
+        <span class="ord__sp"></span>
+        <span v-if="!loading" class="ord__count ld-num">{{ total.toLocaleString() }}</span>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loading" :label="t('common.refresh')" @click="fetchData" />
       </div>
-    </template>
+
+      <div v-if="loading" class="ord__state">{{ t('common.loading') }}</div>
+      <div v-else-if="items.length === 0" class="ord__state">
+        <p class="ord__empty">{{ t('admin.ops.requestDetails.empty') }}</p>
+        <p class="ord__hint">{{ t('admin.ops.requestDetails.emptyHint') }}</p>
+      </div>
+      <template v-else>
+        <div class="ord__scroll" tabindex="0" :aria-label="props.preset.title || t('admin.ops.requestDetails.title')">
+          <table class="ord__table">
+            <thead>
+              <tr>
+                <th>{{ t('admin.ops.requestDetails.table.time') }}</th>
+                <th>{{ t('admin.ops.requestDetails.table.kind') }}</th>
+                <th>{{ t('admin.ops.requestDetails.table.model') }}</th>
+                <th class="is-num">{{ latencyLabel }}</th>
+                <th>{{ t('admin.ops.requestDetails.table.requestId') }}</th>
+                <th><span class="sr-only">{{ t('admin.ops.requestDetails.table.actions') }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, idx) in items" :key="idx">
+                <td class="ld-num ord__time">{{ formatDateTime(row.created_at) }}</td>
+                <td>
+                  <div class="ld-c">
+                    <span class="ld-state" :class="{ 'is-quiet': row.kind !== 'error' }"><StatusDot :tone="row.kind === 'error' ? 'error' : 'ok'" />{{ row.kind === 'error' ? t('admin.ops.requestDetails.kind.error') : t('admin.ops.requestDetails.kind.success') }}</span>
+                    <span class="ld-c__s ld-num">{{ row.status_code ?? '—' }}</span>
+                  </div>
+                </td>
+                <td>
+                  <div class="ld-c ord__model">
+                    <span class="ld-c__p">{{ row.model || '—' }}</span>
+                    <span class="ld-c__s">{{ platformLabel(row.platform) }}</span>
+                  </div>
+                </td>
+                <td class="is-num ld-num">{{ formatLatency(row) }}</td>
+                <td>
+                  <div v-if="row.request_id" class="ord__rid">
+                    <span class="ord__code">{{ row.request_id }}</span>
+                    <button type="button" class="ld-op" :aria-label="t('admin.ops.requestDetails.copy')" v-tip="t('admin.ops.requestDetails.copy')" @click="handleCopyRequestId(row.request_id)">
+                      <Icon name="copy" size="sm" />
+                    </button>
+                  </div>
+                  <span v-else class="ld-muted">—</span>
+                </td>
+                <td class="ord__act">
+                  <button v-if="row.kind === 'error' && row.error_id" type="button" class="btn btn--ghost btn--sm ord__err" @click="openErrorDetail(row.error_id)">
+                    {{ t('admin.ops.requestDetails.viewError') }}<Icon name="chevronRight" size="xs" />
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <Pagination :total="total" :page="page" :page-size="pageSize" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+      </template>
+    </div>
   </BaseDialog>
 </template>
+
+<style scoped>
+.ord {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.ord__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ord__range {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.ord__sp {
+  flex: 1;
+}
+.ord__count {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.ord__state {
+  padding: 48px 16px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+.ord__empty {
+  margin: 0;
+  color: var(--ink-2);
+}
+.ord__hint {
+  margin: 4px 0 0;
+}
+.ord__scroll {
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.ord__scroll:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.ord__table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+}
+.ord__table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-elevated);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.ord__table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  vertical-align: middle;
+}
+.ord__table .is-num {
+  text-align: right;
+}
+.ord__table th:first-child,
+.ord__table td:first-child {
+  padding-left: 4px;
+}
+.ord__time {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.ord__model {
+  min-width: 160px;
+  max-width: 280px;
+}
+.ord__rid {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ord__code {
+  max-width: 260px;
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-micro);
+  overflow-wrap: anywhere;
+}
+.ord__act {
+  text-align: right;
+  white-space: nowrap;
+}
+.ord__err {
+  color: var(--err-ink);
+}
+</style>

@@ -1,47 +1,65 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-[1600px]" :class="activeTab === 'config' && draft ? 'pb-28' : 'pb-8'">
-      <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary-600 dark:text-primary-400">{{ t('nav.securityAudit') }}</p>
-          <h1 class="mt-1 text-2xl font-semibold tracking-tight text-gray-950 dark:text-white">{{ t('admin.promptAudit.title') }}</h1>
-          <p class="mt-2 max-w-3xl text-sm text-gray-500 dark:text-dark-300">{{ t('admin.promptAudit.description') }}</p>
+    <!-- The floating bar (batch 3): the two views as tabs; on the configuration, the settings page's "unsaved" capsule,
+         reset and save. -->
+    <PageBar>
+      <template v-if="!(loadErrors.config && !draft)" #scope>
+        <div class="pa-tabs" v-roving-tabs role="tablist" :aria-label="t('admin.promptAudit.title')">
+          <button
+            v-for="tab in pageTabs"
+            :key="tab.id"
+            type="button"
+            role="tab"
+            class="pa-tab"
+            :class="{ 'is-on': activeTab === tab.id }"
+            :aria-selected="activeTab === tab.id"
+            :data-test="`tab-${tab.id}`"
+            @click="activeTab = tab.id"
+          >
+            {{ tab.label }}
+          </button>
         </div>
-        <div v-if="draft" class="text-right text-xs text-gray-500 dark:text-dark-400">
-          <p>{{ t('admin.promptAudit.configVersion', { version: draft.config_version }) }}</p>
-          <p v-if="draft.updated_at" class="mt-1">{{ formatDate(draft.updated_at) }}</p>
-        </div>
-      </header>
+      </template>
+      <template v-if="draft && activeTab === 'config' && superOnly && !phone" #actions>
+        <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
+        <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
+        <UiButton variant="primary" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
+      </template>
+    </PageBar>
 
-      <div v-if="loadErrors.config && !draft" role="alert" class="rounded-xl border border-red-200 bg-red-50 p-5 dark:border-red-900 dark:bg-red-950/30">
-        <p class="text-sm text-red-700 dark:text-red-300">{{ loadErrors.config }}</p>
-        <button type="button" class="btn btn-secondary btn-sm mt-3" @click="loadConfig">{{ t('admin.promptAudit.actions.retry') }}</button>
-      </div>
+    <div class="pa set-desk">
+      <div v-if="loadErrors.config && !draft" role="alert" class="paper"><div class="pa-sec pa-error">
+        <p>{{ loadErrors.config }}</p>
+        <UiButton variant="secondary" size="sm" :label="t('admin.promptAudit.actions.retry')" @click="loadConfig" />
+      </div></div>
 
       <template v-else>
-        <div class="mb-4" v-roving-tabs role="tablist" :aria-label="t('admin.promptAudit.title')">
-          <div class="tabs inline-flex">
-            <button
-              v-for="tab in pageTabs"
-              :key="tab.id"
-              type="button"
-              role="tab"
-              class="tab"
-              :class="{ 'tab-active': activeTab === tab.id }"
-              :aria-selected="activeTab === tab.id"
-              :data-test="`tab-${tab.id}`"
-              @click="activeTab = tab.id"
-            >
-              {{ tab.label }}
-            </button>
-          </div>
-        </div>
+        <div v-show="activeTab === 'config'" class="pa-panel" data-test="tab-panel-config">
+          <!-- The run switches (they were the old bottom bar's), then the runtime, the endpoints, the policy. -->
+          <SettingsSection v-if="draft" :title="t('admin.promptAudit.tabs.config')" class="pa-switches">
+            <template #actions>
+              <span class="pa-ver ld-num">{{ t('admin.promptAudit.configVersion', { version: draft.config_version }) }}<template v-if="savedAt(draft.updated_at)"><span class="ld-sep">·</span>{{ formatDate(draft.updated_at) }}</template></span>
+            </template>
+            <SettingsRow :label="t('admin.promptAudit.saveBar.enabled')" control="switch">
+              <UiSwitch :model-value="draft.enabled" :disabled="!superOnly" :aria-label="t('admin.promptAudit.saveBar.enabled')" data-test="enabled-toggle" @update:model-value="setEnabled" />
+            </SettingsRow>
+            <SettingsRow :label="t('admin.promptAudit.saveBar.blocking')" control="switch">
+              <UiSwitch :model-value="draft.blocking_enabled" :disabled="!superOnly || !draft.enabled" :aria-label="t('admin.promptAudit.saveBar.blocking')" data-test="blocking-toggle" @update:model-value="setBlocking" />
+            </SettingsRow>
+            <SettingsRow :label="t('admin.promptAudit.saveBar.blockingLatestTurnOnly')" control="switch">
+              <UiSwitch :model-value="draft.blocking_latest_turn_only" :disabled="!superOnly || !draft.enabled || !draft.blocking_enabled" :aria-label="t('admin.promptAudit.saveBar.blockingLatestTurnOnly')" data-test="blocking-latest-turn-only-toggle" @update:model-value="replaceDraft({ ...draft!, blocking_latest_turn_only: $event })" />
+            </SettingsRow>
+            <SettingsRow :label="t('admin.promptAudit.saveBar.storePass')" control="switch">
+              <UiSwitch :model-value="draft.store_pass_events" :disabled="!superOnly" :aria-label="t('admin.promptAudit.saveBar.storePass')" data-test="store-pass-toggle" @update:model-value="replaceDraft({ ...draft!, store_pass_events: $event })" />
+            </SettingsRow>
+          </SettingsSection>
 
-        <main class="card px-4 sm:px-6 lg:px-8">
-          <div v-show="activeTab === 'config'" data-test="tab-panel-config">
+          <section class="paper"><div class="pa-sec">
             <RuntimeOverview :runtime="runtime" :loading="loading.runtime" :error="loadErrors.runtime" @refresh="loadRuntime" />
+          </div></section>
 
-            <template v-if="draft">
+          <template v-if="draft">
+            <section class="paper"><div class="pa-sec">
               <EndpointPool
                 :endpoints="draft.endpoints"
                 :probe-results="probeResults"
@@ -50,23 +68,28 @@
                 @update:endpoints="updateEndpoints"
                 @probe="runProbe"
               />
-              <div v-if="loadErrors.groups" role="alert" class="mt-5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{{ loadErrors.groups }}</div>
+            </div></section>
+            <section class="paper"><div class="pa-sec">
+              <p v-if="loadErrors.groups" role="alert" class="pa-warn"><StatusDot tone="back" />{{ loadErrors.groups }}</p>
               <PolicyPanel :draft="draft" :groups="groups" @update:draft="replaceDraft" />
-            </template>
-          </div>
+            </div></section>
+          </template>
 
-          <div v-show="activeTab === 'events'" data-test="tab-panel-events">
-            <div
-              v-if="draft?.enabled && !draft.store_pass_events"
-              data-test="pass-events-disabled-notice"
-              role="status"
-              class="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200"
-            >
-              <span>{{ t('admin.promptAudit.events.passEventsDisabled') }}</span>
-              <button type="button" class="btn btn-secondary btn-sm" @click="activeTab = 'config'">
-                {{ t('admin.promptAudit.events.openConfiguration') }}
-              </button>
-            </div>
+          <!-- A phone's bar has room for the tabs only: the capsule, reset and save stick to the bottom of the panel. -->
+          <div v-if="draft && superOnly && phone" class="pa-acts" data-test="pa-phone-actions">
+            <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
+            <span class="pa-acts__gap"></span>
+            <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
+            <UiButton variant="primary" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
+          </div>
+        </div>
+
+        <div v-show="activeTab === 'events'" class="pa-panel" data-test="tab-panel-events">
+          <div v-if="draft?.enabled && !draft.store_pass_events" data-test="pass-events-disabled-notice" role="status" class="paper"><div class="pa-sec pa-notice">
+            <span class="ld-state"><StatusDot tone="back" />{{ t('admin.promptAudit.events.passEventsDisabled') }}</span>
+            <UiButton variant="secondary" size="sm" :label="t('admin.promptAudit.events.openConfiguration')" @click="activeTab = 'config'" />
+          </div></div>
+          <section class="paper"><div class="pa-sec">
             <EventWorkspace
               :events="events.items"
               :total="events.total"
@@ -87,29 +110,9 @@
               @batch-delete="requestBatchDelete"
               @preview-delete="requestFilterDeletePreview"
             />
-          </div>
-        </main>
+          </div></section>
+        </div>
       </template>
-    </div>
-
-    <div v-if="draft && activeTab === 'config' && superOnly" class="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-12px_35px_rgba(15,23,42,0.08)] dark:border-dark-700/80 dark:bg-dark-900/95 dark:shadow-[0_-12px_35px_rgba(0,0,0,0.35)] lg:left-64">
-      <div class="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <SaveToggle :label="t('admin.promptAudit.saveBar.enabled')" :model-value="draft.enabled" data-test="enabled-toggle" @update:model-value="setEnabled" />
-          <SaveToggle :label="t('admin.promptAudit.saveBar.blocking')" :model-value="draft.blocking_enabled" :disabled="!draft.enabled" data-test="blocking-toggle" @update:model-value="setBlocking" />
-          <SaveToggle :label="t('admin.promptAudit.saveBar.blockingLatestTurnOnly')" :model-value="draft.blocking_latest_turn_only" :disabled="!draft.enabled || !draft.blocking_enabled" data-test="blocking-latest-turn-only-toggle" @update:model-value="replaceDraft({ ...draft!, blocking_latest_turn_only: $event })" />
-          <SaveToggle :label="t('admin.promptAudit.saveBar.storePass')" :model-value="draft.store_pass_events" data-test="store-pass-toggle" @update:model-value="replaceDraft({ ...draft!, store_pass_events: $event })" />
-        </div>
-        <div class="flex items-center gap-3">
-          <span class="text-sm" :class="dirty ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-dark-400'">
-            {{ dirty ? t('admin.promptAudit.saveBar.dirty') : t('admin.promptAudit.saveBar.synced') }}
-          </span>
-          <button type="button" class="btn btn-secondary" :disabled="!dirty || loading.saving" @click="resetDraft">{{ t('common.reset') }}</button>
-          <button type="button" class="btn btn-primary" :disabled="!dirty || loading.saving" data-test="save-config" @click="saveConfig">
-            {{ loading.saving ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
-      </div>
     </div>
 
     <ConfirmDialog
@@ -146,11 +149,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import '@/views/admin/settings/desk/desk.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
 import RuntimeOverview from './components/RuntimeOverview.vue'
@@ -182,6 +194,11 @@ const adminAccess = useAdminAccessStore()
 const superOnly = computed(() => !adminAccess.isOperator)
 type PromptAuditPageTab = 'config' | 'events'
 const activeTab = ref<PromptAuditPageTab>('events')
+/** Below 768 the floating bar holds the tabs only; the configuration's actions move to the panel's foot. */
+const wideBar = useMediaQuery('(min-width: 768px)')
+const phone = computed(() => !wideBar.value)
+/** A configuration never saved carries Go's zero time (0001-01-01): no time to show then. */
+const savedAt = (value?: string | null) => !!value && !value.startsWith('0001-')
 const pageTabs = computed(() => [
   { id: 'events' as const, label: t('admin.promptAudit.tabs.events') },
   { id: 'config' as const, label: t('admin.promptAudit.tabs.config') },
@@ -206,41 +223,6 @@ const deleteRequest = reactive<{ mode: '' | 'single' | 'batch'; ids: number[] }>
 const loading = reactive({ config: false, runtime: false, groups: false, events: false, saving: false, detail: false, deleting: false, previewing: false })
 const loadErrors = reactive<PromptLoadErrors>({ config: '', runtime: '', groups: '', events: '' })
 const dirty = computed(() => draftFingerprint(draft.value) !== draftFingerprint(serverConfig.value))
-
-const SaveToggle = defineComponent({
-  inheritAttrs: false,
-  props: { label: { type: String, required: true }, modelValue: { type: Boolean, required: true }, disabled: { type: Boolean, default: false } },
-  emits: ['update:modelValue'],
-  setup(props, { emit, attrs }) {
-    return () => h('label', { class: ['flex items-center gap-2.5 text-sm', props.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'] }, [
-      h('button', {
-        ...attrs,
-        type: 'button',
-        role: 'switch',
-        'aria-checked': props.modelValue,
-        'aria-label': props.label,
-        disabled: props.disabled,
-        class: [
-          'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
-          props.modelValue ? 'bg-primary-600' : 'bg-gray-300 dark:bg-dark-600',
-          props.disabled ? 'cursor-not-allowed' : 'cursor-pointer',
-        ],
-        onClick: (event: MouseEvent) => {
-          event.preventDefault()
-          if (!props.disabled) emit('update:modelValue', !props.modelValue)
-        },
-      }, [
-        h('span', {
-          class: [
-            'pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ease-in-out',
-            props.modelValue ? 'translate-x-5' : 'translate-x-0',
-          ],
-        }),
-      ]),
-      h('span', { class: 'select-none text-gray-700 dark:text-dark-200' }, props.label),
-    ])
-  },
-})
 
 function errorMessage(error: unknown, fallbackKey: string): string {
   const code = extractApiErrorCode(error)
@@ -437,3 +419,123 @@ function formatDate(value: string): string {
 
 onMounted(loadInitial)
 </script>
+
+<style scoped>
+/* Prompt audit (batch 3): the configuration as the settings page type (run switches as a desk section, the save in the
+   bar), the runtime, endpoints, policy and events each on a paper; the older markup inside reaches the theme's state
+   inks and square corners through the settings desk's token bridge (.set-desk, desk.css). */
+.pa {
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.pa-panel {
+  display: grid;
+  /* One column no wider than the page: the events table scrolls inside its paper, never the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.pa-sec {
+  padding: 4px 24px 20px;
+}
+.pa-error {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding-top: 18px;
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+}
+.pa-error p {
+  margin: 0;
+}
+.pa-warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 0;
+  color: var(--warn-ink);
+  font-size: var(--fs-small);
+}
+.pa-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+.pa-ver {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.pa-tabs {
+  display: inline-flex;
+  gap: 2px;
+}
+.pa-tab {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--seg-radius, var(--r-ctl));
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.pa-tab:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.pa-tab.is-on {
+  background: var(--seg-thumb-bg, var(--ink-1));
+  color: var(--seg-thumb-ink, var(--ink-inverse));
+}
+.pa-tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.pa-dirty {
+  display: inline-flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.pa-dirty__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--warn);
+}
+.pa-acts {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.pa-acts__gap {
+  flex: 1;
+}
+@media (max-width: 767px) {
+  .pa-sec {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+</style>
+

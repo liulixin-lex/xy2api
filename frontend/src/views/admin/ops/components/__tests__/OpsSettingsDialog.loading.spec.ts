@@ -28,7 +28,7 @@ vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError, showSuccess: v
 async function openDialog() {
   const wrapper = shallowMount(OpsSettingsDialog, {
     props: { show: false },
-    global: { stubs: { BaseDialog: { template: '<div><slot name="footer" /></div>' } } },
+    global: { stubs: { UiButton: { props: ['disabled', 'loading', 'label'], template: '<button type="button" :disabled="disabled || loading">{{ label }}</button>' }, BaseDialog: { template: '<div><slot name="footer" /></div>' } } },
   })
   await wrapper.setProps({ show: true })
   return wrapper
@@ -48,13 +48,13 @@ describe('ops settings load guard', () => {
     const pending = deferred<object>()
     opsAPI.getMetricThresholds.mockReturnValueOnce(pending.promise)
     const wrapper = await openDialog()
-    expect(wrapper.get('button.btn-primary').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="ops-settings-save"]').attributes('disabled')).toBeDefined()
     await (wrapper.vm as unknown as View).saveAllSettings()
     expect(opsAPI.updateMetricThresholds).not.toHaveBeenCalled()
     pending.resolve({ sla_percent_min: 98 })
     await flushPromises()
-    expect(wrapper.get('button.btn-primary').attributes('disabled')).toBeUndefined()
-    await wrapper.get('button.btn-primary').trigger('click')
+    expect(wrapper.get('[data-test="ops-settings-save"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-test="ops-settings-save"]').trigger('click')
     await flushPromises()
     expect(opsAPI.updateMetricThresholds).toHaveBeenCalledWith(expect.objectContaining({ sla_percent_min: 98 }))
     expect(wrapper.emitted('saved')).toHaveLength(1)
@@ -63,7 +63,7 @@ describe('ops settings load guard', () => {
     opsAPI.getMetricThresholds.mockRejectedValueOnce(new Error('load failed'))
     const wrapper = await openDialog()
     await flushPromises()
-    expect(wrapper.get('button.btn-primary').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="ops-settings-save"]').attributes('disabled')).toBeDefined()
     await (wrapper.vm as unknown as View).saveAllSettings()
     expect(opsAPI.updateMetricThresholds).not.toHaveBeenCalled()
     expect(wrapper.emitted('saved')).toBeUndefined()
@@ -75,12 +75,12 @@ describe('ops settings load guard', () => {
     opsAPI.getMetricThresholds.mockRejectedValueOnce(new Error('refresh failed'))
     await wrapper.setProps({ show: true })
     await flushPromises()
-    expect(wrapper.get('button.btn-primary').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-test="ops-settings-save"]').attributes('disabled')).toBeDefined()
     await (wrapper.vm as unknown as View).saveAllSettings()
     expect(opsAPI.updateAlertRuntimeSettings).not.toHaveBeenCalled()
     await wrapper.setProps({ show: false })
     await wrapper.setProps({ show: true })
     await flushPromises()
-    expect(wrapper.get('button.btn-primary').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-test="ops-settings-save"]').attributes('disabled')).toBeUndefined()
   })
 })

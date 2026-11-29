@@ -1,366 +1,227 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <div v-if="loading" class="flex items-center justify-center py-16">
-        <div class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600"></div>
-      </div>
+    <!-- The floating bar (batch 3): "updated at" (the status reloads every 15 s), refresh, and the page's one primary
+         action, the audit settings. -->
+    <PageBar :stamp="statusStamp">
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="statusLoading" :label="t('admin.riskControl.refreshStatus')" data-test="risk-refresh-status" @click="loadStatus(false)" />
+        <UiButton variant="primary" icon="cog" class="btn--foldable" :label="t('admin.riskControl.openSettings')" data-test="risk-open-settings" @click="openSettings" />
+      </template>
+    </PageBar>
+
+    <div class="rc">
+      <div v-if="loading" class="paper"><div class="rc-loading">{{ t('common.loading') }}</div></div>
 
       <template v-else>
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">{{ t('admin.riskControl.title') }}</h1>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.description') }}</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" class="btn btn-secondary inline-flex items-center gap-2" :disabled="statusLoading" @click="loadStatus(false)">
-              <Icon name="refresh" size="sm" :class="statusLoading ? 'animate-spin' : ''" />
-              {{ t('admin.riskControl.refreshStatus') }}
-            </button>
-            <button type="button" class="btn btn-primary inline-flex items-center gap-2" @click="openSettings">
-              <Icon name="cog" size="sm" />
-              {{ t('admin.riskControl.openSettings') }}
-            </button>
-          </div>
-        </div>
-
-        <p class="text-sm text-gray-600 dark:text-gray-300" data-test="active-audit-engine">
-          {{ t('admin.riskControl.activeEngine', { engine: engineLabel(status?.engine ?? savedEngine) }) }}
-        </p>
-        <p v-if="status?.enabled && status.risk_control_enabled && status.mode !== 'off' && status.pre_block_api_key_available_count === 0" class="text-sm text-amber-700 dark:text-amber-300" role="status">
-          {{ t('admin.riskControl.engineUnavailable') }}
-        </p>
-
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <div
-            v-for="item in overviewItems"
-            :key="item.key"
-            class="rounded-lg border border-gray-100 bg-white px-4 py-3 shadow-sm dark:border-dark-700 dark:bg-dark-800"
-          >
-            <div class="flex min-w-0 items-center gap-3">
-              <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg" :class="item.iconClass">
-                <Icon :name="item.icon" size="sm" />
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="flex min-w-0 items-center justify-between gap-2">
-                  <p class="truncate text-xs font-medium text-gray-500 dark:text-gray-400">{{ item.label }}</p>
-                  <span
-                    v-if="item.badge"
-                    class="inline-flex flex-shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium"
-                    :class="item.badgeClass"
-                  >
-                    {{ item.badge }}
-                  </span>
-                </div>
-                <div class="mt-1 flex min-w-0 items-baseline gap-2">
-                  <p class="truncate text-xl font-semibold leading-7 text-gray-900 dark:text-white">{{ item.value }}</p>
-                  <p v-if="item.meta" class="truncate text-xs text-gray-500 dark:text-gray-400">{{ item.meta }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div
-          v-if="showPreBlockRuntimeCard"
-          data-test="pre-block-runtime-cards"
-          class="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,520px)_minmax(0,1fr)]"
-        >
-          <div data-test="pre-block-sync-card" class="card">
-            <div class="flex flex-col gap-4 border-b border-gray-100 px-6 py-4 dark:border-dark-700 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.riskControl.preBlockSyncStatus') }}</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.preBlockSyncHint') }}</p>
-              </div>
-              <span class="inline-flex w-fit items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300">
-                {{ modeLabel(status?.mode ?? configForm.mode) }}
-              </span>
-            </div>
-
-            <div class="p-6">
-              <div data-test="pre-block-metric-grid" class="grid grid-cols-2 gap-3 md:grid-cols-3">
-                <div
-                  v-for="item in preBlockMetricItems"
-                  :key="item.key"
-                  class="rounded-lg p-4"
-                  :class="item.class"
-                >
-                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ item.label }}</p>
-                  <p class="mt-2 truncate text-2xl font-semibold leading-8" :class="item.valueClass">{{ item.value }}</p>
-                  <p v-if="item.meta" class="mt-1 truncate text-xs text-gray-500 dark:text-gray-400">{{ item.meta }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div data-test="pre-block-api-key-load-card" class="card">
-            <div class="flex flex-col gap-4 border-b border-gray-100 px-6 py-4 dark:border-dark-700 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.riskControl.preBlockAPIKeyLoad') }}</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{ t('admin.riskControl.preBlockAPIKeyLoadHint') }}
-                </p>
-              </div>
-              <span class="inline-flex w-fit items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300">
-                {{ preBlockAPIKeyLoadSummaryText }}
-              </span>
-            </div>
-
-            <div class="p-6">
-              <div
-                v-if="preBlockAPIKeyLoads.length > 0"
-                data-test="pre-block-api-key-load-list"
-                class="max-h-[280px] space-y-3 overflow-y-auto pr-1"
-              >
-                <div
-                  v-for="item in preBlockAPIKeyLoads"
-                  :key="item.key_hash || item.index"
-                  class="rounded-lg bg-gray-50 p-3 dark:bg-dark-700/50"
-                >
-                  <div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div class="min-w-0">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <span class="font-mono text-sm font-semibold text-gray-900 dark:text-white">#{{ item.index + 1 }}</span>
-                        <span class="truncate font-mono text-sm text-gray-700 dark:text-gray-200">{{ item.masked || '-' }}</span>
-                        <span class="h-2 w-2 flex-shrink-0 rounded-full" :class="apiKeyStatusDotClass(item.status)"></span>
-                      </div>
-                      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t('admin.riskControl.preBlockAPIKeyTotals', { total: formatNumber(item.total), success: formatNumber(item.success), errors: formatNumber(item.errors) }) }}
-                      </p>
-                    </div>
-                    <div class="grid grid-cols-4 gap-2 text-right text-xs text-gray-500 dark:text-gray-400 sm:min-w-[280px]">
-                      <div>
-                        <p>{{ t('admin.riskControl.preBlockKeyActiveShort') }}</p>
-                        <p class="mt-1 text-sm font-semibold text-sky-700 dark:text-sky-300">{{ formatNumber(item.active) }}</p>
-                      </div>
-                      <div>
-                        <p>{{ t('admin.riskControl.preBlockKeyTotalShort') }}</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ formatNumber(item.total) }}</p>
-                      </div>
-                      <div>
-                        <p>{{ t('admin.riskControl.preBlockKeyAvgShort') }}</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ formatNumber(item.avg_latency_ms) }} ms</p>
-                      </div>
-                      <div>
-                        <p>{{ t('admin.riskControl.preBlockKeyLastShort') }}</p>
-                        <p class="mt-1 text-sm font-semibold text-gray-900 dark:text-white">{{ formatNumber(item.last_latency_ms) }} ms</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-white dark:bg-dark-900">
-                    <div class="h-full rounded-full bg-sky-500" :style="{ width: preBlockAPIKeyLoadWidth(item.total) }"></div>
-                  </div>
-                </div>
-              </div>
-              <p v-else class="rounded-lg bg-gray-50 p-4 text-sm text-gray-500 dark:bg-dark-700/50 dark:text-gray-400">
-                {{ t('admin.riskControl.preBlockAPIKeyLoadEmpty') }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="showWorkerRuntimeCard" class="card">
-          <div class="flex flex-col gap-4 border-b border-gray-100 px-6 py-4 dark:border-dark-700 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.riskControl.workerStatus') }}</h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.workerStatusHint') }}</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-              <span>{{ t('admin.riskControl.autoRefresh') }}</span>
-              <span v-if="status?.last_cleanup_at">
-                {{ t('admin.riskControl.lastCleanup', { time: formatDateTime(status.last_cleanup_at) }) }}
+        <!-- The overview band: state, keys, scope, records; the engine in force under it. -->
+        <section class="paper" data-test="risk-overview">
+          <div class="rc-band">
+            <div v-for="item in overviewItems" :key="item.key" class="rc-band__cell" :data-key="item.key">
+              <span class="rc-band__k">{{ item.label }}</span>
+              <span class="rc-band__v">{{ item.value }}</span>
+              <span class="rc-band__s">
+                <span v-if="item.badge" class="ld-state" :class="{ 'is-quiet': !runtimeOn }"><StatusDot :tone="runtimeOn ? 'ok' : 'off'" />{{ item.badge }}</span>
+                <span v-if="item.meta" class="rc-band__meta">{{ item.meta }}</span>
               </span>
             </div>
           </div>
+          <div class="rc-engine">
+            <span data-test="active-audit-engine">{{ t('admin.riskControl.activeEngine', { engine: engineLabel(status?.engine ?? savedEngine) }) }}</span>
+            <span v-if="status?.enabled && status.risk_control_enabled && status.mode !== 'off' && status.pre_block_api_key_available_count === 0" class="ld-state rc-warn" role="status">
+              <StatusDot tone="back" />{{ t('admin.riskControl.engineUnavailable') }}
+            </span>
+          </div>
+        </section>
 
-          <div class="grid grid-cols-1 gap-6 p-6 xl:grid-cols-[minmax(0,360px)_1fr]">
-            <div class="space-y-4">
-              <div class="rounded-lg border border-gray-100 p-4 dark:border-dark-700">
-                <div class="flex items-center justify-between gap-3">
-                  <div>
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.riskControl.queueUsage') }}</p>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{ formatNumber(status?.queue_length ?? 0) }} / {{ formatNumber(status?.queue_size ?? configForm.queue_size) }}
-                    </p>
+        <!-- Pre-block runtime: the sync counters and the review keys' load side by side. -->
+        <section v-if="showPreBlockRuntimeCard" class="paper" data-test="pre-block-runtime-cards">
+          <div class="rc-split">
+            <div data-test="pre-block-sync-card" class="rc-block">
+              <header class="rc-head">
+                <h2 class="rc-h">{{ t('admin.riskControl.preBlockSyncStatus') }}</h2>
+                <SettingsHint :text="t('admin.riskControl.preBlockSyncHint')" />
+                <span class="scope-tag rc-tag">{{ modeLabel(status?.mode ?? configForm.mode) }}</span>
+              </header>
+              <dl data-test="pre-block-metric-grid" class="rc-nums">
+                <div v-for="item in preBlockMetricItems" :key="item.key" class="rc-nums__cell">
+                  <dt>{{ item.label }}<SettingsHint v-if="item.meta" :text="item.meta" /></dt>
+                  <dd class="ld-num" :class="metricTone(item.key)">{{ item.value }}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div data-test="pre-block-api-key-load-card" class="rc-block">
+              <header class="rc-head">
+                <h2 class="rc-h">{{ t('admin.riskControl.preBlockAPIKeyLoad') }}</h2>
+                <SettingsHint :text="t('admin.riskControl.preBlockAPIKeyLoadHint')" />
+                <span class="rc-head__read">{{ preBlockAPIKeyLoadSummaryText }}</span>
+              </header>
+              <ol v-if="preBlockAPIKeyLoads.length > 0" data-test="pre-block-api-key-load-list" class="rc-keys">
+                <li v-for="item in preBlockAPIKeyLoads" :key="item.key_hash || item.index" class="rc-key">
+                  <div class="rc-key__id">
+                    <span class="ld-num rc-key__n">#{{ item.index + 1 }}</span>
+                    <span class="rc-code">{{ item.masked || '-' }}</span>
+                    <StatusDot :tone="keyTone(item.status)" />
                   </div>
-                  <span class="text-sm font-semibold text-gray-900 dark:text-white">{{ queueUsagePercent }}</span>
-                </div>
-                <div class="mt-4 h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
-                  <div class="h-full rounded-full bg-primary-500 transition-all duration-300" :style="queueUsageStyle"></div>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-2 gap-3">
-                <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700/50">
-                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.activeWorkers') }}</p>
-                  <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">{{ status?.active_workers ?? 0 }}</p>
-                </div>
-                <div class="rounded-lg bg-emerald-50 p-4 dark:bg-emerald-900/10">
-                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.idleWorkers') }}</p>
-                  <p class="mt-2 text-2xl font-semibold text-emerald-700 dark:text-emerald-300">{{ status?.idle_workers ?? configForm.worker_count }}</p>
-                </div>
-                <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700/50">
-                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.processed') }}</p>
-                  <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">{{ formatNumber(status?.processed ?? 0) }}</p>
-                </div>
-                <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700/50">
-                  <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.droppedErrors') }}</p>
-                  <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">{{ formatNumber((status?.dropped ?? 0) + (status?.errors ?? 0)) }}</p>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div class="mb-3 flex items-center justify-between gap-3">
-                <div>
-                  <p class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.riskControl.workerPool') }}</p>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('admin.riskControl.workerPoolMeta', { active: status?.active_workers ?? 0, idle: status?.idle_workers ?? configForm.worker_count, total: status?.worker_count ?? configForm.worker_count }) }}
-                  </p>
-                </div>
-                <span class="inline-flex items-center rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300">
-                  {{ modeLabel(status?.mode ?? configForm.mode) }}
-                </span>
-              </div>
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10">
-                <div
-                  v-for="worker in workerSlots"
-                  :key="worker.id"
-                  class="flex h-12 items-center justify-between rounded-lg border px-3 transition-colors"
-                  :class="workerSlotClass(worker.state)"
-                  :title="worker.label"
-                >
-                  <span class="text-sm font-semibold">#{{ worker.id }}</span>
-                  <span class="h-2.5 w-2.5 rounded-full" :class="workerDotClass(worker.state)"></span>
-                </div>
-              </div>
+                  <dl class="rc-key__nums">
+                    <div><dt>{{ t('admin.riskControl.preBlockKeyActiveShort') }}</dt><dd class="ld-num">{{ formatNumber(item.active) }}</dd></div>
+                    <div><dt>{{ t('admin.riskControl.preBlockKeyTotalShort') }}</dt><dd class="ld-num">{{ formatNumber(item.total) }}</dd></div>
+                    <div><dt>{{ t('admin.riskControl.preBlockKeyAvgShort') }}</dt><dd class="ld-num">{{ formatNumber(item.avg_latency_ms) }} ms</dd></div>
+                    <div><dt>{{ t('admin.riskControl.preBlockKeyLastShort') }}</dt><dd class="ld-num">{{ formatNumber(item.last_latency_ms) }} ms</dd></div>
+                  </dl>
+                  <p class="rc-key__sum">{{ t('admin.riskControl.preBlockAPIKeyTotals', { total: formatNumber(item.total), success: formatNumber(item.success), errors: formatNumber(item.errors) }) }}</p>
+                  <span class="rc-bar" aria-hidden="true"><span class="rc-bar__fill" :style="{ width: preBlockAPIKeyLoadWidth(item.total) }"></span></span>
+                </li>
+              </ol>
+              <p v-else class="rc-empty">{{ t('admin.riskControl.preBlockAPIKeyLoadEmpty') }}</p>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="flex flex-col gap-4 border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <!-- Observe mode: the worker pool. -->
+        <section v-if="showWorkerRuntimeCard" class="paper" data-test="risk-workers">
+          <div class="rc-block">
+            <header class="rc-head">
+              <h2 class="rc-h">{{ t('admin.riskControl.workerStatus') }}</h2>
+              <SettingsHint :text="t('admin.riskControl.workerStatusHint')" />
+              <span class="rc-head__read">
+                {{ t('admin.riskControl.autoRefresh') }}<template v-if="status?.last_cleanup_at"><span class="ld-sep">·</span>{{ t('admin.riskControl.lastCleanup', { time: formatDateTime(status.last_cleanup_at) }) }}</template>
+              </span>
+            </header>
+            <div class="rc-workers">
               <div>
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.riskControl.records') }}</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.recordsHint') }}</p>
+                <div class="rc-queue">
+                  <span class="rc-queue__k">{{ t('admin.riskControl.queueUsage') }}</span>
+                  <span class="ld-num rc-queue__n">{{ formatNumber(status?.queue_length ?? 0) }} / {{ formatNumber(status?.queue_size ?? configForm.queue_size) }}</span>
+                  <span class="ld-num rc-queue__p">{{ queueUsagePercent }}</span>
+                </div>
+                <span class="rc-bar" aria-hidden="true"><span class="rc-bar__fill" :style="queueUsageStyle"></span></span>
+                <dl class="rc-nums rc-nums--2">
+                  <div class="rc-nums__cell"><dt>{{ t('admin.riskControl.activeWorkers') }}</dt><dd class="ld-num">{{ status?.active_workers ?? 0 }}</dd></div>
+                  <div class="rc-nums__cell"><dt>{{ t('admin.riskControl.idleWorkers') }}</dt><dd class="ld-num">{{ status?.idle_workers ?? configForm.worker_count }}</dd></div>
+                  <div class="rc-nums__cell"><dt>{{ t('admin.riskControl.processed') }}</dt><dd class="ld-num">{{ formatNumber(status?.processed ?? 0) }}</dd></div>
+                  <div class="rc-nums__cell"><dt>{{ t('admin.riskControl.droppedErrors') }}</dt><dd class="ld-num">{{ formatNumber((status?.dropped ?? 0) + (status?.errors ?? 0)) }}</dd></div>
+                </dl>
               </div>
-              <button type="button" class="btn btn-secondary inline-flex items-center gap-2" :disabled="logsLoading" @click="loadLogs">
-                <Icon name="refresh" size="sm" :class="logsLoading ? 'animate-spin' : ''" />
-                {{ t('admin.riskControl.refresh') }}
-              </button>
+              <div>
+                <div class="rc-pool__head">
+                  <span class="rc-queue__k">{{ t('admin.riskControl.workerPool') }}</span>
+                  <span class="rc-pool__meta">{{ t('admin.riskControl.workerPoolMeta', { active: status?.active_workers ?? 0, idle: status?.idle_workers ?? configForm.worker_count, total: status?.worker_count ?? configForm.worker_count }) }}</span>
+                  <span class="scope-tag rc-tag">{{ modeLabel(status?.mode ?? configForm.mode) }}</span>
+                </div>
+                <ul class="rc-slots">
+                  <li v-for="worker in workerSlots" :key="worker.id" class="rc-slot" :class="`is-${worker.state}`" v-tip="worker.label" :aria-label="`#${worker.id} ${worker.label}`">
+                    <span class="ld-num">#{{ worker.id }}</span>
+                    <StatusDot :tone="worker.state === 'active' ? 'info' : worker.state === 'idle' ? 'ok' : 'off'" />
+                  </li>
+                </ul>
+              </div>
             </div>
+          </div>
+        </section>
 
-            <div class="flex flex-col gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 dark:border-dark-700 dark:bg-dark-900/30 sm:flex-row sm:items-center sm:justify-between">
-              <div class="flex min-w-0 items-center gap-2 text-sm text-gray-700 dark:text-gray-200">
-                <Icon name="filter" size="sm" class="flex-shrink-0 text-gray-400" />
-                <span class="font-medium">{{ t('admin.riskControl.modelFilter') }}</span>
-                <span class="truncate text-gray-500 dark:text-gray-400">{{ modelFilterSummary }}</span>
-              </div>
-              <div v-if="modelFilterPreviewModels.length > 0" class="flex flex-wrap gap-1.5">
-                <span
-                  v-for="model in modelFilterPreviewModels"
-                  :key="model"
-                  class="inline-flex max-w-[180px] items-center truncate rounded-md bg-white px-2 py-1 font-mono text-xs text-gray-600 shadow-sm dark:bg-dark-800 dark:text-gray-300"
-                >
-                  {{ model }}
-                </span>
-                <span v-if="hiddenModelFilterModelCount > 0" class="inline-flex rounded-md bg-white px-2 py-1 text-xs text-gray-500 shadow-sm dark:bg-dark-800 dark:text-gray-400">
-                  +{{ hiddenModelFilterModelCount }}
-                </span>
-              </div>
+        <!-- The records: the list page in a paper — the model scope line, the filters, the table, the pager. -->
+        <section class="paper" data-test="risk-records">
+          <div class="rc-block rc-block--list">
+            <header class="rc-head">
+              <h2 class="rc-h">{{ t('admin.riskControl.records') }}</h2>
+              <SettingsHint :text="t('admin.riskControl.recordsHint')" />
+              <span class="rc-head__read ld-num">{{ formatNumber(pagination.total) }}</span>
+              <UiButton variant="ghost" icon="refresh" icon-only :loading="logsLoading" :label="t('admin.riskControl.refresh')" @click="loadLogs" />
+            </header>
+            <div class="rc-scope">
+              <Icon name="filter" size="sm" class="rc-scope__i" />
+              <span class="rc-scope__k">{{ t('admin.riskControl.modelFilter') }}</span>
+              <span class="rc-scope__v">{{ modelFilterSummary }}</span>
+              <template v-if="modelFilterPreviewModels.length > 0">
+                <span v-for="model in modelFilterPreviewModels" :key="model" class="rc-chip rc-code">{{ model }}</span>
+                <span v-if="hiddenModelFilterModelCount > 0" class="rc-chip ld-num">+{{ hiddenModelFilterModelCount }}</span>
+              </template>
             </div>
-
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
-              <Select v-model="filters.result" :options="resultOptions" @change="reloadLogsFromFirstPage" />
-              <Select v-model="filters.group_id" :options="groupFilterOptions" @change="reloadLogsFromFirstPage" />
-              <Select v-model="filters.endpoint" :options="endpointOptions" @change="reloadLogsFromFirstPage" />
-              <input v-model.trim="filters.search" type="search" class="input" :placeholder="t('admin.riskControl.filters.search')" @keyup.enter="reloadLogsFromFirstPage" />
-              <input v-model="filters.from" type="datetime-local" class="input" :title="t('admin.riskControl.filters.from')" @change="reloadLogsFromFirstPage" />
-              <input v-model="filters.to" type="datetime-local" class="input" :title="t('admin.riskControl.filters.to')" @change="reloadLogsFromFirstPage" />
+            <div class="rc-filters">
+              <label class="rc-search">
+                <span class="sr-only">{{ t('admin.riskControl.filters.search') }}</span>
+                <Icon name="search" size="sm" class="rc-search__i" />
+                <input v-model.trim="filters.search" type="search" class="rc-search__in" :placeholder="t('admin.riskControl.filters.search')" @keyup.enter="reloadLogsFromFirstPage" @change="reloadLogsFromFirstPage" />
+              </label>
+              <Select v-model="filters.result" size="sm" class="rc-sel" :options="resultOptions" @change="reloadLogsFromFirstPage" />
+              <Select v-model="filters.group_id" size="sm" class="rc-sel" :options="groupFilterOptions" @change="reloadLogsFromFirstPage" />
+              <Select v-model="filters.endpoint" size="sm" class="rc-sel" :options="endpointOptions" @change="reloadLogsFromFirstPage" />
+              <label class="rc-when">
+                <span class="rc-when__k">{{ t('admin.riskControl.filters.from') }}</span>
+                <input v-model="filters.from" type="datetime-local" class="input input--num rc-when__in" @change="reloadLogsFromFirstPage" />
+              </label>
+              <label class="rc-when">
+                <span class="rc-when__k">{{ t('admin.riskControl.filters.to') }}</span>
+                <input v-model="filters.to" type="datetime-local" class="input input--num rc-when__in" @change="reloadLogsFromFirstPage" />
+              </label>
             </div>
           </div>
 
-          <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
-              <thead class="bg-gray-50 dark:bg-dark-800">
+          <div class="rc-scroll" tabindex="0" :aria-label="t('admin.riskControl.records')">
+            <table class="rc-table">
+              <thead>
                 <tr>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.time') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.group') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.user') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.apiKey') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.endpoint') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.result') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.highest') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.actionMeta') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.latency') }}</th>
-                  <th class="px-5 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.input') }}</th>
+                  <th>{{ t('admin.riskControl.table.time') }}</th>
+                  <th>{{ t('admin.riskControl.table.user') }}</th>
+                  <th>{{ t('admin.riskControl.table.endpoint') }}</th>
+                  <th>{{ t('admin.riskControl.table.result') }}</th>
+                  <th>{{ t('admin.riskControl.table.highest') }}</th>
+                  <th>{{ t('admin.riskControl.table.actionMeta') }}</th>
+                  <th class="is-num">{{ t('admin.riskControl.table.latency') }}</th>
+                  <th>{{ t('admin.riskControl.table.input') }}</th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-gray-100 bg-white dark:divide-dark-800 dark:bg-dark-800">
-                <tr v-if="logsLoading">
-                  <td colspan="10" class="px-5 py-12 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('common.loading') }}</td>
-                </tr>
-                <tr v-else-if="logs.length === 0">
-                  <td colspan="10" class="px-5 py-12 text-center text-sm text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.emptyLogs') }}</td>
-                </tr>
+              <tbody>
+                <tr v-if="logsLoading"><td colspan="8" class="rc-state">{{ t('common.loading') }}</td></tr>
+                <tr v-else-if="logs.length === 0"><td colspan="8" class="rc-state">{{ t('admin.riskControl.emptyLogs') }}</td></tr>
                 <template v-else>
-                  <tr v-for="row in logs" :key="row.id" class="hover:bg-gray-50 dark:hover:bg-dark-700/60">
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{{ formatDateTime(row.created_at) }}</td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{{ row.group_name || '-' }}</td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      <div>{{ row.user_email || '-' }}</div>
-                      <div v-if="row.user_id" class="text-xs text-gray-400">UID {{ row.user_id }}</div>
-                    </td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">{{ row.api_key_name || '-' }}</td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      <div>{{ row.endpoint || '-' }}</div>
-                      <div class="text-xs text-gray-400">{{ row.provider || '-' }} / {{ row.model || '-' }}</div>
-                    </td>
-                    <td class="whitespace-nowrap px-5 py-4">
-                      <span class="inline-flex rounded-md px-2 py-1 text-xs font-medium" :class="resultBadgeClass(row)">
-                        {{ resultLabel(row) }}
-                      </span>
-                    </td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      <div>{{ row.highest_category || '-' }}</div>
-                      <div class="text-xs text-gray-400">{{ percent(row.highest_score) }}</div>
-                      <div v-if="row.matched_keyword" class="mt-0.5 text-xs font-medium text-red-600 dark:text-red-300" :title="t('admin.riskControl.matchedKeyword') + ': ' + row.matched_keyword">
-                        {{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}
+                  <tr v-for="row in logs" :key="row.id">
+                    <td class="ld-num rc-time">{{ formatDateTime(row.created_at) }}</td>
+                    <td>
+                      <div class="ld-c">
+                        <span class="ld-c__p rc-wrap">{{ row.user_email || '-' }}</span>
+                        <span class="ld-c__s">
+                          <template v-if="row.user_id">UID {{ row.user_id }}<span class="ld-sep">·</span></template>{{ row.group_name || '-' }}<span class="ld-sep">·</span>{{ row.api_key_name || '-' }}
+                        </span>
                       </div>
                     </td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      <div>{{ violationCountText(row) }}</div>
-                      <div class="text-xs text-gray-400">
-                        {{ row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}
-                        <span v-if="row.auto_banned"> / {{ t('admin.riskControl.autoBanned') }}</span>
-                      </div>
-                      <button
-                        v-if="canManage && canUnbanRow(row)"
-                        type="button"
-                        class="mt-2 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-emerald-900/60 dark:bg-emerald-900/20 dark:text-emerald-300 dark:hover:bg-emerald-900/30"
-                        :disabled="unbanningUserID === row.user_id"
-                        @click="unbanUser(row)"
-                      >
-                        <Icon name="checkCircle" size="xs" :class="unbanningUserID === row.user_id ? 'animate-spin' : ''" />
-                        {{ unbanningUserID === row.user_id ? t('common.processing') : t('admin.riskControl.unbanUser') }}
-                      </button>
-                    </td>
-                    <td class="whitespace-nowrap px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      <div>{{ latencyText(row.upstream_latency_ms) }}</div>
-                      <div v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="text-xs text-gray-400">
-                        {{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}
+                    <td>
+                      <div class="ld-c">
+                        <span class="ld-c__p rc-code rc-path"><template v-for="(piece, i) in breakPoints(row.endpoint || '-')" :key="i">{{ piece }}<wbr /></template></span>
+                        <span class="ld-c__s rc-wrap">{{ row.provider || '-' }} / {{ row.model || '-' }}</span>
                       </div>
                     </td>
-                    <td class="w-[320px] max-w-sm px-5 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      <button
-                        type="button"
-                        class="group flex w-full min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-gray-100 dark:hover:bg-dark-700"
-                        :title="inputSummaryText(row)"
-                        @click="openInputDetail(row)"
-                      >
-                        <span class="min-w-0 flex-1 truncate">{{ inputSummaryText(row) }}</span>
-                        <Icon name="eye" size="xs" class="flex-shrink-0 text-gray-300 transition-colors group-hover:text-primary-500 dark:text-gray-500" />
-                      </button>
+                    <td><span class="ld-state" :class="{ 'is-quiet': resultTone(row) === 'ok' }"><StatusDot :tone="resultTone(row)" />{{ resultLabel(row) }}</span></td>
+                    <td>
+                      <div class="ld-c">
+                        <span class="ld-c__p">{{ row.highest_category || '-' }}</span>
+                        <span class="ld-c__s ld-num">{{ percent(row.highest_score) }}</span>
+                        <span v-if="row.matched_keyword" class="ld-c__s rc-hit rc-wrap">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
+                      </div>
+                    </td>
+                    <td class="rc-act">
+                      <div class="ld-c">
+                        <span class="ld-c__p">{{ violationCountText(row) }}</span>
+                        <span class="ld-c__s">{{ row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}<template v-if="row.auto_banned"><span class="ld-sep">·</span>{{ t('admin.riskControl.autoBanned') }}</template></span>
+                        <button v-if="canManage && canUnbanRow(row)" type="button" class="btn btn--secondary btn--sm rc-unban" :disabled="unbanningUserID === row.user_id" @click="unbanUser(row)">
+                          <Icon name="checkCircle" size="xs" />{{ unbanningUserID === row.user_id ? t('common.processing') : t('admin.riskControl.unbanUser') }}
+                        </button>
+                      </div>
+                    </td>
+                    <td class="is-num rc-lat">
+                      <div class="ld-c ld-c--end">
+                        <span class="ld-c__p ld-num">{{ latencyText(row.upstream_latency_ms) }}</span>
+                        <span v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="ld-c__s">{{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}</span>
+                      </div>
+                    </td>
+                    <td class="rc-input">
+                      <div class="rc-input__row">
+                        <TruncatedTextPopover class="rc-input__text line-clamp-3" :text="inputSummaryText(row)" enabled />
+                        <button type="button" class="ld-op" :aria-label="t('admin.riskControl.inputDetailTitle')" v-tip="t('admin.riskControl.inputDetailTitle')" data-test="risk-input-open" @click="openInputDetail(row)">
+                          <Icon name="eye" size="sm" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 </template>
@@ -370,24 +231,29 @@
 
           <Pagination
             v-if="pagination.total > 0"
+            class="ld-pager"
             :page="pagination.page"
             :total="pagination.total"
             :page-size="pagination.page_size"
             @update:page="onPageChange"
             @update:pageSize="onPageSizeChange"
           />
-        </div>
+        </section>
       </template>
 
       <BaseDialog :show="settingsOpen" :title="t('admin.riskControl.settingsTitle')" width="extra-wide" @close="settingsOpen = false">
-        <div class="space-y-6">
-          <div class="flex gap-2 overflow-x-auto border-b border-gray-100 pb-3 dark:border-dark-700">
+        <!-- Batch 3: the settings form keeps its structure; the settings desk's token bridge (desk.css, .set-desk) maps the
+             palette utilities to the theme's state inks and squares the corners, the tabs are the desk's quiet tabs. -->
+        <div class="space-y-6 set-desk rc-settings">
+          <div class="rc-tabs" role="tablist">
             <button
               v-for="tab in settingsTabs"
               :key="tab.id"
               type="button"
-              class="inline-flex whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors"
-              :class="activeSettingsTab === tab.id ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-white'"
+              role="tab"
+              class="rc-tab"
+              :class="{ 'is-on': activeSettingsTab === tab.id }"
+              :aria-selected="activeSettingsTab === tab.id ? 'true' : 'false'"
               @click="activeSettingsTab = tab.id"
             >
               {{ tab.label }}
@@ -629,7 +495,7 @@
                         <div class="flex items-start justify-between gap-2">
                           <div class="min-w-0">
                             <div class="flex min-w-0 flex-wrap items-center gap-2">
-                              <span class="truncate font-mono text-sm font-semibold text-gray-900 dark:text-white">{{ row.masked || '-' }}</span>
+                              <span class="wrap-anywhere font-mono text-sm font-semibold text-gray-900 dark:text-white">{{ row.masked || '-' }}</span>
                               <span
                                 class="inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium"
                                 :class="row.configured ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'bg-purple-50 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300'"
@@ -662,7 +528,7 @@
                     </div>
 
                     <div v-if="canToggleApiKeyRows" class="flex items-center justify-between gap-3 rounded-lg border border-dashed border-gray-200 bg-white px-3 py-2 text-xs text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400">
-                      <span class="min-w-0 truncate">
+                      <span class="min-w-0 wrap-anywhere">
                         {{ apiKeyRowsExpanded ? t('admin.riskControl.apiKeyRowsExpanded', { count: apiKeyRows.length }) : t('admin.riskControl.apiKeyRowsCollapsed', { count: hiddenApiKeyRowCount }) }}
                       </span>
                       <button
@@ -704,7 +570,7 @@
                     <div class="mt-3 max-h-52 space-y-2 overflow-y-auto pr-1">
                       <div v-for="score in moderationScoreRows" :key="score.category">
                         <div class="mb-1 flex items-center justify-between gap-3 text-xs">
-                          <span class="truncate text-gray-600 dark:text-gray-300">{{ score.category }}</span>
+                          <span class="wrap-anywhere text-gray-600 dark:text-gray-300">{{ score.category }}</span>
                           <span class="font-mono text-gray-500 dark:text-gray-400">{{ percent(score.score) }} / {{ percent(score.threshold) }}</span>
                         </div>
                         <div class="h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
@@ -759,7 +625,7 @@
                   @click="toggleGroup(group.id)"
                 >
                   <span class="min-w-0">
-                    <span class="block truncate text-sm font-semibold text-gray-900 dark:text-white">{{ group.name }}</span>
+                    <span class="block wrap-anywhere text-sm font-semibold text-gray-900 dark:text-white">{{ group.name }}</span>
                     <span class="mt-1 inline-flex rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:bg-dark-700 dark:text-gray-400">{{ group.platform }}</span>
                   </span>
                   <span
@@ -952,7 +818,7 @@
               >
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
-                    <label class="block truncate text-sm font-semibold text-gray-900 dark:text-white" :for="`risk-threshold-${row.category}`">
+                    <label class="block wrap-anywhere text-sm font-semibold text-gray-900 dark:text-white" :for="`risk-threshold-${row.category}`">
                       {{ row.category }}
                     </label>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -1085,62 +951,48 @@
         width="wide"
         @close="closeInputDetail"
       >
-        <div v-if="inputDetailRow" class="space-y-5">
-          <div class="text-sm break-words" data-test="audit-engine-meta">
-            <span class="font-medium">{{ t('admin.riskControl.auditSource') }}: </span>
+        <div v-if="inputDetailRow" class="rc-detail">
+          <p class="rc-detail__src" data-test="audit-engine-meta">
+            <span class="rc-detail__k">{{ t('admin.riskControl.auditSource') }}</span>
             <template v-if="inputDetailRow.engine_meta">
               {{ engineLabel(inputDetailRow.engine_meta.engine) }} · {{ inputDetailRow.engine_meta.model || '-' }} · {{ inputDetailRow.engine_meta.rules_version || '-' }}
               <span v-if="inputDetailRow.engine_meta.skipped_images"> · {{ t('admin.riskControl.skippedImages', { count: inputDetailRow.engine_meta.skipped_images }) }}</span>
             </template>
             <template v-else>{{ ['cyber_policy', 'keyword_block', 'hash_block'].includes(inputDetailRow.action) ? '-' : t('admin.riskControl.legacyAuditSource') }}</template>
-          </div>
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/70">
-              <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.time') }}</p>
-              <p class="mt-1 truncate text-sm font-semibold text-gray-900 dark:text-white">{{ formatDateTime(inputDetailRow.created_at) }}</p>
+          </p>
+          <dl class="dkv rc-detail__kv">
+            <div>
+              <dt>{{ t('admin.riskControl.table.time') }}</dt>
+              <dd class="ld-num">{{ formatDateTime(inputDetailRow.created_at) }}</dd>
             </div>
-            <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/70">
-              <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.user') }}</p>
-              <p class="mt-1 truncate text-sm font-semibold text-gray-900 dark:text-white">{{ inputDetailRow.user_email || '-' }}</p>
+            <div>
+              <dt>{{ t('admin.riskControl.table.user') }}</dt>
+              <dd class="rc-wrap">{{ inputDetailRow.user_email || '-' }}</dd>
             </div>
-            <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/70">
-              <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.result') }}</p>
-              <span class="mt-1 inline-flex rounded-md px-2 py-1 text-xs font-medium" :class="resultBadgeClass(inputDetailRow)">
-                {{ resultLabel(inputDetailRow) }}
-              </span>
+            <div>
+              <dt>{{ t('admin.riskControl.table.result') }}</dt>
+              <dd><span class="ld-state"><StatusDot :tone="resultTone(inputDetailRow)" />{{ resultLabel(inputDetailRow) }}</span></dd>
             </div>
-            <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/70">
-              <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('admin.riskControl.table.highest') }}</p>
-              <p class="mt-1 truncate text-sm font-semibold text-gray-900 dark:text-white">
-                {{ inputDetailRow.highest_category || '-' }} / {{ percent(inputDetailRow.highest_score) }}
-              </p>
+            <div>
+              <dt>{{ t('admin.riskControl.table.highest') }}</dt>
+              <dd>{{ inputDetailRow.highest_category || '-' }} / <span class="ld-num">{{ percent(inputDetailRow.highest_score) }}</span></dd>
             </div>
-            <div v-if="inputDetailRow.matched_keyword" class="rounded-lg border border-red-100 bg-red-50 p-4 dark:border-red-900/60 dark:bg-red-900/20">
-              <p class="text-xs font-medium text-red-500 dark:text-red-300">{{ t('admin.riskControl.matchedKeyword') }}</p>
-              <p class="mt-1 truncate text-sm font-semibold text-red-700 dark:text-red-200" :title="inputDetailRow.matched_keyword">{{ inputDetailRow.matched_keyword }}</p>
+            <div v-if="inputDetailRow.matched_keyword" class="rc-detail__wide">
+              <dt>{{ t('admin.riskControl.matchedKeyword') }}</dt>
+              <dd class="rc-hit rc-wrap">{{ inputDetailRow.matched_keyword }}</dd>
             </div>
-          </div>
-
-          <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm dark:border-dark-700 dark:bg-dark-800">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.riskControl.inputDetailContent') }}</p>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ inputDetailRow.endpoint || '-' }} · {{ inputDetailRow.provider || '-' }} / {{ inputDetailRow.model || '-' }}
-                </p>
-              </div>
-              <span v-if="inputDetailRow.group_name" class="inline-flex rounded-md bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 dark:bg-sky-900/20 dark:text-sky-300">
-                {{ inputDetailRow.group_name }}
-              </span>
-            </div>
-            <pre class="mt-4 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-gray-950 p-4 text-sm leading-6 text-gray-100 shadow-inner dark:bg-black/50">{{ inputDetailText }}</pre>
-          </div>
+          </dl>
+          <section class="rc-detail__body">
+            <header class="rc-head">
+              <h3 class="rc-h">{{ t('admin.riskControl.inputDetailContent') }}</h3>
+              <span class="rc-head__read rc-wrap">{{ inputDetailRow.endpoint || '-' }} · {{ inputDetailRow.provider || '-' }} / {{ inputDetailRow.model || '-' }}<template v-if="inputDetailRow.group_name"><span class="ld-sep">·</span>{{ inputDetailRow.group_name }}</template></span>
+            </header>
+            <pre class="rc-pre">{{ inputDetailText }}</pre>
+          </section>
         </div>
 
         <template #footer>
-          <div class="flex justify-end">
-            <button type="button" class="btn btn-secondary" @click="closeInputDetail">{{ t('common.close') }}</button>
-          </div>
+          <UiButton variant="secondary" :label="t('common.close')" @click="closeInputDetail" />
         </template>
       </BaseDialog>
     </div>
@@ -1151,8 +1003,18 @@
 import { computed, onMounted, onUnmounted, reactive, ref, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import '@/views/admin/settings/desk/desk.css'
+import '@/components/admin/listDesk/listDesk.css'
+import { vTip } from '@/utils/tip'
 import Icon from '@/components/icons/Icon.vue'
+import { breakPoints } from '@/components/admin/audit/auditRows'
 import Select from '@/components/common/Select.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -1864,11 +1726,35 @@ async function loadAll() {
   }
 }
 
+/** When the status last arrived: the bar's "updated at". */
+const statusAt = ref<Date | null>(null)
+const statusStamp = computed(() => (statusAt.value ? stampTime(statusAt.value) : null))
+/** Review is running: the switch on, enabled and not off. */
+const runtimeOn = computed(() => !!status.value?.risk_control_enabled && configForm.enabled && configForm.mode !== 'off')
+
+/** Batch 3: colour only where a number means trouble (blocked, errors), never per metric. */
+function metricTone(key: string): string {
+  if (key === 'blocked' && (status.value?.pre_block_blocked ?? 0) > 0) return 'rc-err'
+  if (key === 'errors' && (status.value?.pre_block_errors ?? 0) > 0) return 'rc-warnv'
+  return ''
+}
+function keyTone(value: ContentModerationAPIKeyStatus['status']): StatusDotTone {
+  return value === 'ok' ? 'ok' : value === 'error' ? 'back' : value === 'frozen' ? 'error' : 'off'
+}
+/** A record's result as a dot: blocked red, an error amber, a hit amber, a pass green. */
+function resultTone(row: ContentModerationLog): StatusDotTone {
+  if (row.action === 'block' || row.action === 'keyword_block' || row.action === 'cyber_policy') return 'error'
+  if (row.action === 'error' || row.error) return 'back'
+  if (row.flagged) return 'back'
+  return 'ok'
+}
+
 async function loadStatus(silent = true) {
   statusLoading.value = true
   try {
     const runtimeStatus = await adminAPI.riskControl.getStatus()
     status.value = runtimeStatus
+    statusAt.value = new Date()
     if ((runtimeStatus.engine ?? 'openai') === configForm.engine && Array.isArray(runtimeStatus.api_key_statuses)) {
       configForm.api_key_statuses = [...runtimeStatus.api_key_statuses]
       prunePendingDeleteAPIKeyHashes()
@@ -2251,29 +2137,6 @@ function resultLabel(row: ContentModerationLog): string {
   return t('admin.riskControl.result.pass')
 }
 
-function resultBadgeClass(row: ContentModerationLog): string {
-  if (row.action === 'block' || row.action === 'keyword_block' || row.action === 'cyber_policy') return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-  if (row.action === 'error' || row.error) return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-  if (row.flagged) return 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300'
-  return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-}
-
-function workerSlotClass(state: WorkerSlotState): string {
-  if (state === 'active') {
-    return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/60 dark:bg-sky-900/20 dark:text-sky-300'
-  }
-  if (state === 'idle') {
-    return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-900/20 dark:text-emerald-300'
-  }
-  return 'border-gray-100 bg-white text-gray-400 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-500'
-}
-
-function workerDotClass(state: WorkerSlotState): string {
-  if (state === 'active') return 'bg-sky-500'
-  if (state === 'idle') return 'bg-emerald-500'
-  return 'bg-gray-300 dark:bg-dark-500'
-}
-
 function percent(value: number): string {
   if (!Number.isFinite(value)) return '-'
   return `${(value * 100).toFixed(1)}%`
@@ -2484,3 +2347,543 @@ onUnmounted(() => {
   }
 })
 </script>
+
+<style scoped>
+/* Risk control (batch 3): papers like the ops page's — an overview band, the runtime blocks, the records as a list on
+   paper. Square structure, hairlines, colour only for state. */
+.rc {
+  display: grid;
+  /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.rc-loading {
+  padding: 64px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+.rc-band {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.rc-band__cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px 14px;
+  border-right: 1px solid var(--line);
+}
+.rc-band__cell:last-child {
+  border-right: 0;
+}
+.rc-band__k {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.rc-band__v {
+  color: var(--ink-1);
+  font-size: 22px;
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.rc-band__s {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rc-band__meta {
+  min-width: 0;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.rc-engine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 20px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rc-warn {
+  color: var(--warn-ink);
+}
+.rc-split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+}
+.rc-split > .rc-block + .rc-block {
+  border-left: 1px solid var(--line);
+}
+.rc-block {
+  min-width: 0;
+  padding: 16px 20px 18px;
+}
+.rc-block--list {
+  padding-bottom: 12px;
+}
+.rc-head {
+  display: flex;
+  min-height: 32px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 10px;
+}
+.rc-h {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 15px;
+  font-weight: var(--fw-strong);
+}
+.rc-head__read {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rc-tag {
+  margin-left: auto;
+}
+.rc-nums {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+.rc-nums--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.rc-nums__cell {
+  min-width: 0;
+  padding: 10px 12px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.rc-nums__cell dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.rc-nums__cell dd {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: 22px;
+  font-weight: var(--fw-medium);
+  line-height: 1.3;
+}
+.rc-err {
+  color: var(--err-ink) !important;
+}
+.rc-warnv {
+  color: var(--warn-ink) !important;
+}
+.rc-keys {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-key {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.rc-key__id {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.rc-key__n {
+  color: var(--ink-3);
+}
+.rc-key__nums {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0 18px;
+  margin: 0;
+  text-align: right;
+}
+.rc-key__nums dt {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.rc-key__nums dd {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.rc-key__sum {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.rc-bar {
+  position: relative;
+  display: block;
+  height: 2px;
+  grid-column: 1 / -1;
+  background: var(--line);
+}
+.rc-bar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--ink-2);
+}
+.rc-empty {
+  margin: 0;
+  padding: 18px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.rc-code {
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.rc-wrap {
+  overflow-wrap: anywhere;
+}
+/* A path breaks only after its slashes, dots, dashes and underscores (the <wbr> marks), never inside a word. */
+.rc-path {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+/* Short words that read as one: "未发邮件", "排队 13 ms". */
+.rc-act .ld-c__s,
+.rc-lat .ld-c__s {
+  white-space: nowrap;
+}
+.rc-workers {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+  gap: 24px;
+}
+.rc-queue,
+.rc-pool__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.rc-queue__k {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.rc-queue__n,
+.rc-pool__meta {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.rc-queue__p {
+  margin-left: auto;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.rc-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-slot {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rc-slot.is-disabled {
+  color: var(--ink-4);
+}
+.rc-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 10px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.rc-scope__i {
+  color: var(--ink-3);
+}
+.rc-scope__k {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.rc-scope__v {
+  overflow-wrap: anywhere;
+}
+.rc-chip {
+  padding: 1px 6px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+}
+.rc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.rc-search {
+  position: relative;
+  display: inline-flex;
+  width: 240px;
+  height: 32px;
+  align-items: center;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.rc-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+.rc-search__i {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.rc-search__in {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px 0 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  outline: none;
+}
+.rc-search__in::placeholder {
+  color: var(--ink-3);
+}
+.rc-sel {
+  width: 150px;
+}
+.rc-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.rc-when__k {
+  flex: none;
+  white-space: nowrap;
+}
+.rc-when__in {
+  width: 200px;
+  min-width: 0;
+  height: 32px;
+  font-size: var(--fs-small);
+}
+.rc-scroll {
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+}
+.rc-scroll:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.rc-table {
+  width: 100%;
+  min-width: 1080px;
+  border-collapse: collapse;
+}
+.rc-table th {
+  height: 40px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.rc-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  vertical-align: middle;
+}
+.rc-table th:first-child,
+.rc-table td:first-child {
+  padding-left: 20px;
+}
+.rc-table th:last-child,
+.rc-table td:last-child {
+  padding-right: 16px;
+}
+.rc-table .is-num {
+  text-align: right;
+}
+.rc-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.rc-state {
+  padding: 48px 12px !important;
+  color: var(--ink-3) !important;
+  text-align: center;
+}
+.rc-time {
+  color: var(--ink-2) !important;
+  white-space: nowrap;
+}
+.rc-hit {
+  color: var(--err-ink);
+}
+.rc-unban {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+.rc-input {
+  width: 300px;
+}
+.rc-input__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.rc-input__text {
+  min-width: 0;
+  flex: 1;
+  color: var(--ink-2);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.rc-detail {
+  display: grid;
+  gap: 14px;
+}
+.rc-detail__src {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.rc-detail__k {
+  margin-right: 8px;
+  color: var(--ink-3);
+}
+.rc-detail__kv {
+  --dkv-cols: 4;
+}
+.rc-detail__wide {
+  grid-column: 1 / -1;
+}
+.rc-pre {
+  margin: 0;
+  max-height: 420px;
+  overflow: auto;
+  padding: 12px 14px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-1);
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.rc-tab {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.rc-tab:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.rc-tab.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.rc-tab:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (max-width: 1279px) {
+  .rc-split,
+  .rc-workers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-split > .rc-block + .rc-block {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+@media (max-width: 767px) {
+  .rc-band {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rc-band__cell:nth-child(2n) {
+    border-right: 0;
+  }
+  .rc-band__cell:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+  .rc-nums {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rc-detail__kv {
+    --dkv-cols: 2;
+  }
+  .rc-search,
+  .rc-sel,
+  .rc-when__in {
+    width: 100%;
+  }
+  .rc-when {
+    width: 100%;
+  }
+  .rc-key {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rc-key__nums {
+    text-align: left;
+  }
+}
+</style>

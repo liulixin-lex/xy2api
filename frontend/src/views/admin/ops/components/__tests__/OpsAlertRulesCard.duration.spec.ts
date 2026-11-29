@@ -18,7 +18,14 @@ vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showS
 
 async function openRule() {
   const wrapper = shallowMount(OpsAlertRulesCard, {
-    global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' } } },
+    global: {
+      stubs: {
+        BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
+        // The rules sit in a settings-desk section; its actions and the editor's buttons render as plain buttons.
+        SettingsSection: { template: '<section><slot name="actions" /><slot /></section>' },
+        UiButton: { props: ['label', 'disabled', 'loading'], template: '<button type="button" :disabled="disabled">{{ label }}</button>' }
+      }
+    },
   })
   await flushPromises()
   await wrapper.findAll('button').find(b => b.text().includes('admin.ops.alertRules.create'))!.trigger('click')
