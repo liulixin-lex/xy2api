@@ -123,9 +123,22 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
     expect(row.success.classes()).toContain('text-amber-600')
     expect(row.ttft.classes()).toContain('text-amber-600')
     expect(row.dot.classes()).toContain(MONITOR_FILL.ok)
-    // The cache is one metric too: the row reads it the way the KPI does.
-    expect(kpi.cache.classes()).toContain('text-emerald-600')
-    expect(row.cache.find('.text-emerald-600').exists()).toBe(true)
+    // Zero / zero cache floors: the backend says cache misses never affect health, so neither place rates the cache.
+    expect(kpi.cache.classes()).toEqual(['v2-kpi__v'])
+    expect(kpi.cache.find('.v2-dot').exists()).toBe(false)
+    expect(row.cache.findAll('*').concat(row.cache).some((w) => w.classes().some((c) => /^text-(emerald|amber|red)-/.test(c)))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('rates the cache in both places once the operator sets its floors', async () => {
+    // Cache floors 20% warning / 5% critical; a 12% cache rate → warning.
+    const floors = { ...DEFAULTS, warning_cache_rate: 0.2, critical_cache_rate: 0.05 }
+    const { wrapper, kpi, row } = await render(metric(0.01, 1200, { rate: 0.12, denominator: 100 }), {
+      overall: 'healthy', error_rate: 'healthy', ttft: 'healthy', cache: 'warning',
+      score: 90.4, error_rate_score: 95, ttft_score: 100, cache_score: 12, minimum_sample: 50, thresholds: floors,
+    })
+    expect(kpi.cache.classes()).toContain('text-amber-600')
+    expect(row.cache.find('.text-amber-600').exists()).toBe(true)
     wrapper.unmount()
   })
 

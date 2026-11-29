@@ -168,11 +168,20 @@ export type HealthMetric = 'overall' | 'error_rate' | 'ttft' | 'cache'
 const STATE_BAND: Record<HealthState, MonitorBand> = { healthy: 'ok', warning: 'warn', critical: 'err', unknown: 'none' }
 
 /**
+ * Whether the backend rates the cache at all: with zero / zero floors (the default) cache misses never affect health
+ * and its "healthy" means "not judged", so the cache rate is an unrated figure until an operator sets the floors.
+ */
+export function cacheRated(health: MonitorHealth | null | undefined): boolean {
+  const t = health?.thresholds
+  return (t?.warning_cache_rate ?? 0) > 0 || (t?.critical_cache_rate ?? 0) > 0
+}
+
+/**
  * A metric's band as the backend judged it (channel_monitor_v2.go): the error rate and the first token against the
  * operator's warning / critical thresholds, the blended score at 80 / 50, the cache against its floors. The KPI band
  * and the model rows both read this, so one metric is one colour on the page and a configured threshold moves both;
- * the matrix keeps its continuous score ramp. Under the minimum sample the backend says unknown, and a first token
- * without samples is never judged: both stay quiet.
+ * the matrix keeps its continuous score ramp. Under the minimum sample the backend says unknown, a first token
+ * without samples is never judged, and an unrated cache (cacheRated) is not either: all stay quiet.
  */
 export function healthMetricBand(
   health: MonitorHealth | null | undefined,
@@ -180,6 +189,7 @@ export function healthMetricBand(
   ttft?: { p50_ms?: number | null } | null,
 ): MonitorBand {
   if (metric === 'ttft' && isTtftUnavailable(ttft)) return 'none'
+  if (metric === 'cache' && !cacheRated(health)) return 'none'
   const state = health?.[metric]
   return state ? STATE_BAND[state] : 'none'
 }

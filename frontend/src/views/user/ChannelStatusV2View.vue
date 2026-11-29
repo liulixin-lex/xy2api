@@ -98,7 +98,7 @@
               :label="t('channelMonitorV2.metrics.cacheRate')"
               :value="formatPercent(snapshot.metrics.cache_rate)"
               :detail="t('channelMonitorV2.metrics.cacheDetail')"
-              :band="healthMetricBand(snapshot.health, 'cache')"
+              :band="cacheRated(snapshot.health) ? healthMetricBand(snapshot.health, 'cache') : undefined"
             />
             <MetricCell
               v-if="showThroughput"
@@ -312,6 +312,7 @@ import {
   formatMonitorTokensPerSecond,
   tokensPerSecondFromTpm,
   monitorErrorCategoryLabel,
+  cacheRated,
   healthMetricBand,
 } from '@/features/channel-monitor-v2/monitorFormat'
 import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'

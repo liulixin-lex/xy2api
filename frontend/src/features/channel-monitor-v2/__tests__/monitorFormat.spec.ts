@@ -10,6 +10,7 @@ import {
   formatMonitorSuccessRateFromError,
   formatMonitorThroughput,
   formatMonitorTokensPerSecond,
+  cacheRated,
   healthFillClass,
   healthMetricBand,
   healthScoreClass,
@@ -159,7 +160,11 @@ describe('monitorFormat accuracy', () => {
     expect(healthMetricBand(health, 'overall')).toBe('warn')
     expect(healthMetricBand(health, 'error_rate')).toBe('warn')
     expect(healthMetricBand(health, 'ttft', { p50_ms: 4000 })).toBe('ok')
-    expect(healthMetricBand(health, 'cache')).toBe('err')
+    expect(healthMetricBand(health, 'cache')).toBe('none') // zero / zero floors: the cache is not rated
+    const floors = { warning_error_rate: 0.05, critical_error_rate: 0.2, target_ttft_ms: 3000, warning_ttft_ms: 3000, critical_ttft_ms: 10000, warning_cache_rate: 0.2, critical_cache_rate: 0.05, error_weight: 0.6, ttft_weight: 0.2, cache_weight: 0.2 }
+    expect(cacheRated(health)).toBe(false)
+    expect(cacheRated({ ...health, thresholds: floors })).toBe(true)
+    expect(healthMetricBand({ ...health, thresholds: floors }, 'cache')).toBe('err')
     expect(healthMetricBand({ ...health, error_rate: 'unknown' }, 'error_rate')).toBe('none')
     expect(healthMetricBand(null, 'overall')).toBe('none')
   })
