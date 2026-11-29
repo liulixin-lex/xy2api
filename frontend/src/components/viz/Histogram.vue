@@ -51,7 +51,9 @@ const markText = (key: string, ms: number) => (props.fmtMark ? props.fmtMark(key
 const L = 16
 const R = 16
 const B = 30
-/* Percentile label rows: 13px apart, so two stacked labels never touch (a 10.5px label is ~12.7px tall). */
+/** A second row of bucket labels, and the room kept between two labels on one row. */
+const LABEL_ROW = 14
+const LABEL_GAP = 6
 /** A percentile label's row: 12px digits (round 10) and their background. */
 const ROW = 15
 
@@ -67,11 +69,16 @@ const layout = computed(() => {
   const n = Math.max(1, d.buckets.length)
   const bw = (W - L - R) / n
   const max = Math.max(1, ...d.buckets.map((b) => b.count ?? 0))
-  const by = H - B + 0.5
-  const grid = [1, 2, 3].map((k) => Math.round(T + (H - B - T) * (1 - k / 3)) + 0.5)
+  /* Bucket labels are centred under their bars. When two neighbours would touch (narrow bars, "100–200 ms"), every
+     other label drops to a second row, so each keeps twice the room and none is cut or hidden. */
+  const labW = d.buckets.map((b) => (b.label ? measure(b.label, 'axis') : 0))
+  const stagger = labW.some((w, i) => i > 0 && (w + labW[i - 1]) / 2 + LABEL_GAP > bw)
+  const base = H - B - (stagger ? LABEL_ROW : 0)
+  const by = base + 0.5
+  const grid = [1, 2, 3].map((k) => Math.round(T + (base - T) * (1 - k / 3)) + 0.5)
   const bars = d.buckets.map((b, i) => {
     const c = b.count ?? 0
-    const h = c > 0 ? Math.max(2, (c / max) * (H - B - T)) : 0
+    const h = c > 0 ? Math.max(2, (c / max) * (base - T)) : 0
     const focus = single && i === d.focus
     const fill = single && !focus ? `color-mix(in oklab, ${color.value} var(--single-dim, 26%), var(--surface-base))` : color.value
     const text = b.count == null ? null : fmtCount.value(b.count)
@@ -87,7 +94,7 @@ const layout = computed(() => {
     labelW: (t) => measure(t, 'mark'),
     text: (m) => markText(m.key, m.ms)
   })
-  return { W, H, T, by, bw, n, grid, bars, marks, single }
+  return { W, H, T, by, bw, n, grid, bars, marks, single, stagger }
 })
 
 /* ---------- reading ---------- */
@@ -154,7 +161,7 @@ onBeforeUnmount(() => off?.())
         <mask :id="`${uid}-bar`" maskContentUnits="objectBoundingBox">
           <rect x="0" y="0" width="1" height="1" :fill="`url(#${uid}-barg)`" />
         </mask>
-        <linearGradient :id="`${uid}-vg`" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" :y2="layout.H - B">
+        <linearGradient :id="`${uid}-vg`" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" :y2="layout.by">
           <stop v-for="s in PMARK_STOPS" :key="s[0]" :offset="s[0]" stop-color="#fff" :stop-opacity="s[1]" />
         </linearGradient>
         <mask :id="`${uid}-vm`" maskUnits="userSpaceOnUse" x="0" y="0" :width="layout.W" :height="layout.H">
@@ -178,7 +185,7 @@ onBeforeUnmount(() => off?.())
           <rect class="xy-bar" :x="b.x" :y="b.y" :width="b.w" :height="b.h" :style="{ fill: b.fill }" :mask="`url(#${uid}-bar)`" />
           <rect class="xy-bar__cap" :x="b.x" :y="b.y" :width="b.w" :height="Math.min(2, b.h)" :style="{ fill: b.fill }" />
         </template>
-        <text class="xy-axis-label" :x="b.cx" :y="layout.by + 17" text-anchor="middle">{{ b.label }}</text>
+        <text class="xy-axis-label" :x="b.cx" :y="layout.by + 17 + (layout.stagger && b.i % 2 ? LABEL_ROW : 0)" text-anchor="middle">{{ b.label }}</text>
         <g v-if="b.text != null && b.focus" class="xy-pill">
           <rect :x="b.cx - b.pw / 2" :y="b.y - 25" :width="b.pw" height="19" :style="{ fill: color }" />
           <text :x="b.cx" :y="b.y - 11.3" text-anchor="middle">{{ b.text }}</text>
