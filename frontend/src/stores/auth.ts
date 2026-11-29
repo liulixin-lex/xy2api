@@ -300,14 +300,18 @@ export const useAuthStore = defineStore('auth', () => {
    * Internal helper function
    */
   function setAuthFromResponse(response: AuthResponse): void {
-    // Store token and user
+    // A login replaces the whole session: the previous session's refresh timer,
+    // refresh token and expiry never carry over, even when this answer has none.
+    stopTokenRefresh()
     token.value = response.access_token
-
-    // Store refresh token if present
+    refreshTokenValue.value = response.refresh_token || null
+    tokenExpiresAt.value = null
     if (response.refresh_token) {
-      refreshTokenValue.value = response.refresh_token
       localStorage.setItem(REFRESH_TOKEN_KEY, response.refresh_token)
+    } else {
+      localStorage.removeItem(REFRESH_TOKEN_KEY)
     }
+    localStorage.removeItem(TOKEN_EXPIRES_AT_KEY)
 
     // Extract run_mode if present
     if (response.user.run_mode) {
@@ -372,12 +376,10 @@ export const useAuthStore = defineStore('auth', () => {
     const savedRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY)
     const savedExpiresAt = localStorage.getItem(TOKEN_EXPIRES_AT_KEY)
 
-    if (savedRefreshToken) {
-      refreshTokenValue.value = savedRefreshToken
-    }
-    if (savedExpiresAt) {
-      tokenExpiresAt.value = parseInt(savedExpiresAt, 10)
-    }
+    // The callback replaced both values (see persistOAuthTokenContext); never keep the
+    // previous session's in-memory copies when it left them empty.
+    refreshTokenValue.value = savedRefreshToken
+    tokenExpiresAt.value = savedRefreshToken && savedExpiresAt ? parseInt(savedExpiresAt, 10) : null
 
     try {
       const userData = await refreshUser()

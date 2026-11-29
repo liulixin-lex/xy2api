@@ -92,6 +92,24 @@ export function setTokenExpiresAt(expiresIn: number): void {
 }
 
 /**
+ * Replace the stored refresh token and expiry with the ones a new login returned.
+ * A login answer without them (the backend's access-token-only branch) clears the
+ * previous session's values, so no later refresh can run with an earlier identity.
+ */
+export function replaceRefreshContext(tokens: { refresh_token?: string; expires_in?: number }): void {
+  if (tokens.refresh_token) {
+    setRefreshToken(tokens.refresh_token)
+  } else {
+    localStorage.removeItem('refresh_token')
+  }
+  if (tokens.refresh_token && tokens.expires_in) {
+    setTokenExpiresAt(tokens.expires_in)
+  } else {
+    localStorage.removeItem('token_expires_at')
+  }
+}
+
+/**
  * Get authentication token from localStorage
  */
 export function getAuthToken(): string | null {
@@ -134,12 +152,7 @@ export async function login(credentials: LoginRequest): Promise<LoginResponse> {
   // Only store token if 2FA is not required
   if (!isTotp2FARequired(data)) {
     setAuthToken(data.access_token)
-    if (data.refresh_token) {
-      setRefreshToken(data.refresh_token)
-    }
-    if (data.expires_in) {
-      setTokenExpiresAt(data.expires_in)
-    }
+    replaceRefreshContext(data)
     localStorage.setItem('auth_user', JSON.stringify(data.user))
   }
 
@@ -156,12 +169,7 @@ export async function login2FA(request: TotpLogin2FARequest): Promise<AuthRespon
 
   // Store token and user data
   setAuthToken(data.access_token)
-  if (data.refresh_token) {
-    setRefreshToken(data.refresh_token)
-  }
-  if (data.expires_in) {
-    setTokenExpiresAt(data.expires_in)
-  }
+  replaceRefreshContext(data)
   localStorage.setItem('auth_user', JSON.stringify(data.user))
 
   return data
@@ -177,12 +185,7 @@ export async function register(userData: RegisterRequest): Promise<AuthResponse>
 
   // Store token and user data
   setAuthToken(data.access_token)
-  if (data.refresh_token) {
-    setRefreshToken(data.refresh_token)
-  }
-  if (data.expires_in) {
-    setTokenExpiresAt(data.expires_in)
-  }
+  replaceRefreshContext(data)
   localStorage.setItem('auth_user', JSON.stringify(data.user))
 
   return data
@@ -306,12 +309,7 @@ export function hasPendingOAuthSuggestedProfile(
 }
 
 export function persistOAuthTokenContext(tokens: Partial<OAuthTokenResponse>): void {
-  if (tokens.refresh_token) {
-    setRefreshToken(tokens.refresh_token)
-  }
-  if (tokens.expires_in) {
-    setTokenExpiresAt(tokens.expires_in)
-  }
+  replaceRefreshContext(tokens)
 }
 
 export async function prepareOAuthBindAccessTokenCookie(): Promise<void> {
@@ -689,6 +687,7 @@ export const authAPI = {
   setAuthToken,
   setRefreshToken,
   setTokenExpiresAt,
+  replaceRefreshContext,
   getAuthToken,
   getRefreshToken,
   getTokenExpiresAt,
