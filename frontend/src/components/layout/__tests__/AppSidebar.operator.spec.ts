@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { getActivePinia } from 'pinia'
 import { reactive, ref } from 'vue'
@@ -347,10 +347,10 @@ describe('AppSidebar phone shell (820px and below)', () => {
       expect(stores.app!.setMobileOpen).toHaveBeenCalledWith(true)
       ;(stores.app as { mobileOpen: boolean }).mobileOpen = true
       await flushPromises()
-      const aside = wrapper.get('aside.sidebar')
-      expect(aside.attributes('role')).toBe('dialog')
-      expect(aside.attributes('aria-modal')).toBe('true')
-      expect(aside.find('.m-grab').exists()).toBe(true)
+      const aside = asideOf(wrapper)
+      expect(aside.getAttribute('role')).toBe('dialog')
+      expect(aside.getAttribute('aria-modal')).toBe('true')
+      expect(aside.querySelector('.m-grab')).not.toBeNull()
       wrapper.unmount()
     } finally {
       restore()
@@ -516,6 +516,98 @@ describe('AppSidebar on a phone under the bulk dock', () => {
       again.unmount()
     } finally {
       view.restore()
+    }
+  })
+})
+
+// Review 2D-3: the "all" sheet said aria-modal but was a sub-layer: the page behind it still took focus and scrolled.
+describe('AppSidebar on a phone: the "all" sheet is a modal layer', () => {
+  // As in a browser: `inert` reflects the attribute (jsdom has no such property)
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, 'inert', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute('inert')
+      },
+      set(this: HTMLElement, on: boolean) {
+        if (on) this.setAttribute('inert', '')
+        else this.removeAttribute('inert')
+      }
+    })
+  })
+  afterAll(() => {
+    delete (HTMLElement.prototype as { inert?: boolean }).inert
+  })
+  it('moves out of #app, makes it inert, locks scrolling, keeps Tab inside, and gives focus back to "all" on Esc', async () => {
+    const view = liveViewport(390)
+    const app = document.body.appendChild(document.createElement('div'))
+    app.id = 'app'
+    try {
+      routeState.path = '/admin/dashboard'
+      const wrapper = (() => {
+        const w = setup('admin')
+        w.unmount()
+        return mount(AppSidebar, { attachTo: app, global: { plugins: [getActivePinia()!], stubs: { RouterLink: RouterLinkStub, Icon: true } } })
+      })()
+      ;(stores.app!.setMobileOpen as ReturnType<typeof vi.fn>).mockImplementation((v: boolean) => ((stores.app as { mobileOpen: boolean }).mobileOpen = v))
+      await flushPromises()
+      const all = app.querySelector<HTMLElement>('[data-tab="__all"]')!
+      expect(all.getAttribute('aria-controls')).toBe(asideOf(wrapper).id)
+      all.focus()
+      all.click()
+      await flushPromises()
+      const aside = asideOf(wrapper)
+      expect(app.contains(aside)).toBe(false)
+      expect(aside.parentElement).toBe(document.body)
+      expect(app.inert).toBe(true)
+      expect(document.body.classList.contains('modal-open')).toBe(true)
+      expect(document.activeElement).toBe(aside.querySelector('.nav-link.is-active'))
+
+      // Tab from the last control comes round to the first: the grab
+      const stops = Array.from(aside.querySelectorAll<HTMLElement>('button, [href]'))
+      stops[stops.length - 1].focus()
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      stops[stops.length - 1].dispatchEvent(tab)
+      expect(tab.defaultPrevented).toBe(true)
+      expect(document.activeElement).toBe(aside.querySelector('.m-grab'))
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      await flushPromises()
+      expect((stores.app as { mobileOpen: boolean }).mobileOpen).toBe(false)
+      expect(app.inert).toBe(false)
+      expect(document.body.classList.contains('modal-open')).toBe(false)
+      expect(document.activeElement).toBe(all)
+      wrapper.unmount()
+    } finally {
+      view.restore()
+      app.remove()
+    }
+  })
+
+  it('a tap on its mist closes it, focus back on "all"', async () => {
+    const view = liveViewport(390)
+    const app = document.body.appendChild(document.createElement('div'))
+    app.id = 'app'
+    try {
+      routeState.path = '/admin/dashboard'
+      setup('admin').unmount()
+      const wrapper = mount(AppSidebar, { attachTo: app, global: { plugins: [getActivePinia()!], stubs: { RouterLink: RouterLinkStub, Icon: true } } })
+      ;(stores.app!.setMobileOpen as ReturnType<typeof vi.fn>).mockImplementation((v: boolean) => ((stores.app as { mobileOpen: boolean }).mobileOpen = v))
+      await flushPromises()
+      const all = app.querySelector<HTMLElement>('[data-tab="__all"]')!
+      all.click()
+      await flushPromises()
+      const scrim = document.querySelector<HTMLElement>('.sidebar-scrim')!
+      expect(app.contains(scrim)).toBe(false)
+      scrim.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+      scrim.click()
+      await flushPromises()
+      expect(app.inert).toBe(false)
+      expect(document.activeElement).toBe(all)
+      wrapper.unmount()
+    } finally {
+      view.restore()
+      app.remove()
     }
   })
 })

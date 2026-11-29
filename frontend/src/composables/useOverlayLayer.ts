@@ -23,6 +23,14 @@ interface OverlayLayerOptions {
   onEscape?: () => void
   /** Sub-layer only: how to close it when a modal layer opens above it, without moving focus. Defaults to onEscape. */
   onCovered?: () => void
+  /** Modal only: false leaves the sub-layers below open (inert) instead of closing them (overlayStack `covers`). */
+  covers?: boolean
+  /**
+   * Where focus goes once the layer has closed when it would otherwise be lost: on the body, gone with the layer, or
+   * left in it (a tap on a mist that takes no focus, a trigger a touch never focused). Focus the user has put on
+   * something else stays there. Without it, the stack's own rules alone.
+   */
+  returnFocus?: () => HTMLElement | null | undefined
 }
 
 /**
@@ -42,9 +50,19 @@ export function useOverlayLayer(show: WatchSource<boolean>, options: OverlayLaye
     options.onEscape?.()
   }
 
+  let attached = false
   function detach() {
     document.removeEventListener('keydown', onKeydown)
     closeOverlay(token)
+    if (attached && options.returnFocus) {
+      const root = options.root.value
+      void nextTick(() => {
+        const active = document.activeElement as HTMLElement | null
+        const lost = !active || active === document.body || !active.isConnected || !!root?.contains(active) || !!active.closest('[inert]')
+        if (lost) options.returnFocus?.()?.focus({ preventScroll: true })
+      })
+    }
+    attached = false
   }
 
   // A sub-layer closes when a modal layer opens above it.
@@ -58,8 +76,9 @@ export function useOverlayLayer(show: WatchSource<boolean>, options: OverlayLaye
       // dialog or popover opened above it (7p-2).
       const switched = previous?.[0] === true && setOverlayModal(token, modal, modal ? undefined : covered)
       if (!switched) {
-        zIndex.value = openOverlay(token, { floor: options.floor, modal, root: () => options.root.value, panel, onCovered: modal ? undefined : covered })
+        zIndex.value = openOverlay(token, { floor: options.floor, modal, covers: options.covers, root: () => options.root.value, panel, onCovered: modal ? undefined : covered })
         document.addEventListener('keydown', onKeydown)
+        attached = true
       }
       await nextTick()
       if (!isTopOverlay(token)) return

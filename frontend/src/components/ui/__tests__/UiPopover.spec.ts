@@ -4,6 +4,12 @@ import { nextTick } from 'vue'
 import UiPopover from '../UiPopover.vue'
 import { closeOverlay, openOverlay } from '@/utils/overlayStack'
 
+// (a phone's sheet has a grab with an accessible name)
+vi.mock('vue-i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-i18n')>()),
+  useI18n: () => ({ t: (key: string) => key })
+}))
+
 const wrappers: VueWrapper[] = []
 const html = document.documentElement
 
@@ -362,5 +368,111 @@ describe('UiPopover · keyboard', () => {
     await w.setProps({ open: true })
     await settle()
     expect(document.activeElement).toBe(anchor)
+  })
+})
+
+// Review 2D-3: on a phone the popover is a bottom sheet over a full-screen mist, so it is a modal layer.
+describe('UiPopover · a phone (820px and below)', () => {
+  function phonePopover(role: string, slot: string, keyboard = false) {
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: !/min-width:\s*821px/.test(query),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    }) as unknown as MediaQueryList)
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(() => [rect(0, 0, 10, 10)] as unknown as DOMRectList)
+    const realMatches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, sel: string) {
+      if (sel === ':focus-visible') return keyboard && this === document.activeElement
+      return realMatches.call(this, sel)
+    })
+    const app = document.body.appendChild(document.createElement('div'))
+    app.id = 'app'
+    const anchor = app.appendChild(document.createElement('button'))
+    anchor.textContent = 'Filter'
+    anchor.getBoundingClientRect = () => rect(100, 50, 80, 30)
+    const w = mount(UiPopover, {
+      props: { open: false, anchor, role, 'onUpdate:open': (v: boolean) => w.setProps({ open: v }) } as never,
+      slots: { default: slot },
+      attachTo: document.body
+    })
+    wrappers.push(w)
+    return { w, anchor, app }
+  }
+  const FIELDS = '<button class="one">One</button><button class="two">Two</button>'
+  const tab = (shiftKey = false) => {
+    const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })
+    ;(document.activeElement as HTMLElement).dispatchEvent(e)
+    return e
+  }
+
+  it('takes focus in, makes the page inert, locks its scroll and keeps Tab inside; Esc gives focus back to the trigger', async () => {
+    const { w, anchor, app } = phonePopover('dialog', FIELDS)
+    anchor.focus()
+    await w.setProps({ open: true })
+    await settle()
+    expect(panel()!.contains(document.activeElement)).toBe(true)
+    expect(app.inert).toBe(true)
+    expect(document.body.classList.contains('modal-open')).toBe(true)
+    // Tab wraps inside the panel (its grab first) instead of closing it
+    ;(panel()!.querySelector('.two') as HTMLElement).focus()
+    expect(tab().defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(panel()!.querySelector('.m-grab'))
+    expect(tab(true).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(panel()!.querySelector('.two'))
+    expect(w.emitted('update:open')).toBeUndefined()
+
+    escape()
+    await settle()
+    expect(w.emitted('update:open')).toEqual([[false]])
+    expect(app.inert).toBe(false)
+    expect(document.body.classList.contains('modal-open')).toBe(false)
+    expect(document.activeElement).toBe(anchor)
+  })
+
+  it('a tap on the mist closes it and focus is back on the trigger, though the tap gave it no focus', async () => {
+    const { w, anchor } = phonePopover('dialog', FIELDS)
+    await w.setProps({ open: true })
+    await settle()
+    const scrim = document.querySelector<HTMLElement>('.m-pop-scrim')!
+    // the mist takes the page's scrolling: no wheel or touch move goes through
+    const move = new Event('touchmove', { bubbles: true, cancelable: true })
+    scrim.dispatchEvent(move)
+    expect(move.defaultPrevented).toBe(true)
+    press(scrim)
+    scrim.click()
+    await settle()
+    expect(w.emitted('update:open')?.[0]).toEqual([false])
+    expect(document.activeElement).toBe(anchor)
+  })
+
+  it('a menu opened from the keyboard keeps its arrow keys and starts on its first item', async () => {
+    const { w, anchor } = phonePopover('menu', '<button class="menu__item" role="menuitem">A</button><button class="menu__item" role="menuitem">B</button>', true)
+    anchor.focus()
+    await w.setProps({ open: true })
+    await settle()
+    expect((document.activeElement as HTMLElement).textContent).toBe('A')
+    ;(document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }))
+    expect((document.activeElement as HTMLElement).textContent).toBe('B')
+  })
+
+  it('leaves the bar it rose from open under it (inert), rather than closing it', async () => {
+    const { w } = phonePopover('dialog', FIELDS)
+    const bar = Symbol('bar')
+    const barRoot = document.body.appendChild(document.createElement('div'))
+    const covered = vi.fn()
+    openOverlay(bar, { modal: false, root: () => barRoot, panel: () => barRoot, onCovered: covered })
+    try {
+      await w.setProps({ open: true })
+      await settle()
+      expect(covered).not.toHaveBeenCalled()
+      expect(barRoot.inert).toBe(true)
+    } finally {
+      closeOverlay(bar)
+    }
   })
 })

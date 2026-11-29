@@ -1,5 +1,8 @@
 <template>
+  <!-- A phone: the "all" sheet is a modal layer, on body (the page behind it, #app, is made inert) -->
+  <Teleport to="body" :disabled="!phone">
   <aside
+    :id="sheetId"
     ref="asideRef"
     class="sidebar"
     :class="{ 'is-mobile-open': mobileOpen }"
@@ -158,12 +161,15 @@
   <transition name="fade">
     <div v-if="mobileOpen" class="sidebar-scrim" :data-metric="(phone && shellMetric) || undefined" @click="closeMobile" @wheel.prevent @touchmove.prevent></div>
   </transition>
+  </Teleport>
 
   <!-- A phone: the four main pages and "all" along the bottom edge -->
   <!-- (under the bulk dock while accounts are selected: out of reach and out of the tab order too) -->
   <PhoneTabBar
     v-if="phone && phoneTabs.length"
+    ref="tabBarRef"
     :items="phoneTabs"
+    :controls="sheetId"
     :all-open="mobileOpen"
     :dot="unreadNotice"
     :inert="shellBar?.state.bulk || undefined"
@@ -178,7 +184,7 @@
  * rule on its edge. The current entry is ink with a 2px accent bar on its left. 248px, 72px folded; below 1024px a
  * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
  */
-import { computed, defineAsyncComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
@@ -970,20 +976,23 @@ function toggleAll() {
   appStore.setMobileOpen(!mobileOpen.value)
 }
 
-// The sheet is a layer of its own: Esc closes it (after a popover opened from it), so does a dialog opening over it.
-useOverlayLayer(sheetOpen, { root: asideRef, modal: false, onEscape: closeMobile, onCovered: closeMobile })
+/* The sheet is a modal layer (utils/overlayStack): open, the page behind is inert and does not scroll (only the sheet's
+   list does), focus is on the current page's entry (so Tab starts there) and Tab stays inside; Esc closes it after a
+   popover or dialog opened from it; closed, focus is back on "all". Its z-index is the stylesheet's (theme/phone.css:
+   --z-drawer − 2), so the popovers and dialogs opened from it are drawn above it. A route change closes it. */
+const SHEET_Z = 58
+const sheetId = `app-sidebar-${useId()}`
+const tabBarRef = ref<{ $el?: Element } | null>(null)
+useOverlayLayer(sheetOpen, {
+  root: asideRef,
+  floor: SHEET_Z,
+  initialFocus: () => asideRef.value?.querySelector<HTMLElement>('.nav-link.is-active') ?? asideRef.value?.querySelector<HTMLElement>('.nav-link'),
+  onEscape: closeMobile,
+  returnFocus: () => tabBarRef.value?.$el?.querySelector<HTMLElement>('[data-tab="__all"]')
+})
 function onSheetTab(e: KeyboardEvent) {
   if (sheetOpen.value) trapTab(e, asideRef.value)
 }
-// Opened: focus on the current page's entry (so Tab starts there); a route change closes it.
-watch(sheetOpen, (open) => {
-  if (!open) return
-  void nextTick(() => {
-    const el = asideRef.value
-    const cur = el?.querySelector<HTMLElement>('.nav-link.is-active') ?? el?.querySelector<HTMLElement>('.nav-link')
-    cur?.focus({ preventScroll: true })
-  })
-})
 watch(
   () => route.path,
   () => {
