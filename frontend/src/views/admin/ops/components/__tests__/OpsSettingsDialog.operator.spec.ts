@@ -39,7 +39,7 @@ function seedOperator() {
 async function openDialog() {
   const wrapper = shallowMount(OpsSettingsDialog, {
     props: { show: false },
-    global: { stubs: { BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' } } },
+    global: { stubs: { UiButton: { props: ['disabled', 'loading', 'label'], template: '<button type="button" :disabled="disabled || loading">{{ label }}</button>' }, BaseDialog: { template: '<div><slot /><slot name="footer" /></div>' } } },
   })
   await wrapper.setProps({ show: true })
   await flushPromises()
@@ -91,7 +91,7 @@ describe('ops settings for an operator', () => {
     expect(wrapper.get('[data-test="ops-email-settings"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-test="ops-advanced-settings"]').attributes('disabled')).toBeDefined()
 
-    await wrapper.get('button.btn-primary').trigger('click')
+    await wrapper.get('[data-test="ops-settings-save"]').trigger('click')
     await flushPromises()
 
     expect(opsAPI.updateAlertRuntimeSettings).toHaveBeenCalledWith(expect.objectContaining({ evaluation_interval_seconds: 30 }))
