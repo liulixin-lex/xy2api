@@ -59,29 +59,20 @@
       </template>
 
       <template #table>
-        <!-- From 768px the paper's first block: search, the key, the state and the download state, the page's range. The
-             list counts by cursor (no total), so the range reads "1–20" while a next page exists. -->
-        <div v-if="!phone" class="bd-tools" data-test="batch-tools">
-          <label class="bd-search">
-            <span class="sr-only">{{ t('batchImage.filters.searchTaskName') }}</span>
-            <Icon name="search" size="sm" class="bd-search__i" />
-            <input
-              class="bd-search__in"
-              type="search"
-              autocomplete="off"
-              :value="filters.taskName"
-              :placeholder="t('batchImage.filters.searchTaskName')"
-              data-test="batch-search"
-              @input="onSearchInput(($event.target as HTMLInputElement).value)"
-              @keydown.esc="filters.taskName && onSearchInput('')"
-            />
-          </label>
+        <!-- From 768px the paper's first block (the list desk's tool row): search, the key, the state and the download
+             state, the page's range. The list counts by cursor (no total), so the range reads "1–20" while a next page
+             exists. -->
+        <ListToolRow
+          v-if="!phone"
+          :search="filters.taskName"
+          :placeholder="t('batchImage.filters.searchTaskName')"
+          :range="pageRange"
+          @update:search="onSearchInput"
+        >
           <Select size="sm" class="bd-filter bd-filter--key" :model-value="filters.apiKeyId" :options="apiKeyFilterOptions" :aria-label="t('batchImage.columns.apiKey')" data-filter="key" @update:model-value="setFilter('apiKeyId', $event)" />
           <Select size="sm" class="bd-filter" :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('common.status')" data-filter="status" @update:model-value="setFilter('status', $event)" />
           <Select size="sm" class="bd-filter" :model-value="filters.downloaded" :options="downloadFilterOptions" :aria-label="t('batchImage.columns.downloadStatus')" data-filter="downloaded" @update:model-value="setFilter('downloaded', $event)" />
-          <span class="bd-tools__sp"></span>
-          <span class="bd-tools__range num" data-test="list-range">{{ rangeText }}</span>
-        </div>
+        </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <DataTable
@@ -119,13 +110,14 @@
                 >
                   <Icon :name="expandedParentIds.has(row.id) ? 'chevronDown' : 'chevronRight'" size="xs" />
                 </button>
-                <TableIdentityCell v-if="phone" :primary="row.task_name || defaultTaskName(row.created_at)" :secondary="taskSubline(row)" />
+                <TableIdentityCell v-if="phone" :primary="taskTitle(row)" :secondary="taskSubline(row)" />
                 <div v-else class="ld-c">
-                  <span class="ld-c__p ld-c__p--strong">{{ row.task_name || defaultTaskName(row.created_at) }}</span>
-                  <span class="ld-c__s">
-                    <span class="ld-num">{{ formatListDateTime(row.created_at * 1000) }}</span>
-                    <template v-if="row.child_count > 0 && !row.is_child"><span class="ld-sep">·</span>{{ t('batchImage.list.childCount', { n: row.child_count }, row.child_count) }}</template>
-                    <template v-if="row.is_child"><span class="ld-sep">·</span>{{ t('batchImage.list.childBadge') }}</template>
+                  <!-- An unnamed job is named by its time, written once, in the site's time format (4E) -->
+                  <span class="ld-c__p ld-c__p--strong" :class="{ 'ld-num': !row.task_name }">{{ taskTitle(row) }}</span>
+                  <span v-if="row.task_name || row.child_count > 0 || row.is_child" class="ld-c__s">
+                    <span v-if="row.task_name" class="ld-num">{{ formatListDateTime(row.created_at * 1000) }}</span>
+                    <template v-if="row.child_count > 0 && !row.is_child"><span v-if="row.task_name" class="ld-sep">·</span>{{ t('batchImage.list.childCount', { n: row.child_count }, row.child_count) }}</template>
+                    <template v-if="row.is_child"><span v-if="row.task_name" class="ld-sep">·</span>{{ t('batchImage.list.childBadge') }}</template>
                   </span>
                 </div>
               </div>
@@ -172,7 +164,7 @@
                   type="button"
                   class="ld-op"
                   v-tip="t('batchImage.actions.downloadZip')"
-                  :aria-label="`${t('batchImage.actions.downloadZip')} ${row.task_name || row.id}`"
+                  :aria-label="`${t('batchImage.actions.downloadZip')} ${taskTitle(row)}`"
                   :disabled="!canDownload(row) || downloading"
                   data-test="row-download"
                   @click.stop="downloadJob(row)"
@@ -184,7 +176,7 @@
                   class="ld-op"
                   :class="{ 'is-open': rowMenu.id === row.id }"
                   v-tip="t('batchImage.actions.moreActions')"
-                  :aria-label="`${t('batchImage.actions.moreActions')} ${row.task_name || row.id}`"
+                  :aria-label="`${t('batchImage.actions.moreActions')} ${taskTitle(row)}`"
                   aria-haspopup="menu"
                   :aria-expanded="rowMenu.id === row.id ? 'true' : 'false'"
                   :disabled="!rowHasMenu(row)"
@@ -574,6 +566,7 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import type { MenuItem } from '@/components/ui/types'
+import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import UsageFilterTags, { type UsageFilterTag } from '@/components/admin/usage/UsageFilterTags.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
@@ -838,7 +831,12 @@ function clearSelection() {
 }
 
 function jobSelectionLabel(row: BatchImageJobRow) {
-  return row.task_name || defaultTaskName(row.created_at)
+  return taskTitle(row)
+}
+
+/** A job's name, or for an unnamed one its time in the site's time format (the same the list writes elsewhere). */
+function taskTitle(job: Pick<BatchImageJob, 'task_name' | 'created_at'>) {
+  return job.task_name || formatListDateTime(job.created_at * 1000)
 }
 
 const previewImageUrl = computed(() => {
@@ -1164,7 +1162,7 @@ function listOptions(): BatchImageJobsListOptions {
 function toJobRow(job: BatchImageJob, key = selectedApiKey.value): BatchImageJobRow {
   return {
     id: job.id,
-    task_name: job.task_name || defaultTaskName(job.created_at),
+    task_name: job.task_name || '',
     parent_batch_id: job.parent_batch_id || null,
     status: job.status,
     model: job.model,
@@ -1259,11 +1257,12 @@ function rowHasMenu(job: BatchImageJobRow) {
 }
 
 /** The phone's identity line under the name: when, then the retries' count or the retry's mark. */
+/** The phone cell's second line: the time (when the name is not the time already), then the children or the badge. */
 function taskSubline(row: BatchImageJobRow) {
-  const when = formatListDateTime(row.created_at * 1000)
-  if (row.child_count > 0 && !row.is_child) return `${when} · ${t('batchImage.list.childCount', { n: row.child_count }, row.child_count)}`
-  if (row.is_child) return `${when} · ${t('batchImage.list.childBadge')}`
-  return when
+  const parts = row.task_name ? [formatListDateTime(row.created_at * 1000)] : []
+  if (row.child_count > 0 && !row.is_child) parts.push(t('batchImage.list.childCount', { n: row.child_count }, row.child_count))
+  if (row.is_child) parts.push(t('batchImage.list.childBadge'))
+  return parts.join(' · ')
 }
 
 function openRowMenu(job: BatchImageJobRow, event: MouseEvent) {
@@ -1330,6 +1329,12 @@ function removeFilterTag(key: string) {
 const pageFrom = computed(() => (batchJobs.value.length ? (pagination.page - 1) * pagination.page_size + 1 : 0))
 const pageTo = computed(() => (pagination.page - 1) * pagination.page_size + batchJobs.value.length)
 const pagerTotal = computed(() => (pagination.has_more ? pagination.page * pagination.page_size + 1 : pageTo.value))
+/** The page's rows for the tool row: no total while a next page exists (the list counts by cursor). */
+const pageRange = computed(() =>
+  batchJobs.value.length
+    ? { from: pageFrom.value, to: pageTo.value, total: pagination.has_more ? null : pageTo.value }
+    : { from: 0, to: 0, total: 0 }
+)
 const rangeText = computed(() => {
   if (!batchJobs.value.length) return '0 / 0'
   return pagination.has_more
@@ -1343,7 +1348,7 @@ const drawerRow = computed(() => visibleBatchJobs.value.find(job => job.id === s
 const drawerIndex = computed(() => visibleBatchJobs.value.findIndex(job => job.id === selectedBatchId.value))
 const drawerTitle = computed(() => {
   const job = currentJob.value || drawerRow.value
-  return job ? job.task_name || defaultTaskName(job.created_at) : ''
+  return job ? taskTitle(job) : ''
 })
 /** The head's figures: the row's (with its retries summed) until the job itself has loaded. */
 const drawerDisplay = computed(() => {
@@ -2168,8 +2173,8 @@ function detailJobsForBatch(batchId: string): BatchImageJobRow[] {
   return [base, ...(childrenByParent.value.get(base.id) || [])]
 }
 
-function detailSourceName(job: Pick<BatchImageJobRow, 'id' | 'task_name' | 'parent_batch_id'>, rootBatchId: string) {
-  const name = job.task_name || job.id
+function detailSourceName(job: Pick<BatchImageJobRow, 'id' | 'task_name' | 'parent_batch_id' | 'created_at'>, rootBatchId: string) {
+  const name = taskTitle(job)
   if (job.id === rootBatchId) return t('batchImage.detail.mainTask', { name })
   return t('batchImage.detail.childTask', { name })
 }
@@ -2531,9 +2536,9 @@ function batchImageErrorMessage(error: any, fallback: string) {
   return message || fallback
 }
 
-function defaultTaskName(timestamp?: number) {
-  const date = timestamp ? new Date(timestamp * 1000) : new Date()
-  return date.toLocaleString()
+/** The name a new job is sent with when the form leaves it empty: the time it was submitted. */
+function defaultTaskName() {
+  return new Date().toLocaleString()
 }
 
 onMounted(() => {

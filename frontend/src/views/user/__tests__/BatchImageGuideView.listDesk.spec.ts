@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { formatListDateTime } from '@/utils/format'
 import BatchImageGuideView from '../BatchImageGuideView.vue'
 
 const api = vi.hoisted(() => ({
@@ -153,7 +154,22 @@ describe('批量出图任务页:列表页型', () => {
     expect(pager.props('totalExact')).toBe(false)
     // 一整页再加一:本页删掉记录后,下一页也不会消失
     expect(pager.props('total')).toBe((pager.props('pageSize') as number) + 1)
-    expect(wrapper.find('[data-test="batch-tools"] [data-test="list-range"]').text()).toBe('1–2')
+    expect(wrapper.find('[data-test="list-tool-row"] [data-test="list-range"]').text()).toBe('1–2')
+  })
+
+  // 4E: an unnamed job was named by its time in the browser's format, over the same time in the site's format.
+  it('未命名的任务只写一次时间,用站点统一的时间格式;有名字的照旧名字在上、时间在下', async () => {
+    api.listJobs.mockResolvedValue({ data: [job('b1', 'completed', { task_name: '' }), job('b2', 'completed')], has_more: false })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const when = formatListDateTime(1_790_000_000 * 1000)
+    const [unnamed, named] = wrapper.findAll('[data-test="batch-task"]')
+    expect(unnamed.find('.ld-c__p').text()).toBe(when)
+    expect(unnamed.find('.ld-c__s').exists()).toBe(false)
+    expect(unnamed.text().split(when)).toHaveLength(2)
+    expect(named.find('.ld-c__p').text()).toBe('task b2')
+    expect(named.find('.ld-c__s').text()).toBe(when)
   })
 
   it('行的「⋯」:结束且有失败的给重试和删除,进行中的没有可选项', async () => {
