@@ -22,7 +22,7 @@
       </div>
     </form>
     <p v-if="error" role="alert" class="ops-empty ops-empty--err">{{ error }}</p>
-    <ResilienceExplainResult v-if="result" :explanation="result" />
+    <ResilienceExplainResult v-if="result" class="ops-explain__result" :explanation="result" />
   </div>
 </template>
 

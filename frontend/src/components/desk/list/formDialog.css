@@ -41,10 +41,14 @@
   align-items: center;
   column-gap: 16px;
 }
-/* Sibling combinators, not :nth-child(): a class-less positional subject marks every parent in the document as having
-   position-dependent children, so any inserted row restyled its later siblings (round 10, T7's selector guard). */
-.fd .fd-row--switch > :first-child + * ~ * {
-  grid-column: 1 / -1;
+/* Narrow: the switch's hint, error or note goes under the label and the switch, the whole width. The switch is a
+   button (UiSwitch, Toggle); everything else after the label spans. No :nth-child() and no sibling combinator here: a
+   class-less subject after either marks every parent in the document as position-dependent, and the accounts table's
+   virtual scroll then restyled its whole body for each batch of rows (round 10, T7 and T9's selector guards). */
+@media (max-width: 639.98px) {
+  .fd .fd-row--switch > :not(:first-child):not(button) {
+    grid-column: 1 / -1;
+  }
 }
 @media (min-width: 640px) {
   .fd .fd-row {
@@ -65,9 +69,6 @@
   }
   .fd .fd-row--switch > :first-child {
     padding-top: 0;
-  }
-  .fd .fd-row--switch > :first-child + * {
-    justify-self: start;
   }
   .fd .fd-indent {
     margin-left: calc(var(--fd-k) + var(--fd-gap));

@@ -187,14 +187,8 @@ describe('sibling rules that restyle a whole subtree on every insertion (round 1
   // Other lanes' files (reported to the lead, T9 report): the theme's paper rule marks every parent inside a paper (the
   // table's <tbody> with it), and the desk and ops rules make the page's set restyle whole subtrees once their pages
   // have been visited (their stylesheets stay loaded). A new rule of this shape anywhere fails here.
-  it('lists the ones other lanes still have, and no others', () => {
+  it('has none anywhere in the source (the theme, desk and ops rules were narrowed after the merge)', () => {
     const found = walk('.').flatMap((path) => selectors(cssOf(path.replace(/^\.\//, ''))).filter(namelessSibling).map((sel) => `${path.replace(/^\.\//, '')}: ${sel.replace(/\s+/g, ' ')}`))
-    expect(found.sort()).toEqual([
-      'components/desk/settings/desk.css: .set-blocks > * + *',
-      'styles/theme/fx-space.css: :root[data-fx~="space"] .paper:not(.table-scroll-container) > :is(:first-child:not(.mk), .mk + :not(.mk))',
-      'views/admin/ops/ops.css: .ops-explain + *',
-      'views/admin/ops/ops.css: .ops-row > * + *',
-      'views/admin/ops/ops.css: .ops-row > * + *'
-    ])
+    expect(found.sort()).toEqual([])
   })
 })

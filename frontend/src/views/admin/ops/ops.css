@@ -83,7 +83,7 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-row { display: grid; grid-template-columns: var(--ops-split); border-top: 1px solid var(--line); }
 .ops2 > .ops-row:first-of-type { border-top: 0; }
 .ops-row > * { min-width: 0; position: relative; }
-.ops-row > * + * { border-left: 1px solid var(--line); }
+.ops-row > :not(:first-child) { border-left: 1px solid var(--line); }
 .ops-fit { display: flex; flex-direction: column; }
 .ops-fit > .ops-cell { flex: 1; }
 .ops-cell { min-width: 0; position: relative; }
@@ -373,7 +373,9 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
 
 .ops-explain, .ops-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
 .ops-explain__run, .ops-form__acts { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.ops-explain + * { margin-top: 14px; }
+/* Named followers only: a class-less subject after `+` marks every parent in the document (T9). */
+.ops-explain + .ops-empty,
+.ops-explain + .ops-explain__result { margin-top: 14px; }
 .ops-form__checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .ops-check { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-small); color: var(--ink-2); cursor: pointer; }
 .ops-check input { width: 16px; height: 16px; accent-color: var(--accent); }
@@ -396,7 +398,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
    bucket labels. Below that the side cells go under their neighbours at full width (as the dashboard). */
 @container maincol (max-width: 999px) {
   .ops-row { grid-template-columns: minmax(0, 1fr); }
-  .ops-row > * + * { border-left: 0; border-top: 1px solid var(--line); }
+  .ops-row > :not(:first-child) { border-left: 0; border-top: 1px solid var(--line); }
   .ops-sys__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ops-sys__c:nth-child(3n + 1) { border-left: 0; }
   .ops-sys__c:nth-child(n + 4) { border-top: 1px solid var(--line); }

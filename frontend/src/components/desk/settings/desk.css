@@ -461,7 +461,7 @@
   padding-top: 10px;
 }
 .set-block + .set-block,
-.set-blocks > * + * {
+.set-blocks > :not(:first-child) {
   margin-top: 10px;
 }
 /* A block's first row names the block: primary ink, the weight of a sub-heading */
