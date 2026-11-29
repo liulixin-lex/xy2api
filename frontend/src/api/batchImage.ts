@@ -187,12 +187,24 @@ export async function listBatchImageModels(apiKey: string): Promise<BatchImageMo
   return response.json()
 }
 
+export interface BatchImageItemsListOptions {
+  /** Items per page: the backend takes up to 500 and answers 100 without it. */
+  limit?: number
+  /** The offset the backend's cursor is (the count of items before the page). */
+  cursor?: string
+}
+
 export async function listBatchImageItems(
   apiKey: string,
   batchId: string,
   status = '',
+  options: BatchImageItemsListOptions = {},
 ): Promise<BatchImageItemsResponse> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : ''
+  const params = new URLSearchParams()
+  if (status) params.set('status', status)
+  if (options.limit) params.set('limit', String(options.limit))
+  if (options.cursor) params.set('cursor', options.cursor)
+  const query = params.toString() ? `?${params.toString()}` : ''
   const response = await fetch(buildGatewayUrl(`/v1/images/batches/${encodeURIComponent(batchId)}/items${query}`), {
     headers: authHeaders(apiKey),
   })

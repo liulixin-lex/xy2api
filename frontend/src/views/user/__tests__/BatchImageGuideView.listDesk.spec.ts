@@ -127,7 +127,7 @@ describe('批量出图任务页:列表页型', () => {
     await flushPromises()
 
     expect(api.getJob).toHaveBeenCalledWith('sk-batch', 'b1')
-    expect(api.listItems).toHaveBeenCalledWith('sk-batch', 'b1')
+    expect(api.listItems).toHaveBeenCalledWith('sk-batch', 'b1', '', { limit: 500 })
     const drawer = wrapper.find('[data-test="drawer"]')
     expect(drawer.exists()).toBe(true)
     expect(drawer.find('h2').text()).toBe('task b1')

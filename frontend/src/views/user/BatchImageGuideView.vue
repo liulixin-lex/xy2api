@@ -114,10 +114,11 @@
                 <div v-else class="ld-c">
                   <!-- An unnamed job is named by its time, written once, in the site's time format (4E) -->
                   <span class="ld-c__p ld-c__p--strong" :class="{ 'ld-num': !row.task_name }">{{ taskTitle(row) }}</span>
-                  <span v-if="row.task_name || row.child_count > 0 || row.is_child" class="ld-c__s">
+                  <span v-if="row.task_name || row.child_count > 0 || row.parent_batch_id" class="ld-c__s">
                     <span v-if="row.task_name" class="ld-num">{{ formatListDateTime(row.created_at * 1000) }}</span>
                     <template v-if="row.child_count > 0 && !row.is_child"><span v-if="row.task_name" class="ld-sep">·</span>{{ t('batchImage.list.childCount', { n: row.child_count }, row.child_count) }}</template>
-                    <template v-if="row.is_child"><span v-if="row.task_name" class="ld-sep">·</span>{{ t('batchImage.list.childBadge') }}</template>
+                    <!-- A retry: its mark names the job it retries (on its own row when that job is on another page). -->
+                    <template v-if="row.parent_batch_id"><span v-if="row.task_name" class="ld-sep">·</span><span v-tip="`${t('batchImage.list.parentTask')} ${row.parent_batch_id}`" :data-parent="row.parent_batch_id" data-test="batch-child-mark">{{ t('batchImage.list.childBadge') }}</span></template>
                   </span>
                 </div>
               </div>
@@ -238,6 +239,7 @@
       <template #sub>
         <span v-if="drawerRow || currentJob" class="ld-muted" data-test="batch-detail-name">
           <span>{{ (currentJob || drawerRow)!.model }}</span><span class="ld-sep">·</span><span class="ld-num">{{ formatListDateTime((currentJob || drawerRow)!.created_at * 1000) }}</span>
+          <template v-if="(currentJob || drawerRow)!.parent_batch_id"><span class="ld-sep">·</span><span data-test="batch-detail-parent">{{ t('batchImage.list.parentTask') }} <span class="ld-num">{{ (currentJob || drawerRow)!.parent_batch_id }}</span></span></template>
         </span>
       </template>
       <template v-if="drawerDisplay" #header>
@@ -263,15 +265,15 @@
           </div>
         </dl>
         <div class="bd-dacts" data-test="batch-drawer-actions">
-          <button type="button" class="btn btn--secondary btn--sm" :disabled="!currentJob || !canCancel(currentJob) || cancelling" @click="cancelSelected">
+          <button type="button" class="btn btn--secondary btn--sm" :disabled="!loadedDetailJob || !canCancel(loadedDetailJob) || cancelling" data-test="batch-drawer-cancel" @click="cancelSelected">
             <Icon v-if="cancelling" name="refresh" size="sm" class="animate-spin" />{{ t('batchImage.actions.cancelJob') }}
           </button>
-          <button v-if="currentJob && currentDisplayJob && canRetry(currentDisplayJob)" type="button" class="btn btn--secondary btn--sm" :disabled="retryingBatchId === currentJob.id" @click="retrySelected">
-            <Icon name="refresh" size="sm" :class="{ 'animate-spin': retryingBatchId === currentJob.id }" />{{ t('batchImage.actions.retryFailedItems') }}
+          <button v-if="loadedDetailJob && canRetry(loadedDetailJob)" type="button" class="btn btn--secondary btn--sm" :disabled="retryingBatchId === loadedDetailJob.id" data-test="batch-drawer-retry" @click="retrySelected">
+            <Icon name="refresh" size="sm" :class="{ 'animate-spin': retryingBatchId === loadedDetailJob.id }" />{{ t('batchImage.actions.retryFailedItems') }}
           </button>
           <span class="bd-dacts__sp"></span>
-          <button type="button" class="btn btn--primary btn--sm" :disabled="!currentJob || !canDownload(currentJob) || downloading" data-test="batch-drawer-download" @click="downloadSelected">
-            <Icon :name="currentJob && isDownloadingJob(currentJob.id) ? 'refresh' : 'download'" size="sm" :class="{ 'animate-spin': currentJob && isDownloadingJob(currentJob.id) }" />{{ t('batchImage.actions.downloadZip') }}
+          <button type="button" class="btn btn--primary btn--sm" :disabled="!loadedDetailJob || !canDownload(loadedDetailJob) || downloading" data-test="batch-drawer-download" @click="downloadSelected">
+            <Icon :name="loadedDetailJob && isDownloadingJob(loadedDetailJob.id) ? 'refresh' : 'download'" size="sm" :class="{ 'animate-spin': loadedDetailJob && isDownloadingJob(loadedDetailJob.id) }" />{{ t('batchImage.actions.downloadZip') }}
           </button>
         </div>
       </template>
@@ -586,6 +588,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize, setPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useAppStore } from '@/stores/app'
 import { keysAPI } from '@/api'
+import { keyAllowsBatchImage } from '@/composables/useBatchImageAccess'
 import {
   cancelBatchImageJob,
   deleteBatchImageJobRecord,
@@ -654,6 +657,12 @@ const PREVIEW_CACHE_MAX_BYTES = 48 * 1024 * 1024
 const BATCH_IMAGE_MAX_OUTPUTS_PER_ITEM = 4
 const BATCH_IMAGE_MAX_OUTPUTS_PER_JOB = 200
 const outputCountOptions = Array.from({ length: BATCH_IMAGE_MAX_OUTPUTS_PER_ITEM }, (_, index) => index + 1)
+/** The keys list's page: the page walks every page of active keys, as the sidebar's entry does. */
+const KEYS_PAGE_SIZE = 100
+/** The items list's page: the backend's largest (it answers 100 without a limit); the pages are read to the end. */
+const ITEMS_PAGE_LIMIT = 500
+/** The jobs list's largest page, used to read a job's retries. */
+const JOBS_PAGE_LIMIT = 100
 
 const appStore = useAppStore()
 const { copiedKey, copyToClipboard } = useClipboard()
@@ -747,6 +756,22 @@ const promptPopover = reactive({
   style: {} as Record<string, string>,
 })
 let modelRequestSeq = 0
+/* The drawer's reads answer to the job they were sent for: a new pick (or a close) retires every read in flight, and a
+   read is kept only while it is the newest of its kind. */
+let detailToken = 0
+let jobReadSeq = 0
+let itemsReadSeq = 0
+let jobsRequestSeq = 0
+/**
+ * "All keys" merges each key's own list: page n starts at an offset for each key, the count of that key's jobs the pages
+ * before it took. pageStarts[n - 1] is page n's (page 1 starts at 0 for every key); a page's load writes the next one.
+ */
+type KeyOffsets = Record<number, number>
+let pageStarts: KeyOffsets[] = [{}]
+/** A root job's retries, read in full for its drawer or a retry (they may sit on other pages, or other keys' pages). */
+const familyChildren = ref(new Map<string, BatchImageJobRow[]>())
+/** The failed items a job still has to retry, counted from all its family's items once they are read (drawer or retry). */
+const pendingRetryCounts = ref(new Map<string, number>())
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let previewCacheDBPromise: Promise<IDBDatabase | null> | null = null
 let previewCacheCleanupTimer: ReturnType<typeof setInterval> | null = null
@@ -754,13 +779,7 @@ let promptPopoverCloseTimer: ReturnType<typeof setTimeout> | null = null
 let promptPopoverOpenTimer: ReturnType<typeof setTimeout> | null = null
 let activePromptPopoverTarget: HTMLElement | null = null
 
-const geminiApiKeys = computed(() =>
-  apiKeys.value.filter((key) =>
-    key.status === 'active' &&
-    key.group?.platform === 'gemini' &&
-    key.group?.allow_batch_image_generation === true,
-  ),
-)
+const geminiApiKeys = computed(() => apiKeys.value.filter(keyAllowsBatchImage))
 
 const selectedApiKey = computed(() =>
   geminiApiKeys.value.find((key) => key.id === Number(form.apiKeyId)) || null,
@@ -798,11 +817,14 @@ const childrenByParent = computed(() => {
   return groups
 })
 
+/** The page's rows: a retry folds under its job when the job is on the page, and stands on its own (marked) when not. */
 const visibleBatchJobs = computed(() => {
+  const ids = new Set(batchJobs.value.map(job => job.id))
   const rows: BatchImageJobRow[] = []
-  for (const job of batchJobs.value.filter(item => !item.parent_batch_id)) {
+  for (const job of batchJobs.value) {
+    if (job.parent_batch_id && ids.has(job.parent_batch_id)) continue
     rows.push(job)
-    if (expandedParentIds.value.has(job.id)) {
+    if (!job.parent_batch_id && expandedParentIds.value.has(job.id)) {
       rows.push(...(childrenByParent.value.get(job.id) || []).map(child => ({ ...child, is_child: true })))
     }
   }
@@ -855,11 +877,6 @@ const recoveredOriginalCustomIds = computed(() => {
     if (sourceCustomID) ids.add(sourceCustomID)
   }
   return ids
-})
-
-const currentDisplayJob = computed(() => {
-  if (!currentJob.value) return null
-  return displayJob(currentJob.value)
 })
 
 const endpointBase = computed(() => {
@@ -1076,8 +1093,14 @@ function readFileAsBase64(file: File): Promise<string> {
 async function loadApiKeys() {
   loadingKeys.value = true
   try {
-    const response = await keysAPI.list(1, 100, { status: 'active', sort_by: 'created_at', sort_order: 'desc' })
-    apiKeys.value = response.items || []
+    const keys: ApiKey[] = []
+    for (let page = 1; ; page += 1) {
+      const response = await keysAPI.list(page, KEYS_PAGE_SIZE, { status: 'active', sort_by: 'created_at', sort_order: 'desc' })
+      const rows = response.items || []
+      keys.push(...rows)
+      if (!rows.length || page >= (response.pages || 1)) break
+    }
+    apiKeys.value = keys
     if (!selectedApiKey.value && geminiApiKeys.value.length > 0) {
       form.apiKeyId = geminiApiKeys.value[0].id
     }
@@ -1135,6 +1158,7 @@ async function refreshPage() {
 function applyFilters() {
   clearTimeout(searchTimer)
   pagination.page = 1
+  pageStarts = [{}]
   selectedJobIds.value = new Set()
   paper.scrollToList(() => jobsTableRef.value?.tableWrapperEl?.scrollTo({ top: 0 }))
   void loadBatchJobs()
@@ -1149,10 +1173,7 @@ function resetFilters() {
 }
 
 function listOptions(): BatchImageJobsListOptions {
-  const options: BatchImageJobsListOptions = {
-    limit: pagination.page_size,
-    cursor: String((pagination.page - 1) * pagination.page_size),
-  }
+  const options: BatchImageJobsListOptions = { limit: pagination.page_size }
   if (filters.taskName.trim()) options.taskName = filters.taskName.trim()
   if (filters.status) options.status = filters.status
   if (filters.downloaded) options.downloaded = filters.downloaded
@@ -1192,7 +1213,7 @@ function applyChildCounts(rows: BatchImageJobRow[]) {
 
 function displayJob<T extends Pick<BatchImageJob, 'id' | 'parent_batch_id' | 'status' | 'item_count' | 'success_count' | 'fail_count' | 'estimated_cost' | 'hold_amount' | 'actual_cost'>>(job: T): T {
   if (job.parent_batch_id) return job
-  const children = childrenByParent.value.get(job.id) || []
+  const children = childrenOf(job.id)
   if (!children.length) return job
 
   const childSuccess = children.reduce((sum, child) => sum + child.success_count, 0)
@@ -1217,8 +1238,13 @@ function displayJob<T extends Pick<BatchImageJob, 'id' | 'parent_batch_id' | 'st
   }
 }
 
+/** A root job's retries: all of them once read in full (drawer or retry), else the page's. */
+function childrenOf(batchId: string) {
+  return familyChildren.value.get(batchId) || childrenByParent.value.get(batchId) || []
+}
+
 function hasChildJobs(batchId: string) {
-  return (childrenByParent.value.get(batchId) || []).length > 0
+  return childrenOf(batchId).length > 0
 }
 
 function toggleChildRows(batchId: string) {
@@ -1261,7 +1287,7 @@ function rowHasMenu(job: BatchImageJobRow) {
 function taskSubline(row: BatchImageJobRow) {
   const parts = row.task_name ? [formatListDateTime(row.created_at * 1000)] : []
   if (row.child_count > 0 && !row.is_child) parts.push(t('batchImage.list.childCount', { n: row.child_count }, row.child_count))
-  if (row.is_child) parts.push(t('batchImage.list.childBadge'))
+  if (row.parent_batch_id) parts.push(t('batchImage.list.childBadge'))
   return parts.join(' · ')
 }
 
@@ -1460,39 +1486,70 @@ function copyPromptPopover() {
   void copyToClipboard(promptPopover.text, { key: 'prompt' })
 }
 
+/**
+ * One page of the merged list: each key's page from its own offset, merged newest first (a tie keeps the keys' order and
+ * each key's own order), the page's size kept. What a key had over stays its for the next page, whose offsets this
+ * page's take writes; a next page exists while any key has rows left.
+ */
 async function loadBatchJobs() {
   const keys = filteredApiKeys.value
+  const seq = ++jobsRequestSeq
   if (!keys.length) {
     batchJobs.value = []
     pagination.has_more = false
+    loadingJobs.value = false
     return
   }
+  if (!pageStarts[pagination.page - 1]) {
+    pagination.page = 1
+    pageStarts = [{}]
+  }
+  const page = pagination.page
+  const size = pagination.page_size
+  const start = pageStarts[page - 1]
   loadingJobs.value = true
   closeMoreMenu()
   try {
     const options = listOptions()
-    const results = await Promise.all(keys.map(async (key) => {
-      const result = await listBatchImageJobs(key.key, options)
+    const lists = await Promise.all(keys.map(async (key) => {
+      const result = await listBatchImageJobs(key.key, { ...options, limit: size, cursor: String(start[key.id] || 0) })
       return {
+        key,
         hasMore: Boolean(result.has_more),
         rows: (result.data || []).map(job => toJobRow(job, key)),
       }
     }))
-    batchJobs.value = applyChildCounts(results
-      .flatMap(result => result.rows)
-      .sort((a, b) => b.created_at - a.created_at)
-      .slice(0, pagination.page_size))
-    pagination.has_more = results.some(result => result.hasMore)
+    if (seq !== jobsRequestSeq) return
+    const merged = lists
+      .flatMap((list, keyIndex) => list.rows.map((row, rowIndex) => ({ row, keyIndex, rowIndex })))
+      .sort((a, b) => b.row.created_at - a.row.created_at || a.keyIndex - b.keyIndex || a.rowIndex - b.rowIndex)
+      .slice(0, size)
+    const taken = lists.map((_, keyIndex) => merged.filter(entry => entry.keyIndex === keyIndex).length)
+    const next: KeyOffsets = { ...start }
+    lists.forEach((list, keyIndex) => { next[list.key.id] = (start[list.key.id] || 0) + taken[keyIndex] })
+    pageStarts = [...pageStarts.slice(0, page), next]
+    batchJobs.value = applyChildCounts(merged.map(entry => entry.row))
+    pagination.has_more = lists.some((list, keyIndex) => list.hasMore || taken[keyIndex] < list.rows.length)
+    pendingRetryCounts.value = new Map()
     selectedJobIds.value = new Set([...selectedJobIds.value].filter(id => visibleBatchJobs.value.some(job => job.id === id)))
   } catch (error: any) {
+    if (seq !== jobsRequestSeq) return
     appStore.showError(batchImageErrorMessage(error, batchImageText('loadJobsFailed')))
   } finally {
-    loadingJobs.value = false
+    if (seq === jobsRequestSeq) loadingJobs.value = false
   }
 }
 
-function upsertJob(job: BatchImageJob) {
-  const next = toJobRow(job)
+/** Moves the offsets of the pages from `fromPage` on for one key (a job made or deleted moves that key's list). */
+function shiftPageStarts(keyId: number, delta: number, fromPage: number) {
+  pageStarts = pageStarts.map((offsets, index) => {
+    if (index + 1 < fromPage || offsets[keyId] === undefined) return offsets
+    return { ...offsets, [keyId]: Math.max(0, offsets[keyId] + delta) }
+  })
+}
+
+function upsertJob(job: BatchImageJob, key: ApiKey | null = selectedApiKey.value) {
+  const next = toJobRow(job, key)
   const index = batchJobs.value.findIndex(item => item.id === job.id)
   if (index >= 0) {
     const rows = [...batchJobs.value]
@@ -1500,7 +1557,13 @@ function upsertJob(job: BatchImageJob) {
     batchJobs.value = applyChildCounts(rows)
     return
   }
-  batchJobs.value = applyChildCounts([next, ...batchJobs.value].slice(0, pagination.page_size))
+  // A new job is its key's newest: every page after the first starts one later in that key's list. The row it pushes
+  // off this page's end opens the next page instead.
+  const rows = [next, ...batchJobs.value]
+  const dropped = rows.length > pagination.page_size ? rows[rows.length - 1] : null
+  shiftPageStarts(next.api_key_id, 1, 2)
+  if (dropped) shiftPageStarts(dropped.api_key_id, -1, pagination.page + 1)
+  batchJobs.value = applyChildCounts(rows.slice(0, pagination.page_size))
 }
 
 function handlePageChange(page: number) {
@@ -1516,6 +1579,7 @@ function handlePageSizeChange(value: string | number | boolean | null) {
   const nextSize = Math.min(Math.max(Number(value) || 20, 1), 100)
   pagination.page_size = nextSize
   pagination.page = 1
+  pageStarts = [{}]
   setPersistedPageSize(nextSize)
   selectedJobIds.value = new Set()
   void loadBatchJobs()
@@ -1544,13 +1608,24 @@ function resetCreateDraft() {
   referenceImageDrafts.value = []
 }
 
-function closeDetail() {
+/** Points the drawer at a job (or at none): the reads still out for the one before are retired. */
+function setDetail(batchId: string, keyId: number, job: BatchImageJob | null = null) {
+  detailToken += 1
+  jobReadSeq += 1
+  itemsReadSeq += 1
+  refreshing.value = false
+  loadingItems.value = false
   closePromptPopover()
-  currentJob.value = null
-  selectedBatchId.value = ''
-  selectedBatchApiKeyId.value = 0
+  currentJob.value = job
+  selectedBatchId.value = batchId
+  selectedBatchApiKeyId.value = keyId
   items.value = []
   clearItemPreviews()
+}
+
+function closeDetail() {
+  stopPolling()
+  setDetail('', 0)
 }
 
 function keyForSelectedBatch(): ApiKey | null {
@@ -1610,11 +1685,8 @@ async function submitJob() {
 	      },
 	      `xy2api-ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
 	    )
-	    currentJob.value = job
-	    selectedBatchId.value = job.id
-	    selectedBatchApiKeyId.value = key.id
-	    items.value = []
-	    upsertJob(job)
+	    setDetail(job.id, key.id, job)
+	    upsertJob(job, key)
 	    showCreateModal.value = false
 	    resetCreateDraft()
 	    appStore.showSuccess(batchImageText('submitted'))
@@ -1628,19 +1700,24 @@ async function submitJob() {
 }
 
 async function refreshSelected() {
-  if (!selectedBatchId.value) return
+  const batchId = selectedBatchId.value
+  if (!batchId) return
   const key = keyForSelectedBatch() || requireApiKey()
   if (!key) return
+  const token = detailToken
+  const read = ++jobReadSeq
   refreshing.value = true
   try {
-    const job = await getBatchImageJob(key.key, selectedBatchId.value)
+    const job = await getBatchImageJob(key.key, batchId)
+    if (token !== detailToken || read !== jobReadSeq) return
     currentJob.value = job
-    upsertJob(job)
+    upsertJob(job, key)
     if (TERMINAL_STATUSES.has(job.status)) stopPolling()
   } catch (error: any) {
+    if (token !== detailToken || read !== jobReadSeq) return
     appStore.showError(batchImageErrorMessage(error, batchImageText('refreshFailed')))
   } finally {
-    refreshing.value = false
+    if (token === detailToken && read === jobReadSeq) refreshing.value = false
   }
 }
 
@@ -1653,15 +1730,9 @@ async function refreshDetail() {
 
 function selectJob(batchId: string) {
   const row = batchJobs.value.find(job => job.id === batchId)
-  if (row?.api_key_id && geminiApiKeys.value.some(key => key.id === row.api_key_id)) {
-    form.apiKeyId = row.api_key_id
-    selectedBatchApiKeyId.value = row.api_key_id
-  } else {
-    selectedBatchApiKeyId.value = 0
-  }
-  selectedBatchId.value = batchId
-  currentJob.value = null
-  items.value = []
+  const keyId = row?.api_key_id && geminiApiKeys.value.some(key => key.id === row.api_key_id) ? row.api_key_id : 0
+  if (keyId) form.apiKeyId = keyId
+  setDetail(batchId, keyId)
   void refreshSelected()
   void loadItems()
 }
@@ -1692,9 +1763,21 @@ function canDownload(job: Pick<BatchImageJob, 'status' | 'success_count'>) {
   return job.status === 'completed' && job.success_count > 0
 }
 
-function canRetry(job: Pick<BatchImageJob, 'status' | 'fail_count'>) {
-  const display = 'id' in job ? displayJob(job as BatchImageJob) : job
-  return TERMINAL_STATUSES.has(display.status) && display.fail_count > 0
+/**
+ * Whether a job offers the retry (its drawer and its row's menu ask the same): a finished job with failed items no retry
+ * has made good. Counted from its family's items once they are read, from the figures until then.
+ */
+function canRetry(job: BatchImageJobRow | BatchImageJob) {
+  const display = displayJob(job)
+  if (!TERMINAL_STATUSES.has(display.status)) return false
+  const pending = pendingRetryCounts.value.get(job.id)
+  return pending === undefined ? display.fail_count > 0 : pending > 0
+}
+
+function setPendingRetryCount(batchId: string, count: number) {
+  const next = new Map(pendingRetryCounts.value)
+  next.set(batchId, count)
+  pendingRetryCounts.value = next
 }
 
 function isDownloadingJob(batchId: string) {
@@ -1725,16 +1808,25 @@ function canDeleteRecord(job: Pick<BatchImageJob, 'status'>) {
   return TERMINAL_STATUSES.has(job.status)
 }
 
+/** The drawer's job once its own read has come back (the writes act on it alone, never on a row still loading). */
+const loadedDetailJob = computed(() => (currentJob.value && currentJob.value.id === selectedBatchId.value ? currentJob.value : null))
+
 async function cancelSelected() {
-  if (!currentJob.value) return
+  const target = loadedDetailJob.value
+  if (!target) return
   const key = keyForSelectedBatch() || requireApiKey()
   if (!key) return
   if (!window.confirm(batchImageText('cancelConfirm'))) return
+  const token = detailToken
   cancelling.value = true
   try {
-    const job = await cancelBatchImageJob(key.key, currentJob.value.id)
-    currentJob.value = job
-    upsertJob(job)
+    const job = await cancelBatchImageJob(key.key, target.id)
+    upsertJob(job, key)
+    if (token === detailToken) {
+      jobReadSeq += 1
+      refreshing.value = false
+      currentJob.value = job
+    }
     appStore.showSuccess(batchImageText('cancelled'))
   } catch (error: any) {
     appStore.showError(batchImageErrorMessage(error, batchImageText('cancelFailed')))
@@ -1744,13 +1836,15 @@ async function cancelSelected() {
 }
 
 async function downloadSelected() {
-  if (!currentJob.value) return
-  await downloadJob(currentJob.value)
+  const target = loadedDetailJob.value
+  if (!target) return
+  await downloadJob(target)
 }
 
 async function retrySelected() {
-  if (!currentJob.value) return
-  await retryFailedJob(currentJob.value)
+  const target = loadedDetailJob.value
+  if (!target) return
+  await retryFailedJob(target)
 }
 
 async function retryFailedJob(job: BatchImageJobRow | BatchImageJob) {
@@ -1760,9 +1854,13 @@ async function retryFailedJob(job: BatchImageJobRow | BatchImageJob) {
   if (!key) return
   retryingBatchId.value = job.id
   try {
-    const sourceItems = await ensureItemsForRetry(key.key, job.id)
-    const failedItems = sourceItems
-      .filter(item => item.status === 'failed')
+    const pending = await pendingRetryItems(key, job)
+    setPendingRetryCount(job.id, pending.length)
+    if (pending.length === 0) {
+      appStore.showError(batchImageText('retryNothingLeft'))
+      return
+    }
+    const failedItems = pending
       .map(item => ({ custom_id: retryCustomID(item.custom_id), prompt: String(item.prompt_preview || '').trim() }))
       .filter(item => item.prompt)
     if (failedItems.length === 0) {
@@ -1782,11 +1880,14 @@ async function retryFailedJob(job: BatchImageJobRow | BatchImageJob) {
       },
       `xy2api-ui-retry-${job.id}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
     )
-    currentJob.value = retryJob
-    selectedBatchId.value = retryJob.id
-    selectedBatchApiKeyId.value = key.id
-    items.value = []
-    upsertJob(retryJob)
+    // What was left now rides on the new retry.
+    setPendingRetryCount(job.id, 0)
+    if (retryJob.parent_batch_id) {
+      const family = familyChildren.value.get(retryJob.parent_batch_id)
+      if (family) setFamilyChildren(retryJob.parent_batch_id, [...family, toJobRow(retryJob, key)])
+    }
+    setDetail(retryJob.id, key.id, retryJob)
+    upsertJob(retryJob, key)
     if (retryJob.parent_batch_id) {
       expandedParentIds.value = new Set([...expandedParentIds.value, retryJob.parent_batch_id])
     }
@@ -1800,12 +1901,76 @@ async function retryFailedJob(job: BatchImageJobRow | BatchImageJob) {
   }
 }
 
-async function ensureItemsForRetry(apiKey: string, batchId: string) {
-  if (selectedBatchId.value === batchId && items.value.length > 0) {
-    return items.value
+/** Every item of a job, page by page to the end (the backend's page is capped; a job holds 200 by default). */
+async function listAllItems(apiKey: string, batchId: string): Promise<BatchImageItem[]> {
+  const all: BatchImageItem[] = []
+  for (;;) {
+    const result = await listBatchImageItems(apiKey, batchId, '', all.length ? { limit: ITEMS_PAGE_LIMIT, cursor: String(all.length) } : { limit: ITEMS_PAGE_LIMIT })
+    const rows = result.data || []
+    all.push(...rows)
+    if (!result.has_more || !rows.length) return all
   }
-  const result = await listBatchImageItems(apiKey, batchId)
-  return result.data || []
+}
+
+/**
+ * A root job's retries in full. They are newer than the job and go out with its key, so its key's list from the job's
+ * creation holds them all, whatever page or filter the list shows.
+ */
+async function loadFamilyChildren(key: ApiKey, root: Pick<BatchImageJobRow, 'id' | 'created_at'>) {
+  const found = new Map<string, BatchImageJobRow>()
+  for (let offset = 0; ;) {
+    const result = await listBatchImageJobs(key.key, { limit: JOBS_PAGE_LIMIT, cursor: String(offset), from: String(root.created_at) })
+    const rows = result.data || []
+    for (const job of rows) {
+      if (job.parent_batch_id === root.id) found.set(job.id, toJobRow(job, key))
+    }
+    if (!result.has_more || !rows.length) break
+    offset += rows.length
+  }
+  for (const child of childrenByParent.value.get(root.id) || []) {
+    if (!found.has(child.id)) found.set(child.id, child)
+  }
+  const children = [...found.values()].sort((a, b) => a.created_at - b.created_at)
+  setFamilyChildren(root.id, children)
+  return children
+}
+
+function setFamilyChildren(rootId: string, children: BatchImageJobRow[]) {
+  const next = new Map(familyChildren.value)
+  next.set(rootId, children)
+  familyChildren.value = next
+}
+
+/** Whether a root job may have retries: only a finished one with failures was ever retried. */
+function mayHaveChildren(job: Pick<BatchImageJob, 'parent_batch_id' | 'status' | 'fail_count'>) {
+  return !job.parent_batch_id && TERMINAL_STATUSES.has(job.status) && job.fail_count > 0
+}
+
+/**
+ * The failed items of a job still to retry: its failed items, less those whose original item has an image from any job
+ * of the family (the root or a retry), or sits in a retry still under way. The drawer and the retry read this one set.
+ */
+function unrecoveredFailures(own: BatchImageItem[], family: Array<BatchImageItem & { busy?: boolean }>) {
+  const covered = new Set(family.filter(item => item.busy || isSuccessfulImageItem(item)).map(item => retrySourceCustomID(item.custom_id)))
+  return own.filter(item => item.status === 'failed' && !covered.has(retrySourceCustomID(item.custom_id)))
+}
+
+/** A family's items, each told whether its job is still under way. */
+function familyItems(jobs: Array<Pick<BatchImageJob, 'id' | 'status'>>, itemsByJob: BatchImageItem[][]) {
+  return jobs.flatMap((job, index) => itemsByJob[index].map(entry => ({ ...entry, busy: !TERMINAL_STATUSES.has(job.status) })))
+}
+
+/** The items a retry of the job sends: read fresh, the family's items in full. */
+async function pendingRetryItems(key: ApiKey, job: BatchImageJobRow | BatchImageJob) {
+  const rootId = rootBatchIdForRetry(job)
+  let root: Pick<BatchImageJobRow, 'id' | 'created_at' | 'status'> | null = rootId === job.id ? job : batchJobs.value.find(row => row.id === rootId) || null
+  if (!root) root = await getBatchImageJob(key.key, rootId)
+  const children = await loadFamilyChildren(key, root)
+  const members: Array<Pick<BatchImageJob, 'id' | 'status'>> = [root, ...children]
+  if (!members.some(member => member.id === job.id)) members.push(job)
+  const memberItems = await Promise.all(members.map(member => listAllItems(key.key, member.id)))
+  const own = memberItems[members.findIndex(member => member.id === job.id)]
+  return unrecoveredFailures(own, familyItems(members, memberItems))
 }
 
 function retryCustomID(customID: string) {
@@ -1909,6 +2074,9 @@ function markJobDownloaded(batchId: string) {
 }
 
 function removeJobFromList(batchId: string) {
+  const removed = batchJobs.value.find(job => job.id === batchId)
+  // A deleted job leaves its key's list: the pages after this one start one sooner in it.
+  if (removed) shiftPageStarts(removed.api_key_id, -1, pagination.page + 1)
   batchJobs.value = batchJobs.value.filter(job => job.id !== batchId)
   toggleJobSelection(batchId, false)
   if (currentJob.value?.id === batchId) closeDetail()
@@ -2139,38 +2307,46 @@ async function loadPreviewImageSource(blob: Blob): Promise<{ image: PreviewImage
 }
 
 async function loadItems() {
-  const batchId = selectedBatchId.value || currentJob.value?.id || ''
+  const batchId = selectedBatchId.value
   if (!batchId) return
   const key = keyForSelectedBatch() || requireApiKey()
   if (!key) return
+  const token = detailToken
+  const read = ++itemsReadSeq
   loadingItems.value = true
   try {
     clearItemPreviews()
-    const jobs = detailJobsForBatch(batchId)
+    const jobs = await detailJobsForBatch(batchId, key)
     const results = await Promise.all(jobs.map(async (job) => {
-      const result = await listBatchImageItems(key.key, job.id)
-      return (result.data || []).map(item => ({
+      const rows = await listAllItems(key.key, job.id)
+      return rows.map(item => ({
         ...item,
         batch_id: job.id,
         source_task_name: detailSourceName(job, batchId),
       }))
     }))
+    if (token !== detailToken || read !== itemsReadSeq) return
     const detailItems = results.flat()
     items.value = detailItems
+    // A finished root's drawer holds its whole family: the count its retry would send is known now.
+    if (jobs[0] && !jobs[0].parent_batch_id && TERMINAL_STATUSES.has(jobs[0].status)) setPendingRetryCount(batchId, unrecoveredFailures(results[0], familyItems(jobs, results)).length)
     void hydrateCachedItemPreviews(detailItems)
   } catch (error: any) {
+    if (token !== detailToken || read !== itemsReadSeq) return
     appStore.showError(batchImageErrorMessage(error, batchImageText('loadItemsFailed')))
   } finally {
-    loadingItems.value = false
+    if (token === detailToken && read === itemsReadSeq) loadingItems.value = false
   }
 }
 
-function detailJobsForBatch(batchId: string): BatchImageJobRow[] {
+/** The jobs whose items the drawer lists: a retry alone; a root with all its retries, read in full. */
+async function detailJobsForBatch(batchId: string, key: ApiKey): Promise<BatchImageJobRow[]> {
   const row = batchJobs.value.find(job => job.id === batchId)
-  const base = row || (currentJob.value && currentJob.value.id === batchId ? toJobRow(currentJob.value, keyForSelectedBatch() || selectedApiKey.value) : null)
+  const base = row || (currentJob.value && currentJob.value.id === batchId ? toJobRow(currentJob.value, key) : null)
   if (!base) return []
   if (base.parent_batch_id) return [base]
-  return [base, ...(childrenByParent.value.get(base.id) || [])]
+  const children = mayHaveChildren(base) ? await loadFamilyChildren(key, base) : childrenOf(base.id)
+  return [base, ...children]
 }
 
 function detailSourceName(job: Pick<BatchImageJobRow, 'id' | 'task_name' | 'parent_batch_id' | 'created_at'>, rootBatchId: string) {
@@ -2198,8 +2374,10 @@ async function loadItemPreview(item: BatchImageItem) {
       itemPreviewUrls[previewKey] = URL.createObjectURL(cached)
       return
     }
+    const token = detailToken
     const blob = await getBatchImageItemContent(key.key, batchId, item.custom_id, 0)
     const thumbnail = await createThumbnailBlob(blob).catch(() => blob)
+    if (token !== detailToken) return
     itemPreviewUrls[previewKey] = URL.createObjectURL(thumbnail)
     if (thumbnail !== blob || thumbnail.size <= 1024 * 1024) {
       void putCachedPreviewBlob(cacheKey, thumbnail)
@@ -2365,6 +2543,7 @@ type BatchImageTextKey =
 	  | 'retrySubmitted'
 	  | 'retryFailed'
 	  | 'retryMissingPrompts'
+  | 'retryNothingLeft'
   | 'deleteConfirm'
   | 'deleteSelectedConfirm'
   | 'deleted'
