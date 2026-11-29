@@ -117,7 +117,7 @@
               <div
                 v-for="(step, i) in shownModelSteps(row)"
                 :key="i"
-                class="break-all"
+                class="wrap-anywhere"
                 :class="i === 0 ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'"
                 :style="i > 0 && isMappingChain(row) ? `padding-left: ${i * 0.75}rem` : ''"
               ><span v-if="i > 0" class="mr-0.5">↳</span>{{ step }}</div>
@@ -125,7 +125,7 @@
             <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="usage-model-steps">{{ row.model }}</span>
             <div
               v-if="isAdmin && hasModelAudit(row)"
-              class="break-all pl-3 text-[11px]"
+              class="wrap-anywhere pl-3 text-[11px]"
               :class="isLikelyModelVariant(row) ? 'text-amber-600 dark:text-amber-400' : 'text-orange-600 dark:text-orange-400'"
               :title="modelAuditTitle(row, t)"
             >
@@ -155,11 +155,11 @@
         <!-- 两行“入站: … / 上游: …”（上游只有管理端有） -->
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
-            <div class="break-all text-gray-700 dark:text-gray-300">
+            <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
             </div>
-            <div v-if="showUpstreamEndpoint" class="break-all text-gray-700 dark:text-gray-300">
+            <div v-if="showUpstreamEndpoint" class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
             </div>

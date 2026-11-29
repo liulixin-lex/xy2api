@@ -45,7 +45,7 @@
           <!-- Admin page: who sent it, the id and a deleted mark (on a phone the frozen column shows the email only) -->
           <div v-if="showAdminFields" class="flex items-baseline justify-between gap-4" data-testid="usage-detail-user">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('admin.usage.user') }}</dt>
-            <dd class="min-w-0 break-all text-right">
+            <dd class="min-w-0 wrap-anywhere text-right">
               <span :class="row.user?.email ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ row.user?.email || '—' }}</span>
               <span class="ml-1 tabular-nums text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
               <span v-if="row.user?.deleted_at" class="ml-1 text-rose-600 dark:text-rose-400">· {{ t('admin.usage.userDeletedBadge') }}</span>
@@ -53,12 +53,12 @@
           </div>
           <div class="flex items-baseline justify-between gap-4" data-testid="usage-detail-api-key">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.apiKeyFilter') }}</dt>
-            <dd class="min-w-0 break-all text-right" :class="row.api_key?.name ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ row.api_key?.name || '—' }}</dd>
+            <dd class="min-w-0 wrap-anywhere text-right" :class="row.api_key?.name ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ row.api_key?.name || '—' }}</dd>
           </div>
           <!-- Admin page: the account and its rescue marks (the account column, often scrolled away on a phone) -->
           <div v-if="showAdminFields" class="flex items-baseline justify-between gap-4" data-testid="usage-detail-account">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('admin.usage.account') }}</dt>
-            <dd class="min-w-0 break-all text-right">
+            <dd class="min-w-0 wrap-anywhere text-right">
               <span :class="row.account?.name ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ row.account?.name || '—' }}</span>
               <span v-if="row.result === 2" class="ml-1.5 text-amber-700 dark:text-amber-300">{{ t('admin.usage.resultRescued') }}</span>
               <span v-if="(row.switches ?? 0) > 0" class="ml-1.5 text-gray-500 dark:text-gray-400">{{ t('admin.usage.switches', { n: row.switches }) }}</span>
@@ -67,11 +67,11 @@
           <!-- The user page shows the model asked for only (its answer carries no upstream model; never infer one) -->
           <div class="flex items-baseline justify-between gap-4">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.model') }}</dt>
-            <dd class="min-w-0 break-all text-right font-medium text-gray-900 dark:text-gray-100" data-testid="usage-detail-model">{{ showAdminFields ? modelSteps(row).join(' → ') : row.model }}</dd>
+            <dd class="min-w-0 wrap-anywhere text-right font-medium text-gray-900 dark:text-gray-100" data-testid="usage-detail-model">{{ showAdminFields ? modelSteps(row).join(' → ') : row.model }}</dd>
           </div>
           <div v-if="showAdminFields && hasModelAudit(row)" class="flex items-baseline justify-between gap-4">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.upstreamResponseModel') }}</dt>
-            <dd class="min-w-0 break-all text-right" :class="isLikelyModelVariant(row) ? 'text-amber-700 dark:text-amber-300' : 'text-orange-700 dark:text-orange-300'">
+            <dd class="min-w-0 wrap-anywhere text-right" :class="isLikelyModelVariant(row) ? 'text-amber-700 dark:text-amber-300' : 'text-orange-700 dark:text-orange-300'">
               {{ row.upstream_response_model }} · {{ isLikelyModelVariant(row) ? t('usage.modelVariant') : t('usage.modelMismatch') }}
             </dd>
           </div>
@@ -83,11 +83,11 @@
           </div>
           <div class="flex items-baseline justify-between gap-4">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.inboundEndpoint') }}</dt>
-            <dd class="min-w-0 break-all text-right" :class="endpoints.inbound ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ endpoints.inbound || '—' }}</dd>
+            <dd class="min-w-0 wrap-anywhere text-right" :class="endpoints.inbound ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ endpoints.inbound || '—' }}</dd>
           </div>
           <div v-if="endpoints.upstream != null" class="flex items-baseline justify-between gap-4" data-testid="usage-detail-upstream-endpoint">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.upstreamEndpoint') }}</dt>
-            <dd class="min-w-0 break-all text-right" :class="endpoints.upstream ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ endpoints.upstream || '—' }}</dd>
+            <dd class="min-w-0 wrap-anywhere text-right" :class="endpoints.upstream ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ endpoints.upstream || '—' }}</dd>
           </div>
           <div class="flex items-baseline justify-between gap-4">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('admin.usage.group') }}</dt>
@@ -110,7 +110,7 @@
           </div>
           <div class="flex items-baseline justify-between gap-4" data-testid="usage-detail-ip">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('admin.usage.ipAddress') }}</dt>
-            <dd class="min-w-0 break-all text-right font-mono text-gray-900 dark:text-gray-100" :class="{ 'font-sans text-gray-400 dark:text-gray-500': !row.ip_address }">{{ row.ip_address || '—' }}</dd>
+            <dd class="min-w-0 wrap-anywhere text-right font-mono text-gray-900 dark:text-gray-100" :class="{ 'font-sans text-gray-400 dark:text-gray-500': !row.ip_address }">{{ row.ip_address || '—' }}</dd>
           </div>
           <template v-if="requestIds.length">
             <!-- Each ID row is 40px high, 8px from the row before, and its copy button a 40×40 box ending at the row's
@@ -118,7 +118,7 @@
             <div v-for="id in requestIds" :key="id.key" class="flex min-h-10 items-center justify-between gap-4 !mt-2" :data-testid="`usage-detail-${id.key}`">
               <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ id.label }}</dt>
               <dd class="flex min-w-0 items-center justify-end">
-                <span class="min-w-0 break-all text-right font-mono text-xs" :class="id.value ? 'text-gray-900 dark:text-gray-100' : 'font-sans text-gray-400 dark:text-gray-500'">{{ id.value || '—' }}</span>
+                <span class="min-w-0 wrap-anywhere text-right font-mono text-xs" :class="id.value ? 'text-gray-900 dark:text-gray-100' : 'font-sans text-gray-400 dark:text-gray-500'">{{ id.value || '—' }}</span>
                 <button
                   v-if="id.value"
                   type="button"
@@ -135,7 +135,7 @@
           </template>
           <div class="flex items-baseline justify-between gap-4" data-testid="usage-detail-user-agent">
             <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('usage.userAgent') }}</dt>
-            <dd class="min-w-0 break-all text-right text-xs" :class="row.user_agent ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ row.user_agent || '—' }}</dd>
+            <dd class="min-w-0 wrap-anywhere text-right text-xs" :class="row.user_agent ? 'text-gray-900 dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'">{{ row.user_agent || '—' }}</dd>
           </div>
         </dl>
       </section>
