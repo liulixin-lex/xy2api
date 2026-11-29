@@ -57,3 +57,13 @@ export function formatPaymentAmount(amount: number, currency?: string | null, lo
     return `${normalized} ${(Number.isFinite(amount) ? amount : 0).toFixed(fractionDigits)}`
   }
 }
+
+/**
+ * A formatted amount in its parts for the typeset layer ("¥100.00" → "¥" + "100.00"; "100,00 €" → "100,00" + "€"):
+ * the symbol is set as the unit beside the figure. Whatever is not the figure stays on its side, nothing is dropped.
+ */
+export function splitMoney(formatted: string): { pre: string; num: string; post: string } {
+  const match = /^(\D*?)\s?(-?[\d.,\s\u00a0\u202f]*\d)\s?(\D*)$/.exec(formatted.trim())
+  if (!match) return { pre: '', num: formatted, post: '' }
+  return { pre: match[1], num: match[2], post: match[3] }
+}

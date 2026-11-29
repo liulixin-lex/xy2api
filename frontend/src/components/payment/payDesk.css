@@ -1,0 +1,573 @@
+/*
+ * Batch 4B: the user's billing pages on the redesign's materials (purchase, the payment pages, orders, subscriptions,
+ * redeem, affiliate). Global sheet, imported by the pages and the payment parts; class names start with pd-.
+ *
+ * - A single-task page (the payment pages, batch 4 table): one paper in the middle, a status mark drawn in the status
+ *   ink, its title, then the facts as a key-value list and the actions at its foot.
+ * - The purchase page keeps its order (account → amount → method → details → pay) as blocks of one paper.
+ * - Controls are square (2px), structure is square (0), lines are hairlines; the blocks of a paper are divided by
+ *   rules that fade at both ends under the space layer.
+ */
+
+/* ---- A paper's blocks ---- */
+.pd-sec {
+  padding: 20px 24px 22px;
+}
+.pd-sec + .pd-sec {
+  border-top: 1px solid var(--line);
+}
+:where(:root[data-fx~='space']) .pd-sec + .pd-sec {
+  border-image: var(--sp-fade-h) 1;
+}
+/* A block's name: 13px, the secondary ink, medium; the block's own controls follow at 12px air. */
+.pd-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--tp-track-cjk, 0);
+}
+.pd-k {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.pd-num {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.pd-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.pd-wrap {
+  overflow-wrap: anywhere;
+}
+
+/* ---- Key-value list (order facts, amount details): the key on the left, the value right-aligned ---- */
+.pd-kv {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+}
+.pd-kv > dt,
+.pd-kv > dd {
+  margin: 0;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+}
+.pd-kv > dt {
+  padding-right: 20px;
+  color: var(--ink-3);
+}
+.pd-kv > dd {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums lining-nums;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.pd-kv > dt:last-of-type,
+.pd-kv > dd:last-of-type {
+  border-bottom: 0;
+}
+.pd-kv > .is-total {
+  padding-top: 12px;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.pd-kv > dd.is-total {
+  font-family: var(--font-num, var(--font-ui));
+  font-size: var(--fs-num-2);
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.02em;
+  line-height: 28px;
+}
+.pd-kv > .is-struck {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.pd-kv > .is-plus {
+  font-weight: var(--fw-medium);
+}
+.pd-kv--tight > dt,
+.pd-kv--tight > dd {
+  padding: 7px 0;
+  font-size: var(--fs-small);
+}
+
+/* ---- Single-task page ---- */
+.pd-task {
+  display: flex;
+  justify-content: center;
+  padding: clamp(0px, 4vh, 48px) 0 40px;
+}
+/* Outside the app shell (the result page, the payment popup): the backdrop behind, the paper in the screen's middle. */
+.pd-task--bare {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  align-items: center;
+  padding: 24px 16px;
+}
+.pd-task__col {
+  display: flex;
+  width: 100%;
+  max-width: 440px;
+  flex-direction: column;
+  gap: 12px;
+}
+.pd-sheet__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 32px 28px 18px;
+  text-align: center;
+}
+.pd-sheet__head .pd-mark {
+  margin-bottom: 6px;
+}
+.pd-sheet__title {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--track-title);
+  line-height: 1.35;
+}
+.pd-sheet__lead {
+  max-width: 30em;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  line-height: 1.6;
+}
+.pd-sheet__body {
+  padding: 4px 28px 20px;
+}
+.pd-sheet__body:first-child {
+  padding-top: 24px;
+}
+.pd-sheet__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 28px 24px;
+  border-top: 1px solid var(--line);
+}
+:where(:root[data-fx~='space']) .pd-sheet__foot {
+  border-image: var(--sp-fade-h) 1;
+}
+.pd-sheet__foot > .btn {
+  min-height: 40px;
+  flex: 1 1 0;
+}
+.pd-sheet__foot--stack {
+  flex-direction: column;
+}
+.pd-sheet__foot--stack > .btn {
+  flex: none;
+  width: 100%;
+}
+/* A message under the facts (a gateway's error, the hosted checkout's retry): the error ink, no box. */
+.pd-note {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.6;
+  text-align: center;
+}
+.pd-note.is-err {
+  color: var(--err-ink);
+}
+@media (max-width: 479px) {
+  .pd-sheet__head {
+    padding: 28px 20px 16px;
+  }
+  .pd-sheet__body {
+    padding: 4px 20px 18px;
+  }
+  .pd-sheet__foot {
+    padding: 14px 20px 20px;
+  }
+}
+
+/* ---- The amount to pay, large: the hero figure and its unit in the typeset layer's italic ---- */
+.pd-due {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.pd-due .t-hero {
+  color: var(--ink-1);
+  line-height: 1.05;
+}
+
+/* ---- A QR code: the code on its own white, framed by a hairline and the paper's corner marks ---- */
+.pd-qr {
+  position: relative;
+  display: inline-grid;
+  margin: 4px auto 0;
+  padding: 10px;
+  place-items: center;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.pd-qr canvas {
+  display: block;
+  max-width: 100%;
+}
+.pd-qr img.pd-qr__code {
+  display: block;
+  width: 224px;
+  height: 224px;
+}
+.pd-qr__logo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: var(--r-ctl);
+  background: var(--color-mark-glyph);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.pd-qr__logo img {
+  width: 24px;
+  height: 24px;
+}
+/* Four corner brackets 6px outside the frame: the viewfinder the code is read through. */
+.pd-qr::before {
+  --c: var(--ink-3);
+  --l: 14px;
+  --w: 1.5px;
+  content: '';
+  position: absolute;
+  inset: -6px;
+  background:
+    linear-gradient(var(--c), var(--c)) left top / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left top / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right top / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) left bottom / var(--w) var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--l) var(--w) no-repeat,
+    linear-gradient(var(--c), var(--c)) right bottom / var(--w) var(--l) no-repeat;
+  pointer-events: none;
+}
+.pd-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+/* ---- A countdown: mm:ss in tabular figures, a 2px bar of the time left under it ---- */
+.pd-count {
+  display: grid;
+  width: 100%;
+  max-width: 260px;
+  gap: 8px;
+  margin: 0 auto;
+}
+.pd-count__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pd-count__t {
+  color: var(--ink-1);
+  font-family: var(--font-num, var(--font-ui));
+  font-size: var(--fs-num-2);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.pd-count.is-low .pd-count__t {
+  color: var(--warn-ink);
+}
+
+/* ---- An empty or closed state on a paper: one quiet line ---- */
+.pd-empty {
+  padding: 48px 24px;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  text-align: center;
+}
+
+/* ---- A choice among cells (quick amounts, methods, plans): a square cell, its frame a hairline; the picked one
+   takes the ink's frame and tint. ---- */
+.pd-cell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-1);
+  cursor: pointer;
+  font-size: var(--fs-ui);
+  text-align: center;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .pd-cell:hover:not(:disabled):not([aria-checked='true']) {
+    background: var(--surface-hover);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--line-strong) 55%, var(--ink-3));
+  }
+}
+.pd-cell:active:not(:disabled) {
+  transform: scale(0.985);
+}
+.pd-cell[aria-checked='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.pd-cell:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.pd-cell:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* ---- The purchase page ---- */
+.pd-buy {
+  display: flex;
+  width: 100%;
+  max-width: 880px;
+  flex-direction: column;
+  gap: var(--gutter, 16px);
+  margin: 0 auto;
+}
+/* The account strip: the paper's first block, two readings on the band's air. */
+.pd-acct {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+  padding: 18px 24px 20px;
+  background: var(--band-bg, var(--surface-raised));
+}
+.pd-acct__cell {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.pd-acct__cell--end {
+  align-items: flex-end;
+  text-align: right;
+}
+.pd-acct__name {
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--track-title);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.pd-acct .t-num2 {
+  color: var(--ink-1);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+/* The pay button: the paper's foot, the whole width, the one ink drop on the page. */
+.pd-go {
+  padding: 18px 24px 22px;
+}
+.pd-go > .btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 15px;
+}
+.pd-go > .btn + .btn {
+  margin-top: 8px;
+}
+/* The administrator's notes (bonus campaign, help): Markdown on the band's air, the body ink. */
+.pd-md {
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.pd-md :is(p, ul, ol) {
+  margin: 4px 0;
+}
+.pd-md :is(ul, ol) {
+  padding-left: 1.25em;
+}
+.pd-md ul {
+  list-style: disc;
+}
+.pd-md ol {
+  list-style: decimal;
+}
+.pd-md :is(strong, h1, h2, h3) {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.pd-md :is(h1, h2, h3) {
+  margin: 6px 0 2px;
+  font-size: var(--fs-ui);
+}
+.pd-md a {
+  color: var(--ink-1);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.pd-md > :first-child {
+  margin-top: 0;
+}
+.pd-md > :last-child {
+  margin-bottom: 0;
+}
+.pd-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* ---- Lists on paper (orders, records): the head of a table paper ---- */
+.pd-tools {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+:where(:root[data-fx~='space']) .pd-tools {
+  border-image: var(--sp-fade-h) 1;
+}
+.pd-tools__t {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+.pd-tools__sp {
+  flex: 1;
+}
+.pd-tools__range {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+/* A row's text action (cancel, refund, view, renew): the row button's height, its word beside its icon. */
+.pd-op {
+  position: relative;
+  display: inline-flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.pd-op::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+.pd-op svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .pd-op:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--ink-1);
+  }
+  .pd-op.is-danger:hover:not(:disabled) {
+    background: var(--err-soft);
+    color: var(--err-ink);
+  }
+}
+.pd-op:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.pd-op:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+@media (pointer: coarse) {
+  .pd-op {
+    height: 40px;
+  }
+}
+
+/* ---- Copy: a value in the mono face, its button following; "copied" said in place for a moment ---- */
+.pd-copy {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 4px 4px 12px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.pd-copy__v {
+  min-width: 0;
+  flex: 1;
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-ui);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.pd-copy__b {
+  min-width: 76px;
+  flex: none;
+}
+.pd-copy__b.is-done {
+  color: var(--ok-ink);
+}
+
+/* The payment panel inside the purchase page: no air above it beyond the page's own. */
+.pd-task--inline {
+  padding-top: 0;
+}
+.pd-qr-block {
+  margin-top: 18px;
+}
+/* The amount details follow the method with their own rule. */
+.pd-sum {
+  border-top: 1px solid var(--line);
+}
+:where(:root[data-fx~='space']) .pd-sum {
+  border-image: var(--sp-fade-h) 1;
+}
