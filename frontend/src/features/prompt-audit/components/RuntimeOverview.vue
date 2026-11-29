@@ -26,7 +26,7 @@
           <dt class="text-xs text-gray-500 dark:text-dark-400">{{ item.label }}</dt>
           <dd class="mt-1.5 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
             <span v-if="item.dot" class="h-2 w-2 shrink-0 rounded-full" :class="item.dot" />
-            <span class="min-w-0 truncate">{{ item.value }}</span>
+            <span class="min-w-0 wrap-anywhere">{{ item.value }}</span>
           </dd>
         </div>
       </dl>
