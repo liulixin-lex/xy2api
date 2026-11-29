@@ -32,9 +32,9 @@
           <slot :name="`head-${c.id}`" />
           <span class="kpi__at"><slot :name="`at-${c.id}`" /></span>
         </span>
-        <span class="kpi__val t-hero" :style="scale < 1 ? { fontSize: `${baseSize * scale}px` } : undefined">
+        <span class="kpi__val t-hero" :data-tone="c.tone || undefined" :style="scale < 1 ? { fontSize: `${baseSize * scale}px` } : undefined">
           <span class="kpi__num">
-            <NumberRoll :value="values?.[c.id]" :kind="c.numberKind ?? 'int'" :roll="roll" />
+            <NumberRoll :value="values?.[c.id]" :kind="c.numberKind ?? 'int'" :format="c.format" :roll="roll" />
           </span>
           <slot :name="`after-${c.id}`" />
         </span>

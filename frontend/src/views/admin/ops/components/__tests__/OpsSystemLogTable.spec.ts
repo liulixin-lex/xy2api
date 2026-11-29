@@ -55,6 +55,29 @@ const PaginationStub = defineComponent({
   template: '<div class="pagination-stub" />',
 })
 
+
+// The table loads its first page when it nears the viewport; here it is always in view.
+class InViewObserver {
+  constructor(private cb: IntersectionObserverCallback) {}
+  observe(el: Element) { this.cb([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+  disconnect() {}
+  unobserve() {}
+}
+globalThis.IntersectionObserver = InViewObserver as unknown as typeof IntersectionObserver
+
+const mountOptions = { global: { stubs: { Select: SelectStub, Pagination: PaginationStub, teleport: true } } }
+
+/** Opens the drawer on its filter or configuration tab (the old card showed both in place). */
+async function openDrawer(wrapper: ReturnType<typeof mount>, tab: 'filter' | 'config') {
+  await wrapper.get('[data-od-id="ops-system-logs-filter"]').trigger('click')
+  await flushPromises()
+  if (tab === 'config') {
+    const option = wrapper.findAll('button').find((b) => b.text() === 'admin.ops.systemLogs.runtimeConfig')
+    await option!.trigger('click')
+    await flushPromises()
+  }
+}
+
 const runtimeConfig = {
   level: 'info',
   persist_access_logs: false,
@@ -102,17 +125,11 @@ describe('OpsSystemLogTable host support', () => {
   })
 
   it('renders the host and sends it with list and cleanup filters', async () => {
-    const wrapper = mount(OpsSystemLogTable, {
-      global: {
-        stubs: {
-          Select: SelectStub,
-          Pagination: PaginationStub,
-        },
-      },
-    })
+    const wrapper = mount(OpsSystemLogTable, mountOptions)
     await flushPromises()
 
     expect(wrapper.text()).toContain('api-node-1')
+    await openDrawer(wrapper, 'filter')
 
     const hostLabel = wrapper.findAll('label').find((label) => label.text().includes('admin.ops.systemLogs.host'))
     expect(hostLabel).toBeDefined()
@@ -134,15 +151,9 @@ describe('OpsSystemLogTable host support', () => {
   })
 
   it('keeps database access-log persistence opt-in', async () => {
-    const wrapper = mount(OpsSystemLogTable, {
-      global: {
-        stubs: {
-          Select: SelectStub,
-          Pagination: PaginationStub,
-        },
-      },
-    })
+    const wrapper = mount(OpsSystemLogTable, mountOptions)
     await flushPromises()
+    await openDrawer(wrapper, 'config')
 
     const label = wrapper.findAll('label').find((item) => item.text().includes('admin.ops.systemLogs.persistAccessLogs'))
     expect(label).toBeDefined()
@@ -159,10 +170,13 @@ describe('OpsSystemLogTable host support', () => {
 
 
 describe('rolling log retention settings', () => {
-  const mountTable = () => mount(OpsSystemLogTable, {
-    global: { stubs: { Select: SelectStub, Pagination: PaginationStub } }
-  })
-  const saveButton = (wrapper: ReturnType<typeof mountTable>) => wrapper.findAll('button').find(button => button.text() === 'admin.ops.systemLogs.saveAndApply')!
+  const mountTable = async () => {
+    const wrapper = mount(OpsSystemLogTable, mountOptions)
+    await flushPromises()
+    await openDrawer(wrapper, 'config')
+    return wrapper
+  }
+  const saveButton = (wrapper: Awaited<ReturnType<typeof mountTable>>) => wrapper.findAll('button').find(button => button.text() === 'admin.ops.systemLogs.saveAndApply')!
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -173,8 +187,7 @@ describe('rolling log retention settings', () => {
   })
 
   it('loads and saves separate operations and request retention windows', async () => {
-    const wrapper = mountTable()
-    await flushPromises()
+    const wrapper = await mountTable()
     const fields = wrapper.findAllComponents(LogRetentionSelect)
     expect(fields.map(field => field.props('modelValue'))).toEqual([30, 90])
     fields[0]!.vm.$emit('update:modelValue', 7)
@@ -186,8 +199,7 @@ describe('rolling log retention settings', () => {
   })
 
   it('supports forever and rejects fractional or empty custom days', async () => {
-    const wrapper = mountTable()
-    await flushPromises()
+    const wrapper = await mountTable()
     const requestField = wrapper.findAllComponents(LogRetentionSelect)[1]!
     requestField.vm.$emit('update:modelValue', 0)
     await saveButton(wrapper).trigger('click')
@@ -195,7 +207,7 @@ describe('rolling log retention settings', () => {
     expect(mockUpdateRuntimeLogConfig).toHaveBeenCalledWith(expect.objectContaining({ request_retention_days: 0 }))
     mockUpdateRuntimeLogConfig.mockClear()
     for (const value of [1.5, Number.NaN, -1, 3651]) {
-      requestField.vm.$emit('update:modelValue', value)
+      wrapper.findAllComponents(LogRetentionSelect)[1]!.vm.$emit('update:modelValue', value)
       await saveButton(wrapper).trigger('click')
     }
     expect(mockUpdateRuntimeLogConfig).not.toHaveBeenCalled()
@@ -205,8 +217,7 @@ describe('rolling log retention settings', () => {
 
   it('does not overwrite saved retention with defaults after a load failure', async () => {
     mockGetRuntimeLogConfig.mockRejectedValue(new Error('unavailable'))
-    const wrapper = mountTable()
-    await flushPromises()
+    const wrapper = await mountTable()
     expect(saveButton(wrapper).attributes('disabled')).toBeDefined()
     await saveButton(wrapper).trigger('click')
     expect(mockUpdateRuntimeLogConfig).not.toHaveBeenCalled()

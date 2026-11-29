@@ -1,21 +1,27 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import OpsResilienceCard from '../OpsResilienceCard.vue'
+import OpsUndeliveredTable from '../OpsUndeliveredTable.vue'
 
-const mocks = vi.hoisted(() => ({ stats: vi.fn(), list: vi.fn(), groups: vi.fn(), copy: vi.fn(async () => true) }))
+const mocks = vi.hoisted(() => ({ stats: vi.fn(), list: vi.fn(), copy: vi.fn(async () => true) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key, te: () => false }) }))
-vi.mock('@/utils/format', () => ({ formatNumber: (n: number) => String(n), formatDateTime: (d: string) => d, formatCostFixed: (n: number) => n.toFixed(6) }))
+vi.mock('@/utils/format', () => ({ formatDateTime: (d: string) => d, formatCostFixed: (n: number) => n.toFixed(6) }))
 vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClipboard: mocks.copy }) }))
-vi.mock('@/api/admin', () => ({ adminAPI: { resilience: { stats: mocks.stats, listUndelivered: mocks.list }, groups: { getAll: mocks.groups } } }))
+vi.mock('@/api/admin', () => ({ adminAPI: { resilience: { stats: mocks.stats, listUndelivered: mocks.list } } }))
 
-function mountCard(refreshToken = 0) {
-  return mount(OpsResilienceCard, { props: { refreshToken }, global: { stubs: { Select: true, OpsResilienceExplain: true } } })
+const groups = [
+  { id: 3, name: 'G-main', platform: 'openai' },
+  { id: 5, name: 'G-side', platform: 'anthropic' }
+]
+const stubs = { OpsResilienceExplain: true, teleport: true }
+
+function mountCard(props: Record<string, unknown> = {}) {
+  return mount(OpsResilienceCard, { props: { refreshToken: 0, groups, ...props }, global: { stubs } })
 }
 
 describe('ops resilience card', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.groups.mockResolvedValue([{ id: 3, name: 'G-main' }])
     mocks.stats.mockResolvedValue({
       window_seconds: 3600,
       scope: 'instance',
@@ -25,6 +31,55 @@ describe('ops resilience card', () => {
         { name: 'undelivered', group_id: 3, label: 'pre_output', count: 1 }
       ]
     })
+  })
+
+  it('puts groups in rows and counters in columns, undelivered first, and sums the totals', async () => {
+    const w = mountCard(); await flushPromises()
+    expect(mocks.stats).toHaveBeenCalledWith('1h')
+    expect(w.get('[data-testid="resilience-totals"]').text()).toContain('keepalive_committed 6')
+    const heads = w.findAll('[data-testid="resilience-matrix"] thead th').map((th) => th.text())
+    expect(heads).toEqual(['admin.resilience.panel.group', 'undelivered', 'keepalive_committed'])
+    const rows = w.findAll('[data-testid="resilience-matrix"] tbody tr').map((tr) => tr.find('th').text())
+    // The busiest group first, named from the board's groups.
+    expect(rows[0]).toContain('G-main')
+    expect(rows[1]).toContain('G-side')
+  })
+
+  it('keeps only the groups of the board\'s platform', async () => {
+    const w = mountCard({ platform: 'anthropic' }); await flushPromises()
+    const rows = w.findAll('[data-testid="resilience-matrix"] tbody tr')
+    expect(rows).toHaveLength(1)
+    expect(rows[0].text()).toContain('G-side')
+    expect(w.get('[data-testid="resilience-totals"]').text()).toContain('keepalive_committed 2')
+  })
+
+  it('reloads when the board refreshes and shows the empty state', async () => {
+    const w = mountCard(); await flushPromises()
+    mocks.stats.mockResolvedValueOnce({ window_seconds: 3600, scope: 'instance', counters: [] })
+    await w.setProps({ refreshToken: 1 }); await flushPromises()
+    expect(mocks.stats).toHaveBeenCalledTimes(2)
+    expect(w.find('[data-testid="resilience-empty"]').exists()).toBe(true)
+  })
+
+  it('reports a failed stats request', async () => {
+    mocks.stats.mockRejectedValueOnce({ status: 500, message: 'stats down' })
+    const w = mountCard(); await flushPromises()
+    expect(w.text()).toContain('stats down')
+  })
+
+  it('opens a group\'s raw counters and hands the groups to Explain', async () => {
+    const w = mountCard(); await flushPromises()
+    await w.get('[data-od-id="ops-resilience-group-3"]').trigger('click'); await flushPromises()
+    const drawer = w.findComponent({ name: 'OpsResilienceDrawer' })
+    expect(drawer.props('groupId')).toBe(3)
+    expect(w.text()).toContain('responses')
+    expect(w.text()).not.toContain('chat')
+  })
+})
+
+describe('ops undelivered requests', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
     mocks.list.mockResolvedValue({
       items: [{
         id: 9, gateway_request_id: 'gw-7f3a', request_id: 'r1', client_request_id: '', user_id: 2, api_key_id: 4, group_id: 3, platform: 'openai',
@@ -35,48 +90,29 @@ describe('ops resilience card', () => {
     })
   })
 
-  it('sums counters per metric and lists undelivered requests', async () => {
-    const w = mountCard(); await flushPromises()
-    expect(mocks.stats).toHaveBeenCalledWith('1h')
+  const mountTable = () => mount(OpsUndeliveredTable, { props: { refreshToken: 0, groups }, global: { stubs } })
+
+  it('lists undelivered requests with their group, stage and duration', async () => {
+    const w = mountTable(); await flushPromises()
     expect(mocks.list).toHaveBeenCalledWith({ page: 1, page_size: 20 })
-    const totals = w.get('[data-testid="resilience-totals"]').text()
-    expect(totals).toContain('keepalive_committed')
-    expect(totals).toContain('6')
-    expect(w.find('[data-testid="resilience-balance-states"]').exists()).toBe(false)
     const table = w.get('[data-testid="resilience-undelivered-table"]').text()
     expect(table).toContain('/v1/responses')
-    expect(table).toContain('125.4s')
+    expect(table).toContain('2m 5s')
     expect(table).toContain('admin.resilience.undelivered.notBilled')
-    expect(table).toContain('gw-7f3a')
+    expect(table).toContain('G-main')
   })
 
-  it('copies the gateway key of an undelivered request', async () => {
-    const w = mountCard(); await flushPromises()
-    await w.get('[data-testid="resilience-undelivered-table"] button').trigger('click')
+  it('copies the gateway key from the row\'s drawer', async () => {
+    const w = mountTable(); await flushPromises()
+    await w.get('[data-od-id="ops-undelivered-9"]').trigger('click'); await flushPromises()
+    await w.get('[data-od-id="ops-undelivered-copy-gateway"]').trigger('click')
     expect(mocks.copy).toHaveBeenCalledWith('gw-7f3a', 'admin.usage.requestIdCopied')
   })
 
-  it('reloads when the dashboard refreshes and shows empty states', async () => {
-    const w = mountCard(); await flushPromises()
-    mocks.stats.mockResolvedValueOnce({ window_seconds: 3600, scope: 'instance', counters: [] })
+  it('reloads when the board refreshes and shows the empty state', async () => {
+    const w = mountTable(); await flushPromises()
     mocks.list.mockResolvedValueOnce({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
     await w.setProps({ refreshToken: 1 }); await flushPromises()
-    expect(mocks.stats).toHaveBeenCalledTimes(2)
-    expect(w.find('[data-testid="resilience-empty"]').exists()).toBe(true)
     expect(w.find('[data-testid="resilience-undelivered-empty"]').exists()).toBe(true)
-  })
-
-  it('reports a failed stats request', async () => {
-    mocks.stats.mockRejectedValueOnce({ status: 500, message: 'stats down' })
-    const w = mountCard(); await flushPromises()
-    expect(w.text()).toContain('stats down')
-  })
-
-  it('names groups and hands the list to Explain', async () => {
-    const w = mountCard(); await flushPromises()
-    expect(mocks.groups).toHaveBeenCalledTimes(1)
-    expect(w.get('[data-testid="resilience-undelivered-table"]').text()).toContain('G-main')
-    expect(w.text()).toContain('#5')
-    expect(w.findComponent({ name: 'OpsResilienceExplain' }).props('groups')).toEqual([{ id: 3, name: 'G-main' }])
   })
 })

@@ -287,6 +287,31 @@ describe('Histogram', () => {
     expect(w.find('.xy-pmark__label').text()).toBe('P50 150ms')
     expect(w.find('svg').attributes('aria-label')).toBe('延迟')
   })
+  it('keeps the focused pill clear of the percentile labels when the focused bar is the tallest', async () => {
+    const tall = {
+      buckets: [
+        { label: '<1s', lo: 0, hi: 1000, count: 3 },
+        { label: '1–3s', lo: 1000, hi: 3000, count: 414 },
+        { label: '≥3s', lo: 3000, hi: null, count: 0 }
+      ],
+      marks: [
+        { key: 'P50', ms: 2000 },
+        { key: 'P90', ms: 2050 },
+        { key: 'P95', ms: 2100 },
+        { key: 'P99', ms: 2150 }
+      ],
+      color: 'var(--m-request)',
+      focus: 1
+    }
+    const w = mountIt(Histogram, { data: tall })
+    await nextTick()
+    const pillTop = Number(w.find('.xy-pill rect').attributes('y'))
+    const labelBottom = Math.max(
+      ...w.findAll('.xy-pmark__bg').map((r) => Number(r.attributes('y')) + Number(r.attributes('height')))
+    )
+    expect(w.findAll('.xy-pmark__bg').map((r) => r.attributes('y'))).toEqual(['3', '16', '29', '42'])
+    expect(pillTop).toBeGreaterThanOrEqual(labelBottom + 2)
+  })
   it('reads with the keyboard', async () => {
     const w = mountIt(Histogram, { data })
     await nextTick()

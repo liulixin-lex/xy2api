@@ -67,8 +67,8 @@
         </template>
 
         <template #cell-user="{ row }">
-          <!-- At most 240px (it is the frozen first column on tablets and phones): the email cut with "…", whole in its tip
-               and in the error's detail; a click on it still opens the balance history. -->
+          <!-- At most 240px (it is the frozen first column on tablets and phones): a long email wraps, breaking anywhere
+               rather than being cut; a click on it still opens the balance history. -->
           <div v-if="row.user_id" class="table-identity-box flex max-lg:max-w-[240px] items-center text-sm" data-testid="error-user-cell">
             <button
               v-if="userClickable && row.user_email"
@@ -357,7 +357,7 @@ function formatSmartMessage(msg: string): string {
       if (obj?.error?.message) return String(obj.error.message)
       if (obj?.message) return String(obj.message)
       if (obj?.detail) return String(obj.detail)
-      if (typeof obj === 'object') return JSON.stringify(obj).substring(0, 150)
+      if (typeof obj === 'object') return JSON.stringify(obj)
     } catch {
       // ignore parse error
     }
@@ -367,6 +367,7 @@ function formatSmartMessage(msg: string): string {
   if (msg.includes('connection refused')) return t('admin.ops.errorLog.commonErrors.connectionRefused')
   if (msg.toLowerCase().includes('rate limit')) return t('admin.ops.errorLog.commonErrors.rateLimit')
 
-  return msg.length > 200 ? msg.substring(0, 200) + '...' : msg
+  // Written whole: the cell wraps (no ellipsis on this page)
+  return msg
 }
 </script>
