@@ -1,5 +1,5 @@
 <template>
-  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow, 'is-wrapped': wrapped, 'is-m': phone }">
+  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow, 'is-wrapped': wrapped, 'is-m': phone }" :data-metric="shellMetric || undefined">
     <!-- A phone: the expanded bar's mist; a tap on it folds the bar (inside the bars, under them: the column's own
          stacking context) -->
     <div v-if="phone" class="m-bar-scrim" :class="{ 'is-on': barOpen }" aria-hidden="true" @click="setBar(false)" @wheel.prevent @touchmove.prevent></div>
@@ -347,6 +347,7 @@ import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { RELAYOUT_EVENT } from './shellLayout'
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
 
 defineProps<{ stuck?: boolean }>()
 
@@ -378,6 +379,8 @@ function setTarget(key: keyof typeof targets, el: unknown) {
    it is on, a kept action, refresh) that opens in place into a glass block with everything, and the bulk bar drops to
    the bottom edge. ---- */
 const phone = usePhoneShell()
+/** The page's metric: the bars' glass and the sticky fog take its light (data-metric on the bars) */
+const shellMetric = useCurrentShellMetric()
 const barOpen = ref(false)
 const bulkInBar = ref<HTMLElement | null>(null)
 const bulkInDock = ref<HTMLElement | null>(null)

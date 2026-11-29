@@ -6,6 +6,7 @@
         class="modal-overlay cp-overlay items-start pt-[12vh]"
         ref="rootRef"
         :style="{ zIndex: layer.zIndex.value }"
+        :data-metric="shellMetric || undefined"
         data-test="command-palette"
         @mousedown.self="closePalette"
       >
@@ -81,12 +82,15 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/icons/Icon.vue'
 import { searchEntries, useCommandPalette, type CommandEntry } from '@/composables/useCommandPalette'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { watchLens } from '@/utils/liquidGlass'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { open, entries, closePalette, togglePalette } = useCommandPalette()
+/** The page's metric: the scrim and the glass take its light (mounted on body, away from the page's own) */
+const shellMetric = useCurrentShellMetric()
 
 const listboxId = 'command-palette-listbox'
 const query = ref('')

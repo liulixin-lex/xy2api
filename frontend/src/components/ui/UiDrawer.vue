@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="rendered" class="drawer-host" :class="{ 'is-open': shown, 'is-closing': !shown }" :style="{ zIndex }">
+    <div v-if="rendered" class="drawer-host" :class="{ 'is-open': shown, 'is-closing': !shown }" :style="{ zIndex }" :data-metric="shellMetric || undefined">
       <div class="drawer-scrim" @click="close" @wheel.prevent @touchmove.prevent></div>
       <aside
         ref="panel"
@@ -53,6 +53,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import UiSheetGrab from './UiSheetGrab.vue'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { usePhoneShell } from '@/components/layout/phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { isMotionReduced } from '@/composables/useAppearance'
@@ -89,6 +90,8 @@ const head = ref<HTMLElement | null>(null)
 const body = ref<HTMLElement | null>(null)
 /** A phone (≤820px): the drawer rises from the bottom edge (theme/phone.css) */
 const phone = usePhoneShell()
+/** The page's metric: the scrim and the drawer's light take it (mounted on body, away from the page's own) */
+const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
 const shown = ref(false)
 let exitTimer: ReturnType<typeof setTimeout> | undefined

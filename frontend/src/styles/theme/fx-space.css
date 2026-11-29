@@ -352,8 +352,8 @@
   transition: opacity var(--motion-base) var(--ease-out), --sp-fog-hc var(--sp-dur) var(--sp-ease), --sp-fog-lean var(--sp-dur) var(--sp-ease);
   --sp-fog-lean: var(--sp-lean, 0px);
 }
-:root[data-fx~="space"][data-metric="cost"] .bars::before { --sp-fog-hc: var(--halo-cost); }
-:root[data-fx~="space"][data-metric="cache"] .bars::before { --sp-fog-hc: var(--halo-cache); }
-:root[data-fx~="space"][data-metric="request"] .bars::before { --sp-fog-hc: var(--halo-request); }
-:root[data-fx~="space"][data-palette="graphite"]:not([data-theme="dark"]):is([data-page="accounts"], [data-page="ops"]):not([data-metric]) .bars::before { --sp-fog-hc: var(--halo-day, var(--halo-request)); }
+:root[data-fx~="space"] .bars[data-metric="cost"]::before { --sp-fog-hc: var(--halo-cost); }
+:root[data-fx~="space"] .bars[data-metric="cache"]::before { --sp-fog-hc: var(--halo-cache); }
+:root[data-fx~="space"] .bars[data-metric="request"]::before { --sp-fog-hc: var(--halo-request); }
+:root[data-fx~="space"][data-palette="graphite"]:not([data-theme="dark"]):is([data-page="accounts"], [data-page="ops"]) .bars:not([data-metric])::before { --sp-fog-hc: var(--halo-day, var(--halo-request)); }
 :root[data-fx~="space"][data-transparency="reduce"] .bars::before { -webkit-backdrop-filter: none; backdrop-filter: none; }

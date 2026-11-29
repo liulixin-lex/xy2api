@@ -28,6 +28,9 @@
   --m-glass-sheet: 84%;
   --m-glass-filter: blur(20px) saturate(1.7) brightness(1.04);
   --m-sheen: color-mix(in oklab, var(--surface-base) 70%, transparent);
+}
+/* The shadows and mist take the ambient light: computed again wherever the metric is written (fx-liquid.css) */
+:root, :root [data-metric] {
   --m-amb: var(--fx-amb, var(--halo-day, var(--halo-request)));
   --m-shade-c: color-mix(in oklab, rgb(var(--shade)) 72%, var(--m-amb));
   --m-drop:
@@ -37,6 +40,11 @@
   --m-sheet-drop: 0 -18px 60px -24px color-mix(in oklab, var(--m-shade-c) 34%, transparent);
   --m-scrim: color-mix(in oklab, rgb(var(--shade)) 22%, color-mix(in oklab, var(--m-amb) 14%, transparent));
 }
+:root[data-theme="dark"], :root[data-theme="dark"] [data-metric] {
+  --m-drop: 0 14px 40px -18px rgba(0, 0, 0, .6), 0 36px 90px -40px color-mix(in oklab, var(--m-amb) 12%, rgba(0, 0, 0, .5));
+  --m-sheet-drop: 0 -20px 70px -24px rgba(0, 0, 0, .7);
+  --m-scrim: color-mix(in oklab, #000 52%, color-mix(in oklab, var(--m-amb) 10%, transparent));
+}
 :root[data-theme="dark"] {
   --m-glass-tint: var(--surface-elevated);
   --m-glass-a: 62%;
@@ -44,10 +52,7 @@
   --m-glass-sheet: 88%;
   --m-glass-filter: blur(20px) saturate(1.55) brightness(1);
   --m-sheen: color-mix(in oklab, var(--ink-1) 8%, transparent);
-  --m-drop: 0 14px 40px -18px rgba(0, 0, 0, .6), 0 36px 90px -40px color-mix(in oklab, var(--m-amb) 12%, rgba(0, 0, 0, .5));
-  --m-sheet-drop: 0 -20px 70px -24px rgba(0, 0, 0, .7);
   --m-well: color-mix(in oklab, var(--ink-1) 8%, transparent);
-  --m-scrim: color-mix(in oklab, #000 52%, color-mix(in oklab, var(--m-amb) 10%, transparent));
 }
 
 /* ---------------------------------------------------------------------
@@ -233,10 +238,10 @@ body { overflow-x: hidden; }
 /* The sheets: the same glass, denser (their content is). The space and liquid layers give the sidebar, drawers,
    popovers and dialogs their desktop material with stronger selectors (and dialogs sit in a later layer): a phone's
    material is set here and nothing else may change it. */
-.sidebar, .drawer, .pop, .modal-content {
+.sidebar, .drawer, .pop, .modal-content:not(.cp-panel) {
   --m-glass-a: var(--m-glass-sheet); --m-glass-a-edge: calc(var(--m-glass-sheet) - 10%);
 }
-:root .sidebar, :root .drawer, :root .pop, :root .modal-content {
+:root .sidebar, :root .drawer, :root .pop, :root .modal-content:not(.cp-panel) {
   background:
     radial-gradient(90% 140% at 6% -50%, var(--m-sheen) 0%, transparent 60%),
     linear-gradient(180deg,
@@ -248,15 +253,15 @@ body { overflow-x: hidden; }
 }
 /* A sheet is open: the tab bar and the dock step aside and drop their frost (on screen at most four backdrop-filters:
    the two bars, the fog band and the sheet). */
-:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > [data-base-dialog]) :is(.m-tabbar, .m-dock) {
+:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > [data-base-dialog], body > .cp-overlay) :is(.m-tabbar, .m-dock) {
   -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0; transform: translateY(24px); pointer-events: none;
 }
 /* Reduced transparency: solid, the sheen and the shadow stay */
-:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content) {
+:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content:not(.cp-panel)) {
   --m-glass-a: 100%; --m-glass-a-edge: 100%; --m-glass-tint: var(--glass-solid, var(--surface-elevated));
 }
 :root[data-transparency="reduce"] :is(.m-tabbar, .m-dock) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content:not(.cp-panel)) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* The bottom sheet's shape: on the bottom edge, 14px corners on top, the grab on top, the home indicator's room below */
 :root:root .sidebar, :root:root .drawer {
@@ -365,7 +370,8 @@ body { overflow-x: hidden; }
 }
 .m-pop-scrim.is-on { opacity: 1; transition: opacity var(--motion-base) var(--ease-out); }
 .palette-host { padding-top: calc(var(--m-safe-t) + 8px); }
-.palette { width: calc(100vw - 16px); border-radius: var(--m-sheet-r); }
+.palette, .cp-panel { width: calc(100vw - 16px); border-radius: var(--m-sheet-r) !important; }
+.cp-overlay { padding: calc(var(--m-safe-t) + 8px) 8px 0 !important; }
 .palette__list { max-height: 56dvh; }
 .palette__item { height: 48px; font-size: 15px; }
 
@@ -373,8 +379,8 @@ body { overflow-x: hidden; }
    7. Dialogs (BaseDialog, BottomSheet): on a phone every dialog takes the sheet placement (BaseDialog); here its glass,
       its corners and room under the status bar. Dialog styles sit in a later layer than this file: !important.
    --------------------------------------------------------------------- */
-:root .modal-overlay { background: var(--m-scrim) !important; }
-:root .modal-content {
+:root .modal-overlay:not(.cp-overlay) { background: var(--m-scrim) !important; }
+:root .modal-content:not(.cp-panel) {
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0 !important;
   max-height: calc(100dvh - var(--m-safe-t) - 20px) !important;
 }

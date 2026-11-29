@@ -18,8 +18,8 @@
    Pages without a metric (accounts, ops and every page but the dashboard and usage): the plain sky's light behind the
    band, never Token green; the sticky fog takes the same light. The prototype wrote this for its two such pages.
    --------------------------------------------------------------------- */
-:root[data-material="halo"]:not([data-metric]) .app-bg .bg-2::before { --hc: var(--halo-day); }
-:root[data-fx~="space"]:not([data-metric]) .bars::before { --sp-fog-hc: var(--halo-day, var(--halo-request)); }
+:root[data-material="halo"] .app-bg:not([data-metric]) .bg-2::before { --hc: var(--halo-day); }
+:root[data-fx~="space"] .bars:not([data-metric])::before { --sp-fog-hc: var(--halo-day, var(--halo-request)); }
 
 /* ---------------------------------------------------------------------
    Main column

@@ -108,13 +108,13 @@
 :root[data-material="halo"] .app-bg .bg-3::before { --hc: var(--halo-cache); }
 :root[data-material="halo"] .app-bg .bg-3::after { --hc: var(--halo-request); }
 
-/* 所选指标：html[data-metric]（token|request|cost|cache，底座维护）。没有指标的页面不挂，留在 Token 绿 */
-:root[data-material="halo"][data-metric="cost"] .app-bg .bg-2::after,
-:root[data-material="halo"][data-metric="cache"] .app-bg .bg-3::before,
-:root[data-material="halo"][data-metric="request"] .app-bg .bg-3::after { opacity: 1; }
-:root[data-material="halo"][data-metric="cost"] .app-bg .bg-2::before,
-:root[data-material="halo"][data-metric="cache"] .app-bg .bg-2::before,
-:root[data-material="halo"][data-metric="request"] .app-bg .bg-2::before { opacity: 0; }
+/* 所选指标：.app-bg[data-metric]（token|request|cost|cache，底座维护；只写在光场上，切换时只重算光场）。没有指标的页面不挂，留在 Token 绿 */
+:root[data-material="halo"] .app-bg[data-metric="cost"] .bg-2::after,
+:root[data-material="halo"] .app-bg[data-metric="cache"] .bg-3::before,
+:root[data-material="halo"] .app-bg[data-metric="request"] .bg-3::after { opacity: 1; }
+:root[data-material="halo"] .app-bg[data-metric="cost"] .bg-2::before,
+:root[data-material="halo"] .app-bg[data-metric="cache"] .bg-2::before,
+:root[data-material="halo"] .app-bg[data-metric="request"] .bg-2::before { opacity: 0; }
 
 /* 表格为主的页面，光晕再收一档 */
 :root[data-material="halo"][data-page="accounts"] .app-bg .bg-2,
