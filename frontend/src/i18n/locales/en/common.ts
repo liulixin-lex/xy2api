@@ -242,6 +242,8 @@ export default {
     alwaysMotionGlass: 'Always on: motion and glass',
     reduceMotion: 'Reduce motion',
     tools: 'Tools',
+    language: 'Language',
+    languageCurrent: 'Language: {name}',
     updatedAt: 'Updated',
     autoRefreshShort: 'Auto',
     autoRefreshEvery: 'Every {n}s',

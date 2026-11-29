@@ -217,11 +217,16 @@ const metricLabel = (m: OverviewMetric) => t(`admin.accountsDesk.drawer.overview
 const metricOptions = computed(() => OVERVIEW_METRICS.map((m) => ({ value: m, label: metricLabel(m) })))
 
 const full = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'))
-const money = (v: number | null | undefined) => (v == null ? '—' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)
+/** A real amount under one cent keeps four decimals (as the dialog always did: $0.0042, never $0.00); zero is $0.00. */
+const subCent = (v: number) => v !== 0 && Math.abs(v) < 0.01
+const fourPlaces = (v: number) => `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(4)}`
+const money = (v: number | null | undefined) =>
+  v == null ? '—' : subCent(v) ? fourPlaces(v) : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const tokens = (v: number | null | undefined) => (v == null ? '—' : formatCompactTokens(v))
 const duration = (ms: number | null | undefined) => (ms == null ? '—' : ms >= 1000 ? `${(ms / 1000).toFixed(2)}s` : `${Math.round(ms)}ms`)
+const compactMoney = (v: number) => (subCent(v) ? fourPlaces(v) : formatCompactMoney(v))
 const compact = (v: number | null | undefined) =>
-  v == null ? '—' : metric.value === 'cost' ? formatCompactMoney(v) : metric.value === 'tokens' ? formatCompactTokens(v) : formatCompactRequests(v)
+  v == null ? '—' : metric.value === 'cost' ? compactMoney(v) : metric.value === 'tokens' ? formatCompactTokens(v) : formatCompactRequests(v)
 const pct = (share: number) => {
   const p = share * 100
   return p > 0 && p < 0.1 ? '<0.1%' : `${p.toFixed(p < 10 ? 1 : 0)}%`
@@ -286,7 +291,14 @@ const lists = computed(() => {
         standard: money(row.cost)
       })
   )
-  const endpointMeta = (row: { requests: number; total_tokens: number }) => `${t('admin.accounts.stats.requests')} ${full(row.requests)} · Token ${formatCompactTokens(row.total_tokens ?? 0)}`
+  // Every endpoint row keeps both prices, as the old tables' columns did: what it actually cost, and the standard price.
+  const endpointMeta = (row: { requests: number; total_tokens: number; actual_cost: number; cost: number }) =>
+    [
+      `${t('admin.accounts.stats.requests')} ${full(row.requests)}`,
+      `Token ${formatCompactTokens(row.total_tokens ?? 0)}`,
+      `${t('admin.dashboard.actual')} ${money(row.actual_cost)}`,
+      `${t('admin.dashboard.standard')} ${money(row.cost)}`
+    ].join(' · ')
   const inbound = rank(s.endpoints ?? [], (row) => row.endpoint, (row) => row[ENDPOINT_FIELD[m]] ?? 0, endpointMeta)
   const upstream = rank(s.upstream_endpoints ?? [], (row) => row.endpoint, (row) => row[ENDPOINT_FIELD[m]] ?? 0, endpointMeta)
   return [

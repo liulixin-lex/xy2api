@@ -308,10 +308,10 @@
       data-test="page-title"
       :tabindex="pageDescription ? 0 : undefined"
     >{{ title }}</h1>
-    <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place (on body: the column contains fixed
-         positions) -->
-    <Teleport v-if="phone" to="body">
-      <div class="m-dock" :class="{ 'is-on': state.bulk }" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
+    <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place: in #app, out of the column (it contains
+         fixed positions), so it stays page content for focus and inert (utils/overlayStack) -->
+    <Teleport v-if="phone" :to="dockHost">
+      <div class="m-dock" :class="{ 'is-on': state.bulk }" :data-metric="shellMetric || undefined" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
         <div ref="bulkInDock" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       </div>
     </Teleport>
@@ -350,6 +350,7 @@ import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { RELAYOUT_EVENT } from './shellLayout'
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { anyOverlayOpen } from '@/utils/overlayStack'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 
 defineProps<{ stuck?: boolean }>()
@@ -386,6 +387,8 @@ const phone = usePhoneShell()
 const shellMetric = useCurrentShellMetric()
 const barOpen = ref(false)
 const bulkInBar = ref<HTMLElement | null>(null)
+/** The page's root (#app) holds the dock; standing alone (a test) the body does. */
+const dockHost = typeof document !== 'undefined' && document.getElementById('app') ? '#app' : 'body'
 const bulkInDock = ref<HTMLElement | null>(null)
 // The bulk slot follows the bar: in it on the desktop, in the dock on a phone (PageBar's teleport moves along).
 watch([phone, bulkInBar, bulkInDock], () => (targets.bulk.value = phone.value ? bulkInDock.value : bulkInBar.value), { immediate: true, flush: 'post' })
@@ -439,9 +442,25 @@ watch(barOpen, (open) => {
   }
   fitSoon()
 })
+/* Crossing 820px swaps the tools: the desktop's balance and appearance popovers belong to buttons that go (and the
+   phone's live in the "all" sheet, which closes). What either layout had open is closed as it leaves, so coming back
+   opens nothing by itself; focus that was in the tools, the sheet or a popover and went with them lands on the avatar,
+   there on both sides. */
+const toolsHold = (el: Element | null) =>
+  !!el && el !== document.body && !userMenuButtonRef.value?.contains(el) && !!(tbarRef.value?.contains(el) || el.closest('.pop, .sidebar.is-mobile-open'))
 watch(phone, (p) => {
+  const held = toolsHold(document.activeElement)
+  balanceOpen.value = false
+  appearanceOpen.value = false
   if (!p) setBar(false)
   fitSoon()
+  if (held) {
+    void nextTick(() => {
+      const active = document.activeElement
+      if (active && active !== document.body && active.isConnected) return
+      ;(userMenuButtonRef.value ?? document.getElementById('main'))?.focus({ preventScroll: true })
+    })
+  }
 })
 watch(() => route.path, () => setBar(false))
 
@@ -618,8 +637,11 @@ watch(
   }
 )
 
+/** Esc clears the selection only once nothing is open over the page: the first Esc is the top layer's (a dialog opened
+ *  from the bulk bar, a menu, a drawer), whichever registered its key handler first. */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && state.bulk && !e.defaultPrevented && !barOpen.value && state.onBulkClear) state.onBulkClear()
+  if (e.key !== 'Escape' || e.isComposing || !state.bulk || e.defaultPrevented || barOpen.value || anyOverlayOpen() || !state.onBulkClear) return
+  state.onBulkClear()
 }
 
 const cleanups: Array<() => void> = []

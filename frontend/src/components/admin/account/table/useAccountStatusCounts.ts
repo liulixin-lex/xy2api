@@ -7,12 +7,15 @@
  *   does not empty the others.
  * - "disabled" is an account status the backend keeps apart from "inactive"; it gets its own count and shows only when
  *   it has accounts or is the filter.
- * - The counts are a task of the page's live table (`task`): they follow the page's auto refresh — after every load
- *   (a filter, a search, a sort; a page turn under the same filters within the beat reads nothing), then on the list
- *   total's beat while the page is live and its tab visible; off when auto refresh is off. A manual refresh and a
- *   successful write read at once (`refresh`). They never follow the rows' 3 s beat.
- * - Only while the strip is on screen (`visible`): a read due while it is scrolled away is owed, and made once when it
- *   comes back.
+ * - New filters (another key: the filters a count is asked with) clear the old counts at once and read under the new
+ *   ones right away, whether auto refresh is on or not: a paused page never shows another filter's numbers. The read
+ *   the live table then asks for after its load is that same read (it waits for it, it does not send another).
+ * - Then the counts are a task of the page's live table (`task`): after every load (a sort; a page turn under the same
+ *   filters within the beat reads nothing), then on the list total's beat (30 s, the stats' beat: one read is eight
+ *   requests) while the page is live and its tab visible. Auto refresh and the tab only hold that beat. A manual
+ *   refresh and a successful write read at once (`refresh`). They never follow the rows' 3 s beat.
+ * - Only while the strip is on screen (`visible`) and the tab is visible: a read due while either is away is owed, and
+ *   made once both are back.
  * - A newer run aborts an older one, and an answer for filters that are no longer current is dropped. A failed status
  *   count keeps its previous value; a failed overload read (no dashboard access) shows "—".
  * - One more count without any status, `all`: "All" while a status is the filter (the list's own total is then that
@@ -54,18 +57,28 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
   /** The filters the counts on screen belong to (JSON), so a stale answer is never shown under new filters. */
   const shownFor = shallowRef('')
   let controller: AbortController | null = null
+  /** The read under way, and the filters it was asked with */
+  let inflight: { key: string; done: Promise<void> } | null = null
   let readAt = 0
   /** A read came due while the strip was off screen */
   let owed = false
   let disposed = false
 
-  async function readCounts(signal?: AbortSignal) {
+  const keyOf = () => JSON.stringify(countFilters(options.filters()))
+
+  function readCounts(signal?: AbortSignal): Promise<void> {
     controller?.abort()
     const own = new AbortController()
     controller = own
     signal?.addEventListener('abort', () => own.abort(), { once: true })
     const filters = countFilters(options.filters())
     const key = JSON.stringify(filters)
+    const done = askCounts(own, filters, key)
+    inflight = { key, done }
+    return done
+  }
+
+  async function askCounts(own: AbortController, filters: AccountListFilters, key: string) {
     loading.value = true
     try {
       const queries: AccountListFilters[] = [...STRIP_STATUSES.map((status) => ({ ...filters, status })), { ...filters }]
@@ -84,6 +97,7 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     } finally {
       if (controller === own) {
         controller = null
+        inflight = null
         loading.value = false
       }
     }
@@ -102,8 +116,10 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     }
   }
 
+  const onScreen = () => options.visible() && !(typeof document !== 'undefined' && document.hidden)
+
   async function readAll(signal?: AbortSignal) {
-    if (!options.visible()) {
+    if (!onScreen()) {
       owed = true
       return
     }
@@ -121,21 +137,39 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     name: 'status-counts',
     intervalMs: COUNTS_BEAT_MS,
     run: async (signal) => {
+      const key = keyOf()
+      // The read the new filters started is still out: this is that read.
+      if (inflight && inflight.key === key) return inflight.done
       // A page turn under the same filters, read within the beat: the counts on screen are still current.
-      const fresh = JSON.stringify(countFilters(options.filters())) === shownFor.value && Date.now() - readAt < COUNTS_BEAT_MS - 1000
+      const fresh = key === shownFor.value && Date.now() - readAt < COUNTS_BEAT_MS - 1000
       if (fresh) return
       await readAll(signal)
     }
   }
 
-  // Back on screen with a read owed: make it now.
-  watch(options.visible, (on) => {
-    if (on && owed) refresh()
+  // New filters: the old counts go at once, and the new ones are read now (paused or not).
+  watch(keyOf, (key) => {
+    counts.value = emptyCounts()
+    all.value = null
+    shownFor.value = ''
+    readAt = 0
+    // (the live table may have asked under the new filters already: that read is the one)
+    if (inflight?.key === key) return
+    controller?.abort()
+    refresh()
   })
+
+  // Back on screen (the strip, or the tab) with a read owed: make it now.
+  const comeBack = () => {
+    if (owed && onScreen()) refresh()
+  }
+  watch(options.visible, comeBack)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', comeBack)
 
   onScopeDispose(() => {
     disposed = true
     controller?.abort()
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', comeBack)
   })
 
   return { counts, all, overload, loading, refresh, task }

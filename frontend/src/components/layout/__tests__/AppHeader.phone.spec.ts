@@ -65,7 +65,7 @@ afterEach(() => {
 /** A viewport where the phone shell is on: the desktop's min-width query answers no. */
 function phoneViewport() {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
-    matches: !/min-width:\s*821px/.test(query),
+    matches: !/max-width:\s*820px/.test(query),
     media: query,
     onchange: null,
     addListener: vi.fn(),
@@ -134,5 +134,162 @@ describe('the floating bar on a phone', () => {
     expect(dock().querySelector('.the-bulk')).not.toBeNull()
     expect(w.find('.cbar .cbar__bulk').exists()).toBe(false)
     expect(w.get('.cbar__main').attributes('inert')).toBeUndefined()
+  })
+
+  // Review 2D-13: the dock sits on its own root, away from the bars that carry the page's metric.
+  it("writes the page's normalised metric on the dock as it changes", async () => {
+    phoneViewport()
+    const { effectScope } = await import('vue')
+    const { useShellMetric } = await import('@/composables/useShellMetric')
+    const metric = ref('tokens')
+    const scope = effectScope()
+    scope.run(() => useShellMetric(metric))
+    const w = mountShell(() => h(PageBar, { bulk: true }, { bulk: () => h('div', 'selected') }))
+    mounted.push(w)
+    await flushPromises()
+    const dock = () => document.querySelector<HTMLElement>('[data-test="bulk-dock"]')!
+    expect(dock().dataset.metric).toBe('token')
+    metric.value = 'cost'
+    await flushPromises()
+    expect(dock().dataset.metric).toBe('cost')
+    metric.value = 'cache'
+    await flushPromises()
+    expect(dock().dataset.metric).toBe('cache')
+    scope.stop()
+  })
+})
+
+/** A viewport whose width can change while mounted: every (min-width: Npx) query answers for it and hears the change. */
+function liveViewport(start: number) {
+  let width = start
+  const lists: Array<{ mql: MediaQueryList; fns: Set<(e: { matches: boolean; media: string }) => void> }> = []
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
+    // the shell's own query: not all and (max-width: N) — wider than N
+    const notMax = /^not all and \(max-width:\s*([\d.]+)px\)$/.exec(query)
+    const fns = new Set<(e: { matches: boolean; media: string }) => void>()
+    const mql = {
+      media: query,
+      get matches() {
+        return notMax ? width > Number(notMax[1]) : width >= min
+      },
+      onchange: null,
+      addListener: (fn: never) => fns.add(fn),
+      removeListener: (fn: never) => fns.delete(fn),
+      addEventListener: (_: string, fn: never) => fns.add(fn),
+      removeEventListener: (_: string, fn: never) => fns.delete(fn),
+      dispatchEvent: () => true
+    } as unknown as MediaQueryList
+    lists.push({ mql, fns })
+    return mql
+  })
+  return (next: number) => {
+    width = next
+    for (const { mql, fns } of lists) fns.forEach((fn) => fn({ matches: mql.matches, media: mql.media }))
+  }
+}
+
+// Review 2D-7: a popover left open on the desktop came back by itself after a trip across 820px.
+describe('crossing 820px with a tool popover open', () => {
+  for (const tool of [
+    { name: 'balance', button: '[data-test="header-balance"]', panel: '.kv-pop' },
+    { name: 'appearance', button: '[data-test="open-appearance"]', panel: '[aria-label="nav.appearance"]' }
+  ]) {
+    it(`closes the ${tool.name} popover as the desktop tools go, focus on the avatar, and nothing opens on the way back`, async () => {
+      const resize = liveViewport(1440)
+      const w = mountShell(() => null)
+      mounted.push(w)
+      await flushPromises()
+      const button = w.get(tool.button)
+      ;(button.element as HTMLElement).focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(button.attributes('aria-expanded')).toBe('true')
+      expect(document.querySelector(`.pop${tool.panel}, .pop ${tool.panel}`)).not.toBeNull()
+
+      resize(820)
+      await flushPromises()
+      expect(w.find(tool.button).exists()).toBe(false)
+      expect(document.activeElement).toBe(w.get('[data-test="open-user-menu"]').element)
+
+      resize(821)
+      await flushPromises()
+      expect(w.get(tool.button).attributes('aria-expanded')).toBe('false')
+      await new Promise((r) => setTimeout(r, 250))
+      expect(document.querySelector(`.pop${tool.panel}, .pop ${tool.panel}`)).toBeNull()
+    })
+  }
+})
+
+// Review 2D-4: the bar's Esc listener is older than a dialog mounted on first use, so one Esc closed the dialog and
+// cleared the selection with it.
+describe('Esc with the bulk bar on and a dialog opened from it', () => {
+  it('closes the dialog first; only the next Esc clears the selection', async () => {
+    const { default: BaseDialog } = await import('@/components/common/BaseDialog.vue')
+    const show = ref(false)
+    const cleared = vi.fn()
+    const w = mountShell(() =>
+      h('div', [
+        h(PageBar, { bulk: true, onClearBulk: cleared }, { bulk: () => h('button', { class: 'bulk-edit' }, 'edit') }),
+        // mounted on first open, as the page's bulk edit dialog is
+        show.value ? h(BaseDialog, { show: true, title: 'Bulk edit', onClose: () => (show.value = false) }, () => 'form') : null
+      ])
+    )
+    mounted.push(w)
+    await flushPromises()
+    show.value = true
+    await flushPromises()
+    expect(document.querySelector('[data-base-dialog]')).not.toBeNull()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(show.value).toBe(false)
+    expect(cleared).not.toHaveBeenCalled()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(cleared).toHaveBeenCalledTimes(1)
+  })
+})
+
+// Review 2D-5: on body, the dock was outside the page root the overlay stack gives focus back to.
+describe('the bulk dock is page content', () => {
+  it('sits in #app outside the column, and a dialog opened from it gives focus back to its button', async () => {
+    phoneViewport()
+    const { default: BaseDialog } = await import('@/components/common/BaseDialog.vue')
+    const app = document.createElement('div')
+    app.id = 'app'
+    document.body.appendChild(app)
+    const show = ref(false)
+    const Shell = defineComponent({
+      setup() {
+        provide(SHELL_BAR_KEY, createShellBar())
+        return () =>
+          h('div', { class: 'main-col' }, [
+            h(AppHeader),
+            h('main', [
+              h(PageBar, { bulk: true }, { bulk: () => h('button', { class: 'bulk-edit', 'data-test': 'bulk-edit', onClick: () => (show.value = true) }, 'edit') }),
+              show.value ? h(BaseDialog, { show: true, title: 'Bulk edit', onClose: () => (show.value = false) }, () => 'form') : null
+            ])
+          ])
+      }
+    })
+    const w = mount(Shell, { attachTo: app, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+    mounted.push(w)
+    await flushPromises()
+    const dock = document.querySelector<HTMLElement>('[data-test="bulk-dock"]')!
+    expect(dock.parentElement).toBe(app)
+    expect(dock.closest('.main-col')).toBeNull()
+
+    const edit = document.querySelector<HTMLButtonElement>('[data-test="bulk-edit"]')!
+    edit.focus()
+    edit.click()
+    await flushPromises()
+    // the page, dock included, is inert under the dialog
+    expect(app.inert).toBe(true)
+    document.querySelector<HTMLButtonElement>('[data-base-dialog] .dialog-close')!.click()
+    await flushPromises()
+    expect(app.inert).toBe(false)
+    expect(document.activeElement).toBe(edit)
   })
 })

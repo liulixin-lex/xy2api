@@ -66,8 +66,9 @@ describe('UiSegmented · rendering', () => {
     expect(radios(w)[0].attributes('aria-disabled')).toBeUndefined()
   })
 
-  it('has an aria-hidden thumb, hidden while nothing is laid out', () => {
+  it('has an aria-hidden thumb, hidden while nothing is laid out', async () => {
     const w = seg()
+    await frame()
     const thumb = w.get('.seg__thumb')
     expect(thumb.attributes('aria-hidden')).toBe('true')
     expect((thumb.element as HTMLElement).style.opacity).toBe('0')
@@ -143,6 +144,9 @@ describe('UiSegmented · thumb', () => {
     stubLayout()
     const w = seg()
     const thumb = w.get('.seg__thumb').element as HTMLElement
+    // mounted: placed in the next frame, never by the mount itself
+    expect(thumb.style.opacity).toBe('')
+    await frame()
     expect(thumb.style.opacity).toBe('1')
     expect(thumb.style.width).toBe('50px')
     expect(thumb.style.transform).toBe('translateX(0px)')
@@ -161,6 +165,7 @@ describe('UiSegmented · thumb', () => {
     ;(HTMLElement.prototype as Partial<HTMLElement>).animate = animate
     html.dataset.motion = 'full'
     const w = seg()
+    await frame()
     await radios(w)[1].trigger('click')
     await frame()
     expect(animate).toHaveBeenCalledTimes(1)

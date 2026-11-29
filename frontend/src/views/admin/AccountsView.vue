@@ -419,7 +419,7 @@
  * actions and dialogs. Cells and the toolbar live in components/admin/account/table; rows are never copied into
  * dialogs that edit them (each dialog gets its own snapshot or loads the account).
  */
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useDebounceFn, useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
@@ -602,8 +602,10 @@ useIntersectionObserver(
   }
 )
 const dashboardAccess = useAdminPermission('dashboard')
+/** The filters the list was last asked with (the search once its pause is over): the strip counts under these. */
+const appliedFilters = shallowRef<AccountListFilters>(listFilters())
 const statusCounts = useAccountStatusCounts({
-  filters: listFilters,
+  filters: () => appliedFilters.value,
   canReadOverload: () => dashboardAccess.canView.value,
   visible: () => stripVisible.value
 })
@@ -734,6 +736,7 @@ const applyPending = () => table.applyPending().catch(showLoadError)
 /** A filter change (or a search): back to the first page and the first row, then load. */
 const applyFilters = (next?: ToolbarFilters) => {
   if (next) Object.assign(filters, next)
+  appliedFilters.value = listFilters()
   clearSelection()
   pagination.page = 1
   rollStrip.value = false

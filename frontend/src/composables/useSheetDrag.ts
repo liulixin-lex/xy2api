@@ -15,7 +15,9 @@ interface SheetDragOptions {
  * Pull a bottom sheet down to close it (the phone prototype's mobile.js bindDrag, Vaul's thresholds): the sheet
  * follows the finger (transform only); let go past a quarter of its height or with a flick and it closes, else it
  * springs back. A drag that starts on a control in the head (a button, a field, a segmented control) is the control's.
- * Returns whether the last press on a handle moved: a grab's click after a drag is not a tap.
+ * A cancelled gesture (pointercancel: the browser took it over to scroll, the system interrupted it) only springs back.
+ * The click a drag's release produces is not a tap (`consumeClick`): only that one pointer click is swallowed, so Enter,
+ * Space and an assistive technology's activation (a click with no pointer, detail 0) always reach the grab.
  */
 export function useSheetDrag(options: SheetDragOptions) {
   let id: number | null = null
@@ -23,11 +25,14 @@ export function useSheetDrag(options: SheetDragOptions) {
   let t0 = 0
   let dy = 0
   let moved = false
+  /** The last release ended a drag: the pointer click it produces is the drag's */
+  let swallow = false
   let bound: HTMLElement[] = []
 
   const sheet = () => toValue(options.sheet) ?? null
 
   function onDown(e: PointerEvent) {
+    swallow = false
     if (!toValue(options.enabled) || (e.button != null && e.button > 0)) return
     const target = e.target as Element | null
     if (target?.closest('button, a, input, select, textarea, [role="radio"], [role="tab"], .seg') && !target.closest('.m-grab')) return
@@ -59,15 +64,32 @@ export function useSheetDrag(options: SheetDragOptions) {
     el.style.transform = `translateY(${dy}px)`
   }
 
+  /** Back where it was: no transform, no drag under way. */
+  function reset() {
+    const el = sheet()
+    if (el && moved) {
+      el.classList.remove('is-dragging')
+      el.style.transform = ''
+    }
+    id = null
+    moved = false
+    dy = 0
+  }
+
   function onEnd(e: PointerEvent) {
     if (id !== e.pointerId) return
-    id = null
     const el = sheet()
-    if (!el || !moved) return
-    el.classList.remove('is-dragging')
-    const shut = shouldCloseSheet(dy, performance.now() - t0, el.offsetHeight)
-    el.style.transform = ''
+    const wasDrag = moved
+    const shut = !!el && wasDrag && shouldCloseSheet(dy, performance.now() - t0, el.offsetHeight)
+    reset()
+    swallow = wasDrag
     if (shut) options.onClose()
+  }
+
+  function onCancel(e: PointerEvent) {
+    if (id !== e.pointerId) return
+    reset()
+    swallow = false
   }
 
   function bind() {
@@ -78,7 +100,7 @@ export function useSheetDrag(options: SheetDragOptions) {
       h.addEventListener('pointerdown', onDown)
       h.addEventListener('pointermove', onMove)
       h.addEventListener('pointerup', onEnd)
-      h.addEventListener('pointercancel', onEnd)
+      h.addEventListener('pointercancel', onCancel)
     }
   }
 
@@ -87,22 +109,27 @@ export function useSheetDrag(options: SheetDragOptions) {
       h.removeEventListener('pointerdown', onDown)
       h.removeEventListener('pointermove', onMove)
       h.removeEventListener('pointerup', onEnd)
-      h.removeEventListener('pointercancel', onEnd)
+      h.removeEventListener('pointercancel', onCancel)
     }
     bound = []
-    const el = sheet()
-    if (el && id != null) {
-      el.classList.remove('is-dragging')
-      el.style.transform = ''
-    }
-    id = null
+    reset()
+    swallow = false
   }
 
   watch(() => [toValue(options.enabled), ...toValue(options.handles)], bind, { flush: 'post', immediate: true })
   onBeforeUnmount(unbind)
 
   return {
-    /** The last press on a handle became a drag (so the click that follows is not a tap) */
-    dragged: () => moved
+    /** A drag is under way (the finger has moved the sheet) */
+    dragged: () => moved,
+    /**
+     * Call from the grab's click: true when this is the pointer click the last drag's release produced (not a tap;
+     * swallowed once). A click with no pointer (Enter, Space, an assistive technology: detail 0) is never swallowed.
+     */
+    consumeClick: (e: MouseEvent) => {
+      const mine = swallow && e.detail > 0
+      swallow = false
+      return mine
+    }
   }
 }

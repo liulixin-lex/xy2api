@@ -29,15 +29,15 @@ const emit = defineEmits<{ (e: 'close'): void }>()
 const { t } = useI18n()
 const grab = ref<HTMLElement | null>(null)
 
-const { dragged } = useSheetDrag({
+const { consumeClick } = useSheetDrag({
   sheet: () => props.sheet,
   handles: () => [grab.value, ...props.handles],
   enabled: () => props.enabled,
   onClose: () => emit('close')
 })
 
-function onClick() {
-  if (dragged()) return
+function onClick(e: MouseEvent) {
+  if (consumeClick(e)) return
   emit('close')
 }
 </script>

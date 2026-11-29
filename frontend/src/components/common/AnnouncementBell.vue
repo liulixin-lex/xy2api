@@ -17,7 +17,8 @@
       <Transition name="modal-fade">
         <div
           v-if="isModalOpen"
-          class="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[8vh]"
+          class="ann-overlay"
+          :class="phone ? 'modal-overlay modal-overlay--sheet' : 'fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[8vh]'"
           @click="closeModal"
           ref="listRef"
           :style="{ zIndex: listLayer.zIndex.value, outline: 'none' }"
@@ -27,11 +28,14 @@
           aria-modal="true"
         >
           <div
-            class="w-full max-w-[620px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
+            ref="listCardRef"
+            :class="phone ? 'modal-content modal-content--sheet ann-sheet' : 'w-full max-w-[620px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10'"
             @click.stop
           >
+            <!-- A phone: the shell's bottom sheet (theme/phone.css); its grab closes it, or pull it down -->
+            <UiSheetGrab v-if="phone" :sheet="listCardRef" :enabled="isModalOpen" @close="closeModal" />
             <!-- Header with Gradient -->
-            <div class="relative overflow-hidden border-b border-gray-100/80 bg-gradient-to-br from-blue-50/50 to-indigo-50/30 px-6 py-5 dark:border-dark-700/50 dark:from-blue-900/10 dark:to-indigo-900/5">
+            <div class="ann-head relative overflow-hidden border-b border-gray-100/80 bg-gradient-to-br from-blue-50/50 to-indigo-50/30 px-6 py-5 dark:border-dark-700/50 dark:from-blue-900/10 dark:to-indigo-900/5">
               <div class="relative z-10 flex items-start justify-between">
                 <div>
                   <div class="flex items-center gap-2">
@@ -70,7 +74,7 @@
             </div>
 
             <!-- Body -->
-            <div class="max-h-[65vh] overflow-y-auto">
+            <div class="ann-body max-h-[65vh] overflow-y-auto">
               <!-- Loading -->
               <div v-if="loading" class="flex items-center justify-center py-16">
                 <div class="relative">
@@ -87,7 +91,11 @@
                   class="group relative flex items-center gap-4 border-b border-gray-100 px-6 py-4 transition-all hover:bg-gray-50 dark:border-dark-700 dark:hover:bg-dark-700/30"
                   :class="{ 'bg-blue-50/30 dark:bg-blue-900/5': !item.read_at }"
                   style="min-height: 72px"
-                  @click="openDetail(item)"
+                  :data-announcement="item.id"
+                  :role="phone ? 'button' : undefined"
+                  :tabindex="phone ? 0 : undefined"
+                  @click="openDetail(item, $event)"
+                  @keydown.enter.space.self.prevent="phone && openDetail(item, $event)"
                 >
                   <!-- Status Indicator -->
                   <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center">
@@ -183,7 +191,8 @@
       <Transition name="modal-fade">
         <div
           v-if="detailModalOpen && selectedAnnouncement"
-          class="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[6vh]"
+          class="ann-overlay"
+          :class="phone ? 'modal-overlay modal-overlay--sheet' : 'fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto bg-gradient-to-br from-black/70 via-black/60 to-black/70 p-4 pt-[6vh]'"
           @click="closeDetail"
           ref="detailRef"
           :style="{ zIndex: detailLayer.zIndex.value, outline: 'none' }"
@@ -193,11 +202,13 @@
           aria-modal="true"
         >
           <div
-            class="w-full max-w-[780px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
+            ref="detailCardRef"
+            :class="phone ? 'modal-content modal-content--sheet ann-sheet' : 'w-full max-w-[780px] overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10'"
             @click.stop
           >
+            <UiSheetGrab v-if="phone" :sheet="detailCardRef" :enabled="detailModalOpen" @close="closeDetail" />
             <!-- Header with Decorative Elements -->
-            <div class="relative overflow-hidden border-b border-gray-100 bg-gradient-to-br from-blue-50/80 via-indigo-50/50 to-purple-50/30 px-8 py-6 dark:border-dark-700 dark:from-blue-900/20 dark:via-indigo-900/10 dark:to-purple-900/5">
+            <div class="ann-head relative overflow-hidden border-b border-gray-100 bg-gradient-to-br from-blue-50/80 via-indigo-50/50 to-purple-50/30 px-8 py-6 dark:border-dark-700 dark:from-blue-900/20 dark:via-indigo-900/10 dark:to-purple-900/5">
               <!-- Decorative background elements -->
               <div class="absolute right-0 top-0 h-full w-64 bg-gradient-to-l from-indigo-100/30 to-transparent dark:from-indigo-900/20"></div>
               <div class="absolute -right-8 -top-8 h-32 w-32 rounded-full bg-gradient-to-br from-blue-400/20 to-indigo-500/20 blur-3xl"></div>
@@ -264,7 +275,7 @@
             </div>
 
             <!-- Body with Enhanced Markdown -->
-            <div class="max-h-[60vh] overflow-y-auto bg-white px-8 py-8 dark:bg-dark-800">
+            <div class="ann-body max-h-[60vh] overflow-y-auto bg-white px-8 py-8 dark:bg-dark-800">
               <!-- Content with decorative border -->
               <div class="relative">
                 <!-- Decorative left border -->
@@ -280,7 +291,7 @@
             </div>
 
             <!-- Footer with Actions -->
-            <div class="border-t border-gray-100 bg-gray-50/50 px-8 py-5 dark:border-dark-700 dark:bg-dark-900/30">
+            <div class="ann-foot border-t border-gray-100 bg-gray-50/50 px-8 py-5 dark:border-dark-700 dark:bg-dark-900/30">
               <div class="flex items-center justify-between">
                 <div class="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                   <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -328,6 +339,8 @@ import { useAnnouncementStore } from '@/stores/announcements'
 import { formatRelativeTime, formatRelativeWithDateTime } from '@/utils/format'
 import type { UserAnnouncement } from '@/types'
 import Icon from '@/components/icons/Icon.vue'
+import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import '@/styles/announcement-markdown.css'
 
@@ -344,6 +357,11 @@ marked.setOptions({
 // Use store state (storeToRefs for reactivity)
 const { announcements, loading } = storeToRefs(announcementStore)
 const unreadCount = computed(() => announcementStore.unreadCount)
+
+/** A phone (≤820px): the list and the detail are the shell's bottom sheets (the desktop keeps its dialogs) */
+const phone = usePhoneShell()
+const listCardRef = ref<HTMLElement | null>(null)
+const detailCardRef = ref<HTMLElement | null>(null)
 
 // Local modal state
 const isModalOpen = ref(false)
@@ -365,7 +383,9 @@ function closeModal() {
   isModalOpen.value = false
 }
 
-function openDetail(announcement: UserAnnouncement) {
+/** On a phone the list's entries are buttons: the one opened holds focus, so the detail gives it back on closing. */
+function openDetail(announcement: UserAnnouncement, event?: Event) {
+  if (phone.value && event?.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
   selectedAnnouncement.value = announcement
   detailModalOpen.value = true
   if (!announcement.read_at) {
@@ -454,6 +474,29 @@ watch(
 .modal-fade-leave-to > div {
   transform: scale(0.96) translateY(-8px);
   opacity: 0;
+}
+
+/* A phone: the shell's sheet (theme/phone.css: material, corners, the home indicator's room); it rises from the bottom
+   edge, its head and foot keep 20px sides and its body scrolls in the height the sheet leaves it. */
+.ann-sheet .ann-head {
+  padding: 4px 20px 14px;
+}
+.ann-sheet .ann-body {
+  max-height: none;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ann-sheet .ann-body.px-8 {
+  padding: 20px;
+}
+.ann-sheet .ann-foot {
+  padding: 12px 20px;
+}
+.modal-fade-enter-from > .ann-sheet {
+  transform: translateY(24px);
+}
+.modal-fade-leave-to > .ann-sheet {
+  transform: translateY(16px);
 }
 
 /* Scrollbar Styling */

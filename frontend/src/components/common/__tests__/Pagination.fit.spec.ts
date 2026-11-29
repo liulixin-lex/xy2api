@@ -36,6 +36,19 @@ const settle = async () => {
 }
 
 describe('Pagination fits its pages to the wide row', () => {
+  // Review 2D suggestion: the mount and the row's resize measured outside the frame the other changes share.
+  it("makes its first fit in the next frame, with that frame's layout, not right after mounting", async () => {
+    let reads = 0
+    const wrapper = mountWide({ total: 200_000, page: 5000 })
+    const row = wrapper.get('.pager-wide').element as HTMLElement
+    Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => (reads++, ROW) })
+    await flushPromises()
+    expect(reads).toBe(0)
+    await settle()
+    expect(reads).toBeGreaterThan(0)
+    expect(pages(wrapper)).toEqual(['1', 'gap', '5000', 'gap', '10000'])
+  })
+
   it('drops pages either side of the current one until the row holds them', async () => {
     const wrapper = mountWide({ total: 200_000, page: 4999 })
     await wrapper.setProps({ page: 5000 })

@@ -12,6 +12,9 @@
 :root {
   --m-safe-t: env(safe-area-inset-top, 0px);
   --m-safe-b: env(safe-area-inset-bottom, 0px);
+  /* (sideways, the notch and the rounded corners: viewport-fit=cover, index.html) */
+  --m-safe-l: env(safe-area-inset-left, 0px);
+  --m-safe-r: env(safe-area-inset-right, 0px);
   --gutter: 12px;
   --bar-stick-top: calc(var(--m-safe-t) + 8px);
   --m-tab-h: 64px;
@@ -62,13 +65,14 @@ html { scrollbar-gutter: auto; -webkit-text-size-adjust: 100%; }
 body { overflow-x: hidden; }
 .main-col, :root.sidebar-collapsed .main-col {
   margin-left: 0;
-  padding: var(--bar-stick-top) var(--gutter) var(--m-page-b);
+  padding: var(--bar-stick-top) calc(var(--gutter) + var(--m-safe-r)) var(--m-page-b) calc(var(--gutter) + var(--m-safe-l));
 }
 .bars { gap: 8px; height: var(--bar-h); align-items: flex-start; }
 .bars.has-title-row { height: auto; }
 /* The sticky fog covers the whole bar on a phone (nothing half-read in the gap between the capsules) and fades 16px
    below it. */
 :root:root .bars:not(.has-title-row)::before {
+  left: calc(-1 * (var(--gutter) + var(--m-safe-l))); right: calc(-1 * (var(--gutter) + var(--m-safe-r)));
   top: calc(-1 * var(--bar-stick-top)); height: calc(var(--bar-stick-top) + var(--bar-h) + 16px);
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 22px), rgba(0, 0, 0, .5) calc(100% - 10px), transparent 100%);
   mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 22px), rgba(0, 0, 0, .5) calc(100% - 10px), transparent 100%);
@@ -152,7 +156,7 @@ body { overflow-x: hidden; }
       segmented control's thumb)
    --------------------------------------------------------------------- */
 .m-tabbar {
-  position: fixed; left: var(--gutter); right: var(--gutter); bottom: var(--m-dock-b); z-index: var(--z-bar);
+  position: fixed; left: calc(var(--gutter) + var(--m-safe-l)); right: calc(var(--gutter) + var(--m-safe-r)); bottom: var(--m-dock-b); z-index: var(--z-bar);
   height: var(--m-tab-h); padding: 6px; border-radius: calc(var(--m-tab-h) / 2);
   display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
   transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
@@ -180,18 +184,18 @@ body { overflow-x: hidden; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0;
   min-height: var(--m-hit); border-radius: var(--r-round); text-decoration: none;
   color: var(--ink-2); font-size: 11px; font-weight: var(--fw-medium); letter-spacing: .02em; line-height: 14px;
-  transition: color var(--motion-base) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .m-tab__label { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
 .m-tab .ic { width: 20px; height: 20px; flex: none; }
-.m-tab[aria-current="page"] { color: var(--seg-thumb-ink, var(--ink-inverse)); }
+/* The chosen tab's ink switches at once; only the drop under it moves (transform) */
+.m-tab.is-current { color: var(--seg-thumb-ink, var(--ink-inverse)); }
 .m-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
 .m-tab__dot { position: absolute; top: 7px; left: calc(50% + 8px); width: 6px; height: 6px; border-radius: var(--r-round); background: var(--accent); }
 
 /* ---------- 2a. The bulk bar on the bottom edge, in the tab bar's place (the thumb zone); every action keeps its word ---------- */
 .m-dock {
-  position: fixed; left: var(--gutter); right: var(--gutter); bottom: var(--m-dock-b); z-index: calc(var(--z-bar) + 1);
+  position: fixed; left: calc(var(--gutter) + var(--m-safe-l)); right: calc(var(--gutter) + var(--m-safe-r)); bottom: var(--m-dock-b); z-index: calc(var(--z-bar) + 1);
   min-height: var(--m-tab-h); border-radius: calc(var(--m-tab-h) / 2);
   transform: translateY(calc(100% + var(--m-dock-b) + 12px)); opacity: 0; pointer-events: none;
   transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
@@ -238,10 +242,10 @@ body { overflow-x: hidden; }
 /* The sheets: the same glass, denser (their content is). The space and liquid layers give the sidebar, drawers,
    popovers and dialogs their desktop material with stronger selectors (and dialogs sit in a later layer): a phone's
    material is set here and nothing else may change it. */
-.sidebar, .drawer, .pop, .modal-content:not(.cp-panel) {
+.sidebar, .drawer, .pop, .modal-content, .select-sheet {
   --m-glass-a: var(--m-glass-sheet); --m-glass-a-edge: calc(var(--m-glass-sheet) - 10%);
 }
-:root .sidebar, :root .drawer, :root .pop, :root .modal-content:not(.cp-panel) {
+:root .sidebar, :root .drawer, :root .pop, :root .modal-content, :root .select-sheet {
   background:
     radial-gradient(90% 140% at 6% -50%, var(--m-sheen) 0%, transparent 60%),
     linear-gradient(180deg,
@@ -253,22 +257,35 @@ body { overflow-x: hidden; }
 }
 /* A sheet is open: the tab bar and the dock step aside and drop their frost (on screen at most four backdrop-filters:
    the two bars, the fog band and the sheet). */
-:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > [data-base-dialog], body > .cp-overlay) :is(.m-tabbar, .m-dock) {
+:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > .select-sheet, body > [data-base-dialog], body > .cp-overlay, body > .ann-overlay) :is(.m-tabbar, .m-dock) {
   -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0; transform: translateY(24px); pointer-events: none;
 }
+/* Something is open above (the overlay stack makes the page and every layer under the top modal one inert): what lies
+   under it turns solid and drops its frost until that layer closes — the bars and the sticky fog under any sheet, the
+   "all" sheet, a drawer, a popover or a dialog under the one opened from it. On every path the screen holds the top
+   sheet's frost alone (the budget is four). */
+#app[inert] :is(.cbar, .tbar) {
+  --fx-a: 100% !important; --fx-a-edge: 100% !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+#app[inert] .bars::before { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root :is(.sidebar.is-mobile-open[inert], .drawer-host[inert] .drawer, .pop[inert], [data-base-dialog][inert] .modal-content, .select-sheet[inert]) {
+  --m-glass-a: 100%; --m-glass-a-edge: 100%;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
 /* Reduced transparency: solid, the sheen and the shadow stay */
-:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content:not(.cp-panel)) {
+:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content, .select-sheet) {
   --m-glass-a: 100%; --m-glass-a-edge: 100%; --m-glass-tint: var(--glass-solid, var(--surface-elevated));
 }
 :root[data-transparency="reduce"] :is(.m-tabbar, .m-dock) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content:not(.cp-panel)) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content, .select-sheet) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* The bottom sheet's shape: on the bottom edge, 14px corners on top, the grab on top, the home indicator's room below */
 :root:root .sidebar, :root:root .drawer {
   position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto;
   max-height: calc(100dvh - var(--m-safe-t) - 28px);
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0;
-  padding-bottom: var(--m-safe-b);
+  padding: 0 var(--m-safe-r) var(--m-safe-b) var(--m-safe-l);
   display: flex; flex-direction: column;
 }
 .m-grab {
@@ -352,12 +369,18 @@ body { overflow-x: hidden; }
    6. Popovers and menus: a sheet 8px from the screen's edges (UiPopover renders a mist behind it on a phone)
    --------------------------------------------------------------------- */
 :root:root .pop {
-  left: 8px !important; right: 8px !important; top: auto !important; bottom: calc(var(--m-safe-b) + 8px) !important;
+  left: calc(8px + var(--m-safe-l)) !important; right: calc(8px + var(--m-safe-r)) !important; top: auto !important; bottom: calc(var(--m-safe-b) + 8px) !important;
   min-width: 0 !important; max-width: none; width: auto; max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain;
   border-radius: var(--m-sheet-r); padding: 0 10px 12px;
   transform: translateY(16px);
 }
 :root:root .pop.is-open { transform: none; }
+/* Select's list is the same sheet on the bottom edge (its shape is in Select.vue, beside the list's own sizes); here
+   its corners, the grab's reach and the room for the home indicator and the side insets */
+:root:root .select-sheet {
+  border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0; padding: 0 calc(10px + var(--m-safe-r)) calc(var(--m-safe-b) + 12px) calc(10px + var(--m-safe-l));
+}
+.select-sheet .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
 :root:root .pop.pop--pad { padding: 0 18px 16px; }
 .pop .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
 .pop.pop--pad .m-grab { margin: 0 -18px 6px; width: calc(100% + 36px); }
@@ -370,17 +393,20 @@ body { overflow-x: hidden; }
 }
 .m-pop-scrim.is-on { opacity: 1; transition: opacity var(--motion-base) var(--ease-out); }
 .palette-host { padding-top: calc(var(--m-safe-t) + 8px); }
-.palette, .cp-panel { width: calc(100vw - 16px); border-radius: var(--m-sheet-r) !important; }
-.cp-overlay { padding: calc(var(--m-safe-t) + 8px) 8px 0 !important; }
+.palette { width: calc(100vw - 16px); border-radius: var(--m-sheet-r) !important; }
 .palette__list { max-height: 56dvh; }
+/* ⌘K is the shell's bottom sheet (CommandPalette, its list's touch sizes there): the grab, the dialog's corners and
+   material */
+.cp-panel .m-grab { margin-bottom: -6px; }
 .palette__item { height: 48px; font-size: 15px; }
 
 /* ---------------------------------------------------------------------
    7. Dialogs (BaseDialog, BottomSheet): on a phone every dialog takes the sheet placement (BaseDialog); here its glass,
       its corners and room under the status bar. Dialog styles sit in a later layer than this file: !important.
    --------------------------------------------------------------------- */
-:root .modal-overlay:not(.cp-overlay) { background: var(--m-scrim) !important; }
-:root .modal-content:not(.cp-panel) {
+:root .modal-overlay { background: var(--m-scrim) !important; }
+:root .modal-content {
+  padding-left: var(--m-safe-l); padding-right: var(--m-safe-r);
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0 !important;
   max-height: calc(100dvh - var(--m-safe-t) - 20px) !important;
 }
@@ -389,13 +415,15 @@ body { overflow-x: hidden; }
 
 } /* /@media (max-width: 820px) */
 
-/* Tablet (601–820, 768 included): the phone's shell; the tab bar, dock and sheets keep a width and centre */
+/* Tablet (601–820, 768 included): the phone's shell; the tab bar, dock and sheets keep a width and centre. Each is as
+   wide as its width or the room there is, whichever is less (at 601–619px a sheet is the screen's width, never wider),
+   and centres by its insets and auto margins: the transform stays the drag's and the slide's. */
 @media (min-width: 601px) and (max-width: 820px) {
   :root { --gutter: 20px; }
-  .m-tabbar { left: 50%; right: auto; width: 480px; margin-left: -240px; }
-  .m-dock { left: 50%; right: auto; width: 600px; margin-left: -300px; }
-  :root:root .sidebar, :root:root .drawer { left: 50%; right: auto; width: 620px; margin-left: -310px; }
-  :root:root .pop { left: 50% !important; right: auto !important; width: 520px; margin-left: -260px; }
-  :root .modal-content { width: 620px !important; max-width: 620px !important; }
+  .m-tabbar { left: 0; right: 0; width: min(480px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  .m-dock { left: 0; right: 0; width: min(600px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  :root:root .sidebar, :root:root .drawer { left: 0; right: 0; width: min(620px, 100%); margin-inline: auto; }
+  :root:root .pop { left: 0 !important; right: 0 !important; width: min(520px, 100% - 16px); margin-inline: auto; }
+  :root .modal-content { width: min(620px, 100%) !important; max-width: 620px !important; }
   :root .modal-overlay { justify-content: center !important; }
 }

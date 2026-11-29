@@ -5,11 +5,16 @@ import { effectScope, onBeforeUnmount, onMounted, onScopeDispose, ref, watch, wa
  * "all" sheet over a bottom tab bar, the floating bar folds to one line that expands in place, drawers, popovers and
  * dialogs rise from the bottom edge and the bulk bar sits in the thumb zone. A 768px tablet uses the same shell.
  *
- * The query is written as the desktop's min-width and inverted, so where matchMedia always answers yes (the unit
- * tests' stub) the app renders its desktop shell.
+ * JS asks the stylesheet's own query (theme/phone.css `@media (max-width: 820px)`), negated: the two never disagree,
+ * not even at a fractional width such as 820.5px (a `min-width: 821px` would call that a phone while the stylesheet
+ * draws the desktop). Asked negated, where matchMedia always answers yes (the unit tests' stub) the app renders its
+ * desktop shell.
  */
 export const PHONE_SHELL_MAX = 820
-const DESKTOP_QUERY = `(min-width: ${PHONE_SHELL_MAX + 1}px)`
+/** The stylesheet's phone query */
+export const PHONE_SHELL_QUERY = `(max-width: ${PHONE_SHELL_MAX}px)`
+export const DESKTOP_SHELL_QUERY = `not all and ${PHONE_SHELL_QUERY}`
+const DESKTOP_QUERY = DESKTOP_SHELL_QUERY
 
 /** Whether the viewport is phone-shell wide now (no window, or no matchMedia: false). */
 export function isPhoneShell(): boolean {
