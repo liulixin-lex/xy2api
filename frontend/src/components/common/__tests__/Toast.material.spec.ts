@@ -48,7 +48,8 @@ describe('toast material', () => {
     const rules = rulesFor(appCss, '.xy-toast-pane')
     expect(rules.length).toBeGreaterThanOrEqual(2)
     for (const r of rules) expect(r).not.toMatch(/backdrop-filter/)
-    const code = toastSource.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '')
-    expect(code).not.toMatch(/backdrop-filter|xy-glass-pop/)
+    const matches = toastSource.match(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|backdrop-filter|xy-glass-pop/g) ?? []
+    expect(matches).not.toContain('backdrop-filter')
+    expect(matches).not.toContain('xy-glass-pop')
   })
 })
