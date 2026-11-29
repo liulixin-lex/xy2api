@@ -121,7 +121,7 @@ describe('SchedTTFTRuleField', () => {
     expect(vm(w).valid).toBe(true)
     expect(await vm(w).save()).toBe(true)
     expect(api.updateTTFTRule).not.toHaveBeenCalled()
-    await w.get('button').trigger('click')
+    await w.get('[data-sq-ttft-retry]').trigger('click')
     await flushPromises()
     expect((input(w, 'confidence').element as HTMLInputElement).value).toBe('80')
   })

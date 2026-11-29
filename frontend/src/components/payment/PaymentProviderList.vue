@@ -1,42 +1,30 @@
 <template>
-  <div class="card">
-    <!-- Header -->
-    <div class="border-b border-gray-100 px-4 py-3 dark:border-dark-700">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-base font-semibold text-gray-900 dark:text-white">
-            {{ t('admin.settings.payment.providerManagement') }}
-          </h2>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.settings.payment.providerManagementDesc') }}
-          </p>
-        </div>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            @click="emit('refresh')"
-            :disabled="loading"
-            class="btn btn-secondary btn-sm"
-            :title="t('common.refresh')"
-          >
-            <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
-          </button>
-          <button
-            type="button"
-            @click="emit('create')"
-            :disabled="!canCreate"
-            :class="canCreate
-              ? 'btn btn-primary btn-sm'
-              : 'btn btn-secondary btn-sm cursor-not-allowed opacity-50'"
-          >
-            {{ t('admin.settings.payment.createProvider') }}
-          </button>
-        </div>
-      </div>
-    </div>
-
+  <SettingsSection
+    :title="t('admin.settings.payment.providerManagement')"
+    :hint="t('admin.settings.payment.providerManagementDesc')"
+  >
+    <template #actions>
+      <button
+        type="button"
+        @click="emit('refresh')"
+        :disabled="loading"
+        class="btn btn-ghost btn-sm btn--icon"
+        :title="t('common.refresh')"
+        :aria-label="t('common.refresh')"
+      >
+        <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
+      </button>
+      <button
+        type="button"
+        @click="emit('create')"
+        :disabled="!canCreate"
+        class="btn btn-secondary btn-sm"
+      >
+        {{ t('admin.settings.payment.createProvider') }}
+      </button>
+    </template>
     <!-- List -->
-    <div class="p-4">
+    <div class="set-flow">
       <!-- Loading -->
       <div v-if="loading && !providers.length" class="flex items-center justify-center py-6">
         <div class="h-5 w-5 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" />
@@ -88,7 +76,7 @@
         </button>
       </div>
     </div>
-  </div>
+  </SettingsSection>
 </template>
 
 <script setup lang="ts">
@@ -96,6 +84,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { VueDraggable } from 'vue-draggable-plus'
 import Icon from '@/components/icons/Icon.vue'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
 import ProviderCard from './ProviderCard.vue'
 import type { ProviderInstance } from '@/types/payment'
 import type { TypeOption } from './providerConfig'

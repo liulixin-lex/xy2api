@@ -1,63 +1,61 @@
 <template>
-  <section class="card mt-6 p-6" data-testid="claude-cache-settings" aria-labelledby="claude-cache-title">
-    <h2 id="claude-cache-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.claudeCacheFallback.title') }}</h2>
-    <div v-if="loading" class="mt-5 h-10 animate-pulse rounded-lg bg-gray-100 dark:bg-dark-700" role="status" :aria-label="t('common.loading')" />
-    <div v-if="loadFailed || groupsFailed" class="mt-4 flex flex-wrap items-center gap-3" role="alert">
-      <p class="text-sm text-red-700 dark:text-red-300">{{ t('admin.settings.claudeCacheFallback.loadFailed') }}</p>
-      <button type="button" class="btn btn-secondary" :disabled="loading || saving" @click="load">{{ t('admin.settings.claudeCacheFallback.reload') }}</button>
+  <SettingsSection
+    :title="t('admin.settings.claudeCacheFallback.title')"
+    heading-id="claude-cache-title"
+    data-testid="claude-cache-settings"
+  >
+    <div v-if="loading" class="set-loading-row" role="status" :aria-label="t('common.loading')"><span class="set-spin"></span></div>
+    <div v-if="loadFailed || groupsFailed" class="set-note set-note--err set-inline-acts" role="alert">
+      <span>{{ t('admin.settings.claudeCacheFallback.loadFailed') }}</span>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || saving" @click="load">{{ t('admin.settings.claudeCacheFallback.reload') }}</button>
     </div>
-    <div v-if="loaded" class="mt-5 space-y-5">
-      <div class="space-y-3">
-        <div class="flex items-center justify-between gap-4">
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.claudeCacheFallback.enabled') }}</h3>
-          <Toggle v-model="draft.enabled" :disabled="saving" :aria-label="t('admin.settings.claudeCacheFallback.enabled')" />
-        </div>
-        <div class="max-w-xl">
-          <label for="claude-cache-groups" class="input-label">{{ t('admin.settings.claudeCacheFallback.groups') }}</label>
-          <Select
-            id="claude-cache-groups"
-            :model-value="null"
-            :options="groupOptions"
-            :disabled="saving || loading || groupsFailed"
-            :aria-label="t('admin.settings.claudeCacheFallback.groups')"
-            :placeholder="t('admin.settings.claudeCacheFallback.selectGroups')"
-            :empty-text="t('admin.settings.claudeCacheFallback.noGroups')"
-            searchable
-            @update:model-value="addGroup"
-          />
-          <ul v-if="draft.group_ids.length" class="mt-2 flex flex-wrap gap-2" :aria-label="t('admin.settings.claudeCacheFallback.groups')">
-            <li v-for="id in draft.group_ids" :key="id" class="flex min-w-0 max-w-full items-center gap-1 rounded-md bg-gray-100 py-1 pl-2.5 pr-1 text-sm text-gray-800 dark:bg-dark-700 dark:text-gray-100">
-              <span class="min-w-0 break-words">{{ groupName(id) }}</span>
-              <button type="button" class="shrink-0 rounded p-1 text-gray-600 hover:bg-gray-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 disabled:opacity-50 dark:text-dark-300 dark:hover:bg-dark-600" :disabled="saving" :aria-label="t('admin.settings.claudeCacheFallback.removeGroup', { name: groupName(id) })" @click="removeGroup(id)">
-                <Icon name="x" size="sm" />
-              </button>
-            </li>
-          </ul>
-        </div>
-      </div>
-      <div class="flex flex-col gap-3 border-t border-gray-200 pt-5 dark:border-dark-600 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-        <h3 id="claude-cache-ttl-title" class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.claudeCacheFallback.ttl') }}</h3>
-        <div class="flex shrink-0 gap-1" role="group" aria-labelledby="claude-cache-ttl-title">
+    <template v-if="loaded">
+      <SettingsRow :label="t('admin.settings.claudeCacheFallback.enabled')" control="switch">
+        <Toggle v-model="draft.enabled" :disabled="saving" :aria-label="t('admin.settings.claudeCacheFallback.enabled')" />
+      </SettingsRow>
+      <SettingsRow :label="t('admin.settings.claudeCacheFallback.groups')" label-for="claude-cache-groups">
+        <Select
+          id="claude-cache-groups"
+          class="set-select"
+          :model-value="null"
+          :options="groupOptions"
+          :disabled="saving || loading || groupsFailed"
+          :aria-label="t('admin.settings.claudeCacheFallback.groups')"
+          :placeholder="t('admin.settings.claudeCacheFallback.selectGroups')"
+          :empty-text="t('admin.settings.claudeCacheFallback.noGroups')"
+          searchable
+          @update:model-value="addGroup"
+        />
+        <ul v-if="draft.group_ids.length" class="set-tags" :aria-label="t('admin.settings.claudeCacheFallback.groups')">
+          <li v-for="id in draft.group_ids" :key="id" class="set-tag">
+            <span>{{ groupName(id) }}</span>
+            <button type="button" :disabled="saving" :aria-label="t('admin.settings.claudeCacheFallback.removeGroup', { name: groupName(id) })" @click="removeGroup(id)">
+              <Icon name="x" size="xs" />
+            </button>
+          </li>
+        </ul>
+      </SettingsRow>
+      <SettingsRow :label="t('admin.settings.claudeCacheFallback.ttl')">
+        <div class="set-seg" role="group" :aria-label="t('admin.settings.claudeCacheFallback.ttl')">
           <button
             v-for="ttl in ttlOptions"
             :key="ttl"
             type="button"
             :data-ttl="ttl"
-            class="rounded-md border px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 disabled:opacity-50"
-            :class="draftTTL === ttl ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-200' : 'border-gray-200 text-gray-700 dark:border-dark-600 dark:text-gray-200'"
+            class="set-seg__opt"
             :aria-pressed="draftTTL === ttl"
             :disabled="saving"
             @click="selectTTL(ttl)"
           >{{ t(`admin.settings.claudeCacheFallback.ttl${ttl}`) }}</button>
         </div>
+      </SettingsRow>
+      <div class="set-actions">
+        <p v-if="error" role="alert" class="set-actions__msg is-err">{{ error }}</p>
+        <p v-else-if="saved && !dirty" role="status" class="set-actions__msg">{{ t('admin.settings.claudeCacheFallback.saved') }}</p>
+        <button type="button" class="btn btn-secondary btn-sm" :disabled="saving || loading || !dirty" @click="save">{{ saving ? t('common.saving') : t('admin.settings.claudeCacheFallback.save') }}</button>
       </div>
-      <div class="flex flex-wrap items-center gap-3">
-        <button type="button" class="btn btn-primary" :disabled="saving || loading || !dirty" @click="save">{{ saving ? t('common.saving') : t('admin.settings.claudeCacheFallback.save') }}</button>
-        <p v-if="error" role="alert" class="text-sm text-red-700 dark:text-red-300">{{ error }}</p>
-        <p v-else-if="saved && !dirty" role="status" class="text-sm text-emerald-700 dark:text-emerald-300">{{ t('admin.settings.claudeCacheFallback.saved') }}</p>
-      </div>
-    </div>
-  </section>
+    </template>
+  </SettingsSection>
 </template>
 
 <script setup lang="ts">
@@ -67,6 +65,8 @@ import { adminAPI } from '@/api/admin'
 import type { AdminGroup } from '@/types'
 import type { ClaudeCacheFallbackPolicy } from '@/api/admin/settings'
 import Toggle from '@/components/common/Toggle.vue'
+import SettingsSection from './desk/SettingsSection.vue'
+import SettingsRow from './desk/SettingsRow.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 
