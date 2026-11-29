@@ -437,16 +437,18 @@ const filled = (slot: Slot | undefined) => !!slot && rendersSomething(slot())
   .table-toolbar:where(:not(.table-toolbar--sheet)) :deep(.table-toolbar__label) {
     display: none;
   }
-  .table-toolbar:where(:not(.table-toolbar--sheet)) :deep(:has(> .table-toolbar__label)),
+  /* Round 10 (T7, smoothness): the label's button by its tag, and :has() only in the subject. A :has() followed by a
+     combinator (the old `:has(> .table-toolbar__label) > * { margin: 0 }`) makes Chromium restyle the whole subtree of
+     any ancestor on every DOM change below it: each batch of rows the accounts table windows in restyled its whole
+     paper (2,000+ elements). The buttons space their icon and text with the flex gap, so their children carry no
+     margin to reset. */
+  .table-toolbar:where(:not(.table-toolbar--sheet)) :deep(button:has(> .table-toolbar__label)),
   .table-toolbar:where(:not(.table-toolbar--sheet)) :deep(.table-toolbar__icon) {
     width: 40px;
     height: 40px;
     flex: none;
     justify-content: center;
     padding: 0;
-  }
-  .table-toolbar:where(:not(.table-toolbar--sheet)) :deep(:has(> .table-toolbar__label) > *) {
-    margin: 0;
   }
 }
 @media (min-width: 768px) and (max-width: 1023px) {

@@ -32,8 +32,8 @@
    every other screen, so nothing else moves). The phone shell keeps its own (phone.css). */
 :root { --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); }
 .sidebar { left: var(--safe-l); }
-.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); }
-:root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }
+.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); --fog-x: calc(var(--sidebar-w) + var(--safe-l)); }
+:root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); --fog-x: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }
 
 /* ---------------------------------------------------------------------
    Sidebar: the site's own logo and name, the version badge, entry badges, the personal section
@@ -101,7 +101,7 @@
   /* Over the page the drawer is solid: the space layer's see-through sidebar (fx-space §5) is for beside the page. */
   :root[data-fx~="space"][data-material] .sidebar { background: var(--surface-elevated); box-shadow: var(--drawer-shadow); }
   .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--scrim); }
-  .main-col { margin-left: 0; padding-left: calc(var(--gutter) + var(--safe-l)); }
+  .main-col { margin-left: 0; padding-left: calc(var(--gutter) + var(--safe-l)); --fog-x: var(--safe-l); }
 }
 
 /* ---------------------------------------------------------------------

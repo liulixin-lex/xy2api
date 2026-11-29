@@ -34,6 +34,8 @@ export const visibleHeight = () => {
 export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boolean) {
   const viewport = ref({ width: typeof window === 'undefined' ? 1440 : window.innerWidth, height: typeof window === 'undefined' ? 900 : window.innerHeight, visible: visibleHeight() })
   const fits = ref(true)
+  /** The last measure saw a real data row (not the fallback): see the observer below. */
+  let measuredRow = false
 
   const measure = () => {
     if (typeof window === 'undefined') return
@@ -51,7 +53,9 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
     const others = el.offsetHeight - wrapper.offsetHeight
     const head = wrapper.querySelector<HTMLElement>('thead')?.offsetHeight ?? 0
     // A data row, never a windowed table's spacer row (its height is every row scrolled past; Astra re-review #1).
-    const row = wrapper.querySelector<HTMLElement>('tbody tr[data-row-id]')?.offsetHeight || ROW_FALLBACK_PX
+    const rowHeight = wrapper.querySelector<HTMLElement>('tbody tr[data-row-id]')?.offsetHeight || 0
+    measuredRow = rowHeight > 0
+    const row = rowHeight || ROW_FALLBACK_PX
     fits.value = target - others >= head + row
   }
 
@@ -60,7 +64,7 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
   const observe = () => {
     const el = root.value
     if (!observer || !el) return
-    const targets = [el, ...Array.from(el.children), ...Array.from(el.querySelectorAll('.table-scroll-container > *, .table-wrapper, .table-wrapper > table'))]
+    const targets = [el, ...Array.from(el.children), ...Array.from(el.querySelectorAll('.table-scroll-container > *, .table-wrapper, .table-wrapper > table, .table-wrapper > table > thead'))]
     for (const target of targets) {
       if (observed.has(target)) continue
       observed.add(target)
@@ -72,7 +76,17 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
     observe()
   }
   onMounted(() => {
-    if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(onResize)
+    // Round 10 (T7, smoothness): once a real row has been measured, a resize of the table alone is the windowed rows
+    // at work (its height follows the rows scrolled past and the rows measured on the way), which nothing above reads:
+    // the header is observed on its own, the room around the wrapper by the other targets. Measuring there read
+    // offsetHeight right after the virtualizer's own observer had re-rendered rows, a forced layout of the whole table
+    // on every batch of rows.
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver((entries) => {
+        if (measuredRow && entries.every((entry) => entry.target instanceof HTMLTableElement)) return
+        onResize()
+      })
+    }
     window.addEventListener('resize', onResize)
     window.addEventListener(RELAYOUT_EVENT, onResize)
     window.visualViewport?.addEventListener('resize', onResize)

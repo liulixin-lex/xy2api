@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
 import { resolve } from 'path'
+import { sortableTouchGuard } from './vite-plugins/sortableTouchGuard'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -89,8 +90,12 @@ export default defineConfig(({ mode }) => {
       checker({
         vueTsc: true
       }),
-      injectPublicSettings(backendUrl)
+      injectPublicSettings(backendUrl),
+      // SortableJS's document-wide non-passive touchmove → on each sortable list (vite-plugins/sortableTouchGuard.ts)
+      sortableTouchGuard()
     ],
+  // Served from node_modules in dev too (not pre-bundled), so the plugin above applies there as in the build.
+  optimizeDeps: { exclude: ['vue-draggable-plus'] },
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, 'src'),

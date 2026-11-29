@@ -102,8 +102,10 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
   margin-left: var(--sidebar-w); min-width: 0; padding: var(--gutter) var(--gutter) 48px;
   /* margin-left 同上：一次提交，主列用 transform 滑到位 */
   container-type: inline-size; container-name: maincol;
+  /* 吸顶雾带（.bars::before）左缘在视口里的 x：雾带画的是环境，按它对齐（fx-space §6）。每处改主列左边距的地方都同步写它 */
+  --fog-x: var(--sidebar-w);
 }
-:root.sidebar-collapsed .main-col { margin-left: var(--sidebar-w-collapsed); }
+:root.sidebar-collapsed .main-col { margin-left: var(--sidebar-w-collapsed); --fog-x: var(--sidebar-w-collapsed); }
 .bars-sentinel { height: 1px; margin-top: -1px; }
 .bars {
   position: sticky; top: var(--bar-stick-top); z-index: var(--z-bar);
@@ -175,7 +177,10 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 .refresh-btn .refresh-ring { position: absolute; inset: 3px; width: 26px; height: 26px; pointer-events: none; opacity: 0; transform: rotate(-90deg); transition: opacity var(--motion-fast); }
 .refresh-btn .refresh-ring circle { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 75.4; stroke-dashoffset: 75.4; }
 .refresh-btn.is-auto .refresh-ring { opacity: 1; }
-.refresh-btn.is-auto .refresh-ring circle { animation: ring-count var(--ring-dur, 30s) linear infinite; }
+/* 第十轮（T7 流畅度）：倒计时按 75 级走（周长 75.4，一步一个单位，30s 一圈约每秒 2.5 步）。stroke-dashoffset 不能在合成线程上
+   动，连续走时主线程每秒重绘 60 次、浮条整块重新栅格化，开着自动刷新的页面静置也不停：980 触屏节流 4 倍静置 3 秒，
+   绘制 450 → 16 次，主线程 731ms → 171ms，GPU 165ms → 17ms */
+.refresh-btn.is-auto .refresh-ring circle { animation: ring-count var(--ring-dur, 30s) steps(75) infinite; }
 @keyframes ring-count { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 75.4; } }
 .refresh-btn.is-spin .ic { animation: spin-once 520ms var(--ease-out); }
 @keyframes spin-once { to { transform: rotate(360deg); } }

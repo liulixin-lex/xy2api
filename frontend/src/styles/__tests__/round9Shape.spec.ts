@@ -47,8 +47,9 @@ describe('round nine: one radius scale', () => {
 
   it('the paper, its first and last blocks and the KPI band take the paper corners; the selected cell the inner radius', () => {
     const space = source('styles/theme/fx-space.css')
-    expect(space).toMatch(/\.paper:not\(\.table-scroll-container\) > :nth-child\(1 of :not\(\.mk\)\) \{ border-top-left-radius: inherit; border-top-right-radius: inherit; \}/)
-    expect(space).toMatch(/\.paper:not\(\.table-scroll-container\) > :nth-last-child\(1 of :not\(\.mk\)\) \{ border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; \}/)
+    // Round 10 (T7): the first and last blocks without :nth-child(… of …) (see fx-space §3 and selectorCost.review10).
+    expect(space).toMatch(/\.paper:not\(\.table-scroll-container\) > :is\(:first-child:not\(\.mk\), \.mk \+ :not\(\.mk\)\) \{ border-top-left-radius: inherit; border-top-right-radius: inherit; \}/)
+    expect(space).toMatch(/\.paper:not\(\.table-scroll-container\) > :last-child:not\(\.mk\) \{ border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; \}/)
     expect(space).toMatch(/\.kpi-band__cell\.is-selected \{ border-top-left-radius: var\(--r-inner\); border-top-right-radius: var\(--r-inner\); \}/)
     expect(space).toMatch(/\.kpi-band \{ --sp-r: var\(--r-struct\); \}/)
   })
