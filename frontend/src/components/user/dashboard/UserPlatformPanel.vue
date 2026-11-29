@@ -15,13 +15,13 @@
         :data-platform="c.platform"
       >
         <div class="ud-plat__top">
-          <span class="ud-plat__nm">{{ c.isOther ? t('dashboard.platformOther') : platformLabel(c.platform) }}</span>
+          <span class="ud-plat__nm" :data-pf="c.isOther ? undefined : c.platform">{{ c.isOther ? t('dashboard.platformOther') : platformLabel(c.platform) }}</span>
           <span class="ud-plat__v num">{{ money4(c.total_actual_cost) }}</span>
         </div>
         <div class="ud-plat__meta num">
-          <span>{{ t('userInsight.dash.today') }} <b>{{ money4(c.today_actual_cost) }}</b></span>
-          <span v-if="!c.isOther">{{ t('dashboard.requests') }} <b>{{ c.total_requests > 0 ? full(c.total_requests, 'requests') : '—' }}</b></span>
-          <span v-if="!c.isOther">{{ t('dashboard.tokens') }} <b>{{ c.total_tokens > 0 ? compact(c.total_tokens, 'tokens') : '—' }}</b></span>
+          <span>{{ t('userInsight.dash.today') }} <b class="is-paid">{{ money4(c.today_actual_cost) }}</b></span>
+          <span v-if="!c.isOther">{{ t('dashboard.requests') }} <b class="is-req">{{ c.total_requests > 0 ? full(c.total_requests, 'requests') : '—' }}</b></span>
+          <span v-if="!c.isOther">{{ t('dashboard.tokens') }} <b class="is-tok">{{ c.total_tokens > 0 ? compact(c.total_tokens, 'tokens') : '—' }}</b></span>
         </div>
         <div v-if="!c.isOther && hasAnyLimit(c.quota)" class="ud-quota" data-testid="platform-quota">
           <template v-for="w in QUOTA_WINDOWS" :key="w">

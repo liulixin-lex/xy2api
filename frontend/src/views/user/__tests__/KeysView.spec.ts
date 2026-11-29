@@ -818,6 +818,28 @@ describe('user KeysView column settings', () => {
       expect(optionIds(wrapper)).toEqual([2])
     })
 
+    it('puts every field of the key form on an explicit row (round 10: no inferred grid)', async () => {
+      const wrapper = await openCreate()
+      // Open every switch's block so its fields are in the form too.
+      for (const sw of wrapper.findAll('#key-form button[role="switch"]')) await sw.trigger('click')
+      await nextTick()
+      const form = wrapper.get('#key-form').element
+      const labels = [...form.querySelectorAll('.input-label')].filter((el) => el.tagName !== 'LEGEND')
+      expect(labels.length).toBeGreaterThanOrEqual(9)
+      for (const label of labels) {
+        const row = label.parentElement!
+        expect(row.classList.contains('fd-row'), label.textContent!).toBe(true)
+        expect(row.firstElementChild).toBe(label)
+      }
+      const switchRows = [...form.querySelectorAll('.fd-row--switch')]
+      expect(switchRows.map((row) => row.querySelector('.input-label')!.textContent!.trim())).toEqual([
+        'keys.customKeyLabel', 'keys.ipRestriction', 'keys.rateLimitSection', 'keys.expiration',
+      ])
+      for (const row of switchRows) expect(row.children[1].getAttribute('role')).toBe('switch')
+      // The loose blocks of the control column (custom key, presets, a hint) say so.
+      expect(form.querySelectorAll('.fd-indent').length).toBeGreaterThanOrEqual(3)
+    })
+
     it('uses a wide dialog whose group dropdown matches the field width', async () => {
       const wrapper = await openCreate()
       const dialog = wrapper.findAllComponents({ name: 'BaseDialog' }).find((item) => item.props('title') === messages['keys.createKey'])

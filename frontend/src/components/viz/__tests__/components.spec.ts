@@ -267,6 +267,19 @@ describe('FlowRibbons', () => {
 })
 
 describe('Histogram', () => {
+  it('drops every other bucket label to a second row when neighbours would touch (round 10)', async () => {
+    const labels = ['<100 ms', '100–200 ms', '200–500 ms', '0.5–1 s', '1–2 s', '2–5 s', '5–10 s', '≥10 s']
+    const w = mountIt(Histogram, { data: { buckets: labels.map((label, i) => ({ label, lo: i, hi: i + 1, count: 3 + i })), color: 'var(--m-request)' } })
+    await nextTick()
+    const ys = w.findAll('svg.xy-chart__svg text.xy-axis-label:not(.xy-bar__val)').map((t) => Number(t.attributes('y')))
+    expect(ys).toHaveLength(8)
+    expect(ys[1] - ys[0]).toBe(14)
+    expect(ys[2]).toBe(ys[0])
+    const few = mountIt(Histogram, { data: { buckets: [{ label: '<1s', lo: 0, hi: 1, count: 1 }, { label: '≥1s', lo: 1, hi: null, count: 2 }], color: 'var(--m-request)' } })
+    await nextTick()
+    const ys2 = few.findAll('svg.xy-chart__svg text.xy-axis-label:not(.xy-bar__val)').map((t) => Number(t.attributes('y')))
+    expect(new Set(ys2).size).toBe(1)
+  })
   const data = {
     buckets: [
       { label: '<100', lo: 0, hi: 100, count: 5 },
@@ -309,7 +322,7 @@ describe('Histogram', () => {
     const labelBottom = Math.max(
       ...w.findAll('.xy-pmark__bg').map((r) => Number(r.attributes('y')) + Number(r.attributes('height')))
     )
-    expect(w.findAll('.xy-pmark__bg').map((r) => r.attributes('y'))).toEqual(['3', '16', '29', '42'])
+    expect(w.findAll('.xy-pmark__bg').map((r) => r.attributes('y'))).toEqual(['3', '18', '33', '48'])
     expect(pillTop).toBeGreaterThanOrEqual(labelBottom + 2)
   })
   it('reads with the keyboard', async () => {

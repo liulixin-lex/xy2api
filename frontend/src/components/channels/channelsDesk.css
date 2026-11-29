@@ -69,6 +69,10 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+/* The platform in its identity colour (round 10), as on the group badges beside it. */
+.ac-platform[data-pf] {
+  color: var(--pf-ink);
+}
 .ac-groups {
   display: flex;
   min-width: 0;

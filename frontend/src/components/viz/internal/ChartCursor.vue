@@ -6,7 +6,7 @@
  */
 import { computed } from 'vue'
 import { cursorStops } from '../core/gradients'
-import type { ChipBox } from '../core/ticks'
+import { CHIP_BASE, type ChipBox } from '../core/ticks'
 import type { Pt } from '../core/monotone'
 import type { ChartGeom } from '../types'
 
@@ -52,11 +52,11 @@ const leadY = computed(() => (props.dot ? Math.round(props.dot.y) + 0.5 : 0))
     <circle v-if="dot" class="xy-cursor__dot" :cx="dot.x" :cy="dot.y" r="4.5" :style="{ fill: dotColor }" />
     <g v-if="ychip" class="xy-ychip">
       <rect class="xy-chip" :x="ychip.box.x" :y="ychip.box.y" :width="ychip.box.w" :height="ychip.box.h" :style="{ fill: ychip.color }" />
-      <text :x="ychip.box.x + ychip.box.w / 2" :y="ychip.box.y + 12" text-anchor="middle">{{ ychip.text }}</text>
+      <text :x="ychip.box.x + ychip.box.w / 2" :y="ychip.box.y + CHIP_BASE" text-anchor="middle">{{ ychip.text }}</text>
     </g>
     <g v-if="xchip" class="xy-xchip">
       <rect class="xy-chip" :x="xchip.box.x" :y="xchip.box.y" :width="xchip.box.w" :height="xchip.box.h" />
-      <text :x="xchip.box.x + xchip.box.w / 2" :y="xchip.box.y + 12" text-anchor="middle">{{ xchip.text }}</text>
+      <text :x="xchip.box.x + xchip.box.w / 2" :y="xchip.box.y + CHIP_BASE" text-anchor="middle">{{ xchip.text }}</text>
     </g>
   </g>
 </template>

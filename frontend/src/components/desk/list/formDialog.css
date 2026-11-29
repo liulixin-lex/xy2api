@@ -5,9 +5,15 @@
  * goes above its control. Applied with class "fd" on the form ("fd fd--wide" for the wide editors). A field's in-place
  * message is FormIssueText (useFormIssues).
  *
- * A field is a block whose first child is its label (.input-label), or whose first child is a header (div.mb-1.5)
- * holding its label and its ⓘ. Fields laid side by side in a grid of their own (price tiers, limits) keep their label
- * above.
+ * Round 10: a field says what it is. A field is an element with class "fd-row": its first child is the label (or the
+ * label's header with its ⓘ), every other child sits in the control column. "fd-row fd-row--switch" is a label and
+ * a switch on one line, the switch's hint under the switch. "fd-indent" puts a loose block (a preset row, a button, a
+ * note) in the control column. These rules are plain class selectors, so the minifier cannot rewrite them and the
+ * layout is the same in dev and production and at any type size.
+ *
+ * Forms not yet marked up keep the old inference (a block whose first child is a .input-label, or a div.mb-1.5 header
+ * holding its label); it never touches a marked row or anything inside one. Fields laid side by side in a grid of
+ * their own (price tiers, limits) keep their label above.
  */
 .fd {
   --fd-k: 112px;
@@ -16,28 +22,89 @@
 .fd--wide {
   --fd-k: 148px;
 }
+.fd .fd-row {
+  display: grid;
+  min-width: 0;
+  row-gap: 4px;
+}
+.fd .fd-row > * {
+  min-width: 0;
+}
+.fd .fd-row > :first-child {
+  margin: 0;
+}
+.fd .fd-row--switch {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+}
+.fd .fd-row--switch > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
 @media (min-width: 640px) {
-  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *),
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) {
+  .fd .fd-row {
+    grid-template-columns: var(--fd-k) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--fd-gap);
+    row-gap: 4px;
+  }
+  .fd .fd-row > :first-child {
+    grid-column: 1;
+    padding-top: 8px;
+  }
+  .fd .fd-row > :not(:first-child) {
+    grid-column: 2;
+  }
+  .fd .fd-row--switch {
+    align-items: center;
+  }
+  .fd .fd-row--switch > :first-child {
+    padding-top: 0;
+  }
+  .fd .fd-row--switch > :nth-child(2) {
+    justify-self: start;
+  }
+  .fd .fd-indent {
+    margin-left: calc(var(--fd-k) + var(--fd-gap));
+  }
+  .fd :is(div, label):where(:not(.fd-row, .fd-row *)):has(> .input-label:first-child):not([class*='grid-cols-'] > *),
+  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) {
     display: grid;
     grid-template-columns: var(--fd-k) minmax(0, 1fr);
     align-items: start;
     column-gap: var(--fd-gap);
     row-gap: 4px;
   }
-  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > .input-label:first-child,
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
+  .fd :is(div, label):where(:not(.fd-row, .fd-row *)):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > .input-label:first-child,
+  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
     grid-column: 1;
     margin: 0;
     padding-top: 8px;
   }
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
+  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
     flex-wrap: wrap;
   }
-  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > :not(.input-label:first-child),
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > :not(div.mb-1\.5:first-child) {
+  .fd :is(div, label):where(:not(.fd-row, .fd-row *)):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > :not(.input-label:first-child),
+  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > :not(div.mb-1\.5:first-child) {
     grid-column: 2;
     min-width: 0;
+  }
+}
+/* A header row (label + ⓘ) in the label column wraps rather than squeezing. */
+.fd .fd-row > div.mb-1\.5:first-child {
+  flex-wrap: wrap;
+}
+/* A read-only value in the control column, on the label's line. */
+.fd .fd-value {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .fd .fd-value {
+    padding-top: 8px;
   }
 }
 /* The label: 13px, the secondary ink, whole. */

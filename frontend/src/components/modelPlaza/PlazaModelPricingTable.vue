@@ -578,7 +578,7 @@ function trimZero(n: number): string {
 .pz-model__name { font-weight: var(--fw-strong); color: var(--ink-1); overflow-wrap: anywhere; }
 .pz-flag {
   display: inline-flex; align-items: center; padding: 2px 6px; border-radius: var(--r-ctl);
-  font-size: 11px; font-weight: 500; line-height: 14px; white-space: nowrap; color: var(--ink-2);
+  font-size: var(--fs-micro); font-weight: 500; line-height: 16px; white-space: nowrap; color: var(--ink-2);
   background: color-mix(in oklab, var(--ink-1) 6%, transparent);
 }
 .pz-flag--period { font-family: var(--font-mono); padding: 2px 4px; }

@@ -48,7 +48,7 @@
 }
 .xy-axis-label {
   font-family: var(--font-mono);
-  font-size: var(--fs-axis, 10.5px);
+  font-size: var(--fs-axis, 11px);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
@@ -152,7 +152,7 @@
   shape-rendering: crispEdges;
 }
 .xy-limit__tag {
-  font: 500 10px/1 var(--font-mono);
+  font: 500 var(--fs-micro, 12px)/1 var(--font-mono);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
   fill: var(--err-ink);
 }
@@ -219,7 +219,7 @@
 .xy-ychip text,
 .xy-xchip text {
   fill: var(--ink-inverse);
-  font: 500 10.5px/1 var(--font-mono);
+  font: 500 var(--fs-micro, 12px)/1 var(--font-mono);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
 }
 .xy-xchip rect {
@@ -268,6 +268,7 @@
 /* ---------- histogram ---------- */
 .xy-bar__val {
   fill: var(--ink-3);
+  font-size: var(--fs-micro, 12px);
 }
 .xy-bar__cap {
   shape-rendering: crispEdges;
@@ -279,7 +280,7 @@
   shape-rendering: crispEdges;
 }
 .xy-pmark__label {
-  font: 500 10.5px/1 var(--font-mono);
+  font: 500 var(--fs-micro, 12px)/1 var(--font-mono);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
   fill: var(--ink-1);
 }
@@ -291,7 +292,7 @@
 }
 .xy-pill text {
   fill: var(--ink-inverse);
-  font: 600 10.5px/1 var(--font-mono);
+  font: 600 var(--fs-micro, 12px)/1 var(--font-mono);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
 }
 .xy-chip {

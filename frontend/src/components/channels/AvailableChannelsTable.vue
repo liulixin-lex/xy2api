@@ -35,7 +35,7 @@
             </div>
           </td>
           <td>
-            <span class="ac-platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />{{ section.platform }}</span>
+            <span class="ac-platform" :data-pf="section.platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />{{ section.platform }}</span>
           </td>
           <td>
             <div class="ac-groups">
@@ -90,7 +90,7 @@
           <p class="ac-card__d">{{ channel.description || '-' }}</p>
         </header>
         <div v-for="section in channel.platforms" :key="`mobile-${channel.name}-${section.platform}`" class="ac-part">
-          <span class="ac-platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />{{ section.platform }}</span>
+          <span class="ac-platform" :data-pf="section.platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />{{ section.platform }}</span>
           <dl class="ac-dl">
             <div class="min-w-0">
               <dt>{{ columns.groups }}</dt>

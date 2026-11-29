@@ -16,7 +16,7 @@
           v-for="toast in toasts"
           :key="toast.id"
           :class="[
-            'xy-toast-pane pointer-events-auto min-w-[320px] max-w-md overflow-hidden'
+            'xy-toast-pane pointer-events-auto min-w-[min(320px,calc(100vw-2rem))] max-w-[min(28rem,calc(100vw-2rem))] overflow-hidden'
           ]"
         >
           <div class="p-4">
