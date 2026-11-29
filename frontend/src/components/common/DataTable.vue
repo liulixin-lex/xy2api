@@ -55,6 +55,7 @@
               v-else
               scope="col"
               :rowspan="cell.rowspan"
+              :aria-label="isStickyActions(cell.column) ? cell.column.label : undefined"
               :aria-sort="cell.column.ariaSort ?? (cell.column.sortable ? getColumnAriaSort(cell.column.key) : undefined)"
               :class="[
                 'sticky-header-cell text-left text-xs font-medium uppercase tracking-wider text-fg-secondary',
@@ -82,7 +83,7 @@
                   :sort-key="sortKey"
                   :sort-order="sortOrder"
                 >
-                  <span>{{ cell.column.label }}</span>
+                  <span :class="{ 'dt-actions-label': isStickyActions(cell.column) }">{{ cell.column.label }}</span>
                 </slot>
                 <span
                   v-if="cell.column.sortable"
@@ -1000,6 +1001,8 @@ const hasSelectColumn = computed(() => {
 const freezesBuiltinSelect = computed(() => props.selectable && props.stickyFirstColumn)
 const builtinSelectStickyClass = computed(() => (freezesBuiltinSelect.value ? 'sticky-col sticky-col-left-first' : ''))
 
+/** The frozen right column of the row's actions (a 44px "⋯" square on a phone). */
+const isStickyActions = (column: Column) => props.stickyActionsColumn && column.key === 'actions'
 const getStickyColumnClass = (column: Column, index: number) => {
   const classes: string[] = []
 
@@ -1022,7 +1025,7 @@ const getStickyColumnClass = (column: Column, index: number) => {
   }
 
   // 操作列固定（最后一列）
-  if (props.stickyActionsColumn && column.key === 'actions') {
+  if (isStickyActions(column)) {
     classes.push('sticky-col sticky-col-right')
   }
 
@@ -1367,6 +1370,10 @@ defineExpose({
     max-width: 44px;
     padding-inline: 0;
     text-align: center;
+  }
+  /* Its header has no room for a word ("Actions" is wider than the square): the th keeps the name (aria-label). */
+  .dt-actions-label {
+    display: none;
   }
 }
 /* Touch on a phone: the frozen right column starts with an 8px opaque strip that takes a tap, so a control scrolled
