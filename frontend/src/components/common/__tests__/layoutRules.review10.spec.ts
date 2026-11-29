@@ -29,5 +29,18 @@ describe('layout rules (round 10)', () => {
     const css = flat(read('views/NotFoundView.vue'))
     expect(css).toMatch(/\.nf-code \{ margin: 0 0 max\(0px, calc\(\.22em - 24px\)\);/)
   })
+
+  it('fits a toast to a narrow phone (never wider than the screen less its margins)', () => {
+    const vue = readFileSync(resolve(src, 'components/common/Toast.vue'), 'utf8')
+    expect(vue).toContain('min-w-[min(320px,calc(100vw-2rem))]')
+    expect(vue).toContain('max-w-[min(28rem,calc(100vw-2rem))]')
+    expect(vue).not.toContain('min-w-[320px]')
+  })
+
+  it("floors a KPI figure's unit at 12px when the band steps its figures down", () => {
+    const css = flat(read('components/ui/KpiBand.vue'))
+    expect(css).toContain('.kpi-band .kpi .kpi__val.t-hero .u:not(.kpi__of, .pre) { font-size: max(var(--fs-micro), calc(1em * var(--hero-unit-scale, 0.5))); }')
+    expect(css).toContain('.kpi-band .kpi .kpi__val.t-hero .u.kpi__of { font-size: max(var(--fs-micro), 0.5em); }')
+  })
 })
 
