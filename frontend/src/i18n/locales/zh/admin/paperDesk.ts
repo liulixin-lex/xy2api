@@ -50,5 +50,15 @@ export default {
     fullEdit: '完整编辑',
     saved: '已保存 · {time}',
     tabs: { overview: '概览', edit: '编辑' }
+  },
+  monitorDesk: {
+    models: '模型',
+    primary: '主模型',
+    extraModels: '另有 {n} 个附加模型',
+    lastChecked: '最近检测',
+    createdAt: '创建时间',
+    keyUnavailable: '密钥无法读取，需重新填写',
+    systemMode: '系统模式',
+    sections: { run: '运行' }
   }
 }

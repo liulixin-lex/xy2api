@@ -5,9 +5,9 @@
     width="wide"
     @close="$emit('close')"
   >
-    <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="space-y-5">
+    <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="pf pf--wide space-y-4">
       <div>
-        <label class="input-label">{{ t('admin.channelMonitor.form.name') }} <span class="text-red-500">*</span></label>
+        <label class="input-label">{{ t('admin.channelMonitor.form.name') }} <span class="mfd-req">*</span></label>
         <input v-model="form.name" type="text" required class="input" :placeholder="t('admin.channelMonitor.form.namePlaceholder')" />
       </div>
 
@@ -22,8 +22,8 @@
             :data-testid="`monitor-check-mode-${opt.value}`"
             :aria-pressed="form.check_mode === opt.value"
             :disabled="opt.disabled"
-            class="rounded-lg border-2 px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-            :class="checkModeButtonClass(opt.value)"
+            class="mfd-opt mfd-opt--stack"
+            :class="{ 'is-on': form.check_mode === opt.value }"
             @click="selectCheckMode(opt.value)"
           >
             <span class="block text-sm font-semibold">{{ opt.label }}</span>
@@ -33,7 +33,7 @@
       </div>
 
       <div>
-        <label class="input-label">{{ t('admin.channelMonitor.form.provider') }} <span class="text-red-500">*</span></label>
+        <label class="input-label">{{ t('admin.channelMonitor.form.provider') }} <span class="mfd-req">*</span></label>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <button
             v-for="opt in providerOptions"
@@ -41,8 +41,8 @@
             type="button"
             :data-testid="`monitor-provider-${opt.value}`"
             :aria-pressed="form.provider === opt.value"
-            class="flex items-center justify-center gap-2 rounded-lg border-2 px-3 py-2.5 text-sm font-medium transition-colors"
-            :class="providerPickerClass(opt.value, form.provider === opt.value)"
+            class="mfd-opt"
+            :class="{ 'is-on': form.provider === opt.value }"
             @click="selectProvider(opt.value)"
           >
             <ProviderIcon :provider="opt.value" :size="18" />
@@ -54,7 +54,7 @@
       <!-- 配额模式数据源：关联账号（复用账号侧用量/余额服务） -->
       <div v-if="usesQuotaMode">
         <label class="input-label">
-          {{ t('admin.channelMonitor.form.linkedAccount') }} <span class="text-red-500">*</span>
+          {{ t('admin.channelMonitor.form.linkedAccount') }} <span class="mfd-req">*</span>
         </label>
         <div data-testid="monitor-linked-account">
           <Select
@@ -67,19 +67,19 @@
             @search="onAccountSearch"
           />
         </div>
-        <p class="mt-1 text-xs text-gray-400">{{ t('admin.channelMonitor.form.linkedAccountHint') }}</p>
-        <p v-if="form.provider === PROVIDER_OPENAI" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+        <p class="input-hint">{{ t('admin.channelMonitor.form.linkedAccountHint') }}</p>
+        <p v-if="form.provider === PROVIDER_OPENAI" class="mfd-warn">
           {{ t('admin.channelMonitor.form.openAIQuotaProbeHint') }}
         </p>
-        <p v-if="accountHydrationFailed" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+        <p v-if="accountHydrationFailed" class="mfd-warn">
           {{ t('admin.channelMonitor.form.linkedAccountMissing') }}
         </p>
-        <p v-if="canLinkAccount && accountOptions.length === 0 && !accountsLoading && !accountSearchQuery" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
+        <p v-if="canLinkAccount && accountOptions.length === 0 && !accountsLoading && !accountSearchQuery" class="mfd-warn">
           {{ t('admin.channelMonitor.form.linkedAccountEmpty') }}
         </p>
       </div>
 
-      <div v-if="supportsMonitorResponses(form.provider) && usesProbePart" class="rounded-lg border border-blue-100 bg-blue-50/50 p-3 dark:border-blue-500/20 dark:bg-blue-500/10">
+      <div v-if="supportsMonitorResponses(form.provider) && usesProbePart">
         <label class="input-label">{{ t('admin.channelMonitor.form.apiMode') }}</label>
         <div class="grid gap-3 sm:grid-cols-2">
           <button
@@ -87,8 +87,8 @@
             :key="opt.value"
             type="button"
             :aria-pressed="form.api_mode === opt.value"
-            class="rounded-lg border-2 px-3 py-2 text-left transition-colors"
-            :class="apiModeButtonClass(opt.value)"
+            class="mfd-opt mfd-opt--stack"
+            :class="{ 'is-on': form.api_mode === opt.value }"
             @click="form.api_mode = opt.value"
           >
             <span class="block text-sm font-semibold">{{ opt.label }}</span>
@@ -99,22 +99,22 @@
 
       <!-- 编辑时没有“显示上游地址”权限：不显示地址（后端保留原地址） -->
       <div v-if="usesProbePart && (!editing || canSeeEndpoint)">
-        <label class="input-label">{{ t('admin.channelMonitor.form.endpoint') }} <span class="text-red-500">*</span></label>
+        <label class="input-label">{{ t('admin.channelMonitor.form.endpoint') }} <span class="mfd-req">*</span></label>
         <div class="flex gap-2">
           <input v-model="form.endpoint" data-testid="monitor-endpoint" type="text" required class="input flex-1" :placeholder="t('admin.channelMonitor.form.endpointPlaceholder')" />
-          <button type="button" @click="useCurrentDomain" class="btn btn-secondary whitespace-nowrap">
+          <button type="button" @click="useCurrentDomain" class="btn btn--secondary whitespace-nowrap">
             {{ t('admin.channelMonitor.form.useCurrentDomain') }}
           </button>
         </div>
       </div>
 
-      <p v-if="headersDropped" class="text-xs text-amber-600 dark:text-amber-400" data-testid="monitor-headers-dropped">
+      <p v-if="headersDropped" class="mfd-warn" data-testid="monitor-headers-dropped">
         {{ t('admin.operatorAccess.monitorHeadersDropped') }}
       </p>
 
       <div v-if="usesProbePart">
         <label class="input-label">
-          {{ t('admin.channelMonitor.form.apiKey') }}<span v-if="!editing" class="text-red-500"> *</span>
+          {{ t('admin.channelMonitor.form.apiKey') }}<span v-if="!editing" class="mfd-req"> *</span>
         </label>
         <div class="flex gap-2">
           <input
@@ -124,22 +124,21 @@
             class="input flex-1"
             :placeholder="editing ? t('admin.channelMonitor.form.apiKeyEditPlaceholder') : t('admin.channelMonitor.form.apiKeyPlaceholder')"
           />
-          <button type="button" @click="openMyKeyPicker" class="btn btn-secondary whitespace-nowrap">
+          <button type="button" @click="openMyKeyPicker" class="btn btn--secondary whitespace-nowrap">
             {{ t('admin.channelMonitor.form.useMyKey') }}
           </button>
         </div>
-        <p v-if="editing && editing.api_key_masked" class="mt-1 text-xs text-gray-400">{{ editing.api_key_masked }}</p>
+        <p v-if="editing && editing.api_key_masked" class="input-hint">{{ editing.api_key_masked }}</p>
       </div>
 
       <div v-if="usesProbePart">
-        <label class="input-label">{{ t('admin.channelMonitor.form.primaryModel') }} <span class="text-red-500">*</span></label>
+        <label class="input-label">{{ t('admin.channelMonitor.form.primaryModel') }} <span class="mfd-req">*</span></label>
         <input
           v-model="form.primary_model"
           data-testid="monitor-primary-model"
           type="text"
           required
           class="input font-medium"
-          :class="getPlatformTextClass(form.provider)"
           :placeholder="t('admin.channelMonitor.form.primaryModelPlaceholder')"
         />
       </div>
@@ -160,15 +159,15 @@
       </div>
 
       <div>
-        <label class="input-label">{{ t('admin.channelMonitor.form.intervalSeconds') }} <span class="text-red-500">*</span></label>
+        <label class="input-label">{{ t('admin.channelMonitor.form.intervalSeconds') }} <span class="mfd-req">*</span></label>
         <input v-model.number="form.interval_seconds" type="number" min="15" max="3600" required class="input" />
-        <p class="mt-1 text-xs text-gray-400">{{ t('admin.channelMonitor.form.intervalSecondsHint') }}</p>
+        <p class="input-hint">{{ t('admin.channelMonitor.form.intervalSecondsHint') }}</p>
       </div>
 
       <div>
         <label class="input-label">{{ t('admin.channelMonitor.form.jitterSeconds') }}</label>
         <input v-model.number="form.jitter_seconds" type="number" min="0" :max="maxJitterSeconds" class="input" />
-        <p class="mt-1 text-xs text-gray-400">{{ t('admin.channelMonitor.form.jitterSecondsHint') }}</p>
+        <p class="input-hint">{{ t('admin.channelMonitor.form.jitterSecondsHint') }}</p>
       </div>
 
       <div class="flex items-center justify-between">
@@ -177,11 +176,11 @@
       </div>
 
       <!-- 高级设置区：请求模板 + 自定义 headers/body（仅探活模式有意义） -->
-      <details v-if="usesProbePart" class="rounded-lg border border-gray-200 bg-gray-50/50 p-3 dark:border-dark-700 dark:bg-dark-900/30">
-        <summary class="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
+      <details v-if="usesProbePart" class="mfd-adv">
+        <summary class="mfd-adv__sum">
           {{ t('admin.channelMonitor.advanced.section') }}
         </summary>
-        <p class="mt-1 text-xs text-gray-400">{{ t('admin.channelMonitor.advanced.sectionHint') }}</p>
+        <p class="input-hint">{{ t('admin.channelMonitor.advanced.sectionHint') }}</p>
 
         <div class="mt-4 space-y-4">
           <div>
@@ -191,8 +190,8 @@
               :options="templateOptions"
               :placeholder="t('admin.channelMonitor.templateField.placeholder')"
             />
-            <p class="mt-1 text-xs text-gray-400">{{ t('admin.channelMonitor.templateField.applyHint') }}</p>
-            <p v-if="hasSuperOnlyTemplates" class="mt-1 text-xs text-amber-600 dark:text-amber-400" data-testid="monitor-template-super-only">
+            <p class="input-hint">{{ t('admin.channelMonitor.templateField.applyHint') }}</p>
+            <p v-if="hasSuperOnlyTemplates" class="mfd-warn" data-testid="monitor-template-super-only">
               {{ t('admin.operatorAccess.templateApplySuperOnly') }}
             </p>
           </div>
@@ -213,14 +212,14 @@
 
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button @click="$emit('close')" type="button" class="btn btn-secondary">
+        <button @click="$emit('close')" type="button" class="btn btn--secondary">
           {{ t('common.cancel') }}
         </button>
         <button
           type="submit"
           form="channel-monitor-form"
           :disabled="submitting"
-          class="btn btn-primary"
+          class="btn btn--primary"
         >
           {{ submitting
             ? t('common.submitting')
@@ -242,6 +241,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/admin/paperList/paperForm.css'
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -264,11 +264,9 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Toggle from '@/components/common/Toggle.vue'
 import Select from '@/components/common/Select.vue'
 import ModelTagInput from '@/components/admin/channel/ModelTagInput.vue'
-import { getPlatformTextClass } from '@/components/admin/channel/types'
 import MonitorKeyPickerDialog from '@/components/admin/monitor/MonitorKeyPickerDialog.vue'
 import MonitorAdvancedRequestConfig from '@/components/admin/monitor/MonitorAdvancedRequestConfig.vue'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
-import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import { operatorAccountErrorMessage } from '@/components/account/operatorAccountRules'
 import {
@@ -310,7 +308,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { providerPickerClass } = useChannelMonitorFormat()
 
 // System-configured default interval for new monitors. Falls back to the static
 // constant when public settings haven't loaded yet or store the legacy 0 value.
@@ -476,13 +473,6 @@ function normalizeAPIMode(mode: APIMode | undefined | null): APIMode {
   return mode === API_MODE_RESPONSES ? API_MODE_RESPONSES : API_MODE_CHAT_COMPLETIONS
 }
 
-function apiModeButtonClass(mode: APIMode): string {
-  const active = form.api_mode === mode
-  if (active) {
-    return 'border-primary-500 bg-white text-primary-700 shadow-sm dark:border-primary-400 dark:bg-primary-500/15 dark:text-primary-300'
-  }
-  return 'border-blue-100 bg-white/70 text-gray-600 hover:border-primary-300 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400'
-}
 
 function templateOptionLabel(tpl: ChannelMonitorTemplate): string {
   if (!supportsMonitorResponses(tpl.provider)) return tpl.name
@@ -560,13 +550,6 @@ const checkModeOptions = computed<CheckModeOption[]>(() => [
   },
 ])
 
-function checkModeButtonClass(mode: CheckMode): string {
-  const active = form.check_mode === mode
-  if (active) {
-    return 'border-primary-500 bg-white text-primary-700 shadow-sm dark:border-primary-400 dark:bg-primary-500/15 dark:text-primary-300'
-  }
-  return 'border-blue-100 bg-white/70 text-gray-600 hover:border-primary-300 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400'
-}
 
 function selectCheckMode(mode: CheckMode) {
   if (checkModeOptions.value.find((opt) => opt.value === mode)?.disabled) return
@@ -938,3 +921,70 @@ async function handleSubmit() {
   }
 }
 </script>
+
+<style scoped>
+.mfd-req {
+  color: var(--err-ink);
+}
+.mfd-warn {
+  margin: 4px 0 0;
+  color: var(--warn-ink);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+/* A choice among a few (check mode, provider, API mode): a quiet tile; the chosen one in the accent's soft fill and
+   edge. The provider keeps its own mark (ProviderIcon); no tile is tinted by its provider. */
+.mfd-opt {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.mfd-opt:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.mfd-opt.is-on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 55%, var(--line-strong));
+  color: var(--ink-1);
+}
+.mfd-opt:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.mfd-opt:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.mfd-opt--stack {
+  display: block;
+}
+.mfd-opt--stack > span + span {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+.mfd-adv {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.mfd-adv__sum {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+</style>

@@ -28,9 +28,9 @@
       <div v-else-if="filteredKeys.length === 0" class="py-6 text-center text-sm text-gray-500">
         {{ t('admin.channelMonitor.form.noActiveKey') }}
       </div>
-      <div v-else class="max-h-96 overflow-auto rounded-lg border border-gray-200 dark:border-dark-600">
+      <div v-else class="pl-frame max-h-96 overflow-auto">
         <table class="w-full text-sm">
-          <thead class="bg-gray-50 dark:bg-dark-800 sticky top-0 z-10">
+          <thead class="pl-frame__head sticky top-0 z-10">
             <tr class="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <th class="px-3 py-2">{{ t('common.name') }}</th>
               <th class="px-3 py-2">{{ t('keys.apiKey') }}</th>
@@ -41,7 +41,7 @@
             <tr
               v-for="k in filteredKeys"
               :key="k.id"
-              class="cursor-pointer hover:bg-gray-50 dark:hover:bg-dark-700"
+              class="pl-frame__row cursor-pointer"
               @click="$emit('pick', k)"
             >
               <td class="px-3 py-2 font-medium text-gray-900 dark:text-white">{{ k.name }}</td>
@@ -64,7 +64,7 @@
     </div>
     <template #footer>
       <div class="flex justify-end">
-        <button @click="$emit('close')" class="btn btn-secondary">
+        <button @click="$emit('close')" class="btn btn--secondary">
           {{ t('common.cancel') }}
         </button>
       </div>
@@ -73,6 +73,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/admin/paperList/paperList.css'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ApiKey } from '@/types'

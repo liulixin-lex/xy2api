@@ -635,3 +635,96 @@
 .pl-form__date {
   max-width: 180px;
 }
+
+/* ---- Dialog pieces shared by 3C's sub-dialogs (monitor templates, key picker, run results) ---- */
+/* A framed list or table on the dialog: square, the paper's hairline. */
+.pl-frame {
+  border: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.pl-frame__head {
+  background: var(--surface-raised);
+}
+.pl-frame__row:hover {
+  background: var(--surface-hover);
+}
+/* A small neutral tag (a template's body mode, its API mode): words on the pressed fill, no colour. */
+.pl-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-press);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+/* An underlined tab (the template manager's providers): the chosen one in the body ink over a 2px ink line. */
+.pl-utab {
+  position: relative;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.pl-utab:hover,
+.pl-utab.is-on {
+  color: var(--ink-1);
+}
+.pl-utab.is-on::after {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 2px;
+  background: var(--accent);
+  content: '';
+}
+/* A choice among a few (a provider, an API mode, a body mode): a quiet tile, the chosen one in the accent's soft fill. */
+.pl-opt {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.pl-opt:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.pl-opt.is-on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 55%, var(--line-strong));
+  color: var(--ink-1);
+}
+.pl-opt:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.pl-opt--stack {
+  display: block;
+  text-align: left;
+}
+.pl-opt--stack > span + span {
+  color: var(--ink-3);
+  font-weight: normal;
+}
+@media (pointer: coarse) {
+  .pl-opt,
+  .pl-utab {
+    min-height: 40px;
+  }
+}

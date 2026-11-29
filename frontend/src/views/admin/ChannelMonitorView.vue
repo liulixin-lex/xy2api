@@ -1,95 +1,96 @@
 <template>
   <AppLayout>
-    <div class="w-full min-w-0 space-y-6 pb-8">
-      <header
-        class="page-header mb-0 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700 sm:p-6"
-      >
-        <h1 class="page-title flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
-            <Icon name="chart" size="sm" />
-          </span>
-          {{ t('admin.channelMonitor.title') }}
-        </h1>
-        <p class="page-description mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-          {{
-            isV1Mode
-              ? t('channelMonitorV2.admin.descriptionV1')
-              : t('channelMonitorV2.admin.descriptionV2')
-          }}
-        </p>
-        <div class="mt-4 border-t border-gray-100 pt-4 dark:border-dark-700">
-          <div
-            class="tabs inline-flex w-full max-w-xl flex-wrap sm:w-auto [@media(pointer:coarse)]:gap-2"
-            v-roving-tabs role="tablist"
-            :aria-label="t('channelMonitorV2.admin.tabAria')"
-          >
-            <button
-              type="button"
-              role="tab"
-              class="tab flex-1 sm:flex-none [@media(pointer:coarse)]:min-h-10"
-              :class="adminMonitorTab === 'v2' ? 'tab-active' : ''"
-              :aria-selected="adminMonitorTab === 'v2'"
-              @click="adminMonitorTab = 'v2'"
-            >
-              {{ t('channelMonitorV2.admin.tabV2') }}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="tab flex-1 sm:flex-none [@media(pointer:coarse)]:min-h-10"
-              :class="adminMonitorTab === 'legacy' ? 'tab-active' : ''"
-              :aria-selected="adminMonitorTab === 'legacy'"
-              @click="adminMonitorTab = 'legacy'"
-            >
-              {{ isV1Mode ? t('channelMonitorV2.admin.tabV1Active') : t('channelMonitorV2.admin.tabV1History') }}
-            </button>
-          </div>
-        </div>
-      </header>
+    <!-- The floating bar: the title, the V2 configuration / V1 probing switch (the system's mode in its ⓘ); on V1 the
+         "updated at", refresh, add and the chosen filters; on V2 the "unsaved" capsule and save. -->
+    <PageBar :stamp="adminMonitorTab === 'legacy' ? barStamp : null">
+      <template #scope>
+        <span class="cm-scope">
+          <UiSegmented v-model="adminMonitorTab" size="sm" :options="tabOptions" :aria-label="t('channelMonitorV2.admin.tabAria')" data-test="monitor-tabs" />
+          <SettingsHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
+        </span>
+      </template>
+      <template v-if="adminMonitorTab === 'legacy' && !phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeBarChip" />
+      </template>
+      <template #actions>
+        <template v-if="adminMonitorTab === 'legacy'">
+          <UiButton icon-only icon="refresh" variant="ghost" :label="t('common.refresh')" :loading="loading" data-test="monitor-refresh" @click="reload" />
+          <UiButton v-if="canManage" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.channelMonitor.createButton')" data-test="monitor-create" @click="openCreateDialog" />
+        </template>
+        <SettingsSaveBar v-else-if="v2State.canManage" form="monitor-v2-form" :dirty="v2State.dirty" :saving="v2State.saving" :disabled="v2State.loading || !v2State.dirty" />
+      </template>
+    </PageBar>
 
-      <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" />
+    <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" form-id="monitor-v2-form" @state="v2State = $event" />
 
-      <TablePageLayout v-else table-layout>
-      <template #filters>
-        <MonitorFiltersBar
-          v-model:search="searchQuery"
-          v-model:provider="providerFilter"
-          v-model:enabled="enabledFilter"
-          :loading="loading"
-          :can-create="canManage"
-          @reload="reload"
-          @create="openCreateDialog"
-          @manage-templates="showTemplateManager = true"
-          @search-input="handleSearch"
-        />
+    <TablePageLayout v-else class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <template v-if="phone" #filters>
+        <TableToolbar>
+          <template #search>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.channelMonitor.searchPlaceholder') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" class="input table-toolbar__input pl-10" @input="handleSearch" />
+            </label>
+          </template>
+          <template #filters>
+            <Select v-model="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" class="w-36" @change="applyFilters" />
+            <Select v-model="enabledFilter" :options="enabledFilterOptions" :placeholder="t('admin.channelMonitor.allStatus')" class="w-32" @change="applyFilters" />
+          </template>
+          <template #actions>
+            <button type="button" class="btn btn-secondary table-toolbar__icon" :aria-label="t('admin.channelMonitor.template.manageButton')" data-test="monitor-templates" @click="showTemplateManager = true">
+              <Icon name="cog" size="md" />
+            </button>
+          </template>
+        </TableToolbar>
       </template>
 
       <template #table>
+        <PaperToolRow
+          v-if="!phone"
+          :search="searchQuery"
+          :placeholder="t('admin.channelMonitor.searchPlaceholder')"
+          :range="pageRange"
+          @update:search="onSearchInput"
+        >
+          <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="pl-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
+          <UiSegmented :model-value="enabledFilter" size="sm" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
+          <template #tools>
+            <button type="button" class="pl-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
+              <Icon name="cog" size="sm" />{{ t('admin.channelMonitor.template.manageButton') }}
+            </button>
+          </template>
+        </PaperToolRow>
+
+        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
+          ref="dataTableRef"
           :scroll-label="t('admin.channelMonitor.title')"
           :columns="columns"
           :data="monitors"
           :loading="loading"
+          row-key="id"
+          clickable-rows
+          :row-class="monitorRowClass"
           :sticky-actions-column="!phone"
+          @row-click="onRowClick"
         >
+          <!-- The monitor: its name, then its group; a key that can no longer be read says so in the error ink. -->
           <template #cell-name="{ row, value }">
-            <!-- The frozen identity column: at most 240px below 1024px, the name cut with "…" and whole on a tap. -->
-            <div class="flex max-lg:max-w-[240px] items-center gap-1.5">
-              <TableIdentityCell :primary="value" />
-              <HelpTooltip v-if="row.api_key_decrypt_failed" :content="t('admin.channelMonitor.apiKeyDecryptFailed')">
-                <Icon name="exclamationTriangle" size="sm" class="text-red-500" />
-              </HelpTooltip>
+            <div v-if="!phone" class="pl-c cm-name">
+              <span class="pl-c__p pl-c__p--strong">{{ value }}</span>
+              <span v-if="row.api_key_decrypt_failed" class="pl-c__s pl-err">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
+              <span v-else-if="row.group_name" class="pl-c__s">{{ row.group_name }}</span>
             </div>
+            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.group_name || undefined" /></div>
           </template>
 
+          <!-- The provider, then how it is checked (a quota mode in the body ink, a probe quiet). -->
           <template #cell-provider="{ row }">
-            <span class="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium" :class="providerBadgeClass(row.provider)">
-              {{ providerLabel(row.provider) }}
-            </span>
-            <!-- 三种检测模式并列展示，quota 系配额数据源与纯探活一眼可分 -->
-            <span class="ml-1 inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium" :class="checkModeBadgeClass(row.check_mode)">
-              {{ checkModeLabel(row.check_mode) }}
-            </span>
+            <div class="pl-c provider-cell">
+              <span class="pl-c__p">{{ providerLabel(row.provider) }}</span>
+              <span class="pl-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode">{{ checkModeLabel(row.check_mode) }}</span>
+            </div>
           </template>
 
           <template #cell-primary_model="{ row }">
@@ -97,16 +98,16 @@
           </template>
 
           <template #cell-availability_7d="{ row }">
-            <span class="text-sm text-gray-900 dark:text-gray-100">{{ formatAvailability(row) }}</span>
+            <span class="pl-num" :class="availabilityTone(row)">{{ formatAvailability(row) }}</span>
           </template>
 
           <template #cell-latency="{ row }">
-            <span class="text-sm text-gray-900 dark:text-gray-100">{{ formatLatency(row.primary_latency_ms) }}</span>
+            <span class="pl-num">{{ formatLatency(row.primary_latency_ms) }}</span>
           </template>
 
           <template #cell-enabled="{ row }">
             <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
-            <label class="inline-flex cursor-pointer items-center [@media(pointer:coarse)]:-my-2 [@media(pointer:coarse)]:min-h-10">
+            <label class="cm-switch">
               <Toggle :modelValue="row.enabled" :disabled="!canManage" class="disabled:cursor-not-allowed disabled:opacity-60" @update:modelValue="toggleEnabled(row)" />
             </label>
           </template>
@@ -133,20 +134,29 @@
             />
           </template>
         </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="onPageChange"
-          @update:pageSize="onPageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
-      </TablePageLayout>
-    </div>
+    </TablePageLayout>
+
+    <MonitorDrawer
+      v-model:open="drawer.open"
+      :monitor="drawerMonitor"
+      :ids="rowIds"
+      :can-manage="canManage"
+      :can-see-endpoint="canSeeEndpoint"
+      :running="!!drawerMonitor && runningId === drawerMonitor.id"
+      :duplicating="!!drawerMonitor && duplicatingIds.has(drawerMonitor.id)"
+      @navigate="(id: number) => (drawer.id = id)"
+      @run="handleRunNow"
+      @duplicate="handleDuplicate"
+      @edit="(row: ChannelMonitor) => closeDrawerThen(() => openEditDialog(row))"
+      @delete="(row: ChannelMonitor) => closeDrawerThen(() => handleDelete(row))"
+    />
 
     <MonitorFormDialog
       :show="showDialog"
@@ -182,7 +192,6 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
-import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -195,17 +204,42 @@ import type {
 } from '@/api/admin/channelMonitor'
 import type { Column } from '@/components/common/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
+import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
+import '@/components/admin/paperList/paperList.css'
+import MonitorDrawer from '@/components/admin/monitor/drawer/MonitorDrawer.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import SettingsSaveBar from '@/views/admin/settings/desk/SettingsSaveBar.vue'
+import type { MonitorSettingsState } from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
+import Select from '@/components/common/Select.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import { useAdminAccessStore } from '@/stores/adminAccess'
+import {
+  PROVIDER_OPENAI,
+  PROVIDER_ANTHROPIC,
+  PROVIDER_GEMINI,
+  PROVIDER_GROK,
+  PROVIDER_ANTIGRAVITY,
+  PROVIDER_KIMI,
+  PROVIDER_ZHIPU,
+  PROVIDER_DEEPSEEK,
+  PROVIDER_MINIMAX,
+  PROVIDER_OPENCODE_GO,
+} from '@/constants/channelMonitor'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import { useTableViewport } from '@/composables/useTableViewport'
 import Toggle from '@/components/common/Toggle.vue'
-import MonitorFiltersBar from '@/components/admin/monitor/MonitorFiltersBar.vue'
 import MonitorFormDialog from '@/components/admin/monitor/MonitorFormDialog.vue'
 import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemplateManagerDialog.vue'
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
@@ -218,19 +252,34 @@ import { isChannelMonitorV1Mode } from '@/utils/featureFlags'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
 const appStore = useAppStore()
 const { canManage } = useAdminPermission('channels')
 const isV1Mode = computed(() => isChannelMonitorV1Mode())
 const adminMonitorTab = ref<'v2' | 'legacy'>(isChannelMonitorV1Mode() ? 'legacy' : 'v2')
 const {
   providerLabel,
-  providerBadgeClass,
   checkModeLabel,
-  checkModeBadgeClass,
   formatLatency,
   formatAvailability,
 } = useChannelMonitorFormat()
+const canSeeEndpoint = computed(() => useAdminAccessStore().can('accounts.upstream_address'))
+/** The V2 panel's state, for the bar's save (the panel reports it). */
+const v2State = ref<MonitorSettingsState>({ loading: true, saving: false, dirty: false, canManage: false })
+const tabOptions = computed(() => [
+  { value: 'v2' as const, label: t('channelMonitorV2.admin.tabV2') },
+  { value: 'legacy' as const, label: isV1Mode.value ? t('channelMonitorV2.admin.tabV1Active') : t('channelMonitorV2.admin.tabV1History') }
+])
+const providerFilterOptions = computed(() => [
+  { value: '', label: t('admin.channelMonitor.allProviders') },
+  ...[PROVIDER_OPENAI, PROVIDER_ANTHROPIC, PROVIDER_GEMINI, PROVIDER_GROK, PROVIDER_ANTIGRAVITY, PROVIDER_KIMI, PROVIDER_ZHIPU, PROVIDER_DEEPSEEK, PROVIDER_MINIMAX, PROVIDER_OPENCODE_GO].map((value) => ({ value, label: t(`monitorCommon.providers.${value}`) }))
+])
+const enabledFilterOptions = computed(() => [
+  { value: '', label: t('admin.channelMonitor.allStatus') },
+  { value: 'true', label: t('admin.channelMonitor.onlyEnabled') },
+  { value: 'false', label: t('admin.channelMonitor.onlyDisabled') }
+])
+const enabledSegments = computed(() => enabledFilterOptions.value.map((option) => ({ value: option.value as '' | 'true' | 'false', label: option.value ? option.label : t('admin.proxiesDesk.all') })))
 
 const monitors = ref<ChannelMonitor[]>([])
 const loading = ref(false)
@@ -286,6 +335,7 @@ async function reload() {
     if (ctrl.signal.aborted || abortController !== ctrl) return
     monitors.value = res.items || []
     pagination.total = res.total
+    syncedAt.value = Date.now()
   } catch (err: unknown) {
     const e = err as { name?: string; code?: string }
     if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return
@@ -302,14 +352,94 @@ function handleSearch() {
   if (searchTimeout) clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => {
     pagination.page = 1
+    scrollToList()
     reload()
   }, 300)
 }
 
 function onPageChange(page: number) {
   pagination.page = page
+  scrollToList()
   reload()
 }
+
+// ---- The floating bar: "updated at" (each list read), the chosen filters as chips ----
+const syncedAt = ref<number | null>(null)
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const barChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (providerFilter.value) chips.push({ key: 'provider', label: t('admin.channelMonitor.columns.provider'), value: providerLabel(providerFilter.value) })
+  if (enabledFilter.value) chips.push({ key: 'enabled', label: t('admin.channelMonitor.columns.enabled'), value: enabledFilterOptions.value.find((option) => option.value === enabledFilter.value)?.label ?? '' })
+  if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
+  return chips
+})
+function applyFilters() {
+  pagination.page = 1
+  scrollToList()
+  void reload()
+}
+function setFilter(key: 'provider' | 'enabled', value: string) {
+  if (key === 'provider') {
+    if (providerFilter.value === value) return
+    providerFilter.value = value as Provider | ''
+  } else {
+    if (enabledFilter.value === value) return
+    enabledFilter.value = value as '' | 'true' | 'false'
+  }
+  applyFilters()
+}
+function removeBarChip(key: string) {
+  if (key === 'search') searchQuery.value = ''
+  else if (key === 'provider') providerFilter.value = ''
+  else enabledFilter.value = ''
+  applyFilters()
+}
+function onSearchInput(value: string) {
+  searchQuery.value = value
+  handleSearch()
+}
+const pageRange = computed(() => {
+  const count = monitors.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
+/** The 7-day availability in a status ink below 99% (amber) and 95% (red); none yet stays quiet. */
+function availabilityTone(row: ChannelMonitor) {
+  const value = row.availability_7d
+  if (value === null || value === undefined || !row.primary_status) return 'pl-muted'
+  return value < 95 ? 'pl-err' : value < 99 ? 'pl-warn' : ''
+}
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
+
+// ---- The drawer: a row opens it, the row stays marked ----
+const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
+const drawerMonitor = computed(() => (drawer.id === null ? null : monitors.value.find((monitor) => monitor.id === drawer.id) ?? null))
+const rowIds = computed(() => monitors.value.map((monitor) => monitor.id))
+watch(drawerMonitor, (monitor) => {
+  if (!monitor && drawer.open) drawer.open = false
+})
+function closeDrawerThen(next: () => void) {
+  drawer.open = false
+  next()
+}
+let rowClickOnControl = false
+function noteRowClickTarget(event: MouseEvent) {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [role="switch"], [data-stop]')
+}
+function onRowClick(row: ChannelMonitor) {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  drawer.id = row.id
+  drawer.open = true
+}
+const monitorRowClass = (row: ChannelMonitor) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 function onPageSizeChange(size: number) {
   pagination.page_size = size
@@ -411,3 +541,28 @@ onUnmounted(() => {
   abortController?.abort()
 })
 </script>
+
+<style scoped>
+.cm-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cm-name {
+  max-width: 280px;
+}
+.cm-mode.is-quota {
+  color: var(--ink-1);
+}
+.cm-switch {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+@media (pointer: coarse) {
+  .cm-switch {
+    min-height: 40px;
+    margin: -8px 0;
+  }
+}
+</style>

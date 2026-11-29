@@ -9,7 +9,7 @@
       <div
         v-for="r in results"
         :key="r.model"
-        class="flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-dark-600"
+        class="pl-frame flex items-center justify-between gap-3 px-3 py-2 text-sm"
       >
         <div class="flex flex-col">
           <span class="font-medium text-gray-900 dark:text-white">{{ formatMonitorModel(r.model) }}</span>
@@ -29,7 +29,7 @@
     </div>
     <template #footer>
       <div class="flex justify-end">
-        <button @click="$emit('close')" class="btn btn-primary">
+        <button @click="$emit('close')" class="btn btn--primary">
           {{ t('common.close') }}
         </button>
       </div>
@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/admin/paperList/paperList.css'
 import { useI18n } from 'vue-i18n'
 import type { CheckResult } from '@/api/admin/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'

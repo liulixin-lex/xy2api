@@ -84,21 +84,22 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('dropdown-item')
   })
 
-  it('MonitorSettingsPanel uses page-header, card, btn-primary, tabs', () => {
+  it('MonitorSettingsPanel sits on the settings desk, saved from the floating bar', () => {
     const src = read('features/channel-monitor-v2/MonitorSettingsPanel.vue')
-    expect(src).toContain('page-header')
-    expect(src).toContain('btn btn-primary')
-    expect(src).toContain('class="card')
-    expect(src).toContain('tab-active')
-    expect(src).toMatch(/max-h-\[min\(40vh/)
+    expect(src).toContain('<SettingsDesk')
+    expect(src).toContain('<SettingsSection')
+    expect(src).toContain('<SettingsRow')
+    expect(src).toContain(':id="formId"')
+    // No page header or save button of its own: the page's bar holds them.
+    expect(src).not.toContain('page-header')
+    expect(src).not.toContain('btn btn-primary')
   })
 
-  it('admin ChannelMonitorView V2 tab chrome uses project tabs', () => {
+  it('admin ChannelMonitorView switches V2 / V1 in the floating bar', () => {
     const src = read('views/admin/ChannelMonitorView.vue')
-    expect(src).toContain('page-header')
-    expect(src).toContain('page-title')
-    expect(src).toContain('class="tabs')
-    expect(src).toContain('tab-active')
+    expect(src).toContain('<PageBar')
+    expect(src).toContain('data-test="monitor-tabs"')
+    expect(src).toContain('SettingsSaveBar')
     expect(src).toContain('MonitorSettingsPanel')
   })
 })

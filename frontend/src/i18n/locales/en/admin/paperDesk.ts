@@ -50,5 +50,15 @@ export default {
     fullEdit: 'Full edit',
     saved: 'Saved · {time}',
     tabs: { overview: 'Overview', edit: 'Edit' }
+  },
+  monitorDesk: {
+    models: 'Models',
+    primary: 'Primary model',
+    extraModels: '{n} more models',
+    lastChecked: 'Last checked',
+    createdAt: 'Created',
+    keyUnavailable: 'Key unreadable; enter it again',
+    systemMode: 'System mode',
+    sections: { run: 'Run' }
   }
 }
