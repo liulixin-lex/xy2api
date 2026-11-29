@@ -160,7 +160,8 @@
                  the exact one in the tip) and its total. -->
             <template #cell-billing_type="{ row }">
               <div class="ld-c">
-                <span class="ld-c__p" :class="{ 'gd-plain': row.subscription_type !== 'subscription' }">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard') }}</span>
+                <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
+                <span class="ld-c__p" :class="{ 'gd-plain': row.subscription_type !== 'subscription' }" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
                 <template v-if="row.subscription_type === 'subscription'">
                   <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
                     <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
@@ -7100,7 +7101,7 @@ onUnmounted(() => {
   flex-flow: row wrap !important;
   align-items: center;
   gap: 4px !important;
-  max-width: 172px;
+  max-width: 164px;
 }
 /* The usage header's two lines over the cell's two lines, right-aligned like the figures */
 .gd-uh {

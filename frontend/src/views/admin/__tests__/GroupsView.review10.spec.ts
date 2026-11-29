@@ -296,4 +296,10 @@ describe('admin GroupsView, round 10 density', () => {
     expect(wrapper.find('[data-test="capacity-cell"] .gd-cap').exists()).toBe(true)
     expect(wrapper.find('[data-test="billing-cell"] .gd-plain').exists()).toBe(true)
   })
+
+  it('writes the short billing word in the row (the full one is its tip)', async () => {
+    const wrapper = await mountView()
+    const word = wrapper.get('[data-test="billing-cell"] .ld-c__p')
+    expect(word.text()).toBe('admin.groups.subscription.standardShort')
+  })
 })
