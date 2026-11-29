@@ -1895,7 +1895,7 @@ onUnmounted(() => {
 }
 @media (max-width: 767px) {
   .users-search::placeholder {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 /* ---- Batch 3: the tool row's role list, the bulk bar, the cells, the pops ---- */

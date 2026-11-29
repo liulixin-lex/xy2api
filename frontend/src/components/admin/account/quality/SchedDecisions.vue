@@ -397,7 +397,7 @@ button.drow__line:focus-visible {
   border: 1px solid var(--color-line-control);
   border-radius: var(--radius-sm);
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 18px;
   overflow-wrap: anywhere;
 }

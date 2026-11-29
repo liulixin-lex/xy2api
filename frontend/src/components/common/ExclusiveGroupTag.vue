@@ -1,7 +1,7 @@
 <template>
   <span
     data-test="exclusive-group-tag"
-    class="inline-flex shrink-0 items-center gap-1 rounded-md bg-purple-50 px-1.5 py-0.5 text-[11px] font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
+    class="inline-flex shrink-0 items-center gap-1 rounded-md bg-purple-50 px-1.5 py-0.5 text-[12px] font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
     :title="t('availableChannels.exclusiveTooltip')"
   >
     <Icon name="shield" size="xs" class="h-3 w-3" />

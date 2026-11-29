@@ -142,7 +142,7 @@ const items = computed(() => {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 12px;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 20px;
 }
 .pdet__row {

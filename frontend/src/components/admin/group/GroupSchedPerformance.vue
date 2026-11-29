@@ -402,7 +402,7 @@ function whyOf(view: PerfView): string {
   flex-wrap: wrap;
   gap: 4px 8px;
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .gperf__filters {
   display: flex;
@@ -410,7 +410,7 @@ function whyOf(view: PerfView): string {
   align-items: center;
   gap: 8px 16px;
   margin-bottom: 12px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .gperf__prio-label {
   flex-shrink: 0;
@@ -434,7 +434,7 @@ function whyOf(view: PerfView): string {
   border-radius: 6px;
   background: transparent;
   color: var(--sq-text);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -475,7 +475,7 @@ function whyOf(view: PerfView): string {
 .gperf__arrow {
   display: inline-block;
   width: 0.8em;
-  font-size: 9px;
+  font-size: 10px;
 }
 .gperf__main,
 .gperf__sub {
@@ -484,7 +484,7 @@ function whyOf(view: PerfView): string {
 .gperf__sub {
   margin-top: 2px;
   color: var(--sq-text-3);
-  font-size: 12px;
+  font-size: 13px;
 }
 .gperf__red-cell {
   color: var(--sq-cool-fg);

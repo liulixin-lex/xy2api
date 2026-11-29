@@ -18,7 +18,7 @@
 
 /* ① v3's palette (sRGB hex) for the families accents.css does not retune. v4's oklch palette is more saturated. */
 /* ② v3's sizes for the three steps v4 renamed (v4's shadow-sm, rounded-sm and blur-sm are v3's shadow, rounded, blur),
-   and v3's line heights in rem: v4's are ratios, which a child in another font size (text-[10px], small) inherits. */
+   and v3's line heights in rem: v4's are ratios, which a child in another font size (text-[11px], small) inherits. */
 @theme {
   --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1; --color-slate-400: #94a3b8; --color-slate-500: #64748b; --color-slate-600: #475569; --color-slate-700: #334155; --color-slate-800: #1e293b; --color-slate-900: #0f172a; --color-slate-950: #020617;
   /* The redesign (theme/): gray, dark and primary are graphite steps, so the pages not yet rebuilt take the new palette.
@@ -34,7 +34,9 @@
   --color-lime-50: #f7fee7; --color-lime-100: #ecfccb; --color-lime-200: #d9f99d; --color-lime-300: #bef264; --color-lime-400: #a3e635; --color-lime-500: #84cc16; --color-lime-600: #65a30d; --color-lime-700: #4d7c0f; --color-lime-800: #3f6212; --color-lime-900: #365314; --color-lime-950: #1a2e05;
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   --blur-sm: 4px;
-  --text-xs--line-height: 1rem;
+  /* Round 10: the small step is 13px (v3 and v4 say 12px), the whole console one pixel larger. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
   --text-sm--line-height: 1.25rem;
   --text-base--line-height: 1.5rem;
   --text-lg--line-height: 1.75rem;

@@ -92,7 +92,7 @@ describe('UsageTable cells', () => {
     expect(charged.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
     const billed = admin.get('[data-testid="usage-account-billed"]')
     expect(billed.text()).toBe('A $0.000237')
-    expect(billed.classes()).toEqual(expect.arrayContaining(['text-[11px]', 'amt-account']))
+    expect(billed.classes()).toEqual(expect.arrayContaining(['text-[12px]', 'amt-account']))
     const user = cell(mountTable(USER), 'cost')
     expect(user.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
     expect(user.text()).not.toContain('A $')

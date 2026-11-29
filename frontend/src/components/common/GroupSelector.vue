@@ -50,7 +50,7 @@
         <span
           v-if="group.is_exclusive"
           data-test="group-exclusive-tag"
-          class="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
+          class="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[11px] font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
           :title="t('admin.groups.exclusiveHint')"
         >
           {{ t('admin.groups.exclusive') }}

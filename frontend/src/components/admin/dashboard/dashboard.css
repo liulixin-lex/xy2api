@@ -29,7 +29,7 @@
 .dash-read > span { white-space: nowrap; }
 .dash-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
 .dash-read__v { font-size: var(--fs-ui); font-weight: var(--fw-strong); }
-.dash-read__tag { font-size: 10.5px; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-tag); padding: 0 4px; line-height: 16px; }
+.dash-read__tag { font-size: 11.5px; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-tag); padding: 0 4px; line-height: 16px; }
 .dash-read__none { color: var(--ink-3); }
 .dash-trend__note { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
 .dash-legend { display: inline-flex; align-items: center; gap: 6px; }
@@ -68,7 +68,7 @@
 .urow.is-open::before { background: var(--accent); }
 .urow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .urow__rk { font-size: var(--fs-micro); color: var(--ink-3); }
-.urow__nm { font-size: 12.5px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
+.urow__nm { font-size: 13.5px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; line-height: 16px; }
 /* A name that is an email gets a break opportunity before the "@" (a <wbr>), so it wraps there before mid-word */
 /* The user drawer's read-out: hour and value with a gap */
 .dash-drawer .dsec__read, .dsec__read.dash-dread { display: inline-flex; align-items: baseline; gap: 8px; }
@@ -139,9 +139,9 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
   .dash .dash-kpis > [data-kpi="acct"] .kpi__acct { grid-column: 2; grid-row: 1 / span 2; padding: 0 0 4px; margin: 0; --segcount-cols: 1; }
   .dash .dash-kpis > [data-kpi="acct"] .xy-segcount { gap: 6px; }
   .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__item { row-gap: 3px; }
-  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__label { font-size: 12px; }
+  .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__label { font-size: 13px; }
   .dash .dash-kpis > [data-kpi="acct"] .xy-segcount__val { font-size: var(--fs-small); }
-  .dash-kpisub { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 10px var(--cell-pad-x) 0; font-size: 11.5px; color: var(--ink-3); line-height: 16px; }
+  .dash-kpisub { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 10px var(--cell-pad-x) 0; font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
   .dash-kpisub > span { white-space: nowrap; }
   .dash-kpisub b { color: var(--ink-2); font-weight: var(--fw-medium); }
   .dash { --dash-split: minmax(0, 1fr); }

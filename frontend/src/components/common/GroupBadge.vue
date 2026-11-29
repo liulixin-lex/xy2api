@@ -144,7 +144,7 @@ const labelTone = computed(() => {
   min-height: 22px;
   padding: 1px 8px;
   border-radius: var(--chip-radius);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: var(--fw-strong, 500);
   line-height: 1.4;
   color: var(--ink-1);

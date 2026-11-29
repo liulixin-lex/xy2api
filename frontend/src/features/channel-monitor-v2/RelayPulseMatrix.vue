@@ -538,7 +538,7 @@ function formatBucketRange(value: string) {
 }
 .pulse-tooltip-line {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--ink-2);
 }
@@ -574,7 +574,7 @@ function formatBucketRange(value: string) {
 }
 .matrix-floating-tooltip-line {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--ink-2);
 }

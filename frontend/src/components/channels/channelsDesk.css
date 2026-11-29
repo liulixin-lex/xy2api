@@ -149,7 +149,7 @@
   background: var(--surface-recessed);
   color: var(--ink-2);
   font-family: var(--font-ui);
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
 }
 .ac-pop {

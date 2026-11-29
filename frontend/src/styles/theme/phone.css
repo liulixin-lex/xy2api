@@ -83,7 +83,7 @@ body { overflow-x: hidden; }
 /* ---------- 1a. The tool bar keeps the avatar (a dot while an announcement is unread) ---------- */
 .tbar { width: var(--bar-h); padding: 0; justify-content: center; flex: none; }
 .tool--avatar { width: var(--bar-h); height: var(--bar-h); padding: 0; justify-content: center; border-radius: var(--r-round); }
-.tool--avatar .avatar { width: 30px; height: 30px; font-size: 13px; }
+.tool--avatar .avatar { width: 30px; height: 30px; font-size: 14px; }
 .tool--avatar.m-unread::before {
   content: ""; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: var(--r-round);
   background: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--surface-base) 80%, transparent); z-index: 1;
@@ -181,7 +181,7 @@ body { overflow-x: hidden; }
   all: unset; box-sizing: border-box; position: relative; z-index: 1; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0;
   min-height: var(--m-hit); border-radius: var(--r-round); text-decoration: none;
-  color: var(--ink-2); font-size: 11px; font-weight: var(--fw-medium); letter-spacing: .02em; line-height: 14px;
+  color: var(--ink-2); font-size: 12px; font-weight: var(--fw-medium); letter-spacing: .02em; line-height: 14px;
   -webkit-tap-highlight-color: transparent;
 }
 .m-tab__label { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
@@ -215,7 +215,7 @@ body { overflow-x: hidden; }
 .m-dock .ui-bulkbar [class*="__sep"] { display: none; }
 .m-dock .ui-bulkbar .btn {
   flex: 1 1 0; min-width: 48px; width: auto; height: 52px; min-height: 52px; padding: 0 2px !important; flex-direction: column; justify-content: center; gap: 3px;
-  border-radius: 18px; background: transparent !important; box-shadow: none !important; font-size: 11px !important; letter-spacing: 0; color: var(--ink-1); white-space: nowrap;
+  border-radius: 18px; background: transparent !important; box-shadow: none !important; font-size: 12px !important; letter-spacing: 0; color: var(--ink-1); white-space: nowrap;
 }
 .m-dock .ui-bulkbar .btn svg { width: 19px; height: 19px; flex: none; }
 .m-dock .ui-bulkbar .btn .btn__label { display: block; white-space: nowrap; line-height: 13px; }

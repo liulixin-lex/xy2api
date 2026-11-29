@@ -49,7 +49,7 @@
   border-radius: var(--r-round, 999px);
   background: var(--st-fill);
   color: var(--st-ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: var(--fw-medium, 500);
   line-height: 18px;
   white-space: nowrap;
@@ -120,7 +120,7 @@
   border-radius: var(--r-round, 999px);
   background: color-mix(in oklab, var(--h5) 11%, transparent);
   color: var(--h7);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: var(--fw-medium, 500);
   line-height: 18px;
   white-space: nowrap;

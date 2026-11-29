@@ -537,7 +537,7 @@ async function waitForServiceRestart() {
 .setup-step.is-done::before { background: color-mix(in oklab, var(--accent) 55%, transparent); }
 .setup-step.is-current::before { background: var(--accent); }
 .setup-step.is-current, .setup-step.is-done { color: var(--ink-1); }
-.setup-step__n { flex: none; display: inline-grid; place-items: center; min-width: 22px; font-family: var(--tp-code, var(--font-mono)); font-size: 11px; letter-spacing: .04em; color: inherit; }
+.setup-step__n { flex: none; display: inline-grid; place-items: center; min-width: 22px; font-family: var(--tp-code, var(--font-mono)); font-size: 12px; letter-spacing: .04em; color: inherit; }
 .setup-step.is-current .setup-step__n { font-weight: var(--fw-strong); }
 .setup-step__t { min-width: 0; font-weight: var(--fw-medium); overflow-wrap: anywhere; line-height: 1.4; }
 

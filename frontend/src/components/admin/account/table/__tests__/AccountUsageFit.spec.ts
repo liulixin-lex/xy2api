@@ -71,10 +71,10 @@ describe('AccountUsageFit', () => {
     expect(mountWith(0).get('[data-test="usage-fit"]').attributes('tabindex')).toBeUndefined()
   })
 
-  it('writes the windows at 12px in the table, each on one line', () => {
+  it('writes the windows at the small size (13px) in the table, each on one line', () => {
     const file = '../AccountUsageFit.vue'
     const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
-    expect(source).toMatch(/\.usage-fit__inner :deep\(\[class\*='text-\[9px\]'\]\),\s*\.usage-fit__inner :deep\(\[class\*='text-\[10px\]'\]\),\s*\.usage-fit__inner :deep\(\[class\*='text-\[11px\]'\]\) \{\s*font-size: var\(--font-size-small\);/)
+    expect(source).toMatch(/\.usage-fit__inner :deep\(\[class\*='text-\[10px\]'\]\),\s*\.usage-fit__inner :deep\(\[class\*='text-\[11px\]'\]\),\s*\.usage-fit__inner :deep\(\[class\*='text-\[12px\]'\]\) \{\s*font-size: var\(--font-size-small\);/)
     expect(source).toMatch(/:deep\(\[data-usage-window\] \.w-\\\[32px\\\]\) \{\s*width: auto;\s*min-width: 32px;\s*white-space: nowrap;/)
   })
 })

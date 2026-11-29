@@ -75,13 +75,14 @@ const reveal = (event: MouseEvent) => {
   font-size: var(--font-size-small);
   line-height: 15px;
 }
-/* No text under 12px in the accounts table (mobile list plan): the windows' own 9–11px sizes are raised here only. */
-.usage-fit__inner :deep([class*='text-[9px]']),
+/* No text under the small size (13px since round 10) in the accounts table (mobile list plan): the windows' own 10–12px
+   sizes are raised here only. */
 .usage-fit__inner :deep([class*='text-[10px]']),
-.usage-fit__inner :deep([class*='text-[11px]']) {
+.usage-fit__inner :deep([class*='text-[11px]']),
+.usage-fit__inner :deep([class*='text-[12px]']) {
   font-size: var(--font-size-small);
 }
-/* At 12px a window keeps to one line: its 32px label and percentage grow instead of wrapping ("7d S", "100%"). */
+/* At the small size a window keeps to one line: its 32px label and percentage grow instead of wrapping ("7d S", "100%"). */
 .usage-fit__inner :deep([data-usage-window] .w-\[32px\]) {
   width: auto;
   min-width: 32px;

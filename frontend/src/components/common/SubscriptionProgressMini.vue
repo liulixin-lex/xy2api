@@ -73,7 +73,7 @@
               <!-- Progress bars for limited subscriptions -->
               <template v-else>
                 <div v-if="subscription.group?.daily_limit_usd" class="flex items-center gap-2">
-                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[10.5px]">{{
+                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[11.5px]">{{
                     t('subscriptionProgress.daily')
                   }}</span>
                   <div class="sub-mini-track h-1.5 min-w-0 flex-1 rounded-full">
@@ -93,7 +93,7 @@
                       }"
                     ></div>
                   </div>
-                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[10.5px]">
+                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[11.5px]">
                     {{
                       formatUsage(subscription.daily_usage_usd, subscription.group?.daily_limit_usd)
                     }}
@@ -101,7 +101,7 @@
                 </div>
 
                 <div v-if="subscription.group?.weekly_limit_usd" class="flex items-center gap-2">
-                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[10.5px]">{{
+                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[11.5px]">{{
                     t('subscriptionProgress.weekly')
                   }}</span>
                   <div class="sub-mini-track h-1.5 min-w-0 flex-1 rounded-full">
@@ -121,7 +121,7 @@
                       }"
                     ></div>
                   </div>
-                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[10.5px]">
+                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[11.5px]">
                     {{
                       formatUsage(subscription.weekly_usage_usd, subscription.group?.weekly_limit_usd)
                     }}
@@ -129,7 +129,7 @@
                 </div>
 
                 <div v-if="subscription.group?.monthly_limit_usd" class="flex items-center gap-2">
-                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[10.5px]">{{
+                  <span class="sub-mini-muted w-8 flex-shrink-0 text-[11.5px]">{{
                     t('subscriptionProgress.monthly')
                   }}</span>
                   <div class="sub-mini-track h-1.5 min-w-0 flex-1 rounded-full">
@@ -149,7 +149,7 @@
                       }"
                     ></div>
                   </div>
-                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[10.5px]">
+                  <span class="sub-mini-muted num w-24 flex-shrink-0 text-right text-[11.5px]">
                     {{
                       formatUsage(
                         subscription.monthly_usage_usd,

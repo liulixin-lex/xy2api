@@ -66,7 +66,7 @@
 
     <template v-if="board.view === 'order'">
     <!-- The group over all its models (H.9): identities of its account × model keys, the users' waits, migration 400s. -->
-    <dl v-if="data" class="mb-4 grid gap-1 text-[13px]" data-sq-board-summary>
+    <dl v-if="data" class="mb-4 grid gap-1 text-[14px]" data-sq-board-summary>
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <dt class="sq-text-3">{{ t('admin.schedQuality.board.summaryTitle') }}</dt>
         <dd v-tip="t('admin.schedQuality.board.summaryCountsTip')" class="sq-num sq-text" tabindex="0" data-sq-summary="accounts">{{ summaryText.counts }}</dd>
@@ -84,7 +84,7 @@
     </dl>
     <!-- The picked model's supply in the group: declared, enabled, eligible now on the default entry (free slots not
          included); unknown when not read. -->
-    <dl v-if="data" class="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]" data-sq-board-supply>
+    <dl v-if="data" class="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[14px]" data-sq-board-supply>
       <dt v-tip="t('admin.schedQuality.board.supplyTip')" class="sq-text-3" tabindex="0">{{ t('admin.schedQuality.board.supplyTitle', { model: data.model }) }}</dt>
       <dd class="sq-num sq-text" data-sq-supply="counts">{{ supplyText.counts }}</dd>
       <dd v-if="supplyText.at" class="sq-num sq-text-3" data-sq-supply="at">{{ supplyText.at }}</dd>

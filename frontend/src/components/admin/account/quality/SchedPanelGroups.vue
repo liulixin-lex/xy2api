@@ -320,7 +320,7 @@ const rows = computed(() => {
 /* The stay under the place: small, like a figure's reference beneath it; on a phone it wraps at its dots only. */
 .gt__stay {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
   word-break: keep-all;
 }
@@ -405,7 +405,7 @@ const rows = computed(() => {
    what it was judged on in that line's colour. */
 .gt__ref {
   color: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
 }
 /* One set of colours with the place's dot: amber rear, blue trial, green pass, grey unknown or no figure. A held line's

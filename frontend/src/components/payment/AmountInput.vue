@@ -248,7 +248,7 @@ watch(() => props.modelValue, (v) => {
   background: var(--accent-soft);
   color: var(--ink-1);
   font-family: var(--font-num, var(--font-ui));
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-medium);
   line-height: 16px;

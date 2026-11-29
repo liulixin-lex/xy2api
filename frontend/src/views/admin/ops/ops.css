@@ -88,7 +88,7 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-miss .empty { align-items: center; text-align: center; }
 .ops-empty { margin: 10px var(--cell-pad-x) 16px; color: var(--ink-3); font-size: var(--fs-small); line-height: 1.6; }
 .ops-empty--err { color: var(--err-ink); }
-.ops-mono { font-family: var(--font-mono); font-size: 12px; letter-spacing: var(--track-mono); overflow-wrap: anywhere; }
+.ops-mono { font-family: var(--font-mono); font-size: 13px; letter-spacing: var(--track-mono); overflow-wrap: anywhere; }
 .ops-dim { color: var(--ink-3); }
 .ops-small { font-size: var(--fs-micro); margin-left: 8px; }
 .ops-banner { margin: 0 0 12px; padding: 10px var(--cell-pad-x); font-size: var(--fs-small); color: var(--err-ink); background: var(--err-soft); border-radius: var(--r-ctl); }
@@ -118,7 +118,7 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-head-btn:hover { background: var(--surface-hover); color: var(--ink-1); border-color: var(--line-strong); }
 .ops-head-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .icon-btn.is-on { color: var(--accent-ink, var(--ink-1)); }
-.ops-badge { position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ink-1); color: var(--ink-inverse); font-size: 9.5px; line-height: 14px; text-align: center; }
+.ops-badge { position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ink-1); color: var(--ink-inverse); font-size: 10.5px; line-height: 14px; text-align: center; }
 
 /* throughput: the split by platform / group under the chart */
 .ops-thr__split { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 0 calc(var(--cell-pad-x) - 8px) 12px; }
@@ -228,7 +228,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
 .ops-al:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .ops-al.is-open { background: var(--accent-soft); }
 .ops-al.is-open::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
-.ops-al__sev { grid-area: sev; align-self: center; padding: 0 5px; line-height: 18px; font-size: 10.5px; font-weight: var(--fw-strong); color: var(--ink-2); background: var(--surface-hover); border-radius: var(--readout-radius); }
+.ops-al__sev { grid-area: sev; align-self: center; padding: 0 5px; line-height: 18px; font-size: 11.5px; font-weight: var(--fw-strong); color: var(--ink-2); background: var(--surface-hover); border-radius: var(--readout-radius); }
 .ops-al__sev[data-tone="err"] { color: var(--err-ink); background: var(--err-soft); }
 .ops-al__sev[data-tone="warn"] { color: var(--warn-ink); background: var(--warn-soft); }
 .ops-al__t { grid-area: t; font-size: var(--fs-small); color: var(--ink-1); font-weight: var(--fw-medium); min-width: 0; overflow-wrap: anywhere; }
@@ -415,7 +415,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
   .ops-logs__q { width: 100%; }
   .ops-res__grid { table-layout: auto; }
   .ops-res__c-nm { width: 30%; }
-  .ops-res__h { padding-right: 6px; font-size: 10.5px; }
+  .ops-res__h { padding-right: 6px; font-size: 11.5px; }
   .ops-res__nm, .ops-res__v { padding-right: 6px; }
   /* undelivered: two lines a row (time · model · duration / stage · group · billing); entry and user in the drawer */
   .ops-und__tbl thead { display: none; }

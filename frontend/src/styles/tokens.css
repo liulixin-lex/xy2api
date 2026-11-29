@@ -82,16 +82,16 @@
   --shadow-panel: var(--drawer-shadow);
 
   /* Type scale */
-  --font-size-title: 16px;
+  --font-size-title: 17px;
   --line-height-title: 24px;
-  --font-size-name: 14px;
-  --line-height-name: 20px;
-  --font-size-body: 13px;
-  --line-height-body: 18px;
-  --font-size-small: 12px;
-  --line-height-small: 16px;
-  --font-size-micro: 11px;
-  --line-height-micro: 14px;
+  --font-size-name: 15px;
+  --line-height-name: 22px;
+  --font-size-body: 14px;
+  --line-height-body: 20px;
+  --font-size-small: 13px;
+  --line-height-small: 18px;
+  --font-size-micro: 12px;
+  --line-height-micro: 16px;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;

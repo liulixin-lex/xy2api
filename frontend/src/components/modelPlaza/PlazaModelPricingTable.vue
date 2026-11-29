@@ -536,7 +536,7 @@ function trimZero(n: number): string {
 .pz-sep-r { border-right: 1px solid var(--line); }
 .pz-sep-l { border-left: 1px solid var(--line); }
 
-.pz-th { padding: 8px 12px; font-size: 11px; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); text-align: right; }
+.pz-th { padding: 8px 12px; font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); text-align: right; }
 .pz-th--model { padding: 10px 16px 10px 20px; text-align: left; vertical-align: middle; }
 .pz-th--rate { padding: 10px 20px 10px 12px; vertical-align: middle; }
 .pz-th--zone { padding: 8px 0 0; text-align: center; }
@@ -553,10 +553,10 @@ function trimZero(n: number): string {
 .pz-row:hover { background: var(--surface-hover); }
 .pz-td { padding: 10px 12px; vertical-align: middle; text-align: right; font-family: var(--font-num); white-space: nowrap; }
 .pz-td--model { padding: 10px 16px 10px 20px; text-align: left; font-family: var(--font-ui); white-space: normal; }
-.pz-td--rate { padding: 10px 20px 10px 12px; font-size: 12px; }
+.pz-td--rate { padding: 10px 20px 10px 12px; font-size: 13px; }
 .pz-td--cache { color: var(--ink-1); }
 .pz-paid { font-weight: var(--fw-strong); color: var(--ink-1); }
-.pz-official { font-size: 12px; color: var(--ink-2); }
+.pz-official { font-size: 13px; color: var(--ink-2); }
 .pz-official.pz-td--cache { color: var(--ink-2); }
 
 .plaza-pricing-table[data-pf] {
@@ -571,14 +571,14 @@ function trimZero(n: number): string {
 
 /* Tiers: one band per tier, the same height in input, output and cache so a tier reads across */
 .pz-bands { display: grid; row-gap: var(--pz-band-gap); }
-.pz-band { min-height: calc(var(--pz-lines, 1) * var(--pz-lh)); font-size: 12px; line-height: var(--pz-lh); }
+.pz-band { min-height: calc(var(--pz-lines, 1) * var(--pz-lh)); font-size: 13px; line-height: var(--pz-lh); }
 .pz-tier { margin-right: 2px; font-family: var(--font-ui); font-weight: 400; color: var(--ink-3); }
 
 .pz-model { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pz-model__name { font-weight: var(--fw-strong); color: var(--ink-1); overflow-wrap: anywhere; }
 .pz-flag {
   display: inline-flex; align-items: center; padding: 2px 6px; border-radius: var(--r-ctl);
-  font-size: 10px; font-weight: 500; line-height: 14px; white-space: nowrap; color: var(--ink-2);
+  font-size: 11px; font-weight: 500; line-height: 14px; white-space: nowrap; color: var(--ink-2);
   background: color-mix(in oklab, var(--ink-1) 6%, transparent);
 }
 .pz-flag--period { font-family: var(--font-mono); padding: 2px 4px; }
@@ -588,11 +588,11 @@ function trimZero(n: number): string {
 .pz-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .pz-chip {
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-ctl);
-  font-size: 12px; color: var(--ink-1); background: color-mix(in oklab, var(--ink-1) 6%, transparent);
+  font-size: 13px; color: var(--ink-1); background: color-mix(in oklab, var(--ink-1) 6%, transparent);
 }
 .pz-chip__label,
 .pz-suffix { font-family: var(--font-ui); color: var(--ink-3); }
-.pz-suffix { margin-left: 4px; font-size: 12px; }
+.pz-suffix { margin-left: 4px; font-size: 13px; }
 .pz-none { color: var(--ink-3); }
 
 .pz-rate { font-weight: var(--fw-strong); color: var(--ink-2); }
