@@ -1,0 +1,246 @@
+/*
+ * 可用渠道 (batch 4 · 4D): the channels table on the list page's paper. One block per channel (its name and
+ * description once), one row per platform; groups and models as quiet chips; the model's pricing in a popover on the
+ * popover material. No platform colours: the platform reads by its icon and name.
+ */
+.ac-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--fs-ui);
+}
+.ac-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-base);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular, 400);
+  text-align: left;
+  white-space: nowrap;
+}
+.ac-table thead th:first-child,
+.ac-table td.ac-name {
+  padding-left: var(--cell-pad-x, 20px);
+}
+.ac-col-name {
+  width: 240px;
+}
+.ac-col-platform {
+  width: 140px;
+}
+.ac-col-groups {
+  width: 34%;
+}
+.ac-table td {
+  padding: 12px 16px;
+  vertical-align: top;
+}
+.ac-channel + .ac-channel > tr:first-child > td {
+  border-top: 1px solid var(--line-strong);
+}
+.ac-sub > td {
+  border-top: 1px solid var(--line);
+}
+.ac-name {
+  border-right: 1px solid var(--line);
+}
+.ac-desc {
+  margin-top: 2px;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.ac-state {
+  padding: 40px 16px;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  text-align: center;
+}
+.ac-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ac-groups {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.ac-gline {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.ac-glabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+.ac-g {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.ac-peak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warn-ink);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+.ac-none {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.ac-models {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+/* A model: a quiet control (2px corner, a hairline), its name whole in the code face */
+.ac-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-1);
+  cursor: help;
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-micro);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.ac-chip:hover,
+.ac-chip:focus-visible {
+  background: var(--surface-hover);
+}
+.ac-chip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.ac-chip__plat {
+  padding: 0 4px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+.ac-pop {
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-dropdown, var(--drawer-shadow));
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+.ac-pop__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.ac-pop__name {
+  min-width: 0;
+  font-family: var(--tp-code, var(--font-mono));
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.ac-pop__body {
+  padding: 10px 14px 12px;
+}
+.ac-pop__rows {
+  display: grid;
+  gap: 6px;
+}
+.ac-pop__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ac-pop__row > :last-child {
+  text-align: right;
+}
+.ac-pop__k {
+  color: var(--ink-3);
+}
+.ac-pop__iv {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ac-pop__ivt {
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+
+/* Below 1024: a block per channel */
+.ac-card {
+  padding: 14px 16px 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.ac-card:last-child {
+  border-bottom: 0;
+}
+.ac-card__head {
+  margin-bottom: 10px;
+}
+.ac-card__t {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.ac-card__d {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ac-part {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.ac-dl {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 0;
+}
+.ac-dl dt {
+  margin-bottom: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.ac-dl dd {
+  margin: 0;
+}
