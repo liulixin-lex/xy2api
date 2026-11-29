@@ -16,13 +16,11 @@
             @input="handleSearch"
           />
         </div>
-        <button @click="load" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')" :aria-label="t('common.refresh')">
-          <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-        </button>
+        <UiButton variant="secondary" icon="refresh" icon-only :loading="loading" :label="t('common.refresh')" @click="load" />
       </div>
 
       <!-- The same table at every width, framed in the dialog; it scrolls sideways inside, the email frozen. -->
-      <div class="overflow-hidden rounded-lg border border-gray-200 dark:border-dark-700">
+      <div class="ann-reads__frame">
         <DataTable
           :scroll-label="t('admin.announcements.readStatus')"
           :columns="columns"
@@ -38,19 +36,15 @@
           </template>
 
           <template #cell-balance="{ value }">
-            <span class="font-medium text-gray-900 dark:text-white">${{ Number(value ?? 0).toFixed(2) }}</span>
+            <span class="ann-reads__num">${{ Number(value ?? 0).toFixed(2) }}</span>
           </template>
 
           <template #cell-eligible="{ value }">
-            <span :class="['badge', value ? 'badge-success' : 'badge-gray']">
-              {{ value ? t('admin.announcements.eligible') : t('common.no') }}
-            </span>
+            <span class="ann-reads__state" :class="{ 'is-quiet': !value }"><StatusDot :tone="value ? 'ok' : 'off'" />{{ value ? t('admin.announcements.eligible') : t('common.no') }}</span>
           </template>
 
           <template #cell-read_at="{ value }">
-            <span class="text-sm text-gray-500 dark:text-dark-400">
-              {{ value ? formatListDateTime(value) : t('admin.announcements.unread') }}
-            </span>
+            <span class="ann-reads__time" :class="{ 'is-unread': !value }">{{ value ? formatListDateTime(value) : t('admin.announcements.unread') }}</span>
           </template>
         </DataTable>
       </div>
@@ -66,9 +60,7 @@
     </div>
 
     <template #footer>
-      <div class="flex justify-end">
-        <button type="button" class="btn btn-secondary" @click="handleClose">{{ t('common.close') }}</button>
-      </div>
+      <UiButton variant="secondary" :label="t('common.close')" @click="handleClose" />
     </template>
   </BaseDialog>
 </template>
@@ -86,7 +78,8 @@ import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import Icon from '@/components/icons/Icon.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 
 const { t } = useI18n()
@@ -256,3 +249,28 @@ onUnmounted(() => {
   cancelPendingLoad()
 })
 </script>
+
+<style scoped>
+.ann-reads__frame {
+  border: 1px solid var(--line);
+}
+.ann-reads__num {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+.ann-reads__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-1);
+  white-space: nowrap;
+}
+.ann-reads__state.is-quiet,
+.ann-reads__time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.ann-reads__time.is-unread {
+  color: var(--ink-3);
+}
+</style>

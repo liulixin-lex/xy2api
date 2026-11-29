@@ -1,35 +1,32 @@
 <template>
-  <div class="rounded-2xl border border-gray-200 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/50">
+  <div class="fd-card ann-tg">
     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <div>
-        <div class="text-sm font-medium text-gray-900 dark:text-white">
+        <div class="ann-tg__title">
           {{ t('admin.announcements.form.targetingMode') }}
-        </div>
-        <div class="mt-1 text-xs text-gray-500 dark:text-dark-400">
-          {{ mode === 'all' ? t('admin.announcements.form.targetingAll') : t('admin.announcements.form.targetingCustom') }}
         </div>
       </div>
 
       <div class="flex items-center gap-3">
-        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <label class="ann-tg__radio">
           <input
             type="radio"
             name="announcement-targeting-mode"
             value="all"
             :checked="mode === 'all'"
             @change="setMode('all')"
-            class="h-4 w-4"
+            class="ann-tg__dot"
           />
           {{ t('admin.announcements.form.targetingAll') }}
         </label>
-        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <label class="ann-tg__radio">
           <input
             type="radio"
             name="announcement-targeting-mode"
             value="custom"
             :checked="mode === 'custom'"
             @change="setMode('custom')"
-            class="h-4 w-4"
+            class="ann-tg__dot"
           />
           {{ t('admin.announcements.form.targetingCustom') }}
         </label>
@@ -38,49 +35,46 @@
 
     <div v-if="mode === 'custom'" class="mt-4 space-y-4">
       <div class="flex items-center justify-between">
-        <div class="text-sm font-medium text-gray-900 dark:text-white">
+        <div class="ann-tg__title">
           OR
-          <span class="ml-1 text-xs font-normal text-gray-500 dark:text-dark-400">
+          <span class="ann-tg__n">
             ({{ anyOf.length }}/50)
           </span>
         </div>
         <button
           type="button"
-          class="btn btn-secondary"
+          class="btn btn--secondary btn--sm"
           :disabled="anyOf.length >= 50"
           @click="addOrGroup"
         >
-          <Icon name="plus" size="sm" class="mr-1" />
+          <Icon name="plus" size="sm" />
           {{ t('admin.announcements.form.addOrGroup') }}
         </button>
       </div>
 
-      <div v-if="anyOf.length === 0" class="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400">
+      <div v-if="anyOf.length === 0" class="ann-tg__empty">
         {{ t('admin.announcements.form.targetingCustom') }}: {{ t('admin.announcements.form.addOrGroup') }}
       </div>
 
       <div
         v-for="(group, groupIndex) in anyOf"
         :key="groupIndex"
-        class="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-dark-700 dark:bg-dark-800"
+        class="ann-tg__or"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="ann-tg__title">
               {{ t('admin.announcements.form.targetingCustom') }} #{{ groupIndex + 1 }}
-              <span class="ml-2 text-xs font-normal text-gray-500 dark:text-dark-400">AND ({{ (group.all_of?.length || 0) }}/50)</span>
-            </div>
-            <div class="mt-1 text-xs text-gray-500 dark:text-dark-400">
-              {{ t('admin.announcements.form.addAndCondition') }}
+              <span class="ann-tg__n">AND ({{ (group.all_of?.length || 0) }}/50)</span>
             </div>
           </div>
 
           <button
             type="button"
-            class="btn btn-secondary"
+            class="btn btn--ghost btn--sm ann-tg__del"
             @click="removeOrGroup(groupIndex)"
           >
-            <Icon name="trash" size="sm" class="mr-1" />
+            <Icon name="trash" size="sm" />
             {{ t('common.delete') }}
           </button>
         </div>
@@ -89,7 +83,7 @@
           <div
             v-for="(cond, condIndex) in (group.all_of || [])"
             :key="condIndex"
-            class="rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-dark-700 dark:bg-dark-900/30"
+            class="ann-tg__and"
           >
             <div class="flex flex-col gap-3 md:flex-row md:items-end">
               <div class="w-full md:w-52">
@@ -133,10 +127,10 @@
               <div class="flex justify-end">
                 <button
                   type="button"
-                  class="btn btn-secondary"
+                  class="btn btn--ghost btn--sm ann-tg__del"
                   @click="removeAndCondition(groupIndex, condIndex)"
                 >
-                  <Icon name="trash" size="sm" class="mr-1" />
+                  <Icon name="trash" size="sm" />
                   {{ t('common.delete') }}
                 </button>
               </div>
@@ -146,18 +140,18 @@
           <div class="flex justify-end">
             <button
               type="button"
-              class="btn btn-secondary"
+              class="btn btn--secondary btn--sm"
               :disabled="(group.all_of?.length || 0) >= 50"
               @click="addAndCondition(groupIndex)"
             >
-              <Icon name="plus" size="sm" class="mr-1" />
+              <Icon name="plus" size="sm" />
               {{ t('admin.announcements.form.addAndCondition') }}
             </button>
           </div>
         </div>
       </div>
 
-      <div v-if="validationError" class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/30 dark:bg-red-900/10 dark:text-red-300">
+      <div v-if="validationError" class="ann-tg__err" role="alert">
         {{ validationError }}
       </div>
     </div>
@@ -406,3 +400,59 @@ const validationError = computed(() => {
   return ''
 })
 </script>
+
+<style scoped>
+/* The audience block of the announcement form (batch 3 page guide §4): a framed square block of the paper; each OR
+   group a block inside it, each AND condition a row between hairlines. No rounded cards, no coloured boxes. */
+.ann-tg {
+  padding: 14px 16px;
+}
+.ann-tg__title {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.ann-tg__n {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.ann-tg__radio {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.ann-tg__dot {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+.ann-tg__empty {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.ann-tg__or {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.ann-tg__and {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+}
+.ann-tg__del {
+  color: var(--ink-2);
+}
+.ann-tg__err {
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+}
+</style>

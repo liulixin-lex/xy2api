@@ -1,6 +1,18 @@
 // Batch 3D redesigned pages: audit logs, announcements, support tickets, risk control, prompt audit and the ops
 // dialogs (settings, alert rules, error and request details).
 export default {
+  annDesk: {
+    tabs: { overview: 'Overview', edit: 'Edit' },
+    targeting: 'Audience',
+    content: 'Content',
+    record: 'Record',
+    created: 'Created',
+    updated: 'Updated',
+    orGroup: 'Group {n}',
+    noChange: 'Nothing changed',
+    starts: 'Starts',
+    ends: 'Ends'
+  },
   auditDesk: {
     rangeAll: 'All',
     rangeChip: 'Window',
