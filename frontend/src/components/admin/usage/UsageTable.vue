@@ -455,7 +455,7 @@
           格子和悬停里，档位明细从费用的小图标点开。点按、Enter、Space 都打开同一个明细对话框。
         -->
         <template #cell-created_at="{ row, value }">
-          <div class="flex items-center gap-3 whitespace-nowrap">
+          <div class="relative flex items-center gap-3 whitespace-nowrap">
             <span v-if="isAdmin" class="cell2">
               <span class="cell2__main num">{{ formatListDateTime(value) }}</span>
               <span class="cell2__sub num">#{{ row.id }}</span>
@@ -467,6 +467,17 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="relative rounded text-xs font-medium text-primary-600 underline decoration-dashed underline-offset-2 transition-colors before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
+              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
+              aria-haspopup="dialog"
+              @click.stop="openDetail(row)"
+            >{{ t('usage.requestDetail.button') }}</button>
+            <!-- A mouse-first desktop opens the detail with a row click; the keyboard gets this button, shown while focused. -->
+            <button
+              v-else-if="desktop"
+              type="button"
+              data-testid="usage-detail-open"
+              :data-row-key="rowKey(row)"
+              class="usage-detail-quiet"
               :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
@@ -914,6 +925,15 @@ const hideTokenTooltip = () => {
 <style>
 /* Admin two-line cells (redesign): ink by default, status inks only for marks and slow latency. */
 .usage-who { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+/* The keyboard's detail button on a mouse-first desktop: takes no room and stays out of sight until focused, then a
+   raised tag at the time cell's end (review item 16). */
+.usage-detail-quiet {
+  position: absolute; right: 0; top: 50%; z-index: 1; transform: translateY(-50%);
+  padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl);
+  background: var(--surface-raised); box-shadow: var(--pop-shadow); color: var(--ink-1);
+  font-size: var(--fs-small); line-height: 18px; opacity: 0; pointer-events: none;
+}
+.usage-detail-quiet:focus-visible { opacity: 1; pointer-events: auto; outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .usage-link {
   all: unset; position: relative; cursor: pointer; color: var(--ink-1); overflow-wrap: anywhere;
   text-decoration: underline dashed color-mix(in oklab, var(--ink-3) 70%, transparent); text-underline-offset: 3px;

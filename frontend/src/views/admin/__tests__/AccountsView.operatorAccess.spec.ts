@@ -99,7 +99,7 @@ function mountView() {
         TLSFingerprintProfilesModal: { name: 'TLSFingerprintProfilesModal', props: ['show', 'readonly'], template: '<div />' },
         CreateAccountModal: true,
         EditAccountModal: { name: 'EditAccountModal', props: ['show', 'account'], template: '<div />' },
-        AccountDrawer: { name: 'AccountDrawer', props: ['canManage'], emits: ['full-edit'], template: '<div />' },
+        AccountDrawer: { name: 'AccountDrawer', props: ['canManage', 'open', 'account'], emits: ['full-edit'], template: '<div />' },
         BulkEditAccountModal: true,
         Icon: true,
         Teleport: true
@@ -331,4 +331,22 @@ describe('admin AccountsView for operators', () => {
       expect(editor.props('show')).toBe(true)
     }
   })
+
+  // Review item 16: the keyboard reaches the drawer through a native button in the name cell (a row click is the mouse's).
+  it('opens the drawer from the name cell\'s own button for any role', async () => {
+    seedOperator({ accounts: 'view' })
+    const wrapper = mountView()
+    await flushPromises()
+    const open = wrapper.get('[data-test="name-2"] [data-test="row-open"]')
+    expect(open.element.tagName).toBe('BUTTON')
+    expect(open.attributes('aria-haspopup')).toBe('dialog')
+    expect(open.attributes('aria-expanded')).toBe('false')
+    await open.trigger('click')
+    await flushPromises()
+    const drawer = wrapper.findComponent({ name: 'AccountDrawer' })
+    expect(drawer.props('open')).toBe(true)
+    expect(drawer.props('account')).toMatchObject({ id: 2 })
+    expect(wrapper.get('[data-test="name-2"] [data-test="row-open"]').attributes('aria-expanded')).toBe('true')
+  })
 })
+

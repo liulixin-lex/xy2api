@@ -128,15 +128,22 @@ describe('UsageTable cells', () => {
     expect(time.get('button').text()).toBe('usage.requestDetail.button')
   })
 
-  // As before the plan, a mouse-first desktop (one with a touch screen too) has no "Details": the cells and their hover
-  // tips carry the breakdown, and the cost icon opens tier details.
-  it.each([1280, 1920])('shows only the time on a mouse-first desktop (%ipx)', (width) => {
+  // A mouse-first desktop (one with a touch screen too) shows only the time: a row click opens the detail, the cells
+  // and their hover tips carry the breakdown, and the cost icon opens tier details. The keyboard reaches the detail
+  // through a button that takes no room and shows only while focused (review item 16).
+  it.each([1280, 1920])('shows only the time on a mouse-first desktop, with a keyboard-only detail button (%ipx)', async (width) => {
     vi.restoreAllMocks()
     setMedia(width, true)
     const wrapper = mountTable(ADMIN)
     expect(cell(wrapper, 'created_at').get('.cell2__main').text()).toBe('11-20 06:54:11')
-    expect(cell(wrapper, 'created_at').find('button').exists()).toBe(false)
+    const buttons = cell(wrapper, 'created_at').findAll('button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]!.classes()).toEqual(['usage-detail-quiet'])
+    expect(buttons[0]!.attributes('aria-haspopup')).toBe('dialog')
     expect(cell(wrapper, 'cost').find('[data-testid="usage-tier-details"]').exists()).toBe(true)
+    await buttons[0]!.trigger('click')
+    await nextTick()
+    expect(wrapper.find('[data-testid="usage-request-detail"]').exists()).toBe(true)
   })
 
   // The 240px cap is the tablet's (768–1023px): from 1024px the email and the key name show whole, as before the plan.

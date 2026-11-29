@@ -40,6 +40,8 @@ export default {
       overLimit: 'Error rate above the {limit} reference of "{group}"'
     },
     drawer: {
+      open: 'Open the details of {name}',
+      openShort: 'Details',
       tabs: {
         overview: 'Overview',
         quality: 'Quality',

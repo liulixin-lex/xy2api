@@ -40,6 +40,8 @@ export default {
       overLimit: '错误率高于「{group}」参考上限 {limit}'
     },
     drawer: {
+      open: '打开 {name} 的明细',
+      openShort: '明细',
       tabs: {
         overview: '概览',
         quality: '质量',

@@ -132,7 +132,19 @@
               <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id, $event)" /></label></div>
             </template>
             <template #cell-name="{ row }">
-              <div class="acell"><AccountNameCell :account="row" /></div>
+              <div class="acell acell--name">
+                <!-- The keyboard's way to the drawer (a row click is the mouse's): shown while it has focus. -->
+                <button
+                  type="button"
+                  class="acc-open"
+                  :aria-label="t('admin.accountsDesk.drawer.open', { name: row.name })"
+                  aria-haspopup="dialog"
+                  :aria-expanded="drawer.open && drawer.id === row.id ? 'true' : 'false'"
+                  data-test="row-open"
+                  @click.stop="openDrawer(row)"
+                >{{ t('admin.accountsDesk.drawer.openShort') }}</button>
+                <AccountNameCell :account="row" />
+              </div>
             </template>
             <template #cell-status="{ row }">
               <div class="acell">
@@ -1870,6 +1882,33 @@ onUnmounted(() => cancelModalPrefetch?.())
   }
 }
 .acc-op:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+/* The row's drawer button: out of sight and out of the way until the keyboard reaches it, then a raised tag at the
+   name cell's top right corner (16-1 review item 16). */
+.acell--name {
+  position: relative;
+}
+.acc-open {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-raised);
+  box-shadow: var(--pop-shadow);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 18px;
+  opacity: 0;
+  pointer-events: none;
+}
+.acc-open:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
