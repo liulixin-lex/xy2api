@@ -1,6 +1,7 @@
 import type { CurrencyAmounts, DailyPaymentStats, DashboardStats } from '@/types/payment'
 import type { HeroParts } from '@/components/ui/heroNumber'
 import { currencySymbol } from '@/components/payment/currency'
+import { gridValues, maxOf, niceMax } from '@/components/viz/core/scale'
 
 /**
  * The payment dashboard's readings (batch 3E): the amounts come per currency. The lead currency is the one with the
@@ -21,14 +22,52 @@ export function money(currency: string, amount: number): string {
 }
 
 /**
- * An axis label in a currency: whole amounts, large ones compact in the reader's language ("¥10万", "$100K"), so the
+ * The fraction digits that write every multiple of a grid step exactly, so neighbouring labels never read the same:
+ * none for a whole step, then at least the cents (an amount is never "$0.5"), three for a step under a cent.
+ */
+export function stepDecimals(step: number): number {
+  if (!(step > 0) || !Number.isFinite(step)) return 0
+  let digits = 0
+  const off = (d: number) => Math.abs(step * 10 ** d - Math.round(step * 10 ** d))
+  while (digits < 6 && off(digits) > 1e-9 * Math.max(1, step * 10 ** digits)) digits++
+  return digits === 0 ? 0 : Math.max(2, digits)
+}
+
+/**
+ * The step between the area chart's grid lines for these series (components/viz/AreaChart.vue: 6% headroom over the
+ * largest value, about four lines); 0 when nothing is above zero.
+ */
+export function chartGridStep(series: ReadonlyArray<ReadonlyArray<number | null | undefined>>): number {
+  const top = maxOf(series)
+  return top > 0 ? (gridValues(niceMax(top * 1.06, 4), 4)[0] ?? 0) : 0
+}
+
+/**
+ * An axis label in a currency. Under 10,000 with the decimals the grid step needs (stepDecimals: "$0.05", "$0.10";
+ * whole for a whole step), so a chart of cents is not four "$0"; without a step, the amount to the cent it needs.
+ * Large amounts compact in the reader's language ("¥10万", "$100K", "$1.25M" on a step of a quarter million), so the
  * labels keep inside the chart's right margin; the reading line above the chart carries the exact amount.
  */
-export function moneyAxis(currency: string, amount: number, locale = 'en'): string {
+export function moneyAxis(currency: string, amount: number, locale = 'en', step?: number): string {
   const sign = amount < 0 ? '−' : ''
   const abs = Math.abs(amount)
-  const body = abs >= 10000 ? new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(abs) : Math.round(abs).toLocaleString('en-US')
+  let body: string
+  if (abs >= 10000) {
+    body = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: step ? 2 : 1 }).format(abs)
+  } else {
+    const digits = step ? stepDecimals(step) : Math.min(2, stepDecimals(Number(abs.toFixed(2))))
+    body = abs.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  }
   return `${sign}${currencySymbol(currency)}${body}`
+}
+
+/**
+ * An axis label for the order count: whole counts only (a step of half an order leaves its line unlabelled rather
+ * than write "1" twice), large ones compact.
+ */
+export function countAxis(count: number, locale = 'en'): string {
+  if (Math.abs(count - Math.round(count)) > 1e-9) return ''
+  return new Intl.NumberFormat(locale, { notation: count >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(Math.round(count))
 }
 
 /** The chart's value chip in a currency: to the cent under 100, whole above (the reading line keeps the cents). */
