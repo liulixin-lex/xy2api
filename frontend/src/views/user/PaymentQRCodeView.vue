@@ -1,33 +1,29 @@
 <template>
   <AppLayout>
-    <div class="mx-auto flex max-w-md flex-col items-center space-y-6 py-8">
-      <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-        {{ qrUrl ? scanTitle : t('payment.qr.payInNewWindow') }}
-      </h2>
-      <div v-if="qrUrl" class="rounded-2xl bg-white p-6 shadow-lg dark:bg-dark-800">
-        <canvas ref="qrCanvas" class="mx-auto"></canvas>
+    <div class="pd-task">
+      <div class="pd-task__col">
+        <!-- Run out (or closed by the gateway): the clock mark, then back to the purchase page. -->
+        <PaySheet v-if="expired" tone="warn" :title="t('payment.qr.expired')" :lead="t('payment.qr.expiredDesc')">
+          <template #foot>
+            <button type="button" class="btn btn--primary" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
+          </template>
+        </PaySheet>
+        <!-- Waiting: the code in its viewfinder (or the gateway's window), the time left; cancel at the foot. -->
+        <PaySheet v-else :tone="qrUrl ? null : 'wait'" :title="qrUrl ? scanTitle : t('payment.qr.payInNewWindow')" :lead="qrUrl ? scanHint : t('payment.qr.payInNewWindowHint')">
+          <div class="pd-center">
+            <div v-if="qrUrl" class="pd-qr"><canvas ref="qrCanvas"></canvas></div>
+            <PayCountdown :seconds="remainingSeconds" :label="t('payment.qr.expiresIn')" />
+          </div>
+          <template v-if="(payUrl && !qrUrl) || orderId" #foot>
+            <a v-if="payUrl && !qrUrl" :href="payUrl" target="_blank" rel="noopener noreferrer" class="btn btn--primary">
+              <Icon name="externalLink" size="sm" />{{ t('payment.qr.openPayWindow') }}
+            </a>
+            <button v-if="orderId" type="button" class="btn btn--secondary" :disabled="cancelling" @click="handleCancel">
+              {{ cancelling ? t('common.processing') : t('payment.qr.cancelOrder') }}
+            </button>
+          </template>
+        </PaySheet>
       </div>
-      <!-- Scan prompt for QR code -->
-      <p v-if="qrUrl && !expired && scanHint" class="text-center text-sm text-gray-500 dark:text-gray-400">
-        {{ scanHint }}
-      </p>
-      <div v-if="expired" class="text-center">
-        <p class="text-lg font-medium text-red-500">{{ t('payment.qr.expired') }}</p>
-        <button class="btn btn-primary mt-4" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
-      </div>
-      <div v-else class="text-center">
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ qrUrl ? t('payment.qr.expiresIn') : t('payment.qr.payInNewWindowHint') }}</p>
-        <p class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">{{ countdownDisplay }}</p>
-        <p class="mt-2 text-sm text-gray-400 dark:text-gray-500">{{ t('payment.qr.waitingPayment') }}</p>
-      </div>
-      <a v-if="payUrl && !qrUrl && !expired" :href="payUrl" target="_blank" rel="noopener noreferrer"
-        class="btn btn-primary w-full py-3">
-        {{ t('payment.qr.openPayWindow') }}
-      </a>
-      <!-- Cancel button -->
-      <button v-if="!expired && orderId" class="btn btn-secondary w-full" :disabled="cancelling" @click="handleCancel">
-        {{ cancelling ? t('common.processing') : t('payment.qr.cancelOrder') }}
-      </button>
     </div>
   </AppLayout>
 </template>
@@ -37,6 +33,9 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import Icon from '@/components/icons/Icon.vue'
+import PaySheet from '@/components/payment/PaySheet.vue'
+import PayCountdown from '@/components/payment/PayCountdown.vue'
 import { usePaymentStore } from '@/stores/payment'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -63,12 +62,6 @@ const paymentType = ref('')
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let countdownTimer: ReturnType<typeof setInterval> | null = null
-
-const countdownDisplay = computed(() => {
-  const m = Math.floor(remainingSeconds.value / 60)
-  const s = remainingSeconds.value % 60
-  return m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0')
-})
 
 const isAlipay = computed(() => isBuiltInAlipayMethod(paymentType.value))
 const isWxpay = computed(() => isBuiltInWxpayMethod(paymentType.value))
