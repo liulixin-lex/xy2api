@@ -48,7 +48,7 @@
 
         <!-- Failed: the reason under the field, in the error ink. -->
         <p v-if="errorMessage" id="redeem-error" class="rd-err" role="alert" data-test="redeem-error">
-          <b>{{ t('redeem.redeemFailed') }}</b><span class="ld-sep">·</span>{{ errorMessage }}
+          <template v-if="!errorMessage.startsWith(t('redeem.redeemFailed'))"><b>{{ t('redeem.redeemFailed') }}</b><span class="ld-sep">·</span></template>{{ errorMessage }}
         </p>
 
         <!-- Done: the mark, the message, what was added and the new totals. -->

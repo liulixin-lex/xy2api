@@ -134,6 +134,7 @@
 }
 .pd-sheet__title {
   margin: 0;
+  text-wrap: balance;
   color: var(--ink-1);
   font-family: var(--font-display);
   font-size: var(--fs-title);
@@ -144,6 +145,7 @@
 .pd-sheet__lead {
   max-width: 30em;
   margin: 0;
+  text-wrap: pretty;
   color: var(--ink-3);
   font-size: var(--fs-ui);
   line-height: 1.6;
@@ -178,6 +180,7 @@
 /* A message under the facts (a gateway's error, the hosted checkout's retry): the error ink, no box. */
 .pd-note {
   margin: 12px 0 0;
+  text-wrap: pretty;
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 1.6;
@@ -300,7 +303,9 @@
 
 /* ---- An empty or closed state on a paper: one quiet line ---- */
 .pd-empty {
+  margin: 0;
   padding: 48px 24px;
+  text-wrap: balance;
   color: var(--ink-3);
   font-size: var(--fs-ui);
   text-align: center;
@@ -368,6 +373,9 @@
   align-items: end;
   gap: 16px;
   padding: 18px 24px 20px;
+  background: var(--band-bg, var(--surface-raised));
+}
+.paper > .pd-acct {
   background: var(--band-bg, var(--surface-raised));
 }
 .pd-acct__cell {

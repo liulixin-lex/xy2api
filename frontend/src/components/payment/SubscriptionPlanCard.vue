@@ -146,6 +146,7 @@ const validitySuffix = computed(() => planValiditySuffix(props.plan, t))
 }
 .pd-plan__name {
   margin: 0;
+  text-wrap: balance;
   color: var(--ink-1);
   font-family: var(--font-display);
   font-size: 15px;

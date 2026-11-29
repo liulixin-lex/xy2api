@@ -6,14 +6,14 @@
       </template>
     </PageBar>
 
-    <div v-if="loading" class="paper pd-empty" aria-busy="true"><PayMark tone="wait" :size="40" /></div>
+    <div v-if="loading" class="paper" aria-busy="true"><div class="pd-empty"><PayMark tone="wait" :size="40" /></div></div>
 
     <template v-else-if="detail">
       <!-- The operation paper: the totals as its KPI band; then the code and the link to share, and the transfer. -->
       <section class="paper af-paper">
-        <KpiBand :cells="kpiCells" :values="kpiValues" :aria-label="t('affiliate.title')" data-test="affiliate-kpi">
+        <KpiBand :cells="kpiCells" :values="kpiValues" :columns="phone ? 'repeat(2, minmax(0, 1fr))' : undefined" :aria-label="t('affiliate.title')" data-test="affiliate-kpi">
           <template v-if="detail.aff_frozen_quota > 0" #sub-totalQuota>
-            <span class="af-frozen">{{ t('affiliate.stats.frozenQuota') }} {{ formatCurrency(detail.aff_frozen_quota) }}</span>
+            <span class="af-frozen">{{ t('affiliate.stats.frozenQuota') }} {{ usd(detail.aff_frozen_quota) }}</span>
           </template>
           <template #head-rebateRate><SettingsHint :text="t('affiliate.stats.rebateRateHint')" /></template>
         </KpiBand>
@@ -70,7 +70,7 @@
               </div>
             </template>
             <template #cell-total_rebate="{ value }">
-              <span class="ld-num af-rebate">{{ formatCurrency(value) }}</span>
+              <span class="ld-num af-rebate">{{ usd(value) }}</span>
             </template>
             <template #cell-created_at="{ value }">
               <span class="ld-num ld-muted">{{ formatDateTime(value) || '-' }}</span>
@@ -106,6 +106,7 @@ import type { UserAffiliateDetail } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
+import { usePhoneViewport } from '@/composables/useTableViewport'
 import { formatCurrency, formatDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
@@ -113,6 +114,8 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const { copyToClipboard } = useClipboard()
+/** A phone: the four totals two by two (four across would cut their names). */
+const phone = usePhoneViewport()
 
 const loading = ref(true)
 const refreshing = ref(false)
@@ -149,6 +152,9 @@ const inviteeColumns = computed((): Column[] => [
   { key: 'total_rebate', label: t('affiliate.invitees.columns.rebate'), class: 'text-right', headerClass: 'text-right' },
   { key: 'created_at', label: t('affiliate.invitees.columns.joinedAt') }
 ])
+
+/** Dollars as the KPI band writes them ("$12.50"), so the band, the frozen note and the table read alike. */
+const usd = (value: number) => '$' + (Number.isFinite(value) ? value : 0).toFixed(2)
 
 function markCopied(key: 'code' | 'link') {
   copiedKey.value = key

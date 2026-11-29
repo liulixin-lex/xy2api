@@ -3,7 +3,7 @@
     <!-- Quick Amount Buttons: one radio group (arrow keys move and pick, only the picked amount is a Tab stop) -->
     <div v-if="filteredAmounts.length">
       <p :id="quickLabelId" class="pd-h">{{ t('payment.quickAmounts') }}</p>
-      <div role="radiogroup" :aria-labelledby="quickLabelId" class="pd-amount__grid" @keydown="onRadioGroupKeydown">
+      <div role="radiogroup" :aria-labelledby="quickLabelId" class="pd-amount__grid" :class="{ 'has-tiers': showSecondLine }" @keydown="onRadioGroupKeydown">
         <button
           v-for="amt in filteredAmounts"
           :key="amt"
@@ -320,6 +320,15 @@ watch(() => props.modelValue, (v) => {
   }
   .pd-amount__v {
     font-size: 15px;
+  }
+  /* A narrow cell has no room beside the figure: with tiers, every cell keeps a top band for the tag. */
+  .has-tiers .pd-amount__cell {
+    min-height: 68px;
+    padding-top: 20px;
+  }
+  .pd-amount__tag {
+    top: 4px;
+    right: 4px;
   }
 }
 </style>

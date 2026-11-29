@@ -7,9 +7,9 @@
       </template>
     </PageBar>
 
-    <div v-if="loading && subscriptions.length === 0" class="paper pd-empty" aria-busy="true"><PayMark tone="wait" :size="40" /></div>
+    <div v-if="loading && subscriptions.length === 0" class="paper" aria-busy="true"><div class="pd-empty"><PayMark tone="wait" :size="40" /></div></div>
 
-    <div v-else-if="subscriptions.length === 0" class="paper pd-empty" data-test="subs-empty">{{ t('userSubscriptions.noActiveSubscriptions') }}</div>
+    <div v-else-if="subscriptions.length === 0" class="paper"><p class="pd-empty" data-test="subs-empty">{{ t('userSubscriptions.noActiveSubscriptions') }}</p></div>
 
     <!-- One paper, one block per subscription: the group, its expiry written out, the limited windows (use against
          limit and a thin bar, when it resets), its state and the renewal. -->

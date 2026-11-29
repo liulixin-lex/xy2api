@@ -1,7 +1,7 @@
 <template>
   <AppLayout>
     <div class="pd-buy">
-      <div v-if="loading" class="paper pd-empty" aria-busy="true"><PayMark tone="wait" :size="40" /></div>
+      <div v-if="loading" class="paper" aria-busy="true"><div class="pd-empty"><PayMark tone="wait" :size="40" /></div></div>
       <template v-else>
         <!-- Top-up / subscribe (hidden while paying and while a plan is being confirmed) -->
         <UiSegmented
@@ -34,7 +34,7 @@
         <!-- Tab content (select phase) -->
         <template v-else>
           <!-- Neither top-up nor subscriptions available (balance recharge disabled via API while subscriptions are off) -->
-          <div v-if="tabs.length === 0" class="paper pd-empty">{{ t('payment.billingUnavailable') }}</div>
+          <div v-if="tabs.length === 0" class="paper"><p class="pd-empty">{{ t('payment.billingUnavailable') }}</p></div>
           <!-- Top-up Tab: one paper, its blocks in the page's order: the account, the amount, the method, the details,
                the pay button. -->
           <section v-else-if="activeTab === 'recharge'" class="paper pd-buy__paper">
@@ -207,11 +207,13 @@
             </section>
           </template>
         </template>
-        <section v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan" class="paper pd-help" data-testid="payment-help">
+        <section v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan" class="paper" data-testid="payment-help">
+          <div class="pd-help">
           <button v-if="checkout.help_image_url" type="button" class="pd-help__img" :aria-label="t('common.view')" @click="previewImage = checkout.help_image_url">
             <img :src="checkout.help_image_url" alt="" />
           </button>
           <div v-if="checkout.help_text" class="pd-md markdown-body" v-html="renderedHelpText"></div>
+          </div>
         </section>
       </template>
     </div>
@@ -1392,6 +1394,9 @@ const imagePreviewLayer = useOverlayLayer(() => !!previewImage.value, { root: im
 }
 .pd-help .pd-md {
   width: 100%;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  line-height: 1.65;
 }
 .pd-help__img {
   display: block;
