@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currencies, daySeries, money, moneyHero, otherAmounts } from '../paymentDashboard'
+import { currencies, daySeries, money, moneyAxis, moneyChip, moneyHero, otherAmounts } from '../paymentDashboard'
 import type { DashboardStats } from '@/types/payment'
 
 const stats = (over: Partial<DashboardStats> = {}): DashboardStats => ({
@@ -29,6 +29,18 @@ describe('payment dashboard readings', () => {
     expect(otherAmounts({ CNY: 400, USD: 20, EUR: 0 }, 'CNY')).toBe('$20.00')
     expect(moneyHero('CNY')(400)).toEqual({ pre: '¥', num: '400.00', post: '' })
     expect(moneyHero('CNY')(null).empty).toBe(true)
+  })
+
+  // Review 10: "¥100,000.00" ran past the chart's right margin (1440) and the value chip past the paper (412).
+  it('writes axis labels whole and compact in the reader\'s language, the chip whole above 100', () => {
+    expect(moneyAxis('CNY', 150000, 'zh-CN')).toBe('¥15万')
+    expect(moneyAxis('CNY', 61558, 'zh-CN')).toBe('¥6.2万')
+    expect(moneyAxis('USD', 100000, 'en')).toBe('$100K')
+    expect(moneyAxis('CNY', 9800, 'zh-CN')).toBe('¥9,800')
+    expect(moneyAxis('CNY', -20000, 'en')).toBe('−¥20K')
+    expect(moneyChip('CNY', 61558)).toBe('¥61,558')
+    expect(moneyChip('CNY', 99.5)).toBe('¥99.50')
+    expect(moneyChip('USD', -1234.4)).toBe('−$1,234')
   })
 
   it('reads a day series of one currency (0 where the day has none) or of the counts', () => {
