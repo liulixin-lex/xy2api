@@ -286,8 +286,7 @@ export default {
       deleteCode: 'Delete Redeem Code',
       deleteCodeConfirm:
         'Are you sure you want to delete this redeem code? This action cannot be undone.',
-      deleteAllUnusedConfirm:
-        'Are you sure you want to delete all unused (active) redeem codes? This action cannot be undone.',
+      deleteUnusedCountConfirm: 'This deletes {count} unused codes and cannot be undone.',
       deleteAll: 'Delete All',
       generateCodesTitle: 'Generate Redeem Codes',
       generatedSuccessfully: 'Generated Successfully',
@@ -303,7 +302,7 @@ export default {
       download: 'Download',
       codesExported: 'Codes exported successfully',
       codeDeleted: 'Redeem code deleted successfully',
-      codesDeleted: 'Successfully deleted {count} unused code(s)',
+      unusedCleanupDone: 'Deleted {deleted}, skipped {skipped} whose status changed, {remaining} unused left',
       noUnusedCodes: 'No unused codes to delete',
       failedToLoad: 'Failed to load redeem codes',
       failedToGenerate: 'Failed to generate codes',
