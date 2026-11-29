@@ -134,6 +134,10 @@ const rendered = computed(() => (props.item?.content ? sanitizeHtml(marked.parse
 </script>
 
 <style scoped>
+/* The head's window times: in a narrow drawer (a phone) the date and the time take a line each, never overflow. */
+.dkv dd.ld-num {
+  white-space: normal;
+}
 .ann-line {
   margin: 0;
   color: var(--ink-1);
