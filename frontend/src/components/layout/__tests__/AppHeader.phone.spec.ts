@@ -158,3 +158,63 @@ describe('the floating bar on a phone', () => {
     scope.stop()
   })
 })
+
+/** A viewport whose width can change while mounted: every (min-width: Npx) query answers for it and hears the change. */
+function liveViewport(start: number) {
+  let width = start
+  const lists: Array<{ mql: MediaQueryList; fns: Set<(e: { matches: boolean; media: string }) => void> }> = []
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
+    const fns = new Set<(e: { matches: boolean; media: string }) => void>()
+    const mql = {
+      media: query,
+      get matches() {
+        return width >= min
+      },
+      onchange: null,
+      addListener: (fn: never) => fns.add(fn),
+      removeListener: (fn: never) => fns.delete(fn),
+      addEventListener: (_: string, fn: never) => fns.add(fn),
+      removeEventListener: (_: string, fn: never) => fns.delete(fn),
+      dispatchEvent: () => true
+    } as unknown as MediaQueryList
+    lists.push({ mql, fns })
+    return mql
+  })
+  return (next: number) => {
+    width = next
+    for (const { mql, fns } of lists) fns.forEach((fn) => fn({ matches: mql.matches, media: mql.media }))
+  }
+}
+
+// Review 2D-7: a popover left open on the desktop came back by itself after a trip across 820px.
+describe('crossing 820px with a tool popover open', () => {
+  for (const tool of [
+    { name: 'balance', button: '[data-test="header-balance"]', panel: '.kv-pop' },
+    { name: 'appearance', button: '[data-test="open-appearance"]', panel: '[aria-label="nav.appearance"]' }
+  ]) {
+    it(`closes the ${tool.name} popover as the desktop tools go, focus on the avatar, and nothing opens on the way back`, async () => {
+      const resize = liveViewport(1440)
+      const w = mountShell(() => null)
+      mounted.push(w)
+      await flushPromises()
+      const button = w.get(tool.button)
+      ;(button.element as HTMLElement).focus()
+      await button.trigger('click')
+      await flushPromises()
+      expect(button.attributes('aria-expanded')).toBe('true')
+      expect(document.querySelector(`.pop${tool.panel}, .pop ${tool.panel}`)).not.toBeNull()
+
+      resize(820)
+      await flushPromises()
+      expect(w.find(tool.button).exists()).toBe(false)
+      expect(document.activeElement).toBe(w.get('[data-test="open-user-menu"]').element)
+
+      resize(821)
+      await flushPromises()
+      expect(w.get(tool.button).attributes('aria-expanded')).toBe('false')
+      await new Promise((r) => setTimeout(r, 250))
+      expect(document.querySelector(`.pop${tool.panel}, .pop ${tool.panel}`)).toBeNull()
+    })
+  }
+})

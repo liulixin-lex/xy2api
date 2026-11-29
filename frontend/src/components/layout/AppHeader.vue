@@ -436,9 +436,25 @@ watch(barOpen, (open) => {
   }
   fitSoon()
 })
+/* Crossing 820px swaps the tools: the desktop's balance and appearance popovers belong to buttons that go (and the
+   phone's live in the "all" sheet, which closes). What either layout had open is closed as it leaves, so coming back
+   opens nothing by itself; focus that was in the tools, the sheet or a popover and went with them lands on the avatar,
+   there on both sides. */
+const toolsHold = (el: Element | null) =>
+  !!el && el !== document.body && !userMenuButtonRef.value?.contains(el) && !!(tbarRef.value?.contains(el) || el.closest('.pop, .sidebar.is-mobile-open'))
 watch(phone, (p) => {
+  const held = toolsHold(document.activeElement)
+  balanceOpen.value = false
+  appearanceOpen.value = false
   if (!p) setBar(false)
   fitSoon()
+  if (held) {
+    void nextTick(() => {
+      const active = document.activeElement
+      if (active && active !== document.body && active.isConnected) return
+      ;(userMenuButtonRef.value ?? document.getElementById('main'))?.focus({ preventScroll: true })
+    })
+  }
 })
 watch(() => route.path, () => setBar(false))
 
