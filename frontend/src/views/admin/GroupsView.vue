@@ -1,17 +1,29 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <!-- The compact toolbar (12.9): live, refresh and column settings, a rule, then sort, categories and create.
-             Below 768px the phone toolbar (mobile list plan): search, "Filters n" and create; the chosen filters as
-             tags; the count, live state and tools on one row, the page's own tools in "more". -->
+    <!-- The floating bar (batch 3 page guide §1): "updated at", the live switch (the 10 s beat), refresh, create; the
+         chosen filters as chips from 768px. Groups have no bulk actions. -->
+    <PageBar
+      :stamp="barStamp"
+      :auto-refresh="liveStatus !== 'paused'"
+      :refresh-interval="GROUP_BEAT_MS"
+      :ring="false"
+      :refreshing="loading"
+      @update:auto-refresh="setLive"
+      @refresh="reloadGroups"
+    >
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeGroupFilter" />
+      </template>
+      <template v-if="canManage" #actions>
+        <UiButton variant="primary" icon="plus" class="btn--foldable" :label="t('admin.groups.createGroup')" data-tour="groups-create-btn" data-test="groups-create" @click="openCreateModal" />
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): search, "Filters n"; the chosen filters as tags; the count, the columns and the
+           page's tools ("more") on one row. -->
+      <template v-if="phone" #filters>
         <TableToolbar compact filter-sheet :filter-count="filterTags.length" @clear-filters="clearGroupFilters">
-          <template #status>
-            <TableSortHint v-if="!phone && !desktop && sortHint" :label="sortHint.label" :order="sortHint.order" />
-            <LiveStatusIndicator :status="liveStatus" :pause="liveGroups.pause" :resume="liveGroups.resume" :detail="t('admin.groups.liveDetail')" />
-          </template>
-          <!-- The toolbar renders each slot in its own form (sheet, tags, info on a phone; filters in the row): not gated on
-               the page's width here, whose media query may flip before the toolbar's and remove a focused field first. -->
           <template #sheet>
             <div class="grid gap-4">
               <label class="grid gap-1.5" data-filter="platform">
@@ -44,451 +56,257 @@
           </template>
           <template #search>
             <label class="table-toolbar__search-box">
-              <span class="sr-only">{{ t("admin.groups.searchGroups") }}</span>
+              <span class="sr-only">{{ t('admin.groups.searchGroups') }}</span>
               <Icon name="search" size="sm" class="table-toolbar__search-icon" />
-              <input
-                v-model="searchQuery"
-                type="text"
-                :placeholder="t('admin.groups.searchGroups')"
-                class="table-toolbar__input"
-                @input="handleSearch"
-              />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.groups.searchGroups')" class="table-toolbar__input" @input="handleSearch" />
             </label>
           </template>
-          <template #filters>
-            <Select
-              v-model="filters.platform"
-              size="sm"
-              :options="platformFilterOptions"
-              :aria-label="t('admin.groups.columns.platform')"
-              data-filter="platform"
-              class="table-toolbar__filter"
-              @change="applyGroupFilters"
-            >
-              <template #selected="{ option }">{{ option && option.value !== '' ? option.label : t('admin.groups.columns.platform') }}</template>
-            </Select>
-            <Select
-              v-model="filters.status"
-              size="sm"
-              :options="statusOptions"
-              :aria-label="t('admin.groups.columns.status')"
-              data-filter="status"
-              class="table-toolbar__filter"
-              @change="applyGroupFilters"
-            >
-              <template #selected="{ option }">{{ option && option.value !== '' ? option.label : t('admin.groups.columns.status') }}</template>
-            </Select>
-            <Select
-              v-if="!authStore.isSimpleMode"
-              v-model="filters.is_exclusive"
-              size="sm"
-              :options="exclusiveOptions"
-              :aria-label="t('admin.groups.columns.type')"
-              data-filter="is_exclusive"
-              class="table-toolbar__filter"
-              @change="applyGroupFilters"
-            >
-              <template #selected="{ option }">{{ option && option.value !== '' ? option.label : t('admin.groups.columns.type') }}</template>
-            </Select>
-            <GroupCategoryFilter v-if="!authStore.isSimpleMode" v-model="filters.group_category" size="sm" :field-label="t('admin.groupCategories.column')" data-filter="group_category" class="table-toolbar__filter" @change="applyGroupFilters" />
-          </template>
-
           <template #actions>
-            <button
-              type="button"
-              @click="reloadGroups"
-              :disabled="loading"
-              class="table-toolbar__icon-btn table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon
-                name="refresh"
-                size="sm"
-                :class="loading ? 'animate-spin' : ''"
-              />
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.groups.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnSheet ? 'true' : 'false'" data-test="group-columns" @click="showColumnSheet = true">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+              </svg>
             </button>
-            <div class="relative" ref="columnDropdownRef">
-              <button
-                type="button"
-                @click="phone ? (showColumnSheet = true) : (showColumnDropdown = !showColumnDropdown)"
-                class="table-toolbar__icon-btn table-toolbar__icon"
-                :aria-label="t('admin.groups.columnSettings')"
-                :aria-haspopup="phone ? 'dialog' : 'true'"
-                :aria-expanded="(phone ? showColumnSheet : showColumnDropdown) ? 'true' : 'false'"
-                data-test="group-columns"
-                v-tip="t('admin.groups.columnSettings')"
-              >
-                <!-- The columns icon of the other pages' column settings: "grid" is the category manager's (7r-7). -->
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-                </svg>
-              </button>
-              <div
-                v-if="showColumnDropdown && !phone"
-                class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-popover border border-line-popover bg-surface-popover py-1 shadow-dropdown"
-              >
-                <GroupColumnSettings :columns="toggleableColumns" :is-visible="isColumnVisible" :at-default="columnVisibility.atDefault.value" @toggle="toggleColumn" @reset="resetColumns" />
-              </div>
-            </div>
-            <button
-              v-if="phone && hasPageTools"
-              type="button"
-              class="table-toolbar__icon-btn table-toolbar__icon"
-              aria-haspopup="dialog"
-              :aria-label="t('common.more')"
-              data-test="group-tools"
-              @click="showToolsSheet = true"
-            >
+            <button v-if="hasPageTools" type="button" class="table-toolbar__icon-btn table-toolbar__icon" aria-haspopup="dialog" :aria-label="t('common.more')" data-test="group-tools" @click="showToolsSheet = true">
               <Icon name="more" size="sm" />
-            </button>
-            <span v-if="canManage && !phone" class="table-toolbar__divider" aria-hidden="true"></span>
-            <button
-              v-if="!phone && !authStore.isSimpleMode && canManage"
-              type="button"
-              @click="openSortModal"
-              class="table-toolbar__btn table-toolbar__btn--secondary [@media(pointer:coarse)]:min-w-10"
-              :aria-label="t('admin.groups.sortOrder')"
-              v-tip="t('admin.groups.sortOrder')"
-            >
-              <Icon name="arrowsUpDown" size="sm" />
-              <span class="table-toolbar__label table-toolbar__label--wide">{{ t("admin.groups.sortOrder") }}</span>
-            </button>
-            <GroupCategoryManagerButton v-if="!authStore.isSimpleMode && canManage" ref="categoryManagerRef" :button-hidden="phone" />
-          </template>
-          <template v-if="canManage" #create>
-            <button
-              type="button"
-              @click="openCreateModal"
-              class="table-toolbar__btn table-toolbar__btn--primary"
-              :aria-label="t('admin.groups.createGroup')"
-              data-tour="groups-create-btn"
-            >
-              <Icon name="plus" size="sm" />
-              {{ phone ? t("common.create") : t("admin.groups.createGroup") }}
             </button>
           </template>
         </TableToolbar>
       </template>
 
       <template #table>
-        <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
-        <DataTable
-          ref="groupsTableRef"
-          class="dense-cells"
-          :scroll-label="t('admin.groups.title')"
-          :columns="columns"
-          :data="groups"
-          :loading="loading"
-          :row-class="groupRowClass"
-          :server-side-sort="true"
-          :sort="tableSort"
-          @sort="handleSort"
+        <!-- From 768px the paper's first block: search, the platform and the status, "Filters" for the type and the
+             category; the columns and the page's tools (the order, the categories) at its end. -->
+        <ListToolRow
+          v-if="!phone"
+          :search="searchQuery"
+          :placeholder="t('admin.groups.searchGroups')"
+          :range="pageRange"
+          :sort-hint="sortHint"
+          :more-count="moreFilterCount"
+          @update:search="onSearchInput"
+          @clear="clearGroupFilters"
         >
-          <!-- The frozen identity column: the alias pill, then the name cut with "…", whole in its tip or on a tap; at most
-               240px wide on tablets and computers too (the column's own width on a phone). -->
-          <!-- The pill inside the cell, so the whole name area opens the full name; on touch 40px high (Astra review 2), its
-               negative margins keeping the row's height. -->
-          <!-- On a phone the 120–160px column keeps its first line for the name: the alias pill (when the group has an
-               alias) goes to the second line (browser acceptance, step 2). -->
-          <template #cell-name="{ row, value }">
-            <TableIdentityCell class="max-lg:!max-w-[240px] [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:py-2.5" :primary="value" data-test="group-name">
-              <template #primary><GroupAliasPill v-if="!phone" :group="row" class="mr-2 align-top" />{{ value }}</template>
-              <template v-if="phone && row.alias" #secondary><GroupAliasPill :group="row" /></template>
-            </TableIdentityCell>
+          <UiSegmented
+            size="sm"
+            :model-value="filters.platform"
+            :options="platformSegments"
+            :aria-label="t('admin.groups.columns.platform')"
+            data-test="platform-seg"
+            @update:model-value="setGroupFilter('platform', String($event))"
+          />
+          <Select size="sm" class="gd-status" :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.groups.columns.status')" data-filter="status" @update:model-value="setGroupFilter('status', String($event ?? ''))" />
+          <template #more>
+            <div class="ld-filter__row" data-filter="platform">
+              <span class="ld-filter__k">{{ t('admin.groups.columns.platform') }}</span>
+              <Select size="sm" :model-value="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.groups.columns.platform')" @update:model-value="setGroupFilter('platform', String($event ?? ''))" />
+            </div>
+            <div v-if="!authStore.isSimpleMode" class="ld-filter__row" data-filter="is_exclusive">
+              <span class="ld-filter__k">{{ t('admin.groups.columns.type') }}</span>
+              <Select size="sm" :model-value="filters.is_exclusive" :options="exclusiveOptions" :aria-label="t('admin.groups.columns.type')" @update:model-value="setGroupFilter('is_exclusive', String($event ?? ''))" />
+            </div>
+            <div v-if="!authStore.isSimpleMode" class="ld-filter__row" data-filter="group_category">
+              <span class="ld-filter__k">{{ t('admin.groupCategories.column') }}</span>
+              <GroupCategoryFilter v-model="filters.group_category" size="sm" :field-label="t('admin.groupCategories.column')" @change="applyGroupFilterChange" />
+            </div>
           </template>
-
-          <template #cell-id="{ value }">
-            <span class="font-mono text-xs text-gray-500 dark:text-gray-400"
-              >#{{ value }}</span
-            >
+          <template #tools>
+            <button ref="columnButtonRef" type="button" class="ld-tool-icon" :aria-label="t('admin.groups.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" v-tip="t('admin.groups.columnSettings')" data-test="group-columns" @click="showColumnDropdown = !showColumnDropdown">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
+              </svg>
+            </button>
+            <button v-if="hasPageTools" ref="toolsButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="toolsMenuOpen ? 'true' : 'false'" data-test="group-tools" @click="toolsMenuOpen = !toolsMenuOpen">
+              {{ t('admin.listDesk.moreActions') }}<Icon name="chevronDown" size="xs" />
+            </button>
           </template>
+        </ListToolRow>
 
-          <!-- Platform and billing type as plain text, the way the accounts page's name column names the platform. -->
-          <template #cell-platform="{ value }">
-            {{ t("admin.groups.platforms." + value, platformLabel(value)) }}
-          </template>
-
-          <template #cell-billing_type="{ row }">
-            <div class="space-y-1">
-              <div>
-                {{
-                  row.subscription_type === "subscription"
-                    ? t("admin.groups.subscription.subscription")
-                    : t("admin.groups.subscription.standard")
-                }}
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
+          <DataTable
+            ref="groupsTableRef"
+            :scroll-label="t('admin.groups.title')"
+            :columns="columns"
+            :data="groups"
+            :loading="loading"
+            :row-class="groupRowClass"
+            clickable-rows
+            :server-side-sort="true"
+            :sort="tableSort"
+            @sort="handleSort"
+            @row-click="onRowClick"
+          >
+            <!-- From 768px two lines: the alias pill and the name, then the platform, the type and the id. On a phone the
+                 frozen identity column (the alias pill on its second line). -->
+            <template #cell-name="{ row, value }">
+              <div v-if="!phone" class="ld-c gd-identity" data-test="group-name">
+                <span class="ld-c__p ld-c__p--strong"><GroupAliasPill :group="row" class="mr-2 align-top" />{{ value }}</span>
+                <span class="ld-c__s">{{ nameLine(row) }}</span>
               </div>
-              <!-- Subscription limits one to a line, amounts on the three-significant-digit rule with the exact one in the
-                   tip: the widest line is "$999.99 / $999.99/日", so the column never passes about 145px (7r-2). -->
-              <div
-                v-if="row.subscription_type === 'subscription'"
-                class="space-y-0.5 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400"
-                data-test="group-limits"
-              >
-                <template
-                  v-if="
-                    row.daily_limit_usd ||
-                    row.weekly_limit_usd ||
-                    row.monthly_limit_usd
-                  "
-                >
-                  <div v-if="row.daily_limit_usd">
-                    <span
-                      v-if="!row.usage_summary"
-                      class="font-medium text-gray-400 dark:text-gray-500"
-                      >—</span
-                    >
-                    <span
-                      v-else
-                      :class="
-                        getQuotaUsageClass(
-                          row.usage_summary.today_cost,
-                          row.daily_limit_usd
-                        )
-                      "
-                      v-tip="exactMoneyTip(row.usage_summary.today_cost)"
-                      >{{ formatCompactMoney(row.usage_summary.today_cost) }}</span
-                    >
-                    <span class="text-gray-400 dark:text-gray-500">
-                      / <span v-tip="exactMoneyTip(row.daily_limit_usd)">{{ formatCompactMoney(row.daily_limit_usd) }}</span>/{{
-                        t("admin.groups.limitDay")
-                      }}</span
-                    >
-                  </div>
-                  <div v-if="row.weekly_limit_usd">
-                    <span v-tip="exactMoneyTip(row.weekly_limit_usd)">{{ formatCompactMoney(row.weekly_limit_usd) }}</span>/{{
-                      t("admin.groups.limitWeek")
-                    }}
-                  </div>
-                  <div v-if="row.monthly_limit_usd">
-                    <span v-tip="exactMoneyTip(row.monthly_limit_usd)">{{ formatCompactMoney(row.monthly_limit_usd) }}</span>/{{
-                      t("admin.groups.limitMonth")
-                    }}
-                  </div>
+              <TableIdentityCell v-else class="[@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:py-2.5" :primary="value" data-test="group-name">
+                <template #primary>{{ value }}</template>
+                <template v-if="row.alias" #secondary><GroupAliasPill :group="row" /></template>
+              </TableIdentityCell>
+            </template>
+
+            <template #cell-id="{ value }">
+              <span class="ld-num ld-muted">#{{ value }}</span>
+            </template>
+
+            <template #cell-platform="{ value }">
+              {{ t('admin.groups.platforms.' + value, platformLabel(value)) }}
+            </template>
+
+            <!-- The billing type, then a subscription's limits one to a line (amounts on the three-significant-digit rule,
+                 the exact one in the tip) and its total. -->
+            <template #cell-billing_type="{ row }">
+              <div class="ld-c">
+                <span class="ld-c__p">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard') }}</span>
+                <template v-if="row.subscription_type === 'subscription'">
+                  <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
+                    <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
+                      <span v-if="!row.usage_summary">—</span>
+                      <span v-else :class="getQuotaUsageClass(row.usage_summary.today_cost, row.daily_limit_usd)" v-tip="exactMoneyTip(row.usage_summary.today_cost)">{{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
+                      / <span v-tip="exactMoneyTip(row.daily_limit_usd)">{{ formatCompactMoney(row.daily_limit_usd) }}</span>/{{ t('admin.groups.limitDay') }}
+                    </span>
+                    <span v-if="row.weekly_limit_usd" class="ld-c__s ld-num"><span v-tip="exactMoneyTip(row.weekly_limit_usd)">{{ formatCompactMoney(row.weekly_limit_usd) }}</span>/{{ t('admin.groups.limitWeek') }}</span>
+                    <span v-if="row.monthly_limit_usd" class="ld-c__s ld-num"><span v-tip="exactMoneyTip(row.monthly_limit_usd)">{{ formatCompactMoney(row.monthly_limit_usd) }}</span>/{{ t('admin.groups.limitMonth') }}</span>
+                  </template>
+                  <span v-else class="ld-c__s">{{ t('admin.groups.subscription.noLimit') }}</span>
+                  <span class="ld-c__s">{{ t('admin.groups.usageTotal') }} <b class="ld-num" v-tip="exactMoneyTip(row.usage_summary?.total_cost)">{{ formatCompactMoney(row.usage_summary?.total_cost) }}</b></span>
                 </template>
-                <div v-else class="text-gray-400 dark:text-gray-500">{{
-                  t("admin.groups.subscription.noLimit")
-                }}</div>
-                <div class="text-gray-400 dark:text-gray-500">
-                  {{ t("admin.groups.usageTotal") }}
-                  <span
-                    class="ml-1 font-medium text-gray-600 dark:text-gray-300"
-                    v-tip="exactMoneyTip(row.usage_summary?.total_cost)"
-                    >{{ formatCompactMoney(row.usage_summary?.total_cost) }}</span
-                  >
-                </div>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #cell-rate_multiplier="{ value }">
-            <span class="text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ formatRate(value) }}</span>
-          </template>
+            <template #cell-rate_multiplier="{ value }">
+              <span class="ld-num">{{ formatRate(value) }}</span>
+            </template>
 
-          <template #cell-is_exclusive="{ value }">
-            <span :class="['badge', value ? 'badge-primary' : 'badge-gray']">
-              {{
-                value ? t("admin.groups.exclusive") : t("admin.groups.public")
-              }}
-            </span>
-          </template>
-          <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
+            <template #cell-is_exclusive="{ value }">
+              <span class="gd-type" :class="{ 'is-exclusive': value }">{{ value ? t('admin.groups.exclusive') : t('admin.groups.public') }}</span>
+            </template>
+            <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
 
-          <!-- "available / total" on one line (mobile list plan, copy); rate-limited accounts after it when there are any. -->
-          <template #cell-account_count="{ row }">
-            <span class="whitespace-nowrap text-sm tabular-nums" data-test="group-account-count">
-              <span class="font-medium text-emerald-600 dark:text-emerald-400">{{ (row.active_account_count || 0).toLocaleString() }}</span>
-              <span class="text-gray-400 dark:text-gray-500"> / </span>
-              <span class="text-gray-700 dark:text-gray-300">{{ (row.account_count || 0).toLocaleString() }}</span>
-              <span v-if="row.rate_limited_account_count" class="ml-1.5 text-xs text-amber-600 dark:text-amber-400">{{
-                t("admin.groups.accountsLimitedShort", { n: row.rate_limited_account_count.toLocaleString() })
-              }}</span>
-            </span>
-          </template>
-
-          <template #cell-sched_gate="{ row }">
-            <span v-if="schedGateText(row)" class="sq-num whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">{{ schedGateText(row) }}</span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-capacity="{ row }">
-            <GroupCapacityBadge
-              v-if="row.capacity"
-              :concurrency-used="row.capacity.concurrencyUsed"
-              :concurrency-max="row.capacity.concurrencyMax"
-              :concurrency-group-used="row.capacity.concurrencyGroupUsed"
-              :sessions-used="row.capacity.sessionsUsed"
-              :sessions-max="row.capacity.sessionsMax"
-              :rpm-used="row.capacity.rpmUsed"
-              :rpm-max="row.capacity.rpmMax"
-            />
-            <CellEmpty v-else />
-          </template>
-
-          <!-- Amounts on the accounts page's three-significant-digit rule, the exact one in the tip (7o-4). -->
-          <template #cell-usage="{ row }">
-            <CellEmpty v-if="!row.usage_summary" />
-            <div v-else class="space-y-0.5 text-xs">
-              <div class="text-gray-500 dark:text-gray-400">
-                <span class="text-gray-400 dark:text-gray-500">{{
-                  t("admin.groups.usageToday")
-                }}</span>
-                <span class="ml-1 font-medium text-gray-700 dark:text-gray-300" v-tip="exactMoneyTip(row.usage_summary.today_cost)">{{
-                  formatCompactMoney(row.usage_summary.today_cost)
-                }}</span>
+            <!-- Available of all accounts, the rate-limited ones under them when there are any. -->
+            <template #cell-account_count="{ row }">
+              <div class="ld-c ld-c--end" data-test="group-account-count">
+                <span class="ld-c__p ld-num"><b class="gd-avail">{{ (row.active_account_count || 0).toLocaleString() }}</b><span class="ld-sep">/</span>{{ (row.account_count || 0).toLocaleString() }}</span>
+                <span v-if="row.rate_limited_account_count" class="ld-c__s gd-limited">{{ t('admin.groups.accountsLimitedShort', { n: row.rate_limited_account_count.toLocaleString() }) }}</span>
               </div>
-              <div class="text-gray-500 dark:text-gray-400">
-                <span class="text-gray-400 dark:text-gray-500">{{
-                  t("admin.groups.usageYesterday")
-                }}</span>
-                <span class="ml-1 font-medium text-gray-700 dark:text-gray-300" v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{
-                  formatCompactMoney(row.usage_summary.yesterday_cost)
-                }}</span>
-              </div>
-              <div class="text-gray-500 dark:text-gray-400">
-                <span class="text-gray-400 dark:text-gray-500">{{
-                  t("admin.groups.usageTotal")
-                }}</span>
-                <span class="ml-1 font-medium text-gray-700 dark:text-gray-300" v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{
-                  formatCompactMoney(row.usage_summary.total_cost)
-                }}</span>
-              </div>
-            </div>
-          </template>
+            </template>
 
-          <template #cell-status="{ value }">
-            <span class="inline-flex items-center gap-1.5 whitespace-nowrap" :class="{ 'status-text-normal': value === 'active' }">
-              <StatusDot :tone="value === 'active' ? 'ok' : 'off'" />
-              {{ t("admin.accounts.status." + value) }}
-            </span>
-          </template>
+            <template #cell-sched_gate="{ row }">
+              <span v-if="schedGateText(row)" class="ld-num">{{ schedGateText(row) }}</span>
+              <CellEmpty v-else />
+            </template>
 
-          <template #cell-actions="{ row }">
-            <!-- Below 1024px only "⋯" (a 40px button), its menu the row's actions in the same order (mobile list plan). -->
-            <!-- The block's negative margins give back the button's extra height: the row stays a text line high. -->
-            <div v-if="!desktop" class="-my-2.5 flex justify-center">
-              <button
-                v-if="hasRowActions(rowActions(row))"
-                type="button"
-                class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-                :aria-label="`${t('common.more')} ${row.name}`"
-                aria-haspopup="menu"
-                :aria-expanded="rowMenu.group?.id === row.id ? 'true' : 'false'"
-                :data-sq-trigger="`group-board:${row.id}`"
-                data-test="group-row-more"
-                @click="openRowMenu(row, $event)"
-              >
-                <Icon name="more" size="sm" />
-              </button>
-            </div>
-            <!-- From 1024px the buttons; on touch 8px apart. -->
-            <div v-else class="flex items-center gap-1 [@media(pointer:coarse)]:gap-2">
-              <button
-                v-if="!authStore.isSimpleMode && row.platform === 'openai'"
-                type="button"
-                data-testid="group-sched-board"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-                :data-sq-trigger="`group-board:${row.id}`"
-                @click="openSchedBoard({ id: row.id, name: row.name })"
-              >
-                <Icon name="chart" size="sm" />
-                <span class="text-xs">{{ t("admin.schedQuality.action.board") }}</span>
-              </button>
-              <button
-                v-if="canManage"
-                @click="handleEdit(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
-                <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t("common.edit") }}</span>
-              </button>
-              <button
-                v-if="!authStore.isSimpleMode && canManage"
-                data-testid="group-duplicate"
-                :title="
-                  duplicatingGroupIds.has(row.id)
-                    ? t('admin.groups.duplicating')
-                    : t('admin.groups.duplicate')
-                "
-                :disabled="duplicatingGroupIds.has(row.id)"
-                @click="handleDuplicate(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
-                <Icon name="copy" size="sm" />
-                <span class="text-xs">
-                  {{
-                    duplicatingGroupIds.has(row.id)
-                      ? t("admin.groups.duplicating")
-                      : t("admin.groups.duplicate")
-                  }}
+            <template #cell-capacity="{ row }">
+              <GroupCapacityBadge
+                v-if="row.capacity"
+                :concurrency-used="row.capacity.concurrencyUsed"
+                :concurrency-max="row.capacity.concurrencyMax"
+                :concurrency-group-used="row.capacity.concurrencyGroupUsed"
+                :sessions-used="row.capacity.sessionsUsed"
+                :sessions-max="row.capacity.sessionsMax"
+                :rpm-used="row.capacity.rpmUsed"
+                :rpm-max="row.capacity.rpmMax"
+              />
+              <CellEmpty v-else />
+            </template>
+
+            <!-- Today's cost, then yesterday's and the total (the accounts page's three-significant-digit rule). -->
+            <template #cell-usage="{ row }">
+              <CellEmpty v-if="!row.usage_summary" />
+              <div v-else class="ld-c ld-c--end">
+                <span class="ld-c__p ld-num" v-tip="exactMoneyTip(row.usage_summary.today_cost)"><span class="ld-muted">{{ t('admin.groups.usageToday') }}</span> {{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
+                <span class="ld-c__s ld-num">
+                  {{ t('admin.groups.usageYesterday') }} <b v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{ formatCompactMoney(row.usage_summary.yesterday_cost) }}</b><span class="ld-sep">·</span>{{ t('admin.groups.usageTotal') }} <b v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{ formatCompactMoney(row.usage_summary.total_cost) }}</b>
                 </span>
-              </button>
-              <button
-                v-if="!authStore.isSimpleMode && canManage && row.platform === 'composite'"
-                data-testid="group-composite-routes"
-                @click="handleCompositeRoutes(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-cyan-600 dark:hover:bg-dark-700 dark:hover:text-cyan-400"
-              >
-                <Icon name="swap" size="sm" />
-                <span class="text-xs">{{
-                  t("admin.groups.compositeRoutes.action")
-                }}</span>
-              </button>
-              <button
-                v-if="!authStore.isSimpleMode && canManage && canAdjustBalance"
-                data-testid="group-rate-multipliers"
-                @click="handleRateMultipliers(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-purple-600 dark:hover:bg-dark-700 dark:hover:text-purple-400"
-              >
-                <Icon name="dollar" size="sm" />
-                <span class="text-xs">{{
-                  t("admin.groups.rateMultipliers")
-                }}</span>
-              </button>
-              <button
-                v-if="!authStore.isSimpleMode && canManage"
-                data-testid="group-rpm-overrides"
-                @click="handleRPMOverrides(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-orange-600 dark:hover:bg-dark-700 dark:hover:text-orange-400"
-              >
-                <Icon name="bolt" size="sm" />
-                <span class="text-xs">{{
-                  t("admin.groups.rpmOverrides")
-                }}</span>
-              </button>
-              <button
-                v-if="canManage"
-                @click="handleDelete(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <Icon name="trash" size="sm" />
-                <span class="text-xs">{{ t("common.delete") }}</span>
-              </button>
-            </div>
-          </template>
+              </div>
+            </template>
 
-          <template #empty>
-            <EmptyState
-              :title="t('admin.groups.noGroupsYet')"
-              :description="t('admin.groups.createFirstGroup')"
-              :action-text="canManage ? t('admin.groups.createGroup') : undefined"
-              @action="openCreateModal"
-            />
-          </template>
-        </DataTable>
+            <template #cell-status="{ value }">
+              <span class="ld-state" :class="{ 'is-quiet': value === 'active' }">
+                <StatusDot :tone="value === 'active' ? 'ok' : 'off'" />
+                {{ t('admin.accounts.status.' + value) }}
+              </span>
+            </template>
+
+            <template #cell-actions="{ row }">
+              <!-- Below 1024px only "⋯" (a 40px button); from 1024px the board (OpenAI), the pencil and "⋯". -->
+              <div v-if="!desktop" class="-my-2.5 flex justify-center">
+                <button
+                  v-if="hasRowActions(rowActions(row))"
+                  type="button"
+                  class="ld-op gd-more"
+                  :class="{ 'is-open': rowMenu.group?.id === row.id }"
+                  :aria-label="`${t('common.more')} ${row.name}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="rowMenu.group?.id === row.id ? 'true' : 'false'"
+                  :data-sq-trigger="`group-board:${row.id}`"
+                  data-test="group-row-more"
+                  @click="openRowMenu(row, $event)"
+                >
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+              <div v-else class="ld-ops">
+                <button v-if="rowActions(row).board" type="button" class="ld-op" v-tip="t('admin.schedQuality.action.board')" :aria-label="`${t('admin.schedQuality.action.board')} ${row.name}`" :data-sq-trigger="`group-board:${row.id}`" data-testid="group-sched-board" @click="openSchedBoard({ id: row.id, name: row.name })">
+                  <Icon name="chart" size="sm" />
+                </button>
+                <button v-if="canManage" type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" data-test="group-row-edit" @click="handleEdit(row)">
+                  <Icon name="edit" size="sm" />
+                </button>
+                <button
+                  v-if="hasRowActions(rowActions(row))"
+                  type="button"
+                  class="ld-op"
+                  :class="{ 'is-open': rowMenu.group?.id === row.id }"
+                  v-tip="t('common.more')"
+                  :aria-label="`${t('common.more')} ${row.name}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="rowMenu.group?.id === row.id ? 'true' : 'false'"
+                  data-test="group-row-more"
+                  @click="openRowMenu(row, $event)"
+                >
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+            </template>
+
+            <template #empty>
+              <EmptyState :title="t('admin.groups.noGroupsYet')" :action-text="canManage ? t('admin.groups.createGroup') : undefined" @action="openCreateModal" />
+            </template>
+          </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && groupsTotal > 0" class="ld-pager" :page="pagination.page" :total="groupsTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="groupsTotal > 0"
-          :page="pagination.page"
-          :total="groupsTotal"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && (groupsTotal > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="groupsTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
+
+    <GroupDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :group="drawerGroup"
+      :ids="rowIds"
+      :actions="drawerGroup ? rowActions(drawerGroup) : NO_ROW_ACTIONS"
+      :can-manage="canManage"
+      :duplicating="!!drawerGroup && duplicatingGroupIds.has(drawerGroup.id)"
+      @navigate="(id: number) => (drawer.id = id)"
+      @saved="handleDrawerSaved"
+      @action="onDrawerAction"
+    />
+
+    <!-- From 768px the column settings, and the page's tools (the group order, the categories). -->
+    <UiPopover :open="showColumnDropdown && !phone" :anchor="columnButtonRef" placement="bottom-end" :aria-label="t('admin.groups.columnSettings')" @update:open="showColumnDropdown = $event">
+      <GroupColumnSettings :columns="toggleableColumns" :is-visible="isColumnVisible" :at-default="columnVisibility.atDefault.value" @toggle="toggleColumn" @reset="resetColumns" />
+    </UiPopover>
+    <UiMenu :open="toolsMenuOpen && !phone" :anchor="toolsButtonRef" placement="bottom-end" :items="toolsMenuItems" :aria-label="t('admin.listDesk.moreActions')" @update:open="toolsMenuOpen = $event" @select="onToolsMenuPick" />
+    <GroupCategoryManagerButton v-if="!authStore.isSimpleMode && canManage" ref="categoryManagerRef" button-hidden />
 
     <!-- Create Group Modal -->
     <BaseDialog
@@ -500,7 +318,7 @@
       <form
         id="create-group-form"
         @submit.prevent="handleCreateGroup"
-        class="space-y-5"
+        class="fd fd--wide space-y-5"
       >
         <div>
           <label class="input-label">{{ t("admin.groups.form.name") }}</label>
@@ -555,7 +373,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.copyAccounts.tooltip") }}
@@ -685,7 +503,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="mb-2 text-xs font-medium">
                     {{ t("admin.groups.exclusiveTooltip.title") }}
@@ -750,7 +568,7 @@
           <!-- Subscription limits (only show when subscription type is selected) -->
           <div
             v-if="createForm.subscription_type === 'subscription'"
-            class="space-y-4 border-l-2 border-primary-200 pl-4 dark:border-primary-800"
+            class="fd-sub"
           >
             <div>
               <label class="input-label">{{
@@ -861,7 +679,7 @@
                   type="checkbox"
                   class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                 />
-                <span class="min-w-0 flex-1 break-all text-sm text-gray-700 dark:text-gray-300">
+                <span class="min-w-0 flex-1 wrap-anywhere text-sm text-gray-700 dark:text-gray-300">
                   {{ item.id }}
                   <span
                     v-if="item.id.includes('*')"
@@ -1327,7 +1145,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.supportedScopes.tooltip") }}
@@ -1400,7 +1218,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.mcpXml.tooltip") }}
@@ -1442,7 +1260,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.claudeCode.tooltip") }}
@@ -1522,7 +1340,7 @@
               <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.groups.modelPricing.title") }}</h4>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.groups.modelPricing.description") }}</p>
             </div>
-            <button type="button" class="btn btn-secondary shrink-0 whitespace-nowrap" @click="addGroupPricing(createForm.model_pricing)">
+            <button type="button" class="btn btn--secondary shrink-0 whitespace-nowrap" @click="addGroupPricing(createForm.model_pricing)">
               <Icon name="plus" size="sm" class="mr-1" />{{ t("admin.groups.modelPricing.add") }}
             </button>
           </div>
@@ -1661,13 +1479,12 @@
             class="mt-3"
           >
             <div
-              class="relative overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-600 dark:bg-dark-800"
+              class="fd-card overflow-hidden"
             >
               <div
                 class="border-b border-gray-100 bg-gray-50/80 px-4 py-3 dark:border-dark-700 dark:bg-dark-700/50"
               >
                 <div class="flex items-center gap-2">
-                  <div class="h-2 w-2 rounded-full bg-blue-500"></div>
                   <label
                     class="text-sm font-medium text-gray-900 dark:text-white"
                     >{{
@@ -1725,7 +1542,7 @@
             </div>
 
             <div
-              class="mt-5 relative overflow-hidden rounded-xl border border-primary-200 bg-white shadow-sm dark:border-primary-900/50 dark:bg-dark-800"
+              class="mt-5 fd-card overflow-hidden"
             >
               <div
                 class="border-b border-primary-100 bg-primary-50/80 px-4 py-3 dark:border-primary-900/40 dark:bg-primary-900/20"
@@ -1733,7 +1550,6 @@
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <div class="flex items-center gap-2">
-                      <div class="h-2 w-2 rounded-full bg-primary-500"></div>
                       <label
                         class="text-sm font-medium text-primary-900 dark:text-primary-100"
                         >{{
@@ -1753,7 +1569,7 @@
               <div class="p-4 bg-gray-50/30 dark:bg-dark-800/30">
                 <div
                   v-if="createForm.exact_model_mappings.length === 0"
-                  class="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-primary-200 bg-white px-5 py-4 text-sm text-primary-700 transition-colors hover:border-primary-300 dark:border-primary-900/40 dark:bg-dark-800 dark:text-primary-300 dark:hover:border-primary-800"
+                  class="flex items-center justify-between gap-3 rounded-[2px] border border-dashed border-primary-200 bg-white px-5 py-4 text-sm text-primary-700 transition-colors hover:border-primary-300 dark:border-primary-900/40 dark:bg-dark-800 dark:text-primary-300 dark:hover:border-primary-800"
                 >
                   <span>{{
                     t("admin.groups.openaiMessages.noExactMappings")
@@ -1772,7 +1588,7 @@
                   <div
                     v-for="row in createForm.exact_model_mappings"
                     :key="getCreateMessagesDispatchRowKey(row)"
-                    class="group relative rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-all hover:border-primary-300 hover:shadow-md dark:border-dark-600 dark:bg-dark-700 dark:hover:border-primary-700"
+                    class="group fd-card p-4"
                   >
                     <div class="flex items-center gap-4">
                       <div
@@ -1834,7 +1650,7 @@
                   <button
                     type="button"
                     @click="addCreateMessagesDispatchMapping"
-                    class="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 bg-white py-3 text-sm font-medium text-gray-500 transition-all hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-600 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-400 dark:hover:border-primary-800 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
+                    class="flex w-full items-center justify-center gap-2 rounded-[2px] border border-dashed border-gray-300 bg-white py-3 text-sm font-medium text-gray-500 transition-all hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-600 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-400 dark:hover:border-primary-800 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
                   >
                     <Icon name="plus" size="sm" />
                     {{ t("admin.groups.openaiMessages.addExactMapping") }}
@@ -1951,7 +1767,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-80 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.modelRouting.tooltip") }}
@@ -2114,7 +1930,7 @@
           <button
             @click="closeCreateModal"
             type="button"
-            class="btn btn-secondary"
+            class="btn btn--secondary"
           >
             {{ t("common.cancel") }}
           </button>
@@ -2122,7 +1938,7 @@
             type="submit"
             form="create-group-form"
             :disabled="submitting"
-            class="btn btn-primary"
+            class="btn btn--primary"
             data-tour="group-form-submit"
           >
             <svg
@@ -2162,7 +1978,7 @@
         v-if="editingGroup"
         id="edit-group-form"
         @submit.prevent="handleUpdateGroup"
-        class="space-y-5"
+        class="fd fd--wide space-y-5"
       >
         <div>
           <label class="input-label">{{ t("admin.groups.form.name") }}</label>
@@ -2216,7 +2032,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.copyAccounts.tooltipEdit") }}
@@ -2345,7 +2161,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="mb-2 text-xs font-medium">
                     {{ t("admin.groups.exclusiveTooltip.title") }}
@@ -2414,7 +2230,7 @@
           <!-- Subscription limits (only show when subscription type is selected) -->
           <div
             v-if="editForm.subscription_type === 'subscription'"
-            class="space-y-4 border-l-2 border-primary-200 pl-4 dark:border-primary-800"
+            class="fd-sub"
           >
             <div>
               <label class="input-label">{{
@@ -2528,7 +2344,7 @@
                   type="checkbox"
                   class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
                 />
-                <span class="min-w-0 flex-1 break-all text-sm text-gray-700 dark:text-gray-300">
+                <span class="min-w-0 flex-1 wrap-anywhere text-sm text-gray-700 dark:text-gray-300">
                   {{ item.id }}
                   <span
                     v-if="item.id.includes('*')"
@@ -3030,7 +2846,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.supportedScopes.tooltip") }}
@@ -3103,7 +2919,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.mcpXml.tooltip") }}
@@ -3145,7 +2961,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.claudeCode.tooltip") }}
@@ -3236,7 +3052,7 @@
               <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t("admin.groups.modelPricing.title") }}</h4>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t("admin.groups.modelPricing.description") }}</p>
             </div>
-            <button type="button" class="btn btn-secondary shrink-0 whitespace-nowrap" @click="addGroupPricing(editForm.model_pricing)">
+            <button type="button" class="btn btn--secondary shrink-0 whitespace-nowrap" @click="addGroupPricing(editForm.model_pricing)">
               <Icon name="plus" size="sm" class="mr-1" />{{ t("admin.groups.modelPricing.add") }}
             </button>
           </div>
@@ -3381,13 +3197,12 @@
             class="mt-3"
           >
             <div
-              class="relative overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-dark-600 dark:bg-dark-800"
+              class="fd-card overflow-hidden"
             >
               <div
                 class="border-b border-gray-100 bg-gray-50/80 px-4 py-3 dark:border-dark-700 dark:bg-dark-700/50"
               >
                 <div class="flex items-center gap-2">
-                  <div class="h-2 w-2 rounded-full bg-blue-500"></div>
                   <label
                     class="text-sm font-medium text-gray-900 dark:text-white"
                     >{{
@@ -3445,7 +3260,7 @@
             </div>
 
             <div
-              class="mt-5 relative overflow-hidden rounded-xl border border-primary-200 bg-white shadow-sm dark:border-primary-900/50 dark:bg-dark-800"
+              class="mt-5 fd-card overflow-hidden"
             >
               <div
                 class="border-b border-primary-100 bg-primary-50/80 px-4 py-3 dark:border-primary-900/40 dark:bg-primary-900/20"
@@ -3453,7 +3268,6 @@
                 <div class="flex items-start justify-between gap-3">
                   <div>
                     <div class="flex items-center gap-2">
-                      <div class="h-2 w-2 rounded-full bg-primary-500"></div>
                       <label
                         class="text-sm font-medium text-primary-900 dark:text-primary-100"
                         >{{
@@ -3473,7 +3287,7 @@
               <div class="p-4 bg-gray-50/30 dark:bg-dark-800/30">
                 <div
                   v-if="editForm.exact_model_mappings.length === 0"
-                  class="flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-primary-200 bg-white px-5 py-4 text-sm text-primary-700 transition-colors hover:border-primary-300 dark:border-primary-900/40 dark:bg-dark-800 dark:text-primary-300 dark:hover:border-primary-800"
+                  class="flex items-center justify-between gap-3 rounded-[2px] border border-dashed border-primary-200 bg-white px-5 py-4 text-sm text-primary-700 transition-colors hover:border-primary-300 dark:border-primary-900/40 dark:bg-dark-800 dark:text-primary-300 dark:hover:border-primary-800"
                 >
                   <span>{{
                     t("admin.groups.openaiMessages.noExactMappings")
@@ -3492,7 +3306,7 @@
                   <div
                     v-for="row in editForm.exact_model_mappings"
                     :key="getEditMessagesDispatchRowKey(row)"
-                    class="group relative rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition-all hover:border-primary-300 hover:shadow-md dark:border-dark-600 dark:bg-dark-700 dark:hover:border-primary-700"
+                    class="group fd-card p-4"
                   >
                     <div class="flex items-center gap-4">
                       <div
@@ -3554,7 +3368,7 @@
                   <button
                     type="button"
                     @click="addEditMessagesDispatchMapping"
-                    class="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 bg-white py-3 text-sm font-medium text-gray-500 transition-all hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-600 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-400 dark:hover:border-primary-800 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
+                    class="flex w-full items-center justify-center gap-2 rounded-[2px] border border-dashed border-gray-300 bg-white py-3 text-sm font-medium text-gray-500 transition-all hover:border-primary-300 hover:bg-primary-50/50 hover:text-primary-600 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-400 dark:hover:border-primary-800 dark:hover:bg-primary-900/20 dark:hover:text-primary-400"
                   >
                     <Icon name="plus" size="sm" />
                     {{ t("admin.groups.openaiMessages.addExactMapping") }}
@@ -3667,7 +3481,7 @@
                 class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-80 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
               >
                 <div
-                  class="rounded-lg bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
+                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
                 >
                   <p class="text-xs leading-relaxed text-gray-300">
                     {{ t("admin.groups.modelRouting.tooltip") }}
@@ -3830,7 +3644,7 @@
           <button
             @click="closeEditModal"
             type="button"
-            class="btn btn-secondary"
+            class="btn btn--secondary"
           >
             {{ t("common.cancel") }}
           </button>
@@ -3838,7 +3652,7 @@
             type="submit"
             form="edit-group-form"
             :disabled="submitting || editSchedPolicyRef?.valid === false"
-            class="btn btn-primary"
+            class="btn btn--primary"
             data-tour="group-form-submit"
           >
             <svg
@@ -3968,14 +3782,14 @@
           <button
             @click="closeSortModal"
             type="button"
-            class="btn btn-secondary"
+            class="btn btn--secondary"
           >
             {{ t("common.cancel") }}
           </button>
           <button
             @click="saveSortOrder"
             :disabled="sortSubmitting"
-            class="btn btn-primary"
+            class="btn btn--primary"
           >
             <svg
               v-if="sortSubmitting"
@@ -4024,7 +3838,7 @@
             </h3>
             <button
               type="button"
-              class="btn btn-secondary btn-sm"
+              class="btn btn--secondary btn-sm"
               :disabled="compositeRoutesLoading"
               @click="loadCompositeRoutes"
             >
@@ -4076,7 +3890,7 @@
                     :class="!route.enabled && 'opacity-60'"
                   >
                     <td class="max-w-[15rem] px-3 py-2">
-                      <div class="break-all font-medium text-gray-900 dark:text-white">
+                      <div class="wrap-anywhere font-medium text-gray-900 dark:text-white">
                         {{ route.public_model }}
                       </div>
                       <div class="mt-1 flex flex-wrap items-center gap-1.5">
@@ -4096,7 +3910,7 @@
                         <PlatformIcon :platform="route.target_platform" size="xs" />
                         <span>{{ formatCompositePlatform(route.target_platform) }}</span>
                       </div>
-                      <div class="mt-1 break-all text-xs text-gray-500 dark:text-gray-400">
+                      <div class="mt-1 wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
                         {{ route.upstream_model || route.public_model }}
                       </div>
                     </td>
@@ -4251,7 +4065,7 @@
               </label>
               <button
                 type="submit"
-                class="btn btn-primary"
+                class="btn btn--primary"
                 :disabled="compositeRouteSaving"
               >
                 <Icon
@@ -4285,7 +4099,7 @@
                 />
                 <button
                   type="button"
-                  class="btn btn-secondary"
+                  class="btn btn--secondary"
                   :disabled="compositePreviewLoading || !compositePreviewModel"
                   @click="previewCompositeRoute"
                 >
@@ -4332,7 +4146,7 @@
                       )
                     }}
                   </div>
-                  <div class="break-all">
+                  <div class="wrap-anywhere">
                     {{ t("admin.groups.compositeRoutes.upstreamModel") }}:
                     {{ compositePreviewDecision.upstream_model }}
                   </div>
@@ -4353,7 +4167,7 @@
         <div class="flex justify-end pt-4">
           <button
             type="button"
-            class="btn btn-secondary"
+            class="btn btn--secondary"
             @click="closeCompositeRoutesModal"
           >
             {{ t("common.close") }}
@@ -4384,10 +4198,10 @@
     <!-- A phone's page tools: the group order and the categories. -->
     <BottomSheet :show="showToolsSheet" :title="t('common.more')" test-id="group-tools-sheet" @close="showToolsSheet = false">
       <div class="grid gap-3">
-        <button type="button" class="btn btn-secondary w-full" data-test="group-tools-sort" @click="showToolsSheet = false; openSortModal()">
+        <button type="button" class="btn btn--secondary w-full" data-test="group-tools-sort" @click="showToolsSheet = false; openSortModal()">
           {{ t("admin.groups.sortOrder") }}
         </button>
-        <button type="button" class="btn btn-secondary w-full" data-test="group-tools-categories" @click="showToolsSheet = false; categoryManagerRef?.open()">
+        <button type="button" class="btn btn--secondary w-full" data-test="group-tools-categories" @click="showToolsSheet = false; categoryManagerRef?.open()">
           {{ t("admin.groupCategories.manage") }}
         </button>
       </div>
@@ -4434,7 +4248,20 @@ import type { Column } from "@/components/common/types";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import TablePageLayout from "@/components/layout/TablePageLayout.vue";
 import DataTable from "@/components/common/DataTable.vue";
-import LiveStatusIndicator from "@/components/common/LiveStatusIndicator.vue";
+import PageBar from "@/components/layout/PageBar.vue";
+import { stampTime } from "@/components/layout/shellBar";
+import UiButton from "@/components/ui/UiButton.vue";
+import UiMenu from "@/components/ui/UiMenu.vue";
+import UiPopover from "@/components/ui/UiPopover.vue";
+import UiSegmented from "@/components/ui/UiSegmented.vue";
+import type { MenuItem } from "@/components/ui/types";
+import AccountBarChips, { type BarChip } from "@/components/admin/account/table/AccountBarChips.vue";
+import ListToolRow from "@/components/admin/listDesk/ListToolRow.vue";
+import { usePaperList } from "@/components/admin/listDesk/usePaperList";
+import "@/components/admin/listDesk/listDesk.css";
+import "@/components/admin/listDesk/formDialog.css";
+import GroupDrawer from "@/components/admin/group/drawer/GroupDrawer.vue";
+import type { GroupDrawerTab } from "@/components/admin/group/drawer/groupDrawer";
 import PendingChangesPill from "@/components/common/PendingChangesPill.vue";
 import StatusDot from "@/components/common/StatusDot.vue";
 import GroupAliasPill from "@/components/common/GroupAliasPill.vue";
@@ -4717,13 +4544,15 @@ const groupCategories = useGroupCategoriesStore();
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(["name", "actions"]);
 // Default hidden columns (hidden on first load / after schema bumps).
-const DEFAULT_HIDDEN_COLUMNS = ["id"];
+// The platform and the type are the name cell's second line (batch 3, two-line cells): their own columns start hidden.
+const DEFAULT_HIDDEN_COLUMNS = ["id", "platform", "is_exclusive"];
 const HIDDEN_COLUMNS_KEY = "group-hidden-columns";
 // Bump when adding new default-hidden columns so existing admins pick them up once.
 const COLUMN_SETTINGS_VERSION_KEY = "group-column-settings-version";
-const COLUMN_SETTINGS_VERSION = 2;
+const COLUMN_SETTINGS_VERSION = 3;
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ["id"],
+  3: ["platform", "is_exclusive"],
 };
 
 const allColumns = computed<Column[]>(() => {
@@ -4740,13 +4569,13 @@ const allColumns = computed<Column[]>(() => {
   return [
     ...basic.slice(0, 3),
     { key: "billing_type", label: t("admin.groups.columns.billingType"), sortable: true },
-    { key: "rate_multiplier", label: t("admin.groups.columns.rateMultiplier"), sortable: true },
+    { key: "rate_multiplier", label: t("admin.groups.columns.rateMultiplier"), sortable: true, class: "text-right" },
     { key: "is_exclusive", label: t("admin.groups.columns.type"), sortable: true },
     { key: "category", label: t("admin.groupCategories.column"), sortable: false },
     { key: "sched_gate", label: t("admin.schedQuality.policy.column"), sortable: false },
     basic[3],
     { key: "capacity", label: t("admin.groups.columns.capacity"), sortable: false },
-    { key: "usage", label: t("admin.groups.columns.usage"), sortable: false },
+    { key: "usage", label: t("admin.groups.columns.usage"), sortable: false, class: "text-right" },
     ...basic.slice(4),
   ];
 });
@@ -4754,8 +4583,9 @@ const allColumns = computed<Column[]>(() => {
 const toggleableColumns = computed(() =>
   allColumns.value.filter((col) => !ALWAYS_VISIBLE_COLUMNS.has(col.key)),
 );
+// The column settings from 768px (a popover on the tool row's columns button).
 const showColumnDropdown = ref(false);
-const columnDropdownRef = ref<HTMLElement | null>(null);
+const columnButtonRef = ref<HTMLElement | null>(null);
 
 /** Below 768px (mobile list plan): name (frozen), platform, accounts and status, then "⋯"; the rest in the settings. */
 const NARROW_HIDDEN_COLUMNS_KEY = "group-hidden-columns-narrow";
@@ -5065,13 +4895,18 @@ const groupListFilters = () => ({
 });
 // The quality panel's and the group board's data come with the table's beat (spec 7f-1).
 const schedLayers = useSchedLayerTasks();
+/** The page's rows beat: the current page fetched again (the bar's live switch and "updated at"). */
+const GROUP_BEAT_MS = 10_000;
+/** When the page last came back from the server (each load and each beat): the bar's "updated at". */
+const syncedAt = ref<number | null>(null);
 const liveGroups = useLiveTable<LiveGroup>({
   getId: (group) => group.id,
   fetchPage: async (signal) => {
     const page = await adminAPI.groups.list(pagination.page, pagination.page_size, groupListFilters(), { signal });
+    syncedAt.value = Date.now();
     return { ...page, items: page.items.map(withAccountCounts) };
   },
-  membershipIntervalMs: 10_000,
+  membershipIntervalMs: GROUP_BEAT_MS,
   matches: (group) => !filters.status || group.status === filters.status,
   sources: [
     {
@@ -5142,8 +4977,10 @@ schedLayers.bind(liveGroups);
 const { rows: groups, loading, total: groupsTotal, pending, status: liveStatus } = liveGroups;
 const changesText = (n: string) => t("common.pendingChanges.changes", { n });
 const groupsTableRef = ref<InstanceType<typeof DataTable> | null>(null);
-const groupRowClass = (row: LiveGroup) =>
-  liveGroups.transitioning.value || liveGroups.isDimmed(row.id) ? "opacity-60" : undefined;
+const groupRowClass = (row: LiveGroup) => ({
+  "opacity-60": liveGroups.transitioning.value || liveGroups.isDimmed(row.id),
+  "is-active": drawer.open && drawer.id === row.id,
+});
 const showLoadError = (error: unknown) => {
   appStore.showError(t("admin.groups.failedToLoad"));
   console.error("Error loading groups:", error);
@@ -5151,10 +4988,108 @@ const showLoadError = (error: unknown) => {
 /** A silent reload: rows stay on screen and are replaced in place. */
 const reloadGroups = () => liveGroups.reload().catch(showLoadError);
 const applyPending = () => liveGroups.applyPending().catch(showLoadError);
-/** A filter or search change: back to the first row, then reload. */
+/** A filter or search change: back to the first row (the paper's head under the bar when the page scrolls), then reload. */
 const applyGroupFilters = () => {
-  groupsTableRef.value?.scrollToTop?.();
+  paper.scrollToList(() => groupsTableRef.value?.scrollToTop?.());
   return reloadGroups();
+};
+
+// ---- The floating bar: "updated at", the live switch, the chosen filters as chips ----
+const barStamp = computed(() =>
+  syncedAt.value === null
+    ? null
+    : { time: stampTime(new Date(syncedAt.value)), tip: t("admin.groupsDesk.stampTip"), tone: liveStatus.value === "stale" ? ("warn" as const) : undefined },
+);
+const setLive = (on: boolean) => (on ? liveGroups.resume() : liveGroups.pause());
+const barChips = computed<BarChip[]>(() => filterTags.value.map((tag) => ({ key: tag.key, label: tag.label, value: tag.text })));
+/** The page's rows on the tool row: "1–8 / 8". */
+const pageRange = computed(() => {
+  const count = groups.value.length;
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0;
+  return { from, to: count ? from + count - 1 : 0, total: groupsTotal.value };
+});
+const onSearchInput = (value: string) => {
+  searchQuery.value = value;
+  handleSearch();
+};
+const setGroupFilter = (key: keyof typeof filters, value: string) => {
+  filters[key] = value;
+  applyGroupFilterChange();
+};
+/** The platforms the site's groups use, as segments after "All" (at most six; every platform stays in the popover). */
+const usedPlatforms = ref<string[]>([]);
+const MAX_SEGMENT_PLATFORMS = 6;
+const platformSegments = computed(() => {
+  const used = new Set(usedPlatforms.value);
+  if (filters.platform) used.add(filters.platform);
+  const shown = GROUP_PLATFORM_OPTIONS.filter((option) => used.has(option.value)).slice(0, MAX_SEGMENT_PLATFORMS);
+  if (filters.platform && !shown.some((option) => option.value === filters.platform)) {
+    const current = GROUP_PLATFORM_OPTIONS.find((option) => option.value === filters.platform);
+    if (current) shown.push(current);
+  }
+  return [{ value: "", label: t("admin.listDesk.all") }, ...shown.map((option) => ({ value: String(option.value), label: t("admin.groups.platforms." + option.value, option.label) }))];
+});
+const loadUsedPlatforms = async () => {
+  try {
+    usedPlatforms.value = [...new Set((await adminAPI.groups.getAllIncludingInactive()).map((group) => group.platform))];
+  } catch {
+    // The segments keep "All" and the current platform; the popover lists every platform.
+  }
+};
+/** How many of the popover's own filters are set (the type, the category). */
+const moreFilterCount = computed(() => [filters.is_exclusive, filters.group_category].filter(Boolean).length);
+/** The name cell's second line: the platform, the type (or subscription) and the id. */
+const nameLine = (group: LiveGroup) => {
+  const parts = [t("admin.groups.platforms." + group.platform, platformLabel(group.platform))];
+  if (!authStore.isSimpleMode) parts.push(group.subscription_type === "subscription" ? t("admin.groups.subscription.subscription") : group.is_exclusive ? t("admin.groups.exclusive") : t("admin.groups.public"));
+  parts.push(`#${group.id}`);
+  return parts.join(" · ");
+};
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null);
+
+// ---- The tool row's "more actions": the group order and the categories ----
+const toolsButtonRef = ref<HTMLElement | null>(null);
+const toolsMenuOpen = ref(false);
+const toolsMenuItems = computed<MenuItem[]>(() => [
+  { key: "sort", label: t("admin.groups.sortOrder"), icon: "arrowsUpDown" },
+  { key: "categories", label: t("admin.groupCategories.manage"), icon: "grid" },
+]);
+const onToolsMenuPick = (item: MenuItem) => {
+  if (item.key === "sort") void openSortModal();
+  else categoryManagerRef.value?.open();
+};
+
+// ---- The group drawer: a row opens it, the row stays marked; previous / next walk the page's rows ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: GroupDrawerTab }>({ open: false, id: null, tab: "overview" });
+const drawerGroup = computed(() => (drawer.id === null ? null : groups.value.find((group) => group.id === drawer.id) ?? liveGroups.record(drawer.id) ?? null));
+const rowIds = computed(() => groups.value.map((group) => group.id));
+/** A click on a control in a row (a button, a link, a pill) is that control's, not the row's. */
+let rowClickOnControl = false;
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null;
+  rowClickOnControl = !!target?.closest("button, a, input, label, select, textarea, [role=\"button\"], [data-stop]");
+};
+const onRowClick = (row: LiveGroup) => {
+  const onControl = rowClickOnControl;
+  rowClickOnControl = false;
+  if (onControl || (window.getSelection()?.toString() ?? "") !== "") return;
+  drawer.id = row.id;
+  drawer.tab = "overview";
+  drawer.open = true;
+};
+/** A quick edit saved in the drawer: the row takes the answer's fields at once, the page reloads behind it. */
+const handleDrawerSaved = (patch: Partial<AdminGroup> & { id: number }) => {
+  liveGroups.mergeRows([[patch.id, patch as Partial<LiveGroup>]]);
+  void reloadGroups();
+};
+/** The drawer's actions: the same as the row's; a dialog closes the drawer first (as the accounts page does). */
+const onDrawerAction = (action: GroupRowAction) => {
+  const group = drawerGroup.value;
+  if (!group) return;
+  drawer.open = false;
+  runRowAction(action, group);
 };
 
 const showCreateModal = ref(false);
@@ -6007,6 +5942,7 @@ const handleSearch = () => {
 
 const handlePageChange = (page: number) => {
   pagination.page = page;
+  paper.scrollToList(() => groupsTableRef.value?.scrollToTop?.());
   void reloadGroups();
 };
 
@@ -6021,6 +5957,7 @@ const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sor
 
 // ---- Row actions below 1024px: "⋯" and its menu ----
 const { phone, desktop } = useTableViewport();
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => groupsTableRef.value?.tableWrapperEl ?? null, desktop });
 
 // ---- The phone toolbar: tags, count, sort hint, sheets ----
 const showColumnSheet = ref(false);
@@ -6087,10 +6024,12 @@ const closeRowMenu = () => {
   rowMenu.opener = null;
   if (opener?.isConnected && (!active || active === document.body || active.closest('[data-test="group-action-menu"]'))) opener.focus();
 };
-watch(desktop, (on) => { if (on) closeRowMenu(); });
 const onRowAction = (action: GroupRowAction) => {
   const group = rowMenu.group;
   if (!group) return;
+  runRowAction(action, group);
+};
+const runRowAction = (action: GroupRowAction, group: LiveGroup) => {
   if (action === "board") openSchedBoard({ id: group.id, name: group.name });
   else if (action === "edit") void handleEdit(group);
   else if (action === "duplicate") void handleDuplicate(group);
@@ -7342,9 +7281,6 @@ const handleClickOutside = (event: MouseEvent) => {
       showAccountDropdown.value[key] = false;
     });
   }
-  if (columnDropdownRef.value && !columnDropdownRef.value.contains(target)) {
-    showColumnDropdown.value = false;
-  }
 };
 
 // 打开排序弹窗
@@ -7393,6 +7329,7 @@ const saveSortOrder = async () => {
 
 onMounted(() => {
   void reloadGroups();
+  void loadUsedPlatforms();
   if (!authStore.isSimpleMode) {
     // The category filter's options: on a phone the filter is in the closed sheet, so the page asks for them itself
     // (shared with the inline filter's own request, Astra review 1).

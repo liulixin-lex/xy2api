@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminGroup, CodexModelsManifestConfig } from "@/types";
 import GroupsView from "@/views/admin/GroupsView.vue";
+import { PageBarStub } from './groupsViewTestHelpers'
 
 const {
   listGroups,
@@ -215,6 +216,7 @@ const mountView = () =>
     global: {
       plugins: [createPinia()],
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
@@ -262,11 +264,9 @@ describe("GroupsView Codex manifest binding", () => {
     const wrapper = mountView();
     await flushPromises();
 
-    const editButton = wrapper
-      .findAll("button")
-      .find((button) => button.text().includes("common.edit"));
-    expect(editButton).toBeTruthy();
-    await editButton!.trigger("click");
+    const editButton = wrapper.find('[data-test="group-row-edit"]');
+    expect(editButton.exists()).toBe(true);
+    await editButton.trigger("click");
     await flushPromises();
 
     expect(wrapper.get('[data-testid="codex-manifest-value"]').text()).toBe(

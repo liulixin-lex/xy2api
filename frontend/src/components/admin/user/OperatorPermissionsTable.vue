@@ -1,5 +1,5 @@
 <template>
-  <div class="rounded-xl border border-gray-200 dark:border-dark-600" data-test="operator-permissions-table">
+  <div class="border border-[color:var(--line)]" data-test="operator-permissions-table">
     <div class="border-b border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-900 dark:border-dark-600 dark:text-white">
       {{ t('admin.operatorAccess.title') }}
     </div>

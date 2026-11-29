@@ -15,20 +15,20 @@
       <Select :id="`${idPrefix}-models`" :model-value="null" :options="availableOptions" searchable creatable :loading="loading" :placeholder="t('admin.groups.systemPrompt.modelPlaceholder')" @update:model-value="addModel" />
       <div class="flex flex-wrap gap-2">
         <span v-for="model in draft.models" :key="model" class="inline-flex max-w-full items-center gap-1 rounded-md bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-dark-700 dark:text-gray-100">
-          <span class="break-all">{{ model }}</span>
+          <span class="wrap-anywhere">{{ model }}</span>
           <button type="button" class="shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-primary-500" :title="t('common.remove')" :aria-label="`${t('common.remove')} ${model}`" @click="draft.models = draft.models.filter(item => item !== model)"><Icon name="x" size="xs" /></button>
         </span>
       </div>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
       <h4 class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.groups.systemPrompt.overrides') }}</h4>
-      <button type="button" class="btn btn-secondary btn-sm" @click="addOverride"><Icon name="plus" size="sm" class="mr-1" />{{ t('admin.groups.systemPrompt.addModel') }}</button>
+      <button type="button" class="btn btn--secondary btn-sm" @click="addOverride"><Icon name="plus" size="sm" class="mr-1" />{{ t('admin.groups.systemPrompt.addModel') }}</button>
     </div>
     <div v-for="(row, index) in rows" :key="row.id" class="space-y-2 border-t border-gray-100 pt-3 dark:border-dark-700">
       <label :for="`${idPrefix}-model-${row.id}`" class="input-label">{{ t('admin.groups.systemPrompt.model') }}</label>
       <div class="flex min-w-0 items-start gap-2">
         <Select :id="`${idPrefix}-model-${row.id}`" v-model="row.model" class="min-w-0 flex-1" :options="modelOptions" searchable creatable :loading="loading" :placeholder="t('admin.groups.systemPrompt.modelPlaceholder')" />
-        <button type="button" class="btn btn-secondary h-10 w-10 shrink-0 !p-0" :title="t('common.remove')" :aria-label="`${t('common.remove')} ${row.model || index + 1}`" @click="rows.splice(index, 1)"><Icon name="trash" size="sm" /></button>
+        <button type="button" class="btn btn--secondary h-10 w-10 shrink-0 !p-0" :title="t('common.remove')" :aria-label="`${t('common.remove')} ${row.model || index + 1}`" @click="rows.splice(index, 1)"><Icon name="trash" size="sm" /></button>
       </div>
       <label :for="`${idPrefix}-override-${row.id}`" class="sr-only">{{ t('admin.groups.systemPrompt.modelPrompt') }}</label>
       <textarea :id="`${idPrefix}-override-${row.id}`" v-model="row.prompt" rows="4" class="input resize-y" />

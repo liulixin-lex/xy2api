@@ -151,7 +151,7 @@ const ratePillClass = computed(() => {
 
 <style scoped>
 /* Bold the group name inside GroupBadge when used in dropdown option */
-.groupOptionItemBadge :deep(span.truncate) {
+.groupOptionItemBadge :deep(.group-badge__name) {
   font-weight: 600;
 }
 </style>

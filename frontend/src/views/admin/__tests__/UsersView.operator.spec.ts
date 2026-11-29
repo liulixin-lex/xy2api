@@ -6,12 +6,10 @@ import type { MeAccess } from '@/types/adminAccess'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import { useAuthStore } from '@/stores/auth'
 import UsersView from '../UsersView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
-/** A bulk action, from the toolbar's bulk menu (12.9-5), opened first when it is closed. */
-const bulkItem = async (wrapper: ReturnType<typeof mount>, test: string) => {
-  if (!wrapper.find('[data-test="bulk-menu"]').exists()) await wrapper.get('[data-test="bulk-actions"]').trigger('click')
-  return wrapper.get(`[data-test="${test}"]`)
-}
+/** A bulk action: from 768px in the floating bar's bulk bar, shown while rows are ticked (batch 3). */
+const bulkItem = async (wrapper: ReturnType<typeof mount>, test: string) => wrapper.get(`[data-test="${test}"]`)
 
 const api = vi.hoisted(() => ({
   list: vi.fn(),
@@ -27,7 +25,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/admin', () => ({
   adminAPI: {
     users: { list: api.list, getPlatformQuotas: api.getPlatformQuotas, batchUpdateStatus: api.batchUpdateStatus, getOperatorPermissions: api.getOperatorPermissions },
-    groups: { getAll: api.getAllGroups },
+    groups: { getAll: api.getAllGroups, getAllIncludingInactive: api.getAllGroups },
     dashboard: { getBatchUsersUsage: api.getBatchUsersUsage },
     userAttributes: { listEnabledDefinitions: api.listEnabledDefinitions, getBatchUserAttributes: api.getBatchUserAttributes }
   }
@@ -81,6 +79,7 @@ function mountView(realTable = false, realEditModal = false) {
     global: {
       plugins: [getActivePinia()!],
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: { template: '<div><slot /></div>' },
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: realTable ? false : DataTableStub,
@@ -157,8 +156,7 @@ describe('UsersView row actions by role', () => {
     api.list.mockResolvedValue({ items: [user({ id: 8, role: 'operator' })], total: 1 })
     const wrapper = mountView(false, true)
     await flushPromises()
-    const edit = wrapper.get('[data-test="row-8"]').findAll('button')
-      .find(button => button.text() === 'common.edit')!
+    const edit = wrapper.get('[data-test="row-8"] [data-test="row-edit"]')
     await edit.trigger('click')
     await flushPromises()
     resolvePermissions({ modules: { accounts: 'view' }, flags: [] })

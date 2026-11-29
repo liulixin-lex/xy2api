@@ -31,7 +31,7 @@
           :key="model"
           class="inline-flex max-w-full items-center gap-1 rounded-md bg-primary-50 px-2 py-0.5 text-sm text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
         >
-          <span class="truncate">{{ model }}</span>
+          <span class="wrap-anywhere">{{ model }}</span>
           <button
             type="button"
             class="shrink-0 rounded p-0.5 hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-primary-900/50"
@@ -69,7 +69,7 @@
             v-for="model in filteredCandidates"
             :key="model"
             type="button"
-            class="block w-full truncate px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none dark:text-gray-200 dark:hover:bg-dark-600 dark:focus-visible:bg-dark-600"
+            class="block w-full wrap-anywhere px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 focus-visible:bg-gray-50 focus-visible:outline-none dark:text-gray-200 dark:hover:bg-dark-600 dark:focus-visible:bg-dark-600"
             @mousedown.prevent="addModel(model)"
           >
             {{ model }}

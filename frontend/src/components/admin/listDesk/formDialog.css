@@ -1,0 +1,76 @@
+/*
+ * The form dialog (batch 3 page guide §4) for the users and groups dialogs: a form in sections, each field's label in
+ * a left column and its control (with its hint or its error right under it) in the right one, on one grid; the footer
+ * (BaseDialog's) stays at the bottom with the clear glass secondary and the ink drop primary. Below 640px the label
+ * goes above its control. Applied with class "fd" on the form ("fd fd--wide" for the wide group editors).
+ *
+ * A field is a block whose first child is its label (.input-label), or whose first child is a header (div.mb-1.5)
+ * holding its label and its ⓘ. Fields laid side by side in a grid of their own (price tiers, limits) keep their label
+ * above.
+ */
+.fd {
+  --fd-k: 112px;
+  --fd-gap: 20px;
+}
+.fd--wide {
+  --fd-k: 148px;
+}
+@media (min-width: 640px) {
+  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *),
+  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) {
+    display: grid;
+    grid-template-columns: var(--fd-k) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--fd-gap);
+    row-gap: 4px;
+  }
+  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > .input-label:first-child,
+  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
+    grid-column: 1;
+    margin: 0;
+    padding-top: 8px;
+  }
+  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
+    flex-wrap: wrap;
+  }
+  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > :not(.input-label:first-child),
+  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > :not(div.mb-1\.5:first-child) {
+    grid-column: 2;
+    min-width: 0;
+  }
+}
+/* The label: 13px, the secondary ink, whole. */
+.fd .input-label {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.fd .input-hint,
+.fd .input-error-text {
+  margin-top: 0;
+  line-height: 18px;
+}
+/* A section of the form: a hairline above it. */
+.fd .border-t {
+  border-top-color: var(--line);
+}
+/* A block under a switch: indented to the controls' column, never barred. */
+.fd-sub {
+  display: grid;
+  gap: 16px;
+  margin-top: 12px;
+}
+@media (min-width: 640px) {
+  .fd-sub {
+    padding-left: calc(var(--fd-k) + var(--fd-gap));
+  }
+}
+/* A card inside a form: a framed block of the paper, square, no shadow. */
+.fd-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--surface-base);
+}

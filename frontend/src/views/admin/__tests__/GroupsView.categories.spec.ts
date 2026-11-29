@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AdminGroup } from '@/types'
 import GroupsView from '@/views/admin/GroupsView.vue'
+import { PageBarStub, clickRowAction } from './groupsViewTestHelpers'
 
 // The group form's categories and alias, on one page setup (7m-5).
 
@@ -139,6 +140,7 @@ function mountView(attachTo?: HTMLElement) {
     attachTo,
     global: {
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: { template: '<main><slot /></main>' },
         TablePageLayout: { template: '<section><slot name="filters" /><slot name="table" /><slot name="pagination" /></section>' },
         DataTable: DataTableStub,
@@ -166,7 +168,7 @@ const openCreate = async (wrapper: View) => {
   await wrapper.get('[data-tour="group-form-name"]').setValue('New group')
 }
 const openEdit = async (wrapper: View) => {
-  await wrapper.findAll('button').find((button) => button.text() === 'common.edit')!.trigger('click')
+  await wrapper.find('[data-test="group-row-edit"]').trigger('click')
   await flushPromises()
 }
 const tick = (wrapper: View, id: number) => wrapper.get(`[data-test="group-category-field"] input[data-category-id="${id}"]`).setValue(true)
@@ -196,9 +198,16 @@ describe('GroupsView group categories', () => {
 
     expect(wrapper.get('[data-test="columns"]').text().split(',')).toContain('category')
     expect(wrapper.get('[data-test="category-cell"]').text()).toBe('Public')
-    expect(wrapper.find('[data-test="group-category-manage"]').exists()).toBe(true)
+    // The manager is in the tool row's "more actions"; the filter in its "Filters" popover (both on the body).
+    await wrapper.get('[data-test="group-tools"]').trigger('click')
+    await flushPromises()
+    expect(document.body.querySelector('.menu__item[data-key="categories"]')).not.toBeNull()
 
-    await wrapper.get('select[data-test="group-category-filter"]').setValue('3')
+    await wrapper.get('[data-test="more-filters"]').trigger('click')
+    await flushPromises()
+    const filter = document.body.querySelector<HTMLSelectElement>('select[data-test="group-category-filter"]')!
+    filter.value = '3'
+    filter.dispatchEvent(new Event('change'))
     await flushPromises()
     expect(listGroups).toHaveBeenLastCalledWith(1, expect.any(Number), expect.objectContaining({ group_category: '3' }), expect.anything())
   })
@@ -257,7 +266,7 @@ describe('GroupsView group categories', () => {
     categoriesApi.setGroupCategories.mockResolvedValue({ group_id: 43, category_ids: [3] })
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.get('[data-testid="group-duplicate"]').trigger('click')
+    await clickRowAction(wrapper, 'duplicate')
     await flushPromises()
 
     expect(duplicateGroup).toHaveBeenCalledWith(42)
