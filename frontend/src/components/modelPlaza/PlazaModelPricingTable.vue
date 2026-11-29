@@ -1,5 +1,5 @@
 <template>
-  <div class="plaza-pricing-table overflow-x-auto" :style="accentStyle">
+  <div class="plaza-pricing-table overflow-x-auto">
     <table class="w-full min-w-[1000px] table-auto border-collapse text-sm tabular-nums">
       <colgroup>
         <col class="w-[25%]" />
@@ -151,8 +151,7 @@
                     <span class="font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWriteShort') }}</span>
                     {{ paidPerMillion(iv.cache_write_price, period) }}
                     <template v-if="iv.cache_write_1h_price != null"
-                      ><span class="font-sans font-normal text-gray-400 dark:text-dark-500"> (1h </span>{{ paidPerMillion(iv.cache_write_1h_price, period)
-                      }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></template
+                      > <span class="pz-nowrap"><span class="font-sans font-normal text-gray-400 dark:text-dark-500">(1h </span>{{ paidPerMillion(iv.cache_write_1h_price, period) }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></span></template
                     >
                     <span class="ml-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheReadShort') }}</span>
                     {{ paidPerMillion(iv.cache_read_price, period) }}
@@ -168,8 +167,7 @@
                   <span class="mr-1 font-sans font-normal text-gray-400 dark:text-dark-500">{{ t('modelPlaza.table.cacheWrite') }}</span>
                   {{ paidPerMillion(m.pricing?.cache_write_price, period)
                   }}<template v-if="m.pricing?.cache_write_1h_price != null"
-                    ><span class="font-sans font-normal text-gray-400 dark:text-dark-500"> (1h </span>{{ paidPerMillion(m.pricing.cache_write_1h_price, period)
-                    }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></template
+                    > <span class="pz-nowrap"><span class="font-sans font-normal text-gray-400 dark:text-dark-500">(1h </span>{{ paidPerMillion(m.pricing.cache_write_1h_price, period) }}<span class="font-sans font-normal text-gray-400 dark:text-dark-500">)</span></span></template
                   >
                 </div>
                 <div>
@@ -309,7 +307,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
-import { platformAccentColor, platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import { platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -356,7 +354,6 @@ const props = defineProps<{
 const { t } = useI18n()
 
 /** 实付分区只从平台拿一个主色,浅底/标题/下划线全部由 scoped CSS 用 color-mix 派生。 */
-const accentStyle = computed(() => ({ '--plaza-accent': platformAccentColor(props.platform ?? '') }))
 
 const PER_MILLION = 1_000_000
 
@@ -559,18 +556,23 @@ function trimZero(n: number): string {
 </script>
 
 <style scoped>
-/* 实付分区配色统一从 --plaza-accent(平台主色)派生,新增平台无需扩展样式 */
+/* The price table on the group's paper (批 4 · 4C): neutral, the paid zone a faint ink wash (no platform tint), headers as
+   labels, prices in the one number voice (Inter Tight tabular figures, typeset layer) aligned right, the unit
+   "/ 1M token" in the accent italic. Hairline rows, no cell boxes. */
 .plaza-pricing-table {
-  --pz-title: color-mix(in srgb, var(--plaza-accent) 88%, black);
-  --pz-bg: color-mix(in srgb, var(--plaza-accent) 7%, transparent);
-  --pz-bg-hover: color-mix(in srgb, var(--plaza-accent) 13%, transparent);
+  --pz-title: var(--ink-1);
+  --pz-bg: color-mix(in oklab, var(--ink-1) 2.5%, transparent);
+  --pz-bg-hover: color-mix(in oklab, var(--ink-1) 5%, transparent);
 }
-
-.dark .plaza-pricing-table {
-  --pz-title: color-mix(in srgb, var(--plaza-accent) 70%, white);
-  --pz-bg: color-mix(in srgb, var(--plaza-accent) 6%, transparent);
-  --pz-bg-hover: color-mix(in srgb, var(--plaza-accent) 10%, transparent);
-}
+.plaza-pricing-table table { font-variant-numeric: tabular-nums; }
+.plaza-pricing-table thead th { font-size: 11px; font-weight: 500; letter-spacing: .06em; text-transform: none; color: var(--ink-3); }
+.plaza-pricing-table thead tr:nth-child(2) th { text-align: right; }
+.plaza-pricing-table tbody td:not(:first-child) { text-align: right; }
+.plaza-pricing-table tbody td:not(:first-child) :is(.flex, .space-y-0\.5) { justify-content: flex-end; }
+.plaza-pricing-table tbody td { font-family: var(--font-num); }
+.plaza-pricing-table tbody td:first-child { font-family: var(--font-ui); }
+.plaza-pricing-table :is(.rounded-md) { border-radius: var(--r-ctl); }
+.plaza-pricing-table tbody tr { border-color: var(--line); }
 
 .pz-bg,
 .pz-cell {
@@ -586,13 +588,18 @@ tbody tr:hover .pz-cell {
 }
 
 .pz-title {
-  /* color-mix 不可用的老浏览器回退为平台原色 */
-  color: var(--plaza-accent);
   color: var(--pz-title);
-  border-color: color-mix(in srgb, var(--pz-title) 30%, transparent);
+  border-color: var(--line-strong);
 }
 
+.pz-nowrap { display: inline-block; white-space: nowrap; }
+
 .pz-unit {
-  color: color-mix(in srgb, var(--pz-title) 62%, transparent);
+  font-family: var(--tp-unit, var(--font-accent));
+  font-style: italic;
+  font-size: 1.1em;
+  letter-spacing: 0;
+  font-synthesis: none;
+  color: var(--ink-3);
 }
 </style>

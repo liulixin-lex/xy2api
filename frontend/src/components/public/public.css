@@ -50,7 +50,7 @@ a.site-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offse
 }
 .pub-top__end { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .pub-foot {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 24px;
   padding: 20px var(--pub-pad) 24px; font-size: var(--fs-small); color: var(--ink-3); letter-spacing: .02em;
 }
 .pub-foot__links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
@@ -68,3 +68,19 @@ a.site-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offse
   .pub-top { padding-top: 12px; min-height: 68px; gap: 10px; }
   .pub-foot { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------------------------------------------------------------------
+   The home page's ribbon field (HomeRibbons.vue): ink tinted by the sky, so it takes the theme's light
+   --------------------------------------------------------------------- */
+.home-ribbons { display: block; width: 100%; height: 100%; overflow: visible; color: color-mix(in oklab, var(--ink-1) 52%, var(--sp-sky, var(--accent))); }
+.home-ribbons__fill { opacity: calc(var(--home-rib-a, .22) * var(--k, 1)); }
+.home-ribbons__edge { stroke-width: 1px; opacity: .7; }
+.home-ribbons__land { stroke: var(--ink-1); stroke-width: 2px; opacity: .7; }
+.home-ribbons__out { stroke-width: 1px; }
+:root[data-theme="dark"] .home-ribbons { color: color-mix(in oklab, var(--ink-1) 58%, var(--sp-sky, var(--accent))); --home-rib-a: .3; }
+:root[data-theme="dark"] .home-ribbons__edge { opacity: .4; }
+:root[data-motion="full"]:not([data-static]) .home-ribbons__band {
+  animation: home-rib-in 1400ms cubic-bezier(.16, 1, .3, 1) both;
+  animation-delay: calc(var(--i) * 70ms + 120ms);
+}
+@keyframes home-rib-in { from { opacity: 0; transform: translateX(-3%); } to { opacity: 1; transform: none; } }
