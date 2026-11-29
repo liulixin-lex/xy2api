@@ -27,7 +27,7 @@
     <div class="dsec">
       <div class="dsec__head">
         <span class="dsec__title ops-q">{{ condText }}</span>
-        <span v-if="page && page.items.length" class="dsec__read"><b class="num">{{ rangeText }}</b> / {{ fmtInt(page.total) }}</span>
+        <span v-if="page && page.items.length" class="dsec__read ops-dread"><b class="num">{{ rangeText }}</b> / {{ fmtInt(page.total) }}</span>
       </div>
       <p v-if="loading && !page" class="ops-empty">{{ t('common.loading') }}</p>
       <p v-else-if="failed" class="ops-empty ops-empty--err">{{ t('admin.ops.board.loadFailed') }}</p>

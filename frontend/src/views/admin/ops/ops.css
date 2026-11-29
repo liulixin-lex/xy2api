@@ -409,6 +409,9 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
   .ops-sys__c:nth-child(even) { border-left: 1px solid var(--line); }
   .ops-sys__c:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .ops-dkv4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* time charts: title and controls on the first line, the cursor read-out on its own line under them */
+  :is(.ops-thr, .ops-errc, .ops-swc) .cell-head__read { order: 9; flex: 1 1 100%; }
+  .ops-dread { white-space: nowrap; }
   .ops-custom { grid-template-columns: 1fr; min-width: 0; width: calc(100vw - 64px); }
   .ops-explain, .ops-form { grid-template-columns: minmax(0, 1fr); }
   .ops-logs__health { order: 9; flex: 1 1 100%; }
