@@ -18,7 +18,6 @@
   position: relative; display: inline-flex; align-items: center; gap: 4px; flex: none;
   height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-ctl);
   background: transparent; color: var(--ink-2); font-size: var(--fs-micro); line-height: 1; cursor: pointer;
-  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
 }
 .kd-copy::after { content: ''; position: absolute; inset: -9px -4px; }
 .kd-copy svg { width: 12px; height: 12px; }

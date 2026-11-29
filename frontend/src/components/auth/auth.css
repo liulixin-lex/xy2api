@@ -76,7 +76,6 @@
   position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
   display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--r-ctl);
   background: transparent; color: var(--ink-3); cursor: pointer;
-  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 .au-input-wrap__end:hover:not(:disabled) { background: var(--surface-hover); color: var(--ink-1); }
 .au-input-wrap__end:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
@@ -213,7 +212,6 @@
 .au-docs__item {
   display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 8px; margin: 0 -8px;
   color: var(--ink-1); text-decoration: none; border-radius: var(--r-ctl); font-size: var(--fs-ui);
-  transition: background-color var(--motion-fast);
 }
 .au-docs__item:hover { background: var(--surface-hover); }
 .au-docs__item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
