@@ -313,7 +313,7 @@
               :class="latencyBarClasses(row)"
               aria-hidden="true"
             ></span>
-            <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-left text-xs [&>*:nth-child(even)]:text-right">
+            <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-left text-xs [&>span:nth-child(even)]:text-right">
               <template v-if="showEndToEnd">
                 <span class="text-gray-500 dark:text-gray-400" :title="t('usage.latencyEndToEndHint')">{{ t('usage.latencyWaitShort') }}</span>
                 <span v-if="row.end_to_end_first_output_ms != null" data-testid="usage-latency-e2e" class="tabular-nums text-gray-500 dark:text-gray-400">{{ formatLatency(row.end_to_end_first_output_ms) }}</span>
