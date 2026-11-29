@@ -425,6 +425,8 @@ describe('admin UsageView columns per width', () => {
     ;(w.vm as any).applyFilters()
     await flushPromises()
     expect(w.get('[data-testid="usage-count"]').text()).toBe('common.table.count')
+    // Once on a phone: the toolbar's info row has it, the tab row above it does not repeat it.
+    expect(w.findAll('[data-testid="usage-count"]')).toHaveLength(1)
     expect(w.findComponent({ name: 'Pagination' }).props('totalExact')).toBe(true)
     list.mockResolvedValue({ items: rows, total: 1234, pages: 62 })
     ;(w.vm as any).filters = { ...(w.vm as any).filters, user_id: 7 }

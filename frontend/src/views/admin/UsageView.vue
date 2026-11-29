@@ -79,7 +79,8 @@
           data-testid="usage-detail-tabs"
           @update:model-value="switchTab($event as DetailTab)"
         />
-        <span v-if="activeTab !== 'ranking'" class="ux-list__info">
+        <!-- Desktop only: below 1024px the toolbar's own info row carries the count and the sort hint. -->
+        <span v-if="desktopView && activeTab !== 'ranking'" class="ux-list__info">
           <span v-if="countShown" class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
           <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
