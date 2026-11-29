@@ -154,7 +154,7 @@
     <AffiliateUserDrawer
       v-model:open="drawer.open"
       :user-id="drawer.userId"
-      :index="drawer.index"
+      :index="drawerIndex"
       :count="records.length"
       :record-title-key="titleKey"
       :facts="drawerFacts"
@@ -171,7 +171,7 @@
  * and its word. A row opens the drawer with the row user's affiliate overview (an e-mail opens it for that user) and
  * the row's facts; the outflows' bar records an offline withdrawal.
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
@@ -317,17 +317,22 @@ async function fetchRecords(params: ListAffiliateRecordsParams): Promise<Paginat
   return affiliatesAPI.listTransferRecords(params)
 }
 
+// Only the latest query writes the rows, the total and the loading state: an earlier one coming back late is dropped.
+let recordsSeq = 0
 async function loadRecords() {
+  const mine = ++recordsSeq
   loading.value = true
   try {
     const res = await fetchRecords(buildParams())
+    if (mine !== recordsSeq) return
     records.value = res.items || []
     pagination.total = res.total || 0
     syncedAt.value = Date.now()
   } catch (error) {
+    if (mine !== recordsSeq) return
     appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
   } finally {
-    loading.value = false
+    if (mine === recordsSeq) loading.value = false
   }
 }
 
@@ -411,15 +416,35 @@ const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.valu
 const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
 
 // ---- The drawer: a row's user (the inviter, or the outflow's user), or the user whose e-mail was clicked ----
-const drawer = reactive<{ open: boolean; index: number; userId: number | null }>({ open: false, index: -1, userId: null })
+/**
+ * A record's own key (the API gives records no id): the ledger entry, the rebate's order and parties and time, the
+ * invite's pair and time. The drawer holds its record by this key and as a snapshot, never by its place in the list.
+ */
+const recordKey = (row: AffiliateRecord): string => {
+  if ('ledger_id' in row) return `ledger:${row.ledger_id}`
+  if ('rebate_amount' in row) return `rebate:${row.order_id ?? ''}:${row.out_trade_no}:${row.inviter_id}:${row.invitee_id ?? ''}:${row.created_at}:${row.rebate_amount}`
+  return `invite:${row.inviter_id}:${row.invitee_id}:${row.created_at}`
+}
+const drawer = reactive<{ open: boolean; key: string | null; row: AffiliateRecord | null; userId: number | null }>({ open: false, key: null, row: null, userId: null })
+/** Where the drawer's record sits in the list now (previous / next walk from there), -1 when it is not on this page. */
+const drawerIndex = computed(() => (drawer.key === null ? -1 : records.value.findIndex((row) => recordKey(row) === drawer.key)))
 const rowUser = (row: AffiliateRecord) => ('user_id' in row ? row.user_id : row.inviter_id)
-const rowClass = (row: AffiliateRecord) => ({ 'is-active': drawer.open && records.value.indexOf(row) === drawer.index })
+const rowClass = (row: AffiliateRecord) => ({ 'is-active': drawer.open && recordKey(row) === drawer.key })
 const openUser = (row: AffiliateRecord, userId: number) => {
   if (!userId) return
-  drawer.index = records.value.indexOf(row)
+  drawer.key = recordKey(row)
+  drawer.row = row
   drawer.userId = userId
   drawer.open = true
 }
+// A new list (another page, a filter, a refresh): the drawer's record is found again by its key and its facts read
+// from the new row; a record no longer listed closes the drawer rather than show another record's facts.
+watch(records, (rows) => {
+  if (!drawer.open || drawer.key === null) return
+  const row = rows.find((item) => recordKey(item) === drawer.key)
+  if (row) drawer.row = row
+  else drawer.open = false
+})
 let rowClickOnControl = false
 const noteRowClickTarget = (event: MouseEvent) => {
   const target = event.target as Element | null
@@ -432,12 +457,12 @@ const onRowClick = (row: AffiliateRecord) => {
   openUser(row, rowUser(row))
 }
 const stepDrawer = (delta: number) => {
-  const row = records.value[drawer.index + delta]
+  const row = records.value[drawerIndex.value + delta]
   if (row) openUser(row, rowUser(row))
 }
-/** The row's facts under the overview, in the table's words. */
+/** The record's facts under the overview, in the table's words. */
 const drawerFacts = computed<AffiliateFact[]>(() => {
-  const row = records.value[drawer.index]
+  const row = drawer.row
   if (!row) return []
   const time = row.created_at ? formatListDateTime(row.created_at) : '—'
   if ('ledger_id' in row) {
