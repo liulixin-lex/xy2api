@@ -90,8 +90,8 @@
   --ok-ink: #04765e;
   --ok-soft: rgba(5, 162, 127, .12);
   --warn: #bf8804;
-  --warn-ink: #976202;
-  --warn-soft: rgba(191, 136, 4, .13);
+  --warn-ink: #915e01;
+  --warn-soft: rgba(191, 136, 4, .11);
   --err: #e5274e;
   --err-ink: #c41940;
   --err-soft: rgba(229, 39, 78, .10);
