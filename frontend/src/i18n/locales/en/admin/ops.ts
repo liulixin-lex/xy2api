@@ -844,7 +844,8 @@ export default {
         resetZoom: 'Reset',
         resetZoomHint: 'Reset zoom (if enabled)',
         downloadChart: 'Download',
-        downloadChartHint: 'Download chart as image'
+        downloadChartHint: 'Download chart as image',
+        downloadFailed: 'Could not save the chart image'
       },
       // The redesigned board (round 8)
       board: {

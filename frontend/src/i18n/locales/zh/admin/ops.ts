@@ -845,7 +845,8 @@ export default {
         resetZoom: '重置',
         resetZoomHint: '重置缩放（若启用）',
         downloadChart: '下载',
-        downloadChartHint: '下载图表图片'
+        downloadChartHint: '下载图表图片',
+        downloadFailed: '图表图片生成失败'
       },
       // The redesigned board (round 8)
       board: {
