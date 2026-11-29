@@ -239,7 +239,8 @@
       <template #sub>
         <span v-if="drawerRow || currentJob" class="ld-muted" data-test="batch-detail-name">
           <span>{{ (currentJob || drawerRow)!.model }}</span><span class="ld-sep">·</span><span class="ld-num">{{ formatListDateTime((currentJob || drawerRow)!.created_at * 1000) }}</span>
-          <template v-if="(currentJob || drawerRow)!.parent_batch_id"><span class="ld-sep">·</span><span data-test="batch-detail-parent">{{ t('batchImage.list.parentTask') }} <span class="ld-num">{{ (currentJob || drawerRow)!.parent_batch_id }}</span></span></template>
+          <!-- A retry names the job it retries on a line of its own (the id is long; the label stays with it). -->
+          <span v-if="(currentJob || drawerRow)!.parent_batch_id" class="block" data-test="batch-detail-parent">{{ t('batchImage.list.parentTask') }} <span class="ld-num">{{ (currentJob || drawerRow)!.parent_batch_id }}</span></span>
         </span>
       </template>
       <template v-if="drawerDisplay" #header>

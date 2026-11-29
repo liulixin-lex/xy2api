@@ -14,7 +14,8 @@
     <template #cell-id="{ row }">
       <div class="ld-c" data-test="order-id">
         <span class="ld-c__p"><span class="ld-num ld-c__p--strong">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
-        <span class="ld-c__s pd-mono">{{ row.out_trade_no }}</span>
+        <!-- The cell keeps its lines (nowrap); the trade number alone wraps, at any character, so the frozen column shows it whole. -->
+        <span class="ld-c__s pd-mono whitespace-normal">{{ row.out_trade_no }}</span>
       </div>
     </template>
     <template v-if="showUser" #cell-user_email="{ value, row }">
