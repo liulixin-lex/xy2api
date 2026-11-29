@@ -13,7 +13,7 @@
       <button
         type="button"
         data-testid="usage-ip-geo-batch"
-        class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary-600 [@media(pointer:coarse)]:min-h-10 transition-colors hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
+        class="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-primary-600 [@media(pointer:coarse)]:min-h-10 hover:bg-primary-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-400 dark:hover:bg-primary-900/30"
         :disabled="ipGeoBatchLoading || pendingIpCount === 0"
         @click="handleBatchFetchIpGeo"
       >
@@ -39,8 +39,9 @@
       >
         <!--
           手机上第一列冻结为身份列：邮箱写全，放不下时先在 @ 前换行，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
-          从 768px 起编号和“已删除”跟在邮箱后面；768–1023px（平板上也冻结）最宽 240px，邮箱超长省略、悬停看全文；
-          从 1024px 起不设上限，与改版前一样整段显示。
+          从 768px 起编号和“已删除”跟在邮箱后面，第一列照样冻结：768–1023px 最宽 240px，从 1024px 起最宽为表格可视宽度的 40%
+          （DataTable 的 .table-identity-box），其余列留出横滑的空间。表格单元格是 nowrap，所以邮箱自己设正常换行、任意处断开，
+          先在 @ 前换行，在本列里写全，不越出、不压到旁边的格子（审查 9 第 3 条）。密钥名同样。
         -->
         <template #cell-user="{ row }">
           <template v-if="identityKey === 'user'">
@@ -54,15 +55,15 @@
             ><span class="block whitespace-normal [overflow-wrap:anywhere] underline decoration-dashed underline-offset-2">{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</span></button>
             <CellEmpty v-else />
           </template>
-          <div v-else class="flex items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
+          <div v-else class="table-identity-box flex items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
             <button
               v-if="row.user?.email"
               type="button"
               data-testid="usage-user-email"
-              class="relative min-w-0 text-left font-medium text-primary-600 underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere] transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="relative min-w-0 whitespace-normal text-left font-medium text-primary-600 underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere] before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
               :title="`${row.user.email}\n${t('admin.usage.clickToViewBalance')}`"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
-            >{{ row.user.email }}</button>
+            >{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</button>
             <CellEmpty v-else />
             <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
               {{ t('admin.usage.userDeletedBadge') }}
@@ -73,7 +74,14 @@
 
         <template #cell-api_key="{ row }">
           <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
-          <span v-else-if="row.api_key?.name" class="block break-words text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]">{{ row.api_key.name }}</span>
+          <!-- Frozen (the user page's first column): the identity's share of the view from 1024px. Further right (the admin
+               page) up to 320px, as the endpoint, so a long name never outgrows the room beside the frozen column. -->
+          <span
+            v-else-if="row.api_key?.name"
+            class="block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]"
+            :class="columns[0]?.key === 'api_key' ? 'table-identity-box' : 'max-w-[320px]'"
+            data-testid="usage-key-name"
+          >{{ row.api_key.name }}</span>
           <CellEmpty v-else />
         </template>
 
@@ -250,7 +258,7 @@
               @mouseenter="showTokenTooltip($event, row)"
               @mouseleave="hideTokenTooltip"
             >
-              <div class="flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-gray-100 transition-colors group-hover:bg-blue-100 dark:bg-gray-700 dark:group-hover:bg-blue-900/50">
+              <div class="flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-gray-100 group-hover:bg-blue-100 dark:bg-gray-700 dark:group-hover:bg-blue-900/50">
                 <Icon name="infoCircle" size="xs" class="text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" />
               </div>
             </div>
@@ -278,7 +286,7 @@
             </span>
             <button
               type="button"
-              class="group relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-gray-100 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-gray-700 dark:hover:bg-blue-900/50 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
+              class="group relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-gray-100 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-gray-700 dark:hover:bg-blue-900/50 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
               :aria-label="t('usage.tierDetails.title')"
               aria-haspopup="dialog"
               data-testid="usage-tier-details"
@@ -288,7 +296,7 @@
             >
               <Icon name="infoCircle" size="xs" class="text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" />
             </button>
-            <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="whitespace-nowrap text-right text-[11px] text-orange-500 dark:text-orange-400">
+            <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="amt-account whitespace-nowrap text-right text-[11px]">
               A {{ formatUsd(accountBilled(row), 6) }}
             </span>
           </div>
@@ -342,7 +350,7 @@
               type="button"
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
-              class="relative rounded text-xs font-medium text-primary-600 underline decoration-dashed underline-offset-2 transition-colors before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
+              class="relative rounded text-xs font-medium text-primary-600 underline decoration-dashed underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
               :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
@@ -374,7 +382,7 @@
               type="button"
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
-              class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-primary-400"
+              class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-primary-400"
               :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(row.created_at) })"
               :title="t('usage.requestDetail.button')"
               aria-haspopup="dialog"
@@ -392,7 +400,7 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
               :class="copiedRequestId === row.request_id ? 'text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               @click.stop="copyRequestId(row.request_id)"
@@ -410,7 +418,7 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
               :class="copiedRequestId === row.upstream_request_id ? 'text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.upstream_request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               @click.stop="copyUpstreamRequestId(row.upstream_request_id)"

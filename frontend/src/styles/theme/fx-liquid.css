@@ -117,7 +117,8 @@
   -webkit-backdrop-filter: blur(var(--fx-blur)) saturate(var(--fx-sat)) brightness(var(--fx-bright));
   backdrop-filter: blur(var(--fx-blur)) saturate(var(--fx-sat)) brightness(var(--fx-bright));
   box-shadow: var(--fx-drop);
-  transition: box-shadow var(--motion-base) var(--ease-out);
+  /* 吸顶时影直接切换，不做动画（只对 transform、opacity 做动画；审查 9 第 10 条）：吸顶的柔和由雾带 .bars::before 的 opacity 渐显承担 */
+  transition: none;
 }
 /* Chromium：透镜（位移图由 JS 生成，写在元素的 --fx-lens 上） */
 :root[data-fx~="liquid"]:not([data-transparency="reduce"]) .cbar.fx-lensed,
@@ -235,9 +236,14 @@
 }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .tgl__knob { transition: none; }
 /* 深色下关着的圆钮用亮珠（主控 11-28 深夜，回应 K3「待主控 1」）：暗珠落在灰槽上像一颗深色珠子。
-   开着时轨道是亮的强调色，圆钮保持深色才分得开；两态之间颜色淡入淡出 */
-:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral) .tgl__knob { transition: background-color 200ms var(--ease-out); }
-:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral):not([aria-checked="true"]) .tgl__knob { background-color: var(--ink-2); }
+   开着时轨道是亮的强调色，圆钮保持深色才分得开；两态之间淡入淡出。亮珠是圆钮上的一层（::before，带同样的高光），
+   只过渡它的 opacity，不对颜色做动画（审查 9 第 10 条） */
+:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral) .tgl__knob::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background-color: var(--ink-2); background-image: inherit;
+  opacity: 0; transition: opacity 200ms var(--ease-out);
+}
+:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral):not([aria-checked="true"]) .tgl__knob::before { opacity: 1; }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .tgl:active .tgl__knob {
   transform: scaleX(1.3); transition: transform 140ms var(--ease-out);
 }

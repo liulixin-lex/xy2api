@@ -366,8 +366,9 @@ const SubLine = defineComponent({
       }
       return [
         h('span', [t('admin.insight.usage.kpi.standard'), ' ', b(compact(reading ? (row?.cost ?? null) : st?.total_cost, 'money'))]),
-        // The account's billing in the list's "A $…" orange (original stats cards and table)
-        h('span', { class: { 'is-static': reading } }, [t('admin.insight.usage.kpi.accountCost'), ' ', h('b', [h('span', { class: 'text-orange-500 dark:text-orange-400', 'data-testid': 'usage-kpi-account-cost' }, compact(st?.total_account_cost, 'money'))]), ...(reading ? [rangeOnly()] : [])])
+        // The account's billing in the list's "A $…" orange (original stats cards and table): the account-charge token,
+        // 4.5:1 on the paper in both themes (review 9 #7)
+        h('span', { class: { 'is-static': reading } }, [t('admin.insight.usage.kpi.accountCost'), ' ', h('b', [h('span', { class: 'amt-account', 'data-testid': 'usage-kpi-account-cost' }, compact(st?.total_account_cost, 'money'))]), ...(reading ? [rangeOnly()] : [])])
       ]
     }
   }

@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { ref } from 'vue'
 import UsageInsightPaper from '../UsageInsightPaper.vue'
 import { AreaChart } from '@/components/viz'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 const api = vi.hoisted(() => ({ getUserBreakdown: vi.fn() }))
 vi.mock('@/api/admin/dashboard', () => ({ getUserBreakdown: api.getUserBreakdown }))
@@ -68,7 +69,19 @@ describe('UsageInsightPaper', () => {
     expect(slow.get('[data-testid="usage-avg-dur"] .n').classes()).toContain('text-orange-600')
     expect(slow.get('[data-testid="usage-p50"] .n').classes()).toContain('text-amber-600')
     const cost = mountPaper({ metric: 'cost' })
-    expect(cost.get('[data-testid="usage-kpi-account-cost"]').classes()).toEqual(expect.arrayContaining(['text-orange-500', 'dark:text-orange-400']))
+    expect(cost.get('[data-testid="usage-kpi-account-cost"]').classes()).toContain('amt-account')
+  })
+
+  // Review 9 #7: the KPI's account cost, with the app's CSS: the list's account-charge colour, 4.5:1 on the paper.
+  it.each<Theme>(['light', 'dark'])('%s: the account cost reads in the account-charge colour at 4.5:1 on the paper', async (theme) => {
+    setTheme(theme)
+    const w = mountPaper({ metric: 'cost' })
+    const remove = await applyAppStyles({ files: ['components/admin/dashboard/dashboard.css'] })
+    const got = textColor(w.get('[data-testid="usage-kpi-account-cost"]').element)
+    expect(sameColor(got, parseColor(getComputedStyle(document.documentElement).getPropertyValue('--amt-account')))).toBe(true)
+    expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    remove()
+    setTheme('light')
   })
 
   it('says the P50 is loading or unknown while the stats are not this filter\'s', () => {
