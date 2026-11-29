@@ -127,7 +127,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
   background: var(--bar-bg); border: 1px solid var(--bar-border); border-radius: var(--bar-radius);
   box-shadow: var(--bar-rest-shadow);
   -webkit-backdrop-filter: var(--bar-rest-filter); backdrop-filter: var(--bar-rest-filter);
-  transition: box-shadow var(--motion-base) var(--ease-out), background-color var(--motion-base) var(--ease-out);
+  /* 吸顶时底和影直接切换（只对 transform、opacity 做动画；审查 9 第 10 条），雾带 .bars::before 用 opacity 渐显 */
 }
 .cbar { flex: 1; min-width: 0; container-type: inline-size; container-name: cbar; }
 .tbar { flex: none; padding: 0 6px; gap: 2px; }
