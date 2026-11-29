@@ -396,15 +396,15 @@ function onMore(item: MenuItem) {
 }
 .pa-events__who {
   min-width: 150px;
-  max-width: 200px;
+  max-width: 180px;
 }
 .pa-events__key {
   min-width: 96px;
-  max-width: 160px;
+  max-width: 140px;
 }
 .pa-events__route {
-  min-width: 150px;
-  max-width: 180px;
+  min-width: 140px;
+  max-width: 160px;
 }
 .pa-events__result {
   min-width: 112px;
@@ -413,7 +413,7 @@ function onMore(item: MenuItem) {
 .pa-events__preview {
   display: block;
   min-width: 180px;
-  max-width: 220px;
+  max-width: 200px;
   color: var(--ink-2);
   overflow-wrap: anywhere;
   font-size: var(--fs-small);

@@ -155,11 +155,11 @@
 
             <!-- The value right-aligned: an amount, a count of days with the group under it, or a concurrency step. -->
             <template #cell-value="{ value, row }">
-              <div class="ld-c ld-c--end">
+              <div class="ld-c ld-c--end cd-wrap redeem-value">
                 <span v-if="row.type === 'balance' || row.type === 'admin_balance'" class="ld-c__p ld-num ld-c__p--strong" :class="value < 0 ? 'ld-err' : value > 0 ? 'amt-paid' : ''">{{ moneyText(row.type, value) }}</span>
                 <template v-else-if="row.type === 'subscription'">
                   <span class="ld-c__p ld-num ld-c__p--strong">{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</span>
-                  <GroupBadge v-if="row.group" :name="row.group.name" :platform="row.group.platform" :subscription-type="row.group.subscription_type" />
+                  <span v-if="row.group" class="ld-c__s redeem-group" :data-pf="row.group.platform || undefined">{{ row.group.name }}</span>
                 </template>
                 <span v-else-if="row.type === 'invitation'" class="ld-muted">—</span>
                 <span v-else class="ld-c__p ld-num ld-c__p--strong">{{ value }}</span>
@@ -174,7 +174,7 @@
 
             <!-- Who used it and when, on two lines (sorted by the time). -->
             <template #cell-used_at="{ row }">
-              <div v-if="row.user?.email || row.used_by" class="ld-c cd-wrap">
+              <div v-if="row.user?.email || row.used_by" class="ld-c cd-wrap redeem-user">
                 <span class="ld-c__p"><CdEmail v-if="row.user?.email" :email="row.user.email" /><template v-else>{{ t('admin.redeem.userPrefix', { id: row.used_by }) }}</template></span>
                 <span v-if="row.used_at" class="ld-c__s ld-num">{{ formatListDateTime(row.used_at) }}</span>
               </div>
@@ -1191,9 +1191,19 @@ onUnmounted(() => {
   justify-content: center;
   cursor: pointer;
 }
-/* The code's notes wrap under it rather than widen the table. */
+/* The code's notes, the subscription's group and the user take more lines rather than widen the table. */
 .redeem-code {
-  --cd-wrap: 320px;
+  --cd-wrap: 260px;
+}
+.redeem-value {
+  --cd-wrap: 160px;
+}
+.redeem-user {
+  --cd-wrap: 180px;
+}
+/* The subscription's group in its platform's ink (theme/accents.css). */
+.redeem-group[data-pf] {
+  color: var(--pf-ink);
 }
 @media (pointer: coarse) {
   .redeem-check {

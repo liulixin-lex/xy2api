@@ -253,7 +253,7 @@
                 <template #cell-highest="{ row }">
                   <div class="ld-c rc-c-high">
                     <span class="ld-c__p">{{ row.highest_category || '-' }}</span>
-                    <span class="ld-c__s ld-num">{{ percent(row.highest_score) }}</span>
+                    <span class="ld-c__s ld-num" :class="{ 'ld-err': overThreshold(row) }" data-test="risk-score">{{ percent(row.highest_score) }}</span>
                     <span v-if="row.matched_keyword" class="ld-c__s rc-hit">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
                   </div>
                 </template>
@@ -2006,6 +2006,12 @@ function percent(value: number): string {
   return `${(value * 100).toFixed(1)}%`
 }
 
+/** The record's highest score at or over the threshold its category had when it was judged. */
+function overThreshold(row: ContentModerationLog): boolean {
+  const threshold = row.threshold_snapshot?.[row.highest_category]
+  return typeof threshold === 'number' && Number.isFinite(row.highest_score) && row.highest_score >= threshold
+}
+
 function percentWidth(value: number): string {
   if (!Number.isFinite(value)) return '0%'
   return `${Math.min(100, Math.max(0, value * 100)).toFixed(1)}%`
@@ -2583,24 +2589,24 @@ onUnmounted(() => {
 }
 .rc-c-user {
   min-width: 140px;
-  max-width: 180px;
+  max-width: 160px;
 }
 .rc-c-route {
   min-width: 120px;
-  max-width: 160px;
+  max-width: 140px;
 }
 .rc-c-high {
   min-width: 96px;
-  max-width: 150px;
+  max-width: 130px;
 }
 .rc-c-act {
   min-width: 88px;
-  max-width: 130px;
+  max-width: 120px;
 }
 .rc-c-input {
   display: block;
-  min-width: 170px;
-  max-width: 200px;
+  min-width: 160px;
+  max-width: 170px;
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 18px;

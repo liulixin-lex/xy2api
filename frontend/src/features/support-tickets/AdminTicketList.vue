@@ -31,7 +31,7 @@
 
     <template #table>
       <!-- From 768px the paper's first block (batch 3 page guide §1): the keyword, the status, the category, the range. -->
-      <ListToolRow v-if="!phone" :search="keyword" :placeholder="t('supportTickets.filters.keywordPlaceholder')" :range="pageRange" data-testid="ticket-keyword-row" @update:search="onKeyword">
+      <ListToolRow v-if="!phone" class="tk-tools" :search="keyword" :placeholder="t('supportTickets.filters.keywordPlaceholder')" :range="pageRange" data-testid="ticket-keyword-row" @update:search="onKeyword">
         <UiSegmented v-model="status" size="sm" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-status-filter" />
         <Select v-if="categories.length" v-model="category" size="sm" class="tk-filter" :options="categoryOptions" :aria-label="t('supportTickets.filters.allCategories')" data-testid="ticket-category-filter" />
       </ListToolRow>
@@ -265,6 +265,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The search names three things; it takes the room its placeholder needs. */
+.tk-tools :deep(.ld-search) {
+  width: 264px;
+}
 .tk-title {
   min-width: 240px;
   max-width: 480px;

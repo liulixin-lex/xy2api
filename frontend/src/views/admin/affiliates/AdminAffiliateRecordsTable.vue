@@ -134,8 +134,12 @@
               <CellEmpty v-if="row[key] === null || row[key] === undefined" />
               <span v-else class="ld-num">{{ money(row[key]) }}</span>
             </template>
+            <!-- The time over its day (as the risk records), so the column stays narrow. -->
             <template #cell-created_at="{ row }">
-              <span v-if="row.created_at" class="ld-num ld-muted">{{ formatListDateTime(row.created_at) }}</span>
+              <div v-if="row.created_at" class="ld-c">
+                <span class="ld-c__p ld-num">{{ timeOf(row.created_at) }}</span>
+                <span class="ld-c__s ld-num">{{ dayOf(row.created_at) }}</span>
+              </div>
               <CellEmpty v-else />
             </template>
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
@@ -390,6 +394,9 @@ function formatAmount(value: number | null | undefined): string {
   return Number(value || 0).toFixed(2)
 }
 const money = (value: number | null | undefined) => `$${formatAmount(value)}`
+/** A list time ("11-29 05:27:29", with the year when not this year) as its time and its day. */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
 
 // ---- The bar: "updated at", the dates as one chip ----
 const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
@@ -494,6 +501,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* Two e-mails a row: each takes a second line before the table outgrows 1440 with the nav. */
+.ld-table :deep(.cd-wrap) {
+  --cd-wrap: 160px;
+}
 /* The search names three things; it takes the room its placeholder needs. */
 .aff-tools :deep(.ld-search) {
   width: 264px;

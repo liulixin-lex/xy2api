@@ -46,9 +46,8 @@
         <aside class="td-rail">
           <section class="paper" data-testid="ticket-facts"><div class="td-facts">
             <h3 class="dsec__title">{{ t('supportTickets.columns.ticket') }}</h3>
+            <!-- The status is the bar's (it stays in view while the thread scrolls), not repeated here. -->
             <dl class="ld-kv td-kv">
-              <dt>{{ t('supportTickets.columns.status') }}</dt>
-              <dd><span class="ld-state" :class="{ 'is-quiet': detail.ticket.status === 'closed' }"><StatusDot :tone="ticketTone(detail.ticket.status)" />{{ t(`supportTickets.status.${detail.ticket.status}`) }}</span></dd>
               <dt>{{ t('supportTickets.columns.messages') }}</dt>
               <dd class="ld-num">{{ detail.ticket.message_count }}</dd>
               <dt>{{ t('supportTickets.columns.updated') }}</dt>
