@@ -279,9 +279,19 @@ async function fitPages() {
     fitting = false
   }
 }
+/* The row is measured in the next frame, with that frame's layout: a new total arrives with a new list, and reading the
+   row's width right then would lay the whole page out once more (a full-page table switching filters). */
+let fitFrame = 0
+function fitSoon() {
+  if (fitFrame) return
+  fitFrame = requestAnimationFrame(() => {
+    fitFrame = 0
+    void fitPages()
+  })
+}
 // Touch sizes and wraps the row differently (the styles' own query): a change of pointer refits too.
 const coarse = useMediaQuery('(pointer: coarse)')
-watch(() => [props.page, props.total, props.pageSize, coarse.value], () => { void fitPages() }, { flush: 'post' })
+watch(() => [props.page, props.total, props.pageSize, coarse.value], fitSoon)
 let observer: ResizeObserver | null = null
 let lastWidth = -1
 onMounted(() => {
@@ -296,7 +306,10 @@ onMounted(() => {
   })
   observer.observe(wideRef.value.parentElement)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  if (fitFrame) cancelAnimationFrame(fitFrame)
+})
 
 const goToPage = (newPage: number) => {
   if (newPage >= 1 && newPage <= totalPages.value && newPage !== props.page) {

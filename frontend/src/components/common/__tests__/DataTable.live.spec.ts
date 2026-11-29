@@ -70,6 +70,9 @@ describe('DataTable row classes', () => {
   })
 })
 
+/** A new batch goes back to the top in the next frame (measured with that frame's layout) */
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
 describe('DataTable scroll to top', () => {
   it('scrolls the desktop table up on its own sort and on a batch with no row in common, not on reloads of the same rows', async () => {
     stubViewport(true)
@@ -79,9 +82,12 @@ describe('DataTable scroll to top', () => {
 
     await wrapper.setProps({ data: rows(2, 3, 4) }) // a reload after a row action
     await wrapper.setProps({ data: rows(2, 3, 4) }) // a passive update: new objects, same rows
+    await frame()
     expect(top()).toBe(300)
 
     await wrapper.setProps({ data: rows(7, 8, 9) }) // another page
+    expect(top()).toBe(300) // not while the rows are being applied
+    await frame()
     expect(top()).toBe(0)
 
     trackScrollTop(wrapper.get('.table-wrapper').element, 300)
@@ -112,8 +118,10 @@ describe('DataTable scroll to top', () => {
     placeAt(wrapper.element, -400)
 
     await wrapper.setProps({ data: rows(1, 3) })
+    await frame()
     expect(scrollBy).not.toHaveBeenCalled()
     await wrapper.setProps({ data: rows(5, 6) })
+    await frame()
     expect(scrollBy).toHaveBeenCalledWith(0, -400)
 
     scrollBy.mockClear()

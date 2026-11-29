@@ -113,13 +113,27 @@ function place(animate: boolean) {
   )
 }
 
+/* The thumb is measured in the next frame, with the frame's own layout, never right after the choice changes: a page
+   that re-renders on that change (a filter switching a whole-page table) would otherwise lay out twice. */
+let frame = 0
+let frameAnimates = false
+function placeSoon(animate: boolean) {
+  frameAnimates = frameAnimates || animate
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    const a = frameAnimates
+    frameAnimates = false
+    place(a)
+  })
+}
 watch(
   () => props.modelValue,
-  () => void nextTick(() => place(true))
+  () => placeSoon(true)
 )
 watch(
   () => props.options.map((o) => `${o.value}:${o.label}`).join('|'),
-  () => void nextTick(() => place(false))
+  () => placeSoon(false)
 )
 
 onMounted(() => {
@@ -135,5 +149,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect()
   slide?.cancel()
+  if (frame) cancelAnimationFrame(frame)
 })
 </script>

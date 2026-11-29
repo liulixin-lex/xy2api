@@ -24,12 +24,18 @@ function mountWide(props: Record<string, unknown>, rowWidth = ROW) {
 }
 const pages = (wrapper: ReturnType<typeof mountWide>) =>
   wrapper.findAll('nav[aria-label="Pagination"] button').map((button) => button.text()).filter(Boolean)
+/** The row is fitted in the next animation frame */
+const settle = async () => {
+  await flushPromises()
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  await flushPromises()
+}
 
 describe('Pagination fits its pages to the wide row', () => {
   it('drops pages either side of the current one until the row holds them', async () => {
     const wrapper = mountWide({ total: 200_000, page: 4999 })
     await wrapper.setProps({ page: 5000 })
-    await flushPromises()
+    await settle()
     // 2 either side would be 11 buttons (550px), 1 would be 9 (450px): 0 leaves 7 (350px).
     expect(pages(wrapper)).toEqual(['1', '...', '5000', '...', '10000'])
   })
@@ -37,23 +43,23 @@ describe('Pagination fits its pages to the wide row', () => {
   it('keeps two either side where they fit, and refits when the page changes', async () => {
     const wrapper = mountWide({ total: 100, page: 1 })
     await wrapper.setProps({ page: 2 })
-    await flushPromises()
+    await settle()
     expect(pages(wrapper)).toEqual(['1', '2', '3', '4', '5'])
     // Page 3 of 10,000: 2 either side would be 9 buttons (450px), 1 leaves 8 (400px).
     await wrapper.setProps({ total: 200_000, page: 3 })
-    await flushPromises()
+    await settle()
     expect(pages(wrapper)).toEqual(['1', '2', '3', '4', '...', '10000'])
   })
 
   it('gives the pages a line of their own only when none either side still does not fit', async () => {
     const wide = mountWide({ total: 200_000, page: 4999 })
     await wide.setProps({ page: 5000 })
-    await flushPromises()
+    await settle()
     expect(wide.get('.pager-wide').classes()).not.toContain('pager-wide--wrap')
 
     const narrow = mountWide({ total: 200_000, page: 4999 }, 300)
     await narrow.setProps({ page: 5000 })
-    await flushPromises()
+    await settle()
     expect(pages(narrow)).toEqual(['1', '...', '5000', '...', '10000'])
     expect(narrow.get('.pager-wide').classes()).toContain('pager-wide--wrap')
   })

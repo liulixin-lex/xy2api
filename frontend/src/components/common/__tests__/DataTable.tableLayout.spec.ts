@@ -49,6 +49,23 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** A ResizeObserver that reports when told (the setup's stub never does): the table reads its sideways scroll in the
+ *  observer's callback only, after the browser's layout. */
+const resizeCallbacks: ResizeObserverCallback[] = []
+class ReportingResizeObserver {
+  constructor(cb: ResizeObserverCallback) {
+    resizeCallbacks.push(cb)
+  }
+  observe = vi.fn()
+  unobserve = vi.fn()
+  disconnect = vi.fn()
+}
+function useReportingResizeObserver() {
+  resizeCallbacks.length = 0
+  vi.stubGlobal('ResizeObserver', ReportingResizeObserver)
+}
+const reportResize = (target: Element) => resizeCallbacks.forEach((cb) => cb([{ target } as ResizeObserverEntry], {} as ResizeObserver))
+
 describe('DataTable below 1024px', () => {
   it('mounts the table with its sticky header on a phone', () => {
     stubPhone()
@@ -144,6 +161,7 @@ describe('DataTable below 1024px', () => {
   // header; a control the browser leaves partly covered is scrolled clear.
   it('keeps keyboard focus clear of the frozen columns and the header', async () => {
     stubPhone()
+    useReportingResizeObserver()
     const rect = (left: number, width: number, top = 0, height = 40) => () => ({ left, width, right: left + width, top, height, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect
     const wrapper = mount(DataTable, {
       attachTo: document.body,
@@ -161,9 +179,10 @@ describe('DataTable below 1024px', () => {
     Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => 600 })
     let left = 100
     Object.defineProperty(box, 'scrollLeft', { configurable: true, get: () => left, set: (value: number) => { left = value } })
-    window.dispatchEvent(new Event('resize'))
     await wrapper.setProps({ data: rows(1, 2) })
     await nextTick()
+    await nextTick()
+    reportResize(box.querySelector('table')!)
     await nextTick()
     expect(box.style.scrollPaddingLeft).toBe('184px')
     expect(box.style.scrollPaddingRight).toBe('44px')
@@ -185,6 +204,7 @@ describe('DataTable below 1024px', () => {
   // Opus review, suggestion 5: a table area that scrolls sideways is a named region that takes keyboard focus.
   it('names its scroll area and lets it take keyboard focus while it scrolls sideways', async () => {
     stubPhone()
+    useReportingResizeObserver()
     const wrapper = mount(DataTable, { props: { scrollLabel: 'Accounts', columns, data: rows(1), rowKey: 'id' } })
     const box = wrapper.get('.table-wrapper')
     expect(box.attributes('role')).toBe('region')
@@ -194,6 +214,10 @@ describe('DataTable below 1024px', () => {
     Object.defineProperty(box.element, 'scrollWidth', { configurable: true, get: () => 900 })
     await wrapper.setProps({ data: rows(1, 2) })
     await nextTick()
+    await nextTick()
+    // new rows alone do not read the layout; the table's resize does
+    expect(box.attributes('tabindex')).toBeUndefined()
+    reportResize(box.element.querySelector('table')!)
     await nextTick()
     expect(box.attributes('tabindex')).toBe('0')
     expect(mount(DataTable, { props: { columns, data: rows(1) } }).get('.table-wrapper').attributes('role')).toBeUndefined()
