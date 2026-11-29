@@ -221,9 +221,10 @@
   --amt-paid: var(--color-emerald-700);
   --amt-account: var(--color-orange-700);
 
-  /* Rate multipliers: under 1× green, 1× neutral, over 1× amber. */
+  /* Rate multipliers: under 1× green, 1× neutral, over 1× amber (the warning ink: amber-700 leans orange-brown, too
+     near the brand orange's words; round 10). */
   --rate-low: var(--color-emerald-700);
-  --rate-high: var(--color-amber-700);
+  --rate-high: var(--warn-ink);
 
   /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). Their own names: --rank-1 … -5
      are the charts' ramp from the metric colour (theme/core.css, re-set on every data-rank-scope). */
@@ -238,7 +239,6 @@
   --amt-paid: var(--color-emerald-300);
   --amt-account: var(--color-orange-300);
   --rate-low: var(--color-emerald-300);
-  --rate-high: var(--color-amber-300);
   --medal-1: oklch(86% 0.12 88);
   --medal-2: oklch(85% 0.012 66);
   --medal-3: oklch(80% 0.10 52);
