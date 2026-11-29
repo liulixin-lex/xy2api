@@ -151,7 +151,8 @@ describe('批量出图任务页:列表页型', () => {
 
     const pager = wrapper.findComponent(PagerStub)
     expect(pager.props('totalExact')).toBe(false)
-    expect(pager.props('total')).toBe(3)
+    // 一整页再加一:本页删掉记录后,下一页也不会消失
+    expect(pager.props('total')).toBe((pager.props('pageSize') as number) + 1)
     expect(wrapper.find('[data-test="batch-tools"] [data-test="list-range"]').text()).toBe('1–2')
   })
 

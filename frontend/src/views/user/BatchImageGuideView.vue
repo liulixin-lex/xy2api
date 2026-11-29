@@ -1323,12 +1323,13 @@ function removeFilterTag(key: string) {
 }
 
 /**
- * The list counts by cursor: no total. The pager takes "the end of this page, plus one" while a next page exists
- * (Pagination's totalExact = false); the tool row reads "1–20" then, "1–14 / 14" on the last page.
+ * The list counts by cursor: no total. While a next page exists the pager takes "a full page, plus one" (Pagination's
+ * totalExact = false), so a record deleted from this page does not take the next page away; the tool row reads
+ * "1–20" then, "1–14 / 14" on the last page.
  */
 const pageFrom = computed(() => (batchJobs.value.length ? (pagination.page - 1) * pagination.page_size + 1 : 0))
 const pageTo = computed(() => (pagination.page - 1) * pagination.page_size + batchJobs.value.length)
-const pagerTotal = computed(() => pageTo.value + (pagination.has_more ? 1 : 0))
+const pagerTotal = computed(() => (pagination.has_more ? pagination.page * pagination.page_size + 1 : pageTo.value))
 const rangeText = computed(() => {
   if (!batchJobs.value.length) return '0 / 0'
   return pagination.has_more
