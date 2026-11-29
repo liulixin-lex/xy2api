@@ -318,6 +318,18 @@
     padding: 0;
   }
   .btn--icon.btn--sm { width: 28px; }
+  /* A floating bar's folded button (theme/shell.css: the bar's fit-3 and a tight bulk bar; theme/phone.css: a phone's
+     closed bar): its icon alone, no side padding. Here, after .btn and its sizes in this layer, it wins without
+     !important; in the theme's layer the 14px sides left the 16px icon 4px wide. */
+  .cbar.fit-3 .cbar__actions .btn--foldable,
+  .cbar__bulk.is-tight .btn--foldable {
+    padding: 0;
+  }
+  @media (max-width: 820px) {
+    .cbar[class*='fit-']:not(.m-open) .cbar__actions .btn--foldable {
+      padding: 0;
+    }
+  }
 
   /* ============ 输入框样式（改版：控件 2px 圆角、1px 线；聚焦时外框换强调色加一圈淡光）============ */
   .input {

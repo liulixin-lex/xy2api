@@ -143,7 +143,7 @@ body { overflow-x: hidden; }
 /* The desktop's step-by-step giving way is for a narrow desktop; on a phone folding and opening do that work */
 .cbar[class*="fit-"] .cbar__actions .btn--foldable .btn__label { display: inline; }
 .cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable .btn__label { display: none; }
-.cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable { width: 40px; padding: 0; }
+.cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable { width: 40px; } /* its padding: style.css, beside .btn */
 /* The mist behind the open bar: the ambient light's tint, not a grey screen */
 .m-bar-scrim {
   position: fixed; inset: 0; z-index: -2; background: var(--m-scrim); opacity: 0; pointer-events: none;
