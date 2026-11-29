@@ -1,0 +1,20 @@
+// Batch 3D redesigned pages: audit logs, announcements, support tickets, risk control, prompt audit and the ops
+// dialogs (settings, alert rules, error and request details).
+export default {
+  auditDesk: {
+    rangeAll: '全部',
+    rangeChip: '时段',
+    custom: {
+      fill: '请填写开始和结束时间',
+      order: '结束时间需晚于开始时间',
+      apply: '应用'
+    },
+    open: '查看详情',
+    drawer: {
+      request: '请求',
+      actor: '操作者',
+      path: '路径',
+      none: '无'
+    }
+  }
+}

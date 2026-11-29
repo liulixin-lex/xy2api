@@ -15,6 +15,7 @@ import insight from './insight'
 import accountsDesk from './accountsDesk'
 import settingsDesk from './settingsDesk'
 import listDesk from './listDesk'
+import desk3d from './desk3d'
 
 export default {
   ...overview,
@@ -34,4 +35,5 @@ export default {
   ...accountsDesk,
   ...settingsDesk,
   ...listDesk,
+  ...desk3d,
 }
