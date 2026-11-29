@@ -242,6 +242,8 @@ export default {
     alwaysMotionGlass: '始终开启动效与玻璃',
     reduceMotion: '减少动态效果',
     tools: '工具',
+    language: '语言',
+    languageCurrent: '语言：{name}',
     updatedAt: '更新于',
     autoRefreshShort: '自动',
     autoRefreshEvery: '每 {n} 秒',
