@@ -238,10 +238,10 @@ body { overflow-x: hidden; }
 /* The sheets: the same glass, denser (their content is). The space and liquid layers give the sidebar, drawers,
    popovers and dialogs their desktop material with stronger selectors (and dialogs sit in a later layer): a phone's
    material is set here and nothing else may change it. */
-.sidebar, .drawer, .pop, .modal-content:not(.cp-panel) {
+.sidebar, .drawer, .pop, .modal-content, .select-sheet {
   --m-glass-a: var(--m-glass-sheet); --m-glass-a-edge: calc(var(--m-glass-sheet) - 10%);
 }
-:root .sidebar, :root .drawer, :root .pop, :root .modal-content:not(.cp-panel) {
+:root .sidebar, :root .drawer, :root .pop, :root .modal-content, :root .select-sheet {
   background:
     radial-gradient(90% 140% at 6% -50%, var(--m-sheen) 0%, transparent 60%),
     linear-gradient(180deg,
@@ -253,15 +253,28 @@ body { overflow-x: hidden; }
 }
 /* A sheet is open: the tab bar and the dock step aside and drop their frost (on screen at most four backdrop-filters:
    the two bars, the fog band and the sheet). */
-:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > [data-base-dialog], body > .cp-overlay) :is(.m-tabbar, .m-dock) {
+:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > .select-sheet, body > [data-base-dialog], body > .cp-overlay, body > .ann-overlay) :is(.m-tabbar, .m-dock) {
   -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0; transform: translateY(24px); pointer-events: none;
 }
+/* Something is open above (the overlay stack makes the page and every layer under the top modal one inert): what lies
+   under it turns solid and drops its frost until that layer closes — the bars and the sticky fog under any sheet, the
+   "all" sheet, a drawer, a popover or a dialog under the one opened from it. On every path the screen holds the top
+   sheet's frost alone (the budget is four). */
+#app[inert] :is(.cbar, .tbar) {
+  --fx-a: 100% !important; --fx-a-edge: 100% !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+#app[inert] .bars::before { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root :is(.sidebar.is-mobile-open[inert], .drawer-host[inert] .drawer, .pop[inert], [data-base-dialog][inert] .modal-content, .select-sheet[inert]) {
+  --m-glass-a: 100%; --m-glass-a-edge: 100%;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
 /* Reduced transparency: solid, the sheen and the shadow stay */
-:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content:not(.cp-panel)) {
+:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content, .select-sheet) {
   --m-glass-a: 100%; --m-glass-a-edge: 100%; --m-glass-tint: var(--glass-solid, var(--surface-elevated));
 }
 :root[data-transparency="reduce"] :is(.m-tabbar, .m-dock) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content:not(.cp-panel)) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content, .select-sheet) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 /* The bottom sheet's shape: on the bottom edge, 14px corners on top, the grab on top, the home indicator's room below */
 :root:root .sidebar, :root:root .drawer {
@@ -358,6 +371,18 @@ body { overflow-x: hidden; }
   transform: translateY(16px);
 }
 :root:root .pop.is-open { transform: none; }
+/* Select's list (Select.vue): the same sheet on the bottom edge, its options scrolling under the search box; it rises
+   instead of growing from the trigger */
+:root:root .select-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; min-width: 0; max-width: none;
+  max-height: calc(100dvh - var(--m-safe-t) - 28px); display: flex; flex-direction: column;
+  border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0; padding: 0 10px calc(var(--m-safe-b) + 12px);
+}
+.select-sheet .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
+:root:root .select-sheet .select-options { min-height: 0; max-height: none; flex: 1 1 auto; overscroll-behavior: contain; padding: 0; }
+:root:root .select-sheet .select-option { min-height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
+:root:root .select-sheet .select-search { margin: 0 4px 6px; }
+:root:root .select-sheet.select-dropdown-enter-from, :root:root .select-sheet.select-dropdown-leave-to { transform: translateY(16px); }
 :root:root .pop.pop--pad { padding: 0 18px 16px; }
 .pop .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
 .pop.pop--pad .m-grab { margin: 0 -18px 6px; width: calc(100% + 36px); }
@@ -370,17 +395,21 @@ body { overflow-x: hidden; }
 }
 .m-pop-scrim.is-on { opacity: 1; transition: opacity var(--motion-base) var(--ease-out); }
 .palette-host { padding-top: calc(var(--m-safe-t) + 8px); }
-.palette, .cp-panel { width: calc(100vw - 16px); border-radius: var(--m-sheet-r) !important; }
-.cp-overlay { padding: calc(var(--m-safe-t) + 8px) 8px 0 !important; }
+.palette { width: calc(100vw - 16px); border-radius: var(--m-sheet-r) !important; }
 .palette__list { max-height: 56dvh; }
+/* ⌘K is the shell's bottom sheet (CommandPalette): the grab, the dialog's corners and material, its list above the
+   home indicator */
+.cp-panel .m-grab { margin-bottom: -6px; }
+:root:root .cp-list { max-height: min(56dvh, 420px); }
+:root:root .cp-item { min-height: 48px; font-size: 15px; }
 .palette__item { height: 48px; font-size: 15px; }
 
 /* ---------------------------------------------------------------------
    7. Dialogs (BaseDialog, BottomSheet): on a phone every dialog takes the sheet placement (BaseDialog); here its glass,
       its corners and room under the status bar. Dialog styles sit in a later layer than this file: !important.
    --------------------------------------------------------------------- */
-:root .modal-overlay:not(.cp-overlay) { background: var(--m-scrim) !important; }
-:root .modal-content:not(.cp-panel) {
+:root .modal-overlay { background: var(--m-scrim) !important; }
+:root .modal-content {
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0 !important;
   max-height: calc(100dvh - var(--m-safe-t) - 20px) !important;
 }
@@ -398,6 +427,7 @@ body { overflow-x: hidden; }
   .m-dock { left: 0; right: 0; width: min(600px, 100% - 2 * var(--gutter)); margin-inline: auto; }
   :root:root .sidebar, :root:root .drawer { left: 0; right: 0; width: min(620px, 100%); margin-inline: auto; }
   :root:root .pop { left: 0 !important; right: 0 !important; width: min(520px, 100% - 16px); margin-inline: auto; }
+  :root:root .select-sheet { width: min(620px, 100%); margin-inline: auto; }
   :root .modal-content { width: min(620px, 100%) !important; max-width: 620px !important; }
   :root .modal-overlay { justify-content: center !important; }
 }

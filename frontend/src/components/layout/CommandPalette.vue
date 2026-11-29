@@ -3,8 +3,9 @@
     <Transition name="modal" @after-leave="restoreFocus">
       <div
         v-if="open"
-        class="modal-overlay cp-overlay items-start pt-[12vh]"
         ref="rootRef"
+        class="modal-overlay cp-overlay"
+        :class="phone ? 'modal-overlay--sheet' : 'items-start pt-[12vh]'"
         :style="{ zIndex: layer.zIndex.value }"
         :data-metric="shellMetric || undefined"
         data-test="command-palette"
@@ -12,11 +13,14 @@
       >
         <div
           ref="panelRef"
-          class="modal-content cp-panel max-w-xl"
+          class="modal-content cp-panel"
+          :class="phone ? 'modal-content--sheet' : 'max-w-xl'"
           role="dialog"
           aria-modal="true"
           :aria-label="t('commandPalette.title')"
         >
+          <!-- A phone: the bottom sheet every sheet is (theme/phone.css); its grab closes it, or pull it down -->
+          <UiSheetGrab v-if="phone" :sheet="panelRef" :enabled="open" @close="closePalette" />
           <div class="cp-input">
             <Icon name="search" size="md" class="cp-input__ic" />
             <input
@@ -80,6 +84,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '@/components/icons/Icon.vue'
+import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
+import { usePhoneShell } from './phoneShell'
 import { searchEntries, useCommandPalette, type CommandEntry } from '@/composables/useCommandPalette'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
@@ -91,6 +97,8 @@ const router = useRouter()
 const { open, entries, closePalette, togglePalette } = useCommandPalette()
 /** The page's metric: the scrim and the glass take its light (mounted on body, away from the page's own) */
 const shellMetric = useCurrentShellMetric()
+/** A phone (≤820px): the palette rises from the bottom edge as the shell's sheet; its field still takes focus first */
+const phone = usePhoneShell()
 
 const listboxId = 'command-palette-listbox'
 const query = ref('')
