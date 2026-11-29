@@ -230,3 +230,27 @@ describe("GroupsView OAuth-only hint", () => {
     wrapper.unmount();
   });
 });
+
+// 3F: the form's ⓘ are the settings desk's hint (the app's tip: hover, focus or a tap, kept on the screen). The hidden
+// hover boxes they replace were 288–320px wide and made a phone's form sheet scroll sideways.
+describe("GroupsView form hints", () => {
+  beforeEach(() => {
+    listGroups.mockReset();
+    getModelAllowlistCandidates.mockReset().mockResolvedValue([]);
+    getUsageSummary.mockReset().mockResolvedValue([]);
+    getCapacitySummary.mockReset().mockResolvedValue([]);
+    getLiveCapability.mockReset().mockResolvedValue({ supported: false });
+  });
+
+  it("gives each explanation through a hint button, the exclusive one with its use case", async () => {
+    const wrapper = await openEdit({ ...oauthGroup, platform: "anthropic" });
+    const hints = wrapper.findAll("[data-settings-hint]");
+    expect(hints.length).toBeGreaterThan(0);
+    expect(wrapper.find(".group-hover\\:opacity-100").exists()).toBe(false);
+    const exclusive = wrapper.findAllComponents({ name: "SettingsHint" }).map((h) => h.props("text") as string).find((s) => s.startsWith("admin.groups.exclusiveTooltip.title"));
+    expect(exclusive).toBe(
+      "admin.groups.exclusiveTooltip.title\nadmin.groups.exclusiveTooltip.description\nadmin.groups.exclusiveTooltip.example admin.groups.exclusiveTooltip.exampleContent",
+    );
+    wrapper.unmount();
+  });
+});
