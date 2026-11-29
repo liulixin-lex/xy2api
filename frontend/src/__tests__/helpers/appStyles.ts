@@ -141,7 +141,7 @@ function args(inside: string): string[] {
 const num = (v: string, scale = 1) => (v.endsWith('%') ? (parseFloat(v) / 100) * scale : parseFloat(v))
 
 /**
- * A computed colour as sRGB 0–255 with alpha: hex, rgb(), oklch(), transparent and color-mix(in oklab, …), the forms
+ * A computed colour as sRGB 0–255 with alpha: hex, rgb(), oklab(), oklch(), transparent and color-mix(in oklab, …), the forms
  * the app's tokens use. `el` resolves any var() left in a value.
  */
 export function parseColor(value: string, el: Element = document.documentElement): Rgba {
@@ -181,6 +181,10 @@ export function parseColor(value: string, el: Element = document.documentElement
   const ch = slash >= 0 ? parts.slice(0, slash) : parts.slice(0, name === 'rgba' ? 3 : undefined)
   if (name === 'rgb' || name === 'rgba') {
     return [num(ch[0], 255), num(ch[1], 255), num(ch[2], 255), name === 'rgba' && parts[3] ? num(parts[3]) : alpha]
+  }
+  if (name === 'oklab') {
+    // jsdom resolves color-mix(in oklab, …) to oklab(L a b)
+    return [...oklabToRgb(num(ch[0]), num(ch[1], 0.4), num(ch[2], 0.4)), alpha]
   }
   if (name === 'oklch') {
     const L = num(ch[0])

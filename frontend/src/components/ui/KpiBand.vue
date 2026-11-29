@@ -23,7 +23,7 @@
       :role="isTab(c) ? 'tab' : undefined"
       :tabindex="isTab(c) ? (c.id === tabStop ? 0 : -1) : undefined"
       :aria-selected="isTab(c) ? (c.id === modelValue ? 'true' : 'false') : undefined"
-      :style="{ '--c': colorOf(c) }"
+      :style="{ '--c': colorOf(c), '--c-ink': c.metric ? `var(--m-${c.metric}-ink)` : undefined }"
       @click="onClick($event, c)"
     >
       <slot :name="`cell-${c.id}`" :cell="c">

@@ -325,6 +325,12 @@
 .kpi__val[data-tone="err"] { color: var(--err-ink); }
 .kpi__val[data-tone="warn"] { color: var(--warn-ink); }
 .kpi__num { display: inline-flex; align-items: baseline; }
+/* 第十轮收尾：选中的指标格，大数字用该指标色的浅一档（点色与字色各半）。它与格顶的色条、下方主图的线同色，指出此刻看的是哪一项；
+   没选中的格保持中性，一条带上只有一个彩色大数字。大字（44px）只需 3:1；手机上缩到 22px，改用指标的字色本身（≥ 4.5:1）。单位仍是弱色。 */
+.kpi-band:not(.is-skeleton) > .kpi[data-metric][aria-selected="true"] .kpi__val:not([data-tone]) .kpi__num .n { color: color-mix(in oklab, var(--c) 50%, var(--c-ink, var(--c))); }
+@media (max-width: 767px) {
+  .kpi-band:not(.is-skeleton) > .kpi[data-metric][aria-selected="true"] .kpi__val:not([data-tone]) .kpi__num .n { color: var(--c-ink, var(--c)); }
+}
 .kpi__of { margin-left: .4em !important; }
 .kpi__sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
 .kpi__sub > span { white-space: nowrap; }
