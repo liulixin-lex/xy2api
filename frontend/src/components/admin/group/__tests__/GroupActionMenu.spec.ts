@@ -1,11 +1,13 @@
 // Mobile list plan, step 2 (groups): below 1024px a group row shows only "⋯"; its menu holds the row's actions in the
 // wide row's order, each with its own permission and disabled state.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import GroupActionMenu from '../GroupActionMenu.vue'
 import { groupRowActions, hasRowActions } from '../groupRowActions'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+afterEach(() => { document.body.innerHTML = '' })
 
 const full = { simpleMode: false, manage: true, adjustBalance: true }
 
@@ -25,67 +27,46 @@ describe('groupRowActions', () => {
   })
 })
 
+// Batch 3F: the menu is the kit's UiMenu (a popover on the desktop, a bottom sheet on a phone; its keys, Escape and
+// focus are UiMenu's). Here: the items, their order, permissions and disabled state, and the group an item runs for.
 describe('GroupActionMenu', () => {
-  const mountMenu = (props: Record<string, unknown> = {}) => mount(GroupActionMenu, {
-    props: { show: true, group: { id: 7, name: 'g' }, anchorRect: new DOMRect(300, 100, 40, 40), actions: groupRowActions({ platform: 'openai' }, full), ...props },
-    global: { stubs: { Teleport: true, Icon: true } },
-  })
-
-  it('lists the allowed actions in the wide row\'s order and reports the chosen one', async () => {
-    const wrapper = mountMenu()
-    expect(wrapper.findAll('[role="menuitem"]').map((el) => el.attributes('data-test')))
-      .toEqual(['menu-board', 'menu-edit', 'menu-duplicate', 'menu-rate-multipliers', 'menu-rpm-overrides', 'menu-delete'])
-    await wrapper.get('[data-test="menu-rpm-overrides"]').trigger('click')
-    expect(wrapper.emitted('action')).toEqual([['rpm']])
-    expect(wrapper.emitted('close')).toHaveLength(1)
-  })
-
-  it('disables copying while the group is being copied', () => {
-    const item = mountMenu({ duplicating: true }).get('[data-test="menu-duplicate"]')
-    expect(item.attributes('disabled')).toBeDefined()
-    expect(item.text()).toBe('admin.groups.duplicating')
-  })
-})
-
-// Astra review 4: opened from the keyboard the menu is the place to work: focus on its first item, arrows between the
-// items, Tab closes it.
-describe('GroupActionMenu keys', () => {
-  it('focuses the first item, moves with the arrows, closes on Tab', async () => {
-    const wrapper = mount(GroupActionMenu, {
-      props: { show: true, group: { id: 7, name: 'g' }, anchorRect: new DOMRect(300, 100, 40, 40), actions: groupRowActions({ platform: 'openai' }, { simpleMode: false, manage: true, adjustBalance: true }), duplicating: true },
-      global: { stubs: { Teleport: true, Icon: true } },
+  const mountMenu = (props: Record<string, unknown> = {}) => {
+    const anchor = document.body.appendChild(document.createElement('button'))
+    return mount(GroupActionMenu, {
+      props: { show: true, group: { id: 7, name: 'g' }, anchor, actions: groupRowActions({ platform: 'openai' }, full), ...props },
+      global: { stubs: { Icon: true } },
       attachTo: document.body,
     })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    const at = () => (document.activeElement as HTMLElement).getAttribute('data-test')
-    expect(at()).toBe('menu-board')
-    const menu = wrapper.get('[data-test="group-action-menu"]')
-    await menu.trigger('keydown', { key: 'ArrowDown' })
-    expect(at()).toBe('menu-edit')
-    // The disabled "copy" (copying) is skipped.
-    await menu.trigger('keydown', { key: 'ArrowDown' })
-    expect(at()).toBe('menu-rate-multipliers')
-    await menu.trigger('keydown', { key: 'End' })
-    expect(at()).toBe('menu-delete')
-    await menu.trigger('keydown', { key: 'ArrowDown' })
-    expect(at()).toBe('menu-board')
-    await menu.trigger('keydown', { key: 'ArrowUp' })
-    expect(at()).toBe('menu-delete')
-    await menu.trigger('keydown', { key: 'Tab' })
+  }
+  const items = () => [...document.body.querySelectorAll<HTMLButtonElement>('.menu__item')]
+
+  it("lists the allowed actions in the wide row's order and reports the chosen one with its group", async () => {
+    const wrapper = mountMenu()
+    await nextTick()
+    expect(items().map((el) => el.dataset.key)).toEqual(['board', 'edit', 'duplicate', 'rate', 'rpm', 'delete'])
+    items().find((el) => el.dataset.key === 'rpm')!.click()
+    await nextTick()
+    expect(wrapper.emitted('action')).toEqual([['rpm', { id: 7, name: 'g' }]])
     expect(wrapper.emitted('close')).toHaveLength(1)
     wrapper.unmount()
   })
-})
 
-// Astra review 2: on touch the menu's 40px items are 8px apart; batch 3: the menu is the pop's material, its rows the
-// kit's menu items, so the theme's touch rule for kit menus on a panel (theme/app.css) sizes them.
-describe('GroupActionMenu on touch', () => {
-  it('is a pop menu whose items carry the touch spacing rules', () => {
-    const wrapper = mount(GroupActionMenu, {
-      props: { show: true, group: { id: 7, name: 'g' }, anchorRect: new DOMRect(300, 100, 40, 40), actions: groupRowActions({ platform: 'openai' }, full) },
-      global: { stubs: { Teleport: true, Icon: true } },
-    })
-    expect(wrapper.get('[data-test="group-action-menu"]').classes()).toEqual(expect.arrayContaining(['pop', 'is-open', 'menu', 'gmenu']))
-    for (const item of wrapper.findAll('[role="menuitem"]')) expect(item.classes()).toEqual(expect.arrayContaining(['menu__item', 'gmenu-item']))
+  it('keeps the group an item runs for though the page lets go of it when the menu closes', async () => {
+    const wrapper = mountMenu()
+    await nextTick()
+    const item = items().find((el) => el.dataset.key === 'edit')!
+    await wrapper.setProps({ group: null })
+    item.click()
+    expect(wrapper.emitted('action')).toEqual([['edit', { id: 7, name: 'g' }]])
+    wrapper.unmount()
+  })
+
+  it('disables copying while the group is being copied', async () => {
+    const wrapper = mountMenu({ duplicating: true })
+    await nextTick()
+    const item = items().find((el) => el.dataset.key === 'duplicate')!
+    expect(item.disabled).toBe(true)
+    expect(item.textContent?.trim()).toBe('admin.groups.duplicating')
+    wrapper.unmount()
   })
 })

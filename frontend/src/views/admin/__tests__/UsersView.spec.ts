@@ -191,8 +191,8 @@ const mountBulkDeleteView = () => mount(UsersView, {
 
 /** The row's enable / disable: the first item of its "⋯" menu (batch 3), opened first when it is closed. */
 const getToggleStatusButton = async (wrapper: ReturnType<typeof mountBulkDeleteView>, id: number) => {
-  if (!wrapper.find('[data-test="menu-toggle-status"]').exists()) await wrapper.get(`[data-test="actions-${id}"] [data-test="row-more"]`).trigger('click')
-  return wrapper.get('[data-test="menu-toggle-status"]')
+  if (!wrapper.find('.menu__item[data-key="toggle-status"]').exists()) await wrapper.get(`[data-test="actions-${id}"] [data-test="row-more"]`).trigger('click')
+  return wrapper.get('.menu__item[data-key="toggle-status"]')
 }
 
 describe('admin UsersView', () => {
@@ -662,7 +662,7 @@ describe('admin UsersView', () => {
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
     await wrapper.get('[data-test="usage-sort-trigger-usage"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-test="usage-sort-usage-today"]').trigger('click')
+    await wrapper.get('.menu__item[data-key="today"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.get('[data-test="row-order"]').text()).toBe('usage-first@example.com,last-used-first@example.com')
@@ -857,9 +857,9 @@ describe('admin UsersView', () => {
       expect(more.attributes('aria-label')).toBe('common.more phone@example.test')
       await more.trigger('click')
       await flushPromises()
-      const items = wrapper.findAll('.action-menu-content button').map((el) => el.attributes('data-test') ?? '')
-      expect(items.slice(0, 2)).toEqual(['menu-edit', 'menu-toggle-status'])
-      await wrapper.get('[data-test="menu-toggle-status"]').trigger('click')
+      const items = wrapper.findAll('.menu__item').map((el) => el.attributes('data-key') ?? '')
+      expect(items.slice(0, 2)).toEqual(['edit', 'toggle-status'])
+      await wrapper.get('.menu__item[data-key="toggle-status"]').trigger('click')
       await flushPromises()
       expect(toggleStatus).toHaveBeenCalled()
       wrapper.unmount()
@@ -940,36 +940,6 @@ describe('admin UsersView', () => {
     } finally {
       window.matchMedia = matchMedia
       localStorage.removeItem('admin-users-usage-sort')
-    }
-  })
-
-  // Astra review: a super admin's menu (nine items, 395px) ran past a 320px-high screen; it is placed by its real
-  // height and scrolls inside itself when taller than the room.
-  it('places the row menu by its real height, scrolling inside when the screen is shorter', async () => {
-    const proto = HTMLElement.prototype
-    const scrollHeight = Object.getOwnPropertyDescriptor(proto, 'scrollHeight')
-    const offsetWidth = Object.getOwnPropertyDescriptor(proto, 'offsetWidth')
-    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('action-menu-content') ? 395 : 0 } })
-    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get() { return (this as HTMLElement).classList.contains('action-menu-content') ? 192 : 0 } })
-    const height = window.innerHeight
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 320 })
-    try {
-      listUsers.mockResolvedValue({ items: [createAdminUser({ id: 42 })], total: 1, page: 1, page_size: 20, pages: 1 })
-      const wrapper = mountBulkDeleteView()
-      await flushPromises()
-      await wrapper.get('[data-test="actions-42"] .action-menu-trigger').trigger('click')
-      await flushPromises()
-      const menu = wrapper.get('.action-menu-content').element as HTMLElement
-      expect(menu.style.maxHeight).toBe('304px')
-      expect(menu.style.overflowY).toBe('auto')
-      expect(menu.style.top).toBe('8px')
-      wrapper.unmount()
-    } finally {
-      if (scrollHeight) Object.defineProperty(proto, 'scrollHeight', scrollHeight)
-      else delete (proto as { scrollHeight?: number }).scrollHeight
-      if (offsetWidth) Object.defineProperty(proto, 'offsetWidth', offsetWidth)
-      else delete (proto as { offsetWidth?: number }).offsetWidth
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
     }
   })
 

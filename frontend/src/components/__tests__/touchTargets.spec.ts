@@ -123,7 +123,9 @@ describe('touch targets', () => {
   // sheet's text field.
   it("users page: its menus are kit menus on a panel, the sheet's text field 40px at 16px", () => {
     const source = read('../views/admin/UsersView.vue')
-    expect(source.match(/class="menu users-menu[ "]/g)).toHaveLength(3)
+    // 3F: the row's menu, the usage sort and the exclusive groups are UiMenus; the column settings a kit menu on a panel.
+    expect(source.match(/class="menu users-menu[ "]/g)).toHaveLength(1)
+    expect(source.match(/<UiMenu\b/g)!.length).toBeGreaterThanOrEqual(3)
     const input = touchRule(source, '.users-sheet__input')
     expect(px(input, 'min-height')).toBe(40)
     expect(px(input, 'font-size')).toBe(16)

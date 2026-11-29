@@ -4209,7 +4209,7 @@
     <GroupActionMenu
       :show="!!rowMenu.group"
       :group="rowMenu.group"
-      :anchor-rect="rowMenu.anchorRect"
+      :anchor="rowMenu.opener"
       :actions="rowMenu.group ? rowActions(rowMenu.group) : NO_ROW_ACTIONS"
       :duplicating="!!rowMenu.group && duplicatingGroupIds.has(rowMenu.group.id)"
       @action="onRowAction"
@@ -6007,25 +6007,21 @@ const sortHint = computed(() => {
 const NO_ROW_ACTIONS: GroupRowActions = { board: false, edit: false, duplicate: false, composite: false, rate: false, rpm: false, delete: false };
 const rowActions = (group: { platform: string }) =>
   groupRowActions(group, { simpleMode: authStore.isSimpleMode, manage: canManage.value, adjustBalance: canAdjustBalance.value });
-const rowMenu = reactive<{ group: LiveGroup | null; anchorRect: DOMRect | null; opener: HTMLElement | null }>({ group: null, anchorRect: null, opener: null });
+// The row's "⋯" menu (GroupActionMenu, the kit's UiMenu): a second press on the same "⋯" closes it; focus goes back to
+// "⋯" through the menu's own layer.
+const rowMenu = reactive<{ group: LiveGroup | null; opener: HTMLElement | null }>({ group: null, opener: null });
 const openRowMenu = (group: LiveGroup, event: MouseEvent) => {
+  if (rowMenu.group?.id === group.id) return closeRowMenu();
   rowMenu.group = group;
   rowMenu.opener = event.currentTarget as HTMLElement;
-  rowMenu.anchorRect = rowMenu.opener.getBoundingClientRect();
 };
-/** Closing gives focus back to the row's "⋯" when it was in the menu (or nowhere); a dialog an item opened keeps it. */
 const closeRowMenu = () => {
-  const opener = rowMenu.opener;
-  const active = document.activeElement;
   rowMenu.group = null;
-  rowMenu.anchorRect = null;
   rowMenu.opener = null;
-  if (opener?.isConnected && (!active || active === document.body || active.closest('[data-test="group-action-menu"]'))) opener.focus();
 };
-const onRowAction = (action: GroupRowAction) => {
-  const group = rowMenu.group;
-  if (!group) return;
-  runRowAction(action, group);
+const onRowAction = (action: GroupRowAction, group: { id: number }) => {
+  const row = groups.value.find((item) => item.id === group.id);
+  if (row) runRowAction(action, row);
 };
 const runRowAction = (action: GroupRowAction, group: LiveGroup) => {
   if (action === "board") openSchedBoard({ id: group.id, name: group.name });

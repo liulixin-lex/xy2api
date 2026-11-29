@@ -263,32 +263,9 @@
       @saved="mergeProxy"
     />
 
-    <!-- The copy-format menu, placed like the row menu (AccountActionMenu): in the body, under its button or above it,
-         always whole on screen; a sub-layer, so Escape closes it (7r-4). -->
-    <Teleport to="body">
-      <div
-        v-if="copyMenu"
-        ref="copyMenuRef"
-        role="menu"
-        class="pop pop--menu is-open px-copy-menu"
-        :style="copyMenuStyle"
-        data-test="proxy-copy-menu"
-        @click.stop
-      >
-        <div class="menu">
-          <button
-            v-for="fmt in getCopyFormats(copyMenu.row)"
-            :key="fmt.label"
-            type="button"
-            role="menuitem"
-            class="menu__item"
-            @click="copyFormat(fmt.value)"
-          >
-            <span class="ld-code">{{ fmt.label }}</span>
-          </button>
-        </div>
-      </div>
-    </Teleport>
+    <!-- The copy-format menu (a right click or a long press on the copy button): the kit's UiMenu under its button, a
+         bottom sheet on a phone (batch 3F). -->
+    <UiMenu :open="copyMenu !== null" :anchor="copyMenu?.button ?? null" placement="bottom-start" :items="copyMenuItems" :aria-label="t('admin.proxies.copyProxyUrl')" data-test="proxy-copy-menu" @update:open="(open: boolean) => { if (!open) copyMenu = null }" @select="(item: MenuItem) => copyFormat(item.key)" />
 
     <!-- Create: one proxy, or many from a pasted list. -->
     <BaseDialog :show="showCreateModal" :title="t('admin.proxies.createProxy')" width="normal" @close="closeCreateModal">
@@ -538,8 +515,6 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useWindowSize } from '@vueuse/core'
-import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
@@ -646,43 +621,9 @@ const editStatusOptions = computed(() => [
 
 const proxies = ref<Proxy[]>([])
 const visiblePasswordIds = reactive(new Set<number>())
-const copyMenu = ref<{ row: Proxy; button: HTMLElement; anchor: DOMRect } | null>(null)
-const copyMenuRef = ref<HTMLElement | null>(null)
-const copyMenuPosition = ref({ top: 0, left: 0 })
-const { width: viewportWidth, height: viewportHeight } = useWindowSize()
-const COPY_MENU_PADDING = 8
-const copyMenuLayer = useOverlayLayer(() => copyMenu.value !== null, {
-  root: copyMenuRef,
-  modal: false,
-  onEscape: () => {
-    const button = copyMenu.value?.button
-    copyMenu.value = null
-    button?.focus({ preventScroll: true })
-  },
-  onCovered: () => { copyMenu.value = null }
-})
-const copyMenuStyle = computed(() => ({
-  top: `${copyMenuPosition.value.top}px`,
-  left: `${copyMenuPosition.value.left}px`,
-  maxWidth: `${Math.max(0, viewportWidth.value - COPY_MENU_PADDING * 2)}px`,
-  maxHeight: `${Math.max(0, viewportHeight.value - COPY_MENU_PADDING * 2)}px`,
-  zIndex: copyMenuLayer.zIndex.value
-}))
-// Under the button, left edges aligned, or above it when it does not fit below; then kept 8px inside the screen.
-const placeCopyMenu = () => {
-  const menu = copyMenuRef.value
-  const anchor = copyMenu.value?.anchor
-  if (!menu || !anchor) return
-  const { width, height } = menu.getBoundingClientRect()
-  const gap = 4
-  const maxTop = viewportHeight.value - height - COPY_MENU_PADDING
-  const top = anchor.bottom + gap <= maxTop ? anchor.bottom + gap : anchor.top - height - gap
-  copyMenuPosition.value = {
-    top: Math.max(COPY_MENU_PADDING, Math.min(top, maxTop)),
-    left: Math.max(COPY_MENU_PADDING, Math.min(anchor.left, viewportWidth.value - width - COPY_MENU_PADDING))
-  }
-}
-watch([copyMenuRef, copyMenu, viewportWidth, viewportHeight], placeCopyMenu, { flush: 'post' })
+const copyMenu = ref<{ row: Proxy; button: HTMLElement } | null>(null)
+/** The row's URL in each format it has, one item each (the format is the item's key). */
+const copyMenuItems = computed<MenuItem[]>(() => (copyMenu.value ? getCopyFormats(copyMenu.value.row).map((fmt) => ({ key: fmt.value, label: fmt.label })) : []))
 // "More actions" (the tool row's, a phone's "⋯"): the tools for every proxy. A kit menu (UiMenu): Escape closes it
 // and focus goes back to its button; a dialog it opens closes it (7p-4).
 const moreMenuOpen = ref(false)
@@ -1866,7 +1807,7 @@ function copyProxyUrl(row: any) {
 
 function toggleCopyMenu(row: Proxy, event: MouseEvent) {
   const button = event.currentTarget as HTMLElement
-  copyMenu.value = copyMenu.value?.row.id === row.id ? null : { row, button, anchor: button.getBoundingClientRect() }
+  copyMenu.value = copyMenu.value?.row.id === row.id ? null : { row, button }
 }
 
 function copyFormat(value: string) {
