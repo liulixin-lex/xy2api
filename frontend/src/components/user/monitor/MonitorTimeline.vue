@@ -1,36 +1,21 @@
 <template>
-  <div class="mt-4 pt-3 border-t border-gray-100 dark:border-dark-700/60">
-    <div
-      class="flex justify-between text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-2"
-    >
+  <span class="mc-tl">
+    <span class="mc-tl__head">
       <span>{{ t('monitorCommon.history60pts', { n: length }) }}</span>
-      <span class="tabular-nums">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
-    </div>
-
-    <div
-      v-if="maintenance"
-      class="flex h-5 w-full items-center justify-center rounded border border-dashed border-gray-300 dark:border-dark-600 text-[10px] uppercase tracking-widest text-gray-400"
-    >
-      {{ t('monitorCommon.maintenancePaused') }}
-    </div>
-    <div v-else class="flex items-end gap-[2px] h-5 w-full">
-      <div
+      <span class="num">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
+    </span>
+    <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
+    <span v-else class="mc-tl__bars">
+      <span
         v-for="(bar, idx) in displayBars"
         :key="idx"
-        class="flex-1 min-w-0 rounded-sm"
+        class="mc-tl__bar"
         :class="bar.colorClass"
         :style="{ height: bar.heightPct + '%' }"
         :title="bar.title"
-      ></div>
-    </div>
-
-    <div
-      class="mt-1 flex justify-between text-[9px] uppercase tracking-widest text-gray-400"
-    >
-      <span>{{ t('monitorCommon.past') }}</span>
-      <span>{{ t('monitorCommon.now') }}</span>
-    </div>
-  </div>
+      ></span>
+    </span>
+  </span>
 </template>
 
 <script setup lang="ts">
@@ -70,11 +55,11 @@ const STATUS_HEIGHT: Record<string, number> = {
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  operational: 'bg-emerald-500',
-  degraded: 'bg-amber-500',
-  failed: 'bg-red-500',
-  error: 'bg-red-500',
-  empty: 'bg-gray-300 dark:bg-dark-600',
+  operational: 'is-ok',
+  degraded: 'is-warn',
+  failed: 'is-err',
+  error: 'is-err',
+  empty: 'is-empty',
 }
 
 const displayBars = computed<Bar[]>(() => {

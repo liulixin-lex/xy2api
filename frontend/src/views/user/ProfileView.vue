@@ -1,11 +1,13 @@
 <template>
   <AppLayout>
-    <div
-      data-testid="profile-shell"
-      class="mx-auto max-w-[950px] space-y-6"
-    >
+    <PageBar />
+
+    <!-- The settings-type page (batch 3 page guide §2): a sticky section directory, one paper per section, the
+         destructive action in the last section. -->
+    <SettingsDesk data-testid="profile-shell" class="pf-desk" :aria-label="t('profileDesk.directory')">
       <ProfileInfoCard
         :user="user"
+        :contact-info="contactInfo"
         :linuxdo-enabled="linuxdoOAuthEnabled"
         :dingtalk-enabled="dingtalkOAuthEnabled"
         :oidc-enabled="oidcOAuthEnabled"
@@ -14,23 +16,6 @@
         :wechat-open-enabled="wechatOAuthOpenEnabled"
         :wechat-mp-enabled="wechatOAuthMPEnabled"
       />
-
-      <div
-        v-if="contactInfo"
-        class="card border-primary-200 bg-primary-50 p-6 dark:bg-primary-900/20"
-      >
-        <div class="flex items-center gap-4">
-          <div class="rounded-xl bg-primary-100 p-3 text-primary-600">
-            <Icon name="chat" size="lg" />
-          </div>
-          <div>
-            <h3 class="font-semibold text-primary-800 dark:text-primary-200">
-              {{ t('common.contactSupport') }}
-            </h3>
-            <p class="text-sm font-medium">{{ contactInfo }}</p>
-          </div>
-        </div>
-      </div>
 
       <ProfilePasswordForm />
 
@@ -43,27 +28,51 @@
         :user-email="user.email"
       />
 
-      <ProfileTotpCard />
+      <ProfileTotpCard ref="totpRef" @status="(s: TotpStatus | null) => (totpStatus = s)" />
       <ProfilePasskeyCard :enabled="passkeyEnabled" />
       <MCPConnectionsCard />
-    </div>
+
+      <!-- The last section: what weakens the account. Only there while 2FA is on. -->
+      <SettingsSection v-if="totpStatus?.enabled" danger :title="t('profileDesk.danger')" data-testid="profile-danger">
+        <SettingsRow :label="t('profile.totp.disableTitle')" :hint="t('profile.totp.disableWarning')">
+          <div class="pf-acts">
+            <button type="button" class="btn btn-secondary set-danger-btn" data-testid="profile-totp-disable" @click="disableOpen = true">
+              {{ t('profile.totp.disable') }}
+            </button>
+          </div>
+        </SettingsRow>
+      </SettingsSection>
+    </SettingsDesk>
+
+    <TotpDisableDialog v-if="disableOpen" @close="disableOpen = false" @success="onDisabled" />
   </AppLayout>
 </template>
 
 <script setup lang="ts">
+/**
+ * 个人资料 (batch 4 · 4D): the settings-type page. The account (who, balance, concurrency, since), the profile
+ * (avatar, username), the sign-in methods, the password, the low-balance reminder, 2FA, passkeys and MCP connections,
+ * each one paper; turning 2FA off sits alone in the last, danger section.
+ */
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon } from '@/components/icons'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import SettingsDesk from '@/views/admin/settings/desk/SettingsDesk.vue'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
 import ProfileBalanceNotifyCard from '@/components/user/profile/ProfileBalanceNotifyCard.vue'
 import ProfileInfoCard from '@/components/user/profile/ProfileInfoCard.vue'
 import ProfilePasswordForm from '@/components/user/profile/ProfilePasswordForm.vue'
 import ProfileTotpCard from '@/components/user/profile/ProfileTotpCard.vue'
 import ProfilePasskeyCard from '@/components/user/profile/ProfilePasskeyCard.vue'
+import TotpDisableDialog from '@/components/user/profile/TotpDisableDialog.vue'
+import '@/components/user/profile/profileDesk.css'
 import MCPConnectionsCard from '@/features/mcp/MCPConnectionsCard.vue'
 import { isWeChatWebOAuthEnabled } from '@/api/auth'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
+import type { TotpStatus } from '@/types'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -81,6 +90,15 @@ const wechatOAuthMPEnabled = ref<boolean | undefined>(undefined)
 const oidcOAuthEnabled = ref(false)
 const oidcOAuthProviderName = ref('OIDC')
 const passkeyEnabled = ref(false)
+
+const totpRef = ref<InstanceType<typeof ProfileTotpCard> | null>(null)
+const totpStatus = ref<TotpStatus | null>(null)
+const disableOpen = ref(false)
+
+function onDisabled() {
+  disableOpen.value = false
+  void totpRef.value?.reload()
+}
 
 onMounted(async () => {
   const profileRefresh = authStore.refreshUser().catch((error) => {

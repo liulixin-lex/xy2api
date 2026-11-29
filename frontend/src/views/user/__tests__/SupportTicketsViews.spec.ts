@@ -37,6 +37,8 @@ const stubs = {
   Pagination: true,
   EmptyState: { props: ['title'], template: '<p>{{ title }}</p>' },
   Icon: true,
+  // The page's refresh and "new ticket" live in the floating bar: render its slots in place.
+  PageBar: { template: '<div><slot name="scope" /><slot name="actions" /></div>' },
 }
 
 const ticket = (id: number, extra: Partial<SupportTicket> = {}): SupportTicket => ({
@@ -67,16 +69,17 @@ describe('my tickets', () => {
     const wrapper = mount(SupportTicketsView, { global: { stubs } })
     await flushPromises()
     expect(mocks.listMyTickets).toHaveBeenCalledWith({ status: '', page: 1, page_size: 20 })
-    const rows = wrapper.findAll('[data-testid="ticket-row"]')
-    expect(rows).toHaveLength(2)
-    expect(rows[0].attributes('href')).toBe('/support-tickets/3')
+    const links = wrapper.findAll('[data-testid="ticket-row"]')
+    expect(links).toHaveLength(2)
+    expect(links[0].attributes('href')).toBe('/support-tickets/3')
+    const rows = wrapper.findAll('tbody tr')
     expect(rows[0].find('[data-testid="ticket-unread"]').exists()).toBe(true)
     expect(rows[1].find('[data-testid="ticket-unread"]').exists()).toBe(false)
     expect(rows[0].get('[data-testid="ticket-status"]').attributes('data-status')).toBe('replied')
-    expect(wrapper.get('[data-testid="ticket-open-count"]').text()).toContain('"count":1')
+    expect(wrapper.get('[data-testid="ticket-open-count"]').text()).toContain('1 / 5')
     expect(mocks.setUserUnread).toHaveBeenCalledWith(2)
 
-    await wrapper.findAll('[data-testid="ticket-filter"]')[1].trigger('click')
+    await wrapper.get('[data-testid="ticket-filter"] [data-value="open"]').trigger('click')
     await flushPromises()
     expect(mocks.listMyTickets).toHaveBeenLastCalledWith({ status: 'open', page: 1, page_size: 20 })
 

@@ -11,7 +11,7 @@
     />
     <p
       v-if="thread.state.blocked"
-      class="border-t border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/30 dark:text-amber-200"
+      class="sc-blocked"
       data-testid="chat-blocked"
     >{{ t('supportChat.blocked') }}</p>
     <SupportChatComposer v-else :placeholder="t('supportChat.placeholder')" @send="onSend" />
@@ -28,6 +28,7 @@ import { useChatThreadPolling } from './chatThread'
 import type { CompressedImage } from './compressImage'
 import SupportChatComposer from './SupportChatComposer.vue'
 import SupportChatThread from './SupportChatThread.vue'
+import './chatDesk.css'
 import { supportChatErrorMessage } from './supportChat'
 
 // active: the conversation is on screen; it polls and reports reads only then.

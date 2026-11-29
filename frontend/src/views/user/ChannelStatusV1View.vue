@@ -5,6 +5,7 @@
       :interval-seconds="DEFAULT_INTERVAL_SECONDS"
       :window="currentWindow"
       :loading="loading"
+      :synced-at="syncedAt"
       :auto-refresh="autoRefresh"
       @update:window="handleWindowChange"
       @refresh="manualReload"
@@ -59,6 +60,7 @@ const currentWindow = ref<MonitorWindow>('7d')
 const detailCache = reactive<Record<number, UserMonitorDetail>>({})
 const showDetail = ref(false)
 const detailTarget = ref<UserMonitorView | null>(null)
+const syncedAt = ref<Date | null>(null)
 
 let abortController: AbortController | null = null
 
@@ -96,6 +98,7 @@ async function reload(silent = false) {
     const res = await listChannelMonitorViews({ signal: ctrl.signal })
     if (ctrl.signal.aborted || abortController !== ctrl) return
     items.value = res.items || []
+    syncedAt.value = new Date()
   } catch (err: unknown) {
     const e = err as { name?: string; code?: string }
     if (e?.name === 'AbortError' || e?.code === 'ERR_CANCELED') return

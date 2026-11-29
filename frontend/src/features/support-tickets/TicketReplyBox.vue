@@ -12,7 +12,7 @@
       @keydown.enter.meta.prevent="submit"
     ></textarea>
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <span class="text-xs" :class="tooLong ? 'font-medium text-red-600 dark:text-red-400' : 'text-gray-400'" data-testid="ticket-reply-counter">
+      <span class="ctf-count num" :class="{ 'is-over': tooLong }" data-testid="ticket-reply-counter">
         {{ t('supportTickets.form.counter', { count: length, max: SUPPORT_TICKET_BODY_MAX }) }}
       </span>
       <div class="flex flex-wrap items-center gap-2">
@@ -29,6 +29,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SUPPORT_TICKET_BODY_MAX, supportTicketLength } from '@/api/supportTickets'
+import './ticketDesk.css'
 
 const props = defineProps<{ placeholder: string; sending?: boolean }>()
 const emit = defineEmits<{ (e: 'submit', body: string): void }>()

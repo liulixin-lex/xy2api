@@ -14,6 +14,7 @@ import mcp from './mcp'
 import userInsight from './userInsight'
 import payDesk from './payDesk'
 import publicPages from './publicPages'
+import desk4d from './desk4d'
 
 export default {
   ...supportTickets,
@@ -32,4 +33,5 @@ export default {
   ...userInsight,
   ...payDesk,
   ...publicPages,
+  ...desk4d,
 }

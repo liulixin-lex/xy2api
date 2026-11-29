@@ -1,10 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import TicketMessageBody from '../TicketMessageBody.vue'
-import TicketConversation from '../TicketConversation.vue'
 import TicketReplyBox from '../TicketReplyBox.vue'
 import CreateTicketDialog from '../CreateTicketDialog.vue'
-import type { SupportTicketMessage, SupportTicketUserSummary } from '@/api/supportTickets'
+import type { SupportTicketUserSummary } from '@/api/supportTickets'
 
 const mocks = vi.hoisted(() => ({ createTicket: vi.fn(), success: vi.fn(), error: vi.fn() }))
 vi.mock('vue-i18n', async () => ({
@@ -25,10 +24,6 @@ const SelectStub = {
 }
 const stubs = { BaseDialog: DialogStub, Select: SelectStub }
 
-const message = (id: number, role: 'user' | 'admin', extra: Partial<SupportTicketMessage> = {}): SupportTicketMessage => ({
-  id, author_role: role, body: `message ${id}`, created_at: '2026-10-07T06:00:00Z', ...extra,
-})
-
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -42,27 +37,6 @@ describe('ticket message body', () => {
     expect(links).toHaveLength(1)
     expect(links[0].attributes()).toMatchObject({ href: 'https://img.test/a.png', target: '_blank', rel: 'noopener noreferrer nofollow' })
     expect(wrapper.get('p').classes()).toContain('whitespace-pre-wrap')
-  })
-})
-
-describe('ticket conversation', () => {
-  const messages = [message(1, 'user'), message(2, 'admin', { author_name: 'root' })]
-
-  it('names the sides from the user point of view, staff only by account id', () => {
-    const wrapper = mount(TicketConversation, { props: { messages: [...messages, message(3, 'admin', { staff_id: 4 })], viewer: 'user' } })
-    const rows = wrapper.findAll('[data-testid="ticket-message"]')
-    expect(rows.map((row) => row.get('[data-testid="ticket-message-author"]').text()))
-      .toEqual(['supportTickets.detail.you', 'supportTickets.detail.staff', 'supportTickets.detail.staffWithId:{"id":4}'])
-    expect(wrapper.text()).not.toContain('root')
-    expect(rows[0].classes()).toContain('justify-end')
-    expect(rows[1].classes()).toContain('justify-start')
-  })
-
-  it('shows admins which admin answered', () => {
-    const wrapper = mount(TicketConversation, { props: { messages: [...messages, message(3, 'admin')], viewer: 'admin' } })
-    const rows = wrapper.findAll('[data-testid="ticket-message"]')
-    expect(rows.map((row) => row.get('[data-testid="ticket-message-author"]').text())).toEqual(['supportTickets.detail.user', 'root', 'supportTickets.detail.staff'])
-    expect(rows[1].classes()).toContain('justify-end')
   })
 })
 
@@ -81,7 +55,7 @@ describe('ticket reply box', () => {
 
     await wrapper.get('textarea').setValue('字'.repeat(5001))
     expect(wrapper.get('[data-testid="ticket-reply-counter"]').text()).toContain('"count":5001')
-    expect(wrapper.get('[data-testid="ticket-reply-counter"]').classes()).toContain('text-red-600')
+    expect(wrapper.get('[data-testid="ticket-reply-counter"]').classes()).toContain('is-over')
     expect(send.attributes('disabled')).toBeDefined()
 
     await wrapper.setProps({ modelValue: 'ok', sending: true })

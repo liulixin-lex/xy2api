@@ -1,5 +1,13 @@
 <template>
   <AppLayout>
+    <!-- The floating bar (batch 4 · 4D): refresh, the usage guide (a reading page in a dialog) and the one primary action. -->
+    <PageBar>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loadingKeys || loadingJobs" :label="t('common.refresh')" data-testid="batch-refresh" @click="refreshPage" />
+        <UiButton variant="secondary" icon="book" :icon-only="phone" :label="t('batchImage.actions.usageGuide')" data-testid="batch-guide" @click="showGuideModal = true" />
+        <UiButton variant="primary" icon="plus" :icon-only="phone" :label="t('batchImage.actions.createJob')" data-testid="batch-create" @click="openCreateModal" />
+      </template>
+    </PageBar>
     <!-- A phone: the whole page scrolls (the toolbar is tall; a table region under it would show about three rows). -->
     <TablePageLayout table-layout :page-scroll="phone">
       <template #filters>
@@ -23,17 +31,6 @@
             <div class="flex flex-wrap items-center justify-start gap-2 sm:justify-end 2xl:flex-shrink-0">
               <button type="button" class="btn btn-secondary" :disabled="loadingJobs" @click="resetFilters">
                 {{ t('common.reset') }}
-              </button>
-              <button type="button" class="btn btn-secondary" :disabled="loadingKeys || loadingJobs" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="refreshPage">
-                <Icon name="refresh" size="md" :class="loadingKeys || loadingJobs ? 'animate-spin' : ''" />
-              </button>
-              <button type="button" class="btn btn-secondary" @click="showGuideModal = true">
-                <Icon name="book" size="md" class="mr-2" />
-                {{ t('batchImage.actions.usageGuide') }}
-              </button>
-              <button type="button" class="btn btn-primary" @click="openCreateModal">
-                <Icon name="plus" size="md" class="mr-2" />
-                {{ t('batchImage.actions.createJob') }}
               </button>
             </div>
           </div>
@@ -139,7 +136,7 @@
 	                  class="flex min-w-0 items-center gap-2 text-sm font-medium"
 	                  :class="row.task_name ? 'text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'"
                 >
-                  <span class="min-w-0 truncate" :title="row.task_name || defaultTaskName(row.created_at)">{{ row.task_name || defaultTaskName(row.created_at) }}</span>
+                  <span class="min-w-0 wrap-anywhere" :title="row.task_name || defaultTaskName(row.created_at)">{{ row.task_name || defaultTaskName(row.created_at) }}</span>
 	                </span>
 	                <!-- The child count or child badge sits on this line, after the time: on the name's line it took the name's
 	                     width (0px on a phone). -->
@@ -158,12 +155,12 @@
 
           <template #cell-model="{ row }">
 	            <div class="mx-auto max-w-[180px] text-center">
-	              <p class="truncate text-sm text-gray-700 dark:text-gray-300" :title="row.model">{{ row.model }}</p>
+	              <p class="wrap-anywhere text-sm text-gray-700 dark:text-gray-300" :title="row.model">{{ row.model }}</p>
 	            </div>
 	          </template>
 
           <template #cell-api_key_name="{ value }">
-            <span class="block truncate text-center text-sm text-gray-700 dark:text-gray-300">
+            <span class="block wrap-anywhere text-center text-sm text-gray-700 dark:text-gray-300">
               {{ value || t('batchImage.list.keyNotRecorded') }}
             </span>
           </template>
@@ -387,11 +384,11 @@
             </div>
             <div class="min-w-0 text-center">
               <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('batchImage.detail.cost') }}</p>
-              <p class="mt-1 truncate font-medium text-gray-900 dark:text-white">{{ costLabel(currentDisplayJob || currentJob) }}</p>
+              <p class="mt-1 wrap-anywhere font-medium text-gray-900 dark:text-white">{{ costLabel(currentDisplayJob || currentJob) }}</p>
             </div>
             <div class="min-w-0 text-center">
               <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('batchImage.detail.downloadStatus') }}</p>
-              <p class="mt-1 truncate font-medium text-gray-900 dark:text-white">
+              <p class="mt-1 wrap-anywhere font-medium text-gray-900 dark:text-white">
               {{ currentJob.downloaded_at ? formatDate(currentJob.downloaded_at) : t('batchImage.list.notDownloaded') }}
             </p>
             </div>
@@ -433,7 +430,7 @@
               >
                 <td class="px-3 py-2.5 text-center">
                   <span
-                    class="block min-w-0 truncate font-mono text-sm"
+                    class="block min-w-0 wrap-anywhere font-mono text-sm"
                     :class="isRecoveredOriginalFailure(item) ? 'text-gray-400 dark:text-gray-500' : 'text-gray-900 dark:text-white'"
                     :title="item.custom_id"
                   >
@@ -442,7 +439,7 @@
                 </td>
                 <td class="px-3 py-2.5 text-left" :class="isRecoveredOriginalFailure(item) ? 'text-gray-400 dark:text-gray-500' : 'text-gray-700 dark:text-gray-300'">
                   <div
-                    class="batch-prompt-trigger cursor-default truncate rounded px-1 text-sm leading-6 focus:outline-none"
+                    class="batch-prompt-trigger cursor-default wrap-anywhere rounded px-1 text-sm leading-6 focus:outline-none"
                     tabindex="0"
                     @pointerenter="schedulePromptPopoverOpen($event, item.prompt_preview || '-')"
                     @pointerleave="schedulePromptPopoverClose"
@@ -457,7 +454,7 @@
                   </div>
                 </td>
                 <td class="px-3 py-2.5 text-center">
-                  <span :class="itemDisplayStatusBadgeClass(item)" class="badge max-w-full truncate whitespace-nowrap" :title="itemDisplayStatusLabel(item)">
+                  <span :class="itemDisplayStatusBadgeClass(item)" class="badge max-w-full wrap-anywhere" :title="itemDisplayStatusLabel(item)">
                     {{ itemDisplayStatusLabel(item) }}
                   </span>
                 </td>
@@ -494,7 +491,7 @@
                 </td>
                 <td class="px-3 py-2.5 text-center">
                   <span
-                    class="inline-flex max-w-full items-center justify-center truncate rounded-md px-2.5 py-1 text-xs font-medium leading-5 ring-1 ring-inset"
+                    class="inline-flex max-w-full items-center justify-center wrap-anywhere rounded-md px-2.5 py-1 text-xs font-medium leading-5 ring-1 ring-inset"
                     :class="itemResultClass(item)"
                     :title="itemResultLabel(item)"
                   >
@@ -691,7 +688,7 @@
                 :key="`${ref.name}-${refIndex}`"
                 class="inline-flex max-w-full items-center gap-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-700 dark:border-dark-700 dark:bg-dark-900 dark:text-gray-200"
               >
-                <span class="max-w-[180px] truncate">{{ ref.name }}</span>
+                <span class="max-w-[180px] wrap-anywhere">{{ ref.name }}</span>
                 <button type="button" class="text-gray-400 hover:text-red-600" :title="t('batchImage.create.removeReferenceImage')" @click="removeReferenceImageDraft(refIndex)">
                   <Icon name="x" size="xs" />
                 </button>
@@ -708,7 +705,7 @@
               class="flex items-center gap-3 border-b border-gray-100 px-3 py-2 last:border-b-0 dark:border-dark-700"
             >
               <span class="w-20 flex-shrink-0 font-mono text-xs text-gray-500 dark:text-gray-400">{{ row.custom_id }}</span>
-              <p class="min-w-0 flex-1 truncate text-sm text-gray-800 dark:text-gray-100">{{ row.prompt }}</p>
+              <p class="min-w-0 flex-1 wrap-anywhere text-sm text-gray-800 dark:text-gray-100">{{ row.prompt }}</p>
               <span v-if="row.output_count > 1" class="flex-shrink-0 text-xs text-gray-500 dark:text-gray-400">
                 x{{ row.output_count }}
               </span>
@@ -745,28 +742,22 @@
     </BaseDialog>
 
     <BaseDialog :show="showGuideModal" :title="t('batchImage.guide.title')" width="wide" @close="showGuideModal = false">
-	      <div class="space-y-5">
-	        <section class="space-y-3">
-	          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('batchImage.guide.uiTitle') }}</h3>
-	          <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm leading-6 text-gray-700 dark:border-dark-700 dark:bg-dark-900/50 dark:text-gray-200">
-	            <p>{{ t('batchImage.guide.step1') }}</p>
-	            <p>{{ t('batchImage.guide.step2') }}</p>
-	            <p>{{ t('batchImage.guide.step3') }}</p>
-	            <p>{{ t('batchImage.guide.step4') }}</p>
-	          </div>
-	        </section>
-	        <section class="space-y-3">
-	          <div class="flex flex-wrap items-center justify-between gap-3">
-	            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('batchImage.guide.skillTitle') }}</h3>
-	            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('batchImage.guide.skillDesc') }}</p>
-	          </div>
-	        <textarea
-	          :value="agentInstruction"
-	          readonly
-	          class="min-h-[420px] w-full resize-y rounded-md border border-gray-200 bg-gray-50 p-4 font-mono text-sm leading-6 text-gray-800 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 dark:border-dark-600 dark:bg-dark-900 dark:text-gray-100 dark:focus:border-primary-500 dark:focus:ring-primary-900/40"
-	        />
-	        </section>
-	      </div>
+      <article class="bi-read" data-testid="batch-guide-reading">
+        <section>
+          <h3 class="bi-read__h">{{ t('batchImage.guide.uiTitle') }}</h3>
+          <ol class="bi-read__steps">
+            <li>{{ t('batchImage.guide.step1') }}</li>
+            <li>{{ t('batchImage.guide.step2') }}</li>
+            <li>{{ t('batchImage.guide.step3') }}</li>
+            <li>{{ t('batchImage.guide.step4') }}</li>
+          </ol>
+        </section>
+        <section>
+          <h3 class="bi-read__h">{{ t('batchImage.guide.skillTitle') }}</h3>
+          <p class="bi-read__lead">{{ t('batchImage.guide.skillDesc') }}</p>
+          <textarea :value="agentInstruction" readonly class="bi-read__code" :aria-label="t('batchImage.guide.skillTitle')" />
+        </section>
+      </article>
       <template #footer>
         <div class="flex justify-end gap-3">
           <button type="button" class="btn btn-secondary" @click="showGuideModal = false">{{ t('common.close') }}</button>
@@ -785,6 +776,8 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import UiButton from '@/components/ui/UiButton.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
@@ -2691,6 +2684,74 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+/* The usage guide as a reading page (batch 4 · 4D): the display face for its two headings, body text at the reading
+   size and about 68 characters to the line, the agent instruction in the code face on the recessed surface. */
+.bi-read {
+  display: grid;
+  gap: 28px;
+  padding: 4px 0 8px;
+  color: var(--ink-1);
+  font-size: var(--tp-read, 15px);
+  line-height: 1.75;
+}
+.bi-read section {
+  display: grid;
+  gap: 10px;
+}
+.bi-read__h {
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+.bi-read__lead {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--ink-2);
+}
+.bi-read__steps {
+  display: grid;
+  max-width: 68ch;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: bi-step;
+}
+.bi-read__steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+  counter-increment: bi-step;
+}
+.bi-read__steps li::before {
+  content: counter(bi-step);
+  color: var(--ink-3);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.bi-read__code {
+  width: 100%;
+  min-height: 420px;
+  resize: vertical;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: var(--r-struct);
+  background: var(--surface-recessed);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-1);
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: 13px;
+  line-height: 1.7;
+  outline: none;
+}
+.bi-read__code:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+
 /* The page's own check box column (mobile list plan): exactly 44px, so the frozen task name starts right after it. */
 .batch-jobs-table {
   --select-col-width: 44px;

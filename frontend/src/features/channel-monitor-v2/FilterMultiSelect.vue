@@ -10,7 +10,7 @@
       class="select-trigger flex cursor-pointer list-none items-center justify-between gap-1.5 text-left"
       :class="[
         isOpen ? 'select-trigger-open' : '',
-        compact ? 'h-8 rounded-lg !px-2 !py-1 text-xs' : 'h-[42px]',
+        compact ? 'fms-compact' : 'h-[42px]',
       ]"
       :aria-expanded="isOpen"
       aria-haspopup="listbox"
@@ -20,7 +20,7 @@
       <span class="select-value whitespace-nowrap">
         {{ t('channelMonitorV2.filters.labelValue', { label, value: selectionLabel }) }}
       </span>
-      <span class="select-icon shrink-0 text-gray-400 transition-transform" :class="isOpen ? 'rotate-180' : ''">
+      <span class="select-icon fms-icon shrink-0 transition-transform" :class="isOpen ? 'rotate-180' : ''">
         <Icon name="chevronDown" size="sm" />
       </span>
     </button>
@@ -40,11 +40,11 @@
         >
           <button
             type="button"
-            class="dropdown-item select-option select-option-group flex w-full items-center justify-between border-b border-gray-100 px-4 py-2 text-left text-sm font-semibold text-gray-700 hover:bg-gray-100 dark:border-dark-700 dark:text-gray-300 dark:hover:bg-dark-700"
+            class="dropdown-item select-option select-option-group fms-opt fms-opt--all"
             @click="clear"
           >
             <span>{{ allLabel }}</span>
-            <Icon v-if="modelValue.length === 0" name="check" size="sm" class="text-primary-500" />
+            <Icon v-if="modelValue.length === 0" name="check" size="sm" class="fms-check" />
           </button>
 
           <button
@@ -52,23 +52,23 @@
             :key="option.value"
             type="button"
             role="option"
-            class="dropdown-item select-option flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+            class="dropdown-item select-option fms-opt"
             :class="modelValue.includes(option.value) ? 'select-option-selected' : ''"
             :aria-selected="modelValue.includes(option.value)"
             @click="toggle(option.value)"
           >
             <span class="flex min-w-0 flex-1 items-center gap-2">
               <span
-                class="checkbox flex h-4 w-4 items-center justify-center rounded border border-gray-300 bg-white text-primary-500 dark:border-dark-600 dark:bg-dark-900"
-                :class="modelValue.includes(option.value) ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/30' : ''"
+                class="checkbox fms-box"
+                :class="{ 'is-on': modelValue.includes(option.value) }"
               >
-                <Icon v-if="modelValue.includes(option.value)" name="check" size="sm" class="text-primary-500" />
+                <Icon v-if="modelValue.includes(option.value)" name="check" size="xs" />
               </span>
               <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ option.label }}</span>
             </span>
-            <small v-if="option.count != null" class="text-xs text-gray-400">{{ formatCount(option.count) }}</small>
+            <small v-if="option.count != null" class="fms-count num">{{ formatCount(option.count) }}</small>
           </button>
-          <p v-if="options.length === 0" class="px-4 py-3 text-center text-xs text-gray-400">{{ t('channelMonitorV2.filters.empty') }}</p>
+          <p v-if="options.length === 0" class="fms-empty">{{ t('channelMonitorV2.filters.empty') }}</p>
         </div>
       </Transition>
     </Teleport>
@@ -228,40 +228,118 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-@reference "../../style.css";
-
+/* The filter trigger as the redesign's control: 2px corner, the line ink, the focus ring; its list on the popover
+   material, a checked option marked by its box alone (spec 12.6-5). */
 .select-trigger {
-  @apply flex w-full items-center justify-between gap-2;
-  @apply rounded-xl px-4 py-2.5 text-sm;
-  @apply bg-white dark:bg-dark-800;
-  @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-900 dark:text-gray-100;
-  @apply transition-all duration-200;
-  @apply focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30;
-  @apply hover:border-gray-300 dark:hover:border-dark-500;
-  @apply cursor-pointer;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-1);
+  cursor: pointer;
+  font-size: var(--fs-ui);
+  transition: box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
-
+.select-trigger:hover {
+  background: var(--surface-hover);
+}
+.select-trigger:focus-visible,
 .select-trigger-open {
-  @apply border-primary-500 ring-2 ring-primary-500/30;
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
 }
-
+.fms-compact {
+  height: 32px;
+  padding: 0 10px;
+  font-size: var(--fs-small);
+}
+.fms-icon {
+  color: var(--ink-3);
+}
 .filter-menu summary::-webkit-details-marker {
   display: none;
 }
-
 .filter-dropdown {
-  @apply w-max min-w-[200px] max-h-[min(50vh,360px)] overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-lg dark:border-dark-600 dark:bg-dark-800;
+  width: max-content;
+  min-width: 200px;
+  max-height: min(50vh, 360px);
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-dropdown, var(--drawer-shadow));
 }
-
+.fms-opt {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  text-align: left;
+}
+.fms-opt:hover,
+.fms-opt:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.fms-opt--all {
+  margin-bottom: 4px;
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
+  box-shadow: inset 0 -1px 0 var(--line);
+  font-weight: var(--fw-medium);
+}
+.fms-check {
+  color: var(--accent);
+}
+.fms-box {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-ctl);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--on-accent);
+}
+.fms-box.is-on {
+  background: var(--accent);
+  box-shadow: none;
+}
+.fms-count {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.fms-empty {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: center;
+}
 .dropdown-item {
-  @apply cursor-pointer;
+  cursor: pointer;
 }
-
 .checkbox {
   flex: none;
 }
-
+@media (pointer: coarse) {
+  .fms-opt {
+    min-height: 40px;
+  }
+}
 @media (max-width: 640px) {
   .filter-menu {
     min-width: 100%;
