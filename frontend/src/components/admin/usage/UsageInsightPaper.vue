@@ -205,6 +205,8 @@ import { AreaChart, FlowList, Spark, type AreaChartData, type FlowRow, type Morp
 import type { KpiCellDef, MenuItem } from '@/components/ui/types'
 import { getUserBreakdown } from '@/api/admin/dashboard'
 import { contribQuery, type Unaligned } from './usageContrib'
+// The contribution drawer's ranked rows (.d-rank) are styled with the dashboard's drawers; a direct visit here needs them too.
+import '@/components/admin/dashboard/dashboard.css'
 import type { AdminUsageStatsResponse, AdminUsageQueryParams } from '@/api/admin/usage'
 import type { EndpointStat, GroupStat, ModelStat, TrendDataPoint, UserBreakdownItem } from '@/types'
 import { buildSlots, elapsedMinutes, hhmm, slotLabels, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
