@@ -29,6 +29,6 @@ describe('ModelWhitelistSelector icon fallback (round 10)', () => {
   it('hides the letter and draws a neutral dot in its place', () => {
     const source = readFileSync(resolve(__dirname, '../ModelWhitelistSelector.vue'), 'utf8')
     expect(source).toMatch(/\.mws-icon\.model-icon-fallback \{[^}]*font-size: 0 !important;[^}]*\}/)
-    expect(source).toMatch(/\.mws-icon\.model-icon-fallback::before \{[^}]*background: var\(--ink-4\);[^}]*\}/)
+    expect(source).toMatch(/\.mws-icon\.model-icon-fallback \{[^}]*background: radial-gradient\(circle, var\(--ink-4\) 0 3px, transparent 3\.5px\) !important;[^}]*\}/)
   })
 })

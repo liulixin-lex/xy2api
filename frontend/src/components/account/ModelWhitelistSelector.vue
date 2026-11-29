@@ -382,20 +382,9 @@ const clearAll = () => {
 /* Round 10: a model with no icon of its own shows a quiet dot in its place, not its first letter at 7–9px on a
    gradient tile (unreadable at these sizes, and under the 12px floor). */
 .mws-icon.model-icon-fallback {
-  position: relative;
   flex: none;
-  background: none !important;
+  background: radial-gradient(circle, var(--ink-4) 0 3px, transparent 3.5px) !important;
   color: transparent;
   font-size: 0 !important;
-}
-.mws-icon.model-icon-fallback::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 6px;
-  height: 6px;
-  margin: auto;
-  border-radius: var(--r-round);
-  background: var(--ink-4);
 }
 </style>
