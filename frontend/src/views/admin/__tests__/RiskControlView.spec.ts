@@ -149,6 +149,10 @@ const runtimeStatus = () => ({
 })
 
 const AppLayoutStub = { template: '<div><slot /></div>' }
+// The page's actions live in the floating bar (batch 3): render them in place.
+const PageBarStub = { template: '<div><slot name="actions" /></div>' }
+/** The texts folded into the info tips (SettingsHint's v-tip). */
+const hintTexts = (w: { findAll: (s: string) => Array<{ element: Element }> }) => w.findAll('[data-settings-hint]').map((h) => (h.element as unknown as { __tipText?: string }).__tipText)
 const BaseDialogStub = defineComponent({
   props: {
     show: {
@@ -228,7 +232,7 @@ describe('admin RiskControlView', () => {
     access.access = { role: 'operator', is_super_admin: false, modules: { security_audit: 'manage' }, flags: base_url ? ['accounts.upstream_address'] : [], settings: {} as any, custom_menu_items: [] }
     access.loaded = true
     getConfig.mockResolvedValue({ ...baseConfig(), base_url, engine: 'openai', engine_configs: { openai: { ...baseConfig(), base_url } } })
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
     await flushPromises()
     await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
     const engine = wrapper.findComponent('[data-test="audit-engine-select"]')
@@ -258,7 +262,7 @@ describe('admin RiskControlView', () => {
     const otherEngine = activeEngine === 'openai' ? 'typesafe' : 'openai'
     getConfig.mockResolvedValue({ ...profiles[activeEngine], engine_configs: profiles })
     getStatus.mockResolvedValue({ ...runtimeStatus(), engine: activeEngine, api_key_statuses: profiles[activeEngine].api_key_statuses })
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
     await flushPromises()
     await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
     const engine = () => wrapper.findComponent('[data-test="audit-engine-select"]')
@@ -269,7 +273,7 @@ describe('admin RiskControlView', () => {
     expect(keyPanel().text()).toContain(profiles[otherEngine].api_key_statuses[0].masked)
     expect(keyPanel().text()).not.toContain(profiles[activeEngine].api_key_statuses[0].masked)
     expect(keyPanel().text()).toContain(otherEngine === 'openai' ? 'admin.riskControl.apiKeyStatusFrozen' : 'admin.riskControl.apiKeyStatusOk')
-    await findButtonByText(wrapper, 'admin.riskControl.refreshStatus').trigger('click')
+    await wrapper.get('[data-test="risk-refresh-status"]').trigger('click')
     await flushPromises()
     expect(keyPanel().text()).toContain(profiles[otherEngine].api_key_statuses[0].masked)
     expect(keyPanel().text()).not.toContain(profiles[activeEngine].api_key_statuses[0].masked)
@@ -283,7 +287,7 @@ describe('admin RiskControlView', () => {
 
   it('shows an empty key panel for an unconfigured draft engine', async () => {
     getStatus.mockResolvedValue({ ...runtimeStatus(), api_key_statuses: [{ masked: '********oa01', configured: true, status: 'ok' }] })
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
     await flushPromises()
     await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
     wrapper.findComponent('[data-test="audit-engine-select"]').vm.$emit('update:modelValue', 'typesafe')
@@ -295,7 +299,7 @@ describe('admin RiskControlView', () => {
   })
 
   it('preserves both engine drafts and saves thresholds independently', async () => {
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
     await flushPromises()
     await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
     await wrapper.get('[data-test="audit-base-url"]').setValue('https://openai-edited.example')
@@ -326,7 +330,7 @@ describe('admin RiskControlView', () => {
 
   it('tests the draft engine without switching the active engine', async () => {
     testAPIKeys.mockResolvedValue({ items: [{ status: 'ok', configured: false }], image_count: 0 })
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
     await flushPromises()
     await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
     wrapper.findComponent('[data-test="audit-engine-select"]').vm.$emit('update:modelValue', 'typesafe')
@@ -342,7 +346,7 @@ describe('admin RiskControlView', () => {
 
   it.each(['openai', 'typesafe'] as const)('restores the shared defaults for %s without replacing saved thresholds on load', async (engine) => {
     getConfig.mockResolvedValue({ ...baseConfig(), engine, thresholds: { sexual: 0.8, harassment: 0.8 } })
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Toggle: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
     await flushPromises()
     await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
     await findButtonByText(wrapper, 'admin.riskControl.tabs.riskThresholds').trigger('click')
@@ -365,7 +369,7 @@ describe('admin RiskControlView', () => {
     const wrapper = mount(RiskControlView, {
       global: {
         stubs: {
-          AppLayout: AppLayoutStub,
+          AppLayout: AppLayoutStub, PageBar: PageBarStub,
           BaseDialog: BaseDialogStub,
           Icon: true,
           Select: true,
@@ -399,7 +403,7 @@ describe('admin RiskControlView', () => {
     const wrapper = mount(RiskControlView, {
       global: {
         stubs: {
-          AppLayout: AppLayoutStub,
+          AppLayout: AppLayoutStub, PageBar: PageBarStub,
           BaseDialog: BaseDialogStub,
           Icon: true,
           Select: true,
@@ -440,7 +444,7 @@ describe('admin RiskControlView', () => {
     const wrapper = mount(RiskControlView, {
       global: {
         stubs: {
-          AppLayout: AppLayoutStub,
+          AppLayout: AppLayoutStub, PageBar: PageBarStub,
           BaseDialog: BaseDialogStub,
           Icon: true,
           Select: true,
@@ -454,7 +458,7 @@ describe('admin RiskControlView', () => {
 
     await flushPromises()
 
-    expect(wrapper.text()).toContain('admin.riskControl.workerStatusHint')
+    expect(hintTexts(wrapper)).toContain('admin.riskControl.workerStatusHint')
     expect(wrapper.text()).not.toContain('admin.riskControl.preBlockSyncStatus')
     expect(wrapper.text()).toContain('admin.riskControl.records')
     expect(wrapper.text()).toContain('12')
@@ -508,7 +512,7 @@ describe('admin RiskControlView', () => {
     const wrapper = mount(RiskControlView, {
       global: {
         stubs: {
-          AppLayout: AppLayoutStub,
+          AppLayout: AppLayoutStub, PageBar: PageBarStub,
           BaseDialog: BaseDialogStub,
           Icon: true,
           Select: true,
@@ -523,7 +527,7 @@ describe('admin RiskControlView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('admin.riskControl.preBlockSyncStatus')
-    expect(wrapper.text()).toContain('admin.riskControl.preBlockSyncHint')
+    expect(hintTexts(wrapper)).toContain('admin.riskControl.preBlockSyncHint')
     expect(wrapper.text()).not.toContain('admin.riskControl.workerStatus')
     expect(wrapper.text()).toContain('admin.riskControl.records')
     expect(wrapper.text()).toContain('128')
@@ -541,22 +545,16 @@ describe('admin RiskControlView', () => {
     const syncCard = wrapper.get('[data-test="pre-block-sync-card"]')
     const apiKeyLoadCard = wrapper.get('[data-test="pre-block-api-key-load-card"]')
 
-    expect(runtimeCards.classes()).toEqual(expect.arrayContaining([
-      'grid',
-      'grid-cols-1',
-      'xl:grid-cols-[minmax(0,520px)_minmax(0,1fr)]',
-    ]))
-    expect(syncCard.element.parentElement).toBe(runtimeCards.element)
-    expect(apiKeyLoadCard.element.parentElement).toBe(runtimeCards.element)
-    expect(syncCard.classes()).toContain('card')
-    expect(apiKeyLoadCard.classes()).toContain('card')
+    // Batch 3: one paper holding the two blocks side by side (the split); each block keeps its title and its tip.
+    expect(runtimeCards.classes()).toContain('paper')
+    expect(runtimeCards.element.contains(syncCard.element)).toBe(true)
+    expect(runtimeCards.element.contains(apiKeyLoadCard.element)).toBe(true)
+    expect(syncCard.element.parentElement).toBe(apiKeyLoadCard.element.parentElement)
     expect(syncCard.get('h2').text()).toBe('admin.riskControl.preBlockSyncStatus')
-    expect(syncCard.text()).toContain('admin.riskControl.preBlockSyncHint')
+    expect(hintTexts(syncCard as never)).toContain('admin.riskControl.preBlockSyncHint')
     expect(apiKeyLoadCard.get('h2').text()).toBe('admin.riskControl.preBlockAPIKeyLoad')
-    expect(apiKeyLoadCard.text()).toContain('admin.riskControl.preBlockAPIKeyLoadHint')
-    expect(wrapper.get('[data-test="pre-block-api-key-load-list"]').classes()).toEqual(expect.arrayContaining([
-      'max-h-[280px]',
-      'overflow-y-auto',
-    ]))
+    expect(hintTexts(apiKeyLoadCard as never)).toContain('admin.riskControl.preBlockAPIKeyLoadHint')
+    // Every key's row is in the list, written whole (no scrolling box of its own).
+    expect(wrapper.get('[data-test="pre-block-api-key-load-list"]').findAll('li')).toHaveLength(2)
   })
 })
