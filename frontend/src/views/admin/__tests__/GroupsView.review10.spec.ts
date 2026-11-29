@@ -1,0 +1,299 @@
+// Round 10 (T4): the groups table's repeated words go to the header, capacity's three readings sit side by side, the
+// standard billing type is quiet. Real GroupsView markup through the same harness as the column-settings spec.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+
+import type { AdminGroup } from '@/types'
+import GroupsView from '../GroupsView.vue'
+import { PageBarStub } from './groupsViewTestHelpers'
+
+const {
+  listGroups,
+  getAllGroups,
+  getModelAllowlistCandidates,
+  getUsageSummary,
+  getCapacitySummary,
+  getLiveCapability,
+  listAccounts,
+  showError,
+  showSuccess,
+  isCurrentStep,
+  nextStep,
+  authState,
+  listGroupCategories,
+} = vi.hoisted(() => ({
+  listGroups: vi.fn(),
+  getAllGroups: vi.fn(),
+  getModelAllowlistCandidates: vi.fn(),
+  getUsageSummary: vi.fn(),
+  getCapacitySummary: vi.fn(),
+  getLiveCapability: vi.fn(),
+  listAccounts: vi.fn(),
+  showError: vi.fn(),
+  showSuccess: vi.fn(),
+  isCurrentStep: vi.fn(),
+  nextStep: vi.fn(),
+  authState: { isSimpleMode: false },
+  listGroupCategories: vi.fn(),
+}))
+
+const messages: Record<string, string> = {
+  'admin.groups.columnSettings': 'Column Settings',
+  'admin.groups.columns.name': 'Name',
+  'admin.groups.columns.id': 'ID',
+  'admin.groups.columns.platform': 'Platform',
+  'admin.groups.columns.billingType': 'Billing Type',
+  'admin.groups.columns.rateMultiplier': 'Rate Multiplier',
+  'admin.groups.columns.type': 'Type',
+  'admin.groups.columns.accounts': 'Accounts',
+  'admin.groups.columns.capacity': 'Capacity',
+  'admin.groups.columns.usage': 'Usage',
+  'admin.groups.columns.status': 'Status',
+  'admin.groups.columns.actions': 'Actions',
+  'admin.groups.usageToday': 'Today',
+  'admin.groups.usageYesterday': 'Yesterday',
+  'admin.groups.usageTotal': 'Total',
+  'admin.groups.usageHeadToday': 'Today usage',
+  'admin.groups.usageHeadRest': 'Yesterday · total',
+  'admin.groups.accountsHead': 'Accounts',
+  'admin.groups.accountsHeadSub': 'avail / total',
+}
+
+vi.mock('@/api/admin', () => ({
+  adminAPI: {
+    groups: {
+      list: listGroups,
+      getAll: getAllGroups,
+      getModelAllowlistCandidates,
+      getUsageSummary,
+      getCapacitySummary,
+      getLiveCapability,
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      updateSortOrder: vi.fn(),
+    },
+    accounts: {
+      list: listAccounts,
+    },
+  },
+}))
+
+vi.mock('@/api/admin/groupCategories', () => ({
+  default: { list: listGroupCategories, save: vi.fn(), setGroupCategories: vi.fn() },
+}))
+
+vi.mock('@/stores/app', () => ({
+  useAppStore: () => ({
+    showError,
+    showSuccess,
+  }),
+}))
+
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => authState,
+}))
+
+vi.mock('@/stores/onboarding', () => ({
+  useOnboardingStore: () => ({
+    isCurrentStep,
+    nextStep,
+  }),
+}))
+
+vi.mock('vue-i18n', async () => {
+  const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
+  return {
+    ...actual,
+    useI18n: () => ({
+      t: (key: string) => messages[key] ?? key,
+    }),
+  }
+})
+
+const createGroup = (overrides: Partial<AdminGroup> = {}): AdminGroup => ({
+  id: 1,
+  name: 'Core Anthropic',
+  description: null,
+  platform: 'anthropic',
+  rate_multiplier: 1,
+  rpm_limit: 0,
+  is_exclusive: false,
+  status: 'active',
+  subscription_type: 'standard',
+  daily_limit_usd: null,
+  weekly_limit_usd: null,
+  monthly_limit_usd: null,
+  allow_image_generation: false,
+  image_rate_independent: false,
+  image_rate_multiplier: 1,
+  image_price_1k: null,
+  image_price_2k: null,
+  image_price_4k: null,
+  claude_code_only: false,
+  fallback_group_id: null,
+  fallback_group_id_on_invalid_request: null,
+  allow_messages_dispatch: false,
+  default_mapped_model: '',
+  messages_dispatch_model_config: undefined,
+  require_oauth_only: false,
+  require_privacy_set: false,
+  created_at: '2026-07-01T00:00:00Z',
+  updated_at: '2026-07-01T00:00:00Z',
+  model_routing: null,
+  model_routing_enabled: false,
+  mcp_xml_inject: true,
+  supported_model_scopes: [],
+  account_count: 3,
+  active_account_count: 2,
+  rate_limited_account_count: 1,
+  model_allowlist: undefined,
+  sort_order: 10,
+  ...overrides,
+})
+
+const AppLayoutStub = {
+  template: '<div><slot /></div>',
+}
+
+const TablePageLayoutStub = {
+  template: `
+    <div>
+      <slot name="filters" />
+      <slot name="table" />
+      <slot name="pagination" />
+    </div>
+  `,
+}
+
+const DataTableStub = {
+  props: ['columns', 'data'],
+  emits: ['sort'],
+  template: `
+    <div>
+      <div data-test="columns">{{ columns.map((col) => col.key).join(',') }}</div>
+      <div data-test="rows">{{ data.map((row) => row.name).join(',') }}</div>
+      <div data-test="usage-head"><slot name="header-usage" /></div>
+      <div data-test="accounts-head"><slot name="header-account_count" /></div>
+      <div v-if="data.length" data-test="usage-cell">
+        <slot name="cell-usage" :row="data[0]" />
+      </div>
+      <div v-if="data.length" data-test="capacity-cell">
+        <slot name="cell-capacity" :row="data[0]" />
+      </div>
+      <div v-if="data.length" data-test="billing-cell">
+        <slot name="cell-billing_type" :row="data[0]" />
+      </div>
+      <div v-if="data.length" data-test="name-cell">
+        <slot name="cell-name" :row="data[0]" :value="data[0].name" />
+      </div>
+      <div v-if="data.length" data-test="rate-cell">
+        <slot name="cell-rate_multiplier" :row="data[0]" :value="data[0].rate_multiplier" />
+      </div>
+      <div v-if="data.length" data-test="accounts-cell">
+        <slot name="cell-account_count" :row="data[0]" />
+      </div>
+    </div>
+  `,
+}
+
+const SelectStub = {
+  props: ['modelValue', 'options', 'placeholder'],
+  emits: ['update:modelValue', 'change'],
+  template: `
+    <select
+      :value="modelValue"
+      @change="$emit('update:modelValue', $event.target.value); $emit('change')"
+    >
+      <option v-for="option in options" :key="String(option.value)" :value="option.value">
+        {{ option.label }}
+      </option>
+    </select>
+  `,
+}
+
+const BaseDialogStub = {
+  props: ['show'],
+  template: '<div v-if="show"><slot /><slot name="footer" /></div>',
+}
+
+const IconStub = {
+  props: ['name'],
+  template: '<span data-test="icon">{{ name }}</span>',
+}
+
+const mountView = async () => {
+  const wrapper = mount(GroupsView, {
+    global: {
+      stubs: {
+        PageBar: PageBarStub,
+        AppLayout: AppLayoutStub,
+        TablePageLayout: TablePageLayoutStub,
+        DataTable: DataTableStub,
+        Pagination: true,
+        BaseDialog: BaseDialogStub,
+        ConfirmDialog: true,
+        EmptyState: true,
+        Select: SelectStub,
+        PlatformIcon: true,
+        Icon: IconStub,
+        GroupCapacityBadge: true,
+        GroupRateMultipliersModal: true,
+        GroupRPMOverridesModal: true,
+        VueDraggable: { template: '<div><slot /></div>' },
+      },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+
+/** The text a sighted reader sees: everything outside .sr-only. */
+const visibleText = (el: Element) => {
+  const clone = el.cloneNode(true) as Element
+  clone.querySelectorAll('.sr-only').forEach((n) => n.remove())
+  return (clone.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
+describe('admin GroupsView, round 10 density', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    for (const fn of [listGroups, getAllGroups, getModelAllowlistCandidates, getUsageSummary, getCapacitySummary, getLiveCapability, listAccounts, listGroupCategories]) fn.mockReset()
+    authState.isSimpleMode = false
+    listGroupCategories.mockResolvedValue([])
+    listGroups.mockResolvedValue({ items: [createGroup()], total: 1, page: 1, page_size: 20, pages: 1 })
+    getAllGroups.mockResolvedValue([])
+    getModelAllowlistCandidates.mockResolvedValue([])
+    getUsageSummary.mockResolvedValue([{ group_id: 1, today_cost: 1.25, yesterday_cost: 3.5, total_cost: 24.38 }])
+    getCapacitySummary.mockResolvedValue([{ group_id: 1, concurrency_used: 0, concurrency_max: 35, sessions_used: 0, sessions_max: 24, rpm_used: 0, rpm_max: 180 }])
+    getLiveCapability.mockResolvedValue({ supported: false })
+    listAccounts.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
+    isCurrentStep.mockReturnValue(false)
+  })
+  afterEach(() => localStorage.clear())
+
+  it('heads the usage column with its two lines and leaves only the figures visible in the cell', async () => {
+    const wrapper = await mountView()
+    const head = wrapper.get('[data-test="usage-head"] .gd-uh')
+    expect(head.findAll('span').map((s) => s.text())).toEqual(['Today usage', 'Yesterday · total'])
+    const cell = wrapper.get('[data-test="usage-cell"]').element
+    const seen = visibleText(cell)
+    expect(seen).toContain('$1.25')
+    expect(seen).not.toMatch(/Today|Yesterday|Total/)
+    // screen readers keep the words
+    expect(cell.querySelectorAll('.sr-only').length).toBe(3)
+    expect(cell.querySelector('.gd-cost')?.textContent).toContain('$1.25')
+  })
+
+  it('puts "available / total" on the accounts header\'s second line', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.get('[data-test="accounts-head"] .gd-uh').findAll('span').map((s) => s.text())).toEqual(['Accounts', 'avail / total'])
+  })
+
+  it('lays capacity out as one wrapping row (gd-cap) and quiets the standard billing type', async () => {
+    const wrapper = await mountView()
+    expect(wrapper.find('[data-test="capacity-cell"] .gd-cap').exists()).toBe(true)
+    expect(wrapper.find('[data-test="billing-cell"] .gd-plain').exists()).toBe(true)
+  })
+})

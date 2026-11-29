@@ -594,6 +594,10 @@ export default {
       usageToday: '今日',
       usageYesterday: '昨日',
       usageTotal: '累计',
+      usageHeadToday: '今日用量',
+      usageHeadRest: '昨日 · 累计',
+      accountsHead: '账号',
+      accountsHeadSub: '可用 / 总数',
       accountsLimitedShort: '限流 {n}',
       form: {
         name: '名称',

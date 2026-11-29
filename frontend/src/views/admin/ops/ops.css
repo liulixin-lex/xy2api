@@ -22,6 +22,13 @@
 .ops-band .kpi__spark { height: 40px; padding-top: 8px; }
 .ops-band.is-reading .kpi__at { color: var(--ink-1); }
 .ops-band .kpi__at .num { font-size: var(--fs-micro); }
+/* Round 10: the band's figures in their meaning colours: successes green, errors red and business limits amber
+   (only when there are any), window requests sky, window tokens green */
+.ops-band b[data-c="ok"] { color: var(--ok-ink); }
+.ops-band b[data-c="err"] { color: var(--err-ink); }
+.ops-band b[data-c="warn"] { color: var(--warn-ink); }
+.ops-band b[data-c="request"] { color: var(--m-request-ink); }
+.ops-band b[data-c="token"] { color: var(--m-token-ink); }
 
 .ops-kpi__rt {
   all: unset; box-sizing: border-box; cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 3px;
@@ -118,7 +125,7 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-head-btn:hover { background: var(--surface-hover); color: var(--ink-1); border-color: var(--line-strong); }
 .ops-head-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .icon-btn.is-on { color: var(--accent-ink, var(--ink-1)); }
-.ops-badge { position: absolute; top: 1px; right: 0; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--ink-1); color: var(--ink-inverse); font-size: 10.5px; line-height: 14px; text-align: center; }
+.ops-badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--ink-1); color: var(--ink-inverse); font-size: 12px; line-height: 16px; text-align: center; }
 
 /* throughput: the split by platform / group under the chart */
 .ops-thr__split { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 0 calc(var(--cell-pad-x) - 8px) 12px; }
@@ -228,7 +235,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
 .ops-al:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .ops-al.is-open { background: var(--accent-soft); }
 .ops-al.is-open::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); }
-.ops-al__sev { grid-area: sev; align-self: center; padding: 0 5px; line-height: 18px; font-size: 11.5px; font-weight: var(--fw-strong); color: var(--ink-2); background: var(--surface-hover); border-radius: var(--readout-radius); }
+.ops-al__sev { grid-area: sev; align-self: center; padding: 0 5px; line-height: 18px; font-size: var(--fs-micro); font-weight: var(--fw-strong); color: var(--ink-2); background: var(--surface-hover); border-radius: var(--readout-radius); }
 .ops-al__sev[data-tone="err"] { color: var(--err-ink); background: var(--err-soft); }
 .ops-al__sev[data-tone="warn"] { color: var(--warn-ink); background: var(--warn-soft); }
 .ops-al__t { grid-area: t; font-size: var(--fs-small); color: var(--ink-1); font-weight: var(--fw-medium); min-width: 0; overflow-wrap: anywhere; }
@@ -384,7 +391,10 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
   .ops-band > [data-kpi="health"] { grid-column: 1 / -1; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--line); min-height: 0; }
   .ops-band > .kpi:nth-child(4n + 1) { border-right: 0; }
 }
-@media (max-width: 1023.98px) {
+/* Round 10: keyed on the main column, not the viewport. At 1024-1255 with the sidebar open the column is under
+   1000px, and a third of it (≈330px) crushed the latency table's six figures into one another and the histogram's
+   bucket labels. Below that the side cells go under their neighbours at full width (as the dashboard). */
+@container maincol (max-width: 999px) {
   .ops-row { grid-template-columns: minmax(0, 1fr); }
   .ops-row > * + * { border-left: 0; border-top: 1px solid var(--line); }
   .ops-sys__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -415,7 +425,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
   .ops-logs__q { width: 100%; }
   .ops-res__grid { table-layout: auto; }
   .ops-res__c-nm { width: 30%; }
-  .ops-res__h { padding-right: 6px; font-size: 11.5px; }
+  .ops-res__h { padding-right: 6px; font-size: var(--fs-micro); }
   .ops-res__nm, .ops-res__v { padding-right: 6px; }
   /* undelivered: two lines a row (time · model · duration / stage · group · billing); entry and user in the drawer */
   .ops-und__tbl thead { display: none; }

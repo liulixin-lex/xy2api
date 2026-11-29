@@ -1943,7 +1943,7 @@ onUnmounted(() => {
   white-space: normal;
 }
 .ud-role-text:not(.hue-tag) {
-  color: var(--ink-2);
+  color: var(--ink-3);
   white-space: nowrap;
 }
 .ud-role-text.is-staff:not(.hue-tag) {
@@ -1965,6 +1965,16 @@ onUnmounted(() => {
 }
 .ud-mini:hover {
   color: var(--ink-1);
+}
+/* Round 10: with a mouse, "Deposit" is the hovered (or keyboard-focused) row's, not a word repeated down the whole
+   column; it keeps its place, so nothing moves. Touch keeps it in view. */
+@media (hover: hover) and (pointer: fine) {
+  .ld-layout :deep(tbody tr:not(:hover):not(:focus-within)) .ud-mini[data-test='user-deposit'] {
+    opacity: 0;
+  }
+  .ud-mini[data-test='user-deposit'] {
+    transition: opacity var(--motion-fast);
+  }
 }
 .ud-mini:focus-visible {
   border-radius: var(--r-ctl);
@@ -2019,5 +2029,21 @@ onUnmounted(() => {
 }
 .ud-cols__reset {
   color: var(--accent-ink);
+}
+
+/* Round 10: on a phone the frozen actions column is a 44px square (DataTable) but the list desk's last-column 16px
+   right padding still applied, leaving 28px for the 30-40px "⋯": it ran out of its cell. The square carries no
+   padding of its own (the desk rule is shared; noted for the orchestrator). */
+@media (max-width: 767px) {
+  .ld-layout :deep(.ld-table tbody td.sticky-col-right:last-child),
+  .ld-layout :deep(.ld-table thead th.sticky-col-right:last-child) {
+    padding-right: 0;
+  }
+}
+
+/* Round 10: one pixel more type made the search's placeholder (mail, name, note or key) 2px wider than the shared
+   240px box; this page's box takes the room it needs from 768px (the phone has its own toolbar). */
+.ld-layout :deep(.ld-search) {
+  width: 264px;
 }
 </style>

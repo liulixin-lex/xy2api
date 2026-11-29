@@ -14,8 +14,8 @@
       @touchend="onBandTouchEnd"
     >
       <template v-for="id in METRIC_ORDER" :key="`at-${id}`" #[`at-${id}`]>
+        <!-- Round 10: at rest no range word in every cell (the bar's range control already says it), as the dashboard -->
         <span v-if="hover >= 0" class="num">{{ labels.full[hover] }}{{ hoverRow ? '' : ` · ${t('admin.insight.read.noData')}` }}</span>
-        <template v-else>{{ atLabel }}</template>
       </template>
       <template v-for="id in METRIC_ORDER" :key="`sub-${id}`" #[`sub-${id}`]>
         <SubLine :id="id" />
@@ -321,7 +321,6 @@ const kpiValues = computed(() => {
     cost: props.stats?.total_actual_cost ?? null
   }
 })
-const atLabel = computed(() => (props.range === 'today' ? t('admin.insight.usage.kpi.today') : props.rangeText))
 const hasRequests = computed(() => known(props.stats?.total_requests) && (props.stats?.total_requests ?? 0) > 0)
 /** The two speed readings in the list's latency inks: fast green, then amber, orange, red (utils/latencyHealth). */
 const avgDurInk = computed(() => {
@@ -360,8 +359,8 @@ const SubLine = defineComponent({
       if (p.id === 'tokens') {
         const ratio = reading ? partValue(row, 'hit_rate') : st?.cache_ratio != null ? st.cache_ratio * 100 : null
         return [
-          h('span', [t('admin.insight.usage.kpi.cacheRead'), ' ', b(ratio != null ? `${ratio.toFixed(1)}%` : '—')]),
-          h('span', [t('admin.insight.usage.kpi.output'), ' ', b(compact(reading ? (row?.output_tokens ?? null) : st?.total_output_tokens, 'tokens'))])
+          h('span', [t('admin.insight.usage.kpi.cacheRead'), ' ', h('b', { 'data-c': 'cache' }, ratio != null ? `${ratio.toFixed(1)}%` : '—')]),
+          h('span', [t('admin.insight.usage.kpi.output'), ' ', h('b', { 'data-c': 'token' }, compact(reading ? (row?.output_tokens ?? null) : st?.total_output_tokens, 'tokens'))])
         ]
       }
       return [

@@ -1,0 +1,85 @@
+// Round 10 (T4): the admin pages A (dashboard, ops, usage, users, groups, channels with pricing and monitor,
+// subscriptions, proxies, audit log, plugins) read at their source for the layout rules the production sweep measured.
+// The browser measurements on the production build are in the T4 report; these keep the rules from coming back out.
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+// The paths only (vitest serves a CSS file's ?raw as an empty string), read from disk.
+const paths = import.meta.glob(
+  [
+    '../DashboardView.vue',
+    '../UsageView.vue',
+    '../UsersView.vue',
+    '../GroupsView.vue',
+    '../ChannelsView.vue',
+    '../ChannelMonitorView.vue',
+    '../SubscriptionsView.vue',
+    '../ProxiesView.vue',
+    '../AuditLogView.vue',
+    '../PluginsView.vue',
+    '../ops/**/*.{vue,css}',
+    '../../../components/admin/{dashboard,usage,user,group,channel,monitor,subscription,proxy,audit,insight}/**/*.{vue,css}',
+    '!**/__tests__/**',
+  ],
+  { query: '?raw', import: 'default' },
+)
+const pages: Record<string, string> = Object.fromEntries(Object.keys(paths).map((p) => [p, readFileSync(resolve(__dirname, p), 'utf8')]))
+
+const file = (suffix: string) => {
+  const hit = Object.entries(pages).find(([name]) => name.endsWith(suffix))
+  if (!hit) throw new Error(`not read: ${suffix}`)
+  return hit[1]
+}
+
+/** The body of every block opened by `at` (an at-rule's prelude), braces balanced. */
+function blocks(css: string, at: RegExp): string[] {
+  const out: string[] = []
+  for (const m of css.matchAll(new RegExp(at.source, 'g'))) {
+    let i = css.indexOf('{', m.index!)
+    let depth = 0
+    const start = i + 1
+    for (; i < css.length; i++) {
+      if (css[i] === '{') depth++
+      else if (css[i] === '}' && --depth === 0) break
+    }
+    out.push(css.slice(start, i))
+  }
+  return out
+}
+
+describe('admin pages A: round 10 layout rules', () => {
+  it('reads every page it should, CSS included', () => {
+    expect(file('/ops/ops.css').length).toBeGreaterThan(1000)
+    for (const name of ['DashboardView.vue', 'UsageView.vue', 'UsersView.vue', 'GroupsView.vue', 'ChannelsView.vue', 'ChannelMonitorView.vue', 'SubscriptionsView.vue', 'ProxiesView.vue', 'AuditLogView.vue', 'PluginsView.vue', 'ops/ops.css', 'OpsDashboard.vue', 'UsageTable.vue', 'dashboard.css', 'GroupSchedPerformance.vue']) {
+      expect(Object.keys(pages).some((p) => p.endsWith(`/${name}`)), name).toBe(true)
+    }
+  })
+
+  // Any visible text at least 12px (round 10 type floor; chart axes are SVG attributes, not matched here).
+  it.each(Object.entries(pages))('no text under 12px: %s', (_name, source) => {
+    expect(source).not.toMatch(/text-\[(?:\d|1[01])(?:\.\d+)?px\]|text-2xs|font-size:\s*(?:\d|1[01])(?:\.\d+)?px/)
+  })
+
+  it('ops: the 8 | 4 rows stack on the main column (container maincol), not on the viewport', () => {
+    const css = file('/ops/ops.css')
+    const stacked = blocks(css, /@container maincol \(max-width: 999px\)/).join('\n')
+    expect(stacked).toMatch(/\.ops-row\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/)
+    // the viewport query left 1024-1255 (sidebar open, column < 1000px) split into a crushed third
+    for (const body of blocks(css, /@media \(max-width: 1023\.98px\)/)) expect(body).not.toMatch(/\.ops-row\s*\{/)
+    // the chart heights follow the rows' real column count, not the viewport
+    expect(file('/ops/OpsDashboard.vue')).toMatch(/function stacked\(\)[\s\S]*gridTemplateColumns[\s\S]*function fit\(\) \{\s*if \(stacked\(\)\)/)
+  })
+
+  it.each(['/AuditLogView.vue', '/UsersView.vue', '/GroupsView.vue'])('%s: the phone actions square has no right padding', (name) => {
+    const phone = blocks(file(name), /@media \(max-width: 767px\)/).join('\n')
+    expect(phone).toMatch(/td\.sticky-col-right:last-child\)[\s\S]*?padding-right:\s*0/)
+  })
+
+  it('users: the search box is wide enough for its placeholder, and "Deposit" shows on the row under the mouse', () => {
+    const users = file('/UsersView.vue')
+    expect(users).toMatch(/:deep\(\.ld-search\)\s*\{\s*width:\s*264px/)
+    const fine = blocks(users, /@media \(hover: hover\) and \(pointer: fine\)/).join('\n')
+    expect(fine).toMatch(/tr:not\(:hover\):not\(:focus-within\)\)\s*\.ud-mini\[data-test='user-deposit'\]\s*\{\s*opacity:\s*0/)
+  })
+})

@@ -76,6 +76,7 @@
           <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="desktopView" class="ux-list__tools">
+          <span v-show="activeTab === 'usage'" id="ux-ipgeo-slot" class="ux-list__ip" data-testid="usage-ipgeo-slot"></span>
           <UsageColumnSettings
             v-if="activeTab !== 'ranking'"
             :columns="currentToggleableColumns"
@@ -152,6 +153,7 @@
           :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
           show-fallback-origin
           show-end-to-end
+          :ip-toolbar-to="desktopView ? '#ux-ipgeo-slot' : undefined"
           :data="usageRows"
           :loading="usageLoading"
           :columns="visibleColumns"
