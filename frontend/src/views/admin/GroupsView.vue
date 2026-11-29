@@ -142,7 +142,7 @@
                 <span class="ld-c__p ld-c__p--strong"><GroupAliasPill :group="row" class="mr-2 align-top" />{{ value }}</span>
                 <span class="ld-c__s">{{ nameLine(row) }}</span>
               </div>
-              <TableIdentityCell v-else class="[@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:py-2.5" :primary="value" data-test="group-name">
+              <TableIdentityCell v-else class="gd-ident" :primary="value" data-test="group-name">
                 <template #primary>{{ value }}</template>
                 <template v-if="row.alias" #secondary><GroupAliasPill :group="row" /></template>
               </TableIdentityCell>
@@ -7120,6 +7120,14 @@ onUnmounted(() => {
 /* The standard billing type is every ordinary group's: quieter than a subscription, which carries its limits */
 .gd-plain {
   color: var(--ink-3);
+}
+/* A phone's frozen name takes taps over the cell's own padding (6px), not 10px: a long name that sets the row's
+   height left the old hit area 4px inside the next row (round 10). */
+@media (pointer: coarse) {
+  .gd-ident {
+    margin-block: -6px;
+    padding-block: 6px;
+  }
 }
 
 /* Round 10: on a phone the frozen actions column is a 44px square (DataTable) but the list desk's last-column 16px

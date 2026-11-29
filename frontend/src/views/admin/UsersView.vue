@@ -1926,6 +1926,8 @@ onUnmounted(() => {
 /* The identity from 768px: the address whole (it breaks at its "@" or anywhere), at most 300px. */
 .ud-identity {
   max-width: 300px;
+  /* Round 10: the cell is nowrap (DataTable); a long address without breaks ran past the column into the next */
+  white-space: normal;
 }
 .ud-wrap {
   overflow-wrap: anywhere;

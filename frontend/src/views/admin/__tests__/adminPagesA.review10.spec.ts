@@ -76,6 +76,29 @@ describe('admin pages A: round 10 layout rules', () => {
     expect(phone).toMatch(/td\.sticky-col-right:last-child\)[\s\S]*?padding-right:\s*0/)
   })
 
+  // The table cells are nowrap (DataTable): a name column's own break-anywhere needs normal white space, or a long name
+  // without breaks runs out of its column (synthetic long names on the production build, round 10).
+  it.each([
+    ['/SubscriptionsView.vue', 'sv-user__name'],
+    ['/UsersView.vue', 'ud-identity'],
+    ['/ChannelsView.vue', 'cv-name'],
+    ['/ChannelMonitorView.vue', 'cm-name'],
+  ])('%s: the name cell (.%s) wraps inside its column', (name, cls) => {
+    expect(file(name)).toMatch(new RegExp(`\\.${cls} \\{[^}]*white-space: normal`))
+  })
+
+  it('groups: the phone name\'s touch area stays inside its row (6px, the cell padding)', () => {
+    const groups = file('/GroupsView.vue')
+    expect(groups).not.toMatch(/\[@media\(pointer:coarse\)\]:-my-2\.5/)
+    expect(blocks(groups, /@media \(pointer: coarse\)/).join('\n')).toMatch(/\.gd-ident\s*\{\s*margin-block:\s*-6px;\s*padding-block:\s*6px/)
+  })
+
+  it('channels: each platform word carries its platform (data-pf) and is written in the platform ink', () => {
+    const channels = file('/ChannelsView.vue')
+    expect(channels).toMatch(/<span class="cv-pf" :data-pf="pf">\{\{ platformWord\(pf\) \}\}<\/span>/)
+    expect(channels).toMatch(/\.cv-pf \{\s*color: var\(--pf-ink\);/)
+  })
+
   it('users: the search box is wide enough for its placeholder, and "Deposit" shows on the row under the mouse', () => {
     const users = file('/UsersView.vue')
     expect(users).toMatch(/:deep\(\.ld-search\)\s*\{\s*width:\s*264px/)

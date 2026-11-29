@@ -1860,6 +1860,8 @@ onUnmounted(() => {
 /* ---- The cells ---- */
 .cv-name {
   max-width: 320px;
+  /* Round 10: the cell is nowrap (DataTable); without this a long name ran past its box into the next column */
+  white-space: normal;
 }
 .cv-plats {
   color: var(--ink-2);
