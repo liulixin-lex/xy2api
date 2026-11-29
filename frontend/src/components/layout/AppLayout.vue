@@ -38,6 +38,7 @@ import CommandPalette from './CommandPalette.vue'
 import { usePageEntrance } from '@/composables/usePageEntrance'
 import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { pageKeyOf, RELAYOUT_EVENT } from './shellLayout'
+import { finishSidebarSlide, slideSidebar } from './sidebarSlide'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
@@ -69,10 +70,20 @@ watch(
 )
 
 // Folded sidebar: <html class="sidebar-collapsed"> (theme/shell.css), from 1024px only; below that it is a drawer.
+// A fold or unfold on the desktop slides (sidebarSlide.ts: transforms only); crossing 1024px, or the first state, is
+// applied as it is.
 const desktop = useMediaQuery('(min-width: 1024px)')
+const setFolded = (folded: boolean) => document.documentElement.classList.toggle('sidebar-collapsed', folded)
 watch(
-  () => sidebarCollapsed.value && desktop.value,
-  (folded) => document.documentElement.classList.toggle('sidebar-collapsed', folded),
+  () => [sidebarCollapsed.value, desktop.value] as const,
+  ([collapsed, wide], old) => {
+    const folded = collapsed && wide
+    if (old && wide && old[1] && collapsed !== old[0]) slideSidebar(folded, () => setFolded(folded))
+    else {
+      finishSidebarSlide()
+      setFolded(folded)
+    }
+  },
   { immediate: true }
 )
 
@@ -100,6 +111,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   appStore.unregisterSidebarLayout()
+  finishSidebarSlide()
   observer?.disconnect()
   clearTimeout(relayoutTimer)
 })

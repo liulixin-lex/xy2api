@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type InjectionKey, type Ref } from 'vue'
-import { shellChrome } from './shellLayout'
+import { RELAYOUT_EVENT, shellChrome } from './shellLayout'
 
 /**
  * Provided by TablePageLayout to the DataTable inside it: whether the table's own wrapper is a bounded area that scrolls
@@ -74,6 +74,7 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
   onMounted(() => {
     if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(onResize)
     window.addEventListener('resize', onResize)
+    window.addEventListener(RELAYOUT_EVENT, onResize)
     window.visualViewport?.addEventListener('resize', onResize)
     onResize()
   })
@@ -81,6 +82,7 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
     observer?.disconnect()
     observer = null
     window.removeEventListener('resize', onResize)
+    window.removeEventListener(RELAYOUT_EVENT, onResize)
     window.visualViewport?.removeEventListener('resize', onResize)
   })
   // The table's wrapper can mount after the layout (a lazy page): look again once the root's content changes.

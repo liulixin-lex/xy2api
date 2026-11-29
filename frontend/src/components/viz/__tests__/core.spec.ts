@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { area, cubic, line, lineWithTail, monotone, runs, type Pt } from '../core/monotone'
-import { indexAt, locate, maxOf, niceMax, niceStep, tickEvery, isEmpty } from '../core/scale'
+import { gridValues, indexAt, locate, maxOf, niceMax, niceStep, tickEvery, isEmpty } from '../core/scale'
 import { coverX, coverY, xChipBox, yChipBox } from '../core/ticks'
 import { AREA_STOPS, TREND_MAIN_STOPS, TREND_SPARK_STOPS, areaSpan, cursorStops } from '../core/gradients'
 import { MIN_TH, ribbonLayout } from '../core/ribbon'
@@ -143,6 +143,27 @@ describe('scale', () => {
     expect(locate(t, 100, -1)).toBe(-1)
     expect(locate([], 100, 5)).toBe(-1)
     expect(locate(t, 100, null)).toBe(-1)
+  })
+
+  it('grid lines stay at the top or under it, about `count` of them, whatever the magnitude', () => {
+    expect(gridValues(80_000_000, 4)).toEqual([20_000_000, 40_000_000, 60_000_000, 80_000_000])
+    expect(gridValues(1, 4)).toEqual([0.25, 0.5, 0.75, 1])
+    /* Review repro: an absolute 1e-9 tolerance let 1e-12 grow 4,004 lines, 4,000 of them past the top. */
+    for (const max of [1e-12, 1e-15, 7e-7, 0.3, 1e15]) {
+      const v = gridValues(max, 4)
+      expect(v.length).toBeGreaterThan(0)
+      expect(v.length).toBeLessThanOrEqual(5)
+      expect(v.every((x) => x > 0 && x <= max)).toBe(true)
+    }
+    expect(gridValues(1e-12, 4)).toEqual([2.5e-13, 5e-13, 7.5e-13, 1e-12])
+    /* Index × step, not a running sum: 0.1 + 0.1 + 0.1 would land just past 0.3 and drop the top line. */
+    expect(gridValues(0.3, 4)).toEqual([0.1, 0.2, 0.3])
+    /* Never more than 50 lines, even for a count that asks for more. */
+    expect(gridValues(1, 1000).length).toBeLessThanOrEqual(50)
+  })
+
+  it('a max that is not a positive finite number has no grid', () => {
+    for (const max of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) expect(gridValues(max, 4)).toEqual([])
   })
 
   it('maps a pixel back to the nearest bucket, clamped to the limit', () => {

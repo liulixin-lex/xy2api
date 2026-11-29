@@ -1,5 +1,5 @@
 <template>
-  <div class="bars" :class="{ 'is-stuck': stuck }">
+  <div ref="barsRef" class="bars" :class="{ 'is-stuck': stuck, 'has-title-row': titleRow }">
     <div
       ref="cbarRef"
       class="cbar"
@@ -11,6 +11,7 @@
           <Icon name="menu" size="md" />
         </button>
         <h1
+          v-if="!titleRow"
           v-tip="pageDescription || undefined"
           class="cbar__title t-display"
           data-test="page-title"
@@ -186,7 +187,7 @@
             <div class="user-menu__meta">{{ user.email }}</div>
             <div class="user-menu__meta">{{ t('admin.users.roles.' + user.role) }}</div>
           </div>
-          <div class="menu__sep"></div>
+          <div class="menu__sep" role="separator"></div>
 
           <!-- Balance here wherever the bar does not show it whole (below 640px no balance, below 1440px no frozen
                amount beside it), so a touch screen reaches it with a tap. -->
@@ -199,14 +200,14 @@
           <div class="menu user-menu__list">
             <!-- Below 768px the bar has no room for every tool: the search, the model plaza and the subscriptions sit
                  here, and the docs below 640px. -->
-            <button type="button" class="menu__item md:hidden" data-test="menu-search" @click="openPaletteFromMenu">
+            <button type="button" role="menuitem" class="menu__item md:hidden" data-test="menu-search" @click="openPaletteFromMenu">
               <Icon name="search" size="sm" class="menu__icon" />
               {{ t('commandPalette.open') }}
             </button>
             <router-link
               v-if="modelPlazaEnabled"
               :to="{ path: '/model-plaza', query: { embedded: '1' } }"
-              class="menu__item md:hidden"
+              role="menuitem" class="menu__item md:hidden"
               data-test="menu-model-plaza"
               @click="closeDropdown"
             >
@@ -216,22 +217,22 @@
             <router-link
               v-if="subscriptionFeatureEnabled && hasActiveSubscriptions"
               to="/subscriptions"
-              class="menu__item md:hidden"
+              role="menuitem" class="menu__item md:hidden"
               data-test="menu-subscriptions"
               @click="closeDropdown"
             >
               <Icon name="creditCard" size="sm" class="menu__icon" />
               {{ t('nav.mySubscriptions') }}
             </router-link>
-            <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" class="menu__item sm:hidden" data-test="menu-docs" @click="closeDropdown">
+            <a v-if="docUrl" :href="docUrl" target="_blank" rel="noopener noreferrer" role="menuitem" class="menu__item sm:hidden" data-test="menu-docs" @click="closeDropdown">
               <Icon name="book" size="sm" class="menu__icon" />
               {{ t('nav.docs') }}
             </a>
-            <router-link to="/profile" class="menu__item" @click="closeDropdown">
+            <router-link to="/profile" role="menuitem" class="menu__item" @click="closeDropdown">
               <Icon name="user" size="sm" class="menu__icon" />
               {{ t('nav.profile') }}
             </router-link>
-            <router-link to="/keys" class="menu__item" @click="closeDropdown">
+            <router-link to="/keys" role="menuitem" class="menu__item" @click="closeDropdown">
               <Icon name="key" size="sm" class="menu__icon" />
               {{ t('nav.apiKeys') }}
             </router-link>
@@ -240,7 +241,7 @@
               href="https://github.com/liulixin-lex/xy2api"
               target="_blank"
               rel="noopener noreferrer"
-              class="menu__item"
+              role="menuitem" class="menu__item"
               @click="closeDropdown"
             >
               <Icon name="externalLink" size="sm" class="menu__icon" />
@@ -250,7 +251,7 @@
 
           <!-- Contact Support (only show if configured) -->
           <template v-if="contactInfo">
-            <div class="menu__sep"></div>
+            <div class="menu__sep" role="separator"></div>
             <div class="user-menu__contact">
               <span class="user-menu__meta">{{ t('common.contactSupport') }}</span>
               <span class="user-menu__contact-v">{{ contactInfo }}</span>
@@ -258,15 +259,15 @@
           </template>
 
           <template v-if="showOnboardingButton">
-            <div class="menu__sep"></div>
-            <button type="button" class="menu__item" @click="handleReplayGuide">
+            <div class="menu__sep" role="separator"></div>
+            <button type="button" role="menuitem" class="menu__item" @click="handleReplayGuide">
               <Icon name="questionCircle" size="sm" class="menu__icon" />
               {{ t('onboarding.restartTour') }}
             </button>
           </template>
 
-          <div class="menu__sep"></div>
-          <button type="button" class="menu__item is-danger" @click="handleLogout">
+          <div class="menu__sep" role="separator"></div>
+          <button type="button" role="menuitem" class="menu__item is-danger" @click="handleLogout">
             <Icon name="login" size="sm" class="menu__icon" />
             {{ t('nav.logout') }}
           </button>
@@ -274,6 +275,14 @@
       </UiPopover>
       <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
+    <!-- Too narrow for the title beside the tools (a phone, a long English title): the whole title on its own row. -->
+    <h1
+      v-if="titleRow"
+      v-tip="pageDescription || undefined"
+      class="bars__title t-display"
+      data-test="page-title"
+      :tabindex="pageDescription ? 0 : undefined"
+    >{{ title }}</h1>
   </div>
 </template>
 
@@ -306,6 +315,7 @@ import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { vTip } from '@/utils/tip'
 import { bindGlint, sheen, watchLens } from '@/utils/liquidGlass'
 import { createShellBar, SHELL_BAR_KEY } from './shellBar'
+import { RELAYOUT_EVENT } from './shellLayout'
 
 defineProps<{ stuck?: boolean }>()
 
@@ -324,6 +334,7 @@ const onboardingStore = useOnboardingStore()
 // The layout provides the bar's state; standing alone (a test) the header keeps its own.
 const { state, targets } = inject(SHELL_BAR_KEY, () => createShellBar(), true)
 
+const barsRef = ref<HTMLElement | null>(null)
 const cbarRef = ref<HTMLElement | null>(null)
 const tbarRef = ref<HTMLElement | null>(null)
 const mainRef = ref<HTMLElement | null>(null)
@@ -454,10 +465,19 @@ watch(
 
 /* ---- When the bar runs out of room it gives way step by step, never cutting the title or an action:
    1 "updated at" keeps only the time · 2 "auto" keeps only the switch · 3 secondary buttons keep only their icon
-   (.btn--foldable with a .btn__label) · 4 "updated at" folds away. ---- */
-const FIT_STEPS = [[], ['fit-1'], ['fit-1', 'fit-2'], ['fit-1', 'fit-2', 'fit-3'], ['fit-1', 'fit-2', 'fit-3', 'fit-6']]
+   (.btn--foldable with a .btn__label) · 4 "updated at" folds away · 5 the title moves to a row of its own under the
+   bars, whole. ---- */
+const FIT_STEPS = [
+  [],
+  ['fit-1'],
+  ['fit-1', 'fit-2'],
+  ['fit-1', 'fit-2', 'fit-3'],
+  ['fit-1', 'fit-2', 'fit-3', 'fit-6'],
+  ['fit-1', 'fit-2', 'fit-3', 'fit-6', 'fit-title']
+]
 const fitLevel = ref(0)
 const fitClasses = computed(() => FIT_STEPS[fitLevel.value])
+const titleRow = computed(() => fitLevel.value === FIT_STEPS.length - 1)
 let fitFrame = 0
 async function fit() {
   fitFrame = 0
@@ -492,7 +512,24 @@ const cleanups: Array<() => void> = []
 let resizeObserver: ResizeObserver | null = null
 let chipObserver: MutationObserver | null = null
 
+/* ---- The bars' real height (one row, or two with the title row) for the layout that sizes pages under them
+   (--bars-h: app.css --shell-top, shellLayout.ts). ---- */
+let barsObserver: ResizeObserver | null = null
+function publishBarsHeight() {
+  const h = barsRef.value?.offsetHeight ?? 0
+  const root = document.documentElement
+  const next = h > 0 ? `${h}px` : ''
+  if (root.style.getPropertyValue('--bars-h') === next) return
+  if (next) root.style.setProperty('--bars-h', next)
+  else root.style.removeProperty('--bars-h')
+  window.dispatchEvent(new Event(RELAYOUT_EVENT))
+}
+
 onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined' && barsRef.value) {
+    barsObserver = new ResizeObserver(publishBarsHeight)
+    barsObserver.observe(barsRef.value)
+  }
   for (const [bar, kind] of [[cbarRef.value, 'bar'], [tbarRef.value, 'bar']] as const) {
     if (!bar) continue
     cleanups.push(watchLens(bar, kind), bindGlint(bar))
@@ -514,6 +551,8 @@ onBeforeUnmount(() => {
   cleanups.forEach((fn) => fn())
   resizeObserver?.disconnect()
   chipObserver?.disconnect()
+  barsObserver?.disconnect()
+  document.documentElement.style.removeProperty('--bars-h')
   document.removeEventListener('keydown', onKeydown)
   if (fitFrame) cancelAnimationFrame(fitFrame)
 })
