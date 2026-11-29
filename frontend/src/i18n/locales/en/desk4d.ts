@@ -3,6 +3,12 @@
  * channels, channel status and the reading pages.
  */
 export default {
+  ticketDesk: {
+    openOf: 'Open',
+    lastFromYou: 'Last from you',
+    lastFromSupport: 'Support replied',
+    closedAt: 'Closed'
+  },
   profileDesk: {
     mcpDirectory: 'MCP settings sections',
     mcpSteps: 'Steps',

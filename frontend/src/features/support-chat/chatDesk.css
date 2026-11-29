@@ -1,0 +1,13 @@
+/*
+ * Support chat (batch 4 · 4D): the user's chat on the 客户服务 page is one paper as tall as the window below the
+ * floating bar; the conversation inside lays out its thread and composer.
+ */
+.sc-page {
+  display: flex;
+  height: calc(100dvh - var(--bar-stick-top, 12px) - var(--bars-h, var(--bar-h, 48px)) - 40px);
+  min-height: 26rem;
+  max-width: 1080px;
+  margin: 0 auto;
+  flex-direction: column;
+  overflow: hidden;
+}

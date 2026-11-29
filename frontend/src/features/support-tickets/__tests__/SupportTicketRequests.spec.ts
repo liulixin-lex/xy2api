@@ -166,7 +166,7 @@ describe.each([['user', UserDetail, UserList], ['admin', AdminDetail, AdminList]
     const old = deferred<ReturnType<typeof listData>>()
     mocks.list.mockReturnValueOnce(old.promise).mockResolvedValueOnce(listData(8))
     const wrapper = mount(ListView, { global: { stubs } })
-    if (_role === 'user') await wrapper.findAll('[data-testid="ticket-filter"]')[2].trigger('click')
+    if (_role === 'user') await wrapper.get('[data-testid="ticket-filter"] [data-value="closed"]').trigger('click')
     else await wrapper.get('[data-testid="ticket-status-filter"] [data-value="closed"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('ticket 8')

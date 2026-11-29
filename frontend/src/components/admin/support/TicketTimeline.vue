@@ -13,21 +13,26 @@
 
 <script setup lang="ts">
 /**
- * A ticket's messages for staff as a timeline (batch 3 page guide §3, the detail page's main content): one line down
- * the left, a dot per message (the staff's filled, the user's a ring), the author and the time, then the text whole.
- * The user side keeps its conversation bubbles (features/support-tickets/TicketConversation).
+ * A ticket's messages as a timeline (batch 3 page guide §3, the detail page's main content): one line down the left, a
+ * dot per message (the staff's filled, the user's a ring), the author and the time, then the text whole. Staff and
+ * the user (4D) read the same timeline; `viewer` names the sides: staff see which admin answered, users only "you"
+ * and a staff account id.
  */
 import { useI18n } from 'vue-i18n'
 import type { SupportTicketMessage } from '@/api/supportTickets'
 import TicketMessageBody from '@/features/support-tickets/TicketMessageBody.vue'
 import { formatDateTimeToMinute } from '@/utils/format'
 
-defineProps<{ messages: SupportTicketMessage[] }>()
+const props = withDefaults(defineProps<{ messages: SupportTicketMessage[]; viewer?: 'admin' | 'user' }>(), { viewer: 'admin' })
 const { t } = useI18n()
 
+const staffLabel = (message: SupportTicketMessage) =>
+  message.staff_id ? t('supportTickets.detail.staffWithId', { id: message.staff_id }) : t('supportTickets.detail.staff')
+
 function authorLabel(message: SupportTicketMessage) {
+  if (props.viewer === 'user') return message.author_role === 'user' ? t('supportTickets.detail.you') : staffLabel(message)
   if (message.author_role !== 'admin') return t('supportTickets.detail.user')
-  return message.author_name || (message.staff_id ? t('supportTickets.detail.staffWithId', { id: message.staff_id }) : t('supportTickets.detail.staff'))
+  return message.author_name || staffLabel(message)
 }
 </script>
 
