@@ -27,6 +27,8 @@ a.site-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offse
    The floating tool bar: the app's .tbar glass; on the light field it rests as glass, never stuck
    --------------------------------------------------------------------- */
 .public-tools { flex: none; height: 44px; padding: 0 4px; gap: 2px; }
+/* The phone shell turns the app's .tbar into one round avatar button (theme/phone.css); this bar keeps its tools. */
+.tbar.public-tools { width: auto; padding: 0 4px; justify-content: flex-start; }
 .public-tools .tool { height: 34px; }
 .public-tools__sep { width: 1px; height: 18px; margin: 0 4px; background: var(--line-strong); flex: none; }
 @media (pointer: coarse) {
