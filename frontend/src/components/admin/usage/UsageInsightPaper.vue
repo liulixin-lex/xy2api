@@ -166,7 +166,7 @@
           <span v-if="contribUnaligned.length" class="dsec__read" data-testid="contrib-scope">{{ t('admin.insight.usage.contrib.notIncluded', { what: contribUnaligned.join('、') }) }}</span>
           <span v-else class="dsec__read">{{ t('admin.insight.usage.contrib.shareOf') }} <b class="num">{{ contribShare }}</b></span>
         </div>
-        <p v-if="contribBusy" class="d-empty">{{ t('common.loading') }}</p>
+        <p v-if="contribBusy" class="d-empty" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
         <p v-else-if="contribFailed" class="d-empty">{{ t('admin.insight.loadFailed') }}</p>
         <p v-else-if="!contribUsers?.length" class="d-empty">{{ t('admin.insight.usage.contrib.none') }}</p>
         <div v-else class="d-rank" :style="{ '--c': m.color }">

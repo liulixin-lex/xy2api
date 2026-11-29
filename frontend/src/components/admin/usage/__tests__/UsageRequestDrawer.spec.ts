@@ -76,4 +76,48 @@ describe('UsageRequestDrawer', () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('req-1')
   })
+
+  // Review item 21: a lookup that fails is not "expired"; expired only past the server's 7-day window.
+  describe('attempt chain states', () => {
+    const attemptsText = () => document.querySelector('[data-testid="usage-detail-attempts"]')!.textContent ?? ''
+    afterEach(() => vi.useRealTimers())
+
+    it('says a failed lookup failed and retries it, never calling it expired', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-11-28T08:00:00Z'))
+      api.get.mockRejectedValueOnce({ status: 403 })
+      mountDrawer()
+      await flushPromises()
+      expect(document.querySelector('[data-testid="usage-attempts-failed"]')).not.toBeNull()
+      expect(attemptsText()).not.toContain('admin.insight.usage.drawer.attemptsExpired')
+      api.get.mockResolvedValueOnce({ data: [{ attempt_id: 'a', account_id: 1, account_name: 'acc-1', started_at: '2026-11-28T06:31:55Z', ttfo_ms: null, duration_ms: 500, outcome: 1, error_class: null }] })
+      ;(document.querySelector('[data-testid="usage-attempts-retry"]') as HTMLButtonElement).click()
+      await flushPromises()
+      expect(api.get).toHaveBeenCalledTimes(2)
+      expect(document.querySelector('.uq-wf__who b')?.textContent).toBe('acc-1')
+    })
+
+    it('says a recent request has no samples, and an old one is past retention', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-11-28T08:00:00Z'))
+      api.get.mockResolvedValue({ data: [] })
+      mountDrawer()
+      await flushPromises()
+      expect(attemptsText()).toContain('admin.insight.usage.drawer.attemptsNone')
+      wrappers.splice(0).forEach((w) => w.unmount())
+      vi.setSystemTime(new Date('2026-12-08T08:00:00Z'))
+      mountDrawer()
+      await flushPromises()
+      expect(attemptsText()).toContain('admin.insight.usage.drawer.attemptsExpired')
+    })
+
+    it('shows a loading line with a status role while the lookup is out', async () => {
+      api.get.mockReturnValue(new Promise(() => {}))
+      mountDrawer()
+      await flushPromises()
+      const p = document.querySelector('[data-testid="usage-detail-attempts"] [role="status"]')
+      expect(p?.textContent).toBe('admin.insight.usage.kpi.loading')
+    })
+  })
 })
+
