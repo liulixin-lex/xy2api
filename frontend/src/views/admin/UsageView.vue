@@ -54,7 +54,6 @@
       :groups="groupStats"
       :endpoints="{ inbound: inboundEndpointStats, upstream: upstreamEndpointStats, path: endpointPathStats }"
       :filters="filters"
-      :breakdown-filters="breakdownFilters"
       :metric="insightMetric"
       :model-source="modelDistributionSource"
       :endpoint-source="endpointDistributionSource"
