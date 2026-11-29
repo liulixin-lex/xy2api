@@ -140,6 +140,10 @@ button.d-rank__row:focus-visible { outline: 2px solid var(--focus-ring); outline
   .dash-trend__head { min-height: 0; flex-wrap: wrap; }
   .dash-read { gap: 2px 12px; flex: 1 0 100%; }
   .dash-trend__head .cell-head__spacer { display: none; }
+  /* Top 12: the title on its own line, the reading under it on one full-width line (as mobile.css), not squeezed
+     beside the title into two. */
+  .dash-t12 > .cell-head { flex-wrap: wrap; row-gap: 4px; }
+  .dash-t12__read { flex: 1 0 100%; gap: 2px 12px; }
   .dash-ulist__h { padding-right: 0; }
   .urow { min-height: 48px; grid-template-columns: 22px minmax(0, 1fr) 72px 58px 44px 12px; }
   .urow .xy-spark--row { width: 72px; }
