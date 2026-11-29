@@ -1,6 +1,6 @@
 <template>
   <div ref="rootRef" class="account-status" data-test="account-status" :data-state="view.state" v-tip="tip">
-    <StatusDot :tone="view.tone" />
+    <span class="status-dot" :class="`status-dot--${view.tone}`" aria-hidden="true"></span>
     <component
       :is="view.state === 'temp' ? 'button' : 'span'"
       :type="view.state === 'temp' ? 'button' : undefined"
@@ -33,12 +33,13 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
+import type { StatusDotTone } from '@/components/common/StatusDot.vue'
 import { currentTime, useLiveClock } from '@/composables/useLiveClock'
 import { IQ_GATE_KEY_PREFIX } from '@/components/admin/account/iqCheckPresentation'
 import type { Account } from '@/types'
 import { vTip } from '@/utils/tip'
 import { formatRemaining, formatShortTime, msLeft } from './accountTime'
+import { unwatchWidth, watchWidth } from './sharedResize'
 
 const props = defineProps<{ account: Account }>()
 const emit = defineEmits<{ 'show-temp-unsched': [account: Account] }>()
@@ -96,27 +97,31 @@ const measureDetail = () => {
   const el = detailRef.value
   detailFolded.value = !!el && el.scrollWidth > el.clientWidth
 }
-let detailObserver: ResizeObserver | null = null
 /**
  * Measured in the observer's first report, right after layout: a whole page of these cells mounting at once must not
  * each force a layout while the list is being applied. Only a cell with a detail line is watched (round 10): most rows
- * have none, and a row the list windows into view while it scrolls then creates no observer.
+ * have none, and a row the list windows into view while it scrolls then creates no observer. All the cells share one
+ * observer (round 10, T9): a row brought in by the scroll adds its root to it, a row leaving takes it off.
  */
+let watching = false
 const watchDetail = () => {
+  const root = rootRef.value
   if (!detail.value) {
-    detailObserver?.disconnect()
-    detailObserver = null
+    if (watching && root) unwatchWidth(root)
+    watching = false
     detailFolded.value = false
     return
   }
-  if (detailObserver || !rootRef.value) return void nextTick(measureDetail)
-  if (typeof ResizeObserver !== 'function') return void nextTick(measureDetail)
-  detailObserver = new ResizeObserver(() => measureDetail())
-  detailObserver.observe(rootRef.value)
+  if (watching || !root) return void nextTick(measureDetail)
+  if (!watchWidth(root, measureDetail)) return void nextTick(measureDetail)
+  watching = true
 }
 onMounted(watchDetail)
 watch(detail, watchDetail)
-onBeforeUnmount(() => detailObserver?.disconnect())
+onBeforeUnmount(() => {
+  if (watching && rootRef.value) unwatchWidth(rootRef.value)
+  watching = false
+})
 
 const tip = () => {
   const lines: string[] = []

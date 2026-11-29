@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 
 import AccountStatusCell from '../AccountStatusCell.vue'
+import { watchedCount } from '../sharedResize'
 
 // The page clock (and its untracked read), moved by hand with at(); `t` counts how often the cell works out its words.
 const { clock, t } = vi.hoisted(() => ({
@@ -103,6 +104,35 @@ describe('AccountStatusCell detail line', () => {
     expect(long.get('.account-status__detail').text()).not.toContain('…')
     wide.mockRestore()
     vi.unstubAllGlobals()
+  })
+
+  // Round 10 (T9): the cells share one observer; a row brought in adds its cell to it, a row leaving takes it off.
+  it('shares one ResizeObserver between all the cells with a detail line', async () => {
+    let made = 0
+    const observed: Element[] = []
+    const unobserved: Element[] = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor() { made++ }
+      observe(el: Element) { observed.push(el) }
+      unobserve(el: Element) { unobserved.push(el) }
+      disconnect() {}
+    })
+    try {
+      const cells = [1, 2, 3].map((n) => mountCell({ status: 'error', error_message: `Token expired ${n}` }))
+      const plain = mountCell()
+      await nextTick()
+      expect(made).toBe(1)
+      expect(observed).toHaveLength(3)
+      expect(watchedCount()).toBe(3)
+      cells[0].unmount()
+      expect(unobserved).toEqual([observed[0]])
+      expect(watchedCount()).toBe(2)
+      cells.slice(1).forEach((cell) => cell.unmount())
+      plain.unmount()
+      expect(watchedCount()).toBe(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   // Round 10: a row the list windows into view while it scrolls creates no observer unless it has a detail line.

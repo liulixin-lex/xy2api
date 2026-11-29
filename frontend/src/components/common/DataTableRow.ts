@@ -107,3 +107,27 @@ export default defineComponent({
     }
   }
 })
+
+/** What the window of rows shows: the rows in it, and the spacers' heights above and below them. */
+export interface DataTableWindowState {
+  rows: Array<{ index: number; row: any; measure: boolean }>
+  top: number
+  bottom: number
+}
+
+/**
+ * The window of rows of a desktop table (round 10, T9). It reads the window in its own render and hands it to its slot,
+ * which the table's template fills with the spacer rows and the rows: a scroll that changes the window re-renders this
+ * component alone, never the table around it (the header and its slots). The slot is the table's own template, so the
+ * rows keep the table's scope id, refs and handlers.
+ */
+export const DataTableWindow = defineComponent({
+  name: 'DataTableWindow',
+  props: {
+    /** A stable function: a new one on each render of the table would re-render the window with it. */
+    source: { type: Function as PropType<() => DataTableWindowState>, required: true }
+  },
+  setup(props, { slots }) {
+    return () => slots.default?.(props.source())
+  }
+})

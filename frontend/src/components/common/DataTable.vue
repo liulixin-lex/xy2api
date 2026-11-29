@@ -5,7 +5,6 @@
     :class="{
       'actions-expanded': actionsExpanded,
       'is-scrollable': isScrollable,
-      'is-scrolled-y': scrolledY,
       'dt-builtin-select': selectable
     }"
     :style="freezePadding"
@@ -21,7 +20,9 @@
       <div class="table-progress__bar"></div>
     </div>
     <table class="w-full min-w-max">
-      <thead class="table-header bg-surface-header">
+      <!-- The scrolled state sits on the header, not the wrapper (round 10, T9): a class change on an element restyles its
+           whole subtree under the site's `[class*=…] > *` rules, and the wrapper holds every row. -->
+      <thead class="table-header bg-surface-header" :class="[{ 'is-scrolled-y': scrolledY }, headClass]">
         <tr v-for="(headerRow, rowIndex) in headerRows" :key="rowIndex">
           <th
             v-if="selectable && rowIndex === 0"
@@ -144,40 +145,45 @@
         </tr>
 
         <!-- Data rows: windowed when large, fully rendered when small (shared row/cell template) -->
+        <!-- The window of rows is a component of its own (round 10, T9): a scroll that brings rows in re-renders it alone,
+             not the table (whose header and its slots took most of the table's render time on every batch of rows).
+             The rows are still this template's (its scope id, refs and slots), handed the window as slot props. -->
         <template v-else>
-          <tr v-if="virtualPaddingTop > 0" aria-hidden="true">
-            <td :colspan="tableColumnCount"
-                :style="{ height: virtualPaddingTop + 'px', padding: 0, border: 'none' }">
-            </td>
-          </tr>
-          <DataTableRow
-            v-for="item in renderRows"
-            :key="resolveRowKey(item.row, item.index)"
-            :ref="item.measure ? measureRowComponent : undefined"
-            :data-row-id="resolveRowKey(item.row, item.index)"
-            :data-index="item.index"
-            :row="item.row"
-            :index="item.index"
-            :columns="columns"
-            :sticky-classes="stickyColumnClasses"
-            :select-class="builtinSelectStickyClass"
-            :padding-class="adaptivePaddingClass"
-            :selectable="selectable"
-            :selected="selectable && isRowSelected(item.row, item.index)"
-            :selection-disabled="!isRowSelectable(item.row)"
-            :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
-            :clickable="clickableRows"
-            :expanded="actionsExpanded"
-            :cell-slots="$slots"
-            :row-class="rowClass"
-            @toggle="toggleRowSelection"
-            @row-click="onRowClick"
-          />
-          <tr v-if="virtualPaddingBottom > 0" aria-hidden="true">
-            <td :colspan="tableColumnCount"
-                :style="{ height: virtualPaddingBottom + 'px', padding: 0, border: 'none' }">
-            </td>
-          </tr>
+          <DataTableWindow :source="windowSource" v-slot="{ rows: windowRows, top: padTop, bottom: padBottom }">
+            <tr v-if="padTop > 0" aria-hidden="true">
+              <td :colspan="tableColumnCount"
+                  :style="{ height: padTop + 'px', padding: 0, border: 'none' }">
+              </td>
+            </tr>
+            <DataTableRow
+              v-for="item in windowRows"
+              :key="resolveRowKey(item.row, item.index)"
+              :ref="item.measure ? measureRowComponent : undefined"
+              :data-row-id="resolveRowKey(item.row, item.index)"
+              :data-index="item.index"
+              :row="item.row"
+              :index="item.index"
+              :columns="columns"
+              :sticky-classes="stickyColumnClasses"
+              :select-class="builtinSelectStickyClass"
+              :padding-class="adaptivePaddingClass"
+              :selectable="selectable"
+              :selected="selectable && isRowSelected(item.row, item.index)"
+              :selection-disabled="!isRowSelectable(item.row)"
+              :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
+              :clickable="clickableRows"
+              :expanded="actionsExpanded"
+              :cell-slots="$slots"
+              :row-class="rowClass"
+              @toggle="toggleRowSelection"
+              @row-click="onRowClick"
+            />
+            <tr v-if="padBottom > 0" aria-hidden="true">
+              <td :colspan="tableColumnCount"
+                  :style="{ height: padBottom + 'px', padding: 0, border: 'none' }">
+              </td>
+            </tr>
+          </DataTableWindow>
         </template>
       </tbody>
     </table>
@@ -190,7 +196,7 @@ import { useVirtualizer, observeElementRect as observeElementRectDefault, type V
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
 import Icon from '@/components/icons/Icon.vue'
-import DataTableRow from './DataTableRow'
+import DataTableRow, { DataTableWindow, type DataTableWindowState } from './DataTableRow'
 import { TABLE_REGION_KEY } from '@/components/layout/tableRegion'
 
 const { t } = useI18n()
@@ -447,6 +453,11 @@ interface Props {
   clickableRows?: boolean
   /** Estimated row height in px for the virtualizer (default 56) */
   estimateRowHeight?: number
+  /**
+   * Classes for the <thead>: a page's own header states (stuck under the bar). Put there rather than on an ancestor of
+   * the rows, whose every class change restyles all of them.
+   */
+  headClass?: unknown
   /** Number of rows to render beyond the visible area (default 5) */
   overscan?: number
   /**
@@ -991,6 +1002,9 @@ const renderRows = computed<Array<{ index: number; row: any; measure: boolean }>
   return data.map((row, index) => ({ index, row, measure: false }))
 })
 
+/** Read by the window of rows in its own render, so only it follows the scroll (one stable function for its prop). */
+const windowSource = (): DataTableWindowState => ({ rows: renderRows.value, top: virtualPaddingTop.value, bottom: virtualPaddingBottom.value })
+
 
 const hasSelectColumn = computed(() => {
   return props.columns.length > 0 && props.columns[0].key === 'select'
@@ -1117,6 +1131,14 @@ defineExpose({
 <style scoped>
 @reference "../../style.css";
 
+/* The header's measured height is read by the scroll box's own scroll-padding only (round 10, T9): not inherited, so a
+   change of it restyles the box alone. Inherited, each change restyled every row: the height moves by half a collapsed
+   border each time the first row under the header turns from a data row to the virtual scroll's spacer and back. */
+@property --table-head-h {
+  syntax: '*';
+  inherits: false;
+}
+
 /* 表格横向滚动。scroll-padding-top 让出吸顶表头（--table-head-h：表头实测高度，分组表头为两行之和，未测到前用
    40px）：聚焦滚动和 scrollIntoView 不把行停在表头下面 */
 .table-wrapper {
@@ -1216,7 +1238,7 @@ defineExpose({
 .table-wrapper thead tr:last-child > .sticky-header-cell:last-child {
   background-image: linear-gradient(270deg, transparent 0, transparent 12px, var(--dt-line-head) 40px);
 }
-.table-wrapper.is-scrolled-y .sticky-header-cell {
+.table-wrapper .table-header.is-scrolled-y .sticky-header-cell {
   background-color: var(--dt-solid);
 }
 

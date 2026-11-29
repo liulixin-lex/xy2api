@@ -26,26 +26,30 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { showTipNow, vTip, type TipCard } from '@/utils/tip'
-import { RECENT_DIMS, type RecentQuality, firstOutputMedian, recentRows, recentTitle, recentTone } from './accountRecent'
+import { RECENT_DIMS, type RecentQuality, firstOutputMedian, recentRows, recentText, recentTitle, recentTone } from './accountRecent'
+import { useSharedTexts } from './sharedTexts'
 
 const props = defineProps<{ quality: RecentQuality | null }>()
 const { t } = useI18n()
+// The 72px table cell takes the short labels (English "Errors"/"Cache" do not fit); the tip has the full ones. Written
+// once for every row (round 10, T9).
+const shortLabels = useSharedTexts(RECENT_DIMS.map((dim) => `admin.accounts.table.dimsShort.${dim}`))
 
+/** The values only (round 10, T9): the tip's labels and samples are written when it shows. */
 const lines = computed(() => {
   const q = props.quality
-  const rows = recentRows(q, t)
-  return RECENT_DIMS.map((dim) => {
-    // The 72px table cell takes the short labels (English "Errors"/"Cache" do not fit); the tip has the full ones.
-    const label = t(`admin.accounts.table.dimsShort.${dim}`)
-    const row = rows.find((item) => item.key === dim)!
+  const labels = shortLabels()
+  return RECENT_DIMS.map((dim, index) => {
+    const label = labels[index]
+    const text = recentText(q, dim, t)
     const tone = recentTone(q, dim)
     // English "Timeout" does not fit the 72px table cell: it shows "T/O", and a screen reader reads the word (Chinese
     // "超时" is the same either way, nothing to add).
     if (q && dim === 'ttfo' && firstOutputMedian(q) === 'timeout') {
       const short = t('admin.accounts.table.recent.timeoutShort')
-      return { dim, label, text: short, spoken: short === row.text ? '' : row.text, tone }
+      return { dim, label, text: short, spoken: short === text ? '' : text, tone }
     }
-    return { dim, label, text: row.text, spoken: '', tone }
+    return { dim, label, text, spoken: '', tone }
   })
 })
 
