@@ -65,7 +65,7 @@
             </div>
           </template>
           <template #cell-user="{ row }">
-            <span class="tk-user" :class="{ 'is-deleted': row.user?.deleted }">{{ row.user?.email || `#${row.user_id}` }}</span>
+            <span class="tk-user cd-wrap" :class="{ 'is-deleted': row.user?.deleted }"><CdEmail v-if="row.user?.email" :email="row.user.email" /><template v-else>#{{ row.user_id }}</template></span>
           </template>
           <template #cell-status="{ row }">
             <span class="ld-state" :class="{ 'is-quiet': row.status === 'closed' || row.status === 'replied' }" data-testid="ticket-status" :data-status="row.status">
@@ -117,6 +117,8 @@ import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { Column } from '@/components/common/types'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
+import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -306,6 +308,11 @@ onBeforeUnmount(() => {
     min-height: 40px;
     padding: 10px 0;
   }
+}
+/* The user's e-mail wraps before its "@" rather than widen the table (commerceDesk .cd-wrap). */
+.tk-user {
+  display: block;
+  --cd-wrap: 220px;
 }
 .tk-user.is-deleted {
   color: var(--ink-3);
