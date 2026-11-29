@@ -48,7 +48,7 @@ const examples = computed<HeaderExample[]>(() => {
 </script>
 
 <template>
-  <div>
+  <div class="afd-row afd-row--head">
     <div class="flex items-center">
       <label class="input-label">{{ t('admin.accounts.upstreamRequestIdHeader') }}</label>
       <HelpTooltip width-class="w-80">

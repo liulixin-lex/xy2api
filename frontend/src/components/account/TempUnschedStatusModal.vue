@@ -5,7 +5,7 @@
     width="normal"
     @close="handleClose"
   >
-    <div class="space-y-4">
+    <div class="afd-skin space-y-4">
       <div v-if="loading" class="flex items-center justify-center py-8">
         <svg class="h-6 w-6 animate-spin text-gray-400" fill="none" viewBox="0 0 24 24">
           <circle
@@ -131,6 +131,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/account/form/accountForm.css'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

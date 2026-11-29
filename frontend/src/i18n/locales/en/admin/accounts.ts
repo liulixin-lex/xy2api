@@ -1040,7 +1040,7 @@ export default {
         title: 'Bulk Edit Accounts',
         selectionInfo:
           '{count} account(s) selected. Only checked or filled fields will be updated; others stay unchanged.',
-        baseUrlPlaceholder: 'https://api.anthropic.com or https://api.openai.com',
+        baseUrlPlaceholder: 'e.g. https://api.openai.com',
         baseUrlNotice: 'Applies to API Key accounts and the forwarding endpoint of Grok OAuth accounts; leave empty to keep existing value',
         submit: 'Update Accounts',
         updating: 'Updating...',
