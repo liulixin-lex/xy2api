@@ -774,25 +774,17 @@
     @apply mt-1;
   }
 
-  .tour-info-box {
-    @apply rounded-md border-l-4 border-blue-500 bg-blue-50 px-3 py-2 text-xs text-blue-900;
-    @apply dark:border-blue-400 dark:bg-blue-950/40 dark:text-blue-200;
-  }
-
-  .tour-success-box {
-    @apply rounded-md border-l-4 border-emerald-500 bg-emerald-50 px-3 py-2 text-xs text-emerald-900;
-    @apply dark:border-emerald-400 dark:bg-emerald-950/40 dark:text-emerald-200;
-  }
-
-  .tour-warning-box {
-    @apply rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-xs text-amber-900;
-    @apply dark:border-amber-400 dark:bg-amber-950/40 dark:text-amber-200;
-  }
-
+  /* 引导里的提示块（第十轮）：状态色的淡底 + 同色字，没有彩色左边条 */
+  .tour-info-box,
+  .tour-success-box,
+  .tour-warning-box,
   .tour-error-box {
-    @apply rounded-md border-l-4 border-red-500 bg-red-50 px-3 py-2 text-xs text-red-900;
-    @apply dark:border-red-400 dark:bg-red-950/40 dark:text-red-200;
+    @apply rounded-md px-3 py-2 text-xs;
   }
+  .tour-info-box { background-color: var(--info-soft); color: var(--info-ink); }
+  .tour-success-box { background-color: var(--ok-soft); color: var(--ok-ink); }
+  .tour-warning-box { background-color: var(--warn-soft); color: var(--warn-ink); }
+  .tour-error-box { background-color: var(--err-soft); color: var(--err-ink); }
 
   /* ============ 表格页面布局优化 ============ */
   /* 表格容器 - 默认仅支持水平滚动 */
