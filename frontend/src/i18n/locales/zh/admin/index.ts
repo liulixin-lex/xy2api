@@ -16,6 +16,7 @@ import accountsDesk from './accountsDesk'
 import settingsDesk from './settingsDesk'
 import listDesk from './listDesk'
 import commerceDesk from './commerceDesk'
+import paperDesk from './paperDesk'
 
 export default {
   ...overview,
@@ -36,4 +37,5 @@ export default {
   ...settingsDesk,
   ...listDesk,
   ...commerceDesk,
+  ...paperDesk,
 }

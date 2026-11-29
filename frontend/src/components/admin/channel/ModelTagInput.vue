@@ -1,18 +1,18 @@
 <template>
   <div>
     <!-- Tags display -->
-    <div class="flex flex-wrap gap-1.5 rounded-lg border border-gray-200 bg-white p-2 dark:border-dark-600 dark:bg-dark-800 min-h-[2.5rem]">
+    <div class="mti">
       <span
         v-for="(model, idx) in models"
         :key="idx"
-        class="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-sm"
-        :class="getPlatformTagClass(props.platform || '')"
+        class="mti__tag"
       >
         {{ model }}
         <button
           type="button"
           @click="removeModel(idx)"
-          class="ml-0.5 rounded-full p-0.5 hover:bg-primary-200 dark:hover:bg-primary-800"
+          class="mti__x"
+          :aria-label="`${t('common.remove')} ${model}`"
         >
           <Icon name="x" size="xs" />
         </button>
@@ -39,7 +39,6 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { getPlatformTagClass } from './types'
 
 const { t } = useI18n()
 
@@ -99,3 +98,54 @@ function handlePaste(e: ClipboardEvent) {
   inputValue.value = ''
 }
 </script>
+
+<style scoped>
+/* The models field: the tags and the typing on one framed line, the control's 2px corners. */
+.mti {
+  display: flex;
+  min-height: 40px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.mti:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+.mti__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-press);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  overflow-wrap: anywhere;
+}
+.mti__x {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-round);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.mti__x:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+@media (pointer: coarse) {
+  .mti__x {
+    width: 32px;
+    height: 32px;
+  }
+}
+</style>

@@ -127,6 +127,23 @@ describe('the floating bar', () => {
     expect((w.get('.cbar__scope').element as HTMLElement).style.display).toBe('none')
   })
 
+  it('shows a filters slot that a page adds after mount, though no prop of the bar changes', async () => {
+    const chips = ref<string[]>([])
+    const w = mountShell(() =>
+      h(PageBar, { stamp: '21:40' }, chips.value.length ? { filters: () => h('span', { class: 'probe-chip' }, chips.value[0]) } : {})
+    )
+    mounted.push(w)
+    await flushPromises()
+    expect((w.get('.cbar__filters').element as HTMLElement).style.display).toBe('none')
+    chips.value = ['Protocol SOCKS5']
+    await flushPromises()
+    expect((w.get('.cbar__filters').element as HTMLElement).style.display).toBe('')
+    expect(w.get('.cbar__filters .probe-chip').text()).toBe('Protocol SOCKS5')
+    chips.value = []
+    await flushPromises()
+    expect((w.get('.cbar__filters').element as HTMLElement).style.display).toBe('none')
+  })
+
   it("swaps the bar's content for the bulk bar in place, and Esc clears the selection", async () => {
     const bulk = ref(true)
     const onClear = vi.fn(() => (bulk.value = false))

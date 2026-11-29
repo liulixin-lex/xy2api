@@ -33,8 +33,9 @@
       </span>
     </div>
 
-    <div v-if="!snapshot.success" class="truncate text-[10px] text-red-600 dark:text-red-400" :title="snapshot.error" data-testid="monitor-quota-error">
-      {{ truncatedError }}
+    <!-- The whole reason, wrapped (no "…"). -->
+    <div v-if="!snapshot.success" class="text-[10px] text-red-600 [overflow-wrap:anywhere] dark:text-red-400" data-testid="monitor-quota-error">
+      {{ errorText }}
     </div>
   </div>
 </template>
@@ -124,8 +125,5 @@ const balanceRows = computed(() => {
   return []
 })
 
-const truncatedError = computed(() => {
-  const error = props.snapshot?.error || t('monitorCommon.quota.unavailable')
-  return error.length > 48 ? `${error.slice(0, 48)}…` : error
-})
+const errorText = computed(() => props.snapshot?.error || t('monitorCommon.quota.unavailable'))
 </script>

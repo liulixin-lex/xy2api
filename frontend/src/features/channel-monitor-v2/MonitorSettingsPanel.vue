@@ -1,271 +1,126 @@
 <template>
-  <section class="mx-auto w-full max-w-6xl space-y-5 px-1 py-2 sm:px-2">
-    <header
-      class="page-header mb-0 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-white p-5 shadow-sm ring-1 ring-gray-900/5 dark:bg-dark-800 dark:ring-dark-700 sm:p-6"
-    >
-      <div class="min-w-0">
-        <h2 class="page-title flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
-            <Icon name="chart" size="sm" />
-          </span>
-          {{ t('channelMonitorV2.settings.title') }}
-        </h2>
-        <p class="page-description mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-          {{ t('channelMonitorV2.settings.description') }}
-        </p>
-      </div>
-      <button
-        v-if="canManage"
-        type="button"
-        class="btn btn-primary"
-        :disabled="saving || !dirty"
-        @click="save"
-      >
-        <Icon name="check" size="sm" />
-        {{ t('channelMonitorV2.settings.save') }}
-      </button>
-    </header>
-
-    <div
-      v-if="!systemModeV2"
-      class="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900 dark:border-amber-800/50 dark:bg-amber-900/20 dark:text-amber-100"
-      role="status"
-    >
-      {{
-        t('channelMonitorV2.settings.modeBanner', {
-          mode: systemModeLabel,
-          modeV2: t('channelMonitorV2.settings.modeV2'),
-        })
-      }}
-      <router-link class="ml-1 font-medium underline" to="/admin/settings">{{ t('admin.settings.tabs.features') }}</router-link>
-    </div>
-
-    <div
-      v-if="loading"
-      class="card flex min-h-[200px] items-center justify-center !rounded-3xl !border-0 text-sm text-gray-400 shadow-sm ring-1 ring-gray-900/5 dark:ring-dark-700"
-    >
-      <span class="animate-pulse">{{ t('channelMonitorV2.settings.loading') }}</span>
-    </div>
-
-    <template v-else-if="draft">
-      <div class="card divide-y divide-gray-100 !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:divide-dark-700 dark:!bg-dark-800 dark:ring-dark-700">
-        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div>
-            <strong class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.enableTitle') }}</strong>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-              {{ t('channelMonitorV2.settings.enableHint') }}
-            </p>
-          </div>
-          <Toggle v-model="draft.enabled" />
-        </div>
-        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-          <div>
-            <strong class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.refreshTitle') }}</strong>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t('channelMonitorV2.settings.refreshHint') }}</p>
-          </div>
-          <div class="tabs inline-flex w-auto" role="group" :aria-label="t('channelMonitorV2.settings.refreshAria')">
-            <button
-              type="button"
-              class="tab"
-              :class="draft.refresh_interval_seconds === 60 ? 'tab-active' : ''"
-              @click="draft.refresh_interval_seconds = 60"
-            >
-              1 min
-            </button>
-            <button
-              type="button"
-              class="tab"
-              :class="draft.refresh_interval_seconds === 300 ? 'tab-active' : ''"
-              @click="draft.refresh_interval_seconds = 300"
-            >
-              5 min
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700">
-        <div class="card-header !py-3">
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.platformsTitle') }}</h3>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-            {{ t('channelMonitorV2.settings.platformsHint') }}
-          </p>
-        </div>
-        <div class="divide-y divide-gray-100 dark:divide-dark-700">
-          <div
-            v-for="platform in draft.platforms"
-            :key="platform.platform"
-            class="grid grid-cols-1 items-center gap-3 px-5 py-3 sm:grid-cols-[auto_7rem_minmax(0,1fr)_auto]"
-          >
-            <Toggle v-model="platform.enabled" />
-            <strong class="text-sm font-medium text-gray-900 dark:text-white">{{ platformLabel(platform.platform) }}</strong>
-            <input
-              class="input"
-              :value="platform.models.join(', ')"
-              type="text"
-              :placeholder="t('channelMonitorV2.settings.modelsPlaceholder')"
-              @change="setModels(platform, $event)"
-            />
-            <span
-              class="badge justify-self-start sm:justify-self-end"
-              :class="platform.models.length ? 'badge-gray' : 'badge badge-primary'"
-            >
-              {{ platform.models.length ? t('channelMonitorV2.settings.badgeOther') : t('channelMonitorV2.settings.badgeAllModels') }}
+  <!-- The V2 monitor's settings on the settings desk (batch 3 page guide §2): a sticky section directory on the left,
+       one paper per section on the right, label | control rows with the long notes in ⓘ. The page's floating bar
+       holds the "unsaved" capsule and the save button, which submits this form. -->
+  <div v-if="loading" class="paper msp-loading" role="status" :aria-label="t('channelMonitorV2.settings.loading')">
+    <span class="msp-spin"></span>
+  </div>
+  <form v-else-if="draft" :id="formId" novalidate data-test="monitor-v2-form" @submit.prevent="save">
+    <SettingsDesk :aria-label="t('channelMonitorV2.settings.title')">
+      <div class="set-flow">
+        <SettingsSection :title="t('admin.monitorDesk.sections.run')">
+          <SettingsRow v-if="!systemModeV2" :label="t('admin.monitorDesk.systemMode')" :hint="t('channelMonitorV2.settings.modeBanner', { mode: systemModeLabel, modeV2: t('channelMonitorV2.settings.modeV2') })">
+            <span class="msp-mode" role="status" data-test="monitor-v2-mode">
+              <StatusDot tone="back" />{{ systemModeLabel }}
+              <RouterLink class="set-link" to="/admin/settings">{{ t('admin.settings.tabs.features') }}</RouterLink>
             </span>
-          </div>
-        </div>
-      </div>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.enableTitle')" :hint="t('channelMonitorV2.settings.enableHint')" control="switch">
+            <UiSwitch v-model="draft.enabled" :disabled="!canManage" :aria-label="t('channelMonitorV2.settings.enableTitle')" />
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.refreshTitle')" :hint="t('channelMonitorV2.settings.refreshHint')">
+            <div class="msp-inline">
+              <UiSegmented v-model="draft.refresh_interval_seconds" size="sm" :options="refreshOptions" :aria-label="t('channelMonitorV2.settings.refreshAria')" data-test="monitor-v2-refresh" />
+            </div>
+          </SettingsRow>
+        </SettingsSection>
 
-      <div class="card overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700">
-        <div class="card-header flex flex-wrap items-center justify-between gap-2 !py-3">
-          <div>
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.groupsTitle') }}</h3>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-              {{
-                draft.group_ids.length
-                  ? t('channelMonitorV2.settings.groupsSelected', { count: draft.group_ids.length })
-                  : t('channelMonitorV2.settings.groupsAll')
-              }}
-            </p>
-          </div>
-          <button
-            v-if="draft.group_ids.length"
-            type="button"
-            class="btn btn-ghost btn-sm"
-            @click="draft.group_ids = []"
-          >
-            {{ t('channelMonitorV2.settings.groupsAll') }}
-          </button>
-        </div>
-        <div class="max-h-[min(40vh,280px)] overflow-y-auto px-3 py-2 sm:px-4">
-          <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            <label
-              v-for="group in groups"
-              :key="group.id"
-              class="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition hover:bg-gray-50 dark:hover:bg-dark-800/60"
-            >
-              <input
-                type="checkbox"
-                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500/40"
-                :checked="draft.group_ids.includes(group.id)"
-                @change="toggleGroup(group.id)"
-              />
-              <span class="min-w-0 flex-1 truncate font-medium text-gray-800 dark:text-gray-100">{{ group.name }}</span>
-              <small class="shrink-0 text-xs text-gray-400">{{ platformLabel(group.platform) }} · #{{ group.id }}</small>
-            </label>
-          </div>
-          <p v-if="groups.length === 0" class="empty-state py-8 text-sm text-gray-400">{{ t('channelMonitorV2.settings.groupsEmpty') }}</p>
-        </div>
-      </div>
+        <SettingsSection :title="t('channelMonitorV2.settings.platformsTitle')" :hint="t('channelMonitorV2.settings.platformsHint')">
+          <SettingsRow v-for="platform in draft.platforms" :key="platform.platform" :label="platformLabel(platform.platform)">
+            <div class="msp-plat" :data-platform="platform.platform">
+              <UiSwitch v-model="platform.enabled" size="sm" :disabled="!canManage" :aria-label="platformLabel(platform.platform)" />
+              <!-- The named models, whole: the field grows with its list (no line cut). -->
+              <textarea
+                class="input set-autogrow msp-plat__in"
+                :value="platform.models.join(', ')"
+                rows="1"
+                spellcheck="false"
+                :disabled="!canManage"
+                :aria-label="`${platformLabel(platform.platform)} · ${t('admin.monitorDesk.models')}`"
+                :placeholder="t('channelMonitorV2.settings.modelsPlaceholder')"
+                @change="setModels(platform, $event)"
+              ></textarea>
+              <span class="msp-plat__k">{{ platform.models.length ? t('channelMonitorV2.settings.badgeOther') : t('channelMonitorV2.settings.badgeAllModels') }}</span>
+            </div>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.userContractTitle')" :hint="contractHint">
+            <span class="msp-read">{{ namedModelCount === 0 ? t('channelMonitorV2.settings.namedModelsEmpty') : t('channelMonitorV2.settings.namedModelsCount', { count: namedModelCount }) }}</span>
+          </SettingsRow>
+        </SettingsSection>
 
-      <div class="card overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700">
-        <div class="card-header !py-3">
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.errorsTitle') }}</h3>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-            {{ t('channelMonitorV2.settings.errorsHint') }}
-          </p>
-        </div>
-        <div class="max-h-[min(40vh,320px)] overflow-y-auto px-3 py-2 sm:px-4">
-          <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
-            <label
-              v-for="category in errorCategories"
-              :key="category"
-              class="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition hover:bg-gray-50 dark:hover:bg-dark-800/60"
-            >
-              <input
-                type="checkbox"
-                class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500/40"
-                :checked="isCategoryIgnored(category)"
-                @change="toggleIgnoredCategory(category)"
-              />
-              <span class="min-w-0 flex-1 truncate font-medium text-gray-800 dark:text-gray-100">
-                {{ categoryLabel(category) }}
-              </span>
-              <small class="shrink-0 font-mono text-[10px] text-gray-400">{{ category }}</small>
-            </label>
-          </div>
-        </div>
-        <div class="border-t border-gray-100 px-5 py-3 text-xs text-gray-500 dark:border-dark-700 dark:text-dark-400">
-          {{
-            t('channelMonitorV2.settings.ignoredSummary', {
-              ignored: draft.ignored_error_categories?.length || 0,
-              counted: countedErrorCategoryCount,
-            })
-          }}
-        </div>
-      </div>
-
-      <div class="card overflow-hidden !rounded-3xl !border-0 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700">
-        <div class="card-header !py-3">
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.healthTitle') }}</h3>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-            {{ t('channelMonitorV2.settings.healthHint') }}
-          </p>
-        </div>
-        <div class="grid grid-cols-1 gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.minimumSample') }}</span>
-            <input v-model.number="draft.health_thresholds.minimum_sample" class="input" type="number" min="1" max="10000" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.warningError') }}</span>
-            <input v-model.number="warningErrorPercent" class="input" type="number" min="0" max="100" step="0.1" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.criticalError') }}</span>
-            <input v-model.number="criticalErrorPercent" class="input" type="number" min="0" max="100" step="0.1" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.targetTtft') }}</span>
-            <input v-model.number="draft.health_thresholds.target_ttft_ms" class="input" type="number" min="1" step="100" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.warningTtft') }}</span>
-            <input v-model.number="draft.health_thresholds.warning_ttft_ms" class="input" type="number" min="1" step="100" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.criticalTtft') }}</span>
-            <input v-model.number="draft.health_thresholds.critical_ttft_ms" class="input" type="number" min="1" step="100" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.warningCache') }}</span>
-            <input v-model.number="warningCachePercent" class="input" type="number" min="0" max="100" step="0.1" />
-          </label>
-          <label class="block">
-            <span class="input-label">{{ t('channelMonitorV2.settings.fields.criticalCache') }}</span>
-            <input v-model.number="criticalCachePercent" class="input" type="number" min="0" max="100" step="0.1" />
-          </label>
-        </div>
-      </div>
-
-      <div class="space-y-2">
-        <div class="rounded-2xl border border-primary-200 bg-primary-50/80 px-4 py-3 text-sm text-primary-900 dark:border-primary-800/50 dark:bg-primary-900/20 dark:text-primary-100">
-          <template v-if="namedModelCount === 0">
-            {{ t('channelMonitorV2.settings.namedModelsEmpty') }}
+        <SettingsSection :title="t('channelMonitorV2.settings.groupsTitle')">
+          <template v-if="draft.group_ids.length" #actions>
+            <button type="button" class="set-link" :disabled="!canManage" @click="draft.group_ids = []">{{ t('channelMonitorV2.settings.groupsAll') }}</button>
           </template>
-          <template v-else>
-            {{ t('channelMonitorV2.settings.namedModelsCount', { count: namedModelCount }) }}
-          </template>
-        </div>
-        <div class="rounded-2xl border border-gray-200 bg-gray-50/80 px-4 py-3 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-800/50 dark:text-gray-300">
-          <p class="font-medium text-gray-800 dark:text-gray-100">{{ t('channelMonitorV2.settings.userContractTitle') }}</p>
-          <ul class="mt-1.5 list-disc space-y-0.5 pl-4">
-            <li>{{ t('channelMonitorV2.settings.userContract.health') }}</li>
-            <li>{{ t('channelMonitorV2.settings.userContract.trend') }}</li>
-            <li>{{ t('channelMonitorV2.settings.userContract.latency') }}</li>
-            <li>{{ t('channelMonitorV2.settings.userContract.models') }}</li>
-          </ul>
-        </div>
+          <SettingsRow :label="draft.group_ids.length ? t('channelMonitorV2.settings.groupsSelected', { count: draft.group_ids.length }) : t('channelMonitorV2.settings.groupsAll')" stack>
+            <div v-if="groups.length" class="msp-checks">
+              <label v-for="group in groups" :key="group.id" class="msp-check">
+                <input type="checkbox" class="pl-check" :disabled="!canManage" :checked="draft.group_ids.includes(group.id)" @change="toggleGroup(group.id)" />
+                <span class="msp-check__name">{{ group.name }}</span>
+                <small class="msp-check__meta">{{ platformLabel(group.platform) }} · #{{ group.id }}</small>
+              </label>
+            </div>
+            <p v-else class="msp-read">{{ t('channelMonitorV2.settings.groupsEmpty') }}</p>
+          </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="t('channelMonitorV2.settings.errorsTitle')" :hint="t('channelMonitorV2.settings.errorsHint')">
+          <SettingsRow :label="t('channelMonitorV2.settings.ignoredSummary', { ignored: draft.ignored_error_categories?.length || 0, counted: countedErrorCategoryCount })" stack>
+            <div class="msp-checks">
+              <label v-for="category in errorCategories" :key="category" class="msp-check">
+                <input type="checkbox" class="pl-check" :disabled="!canManage" :checked="isCategoryIgnored(category)" @change="toggleIgnoredCategory(category)" />
+                <span class="msp-check__name">{{ categoryLabel(category) }}</span>
+                <small class="msp-check__meta pl-code">{{ category }}</small>
+              </label>
+            </div>
+          </SettingsRow>
+        </SettingsSection>
+
+        <SettingsSection :title="t('channelMonitorV2.settings.healthTitle')" :hint="t('channelMonitorV2.settings.healthHint')">
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.minimumSample')" label-for="msp-min-sample">
+            <input id="msp-min-sample" v-model.number="draft.health_thresholds.minimum_sample" class="input msp-num" type="number" min="1" max="10000" :disabled="!canManage" />
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.warningError')" label-for="msp-warn-err">
+            <span class="msp-unit"><input id="msp-warn-err" v-model.number="warningErrorPercent" class="input msp-num" type="number" min="0" max="100" step="0.1" :disabled="!canManage" />%</span>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.criticalError')" label-for="msp-crit-err">
+            <span class="msp-unit"><input id="msp-crit-err" v-model.number="criticalErrorPercent" class="input msp-num" type="number" min="0" max="100" step="0.1" :disabled="!canManage" />%</span>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.targetTtft')" label-for="msp-target-ttft">
+            <span class="msp-unit"><input id="msp-target-ttft" v-model.number="draft.health_thresholds.target_ttft_ms" class="input msp-num" type="number" min="1" step="100" :disabled="!canManage" />ms</span>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.warningTtft')" label-for="msp-warn-ttft">
+            <span class="msp-unit"><input id="msp-warn-ttft" v-model.number="draft.health_thresholds.warning_ttft_ms" class="input msp-num" type="number" min="1" step="100" :disabled="!canManage" />ms</span>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.criticalTtft')" label-for="msp-crit-ttft">
+            <span class="msp-unit"><input id="msp-crit-ttft" v-model.number="draft.health_thresholds.critical_ttft_ms" class="input msp-num" type="number" min="1" step="100" :disabled="!canManage" />ms</span>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.warningCache')" label-for="msp-warn-cache">
+            <span class="msp-unit"><input id="msp-warn-cache" v-model.number="warningCachePercent" class="input msp-num" type="number" min="0" max="100" step="0.1" :disabled="!canManage" />%</span>
+          </SettingsRow>
+          <SettingsRow :label="t('channelMonitorV2.settings.fields.criticalCache')" label-for="msp-crit-cache">
+            <span class="msp-unit"><input id="msp-crit-cache" v-model.number="criticalCachePercent" class="input msp-num" type="number" min="0" max="100" step="0.1" :disabled="!canManage" />%</span>
+          </SettingsRow>
+        </SettingsSection>
       </div>
-    </template>
-  </section>
+    </SettingsDesk>
+  </form>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+/**
+ * The V2 channel monitor's configuration (the channel monitor page's V2 tab), on the settings desk. The page renders the
+ * floating bar's save (SettingsSaveBar, submitting this form by its id) from the state this panel reports.
+ */
+import { computed, onMounted, ref, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Toggle from '@/components/common/Toggle.vue'
-import Icon from '@/components/icons/Icon.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import SettingsDesk from '@/views/admin/settings/desk/SettingsDesk.vue'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import '@/components/admin/paperList/paperList.css'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { getChannelMonitorMode, isChannelMonitorV2Mode } from '@/utils/featureFlags'
@@ -279,6 +134,15 @@ import { adminAPI } from '@/api/admin'
 import type { AdminGroup } from '@/types'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
+export interface MonitorSettingsState {
+  loading: boolean
+  saving: boolean
+  dirty: boolean
+  canManage: boolean
+}
+
+const props = withDefaults(defineProps<{ formId?: string }>(), { formId: 'monitor-v2-form' })
+const emit = defineEmits<{ state: [value: MonitorSettingsState] }>()
 const { t, te } = useI18n()
 const appStore = useAppStore()
 const { canManage } = useAdminPermission('channels')
@@ -289,6 +153,16 @@ const original = ref('')
 const groups = ref<AdminGroup[]>([])
 
 const dirty = computed(() => (draft.value ? JSON.stringify(draft.value) !== original.value : false))
+watchEffect(() => emit('state', { loading: loading.value, saving: saving.value, dirty: dirty.value, canManage: canManage.value }))
+const formId = computed(() => props.formId)
+const refreshOptions = [
+  { value: 60, label: '1 min' },
+  { value: 300, label: '5 min' }
+]
+/** The user page's contract, one line per promise, folded into the row's ⓘ. */
+const contractHint = computed(() =>
+  (['health', 'trend', 'latency', 'models'] as const).map((key) => `· ${t(`channelMonitorV2.settings.userContract.${key}`)}`).join('\n')
+)
 const namedModelCount = computed(
   () => draft.value?.platforms.filter((p) => p.enabled).reduce((sum, p) => sum + p.models.length, 0) || 0
 )
@@ -349,7 +223,7 @@ const criticalCachePercent = percentModel('critical_cache_rate')
 function setModels(platform: MonitorConfig['platforms'][number], event: Event) {
   platform.models = [
     ...new Set(
-      (event.target as HTMLInputElement).value
+      (event.target as HTMLTextAreaElement).value
         .split(',')
         .map((v) => v.trim())
         .filter(Boolean)
@@ -427,7 +301,7 @@ async function load() {
 }
 
 async function save() {
-  if (!draft.value) return
+  if (!draft.value || !canManage.value || saving.value) return
   saving.value = true
   try {
     const payload = normalizeConfig(draft.value)
@@ -446,3 +320,102 @@ async function save() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.msp-loading {
+  display: grid;
+  min-height: 240px;
+  place-items: center;
+}
+.msp-spin {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--ink-2);
+  border-radius: var(--r-round);
+  animation: msp-spin 0.8s linear infinite;
+}
+@keyframes msp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.msp-mode {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--warn-ink);
+  font-size: var(--fs-small);
+}
+.msp-read {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 20px;
+}
+/* A platform's row: its switch, its named models, what the rest becomes. */
+.msp-plat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.msp-plat__in {
+  min-width: 0;
+  flex: 1 1 280px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+.msp-inline {
+  display: flex;
+}
+.msp-plat__k {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+/* The groups and the error categories: check boxes two to a line, each name whole. */
+.msp-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 2px 16px;
+}
+.msp-check {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.msp-check__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.msp-check__meta {
+  margin-left: auto;
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.msp-num {
+  width: 120px;
+  text-align: right;
+}
+.msp-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+@media (pointer: coarse) {
+  .msp-check {
+    min-height: 40px;
+  }
+}
+</style>

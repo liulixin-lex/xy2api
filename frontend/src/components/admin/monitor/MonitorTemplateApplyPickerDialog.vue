@@ -7,7 +7,7 @@
     <p class="mb-3 text-sm text-gray-600 dark:text-gray-400">
       {{ t('admin.channelMonitor.template.applyPickerHint') }}
     </p>
-    <p v-if="applyNeedsSuperAdmin" class="mb-3 text-sm text-amber-600 dark:text-amber-400" data-testid="template-apply-super-only">
+    <p v-if="applyNeedsSuperAdmin" class="mb-3 text-sm pl-warn" data-testid="template-apply-super-only">
       {{ t('admin.operatorAccess.templateApplySuperOnly') }}
     </p>
 
@@ -44,11 +44,11 @@
         </span>
       </div>
 
-      <ul class="max-h-80 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-dark-700 dark:border-dark-700">
+      <ul class="pl-frame max-h-80 divide-y divide-[var(--line)] overflow-y-auto">
         <li
           v-for="m in monitors"
           :key="m.id"
-          class="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-gray-50 dark:hover:bg-dark-800"
+          class="pl-frame__row flex cursor-pointer items-center gap-3 px-3 py-2"
           @click="toggle(m.id)"
         >
           <input
@@ -72,11 +72,11 @@
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <button class="btn btn-secondary" @click="$emit('close')">
+        <button class="btn btn--secondary" @click="$emit('close')">
           {{ t('common.cancel') }}
         </button>
         <button
-          class="btn btn-primary"
+          class="btn btn--primary"
           :disabled="submitting || selectedIds.length === 0 || applyNeedsSuperAdmin"
           data-testid="template-apply-confirm"
           @click="handleApply"
@@ -91,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/admin/paperList/paperList.css'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

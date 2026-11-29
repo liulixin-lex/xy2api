@@ -4,25 +4,35 @@ import { getActivePinia } from 'pinia'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { MeAccess } from '@/types/adminAccess'
 import ProxiesView from '../ProxiesView.vue'
+import { MenuStub, PageBarStub } from './paperDeskStubs'
 
-const { list, getAllWithCount, batchDelete } = vi.hoisted(() => ({
+const { list, getAllWithCount, batchDelete, remove } = vi.hoisted(() => ({
   list: vi.fn(),
   getAllWithCount: vi.fn(),
-  batchDelete: vi.fn()
+  batchDelete: vi.fn(),
+  remove: vi.fn()
 }))
-vi.mock('@/api/admin', () => ({ adminAPI: { proxies: { list, getAllWithCount, batchDelete } } }))
+vi.mock('@/api/admin', () => ({ adminAPI: { proxies: { list, getAllWithCount, batchDelete, delete: remove } } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn() }) }))
 vi.mock('vue-i18n', async () => ({
   ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'),
   useI18n: () => ({ t: (key: string) => key })
 }))
 
-const mountView = () => shallowMount(ProxiesView, {
-  global: { stubs: {
+const ROW_TABLE = {
+  props: ['data', 'selectedKeys'],
+  template: '<div><div v-for="row in data" :key="row.id" :data-row="row.id"><slot name="cell-actions" :row="row" /></div></div>'
+}
+
+const mountView = (table?: object) => shallowMount(ProxiesView, {
+  global: { directives: { tip: {} }, stubs: {
     AppLayout: { template: '<div><slot /></div>' },
+    PageBar: PageBarStub,
+    UiBulkBar: { props: ['count'], emits: ['clear'], template: '<div><span>{{ count }}</span><button data-test="bulk-clear" @click="$emit(\'clear\')" /><slot /></div>' },
+    UiMenu: MenuStub,
+    PaperToolRow: { template: '<div><slot /><slot name="tools" /></div>' },
     TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /></div>' },
-    TableToolbar: false,
-    DataTable: {
+    DataTable: table ?? {
       props: ['data', 'selectedKeys'],
       emits: ['update:selectedKeys'],
       template: '<button data-test="pick" @click="$emit(\'update:selectedKeys\', data.map(row => row.id))">{{ selectedKeys.join(",") }}</button>'
@@ -59,38 +69,49 @@ beforeEach(() => {
   })
   getAllWithCount.mockResolvedValue([])
   batchDelete.mockResolvedValue({ deleted_ids: [9, 11], skipped: [] })
+  remove.mockResolvedValue(undefined)
 })
 afterEach(() => wrapper?.unmount())
 
 describe('ProxiesView selection', () => {
-  it('deletes the rows picked in the shared table from the narrow actions menu', async () => {
+  it('deletes the rows picked in the shared table from the bulk bar', async () => {
     wrapper = mountView()
     await flushPromises()
+    expect(wrapper.find('[data-test="proxy-bulk-bar"]').exists()).toBe(false)
 
     await wrapper.get('[data-test="pick"]').trigger('click')
     expect(wrapper.get('[data-test="pick"]').text()).toBe('9,11')
+    expect(wrapper.get('[data-test="proxy-bulk-bar"]').text()).toContain('2')
 
-    await wrapper.get('[data-test="proxy-more-actions"]').trigger('click')
-    await wrapper.findAll('[role="menuitem"]').find(item => item.text() === 'admin.proxies.batchDeleteAction')!.trigger('click')
+    await wrapper.get('[data-test="bulk-delete"]').trigger('click')
     await wrapper.get('[data-dialog="admin.proxies.batchDelete"]').trigger('click')
     await flushPromises()
 
     expect(batchDelete).toHaveBeenCalledWith([9, 11])
     expect(wrapper.get('[data-test="pick"]').text()).toBe('')
+    expect(wrapper.find('[data-test="proxy-bulk-bar"]').exists()).toBe(false)
   })
 
-  it('closes the narrow actions menu on Escape and gives focus back to its button (7p-4)', async () => {
+  it('names the ticked rows in "More actions" and clears the pick from the bulk bar', async () => {
     wrapper = mountView()
-    document.body.appendChild(wrapper.element)
     await flushPromises()
+    await wrapper.get('[data-test="proxy-more-actions"]').trigger('click')
+    expect(wrapper.get('[data-key="test"]').text()).toBe('admin.proxiesDesk.tools.testAll')
 
-    const more = wrapper.get('[data-test="proxy-more-actions"]')
-    await more.trigger('click')
-    expect(wrapper.find('[role="menu"]').exists()).toBe(true)
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await wrapper.get('[data-test="pick"]').trigger('click')
+    expect(wrapper.get('[data-key="test"]').text()).toBe('admin.proxiesDesk.tools.testSelected')
+    await wrapper.get('[data-test="bulk-clear"]').trigger('click')
+    expect(wrapper.get('[data-test="pick"]').text()).toBe('')
+  })
+
+  it('runs the row menu item on the row it was opened for (the menu closes before it reports the item)', async () => {
+    wrapper = mountView(ROW_TABLE)
     await flushPromises()
-
+    await wrapper.get('[data-row="11"] [data-test="row-more"]').trigger('click')
+    await wrapper.get('[data-key="delete"]').trigger('click')
     expect(wrapper.find('[role="menu"]').exists()).toBe(false)
-    expect(document.activeElement).toBe(more.element)
+    await wrapper.get('[data-dialog="admin.proxies.deleteProxy"]').trigger('click')
+    await flushPromises()
+    expect(remove).toHaveBeenCalledWith(11)
   })
 })

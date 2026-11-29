@@ -1,228 +1,149 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <TableToolbar>
-          <template #search>
-            <div class="relative" data-filter-user-search>
-              <Icon
-                name="search"
-                size="md"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                v-model="filterUserKeyword"
-                type="text"
-                :placeholder="t('admin.users.searchUsers')"
-                class="input pl-10 pr-8"
-                @input="debounceSearchFilterUsers"
-                @focus="showFilterUserDropdown = true"
-              />
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, assign; the chosen filters as chips from 768px;
+         the bulk bar (each action with the rows it applies to) in place of all that while subscriptions are ticked. -->
+    <PageBar :stamp="barStamp" :bulk="bulkOn" @clear-bulk="clearSelection">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeBarChip" />
+      </template>
+      <template #actions>
+        <UiButton icon-only icon="refresh" variant="ghost" :label="t('common.refresh')" :loading="loading" data-test="subscription-refresh" @click="loadSubscriptions" />
+        <UiButton v-if="canAdjustBalance" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.subscriptions.assignSubscription')" data-test="subscription-assign" @click="showAssignModal = true" />
+      </template>
+      <template v-if="bulkOn" #bulk>
+        <UiBulkBar :count="selectedCount" data-test="subscription-bulk-actions" @clear="clearSelection">
+          <div class="pl-bulk">
+            <template v-for="(action, i) in permittedBulkActions" :key="action">
+              <span v-if="i > 0 && action === 'revoke'" class="pl-bulk__sep" aria-hidden="true"></span>
               <button
-                v-if="selectedFilterUser"
-                @click="clearFilterUser"
                 type="button"
-                class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                :title="t('common.clear')"
+                class="btn btn--ghost btn--sm"
+                :class="{ 'pl-bulk__danger': action === 'revoke' }"
+                :data-test="`bulk-${action}`"
+                :disabled="loading || bulkTargets[action].length === 0"
+                @click="openBulkAction(action)"
               >
-                <Icon name="x" size="sm" :stroke-width="2" />
+                <Icon :name="BULK_ICON[action]" size="sm" />{{ t(`admin.subscriptionsDesk.bulk.${action}`) }}<span class="sv-bulk-n pl-num">{{ bulkTargets[action].length }}</span>
               </button>
+            </template>
+          </div>
+        </UiBulkBar>
+      </template>
+    </PageBar>
 
-              <!-- User Dropdown -->
-              <div
-                v-if="showFilterUserDropdown && (filterUserResults.length > 0 || filterUserKeyword)"
-                class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
-              >
-                <div
-                  v-if="filterUserLoading"
-                  class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
-                >
-                  {{ t('common.loading') }}
-                </div>
-                <div
-                  v-else-if="filterUserResults.length === 0 && filterUserKeyword"
-                  class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
-                >
-                  {{ t('common.noOptionsFound') }}
-                </div>
-                <button
-                  v-for="user in filterUserResults"
-                  :key="user.id"
-                  type="button"
-                  @click="selectFilterUser(user)"
-                  class="w-full px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-700"
-                >
-                  <span class="font-medium text-gray-900 dark:text-white">{{ user.email }}</span>
-                  <span class="ml-2 text-gray-500 dark:text-gray-400">#{{ user.id }}</span>
-                </button>
-              </div>
-            </div>
+    <TablePageLayout class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the narrow toolbar; the user search on its own row, the filters scrolled sideways. -->
+      <template v-if="phone" #filters>
+        <!-- A phone (mobile list plan): the user search, "Filters" (a bottom sheet with the status, the group and the
+             platform), the chosen ones as removable tags, the count and the tools. -->
+        <TableToolbar compact filter-sheet :filter-count="phoneFilterCount" @clear-filters="clearSheetFilters">
+          <template #search>
+            <SubscriptionUserFilter
+              v-model:keyword="filterUserKeyword"
+              v-model:open="showFilterUserDropdown"
+              :results="filterUserResults"
+              :loading="filterUserLoading"
+              :selected="selectedFilterUser"
+              :placeholder="t('admin.usage.searchUserPlaceholder')"
+              @update:keyword="debounceSearchFilterUsers"
+              @select="selectFilterUser"
+              @clear="clearFilterUser"
+            />
           </template>
-          <template #filters>
-            <Select
-              v-model="filters.status"
-              :options="statusOptions"
-              :placeholder="t('admin.subscriptions.allStatus')"
-              class="w-40"
-              @change="applyFilters"
-            />
-            <Select
-              v-model="filters.group_id"
-              :options="groupOptions"
-              :placeholder="t('admin.subscriptions.allGroups')"
-              class="w-48"
-              @change="applyFilters"
-            />
-            <Select
-              v-model="filters.platform"
-              :options="platformFilterOptions"
-              :placeholder="t('admin.subscriptions.allPlatforms')"
-              class="w-40"
-              @change="applyFilters"
-            />
+          <template #sheet>
+            <label class="sv-sheet__field">
+              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.subscriptions.columns.status')" @update:model-value="setFilter('status', String($event ?? ''))" />
+            </label>
+            <label class="sv-sheet__field">
+              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.group') }}</span>
+              <Select :model-value="filters.group_id" :options="groupOptions" :aria-label="t('admin.subscriptions.columns.group')" @update:model-value="setFilter('group_id', String($event ?? ''))" />
+            </label>
+            <label class="sv-sheet__field">
+              <span class="sv-sheet__k">{{ t('admin.subscriptionsDesk.platform') }}</span>
+              <Select :model-value="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.subscriptionsDesk.platform')" @update:model-value="setFilter('platform', String($event ?? ''))" />
+            </label>
+          </template>
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
-            <button
-              @click="loadSubscriptions"
-              :disabled="loading"
-              class="btn btn-secondary table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+            <button ref="columnButtonRef" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" data-test="subscription-columns" @click="showColumnDropdown = !showColumnDropdown">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
             </button>
-            <!-- Column Settings Dropdown -->
-            <div class="relative" ref="columnDropdownRef">
-              <button
-                @click="showColumnDropdown = !showColumnDropdown"
-                class="btn btn-secondary px-3"
-                :aria-label="t('admin.users.columnSettings')"
-                v-tip="t('admin.users.columnSettings')"
-              >
-                <svg class="h-4 w-4 lg:mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-                </svg>
-                <span class="table-toolbar__label">{{ t('admin.users.columnSettings') }}</span>
-              </button>
-              <!-- Dropdown menu -->
-              <div
-                v-if="showColumnDropdown"
-                class="absolute right-0 z-50 mt-2 w-48 origin-top-right rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
-              >
-                <!-- Touch: every item 40px high and 8px from the next. -->
-                <div class="p-2 [@media(pointer:coarse)]:space-y-2">
-                  <!-- User column mode selection -->
-                  <div class="mb-2 border-b border-gray-200 pb-2 dark:border-dark-700 [@media(pointer:coarse)]:space-y-2">
-                    <div class="px-3 py-1 text-xs font-medium text-gray-500 dark:text-gray-400">
-                      {{ t('admin.subscriptions.columns.user') }}
-                    </div>
-                    <button
-                      @click="setUserColumnMode('email')"
-                      class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700 [@media(pointer:coarse)]:min-h-10"
-                    >
-                      <span>{{ t('admin.users.columns.email') }}</span>
-                      <Icon v-if="userColumnMode === 'email'" name="check" size="sm" class="text-primary-500" />
-                    </button>
-                    <button
-                      @click="setUserColumnMode('username')"
-                      class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700 [@media(pointer:coarse)]:min-h-10"
-                    >
-                      <span>{{ t('admin.users.columns.username') }}</span>
-                      <Icon v-if="userColumnMode === 'username'" name="check" size="sm" class="text-primary-500" />
-                    </button>
-                  </div>
-                  <!-- Other columns toggle -->
-                  <button
-                    v-for="col in toggleableColumns"
-                    :key="col.key"
-                    @click="toggleColumn(col.key)"
-                    class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700 [@media(pointer:coarse)]:min-h-10"
-                  >
-                    <span>{{ col.label }}</span>
-                    <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="text-primary-500" />
-                  </button>
-                </div>
-              </div>
-            </div>
-            <button
-              @click="showGuideModal = true"
-              class="btn btn-secondary table-toolbar__icon"
-              :aria-label="t('admin.subscriptions.guide.showGuide')"
-              v-tip="t('admin.subscriptions.guide.showGuide')"
-            >
-              <Icon name="questionCircle" size="md" />
-            </button>
-            <button v-if="canAdjustBalance" @click="showAssignModal = true" class="btn btn-primary">
-              <Icon name="plus" size="md" class="mr-2" />
-              {{ t('admin.subscriptions.assignSubscription') }}
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.subscriptions.guide.showGuide')" data-test="subscription-guide" @click="showGuideModal = true">
+              <Icon name="questionCircle" size="sm" />
             </button>
           </template>
         </TableToolbar>
-        <div
-          v-if="selectedCount > 0 && permittedBulkActions.length > 0"
-          class="mt-3 space-y-2 rounded-xl border border-primary-200 bg-primary-50 p-3 dark:border-primary-800 dark:bg-primary-900/20"
-          data-test="subscription-bulk-actions"
-        >
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="mr-2 text-sm font-medium text-primary-800 dark:text-primary-200">
-              {{ t('admin.subscriptions.bulk.selected', { count: selectedCount }) }}
-            </span>
-            <button
-              v-for="action in permittedBulkActions"
-              :key="action"
-              type="button"
-              class="[@media(pointer:coarse)]:min-h-10"
-              :class="action === 'revoke' ? 'btn btn-danger btn-sm' : 'btn btn-secondary btn-sm'"
-              :data-test="`bulk-${action}`"
-              :disabled="loading || bulkTargets[action].length === 0"
-              @click="openBulkAction(action)"
-            >
-              {{ t(`admin.subscriptions.bulk.${action}`) }} ({{ bulkTargets[action].length }})
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm [@media(pointer:coarse)]:min-h-10" @click="clearSelection">
-              {{ t('admin.subscriptions.bulk.clearSelection') }}
-            </button>
-          </div>
-          <p class="text-xs text-gray-600 dark:text-gray-400">{{ t('admin.subscriptions.bulk.selectionHint') }}</p>
-        </div>
       </template>
 
-      <!-- Subscriptions Table -->
       <template #table>
+        <!-- From 768px the paper's first block: the user, the status, the group and the platform, the range, the tools. -->
+        <PaperToolRow v-if="!phone" search="" placeholder="" :range="pageRange" :sort-hint="sortHint">
+          <template #search>
+            <SubscriptionUserFilter
+              v-model:keyword="filterUserKeyword"
+              v-model:open="showFilterUserDropdown"
+              :results="filterUserResults"
+              :loading="filterUserLoading"
+              :selected="selectedFilterUser"
+              :placeholder="t('admin.usage.searchUserPlaceholder')"
+              @update:keyword="debounceSearchFilterUsers"
+              @select="selectFilterUser"
+              @clear="clearFilterUser"
+            />
+          </template>
+          <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
+          <Select :model-value="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" :aria-label="t('admin.subscriptions.columns.group')" size="sm" class="pl-select pl-select--wide" data-test="subscription-group-filter" @update:model-value="setFilter('group_id', String($event ?? ''))" />
+          <Select :model-value="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" :aria-label="t('admin.subscriptionsDesk.platform')" size="sm" class="pl-select" data-test="subscription-platform-filter" @update:model-value="setFilter('platform', String($event ?? ''))" />
+          <template #tools>
+            <button ref="columnButtonRef" type="button" class="pl-tool-icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" v-tip="t('admin.users.columnSettings')" data-test="subscription-columns" @click="showColumnDropdown = !showColumnDropdown">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
+            </button>
+            <button type="button" class="pl-tool-icon" :aria-label="t('admin.subscriptions.guide.showGuide')" v-tip="t('admin.subscriptions.guide.showGuide')" data-test="subscription-guide" @click="showGuideModal = true">
+              <Icon name="questionCircle" size="sm" />
+            </button>
+          </template>
+        </PaperToolRow>
+
+        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
+          ref="dataTableRef"
           :scroll-label="t('admin.subscriptions.title')"
           :columns="columns"
           :data="subscriptions"
           :loading="loading"
           row-key="id"
           selectable
+          clickable-rows
+          :row-class="subscriptionRowClass"
           :sticky-actions-column="!phone"
           :selected-keys="selectedIds"
           :selection-label="getSubscriptionSelectionLabel"
           :server-side-sort="true"
           :sort="tableSort"
           @sort="handleSort"
+          @row-click="onRowClick"
           @update:selected-keys="handleSelectedKeysUpdate"
         >
+          <!-- The user as the column is set (email or username), then the other name and the id; the usage records
+               link is a button of its own beside it (32px, 40px on touch). A phone keeps the frozen identity whole (the
+               link is in the drawer there). -->
           <template #cell-user="{ row }">
-            <!-- The frozen identity column: at most 240px below 1024px. The name is cut with "…" and shows whole on a tap or hover; the
-                 usage records link is a button of its own beside it (32px, 40px on touch, 8px away), so a tap on the
-                 name reads it and does not navigate. The initial's 32px badge only on a desktop. -->
-            <div class="flex max-lg:max-w-[240px] items-center gap-2">
-              <div
-                class="hidden h-8 w-8 flex-none items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30 lg:flex"
-              >
-                <span class="text-sm font-medium text-primary-700 dark:text-primary-300">
-                  {{ userColumnMode === 'email'
-                    ? (row.user?.email?.charAt(0).toUpperCase() || '?')
-                    : (row.user?.username?.charAt(0).toUpperCase() || '?')
-                  }}
-                </span>
+            <div class="sv-user">
+              <div v-if="!phone" class="pl-c sv-user__name">
+                <span class="pl-c__p pl-c__p--strong" data-test="subscription-user-name">{{ subscriptionUserName(row) }}</span>
+                <span class="pl-c__s">{{ userSecondLine(row) }}</span>
               </div>
-              <TableIdentityCell :primary="subscriptionUserName(row)" data-test="subscription-user-name" />
+              <TableIdentityCell v-else class="max-w-[200px]" :primary="subscriptionUserName(row)" data-test="subscription-user-name" />
               <RouterLink
+                v-if="!phone"
                 :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
-                class="inline-flex h-8 w-8 flex-none items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-dark-700 dark:hover:text-primary-400 [@media(pointer:coarse)]:-my-1 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+                class="pl-op sv-user__link"
                 :aria-label="`${t('admin.usage.title')} · ${subscriptionUserName(row)}`"
                 v-tip="t('admin.usage.title')"
                 data-test="subscription-user-link"
@@ -231,226 +152,50 @@
           </template>
 
           <template #cell-group="{ row }">
-            <GroupBadge
-              v-if="row.group"
-              :name="row.group.name"
-              :platform="row.group.platform"
-              :subscription-type="row.group.subscription_type"
-              :rate-multiplier="row.group.rate_multiplier"
-              :show-rate="false"
-            />
+            <div v-if="row.group" class="pl-c sv-group">
+              <span class="pl-c__p">{{ row.group.name }}</span>
+              <span class="pl-c__s">{{ platformName(row.group.platform) }}<span class="pl-sep">·</span><span class="pl-num">×{{ row.group.rate_multiplier }}</span></span>
+            </div>
             <CellEmpty v-else />
           </template>
 
+          <!-- One line per limited window: its name, the use against the limit, a thin bar; when it resets, in its tip. -->
           <template #cell-usage="{ row }">
-            <!-- The progress bars need room: 240px below 1024px (the column scrolls sideways there), 280px wider. -->
-            <div class="min-w-[240px] space-y-2 lg:min-w-[280px]">
-              <!-- Daily Usage -->
-              <div v-if="row.group?.daily_limit_usd" class="usage-row">
-                <div class="flex items-center gap-2">
-                  <span class="usage-label">{{ t('admin.subscriptions.daily') }}</span>
-                  <div class="h-1.5 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
-                    <div
-                      class="h-1.5 rounded-full transition-all"
-                      :class="getProgressClass(row.daily_usage_usd, row.group?.daily_limit_usd)"
-                      :style="{
-                        width: getProgressWidth(row.daily_usage_usd, row.group?.daily_limit_usd)
-                      }"
-                    ></div>
-                  </div>
-                  <span class="usage-amount">
-                    ${{ row.daily_usage_usd?.toFixed(2) || '0.00' }}
-                    <span class="text-gray-400">/</span>
-                    ${{ row.group?.daily_limit_usd?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="reset-info" v-if="row.daily_window_start">
-                  <svg
-                    class="h-3 w-3"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                  <span>{{ formatDailyUsageWindow(row) }}</span>
-                </div>
-              </div>
-
-              <!-- Weekly Usage -->
-              <div v-if="row.group?.weekly_limit_usd" class="usage-row">
-                <div class="flex items-center gap-2">
-                  <span class="usage-label">{{ t('admin.subscriptions.weekly') }}</span>
-                  <div class="h-1.5 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
-                    <div
-                      class="h-1.5 rounded-full transition-all"
-                      :class="getProgressClass(row.weekly_usage_usd, row.group?.weekly_limit_usd)"
-                      :style="{
-                        width: getProgressWidth(row.weekly_usage_usd, row.group?.weekly_limit_usd)
-                      }"
-                    ></div>
-                  </div>
-                  <span class="usage-amount">
-                    ${{ row.weekly_usage_usd?.toFixed(2) || '0.00' }}
-                    <span class="text-gray-400">/</span>
-                    ${{ row.group?.weekly_limit_usd?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="reset-info" v-if="row.weekly_window_start">
-                  <svg
-                    class="h-3 w-3"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                  <span>{{ formatResetTime(row.weekly_window_start, 'weekly') }}</span>
-                </div>
-              </div>
-
-              <!-- Monthly Usage -->
-              <div v-if="row.group?.monthly_limit_usd" class="usage-row">
-                <div class="flex items-center gap-2">
-                  <span class="usage-label">{{ t('admin.subscriptions.monthly') }}</span>
-                  <div class="h-1.5 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
-                    <div
-                      class="h-1.5 rounded-full transition-all"
-                      :class="getProgressClass(row.monthly_usage_usd, row.group?.monthly_limit_usd)"
-                      :style="{
-                        width: getProgressWidth(row.monthly_usage_usd, row.group?.monthly_limit_usd)
-                      }"
-                    ></div>
-                  </div>
-                  <span class="usage-amount">
-                    ${{ row.monthly_usage_usd?.toFixed(2) || '0.00' }}
-                    <span class="text-gray-400">/</span>
-                    ${{ row.group?.monthly_limit_usd?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="reset-info" v-if="row.monthly_window_start">
-                  <svg
-                    class="h-3 w-3"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
-                    />
-                  </svg>
-                  <span>{{ formatResetTime(row.monthly_window_start, 'monthly') }}</span>
-                </div>
-              </div>
-
-              <!-- No Limits - Unlimited badge -->
-              <div
-                v-if="
-                  !row.group?.daily_limit_usd &&
-                  !row.group?.weekly_limit_usd &&
-                  !row.group?.monthly_limit_usd
-                "
-                class="flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-50 to-teal-50 px-3 py-2 dark:from-emerald-900/20 dark:to-teal-900/20"
-              >
-                <span class="text-lg text-emerald-600 dark:text-emerald-400">∞</span>
-                <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                  {{ t('admin.subscriptions.unlimited') }}
-                </span>
+            <div v-if="windows(row).length" class="sv-usage">
+              <div v-for="window in windows(row)" :key="window.key" class="sv-win" v-tip="window.reset" tabindex="0">
+                <span class="sv-win__k">{{ window.label }}</span>
+                <span class="sv-win__v pl-num"><span :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span><span class="pl-muted"> / {{ money(window.limit) }}</span></span>
+                <span class="pl-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
               </div>
             </div>
+            <span v-else class="pl-muted">{{ t('admin.subscriptions.unlimited') }}</span>
           </template>
 
           <template #cell-expires_at="{ value }">
-            <div v-if="value">
-              <span
-                class="text-sm"
-                :class="
-                  isExpiringSoon(value)
-                    ? 'text-orange-600 dark:text-orange-400'
-                    : 'text-gray-700 dark:text-gray-300'
-                "
-              >
-                {{ formatListDateTime(value, { seconds: false }) }}
-              </span>
-              <template
-                v-for="remainingExpiry in [formatRemainingExpiry(value)]"
-                :key="remainingExpiry ?? 'expired'"
-              >
-                <div v-if="remainingExpiry" class="text-xs text-gray-500">
-                  {{ remainingExpiry }}
-                </div>
-              </template>
+            <div v-if="value" class="pl-c">
+              <span class="pl-c__p pl-num" :class="{ 'pl-warn': expiringSoon(value) }">{{ formatListDateTime(value, { seconds: false }) }}</span>
+              <span v-if="remaining(value)" class="pl-c__s">{{ remaining(value) }}</span>
             </div>
-            <span v-else class="text-sm text-gray-500">{{
-              t('admin.subscriptions.noExpiration')
-            }}</span>
+            <span v-else class="pl-muted">{{ t('admin.subscriptions.noExpiration') }}</span>
           </template>
 
           <template #cell-status="{ value }">
-            <span
-              :class="[
-                'badge',
-                value === 'active'
-                  ? 'badge-success'
-                  : value === 'expired'
-                    ? 'badge-warning'
-                    : 'badge-danger'
-              ]"
-            >
-              {{ t(`admin.subscriptions.status.${value}`) }}
-            </span>
+            <span class="pl-state" :class="{ 'is-quiet': value === 'active' }"><StatusDot :tone="value === 'active' ? 'ok' : value === 'expired' ? 'back' : 'off'" />{{ t(`admin.subscriptions.status.${value}`) }}</span>
           </template>
 
+          <!-- From 768px: adjust (the row's edit) and "⋯"; a phone: "⋯" alone in the frozen 44px column. -->
           <template #cell-actions="{ row }">
-            <!-- Touch: 40px buttons 8px apart. On a phone the column scrolls with the row (its buttons do not fit 44px). -->
-            <!-- A phone: the buttons wrap within the screen width less the check box, the user and 24px of cell padding, so
-                 with the table scrolled all the way none sits under the frozen columns. -->
-            <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2 max-md:flex-wrap max-md:max-w-[calc(100vw_-_70px_-_var(--table-identity-width))]">
-              <button
-                v-if="canAdjustBalance && (row.status === 'active' || row.status === 'expired')"
-                @click="handleExtend(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
-              >
+            <div v-if="phone" class="pl-more">
+              <button type="button" class="pl-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${subscriptionUserName(row)}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+                <Icon name="more" size="sm" />
+              </button>
+            </div>
+            <div v-else class="pl-ops">
+              <button v-if="canAdjustBalance && (row.status === 'active' || row.status === 'expired')" type="button" class="pl-op" :aria-label="`${t('admin.subscriptions.adjust')} ${subscriptionUserName(row)}`" v-tip="t('admin.subscriptions.adjust')" data-test="row-adjust" @click.stop="handleExtend(row)">
                 <Icon name="calendar" size="sm" />
-                <span class="text-xs">{{ t('admin.subscriptions.adjust') }}</span>
               </button>
-              <button
-                v-if="canAdjustBalance && row.status === 'active'"
-                @click="handleResetQuota(row)"
-                :disabled="resettingQuota && resettingSubscription?.id === row.id"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-900/20 dark:hover:text-orange-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Icon name="refresh" size="sm" />
-                <span class="text-xs">{{ t('admin.subscriptions.resetQuota') }}</span>
-              </button>
-              <button
-                v-if="canManage && row.status === 'active'"
-                @click="handleRevoke(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <Icon name="ban" size="sm" />
-                <span class="text-xs">{{ t('admin.subscriptions.revoke') }}</span>
-              </button>
-              <button
-                v-if="canAdjustBalance && row.status === 'revoked'"
-                @click="handleRestore(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400"
-              >
-                <Icon name="refresh" size="sm" />
-                <span class="text-xs">{{ t('admin.subscriptions.restore') }}</span>
+              <button type="button" class="pl-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${subscriptionUserName(row)}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+                <Icon name="more" size="sm" />
               </button>
             </div>
           </template>
@@ -464,20 +209,46 @@
             />
           </template>
         </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <!-- Pagination -->
-      <template #pagination>
-      <Pagination
-        v-if="pagination.total > 0"
-        :page="pagination.page"
-        :total="pagination.total"
-        :page-size="pagination.page_size"
-        @update:page="handlePageChange"
-        @update:pageSize="handlePageSizeChange"
-      />
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
+
+    <!-- Column settings: the user column's name (email or username), then the columns that can be hidden. -->
+    <UiPopover :open="showColumnDropdown" :anchor="columnButtonRef" placement="bottom-end" :aria-label="t('admin.users.columnSettings')" :min-width="220" @update:open="showColumnDropdown = $event">
+      <div class="menu sv-cols" data-test="subscription-columns-panel">
+        <p class="sv-cols__k">{{ t('admin.subscriptions.columns.user') }}</p>
+        <button type="button" role="menuitemradio" class="menu__item" :class="{ 'is-checked': userColumnMode === 'email' }" :aria-checked="userColumnMode === 'email' ? 'true' : 'false'" @click="setUserColumnMode('email')">{{ t('admin.users.columns.email') }}</button>
+        <button type="button" role="menuitemradio" class="menu__item" :class="{ 'is-checked': userColumnMode === 'username' }" :aria-checked="userColumnMode === 'username' ? 'true' : 'false'" @click="setUserColumnMode('username')">{{ t('admin.users.columns.username') }}</button>
+        <div class="menu__sep" role="separator"></div>
+        <label v-for="col in toggleableColumns" :key="col.key" class="menu__item sv-cols__check">
+          <input type="checkbox" class="pl-check" :checked="isColumnVisible(col.key)" @change="toggleColumn(col.key)" />
+          <span>{{ col.label }}</span>
+        </label>
+      </div>
+    </UiPopover>
+
+    <!-- A row's "⋯". -->
+    <UiMenu :open="rowMenu.row !== null" :anchor="rowMenu.anchor" :items="rowMenuItems" :aria-label="t('common.more')" @update:open="!$event && closeRowMenu()" @select="runRowItem" />
+
+    <SubscriptionDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :subscription="drawerRow"
+      :ids="rowIds"
+      :user-name="drawerRow ? subscriptionUserName(drawerRow) : ''"
+      :can-adjust="canAdjustBalance"
+      :can-revoke="canManage"
+      @navigate="(id: number) => (drawer.id = id)"
+      @reset-quota="handleResetQuota"
+      @revoke="handleRevoke"
+      @restore="handleRestore"
+      @adjusted="loadSubscriptions"
+    />
 
     <BulkSubscriptionActionDialog
       v-if="bulkAction !== null"
@@ -488,7 +259,7 @@
       @completed="handleBulkCompleted"
     />
 
-    <!-- Assign Subscription Modal -->
+    <!-- Assign: one user, or up to 100 at once; the group and the validity. -->
     <BaseDialog
       :show="showAssignModal"
       :title="t('admin.subscriptions.assignSubscription')"
@@ -497,92 +268,78 @@
       :close-on-escape="!submitting"
       @close="closeAssignModal"
     >
-      <form
-        id="assign-subscription-form"
-        @submit.prevent="handleAssignSubscription"
-        class="space-y-5"
-      >
-        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-          <input v-model="batchAssignEnabled" type="checkbox" :disabled="submitting" @change="resetAssignUsers" />
-          {{ t('admin.subscriptions.batchAssign.enable') }}
-        </label>
-        <p v-if="batchAssignEnabled" class="input-hint">{{ t('admin.subscriptions.batchAssign.hint') }}</p>
+      <form id="assign-subscription-form" class="pf space-y-4" @submit.prevent="handleAssignSubscription">
+        <div>
+          <label class="input-label">{{ t('admin.subscriptionsDesk.assign.mode') }}</label>
+          <label class="sv-batch">
+            <input v-model="batchAssignEnabled" type="checkbox" class="pl-check" :disabled="submitting" @change="resetAssignUsers" />
+            <span>{{ t('admin.subscriptions.batchAssign.enable') }}</span>
+            <SettingsHint v-if="batchAssignEnabled" :text="t('admin.subscriptions.batchAssign.hint')" />
+          </label>
+        </div>
         <div>
           <label class="input-label">{{ t('admin.subscriptions.form.user') }}</label>
-          <div class="relative" data-assign-user-search>
-            <input
-              v-model="userSearchKeyword"
-              type="text"
-              :disabled="submitting || (batchAssignEnabled && assignUsers.length >= 100)"
-              class="input pr-8"
-              :placeholder="t('admin.usage.searchUserPlaceholder')"
-              @input="debounceSearchUsers"
-              @focus="showUserDropdown = true"
-            />
-            <button
-              v-if="selectedUser"
-              @click="clearUserSelection"
-              type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-            >
-              <Icon name="x" size="sm" :stroke-width="2" />
-            </button>
-            <!-- User Dropdown -->
-            <div
-              v-if="showUserDropdown && (userSearchResults.length > 0 || userSearchKeyword)"
-              class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
-            >
-              <div
-                v-if="userSearchLoading"
-                class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
-              >
-                {{ t('common.loading') }}
-              </div>
-              <div
-                v-else-if="userSearchResults.length === 0 && userSearchKeyword"
-                class="px-4 py-3 text-sm text-gray-500 dark:text-gray-400"
-              >
-                {{ t('common.noOptionsFound') }}
-              </div>
-              <button
-                v-for="user in userSearchResults"
-                :key="user.id"
-                type="button"
-                :disabled="submitting || (batchAssignEnabled && assignUsers.some((selected) => selected.id === user.id))"
-                @click="selectUser(user)"
-                class="w-full px-4 py-2 text-left text-sm hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-dark-700"
-              >
-                <span class="font-medium text-gray-900 dark:text-white">{{ user.email }}</span>
-                <span class="ml-2 text-gray-500 dark:text-gray-400">#{{ user.id }}</span>
+          <div>
+            <div class="relative" data-assign-user-search>
+              <input
+                v-model="userSearchKeyword"
+                type="text"
+                :disabled="submitting || (batchAssignEnabled && assignUsers.length >= 100)"
+                class="input pr-8"
+                :placeholder="t('admin.usage.searchUserPlaceholder')"
+                @input="debounceSearchUsers"
+                @focus="showUserDropdown = true"
+              />
+              <button v-if="selectedUser" type="button" class="sv-pick-x" :aria-label="t('common.clear')" @click="clearUserSelection">
+                <Icon name="x" size="sm" :stroke-width="2" />
               </button>
-            </div>
-          </div>
-          <div v-if="batchAssignEnabled && assignUsers.length > 0" class="mt-2 space-y-2" data-test="assign-users">
-            <p class="text-sm text-gray-600 dark:text-gray-400">
-              {{ t('admin.subscriptions.batchAssign.selected', { count: assignUsers.length }) }}
-            </p>
-            <ul class="max-h-40 space-y-1 overflow-y-auto">
-              <li v-for="user in assignUsers" :key="user.id" class="flex items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-1 text-sm dark:bg-dark-700">
-                <span class="truncate">{{ user.email }} <span class="text-gray-500">#{{ user.id }}</span></span>
+              <div v-if="showUserDropdown && (userSearchResults.length > 0 || userSearchKeyword)" class="sv-pick" role="listbox">
+                <div v-if="userSearchLoading" class="sv-pick__note">{{ t('common.loading') }}</div>
+                <div v-else-if="userSearchResults.length === 0 && userSearchKeyword" class="sv-pick__note">{{ t('common.noOptionsFound') }}</div>
                 <button
+                  v-for="user in userSearchResults"
+                  :key="user.id"
                   type="button"
-                  :disabled="submitting"
-                  :aria-label="t('admin.subscriptions.batchAssign.removeUser', { email: user.email })"
-                  @click="assignUsers = assignUsers.filter((selected) => selected.id !== user.id)"
+                  role="option"
+                  class="sv-pick__opt"
+                  :disabled="submitting || (batchAssignEnabled && assignUsers.some((selected) => selected.id === user.id))"
+                  @click="selectUser(user)"
                 >
-                  <Icon name="x" size="sm" />
+                  <span class="sv-pick__mail">{{ user.email }}</span>
+                  <span class="pl-muted pl-num">#{{ user.id }}</span>
                 </button>
-              </li>
-            </ul>
+              </div>
+            </div>
+            <div v-if="batchAssignEnabled && assignUsers.length > 0" class="sv-chosen" data-test="assign-users">
+              <p class="sv-chosen__n">{{ t('admin.subscriptions.batchAssign.selected', { count: assignUsers.length }) }}</p>
+              <ul class="sv-chosen__list">
+                <li v-for="user in assignUsers" :key="user.id" class="sv-chosen__row">
+                  <span class="sv-pick__mail">{{ user.email }} <span class="pl-muted pl-num">#{{ user.id }}</span></span>
+                  <button
+                    type="button"
+                    class="pl-op"
+                    :disabled="submitting"
+                    :aria-label="t('admin.subscriptions.batchAssign.removeUser', { email: user.email })"
+                    @click="assignUsers = assignUsers.filter((selected) => selected.id !== user.id)"
+                  >
+                    <Icon name="x" size="sm" />
+                  </button>
+                </li>
+              </ul>
+            </div>
           </div>
         </div>
         <div>
-          <label class="input-label">{{ t('admin.subscriptions.form.group') }}</label>
+          <label class="input-label">
+            {{ t('admin.subscriptions.form.group') }}
+            <SettingsHint :text="t('admin.subscriptions.groupHint')" />
+          </label>
           <Select
             v-model="assignForm.group_id"
             :disabled="submitting"
             :options="subscriptionGroupOptions"
             :placeholder="t('admin.subscriptions.selectGroup')"
+            :aria-label="t('admin.subscriptions.form.group')"
           >
             <template #selected="{ option }">
               <GroupBadge
@@ -592,7 +349,7 @@
                 :subscription-type="(option as unknown as GroupOption).subscriptionType"
                 :rate-multiplier="(option as unknown as GroupOption).rate"
               />
-              <span v-else class="text-gray-400">{{ t('admin.subscriptions.selectGroup') }}</span>
+              <span v-else class="pl-muted">{{ t('admin.subscriptions.selectGroup') }}</span>
             </template>
             <template #option="{ option, selected }">
               <GroupOptionItem
@@ -605,16 +362,17 @@
               />
             </template>
           </Select>
-          <p class="input-hint">{{ t('admin.subscriptions.groupHint') }}</p>
         </div>
         <div>
-          <label class="input-label">{{ t('admin.subscriptions.form.validityDays') }}</label>
-          <input v-model.number="assignForm.validity_days" type="number" min="1" max="36500" step="1" :disabled="submitting" class="input" />
-          <p class="input-hint">{{ t('admin.subscriptions.validityHint') }}</p>
+          <label class="input-label" for="sv-assign-days">
+            {{ t('admin.subscriptions.form.validityDays') }}
+            <SettingsHint :text="t('admin.subscriptions.validityHint')" />
+          </label>
+          <input id="sv-assign-days" v-model.number="assignForm.validity_days" type="number" min="1" max="36500" step="1" :disabled="submitting" class="input sv-days" />
         </div>
-        <div v-if="batchAssignResult" class="space-y-2 text-sm" role="status" data-test="batch-assign-result">
+        <div v-if="batchAssignResult" class="sv-result" role="status" data-test="batch-assign-result">
           <p>{{ t('admin.subscriptions.batchAssign.result', { success: batchAssignResult.success_count, failed: batchAssignResult.failed_count }) }}</p>
-          <ul v-if="batchAssignResult.errors.length" class="max-h-40 space-y-1 overflow-y-auto text-red-600 dark:text-red-400">
+          <ul v-if="batchAssignResult.errors.length" class="sv-result__errs">
             <li v-for="(error, index) in batchAssignResult.errors" :key="index">{{ error }}</li>
           </ul>
           <p v-if="batchAssignResult.failed_count > 0" class="input-hint">{{ t('admin.subscriptions.batchAssign.retryHint') }}</p>
@@ -622,110 +380,52 @@
       </form>
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="closeAssignModal" type="button" :disabled="submitting" class="btn btn-secondary">
-            {{ batchAssignResult ? t('common.close') : t('common.cancel') }}
-          </button>
-          <button
+          <UiButton variant="secondary" :disabled="submitting" :label="batchAssignResult ? t('common.close') : t('common.cancel')" @click="closeAssignModal" />
+          <UiButton
             type="submit"
             form="assign-subscription-form"
-            :disabled="submitting || (batchAssignEnabled && assignUsers.length === 0)"
-            class="btn btn-primary"
-          >
-            <svg
-              v-if="submitting"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{ submitting ? t('admin.subscriptions.assigning') : t('admin.subscriptions.assign') }}
-          </button>
+            variant="primary"
+            :loading="submitting"
+            :disabled="batchAssignEnabled && assignUsers.length === 0"
+            :label="submitting ? t('admin.subscriptions.assigning') : t('admin.subscriptions.assign')"
+          />
         </div>
       </template>
     </BaseDialog>
 
-    <!-- Adjust Subscription Modal -->
-    <BaseDialog
-      :show="showExtendModal"
-      :title="t('admin.subscriptions.adjustSubscription')"
-      width="narrow"
-      @close="closeExtendModal"
-    >
-      <form
-        v-if="extendingSubscription"
-        id="extend-subscription-form"
-        @submit.prevent="handleExtendSubscription"
-        class="space-y-5"
-      >
-        <div class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700">
-          <p class="text-sm text-gray-600 dark:text-gray-400">
-            {{ t('admin.subscriptions.adjustingFor') }}
-            <span class="font-medium text-gray-900 dark:text-white">{{
-              extendingSubscription.user?.email
-            }}</span>
-          </p>
-          <p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            {{ t('admin.subscriptions.currentExpiration') }}:
-            <span class="font-medium text-gray-900 dark:text-white">
-              {{
-                extendingSubscription.expires_at
-                  ? formatDateTimeToMinute(extendingSubscription.expires_at)
-                  : t('admin.subscriptions.noExpiration')
-              }}
-            </span>
-          </p>
-          <p v-if="extendingSubscription.expires_at" class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-            {{ t('admin.subscriptions.remainingDays') }}:
-            <span class="font-medium text-gray-900 dark:text-white">
-              {{ getDaysRemaining(extendingSubscription.expires_at) ?? 0 }}
-            </span>
-          </p>
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.subscriptions.form.adjustDays') }}</label>
-          <div class="flex items-center gap-2">
-            <input
-              v-model.number="extendForm.days"
-              type="number"
-              required
-              class="input text-center"
-              :placeholder="t('admin.subscriptions.adjustDaysPlaceholder')"
-            />
+    <!-- Adjust: whose subscription, when it expires now, then the days to add or take off. -->
+    <BaseDialog :show="showExtendModal" :title="t('admin.subscriptions.adjustSubscription')" width="narrow" @close="closeExtendModal">
+      <form v-if="extendingSubscription" id="extend-subscription-form" class="space-y-4" @submit.prevent="handleExtendSubscription">
+        <dl class="dkv" style="--dkv-cols: 2">
+          <div class="sv-span">
+            <dt>{{ t('admin.subscriptions.adjustingFor') }}</dt>
+            <dd class="sv-pick__mail">{{ extendingSubscription.user?.email }}</dd>
           </div>
-          <p class="input-hint">{{ t('admin.subscriptions.adjustHint') }}</p>
+          <div>
+            <dt>{{ t('admin.subscriptions.currentExpiration') }}</dt>
+            <dd class="pl-num">{{ extendingSubscription.expires_at ? formatDateTimeToMinute(extendingSubscription.expires_at) : t('admin.subscriptions.noExpiration') }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('admin.subscriptions.remainingDays') }}</dt>
+            <dd class="pl-num">{{ extendingSubscription.expires_at ? (daysLeft(extendingSubscription.expires_at) ?? 0) : '—' }}</dd>
+          </div>
+        </dl>
+        <div>
+          <label class="input-label" for="sv-adjust-days">
+            {{ t('admin.subscriptions.form.adjustDays') }}
+            <SettingsHint :text="t('admin.subscriptions.adjustHint')" />
+          </label>
+          <input id="sv-adjust-days" v-model.number="extendForm.days" type="number" required class="input sv-days" :placeholder="t('admin.subscriptions.adjustDaysPlaceholder')" />
         </div>
       </form>
       <template #footer>
         <div v-if="extendingSubscription" class="flex justify-end gap-3">
-          <button @click="closeExtendModal" type="button" class="btn btn-secondary">
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            type="submit"
-            form="extend-subscription-form"
-            :disabled="submitting"
-            class="btn btn-primary"
-          >
-            {{ submitting ? t('admin.subscriptions.adjusting') : t('admin.subscriptions.adjust') }}
-          </button>
+          <UiButton variant="secondary" :label="t('common.cancel')" @click="closeExtendModal" />
+          <UiButton type="submit" form="extend-subscription-form" variant="primary" :loading="submitting" :label="submitting ? t('admin.subscriptions.adjusting') : t('admin.subscriptions.adjust')" />
         </div>
       </template>
     </BaseDialog>
 
-    <!-- Revoke Confirmation Dialog -->
     <ConfirmDialog
       :show="showRevokeDialog"
       :title="t('admin.subscriptions.revokeSubscription')"
@@ -736,8 +436,6 @@
       @confirm="confirmRevoke"
       @cancel="showRevokeDialog = false"
     />
-
-    <!-- Restore Confirmation Dialog -->
     <ConfirmDialog
       :show="showRestoreDialog"
       :title="t('admin.subscriptions.restoreSubscription')"
@@ -747,8 +445,6 @@
       @confirm="confirmRestore"
       @cancel="showRestoreDialog = false"
     />
-
-    <!-- Reset Quota Confirmation Dialog -->
     <ConfirmDialog
       :show="showResetQuotaConfirm"
       :title="t('admin.subscriptions.resetQuotaTitle')"
@@ -758,91 +454,52 @@
       @confirm="confirmResetQuota"
       @cancel="showResetQuotaConfirm = false"
     />
-    <!-- Subscription Guide Modal -->
-    <teleport to="body">
-      <transition name="modal">
-        <div v-if="showGuideModal" class="fixed inset-0 z-50 flex items-center justify-center p-4" @mousedown.self="showGuideModal = false" ref="guideRef" :style="{ zIndex: guideLayer.zIndex.value, outline: 'none' }" tabindex="-1" @keydown.tab="guideLayer.trapTab" role="dialog" aria-modal="true">
-          <div class="fixed inset-0 bg-black/50" @click="showGuideModal = false"></div>
-          <div class="relative max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-2xl dark:bg-dark-800">
-            <button type="button" class="absolute right-4 top-4 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200" @click="showGuideModal = false">
-              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
 
-            <h2 class="mb-4 text-lg font-bold text-gray-900 dark:text-white">{{ t('admin.subscriptions.guide.title') }}</h2>
-            <p class="mb-5 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.subscriptions.guide.subtitle') }}</p>
-
-            <!-- Step 1 -->
-            <div class="mb-5">
-              <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">1</span>
-                {{ t('admin.subscriptions.guide.step1.title') }}
-              </h3>
-              <ol class="ml-8 list-decimal space-y-1 text-sm text-gray-600 dark:text-gray-300">
-                <li>{{ t('admin.subscriptions.guide.step1.line1') }}</li>
-                <li>{{ t('admin.subscriptions.guide.step1.line2') }}</li>
-                <li>{{ t('admin.subscriptions.guide.step1.line3') }}</li>
-              </ol>
-              <div class="ml-8 mt-2">
-                <router-link
-                  to="/admin/groups"
-                  @click="showGuideModal = false"
-                  class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
-                >
-                  {{ t('admin.subscriptions.guide.step1.link') }}
-                  <Icon name="arrowRight" size="xs" />
-                </router-link>
-              </div>
-            </div>
-
-            <!-- Step 2 -->
-            <div class="mb-5">
-              <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">2</span>
-                {{ t('admin.subscriptions.guide.step2.title') }}
-              </h3>
-              <ol class="ml-8 list-decimal space-y-1 text-sm text-gray-600 dark:text-gray-300">
-                <li>{{ t('admin.subscriptions.guide.step2.line1') }}</li>
-                <li>{{ t('admin.subscriptions.guide.step2.line2') }}</li>
-                <li>{{ t('admin.subscriptions.guide.step2.line3') }}</li>
-              </ol>
-            </div>
-
-            <!-- Step 3 -->
-            <div class="mb-5">
-              <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
-                <span class="flex h-6 w-6 items-center justify-center rounded-full bg-primary-100 text-xs font-bold text-primary-700 dark:bg-primary-900/40 dark:text-primary-300">3</span>
-                {{ t('admin.subscriptions.guide.step3.title') }}
-              </h3>
-              <div class="ml-8 overflow-hidden rounded-lg border border-gray-200 dark:border-dark-600">
-                <table class="w-full text-sm">
-                  <tbody>
-                    <tr v-for="(row, i) in guideActionRows" :key="i" class="border-b border-gray-100 dark:border-dark-700 last:border-0">
-                      <td class="whitespace-nowrap bg-gray-50 px-3 py-2 font-medium text-gray-700 dark:bg-dark-700 dark:text-gray-300">{{ row.action }}</td>
-                      <td class="px-3 py-2 text-gray-600 dark:text-gray-400">{{ row.desc }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- Tip -->
-            <div class="rounded-lg bg-blue-50 p-3 text-xs text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
-              {{ t('admin.subscriptions.guide.tip') }}
-            </div>
-
-            <div class="mt-4 text-right">
-              <button type="button" class="btn btn-primary btn-sm" @click="showGuideModal = false">{{ t('common.close') }}</button>
-            </div>
-          </div>
+    <!-- The guide: the three steps, the row actions and what each does, the closing tip. -->
+    <BaseDialog :show="showGuideModal" :title="t('admin.subscriptions.guide.title')" width="wide" @close="showGuideModal = false">
+      <div class="sv-guide" data-test="subscription-guide-dialog">
+        <p class="sv-guide__lead">{{ t('admin.subscriptions.guide.subtitle') }}</p>
+        <section class="sv-guide__step">
+          <h3 class="sv-guide__h"><span class="sv-guide__n pl-num">1</span>{{ t('admin.subscriptions.guide.step1.title') }}</h3>
+          <ol class="sv-guide__list">
+            <li>{{ t('admin.subscriptions.guide.step1.line1') }}</li>
+            <li>{{ t('admin.subscriptions.guide.step1.line2') }}</li>
+            <li>{{ t('admin.subscriptions.guide.step1.line3') }}</li>
+          </ol>
+          <RouterLink to="/admin/groups" class="sv-guide__link" @click="showGuideModal = false">
+            {{ t('admin.subscriptions.guide.step1.link') }}<Icon name="arrowRight" size="xs" />
+          </RouterLink>
+        </section>
+        <section class="sv-guide__step">
+          <h3 class="sv-guide__h"><span class="sv-guide__n pl-num">2</span>{{ t('admin.subscriptions.guide.step2.title') }}</h3>
+          <ol class="sv-guide__list">
+            <li>{{ t('admin.subscriptions.guide.step2.line1') }}</li>
+            <li>{{ t('admin.subscriptions.guide.step2.line2') }}</li>
+            <li>{{ t('admin.subscriptions.guide.step2.line3') }}</li>
+          </ol>
+        </section>
+        <section class="sv-guide__step">
+          <h3 class="sv-guide__h"><span class="sv-guide__n pl-num">3</span>{{ t('admin.subscriptions.guide.step3.title') }}</h3>
+          <dl class="pl-kv sv-guide__kv">
+            <template v-for="(row, i) in guideActionRows" :key="i">
+              <dt>{{ row.action }}</dt>
+              <dd>{{ row.desc }}</dd>
+            </template>
+          </dl>
+        </section>
+        <p class="sv-guide__tip">{{ t('admin.subscriptions.guide.tip') }}</p>
+      </div>
+      <template #footer>
+        <div class="flex justify-end">
+          <UiButton variant="secondary" :label="t('common.close')" @click="showGuideModal = false" />
         </div>
-      </transition>
-    </teleport>
+      </template>
+    </BaseDialog>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { useOverlayLayer } from '@/composables/useOverlayLayer'
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
@@ -851,12 +508,24 @@ import type { SimpleUser } from '@/api/admin/usage'
 import type { SubscriptionBulkAction, SubscriptionBulkActionResult, BulkAssignSubscriptionResult } from '@/api/admin/subscriptions'
 import { useTableSelection } from '@/composables/useTableSelection'
 import BulkSubscriptionActionDialog from '@/components/admin/subscription/BulkSubscriptionActionDialog.vue'
+import SubscriptionUserFilter from '@/components/admin/subscription/SubscriptionUserFilter.vue'
+import SubscriptionDrawer, { type SubscriptionDrawerTab } from '@/components/admin/subscription/drawer/SubscriptionDrawer.vue'
+import { subscriptionWindows } from '@/components/admin/subscription/subscriptionWindows'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
+import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
+import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/paperList/paperForm.css'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import type { Column } from '@/components/common/types'
+import type { IconName, MenuItem } from '@/components/ui/types'
 import { formatDateTimeToMinute, formatListDateTime } from '@/utils/format'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -865,22 +534,24 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
-import {
-  getRemainingDurationParts,
-  getRemainingExpiryDuration,
-  isOneTimeDailyQuota,
-  type RemainingDurationParts
-} from '@/utils/subscriptionQuota'
 import { GROUP_PLATFORM_OPTIONS } from '@/constants/platforms'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
+const { windows, remaining, daysLeft, expiringSoon, money } = subscriptionWindows(t)
 const appStore = useAppStore()
 const { canManage, has } = useAdminPermission('subscriptions')
 // 发放、延期、重置额度和恢复订阅需要“加减余额”权限；撤销只需管理权限
@@ -1011,9 +682,9 @@ const columns = computed<Column[]>(() =>
   )
 )
 
-// Column dropdown state
+// Column settings (a popover from the tool row's columns button)
 const showColumnDropdown = ref(false)
-const columnDropdownRef = ref<HTMLElement | null>(null)
+const columnButtonRef = ref<HTMLElement | null>(null)
 
 // Filter options
 const statusOptions = computed(() => [
@@ -1152,6 +823,7 @@ const subscriptionGroupOptions = computed(() =>
 const applyFilters = () => {
   clearSelection()
   pagination.page = 1
+  scrollToList()
   loadSubscriptions()
 }
 
@@ -1182,6 +854,7 @@ const loadSubscriptions = async () => {
     )
     if (signal.aborted || abortController !== requestController) return
     subscriptions.value = response.items
+    syncedAt.value = Date.now()
     const visibleIds = new Set(response.items.map((subscription) => subscription.id))
     setSelectedIds(selectedIds.value.filter((id) => visibleIds.has(id)))
     pagination.total = response.total
@@ -1327,6 +1000,7 @@ const resetAssignUsers = () => {
 const handlePageChange = (page: number) => {
   clearSelection()
   pagination.page = page
+  scrollToList()
   loadSubscriptions()
 }
 
@@ -1513,108 +1187,121 @@ const confirmResetQuota = async () => {
   }
 }
 
-// Helper functions
-const getDaysRemaining = (expiresAt: string): number | null => {
-  const now = new Date()
-  const expires = new Date(expiresAt)
-  const diff = expires.getTime() - now.getTime()
-  if (diff < 0) return null
-  return Math.ceil(diff / (1000 * 60 * 60 * 24))
+// ---- The floating bar: "updated at" (each list read), the chosen filters as chips, the bulk bar ----
+const syncedAt = ref<number | null>(null)
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const bulkOn = computed(() => selectedCount.value > 0 && permittedBulkActions.value.length > 0)
+const BULK_ICON: Record<SubscriptionBulkAction, IconName> = { extend: 'calendar', reset_quota: 'refresh', revoke: 'ban', restore: 'refresh' }
+const optionLabel = (options: { value: string; label: string }[], value: string) => options.find((option) => option.value === value)?.label ?? value
+type FilterKey = 'status' | 'group_id' | 'platform'
+const barChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (filters.status) chips.push({ key: 'status', label: t('admin.subscriptions.columns.status'), value: optionLabel(statusOptions.value, filters.status) })
+  if (filters.group_id) chips.push({ key: 'group_id', label: t('admin.subscriptions.columns.group'), value: optionLabel(groupOptions.value, filters.group_id) })
+  if (filters.platform) chips.push({ key: 'platform', label: t('admin.subscriptionsDesk.platform'), value: optionLabel(platformFilterOptions.value, filters.platform) })
+  if (selectedFilterUser.value) chips.push({ key: 'user', label: t('admin.subscriptions.columns.user'), value: selectedFilterUser.value.email })
+  return chips
+})
+/** The phone's "Filters" count: the sheet's own filters that are set (the user search has its own field). */
+const phoneFilterCount = computed(() => [filters.status, filters.group_id, filters.platform].filter(Boolean).length)
+const clearSheetFilters = () => {
+  filters.status = ''
+  filters.group_id = ''
+  filters.platform = ''
+  applyFilters()
 }
-
-const formatRemainingExpiry = (expiresAt: string): string | null => {
-  const duration = getRemainingExpiryDuration(expiresAt)
-  if (!duration) return null
-  if (duration.unit === 'days') {
-    return t('admin.subscriptions.daysRemaining', { days: duration.days })
-  }
-  if (duration.hours) {
-    return t('admin.subscriptions.hoursMinutesRemaining', {
-      hours: duration.hours,
-      minutes: duration.minutes
-    })
-  }
-  return t('admin.subscriptions.minutesRemaining', { minutes: duration.minutes })
+const removeBarChip = (key: string) => {
+  if (key === 'user') clearFilterUser()
+  else setFilter(key as FilterKey, '')
 }
-
-const isExpiringSoon = (expiresAt: string): boolean => {
-  const days = getDaysRemaining(expiresAt)
-  return days !== null && days <= 7
+const setFilter = (key: FilterKey, value: string) => {
+  if (filters[key] === value) return
+  filters[key] = value
+  applyFilters()
 }
-
-const getProgressWidth = (used: number | null | undefined, limit: number | null): string => {
-  if (!limit || limit === 0) return '0%'
-  const usedValue = used ?? 0
-  const percentage = Math.min((usedValue / limit) * 100, 100)
-  return `${percentage}%`
+const statusSegments = computed(() => statusOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
+/** The user's second line: the other name (when it differs) and the id. */
+const userSecondLine = (row: UserSubscription) => {
+  const other = userColumnMode.value === 'email' ? row.user?.username : row.user?.email
+  return [other && other !== subscriptionUserName(row) ? other : '', `#${row.user_id}`].filter(Boolean).join(' · ')
 }
+/** The page's rows on the tool row: "21–40 / 128". */
+const pageRange = computed(() => {
+  const count = subscriptions.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
+/** The sort while no shown column carries it; the page's own order (newest first) needs no word. */
+const sortHint = computed(() => {
+  if (sortState.sort_by === 'created_at' && sortState.sort_order === 'desc') return null
+  if (columns.value.some((column) => column.key === sortState.sort_by)) return null
+  const column = allColumns.value.find((item) => item.key === sortState.sort_by)
+  return { label: column?.label ?? sortState.sort_by, order: sortState.sort_order }
+})
 
-const getProgressClass = (used: number | null | undefined, limit: number | null): string => {
-  if (!limit || limit === 0) return 'bg-gray-400'
-  const usedValue = used ?? 0
-  const percentage = (usedValue / limit) * 100
-  if (percentage >= 90) return 'bg-red-500'
-  if (percentage >= 70) return 'bg-orange-500'
-  return 'bg-green-500'
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
+
+// ---- The drawer: a row opens it, the row stays marked ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: SubscriptionDrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerRow = computed(() => (drawer.id === null ? null : subscriptions.value.find((row) => row.id === drawer.id) ?? null))
+const rowIds = computed(() => subscriptions.value.map((row) => row.id))
+watch(drawerRow, (row) => {
+  if (!row && drawer.open) drawer.open = false
+})
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop]')
 }
-
-const formatResetDuration = (parts: RemainingDurationParts): string => {
-  if (parts.days > 0) {
-    return t('admin.subscriptions.resetInDaysHours', { days: parts.days, hours: parts.hours })
-  }
-
-  if (parts.hours > 0) {
-    return t('admin.subscriptions.resetInHoursMinutes', { hours: parts.hours, minutes: parts.minutes })
-  }
-
-  return t('admin.subscriptions.resetInMinutes', { minutes: parts.minutes })
+const onRowClick = (row: UserSubscription) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  drawer.id = row.id
+  drawer.tab = 'overview'
+  drawer.open = true
 }
+const subscriptionRowClass = (row: UserSubscription) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
-const formatQuotaEndDuration = (parts: RemainingDurationParts): string => {
-  if (parts.days > 0) {
-    return t('admin.subscriptions.quotaEndsInDaysHours', { days: parts.days, hours: parts.hours })
+// ---- A row's "⋯": adjust (a phone's first item), reset quota, revoke or restore (the usage records: the user cell's link) ----
+// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+const rowMenu = reactive<{ row: UserSubscription | null; anchor: HTMLElement | null; picked: UserSubscription | null }>({ row: null, anchor: null, picked: null })
+const openRowMenu = (row: UserSubscription, event: MouseEvent) => {
+  if (rowMenu.row?.id === row.id) {
+    closeRowMenu()
+    return
   }
-
-  if (parts.hours > 0) {
-    return t('admin.subscriptions.quotaEndsInHoursMinutes', { hours: parts.hours, minutes: parts.minutes })
-  }
-
-  return t('admin.subscriptions.quotaEndsInMinutes', { minutes: parts.minutes })
+  rowMenu.row = row
+  rowMenu.picked = row
+  rowMenu.anchor = event.currentTarget as HTMLElement
 }
-
-const formatDailyUsageWindow = (subscription: UserSubscription): string => {
-  if (isOneTimeDailyQuota(subscription) && subscription.expires_at) {
-    const parts = getRemainingDurationParts(subscription.expires_at)
-    return parts ? formatQuotaEndDuration(parts) : t('admin.subscriptions.windowNotActive')
-  }
-
-  return formatResetTime(subscription.daily_window_start, 'daily')
+const closeRowMenu = () => {
+  rowMenu.row = null
+  rowMenu.anchor = null
 }
-
-// Format reset time based on window start and period type
-const formatResetTime = (windowStart: string | null, period: 'daily' | 'weekly' | 'monthly'): string => {
-  if (!windowStart) return t('admin.subscriptions.windowNotActive')
-
-  const start = new Date(windowStart)
-  const now = new Date()
-
-  // Calculate reset time based on period
-  let resetTime: Date
-  switch (period) {
-    case 'daily':
-      resetTime = new Date(start.getTime() + 24 * 60 * 60 * 1000)
-      break
-    case 'weekly':
-      resetTime = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000)
-      break
-    case 'monthly':
-      resetTime = new Date(start.getTime() + 30 * 24 * 60 * 60 * 1000)
-      break
-  }
-
-  const parts = getRemainingDurationParts(resetTime, now)
-
-  return parts ? formatResetDuration(parts) : t('admin.subscriptions.windowNotActive')
+const rowMenuItems = computed<MenuItem[]>(() => {
+  const row = rowMenu.row
+  if (!row) return []
+  const items: MenuItem[] = []
+  if (phone.value && canAdjustBalance.value && (row.status === 'active' || row.status === 'expired')) items.push({ key: 'adjust', label: t('admin.subscriptions.adjust'), icon: 'calendar' })
+  if (canAdjustBalance.value && row.status === 'active') items.push({ key: 'reset', label: t('admin.subscriptions.resetQuota'), icon: 'refresh', disabled: resettingQuota.value && resettingSubscription.value?.id === row.id })
+  if (canAdjustBalance.value && row.status === 'revoked') items.push({ key: 'restore', label: t('admin.subscriptions.restore'), icon: 'refresh' })
+  if (canManage.value && row.status === 'active') items.push({ key: 'revoke', label: t('admin.subscriptions.revoke'), icon: 'ban', danger: true, separator: true })
+  return items
+})
+const runRowItem = (item: MenuItem) => {
+  const row = rowMenu.picked
+  closeRowMenu()
+  if (!row) return
+  if (item.key === 'adjust') handleExtend(row)
+  else if (item.key === 'reset') handleResetQuota(row)
+  else if (item.key === 'restore') handleRestore(row)
+  else if (item.key === 'revoke') handleRevoke(row)
 }
 
 // Handle click outside to close dropdowns
@@ -1622,9 +1309,6 @@ const handleClickOutside = (event: MouseEvent) => {
   const target = event.target as HTMLElement
   if (!target.closest('[data-assign-user-search]')) showUserDropdown.value = false
   if (!target.closest('[data-filter-user-search]')) showFilterUserDropdown.value = false
-  if (columnDropdownRef.value && !columnDropdownRef.value.contains(target)) {
-    showColumnDropdown.value = false
-  }
 }
 
 onMounted(() => {
@@ -1645,28 +1329,274 @@ onUnmounted(() => {
   }
 })
 
-// Hand-built modals are layers of the overlay stack (design spec 0.2): drawn in opening order, the page inert
-// below, focus and Tab inside, Escape closes the top one, focus goes back when it closes.
-const guideRef = ref<HTMLElement | null>(null)
-const guideLayer = useOverlayLayer(() => showGuideModal.value, { root: guideRef, floor: 50, onEscape: () => { showGuideModal.value = false } })
 </script>
 
 <style scoped>
-@reference "../../style.css";
-
-.usage-row {
-  @apply space-y-1;
+/* ---- The cells ---- */
+.sv-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sv-user__name {
+  max-width: 280px;
+}
+.sv-user__name .pl-c__p {
+  overflow-wrap: anywhere;
+}
+.sv-user__link {
+  flex: none;
+  text-decoration: none;
+}
+.sv-group {
+  max-width: 200px;
+}
+/* The usage windows: the name, the use against the limit and a thin bar, one line each; its reset in its tip. */
+.sv-usage {
+  display: grid;
+  gap: 4px;
+  min-width: 248px;
+}
+.sv-win {
+  display: grid;
+  grid-template-columns: 28px 112px minmax(56px, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  cursor: help;
+}
+.sv-win:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sv-win__k {
+  color: var(--ink-3);
+}
+.sv-win__v {
+  color: var(--ink-1);
+  text-align: right;
+}
+.sv-bulk-n {
+  margin-left: 4px;
+  color: var(--ink-3);
 }
 
-.usage-label {
-  @apply w-10 flex-shrink-0 text-xs font-medium text-gray-500 dark:text-gray-400;
+/* ---- A phone's filter sheet: one field per filter, its name above it ---- */
+.sv-sheet__field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.sv-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
 }
 
-.usage-amount {
-  @apply whitespace-nowrap text-xs tabular-nums text-gray-600 dark:text-gray-300;
+/* ---- Column settings ---- */
+.sv-cols__k {
+  margin: 4px 10px 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.sv-cols__check {
+  gap: 8px;
 }
 
-.reset-info {
-  @apply flex items-center gap-1 pl-12 text-xs text-blue-600 dark:text-blue-400;
+/* ---- The dialogs ---- */
+.sv-batch {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.sv-days {
+  max-width: 160px;
+}
+.sv-span {
+  grid-column: 1 / -1;
+}
+.sv-pick-x {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.sv-pick-x:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.sv-pick {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  width: 100%;
+  max-height: 240px;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--pop-shadow);
+}
+.sv-pick__note {
+  padding: 8px 10px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.sv-pick__opt {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+}
+.sv-pick__opt:hover:not(:disabled),
+.sv-pick__opt:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.sv-pick__opt:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.sv-pick__mail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sv-chosen {
+  margin-top: 10px;
+}
+.sv-chosen__n {
+  margin: 0 0 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.sv-chosen__list {
+  max-height: 160px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.sv-chosen__row {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-small);
+}
+.sv-result {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+.sv-result p {
+  margin: 0;
+}
+.sv-result__errs {
+  max-height: 160px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--err-ink);
+  list-style: none;
+}
+@media (pointer: coarse) {
+  .sv-pick__opt {
+    min-height: 40px;
+  }
+  .sv-pick-x {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* ---- The guide ---- */
+.sv-guide {
+  display: grid;
+  gap: 18px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+.sv-guide__lead,
+.sv-guide__tip {
+  margin: 0;
+  color: var(--ink-2);
+}
+.sv-guide__tip {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.sv-guide__step {
+  display: grid;
+  gap: 8px;
+}
+.sv-guide__h {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+.sv-guide__n {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.sv-guide__list {
+  margin: 0;
+  padding-left: 40px;
+  color: var(--ink-2);
+  list-style: decimal;
+}
+.sv-guide__list li + li {
+  margin-top: 2px;
+}
+.sv-guide__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 22px;
+  color: var(--accent-ink);
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+}
+.sv-guide__link:hover {
+  text-decoration-color: currentColor;
+}
+.sv-guide__kv {
+  margin-left: 22px;
 }
 </style>

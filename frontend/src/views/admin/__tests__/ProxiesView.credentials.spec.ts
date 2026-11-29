@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(() => wrapper?.unmount())
 async function edit() {
   wrapper = mountView(); await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+  await wrapper.get('[data-test="row-edit"]').trigger('click')
 }
 async function submit() {
   await wrapper.get('#edit-proxy-form').trigger('submit'); await flushPromises()

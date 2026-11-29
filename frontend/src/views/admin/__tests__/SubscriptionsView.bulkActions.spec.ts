@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import SubscriptionsView from '../SubscriptionsView.vue'
+import { PageBarStub } from './paperDeskStubs'
 
 const { list, bulkAction, bulkAssign, listUsers, showError } = vi.hoisted(() => ({
   list: vi.fn(), bulkAction: vi.fn(), bulkAssign: vi.fn(), listUsers: vi.fn(), showError: vi.fn()
@@ -30,6 +31,7 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: { name: 'DataTable', props: ['data', 'selectedKeys', 'sort'], emits: ['update:selectedKeys', 'sort'], template: '<div />' },
         BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
@@ -101,7 +103,7 @@ describe('subscription bulk operations', () => {
     await flushPromises()
     expect(wrapper.getComponent({ name: 'DataTable' }).props('selectedKeys')).toEqual([])
     await select([3])
-    wrapper.findAllComponents({ name: 'Select' })[0]!.vm.$emit('change')
+    wrapper.findAllComponents({ name: 'Select' })[0]!.vm.$emit('update:modelValue', '5')
     await flushPromises()
     expect(wrapper.getComponent({ name: 'DataTable' }).props('selectedKeys')).toEqual([])
   })

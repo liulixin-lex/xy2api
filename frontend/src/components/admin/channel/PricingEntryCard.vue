@@ -1,5 +1,5 @@
 <template>
-  <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-dark-600 dark:bg-dark-800">
+  <div class="pec">
     <!-- Collapsed summary header (clickable) -->
     <div
       class="flex cursor-pointer select-none items-center gap-2"
@@ -13,14 +13,13 @@
       />
 
       <!-- Summary: model tags + billing badge -->
-      <div v-if="collapsed" class="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
+      <div v-if="collapsed" class="flex min-w-0 flex-1 items-center gap-2">
         <!-- Compact model tags (show first 3) -->
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
           <span
             v-for="(m, i) in entry.models.slice(0, 3)"
             :key="i"
-            class="inline-flex shrink-0 rounded px-1.5 py-0.5 text-xs"
-            :class="getPlatformTagClass(props.platform || '')"
+            class="pec__tag"
           >
             {{ m }}
           </span>
@@ -40,7 +39,7 @@
 
         <!-- Billing mode badge -->
         <span
-          class="flex-shrink-0 rounded-full bg-primary-100 px-2 py-0.5 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+          class="pec__mode"
         >
           {{ billingModeLabel }}
         </span>
@@ -55,7 +54,8 @@
       <button
         type="button"
         @click.stop="emit('remove')"
-        class="flex-shrink-0 rounded p-1 text-gray-400 hover:text-red-500"
+        class="pec__x"
+        :aria-label="t('common.delete')"
       >
         <Icon name="trash" size="sm" />
       </button>
@@ -163,7 +163,7 @@
                 {{ t('admin.channels.form.intervals') }}
                 <span class="ml-1 font-normal text-gray-400">(min, max]</span>
               </label>
-              <button type="button" @click="addInterval" class="text-xs text-primary-600 hover:text-primary-700">
+              <button type="button" @click="addInterval" class="btn btn--ghost btn--sm">
                 + {{ t('admin.channels.form.addInterval') }}
               </button>
             </div>
@@ -204,7 +204,7 @@
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ t('admin.channels.form.requestTiers') }}
             </label>
-            <button type="button" @click="addInterval" class="text-xs text-primary-600 hover:text-primary-700">
+            <button type="button" @click="addInterval" class="btn btn--ghost btn--sm">
               + {{ t('admin.channels.form.addTier') }}
             </button>
           </div>
@@ -240,7 +240,7 @@
             <label class="text-xs font-medium text-gray-500 dark:text-gray-400">
               {{ entry.billing_mode === 'video' ? t('admin.channels.form.videoTiers') : t('admin.channels.form.imageTiers') }}
             </label>
-            <button type="button" @click="addMediaTier" class="text-xs text-primary-600 hover:text-primary-700">
+            <button type="button" @click="addMediaTier" class="btn btn--ghost btn--sm">
               + {{ t('admin.channels.form.addTier') }}
             </button>
           </div>
@@ -306,7 +306,7 @@ import IntervalRow from './IntervalRow.vue'
 import ModelTagInput from './ModelTagInput.vue'
 import TimePricingSection from './TimePricingSection.vue'
 import type { PricingFormEntry, IntervalFormEntry } from './types'
-import { perTokenToMTok, getPlatformTagClass, isValidPositiveMultiplier, validateReasoningEffortMultipliers } from './types'
+import { perTokenToMTok, isValidPositiveMultiplier, validateReasoningEffortMultipliers } from './types'
 import { REASONING_EFFORT_LEVELS, type ReasoningEffortLevel } from '@/constants/channel'
 import type { BillingMode } from '@/api/admin/channels'
 import channelsAPI from '@/api/admin/channels'
@@ -469,5 +469,53 @@ async function onModelsUpdate(newModels: string[]) {
 
 .collapsible-inner {
   overflow: hidden;
+}
+/* Folded away: its fields are neither seen nor reached by Tab (hidden once the fold has run). */
+.collapsible-content--collapsed .collapsible-inner {
+  visibility: hidden;
+  transition: visibility 0s linear 0.25s;
+}
+/* A pricing rule: a square block on the paper's hairline (no rounded card). */
+.pec {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+}
+.pec__tag {
+  display: inline-flex;
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-press);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+.pec__mode {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.pec__x {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.pec__x:hover {
+  background: var(--surface-hover);
+  color: var(--err-ink);
+}
+@media (pointer: coarse) {
+  .pec__x {
+    width: 40px;
+    height: 40px;
+  }
 }
 </style>

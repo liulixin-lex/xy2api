@@ -190,7 +190,9 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 .cbar__filters .chip--more { display: none; }
 .cbar.fit-1 .cbar__stamp .lbl { display: none; }
 .cbar.fit-2 .cbar__refresh .tgl__label { display: none; }
-.cbar.fit-3 .cbar__actions .btn--foldable { width: 32px; padding: 0; }
+/* The folded button's padding must beat .btn's own (style.css, utilities layer, after this xy layer): without it the
+   14px sides leave its 16px icon 4px wide. */
+.cbar.fit-3 .cbar__actions .btn--foldable { width: 32px; padding: 0 !important; }
 .cbar.fit-3 .cbar__actions .btn--foldable .btn__label { display: none; }
 .cbar.fit-4 .cbar__actions .is-secondary { display: none; }
 .cbar.fit-4 .cbar__more { display: inline-grid; }
@@ -203,7 +205,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 .chip--more:hover { color: var(--ink-1); background: var(--surface-hover); }
 .chip--more:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 .cbar__chiplist { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.cbar__bulk.is-tight .btn--foldable { width: 32px; padding: 0; }
+.cbar__bulk.is-tight .btn--foldable { width: 32px; padding: 0 !important; }
 .cbar__bulk.is-tight .btn--foldable .btn__label { display: none; }
 .refresh-btn.no-ring .refresh-ring { display: none; }
 
