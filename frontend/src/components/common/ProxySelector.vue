@@ -85,7 +85,7 @@
           >
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2">
-                <span class="truncate font-medium">{{ proxy.name }}</span>
+                <span class="wrap-anywhere font-medium">{{ proxy.name }}</span>
                 <!-- Account count badge -->
                 <span
                   v-if="proxy.account_count !== undefined"
@@ -114,7 +114,7 @@
                   </span>
                 </template>
               </div>
-              <div class="truncate text-xs text-gray-500 dark:text-gray-400">
+              <div class="wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
                 {{ proxy.protocol }}://{{ proxy.host }}:{{ proxy.port }}
               </div>
             </div>
@@ -352,7 +352,7 @@ onUnmounted(() => {
 }
 
 .select-value {
-  @apply flex-1 truncate text-left;
+  @apply flex-1 wrap-anywhere text-left;
 }
 
 .select-icon {
@@ -409,7 +409,7 @@ onUnmounted(() => {
 }
 
 .select-option-label {
-  @apply truncate;
+  @apply wrap-anywhere;
 }
 
 .select-empty {
