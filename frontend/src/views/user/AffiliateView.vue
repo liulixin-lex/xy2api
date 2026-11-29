@@ -106,6 +106,7 @@ import type { UserAffiliateDetail } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import { usePhoneViewport } from '@/composables/useTableViewport'
 import { formatCurrency, formatDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -159,7 +160,7 @@ const usd = (value: number) => '$' + (Number.isFinite(value) ? value : 0).toFixe
 function markCopied(key: 'code' | 'link') {
   copiedKey.value = key
   if (copiedTimer) clearTimeout(copiedTimer)
-  copiedTimer = setTimeout(() => (copiedKey.value = null), 1600)
+  copiedTimer = setTimeout(() => (copiedKey.value = null), COPY_FEEDBACK_MS)
 }
 onBeforeUnmount(() => {
   if (copiedTimer) clearTimeout(copiedTimer)
@@ -206,12 +207,12 @@ async function loadAffiliateDetail(silent = false): Promise<void> {
 
 async function copyCode(): Promise<void> {
   if (!detail.value?.aff_code) return
-  if (await copyToClipboard(detail.value.aff_code, t('affiliate.codeCopied'))) markCopied('code')
+  if (await copyToClipboard(detail.value.aff_code)) markCopied('code')
 }
 
 async function copyInviteLink(): Promise<void> {
   if (!inviteLink.value) return
-  if (await copyToClipboard(inviteLink.value, t('affiliate.linkCopied'))) markCopied('link')
+  if (await copyToClipboard(inviteLink.value)) markCopied('link')
 }
 
 async function transferQuota(): Promise<void> {

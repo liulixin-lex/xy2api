@@ -81,11 +81,11 @@
               type="button"
               data-testid="copy-model-id"
               class="mr-2 rounded p-1.5 text-gray-400 opacity-70 transition-colors hover:bg-gray-200 hover:text-primary-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 group-hover:opacity-100 dark:text-gray-500 dark:hover:bg-dark-500 dark:hover:text-primary-400"
-              :title="`${t('common.copy')} ${model.value}`"
-              :aria-label="`${t('common.copy')} ${model.value}`"
+              :title="copiedKey === model.value ? t('common.copied') : `${t('common.copy')} ${model.value}`"
+              :aria-label="copiedKey === model.value ? t('common.copied') : `${t('common.copy')} ${model.value}`"
               @click="copyModelId(model.value)"
             >
-              <Icon name="copy" size="sm" />
+              <Icon :name="copiedKey === model.value ? 'check' : 'copy'" size="sm" />
             </button>
           </div>
           <div v-if="filteredModels.length === 0" class="px-3 py-4 text-center text-sm text-gray-500">
@@ -182,7 +182,7 @@ const emit = defineEmits<{
 }>()
 
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copiedKey, copyToClipboard } = useClipboard()
 
 const showDropdown = ref(false)
 const searchQuery = ref('')

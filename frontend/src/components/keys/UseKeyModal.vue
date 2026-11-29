@@ -329,9 +329,8 @@ const props = defineProps<Props>()
 const emit = defineEmits<Emits>()
 
 const { t } = useI18n()
-const { copyToClipboard: clipboardCopy } = useClipboard()
+const { copiedKey: copiedIndex, copyToClipboard: clipboardCopy } = useClipboard()
 
-const copiedIndex = ref<number | null>(null)
 const activeTab = ref<string>('unix')
 const activeClientTab = ref<string>('claude')
 type CodexAuthMode = 'legacy' | 'api-key'
@@ -2128,13 +2127,7 @@ function generateOpenCodeConfig(platform: string, baseUrl: string, apiKey: strin
   }
 }
 
-const copyContent = async (content: string, index: number) => {
-  const success = await clipboardCopy(content, t('keys.copied'))
-  if (success) {
-    copiedIndex.value = index
-    setTimeout(() => {
-      copiedIndex.value = null
-    }, 2000)
-  }
+const copyContent = (content: string, index: number) => {
+  void clipboardCopy(content, { key: index })
 }
 </script>

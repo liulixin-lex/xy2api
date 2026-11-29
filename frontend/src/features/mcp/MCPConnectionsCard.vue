@@ -54,6 +54,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import { useAuthStore } from '@/stores/auth'
 import { errorStatus, listConnections, revokeConnection, type MCPConnection } from './api'
 import { toolLabel } from './toolLabels'
@@ -149,7 +150,7 @@ async function copyResource() {
     await navigator.clipboard.writeText(resource.value)
     copied.value = true
     if (copyTimer) clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => { copied.value = false }, 2_000)
+    copyTimer = setTimeout(() => { copied.value = false }, COPY_FEEDBACK_MS)
   } catch {
     copyFailed.value = true
   }

@@ -483,7 +483,7 @@ const { canManage, has } = useAdminPermission('redeem_codes')
 // 生成兑换码、批量修改和按兑换码搜索需要“生成兑换码”权限；没有时只能按用户邮箱搜索
 const hasIssue = computed(() => has('redeem_codes.issue'))
 const canIssue = computed(() => canManage.value && hasIssue.value)
-const { copyToClipboard: clipboardCopy } = useClipboard()
+const { copiedKey: copiedCode, copyToClipboard: clipboardCopy } = useClipboard()
 const browserTimeZone = getBrowserTimeZone()
 const { phone, desktop } = useTableViewport()
 
@@ -526,22 +526,17 @@ const textareaHeight = computed(() => {
   return `${Math.min(Math.max(lineCount * lineHeight + padding, 64), 264)}px`
 })
 
-const copiedAll = ref(false)
+/** The copy key of the result dialog's "copy all" (a row's code is its own key). */
+const GENERATED = 'generated-codes'
+const copiedAll = computed(() => copiedCode.value === GENERATED)
 
 const closeResultDialog = () => {
   showResultDialog.value = false
   generatedCodes.value = []
-  copiedAll.value = false
 }
 
-const copyGeneratedCodes = async () => {
-  const success = await clipboardCopy(generatedCodesText.value, t('admin.redeem.copied'))
-  if (success) {
-    copiedAll.value = true
-    setTimeout(() => {
-      copiedAll.value = false
-    }, 2000)
-  }
+const copyGeneratedCodes = () => {
+  void clipboardCopy(generatedCodesText.value, { key: GENERATED })
 }
 
 const downloadBlob = (blob: Blob, name: string) => {
@@ -648,7 +643,6 @@ const showDeleteDialog = ref(false)
 const showDeleteUnusedDialog = ref(false)
 const showBatchUpdateDialog = ref(false)
 const deletingCode = ref<RedeemCode | null>(null)
-const copiedCode = ref<string | null>(null)
 
 const {
   selectedSet: selectedCodeIds,
@@ -1032,14 +1026,8 @@ const handleGenerateCodes = async () => {
   }
 }
 
-const copyToClipboard = async (text: string) => {
-  const success = await clipboardCopy(text, t('admin.redeem.copied'))
-  if (success) {
-    copiedCode.value = text
-    setTimeout(() => {
-      copiedCode.value = null
-    }, 2000)
-  }
+const copyToClipboard = (text: string) => {
+  void clipboardCopy(text)
 }
 
 const handleExportCodes = async () => {

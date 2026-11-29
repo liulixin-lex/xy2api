@@ -958,6 +958,7 @@
 	import { useAppStore } from '@/stores/app'
 	import { useOnboardingStore } from '@/stores/onboarding'
 	import { useClipboard } from '@/composables/useClipboard'
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import { vTip } from '@/utils/tip'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 
@@ -1373,13 +1374,14 @@ const filteredGroupOptions = computed(() => {
   })
 })
 
+/** The key's copy button (and the drawer's) answer in place for a moment; no toast. */
 const copyToClipboard = async (text: string, keyId: number) => {
-  const success = await clipboardCopy(text, t('keys.copied'))
+  const success = await clipboardCopy(text)
   if (success) {
     copiedKeyId.value = keyId
     setTimeout(() => {
       if (copiedKeyId.value === keyId) copiedKeyId.value = null
-    }, 2000)
+    }, COPY_FEEDBACK_MS)
   }
 }
 

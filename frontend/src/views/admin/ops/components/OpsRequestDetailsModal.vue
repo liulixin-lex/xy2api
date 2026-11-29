@@ -43,7 +43,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copiedKey, copyToClipboard } = useClipboard()
 
 
 const loading = ref(false)
@@ -182,11 +182,8 @@ function handlePageSizeChange(next: number) {
   fetchData()
 }
 
-async function handleCopyRequestId(requestId: string) {
-  const ok = await copyToClipboard(requestId, t('admin.ops.requestDetails.requestIdCopied'))
-  if (ok) return
-  // `useClipboard` already shows toast on failure; this keeps UX consistent with older ops modal.
-  appStore.showWarning(t('admin.ops.requestDetails.copyFailed'))
+function handleCopyRequestId(requestId: string) {
+  void copyToClipboard(requestId)
 }
 
 function openErrorDetail(errorId: number | null | undefined) {
@@ -247,8 +244,8 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
                 <td>
                   <div v-if="row.request_id" class="ord__rid">
                     <span class="ord__code">{{ row.request_id }}</span>
-                    <button type="button" class="ld-op" :aria-label="t('admin.ops.requestDetails.copy')" v-tip="t('admin.ops.requestDetails.copy')" @click="handleCopyRequestId(row.request_id)">
-                      <Icon name="copy" size="sm" />
+                    <button type="button" class="ld-op" :aria-label="copiedKey === row.request_id ? t('common.copied') : t('admin.ops.requestDetails.copy')" v-tip="copiedKey === row.request_id ? t('common.copied') : t('admin.ops.requestDetails.copy')" @click="handleCopyRequestId(row.request_id)">
+                      <Icon :name="copiedKey === row.request_id ? 'check' : 'copy'" size="sm" />
                     </button>
                   </div>
                   <span v-else class="ld-muted">—</span>

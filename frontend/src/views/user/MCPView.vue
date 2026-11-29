@@ -13,7 +13,7 @@
         <SettingsRow :label="t('managementMcp.endpoint')" label-for="mcp-endpoint">
           <div class="pf-field pf-field--wide">
             <input id="mcp-endpoint" :value="endpoint" :placeholder="connectionLoading ? t('managementMcp.connectionLoading') : ''" class="input pf-code pf-endpoint" readonly />
-            <button data-testid="copy-endpoint" class="btn btn-secondary" type="button" :disabled="!endpoint || connectionLoading" @click="copyToClipboard(endpoint)">{{ t('managementMcp.copyEndpoint') }}</button>
+            <button data-testid="copy-endpoint" class="btn btn-secondary" type="button" :disabled="!endpoint || connectionLoading" @click="copyToClipboard(endpoint)">{{ endpointCopied ? t('common.copied') : t('managementMcp.copyEndpoint') }}</button>
           </div>
           <div v-if="connectionError" class="pf-acts">
             <p role="alert" class="pf-err">{{ connectionError }}</p>
@@ -95,7 +95,7 @@ import { formatDate } from '@/utils/format'
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copied: endpointCopied, copyToClipboard } = useClipboard()
 const endpoint = ref('')
 const connectionLoading = ref(false)
 const connectionError = ref('')

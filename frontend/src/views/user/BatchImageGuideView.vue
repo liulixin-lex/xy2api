@@ -223,7 +223,7 @@
       >
         <div class="bd-prompt-pop__head">
           <span>{{ t('batchImage.promptPopover.title') }}</span>
-          <button type="button" class="bd-prompt-pop__copy" @click="copyPromptPopover">{{ t('common.copy') }}</button>
+          <button type="button" class="bd-prompt-pop__copy" @click="copyPromptPopover">{{ copiedKey === 'prompt' ? t('common.copied') : t('common.copy') }}</button>
         </div>
         <p class="bd-prompt-pop__text">{{ promptPopover.text }}</p>
       </div>
@@ -552,8 +552,8 @@
         <div class="flex justify-end gap-3">
           <button type="button" class="btn btn-secondary" @click="showGuideModal = false">{{ t('common.close') }}</button>
           <button type="button" class="btn btn-primary" @click="copyInstruction">
-            <Icon name="copy" size="sm" class="mr-2" />
-            {{ t('batchImage.actions.copyInstruction') }}
+            <Icon :name="copiedKey === 'instruction' ? 'check' : 'copy'" size="sm" class="mr-2" />
+            {{ copiedKey === 'instruction' ? t('common.copied') : t('batchImage.actions.copyInstruction') }}
           </button>
         </div>
       </template>
@@ -663,7 +663,7 @@ const BATCH_IMAGE_MAX_OUTPUTS_PER_JOB = 200
 const outputCountOptions = Array.from({ length: BATCH_IMAGE_MAX_OUTPUTS_PER_ITEM }, (_, index) => index + 1)
 
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copiedKey, copyToClipboard } = useClipboard()
 const { t, locale } = useI18n()
 const { desktop, phone } = useTableViewport()
 
@@ -1452,7 +1452,7 @@ function openPromptPopover(target: HTMLElement, value: string) {
 
 function copyPromptPopover() {
   if (!promptPopover.text) return
-  void copyToClipboard(promptPopover.text, t('batchImage.promptPopover.copied'))
+  void copyToClipboard(promptPopover.text, { key: 'prompt' })
 }
 
 async function loadBatchJobs() {
@@ -2241,7 +2241,7 @@ function clearItemPreviews() {
 }
 
 function copyInstruction() {
-  void copyToClipboard(agentInstruction.value, batchImageText('copiedInstruction'))
+  void copyToClipboard(agentInstruction.value, { key: 'instruction' })
 }
 
 function statusLabel(jobOrStatus: BatchImageStatus | Pick<BatchImageJob, 'status' | 'success_count' | 'fail_count'>) {

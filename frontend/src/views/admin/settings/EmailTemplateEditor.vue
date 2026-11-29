@@ -157,7 +157,7 @@
                   class="rounded-full border border-gray-200 bg-white px-3 py-1 font-mono text-xs text-gray-700 transition-colors hover:border-primary-300 hover:text-primary-600 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200 dark:hover:border-primary-500 dark:hover:text-primary-300"
                   @click="copyPlaceholder(placeholder)"
                 >
-                  {{ placeholder }}
+                  {{ copiedKey === placeholder ? t("common.copied") : placeholder }}
                 </button>
               </div>
             </div>
@@ -195,6 +195,7 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from "@/composables/useClipboard";
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { adminAPI } from "@/api";
@@ -669,13 +670,9 @@ async function restoreOfficial() {
   }
 }
 
-async function copyPlaceholder(placeholder: string) {
-  try {
-    await navigator.clipboard.writeText(placeholder);
-    appStore.showSuccess(t("admin.settings.emailTemplates.placeholderCopied"));
-  } catch {
-    appStore.showError(t("common.error"));
-  }
+const { copiedKey, copyToClipboard } = useClipboard();
+function copyPlaceholder(placeholder: string) {
+  void copyToClipboard(placeholder);
 }
 
 watch([selectedEvent, selectedLocale], ([eventValue, localeValue], [oldEvent, oldLocale]) => {

@@ -218,9 +218,10 @@
           v-if="outputLines.length > 0"
           @click="copyOutput"
           class="absolute right-2 top-2 rounded-lg bg-gray-800/80 p-1.5 text-gray-400 opacity-0 transition-all hover:bg-gray-700 hover:text-white group-hover:opacity-100"
-          :title="t('admin.accounts.copyOutput')"
+          :title="copied ? t('common.copied') : t('admin.accounts.copyOutput')"
+          :aria-label="copied ? t('common.copied') : t('admin.accounts.copyOutput')"
         >
-          <Icon name="link" size="sm" :stroke-width="2" />
+          <Icon :name="copied ? 'check' : 'link'" size="sm" :stroke-width="2" />
         </button>
       </div>
 
@@ -385,7 +386,7 @@ import { adminAPI } from '@/api/admin'
 import type { Account, ClaudeModel } from '@/types'
 
 const { t } = useI18n()
-const { copyToClipboard } = useClipboard()
+const { copied, copyToClipboard } = useClipboard()
 
 interface OutputLine {
   text: string
@@ -1103,7 +1104,7 @@ const handleEvent = (event: {
 
 const copyOutput = () => {
   const text = outputLines.value.map((l) => l.text).join('\n')
-  copyToClipboard(text, t('admin.accounts.outputCopied'))
+  copyToClipboard(text)
 }
 </script>
 

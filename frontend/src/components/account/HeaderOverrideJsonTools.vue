@@ -12,7 +12,7 @@
     :disabled="!hasNamedRows"
     @click="copyAsJson"
   >
-    {{ t('admin.accounts.headerOverride.copyJson') }}
+    {{ copied ? t('common.copied') : t('admin.accounts.headerOverride.copyJson') }}
   </button>
 
   <div v-if="showImportPanel" ref="importPanelRef" class="w-full space-y-2">
@@ -66,7 +66,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { copyToClipboard } = useClipboard()
+const { copied, copyToClipboard } = useClipboard()
 
 // JSON 示例语言中立，且花括号会被 vue-i18n 消息编译器当作插值占位符解析
 // 导致渲染时抛 SyntaxError，因此不走 i18n。

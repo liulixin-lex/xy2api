@@ -112,6 +112,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
@@ -382,10 +383,10 @@ function injectCopyButtons() {
       try {
         await navigator.clipboard.writeText(code)
         btn.textContent = t('customPage.copiedCode')
-        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, 2000)
+        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, COPY_FEEDBACK_MS)
       } catch {
         btn.textContent = t('customPage.copyCodeFailed')
-        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, 2000)
+        setTimeout(() => { btn.textContent = t('customPage.copyCode') }, COPY_FEEDBACK_MS)
       }
     })
     pre.style.position = 'relative'

@@ -70,6 +70,7 @@ describe('UsageRequestDrawer', () => {
     api.get.mockResolvedValue({ data: [] })
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     mountDrawer()
     await flushPromises()
     ;(document.querySelector('[data-testid="usage-detail-request_id"] button') as HTMLButtonElement).click()

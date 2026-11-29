@@ -410,6 +410,7 @@ describe('UsageTable after review', () => {
   it('lists account and rescue marks, API key, IP, copyable request IDs and UA on the admin page', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     const wrapper = mountTable(ADMIN, [{ ...row, result: 2, switches: 1, ip_address: '203.0.113.7', upstream_request_id: 'up-9', user_agent: 'curl/8' }])
     await cell(wrapper, 'created_at').get('button').trigger('click')
     const detail = wrapper.get('[data-testid="usage-request-detail"]')
@@ -438,6 +439,7 @@ describe('UsageTable after review', () => {
   it('shows the user page the model and effort asked for only, its request ID, and no account or upstream ID', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true })
     const synthetic = {
       ...row, result: 2, switches: 1, upstream_model_mismatch: true, upstream_response_model: 'gpt-6.1-x',
       model_mapping_chain: 'gpt-6.1-sol→gpt-6.1', reasoning_effort: 'medium', upstream_reasoning_effort: 'xhigh', upstream_request_id: 'up-9',

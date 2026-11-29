@@ -27,6 +27,7 @@ const messages: Record<string, string> = {
 // would load after the test environment is torn down.
 const showError = vi.hoisted(() => vi.fn())
 vi.mock('@/stores', () => ({ useAppStore: () => ({ showError }) }))
+vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copied: false, copyToClipboard: vi.fn() }) }))
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({

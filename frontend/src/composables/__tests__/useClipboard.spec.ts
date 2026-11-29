@@ -2,12 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 
 // Mock i18n
-vi.mock('@/i18n', () => ({
-  i18n: {
-    global: {
-      t: (key: string) => key,
-    },
-  },
+vi.mock('vue-i18n', () => ({
+  useI18n: () => ({ t: (key: string) => key }),
 }))
 
 // Mock app store
@@ -58,31 +54,41 @@ describe('useClipboard', () => {
     expect(copied.value).toBe(true)
   })
 
-  it('copied 在 2 秒后自动恢复为 false', async () => {
-    const { copied, copyToClipboard } = useClipboard()
+  // 4E: the button turns to "copied" in place for 1.5s; a success raises no toast unless the copy has no button left.
+  it('copied 与 copiedKey 在 1.5 秒后复原，成功不弹 toast', async () => {
+    const { copied, copiedKey, copyToClipboard } = useClipboard()
 
-    await copyToClipboard('hello')
+    await copyToClipboard('hello', { key: 'row-1' })
     expect(copied.value).toBe(true)
+    expect(copiedKey.value).toBe('row-1')
+    expect(mockShowSuccess).not.toHaveBeenCalled()
 
-    vi.advanceTimersByTime(2000)
-
+    vi.advanceTimersByTime(1499)
+    expect(copied.value).toBe(true)
+    vi.advanceTimersByTime(1)
     expect(copied.value).toBe(false)
+    expect(copiedKey.value).toBeNull()
   })
 
-  it('复制成功时调用 showSuccess', async () => {
-    const { copyToClipboard } = useClipboard()
+  it('没有 key 时以文本为 key；再复制另一个时重新计时', async () => {
+    const { copiedKey, copyToClipboard } = useClipboard()
 
-    await copyToClipboard('hello', '已复制')
-
-    expect(mockShowSuccess).toHaveBeenCalledWith('已复制')
+    await copyToClipboard('a')
+    expect(copiedKey.value).toBe('a')
+    vi.advanceTimersByTime(1000)
+    await copyToClipboard('b')
+    vi.advanceTimersByTime(1000)
+    expect(copiedKey.value).toBe('b')
+    vi.advanceTimersByTime(500)
+    expect(copiedKey.value).toBeNull()
   })
 
-  it('无自定义消息时使用 i18n 默认消息', async () => {
+  it('没有按钮可答时（菜单项）才用 toast', async () => {
     const { copyToClipboard } = useClipboard()
 
-    await copyToClipboard('hello')
+    await copyToClipboard('hello', { toast: '已复制链接' })
 
-    expect(mockShowSuccess).toHaveBeenCalledWith('common.copiedToClipboard')
+    expect(mockShowSuccess).toHaveBeenCalledWith('已复制链接')
   })
 
   it('空文本返回 false 且不复制', async () => {

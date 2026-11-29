@@ -1664,7 +1664,7 @@
                         class="btn btn-secondary btn-sm w-fit"
                         @click="setAndCopyLinuxdoRedirectUrl"
                       >
-                        {{ t("admin.settings.linuxdo.quickSetCopy") }}
+                        {{ copiedKey === "linuxdo-redirect" ? t("common.copied") : t("admin.settings.linuxdo.quickSetCopy") }}
                       </button>
                       <code
                         v-if="linuxdoRedirectUrlSuggestion"
@@ -1750,7 +1750,7 @@
                           class="btn btn-secondary btn-sm w-fit"
                           @click="setAndCopyEmailOAuthRedirectUrl('github')"
                         >
-                          {{ localText("生成并复制", "Generate and copy") }}
+                          {{ copiedKey === "github-redirect" ? t("common.copied") : localText("生成并复制", "Generate and copy") }}
                         </button>
                         <code
                           v-if="githubOAuthRedirectUrlSuggestion"
@@ -1822,7 +1822,7 @@
                           class="btn btn-secondary btn-sm w-fit"
                           @click="setAndCopyEmailOAuthRedirectUrl('google')"
                         >
-                          {{ localText("生成并复制", "Generate and copy") }}
+                          {{ copiedKey === "google-redirect" ? t("common.copied") : localText("生成并复制", "Generate and copy") }}
                         </button>
                         <code
                           v-if="googleOAuthRedirectUrlSuggestion"
@@ -2042,7 +2042,7 @@
                         class="btn btn-secondary btn-sm w-fit"
                         @click="setAndCopyWeChatRedirectUrl"
                       >
-                        {{ t("admin.settings.wechatConnect.generateAndCopy") }}
+                        {{ copiedKey === "wechat-redirect" ? t("common.copied") : t("admin.settings.wechatConnect.generateAndCopy") }}
                       </button>
                       <code
                         v-if="wechatRedirectUrlSuggestion"
@@ -2390,7 +2390,7 @@
                         class="btn btn-secondary btn-sm w-fit"
                         @click="setAndCopyOIDCRedirectUrl"
                       >
-                        {{ t("admin.settings.oidc.quickSetCopy") }}
+                        {{ copiedKey === "oidc-redirect" ? t("common.copied") : t("admin.settings.oidc.quickSetCopy") }}
                       </button>
                       <code
                         v-if="oidcRedirectUrlSuggestion"
@@ -2528,7 +2528,7 @@
                 <div class="flex items-center gap-2">
                   <code class="set-code set-code--block flex-1 select-all">{{ newAdminApiKey }}</code>
                   <button type="button" class="btn btn-secondary btn-sm flex-shrink-0" @click="copyNewKey">
-                    {{ t("admin.settings.adminApiKey.copyKey") }}
+                    {{ copiedKey === "admin-api-key" ? t("common.copied") : t("admin.settings.adminApiKey.copyKey") }}
                   </button>
                 </div>
                 <p>{{ t("admin.settings.adminApiKey.usage") }}</p>
@@ -4009,24 +4009,15 @@
                                 !provider.api_key,
                             }"
                             :title="
-                              t('admin.settings.webSearchEmulation.copyApiKey')
+                              copiedKey === `ws-key:${pIdx}` ? t('common.copied') : t('admin.settings.webSearchEmulation.copyApiKey')
+                            "
+                            :aria-label="
+                              copiedKey === `ws-key:${pIdx}` ? t('common.copied') : t('admin.settings.webSearchEmulation.copyApiKey')
                             "
                             :disabled="!provider.api_key"
                             @click="copyApiKey(pIdx)"
                           >
-                            <svg
-                              class="h-4 w-4"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                            >
-                              <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="2"
-                                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-                              />
-                            </svg>
+                            <Icon :name="copiedKey === `ws-key:${pIdx}` ? 'check' : 'copy'" size="sm" />
                           </button>
                         </div>
                       </div>
@@ -6311,7 +6302,7 @@ const settingsGroups = computed(() =>
   settingsTabs.map((key) => ({ key, label: t(`admin.settings.tabs.${key}`) })),
 );
 
-const { copyToClipboard } = useClipboard();
+const { copiedKey, copyToClipboard } = useClipboard();
 
 const loading = ref(true);
 const loadFailed = ref(false);
@@ -7439,12 +7430,7 @@ async function copyApiKey(idx: number) {
     );
     return;
   }
-  try {
-    await navigator.clipboard.writeText(key);
-    appStore.showSuccess(t("admin.settings.webSearchEmulation.copied"));
-  } catch {
-    appStore.showError(t("common.error"));
-  }
+  await copyToClipboard(key, { key: `ws-key:${idx}` });
 }
 
 async function testWebSearchProvider() {
@@ -7776,10 +7762,7 @@ async function setAndCopyLinuxdoRedirectUrl() {
   if (!url) return;
 
   form.linuxdo_connect_redirect_url = url;
-  await copyToClipboard(
-    url,
-    t("admin.settings.linuxdo.redirectUrlSetAndCopied"),
-  );
+  await copyToClipboard(url, { key: "linuxdo-redirect" });
 }
 
 type EmailOAuthProvider = "github" | "google";
@@ -7804,10 +7787,7 @@ async function setAndCopyEmailOAuthRedirectUrl(provider: EmailOAuthProvider) {
   } else {
     form.google_oauth_redirect_url = url;
   }
-  await copyToClipboard(
-    url,
-    localText("回调地址已写入并复制。", "Callback URL set and copied."),
-  );
+  await copyToClipboard(url, { key: `${provider}-redirect` });
 }
 
 const wechatRedirectUrlSuggestion = computed(() => {
@@ -7869,10 +7849,7 @@ async function setAndCopyWeChatRedirectUrl() {
   if (!url) return;
 
   form.wechat_connect_redirect_url = url;
-  await copyToClipboard(
-    url,
-    t("admin.settings.wechatConnect.redirectUrlSetAndCopied"),
-  );
+  await copyToClipboard(url, { key: "wechat-redirect" });
 }
 
 const oidcRedirectUrlSuggestion = computed(() => {
@@ -7884,7 +7861,7 @@ async function setAndCopyOIDCRedirectUrl() {
   if (!url) return;
 
   form.oidc_connect_redirect_url = url;
-  await copyToClipboard(url, t("admin.settings.oidc.redirectUrlSetAndCopied"));
+  await copyToClipboard(url, { key: "oidc-redirect" });
 }
 
 // Custom menu item management
@@ -9157,14 +9134,7 @@ async function deleteAdminApiKey() {
 }
 
 function copyNewKey() {
-  navigator.clipboard
-    .writeText(newAdminApiKey.value)
-    .then(() => {
-      appStore.showSuccess(t("admin.settings.adminApiKey.keyCopied"));
-    })
-    .catch(() => {
-      appStore.showError(t("common.copyFailed"));
-    });
+  void copyToClipboard(newAdminApiKey.value, { key: "admin-api-key" });
 }
 
 async function loadUpstreamBillingProbeSettings() {

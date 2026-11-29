@@ -55,8 +55,8 @@
             <dt>{{ t('admin.proxies.columns.address') }}</dt>
             <dd>
               <span class="ld-code">{{ proxy.host }}:{{ proxy.port }}</span>
-              <button type="button" class="ld-op ld-op--inline" :aria-label="t('admin.proxies.copyProxyUrl')" v-tip="t('admin.proxies.copyProxyUrl')" @click="emit('copy', proxy)">
-                <Icon name="copy" size="sm" />
+              <button type="button" class="ld-op ld-op--inline" :aria-label="urlCopied ? t('common.copied') : t('admin.proxies.copyProxyUrl')" v-tip="urlCopied ? t('common.copied') : t('admin.proxies.copyProxyUrl')" @click="emit('copy', proxy)">
+                <Icon :name="urlCopied ? 'check' : 'copy'" size="sm" />
               </button>
             </dd>
             <dt>{{ t('admin.proxies.columns.protocol') }}</dt>
@@ -191,8 +191,10 @@ const props = withDefaults(
     backupName?: string
     testing?: boolean
     checking?: boolean
+    /** The proxy's URL was just copied (the button reads "copied" for a moment). */
+    urlCopied?: boolean
   }>(),
-  { backupName: '', testing: false, checking: false }
+  { backupName: '', testing: false, checking: false, urlCopied: false }
 )
 const emit = defineEmits<{
   'update:open': [value: boolean]

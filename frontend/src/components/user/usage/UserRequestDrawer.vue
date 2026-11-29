@@ -89,8 +89,8 @@
               v-if="row.request_id"
               type="button"
               class="icon-btn uq-id__c"
-              :aria-label="`${t('keys.copyToClipboard')} ${t('admin.usage.requestId')}`"
-              :title="t('keys.copyToClipboard')"
+              :aria-label="copied === row.request_id ? t('keys.copied') : `${t('keys.copyToClipboard')} ${t('admin.usage.requestId')}`"
+              :title="copied === row.request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               data-testid="usage-detail-copy-request_id"
               @click="copy(row.request_id)"
             >
@@ -122,6 +122,7 @@
  * token and cost breakdowns and tier details, and the identifiers (the request ID copies). The user sees no account,
  * no upstream model or endpoint and no attempt chain. J / K walk the page.
  */
+import { useClipboard } from '@/composables/useClipboard'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
@@ -131,7 +132,6 @@ import UsageLatencyBreakdown from '@/components/admin/usage/UsageLatencyBreakdow
 import UsageTokenBreakdown from '@/components/admin/usage/UsageTokenBreakdown.vue'
 import UsageCostBreakdown from '@/components/admin/usage/UsageCostBreakdown.vue'
 import UsageTierDetailsDialog from '@/components/admin/usage/UsageTierDetailsDialog.vue'
-import { useAppStore } from '@/stores/app'
 import { formatFullLogTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import { getBillingModeLabel, getDisplayBillingMode, isImageUsage } from '@/utils/billingMode'
 import { formatImageBillingSize } from '@/utils/imageUsage'
@@ -152,7 +152,6 @@ const props = withDefaults(
 const emit = defineEmits<{ (e: 'close'): void; (e: 'step', dir: -1 | 1): void }>()
 
 const { t } = useI18n()
-const appStore = useAppStore()
 /** The shared breakdowns take the admin row type; a user row is the same record without the admin fields. */
 const row = computed(() => props.row as AdminUsageLog | null)
 const tierRow = ref<AdminUsageLog | null>(null)
@@ -178,15 +177,6 @@ const tokenRead = computed(() => {
   return known.length === 4 ? t('admin.insight.usage.drawer.tokens', { n: sum }) : t('admin.insight.usage.drawer.subtotal', { n: sum })
 })
 
-const copied = ref<string | null>(null)
-async function copy(v: string) {
-  try {
-    await navigator.clipboard.writeText(v)
-    copied.value = v
-    appStore.showSuccess(t('keys.copied'))
-    setTimeout(() => copied.value === v && (copied.value = null), 2000)
-  } catch {
-    appStore.showError(t('common.copyFailed'))
-  }
-}
+const { copiedKey: copied, copyToClipboard } = useClipboard()
+const copy = (v: string) => copyToClipboard(v)
 </script>

@@ -785,6 +785,7 @@ describe('admin UsageTable request ID column', () => {
   it('renders and copies the request ID', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
+    vi.stubGlobal('isSecureContext', true)
 
     const wrapper = mount(UsageTable, {
       props: {
@@ -805,12 +806,15 @@ describe('admin UsageTable request ID column', () => {
     await wrapper.get('button[title="Copy to clipboard"]').trigger('click')
 
     expect(writeText).toHaveBeenCalledWith('req-admin-visible-id')
-    expect(appStoreMocks.showSuccess).toHaveBeenCalledWith('Request ID copied')
+    // 4E: the button turns to "copied" in place; no toast.
+    expect(wrapper.get('button[title="Copied"]').exists()).toBe(true)
+    expect(appStoreMocks.showSuccess).not.toHaveBeenCalled()
   })
 
   it('renders and copies the upstream ID', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
+    vi.stubGlobal('isSecureContext', true)
 
     const wrapper = mount(UsageTable, {
       props: {
@@ -833,7 +837,8 @@ describe('admin UsageTable request ID column', () => {
     await copyButtons[0].trigger('click')
 
     expect(writeText).toHaveBeenCalledWith('20260903082826779695')
-    expect(appStoreMocks.showSuccess).toHaveBeenCalledWith('Upstream ID copied')
+    expect(wrapper.get('button[title="Copied"]').exists()).toBe(true)
+    expect(appStoreMocks.showSuccess).not.toHaveBeenCalled()
   })
 })
 

@@ -339,7 +339,7 @@ describe('UseKeyModal', () => {
     await copyButton!.trigger('click')
     expect(copyToClipboardMock).toHaveBeenCalledWith(
       expect.stringContaining('ANTHROPIC_AUTH_TOKEN="sk-grok-claude-test"'),
-      'keys.copied'
+      { key: 0 }
     )
   })
 

@@ -688,6 +688,7 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from '@/composables/useClipboard'
 import { isOfficialGeminiBaseUrl } from '@/utils/geminiUpstream'
 import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -1388,16 +1389,9 @@ const forbiddenBadgeClass = computed(() => {
   return 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
 })
 
-const linkCopied = ref(false)
-const copyValidationURL = async () => {
-  if (!validationURL.value) return
-  try {
-    await navigator.clipboard.writeText(validationURL.value)
-    linkCopied.value = true
-    setTimeout(() => { linkCopied.value = false }, 2000)
-  } catch {
-    // fallback: ignore
-  }
+const { copied: linkCopied, copyToClipboard } = useClipboard()
+const copyValidationURL = () => {
+  if (validationURL.value) void copyToClipboard(validationURL.value)
 }
 
 /** Asks the page for this account's usage again (force: past its cache). */

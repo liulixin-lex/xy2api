@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useClipboard } from '@/composables/useClipboard'
 import type { CustomEndpoint } from '@/types'
@@ -10,10 +10,7 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const { copyToClipboard } = useClipboard()
-const copiedEndpoint = ref<string | null>(null)
-
-let copiedResetTimer: number | undefined
+const { copiedKey: copiedEndpoint, copyToClipboard } = useClipboard()
 
 const allEndpoints = computed(() => {
   const items: Array<{ name: string; endpoint: string; description: string; isDefault: boolean }> = []
@@ -31,19 +28,8 @@ const allEndpoints = computed(() => {
   return items
 })
 
-async function copy(url: string) {
-  const success = await copyToClipboard(url, t('keys.endpoints.copied'))
-  if (!success) return
-
-  copiedEndpoint.value = url
-  if (copiedResetTimer !== undefined) {
-    window.clearTimeout(copiedResetTimer)
-  }
-  copiedResetTimer = window.setTimeout(() => {
-    if (copiedEndpoint.value === url) {
-      copiedEndpoint.value = null
-    }
-  }, 1800)
+function copy(url: string) {
+  void copyToClipboard(url)
 }
 
 function tooltipHint(endpoint: string): string {
@@ -55,12 +41,6 @@ function tooltipHint(endpoint: string): string {
 function speedTestUrl(endpoint: string): string {
   return `https://www.tcptest.cn/http/${encodeURIComponent(endpoint)}`
 }
-
-onBeforeUnmount(() => {
-  if (copiedResetTimer !== undefined) {
-    window.clearTimeout(copiedResetTimer)
-  }
-})
 </script>
 
 <template>

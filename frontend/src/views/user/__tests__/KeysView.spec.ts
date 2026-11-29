@@ -645,7 +645,7 @@ describe('user KeysView column settings', () => {
     const wrapper = await mountView()
     await wrapper.get('[data-test="key-copy"]').trigger('click')
     await flushPromises()
-    expect(copyToClipboard).toHaveBeenCalledWith('sk-test-key', 'keys.copied')
+    expect(copyToClipboard).toHaveBeenCalledWith('sk-test-key')
     const copy = wrapper.get('[data-test="key-copy"]')
     expect(copy.classes()).toContain('is-done')
     expect(copy.text()).toContain('userInsight.keys.copied')

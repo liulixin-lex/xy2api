@@ -95,12 +95,9 @@ describe('AffiliateView', () => {
     expect(link.text()).toBe('common.copied')
     expect(code.text()).toBe('affiliate.copyCode')
 
-    expect(copyToClipboard).toHaveBeenNthCalledWith(1, affiliateCode, 'affiliate.codeCopied')
-    expect(copyToClipboard).toHaveBeenNthCalledWith(
-      2,
-      `${window.location.origin}/register?aff=${encodeURIComponent(affiliateCode)}`,
-      'affiliate.linkCopied',
-    )
+    // The button answers in place: no toast message goes with the copy (4E).
+    expect(copyToClipboard).toHaveBeenNthCalledWith(1, affiliateCode)
+    expect(copyToClipboard).toHaveBeenNthCalledWith(2, `${window.location.origin}/register?aff=${encodeURIComponent(affiliateCode)}`)
   })
 
   it('keeps the button as it was when the copy fails', async () => {

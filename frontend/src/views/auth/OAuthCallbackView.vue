@@ -84,21 +84,21 @@
           <label for="oauth-code" class="au-label">{{ t('auth.oauth.code') }}</label>
           <div class="au-row">
             <input id="oauth-code" class="input au-input au-input--mono" :value="code" readonly />
-            <button class="btn btn--secondary" type="button" :disabled="!code" @click="copy(code)">{{ t('common.copy') }}</button>
+            <button class="btn btn--secondary" type="button" :disabled="!code" @click="copy(code, 'code')">{{ copiedKey === 'code' ? t('common.copied') : t('common.copy') }}</button>
           </div>
         </div>
         <div class="au-field">
           <label for="oauth-state" class="au-label">{{ t('auth.oauth.state') }}</label>
           <div class="au-row">
             <input id="oauth-state" class="input au-input au-input--mono" :value="state" readonly />
-            <button class="btn btn--secondary" type="button" :disabled="!state" @click="copy(state)">{{ t('common.copy') }}</button>
+            <button class="btn btn--secondary" type="button" :disabled="!state" @click="copy(state, 'state')">{{ copiedKey === 'state' ? t('common.copied') : t('common.copy') }}</button>
           </div>
         </div>
         <div class="au-field">
           <label for="oauth-url" class="au-label">{{ t('auth.oauth.fullUrl') }}</label>
           <div class="au-row">
             <input id="oauth-url" class="input au-input au-input--mono" :value="fullUrl" readonly />
-            <button class="btn btn--secondary" type="button" :disabled="!fullUrl" @click="copy(fullUrl)">{{ t('common.copy') }}</button>
+            <button class="btn btn--secondary" type="button" :disabled="!fullUrl" @click="copy(fullUrl, 'url')">{{ copiedKey === 'url' ? t('common.copied') : t('common.copy') }}</button>
           </div>
         </div>
       </div>
@@ -129,7 +129,7 @@ import {
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { copyToClipboard } = useClipboard()
+const { copiedKey, copyToClipboard } = useClipboard()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const isProcessing = ref(false)
@@ -359,8 +359,9 @@ onMounted(async () => {
   }
 })
 
-const copy = (value: string) => {
+/** Each copy button reads "copied" in place for a moment (no toast). */
+const copy = (value: string, key: string) => {
   if (!value) return
-  copyToClipboard(value)
+  void copyToClipboard(value, { key })
 }
 </script>

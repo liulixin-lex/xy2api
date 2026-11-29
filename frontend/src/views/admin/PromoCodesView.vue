@@ -170,7 +170,8 @@
       :can-edit="canIssue"
       :can-delete="canManage"
       @navigate="(id: number) => (drawer.id = id)"
-      @copy-link="copyRegisterLink"
+      :link-copied="drawerCode !== null && copiedCode === `link:${drawerCode.id}`"
+      @copy-link="(code: PromoCode) => copyRegisterLink(code)"
       @edit="(code: PromoCode) => closeDrawerThen(() => handleEdit(code))"
       @delete="(code: PromoCode) => closeDrawerThen(() => handleDelete(code))"
       @error="(message: string) => appStore.showError(message)"
@@ -327,7 +328,7 @@ const { canManage, has } = useAdminPermission('promo_codes')
 // 新建、编辑优惠码和按优惠码搜索需要“生成兑换码”权限
 const hasIssue = computed(() => has('redeem_codes.issue'))
 const canIssue = computed(() => canManage.value && hasIssue.value)
-const { copyToClipboard: clipboardCopy } = useClipboard()
+const { copiedKey: copiedCode, copyToClipboard: clipboardCopy } = useClipboard()
 
 // State
 const codes = ref<PromoCode[]>([])
@@ -335,7 +336,6 @@ const loading = ref(false)
 const creating = ref(false)
 const updating = ref(false)
 const searchQuery = ref('')
-const copiedCode = ref<string | null>(null)
 const syncedAt = ref<number | null>(null)
 
 const filters = reactive({
@@ -554,19 +554,13 @@ const onRowMenu = (item: MenuItem) => {
   rowMenu.open = false
   if (!row) return
   if (item.key === 'edit') handleEdit(row)
-  else if (item.key === 'link') void copyRegisterLink(row)
+  else if (item.key === 'link') copyRegisterLink(row, true)
   else if (item.key === 'usages') handleViewUsages(row)
   else if (item.key === 'delete') handleDelete(row)
 }
 
-const copyToClipboard = async (text: string) => {
-  const success = await clipboardCopy(text, t('admin.promo.copied'))
-  if (success) {
-    copiedCode.value = text
-    setTimeout(() => {
-      copiedCode.value = null
-    }, 2000)
-  }
+const copyToClipboard = (text: string) => {
+  void clipboardCopy(text)
 }
 
 // ---- In-place checks of the form dialogs ----
@@ -665,22 +659,9 @@ const handleUpdate = async () => {
 }
 
 // Copy Register Link
-const copyRegisterLink = async (code: PromoCode) => {
-  const registerLink = promoRegisterLink(code.code)
-
-  try {
-    await navigator.clipboard.writeText(registerLink)
-    appStore.showSuccess(t('admin.promo.registerLinkCopied'))
-  } catch (error) {
-    // Fallback for older browsers
-    const textArea = document.createElement('textarea')
-    textArea.value = registerLink
-    document.body.appendChild(textArea)
-    textArea.select()
-    document.execCommand('copy')
-    document.body.removeChild(textArea)
-    appStore.showSuccess(t('admin.promo.registerLinkCopied'))
-  }
+const copyRegisterLink = (code: PromoCode, fromMenu = false) => {
+  // The drawer's button answers in place; a menu item closes, so that copy says so in a toast.
+  void clipboardCopy(promoRegisterLink(code.code), { key: `link:${code.id}`, toast: fromMenu ? t('admin.promo.registerLinkCopied') : undefined })
 }
 
 // Delete

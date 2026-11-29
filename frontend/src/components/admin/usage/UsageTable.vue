@@ -485,9 +485,9 @@
 </template>
 
 <script setup lang="ts">
+import { useClipboard } from '@/composables/useClipboard'
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores/app'
 import { formatListDateTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import { durationSeverity, firstTokenSeverity } from '@/utils/latencyHealth'
 import {
@@ -582,8 +582,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 
-const appStore = useAppStore()
-const copiedRequestId = ref<string | null>(null)
+const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
@@ -677,22 +676,8 @@ const handleBatchFetchIpGeo = async () => {
   }
 }
 
-const copyIdentifier = async (value: string, copiedMessage: string) => {
-  try {
-    await navigator.clipboard.writeText(value)
-    copiedRequestId.value = value
-    appStore.showSuccess(copiedMessage)
-    window.setTimeout(() => {
-      if (copiedRequestId.value === value) copiedRequestId.value = null
-    }, 2000)
-  } catch {
-    appStore.showError(t('common.copyFailed'))
-  }
-}
-
-const copyRequestId = (requestId: string) => copyIdentifier(requestId, t('admin.usage.requestIdCopied'))
-const copyUpstreamRequestId = (upstreamRequestId: string) =>
-  copyIdentifier(upstreamRequestId, t('admin.usage.upstreamRequestIdCopied'))
+const copyRequestId = (requestId: string) => copyToClipboard(requestId)
+const copyUpstreamRequestId = (upstreamRequestId: string) => copyToClipboard(upstreamRequestId)
 
 // Hover tips (desktop): to the right of their icon, or on its left when they would leave the viewport there; kept
 // inside it top to bottom. Measured once they render, so a tip's real size decides.
