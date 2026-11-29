@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 import UserTokenRanking from '../UserTokenRanking.vue'
-import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, sfcCss, textColor, type Theme } from '@/__tests__/helpers/appStyles'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 const getUserBreakdown = vi.fn()
 
@@ -102,7 +102,7 @@ describe('UserTokenRanking medals (review 9 #9)', () => {
       attachTo: document.body,
     })
     await flushPromises()
-    const remove = await applyAppStyles({ inline: sfcCss('components/admin/usage/UserTokenRanking.vue', UserTokenRanking as never) })
+    const remove = await applyAppStyles({ sfc: [['components/admin/usage/UserTokenRanking.vue', UserTokenRanking]] })
     const root = getComputedStyle(document.documentElement)
     const cells = wrapper.findAll('td.utr__rk').map((td) => td.element)
     expect(cells.map((td) => td.getAttribute('data-rank'))).toEqual(['1', '2', '3', null])

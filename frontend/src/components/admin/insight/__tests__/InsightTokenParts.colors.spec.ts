@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 import InsightTokenParts from '../InsightTokenParts.vue'
-import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, sfcCss, textColor, type Theme } from '@/__tests__/helpers/appStyles'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
@@ -26,7 +26,7 @@ describe('InsightTokenParts colours (review 9 #6)', () => {
   it.each<Theme>(['light', 'dark'])('%s: each part’s figure in its ramp’s step for the theme, at least 4.5:1 on the paper', async (theme) => {
     setTheme(theme)
     const w = mount(InsightTokenParts, { props: { row, selected: null }, attachTo: document.body })
-    remove = await applyAppStyles({ inline: sfcCss('components/admin/insight/InsightTokenParts.vue', InsightTokenParts as never) })
+    remove = await applyAppStyles({ sfc: [['components/admin/insight/InsightTokenParts.vue', InsightTokenParts]] })
     const surface = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--surface-base'))
     for (const button of w.findAll('button')) {
       const part = button.attributes('data-part')!

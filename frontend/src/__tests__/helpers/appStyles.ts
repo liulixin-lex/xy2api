@@ -38,20 +38,18 @@ export function sfcCss(file: string, component: { __scopeId?: string }): string 
 type Compiler = Awaited<ReturnType<typeof compile>>
 const compilers = new Map<string, Promise<Compiler>>()
 
-/** Tailwind's compiler over one stylesheet (a file under src/, or inline CSS), as Vite compiles each CSS import. */
-function compiler(source: { file: string } | { css: string }): Promise<Compiler> {
-  const key = 'file' in source ? source.file : `inline:${source.css}`
+/** Tailwind's compiler over one stylesheet (CSS written in a file under src/), as Vite compiles each CSS import. */
+function compiler(key: string, css: string, base: string): Promise<Compiler> {
   let found = compilers.get(key)
   if (!found) {
-    const input = 'file' in source ? readFileSync(resolve(SRC, source.file), 'utf8') : source.css
-    found = compile(input, {
-      base: 'file' in source ? dirname(resolve(SRC, source.file)) : SRC,
-      loadStylesheet: async (id: string, base: string) => {
-        const path = id === 'tailwindcss' ? resolve(NODE_MODULES, 'tailwindcss/index.css') : id.startsWith('tailwindcss/') ? resolve(NODE_MODULES, 'tailwindcss', id.slice('tailwindcss/'.length)) : resolve(base, id)
+    found = compile(css, {
+      base,
+      loadStylesheet: async (id: string, from: string) => {
+        const path = id === 'tailwindcss' ? resolve(NODE_MODULES, 'tailwindcss/index.css') : id.startsWith('tailwindcss/') ? resolve(NODE_MODULES, 'tailwindcss', id.slice('tailwindcss/'.length)) : resolve(from, id)
         return { path, base: dirname(path), content: readFileSync(path, 'utf8') }
       },
-      loadModule: async (id: string, base: string) => {
-        const path = resolve(base, id)
+      loadModule: async (id: string, from: string) => {
+        const path = resolve(from, id)
         return { path, base: dirname(path), module: (await import(pathToFileURL(path).href)).default }
       }
     } as Parameters<typeof compile>[1])
@@ -70,15 +68,21 @@ export function setTheme(theme: Theme) {
   html.classList.toggle('dark', theme === 'dark')
 }
 
+/** A Vue component and its file under src/, for its own <style> blocks. */
+export type Sfc = [file: string, component: unknown]
+
 /**
- * Styles the document with the app's CSS for every class now in it, plus `files` (CSS a page imports) and `inline`
- * (compiled component styles, sfcCss). Returns the remover.
+ * Styles the document with the app's CSS for every class now in it, plus `files` (CSS a page imports, under src/) and
+ * `sfc` (components' own <style> blocks, compiled as Vite does). Returns the remover.
  */
-export async function applyAppStyles(options: { files?: string[]; inline?: string } = {}): Promise<() => void> {
+export async function applyAppStyles(options: { files?: string[]; sfc?: Sfc[] } = {}): Promise<() => void> {
   const candidates = new Set<string>()
   document.querySelectorAll('[class]').forEach((el) => el.classList.forEach((name) => candidates.add(name)))
-  const sources = [...[...ENTRY, ...(options.files ?? [])].map((file) => ({ file })), ...(options.inline ? [{ css: options.inline }] : [])]
-  const sheets = await Promise.all(sources.map(async (source) => (await compiler(source)).build([...candidates])))
+  const sources = [
+    ...[...ENTRY, ...(options.files ?? [])].map((file) => ({ key: file, css: () => readFileSync(resolve(SRC, file), 'utf8'), base: dirname(resolve(SRC, file)) })),
+    ...(options.sfc ?? []).map(([file, component]) => ({ key: `sfc:${file}`, css: () => sfcCss(file, component as { __scopeId?: string }), base: dirname(resolve(SRC, file)) }))
+  ]
+  const sheets = await Promise.all(sources.map(async ({ key, css, base }) => (await compiler(key, compilers.has(key) ? '' : css(), base)).build([...candidates])))
   const style = document.createElement('style')
   style.setAttribute('data-app-styles', '')
   style.textContent = sheets.join('\n')

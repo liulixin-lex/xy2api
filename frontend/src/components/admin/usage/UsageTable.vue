@@ -39,8 +39,9 @@
       >
         <!--
           手机上第一列冻结为身份列：邮箱写全，放不下时先在 @ 前换行，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
-          从 768px 起编号和“已删除”跟在邮箱后面；768–1023px（平板上也冻结）最宽 240px，邮箱超长省略、悬停看全文；
-          从 1024px 起不设上限，与改版前一样整段显示。
+          从 768px 起编号和“已删除”跟在邮箱后面，第一列照样冻结：768–1023px 最宽 240px，从 1024px 起最宽为表格可视宽度的 40%
+          （DataTable 的 .table-identity-box），其余列留出横滑的空间。表格单元格是 nowrap，所以邮箱自己设正常换行、任意处断开，
+          先在 @ 前换行，在本列里写全，不越出、不压到旁边的格子（审查 9 第 3 条）。密钥名同样。
         -->
         <template #cell-user="{ row }">
           <template v-if="identityKey === 'user'">
@@ -54,15 +55,15 @@
             ><span class="block whitespace-normal [overflow-wrap:anywhere] underline decoration-dashed underline-offset-2">{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</span></button>
             <CellEmpty v-else />
           </template>
-          <div v-else class="flex items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
+          <div v-else class="table-identity-box flex items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
             <button
               v-if="row.user?.email"
               type="button"
               data-testid="usage-user-email"
-              class="relative min-w-0 text-left font-medium text-primary-600 underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere] transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="relative min-w-0 whitespace-normal text-left font-medium text-primary-600 underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere] transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
               :title="`${row.user.email}\n${t('admin.usage.clickToViewBalance')}`"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
-            >{{ row.user.email }}</button>
+            >{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</button>
             <CellEmpty v-else />
             <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
               {{ t('admin.usage.userDeletedBadge') }}
@@ -73,7 +74,7 @@
 
         <template #cell-api_key="{ row }">
           <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
-          <span v-else-if="row.api_key?.name" class="block break-words text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]">{{ row.api_key.name }}</span>
+          <span v-else-if="row.api_key?.name" class="table-identity-box block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]" data-testid="usage-key-name">{{ row.api_key.name }}</span>
           <CellEmpty v-else />
         </template>
 
