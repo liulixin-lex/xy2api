@@ -1,7 +1,7 @@
 <template>
   <section class="space-y-4 border-t border-gray-200 pt-5 dark:border-dark-600" :aria-labelledby="`${idPrefix}-title`">
     <h3 :id="`${idPrefix}-title`" class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.groups.systemPrompt.title') }}</h3>
-    <div>
+    <div class="fd-row">
       <label :for="`${idPrefix}-prompt`" class="input-label">{{ t('admin.groups.systemPrompt.common') }}</label>
       <textarea :id="`${idPrefix}-prompt`" v-model="draft.prompt" rows="5" class="input resize-y" />
     </div>
@@ -10,7 +10,7 @@
         {{ t(`admin.groups.systemPrompt.${scope}`) }}
       </button>
     </div>
-    <div v-if="draft.scope === 'selected'" class="space-y-2">
+    <div v-if="draft.scope === 'selected'" class="fd-row space-y-2">
       <label :for="`${idPrefix}-models`" class="input-label">{{ t('admin.groups.systemPrompt.models') }}</label>
       <Select :id="`${idPrefix}-models`" :model-value="null" :options="availableOptions" searchable creatable :loading="loading" :placeholder="t('admin.groups.systemPrompt.modelPlaceholder')" @update:model-value="addModel" />
       <div class="flex flex-wrap gap-2">
@@ -24,7 +24,7 @@
       <h4 class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.groups.systemPrompt.overrides') }}</h4>
       <button type="button" class="btn btn--secondary btn-sm" @click="addOverride"><Icon name="plus" size="sm" class="mr-1" />{{ t('admin.groups.systemPrompt.addModel') }}</button>
     </div>
-    <div v-for="(row, index) in rows" :key="row.id" class="space-y-2 border-t border-gray-100 pt-3 dark:border-dark-700">
+    <div v-for="(row, index) in rows" :key="row.id" class="fd-row space-y-2 border-t border-gray-100 pt-3 dark:border-dark-700">
       <label :for="`${idPrefix}-model-${row.id}`" class="input-label">{{ t('admin.groups.systemPrompt.model') }}</label>
       <div class="flex min-w-0 items-start gap-2">
         <Select :id="`${idPrefix}-model-${row.id}`" v-model="row.model" class="min-w-0 flex-1" :options="modelOptions" searchable creatable :loading="loading" :placeholder="t('admin.groups.systemPrompt.modelPlaceholder')" />

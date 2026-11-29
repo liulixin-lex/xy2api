@@ -11,9 +11,8 @@
  * note) in the control column. These rules are plain class selectors, so the minifier cannot rewrite them and the
  * layout is the same in dev and production and at any type size.
  *
- * Forms not yet marked up keep the old inference (a block whose first child is a .input-label, or a div.mb-1.5 header
- * holding its label); it never touches a marked row or anything inside one. Fields laid side by side in a grid of
- * their own (price tiers, limits) keep their label above.
+ * Every form is marked up; nothing is inferred from the markup any more (no :has()). Fields laid side by side in a
+ * grid of their own (price tiers, limits) are plain blocks, so their labels stay above.
  */
 .fd {
   --fd-k: 112px;
@@ -66,28 +65,6 @@
   }
   .fd .fd-indent {
     margin-left: calc(var(--fd-k) + var(--fd-gap));
-  }
-  .fd :is(div, label):where(:not(.fd-row, .fd-row *)):has(> .input-label:first-child):not([class*='grid-cols-'] > *),
-  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) {
-    display: grid;
-    grid-template-columns: var(--fd-k) minmax(0, 1fr);
-    align-items: start;
-    column-gap: var(--fd-gap);
-    row-gap: 4px;
-  }
-  .fd :is(div, label):where(:not(.fd-row, .fd-row *)):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > .input-label:first-child,
-  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
-    grid-column: 1;
-    margin: 0;
-    padding-top: 8px;
-  }
-  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
-    flex-wrap: wrap;
-  }
-  .fd :is(div, label):where(:not(.fd-row, .fd-row *)):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > :not(.input-label:first-child),
-  .fd div:where(:not(.fd-row, .fd-row *)):has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > :not(div.mb-1\.5:first-child) {
-    grid-column: 2;
-    min-width: 0;
   }
 }
 /* A header row (label + ⓘ) in the label column wraps rather than squeezing. */

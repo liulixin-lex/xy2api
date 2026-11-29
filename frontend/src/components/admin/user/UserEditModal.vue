@@ -12,12 +12,12 @@
       :class="showOperatorPermissions ? 'fd grid grid-cols-1 items-start gap-5 lg:grid-cols-2 lg:gap-6' : 'fd space-y-5'"
     >
       <div class="min-w-0 space-y-5" data-test="user-edit-fields">
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.email') }}</label>
           <input v-model="form.email" type="email" class="input" />
           <p v-if="emailError" class="input-error-text" data-test="email-error">{{ emailError }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.password') }}</label>
           <div class="flex gap-2">
             <div class="relative flex-1">
@@ -32,11 +32,11 @@
             </button>
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.username') }}</label>
           <input v-model="form.username" type="text" class="input" />
         </div>
-        <div v-if="isSuperAdmin">
+        <div class="fd-row" v-if="isSuperAdmin">
           <label class="input-label">{{ t('admin.users.form.roleLabel') }}</label>
           <Select
             v-model="form.role"
@@ -44,11 +44,11 @@
             :searchable="false"
           />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.notes') }}</label>
           <textarea v-model="form.notes" rows="3" class="input"></textarea>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.columns.concurrency') }}</label>
           <input
             v-model.number="form.concurrency"
@@ -61,7 +61,7 @@
           />
           <p class="input-hint">{{ t('admin.users.form.concurrencyHint') }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.form.rpmLimit') }}</label>
           <input
             v-model.number="form.rpm_limit"

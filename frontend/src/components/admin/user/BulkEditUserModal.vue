@@ -12,7 +12,7 @@
 
       <div class="divide-y divide-gray-200 border-y border-gray-200 dark:divide-dark-700 dark:border-dark-700">
         <div class="space-y-3 py-4">
-          <div class="flex items-center justify-between gap-4">
+          <div class="fd-row fd-row--switch">
             <label for="bulk-concurrency" class="input-label mb-0">
               {{ t('admin.users.columns.concurrency') }}
             </label>
@@ -35,7 +35,7 @@
         </div>
 
         <div class="space-y-3 py-4">
-          <div class="flex items-center justify-between gap-4">
+          <div class="fd-row fd-row--switch">
             <label for="bulk-rpm-limit" class="input-label mb-0">
               {{ t('admin.users.form.rpmLimit') }}
             </label>

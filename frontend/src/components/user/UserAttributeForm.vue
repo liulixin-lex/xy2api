@@ -1,6 +1,6 @@
 <template>
   <div v-if="attributes.length > 0" class="space-y-4">
-    <div v-for="attr in attributes" :key="attr.id">
+    <div class="fd-row" v-for="attr in attributes" :key="attr.id">
       <label class="input-label">
         {{ attr.name }}
         <span v-if="attr.required" class="text-red-500">*</span>

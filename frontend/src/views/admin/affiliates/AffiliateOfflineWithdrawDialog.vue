@@ -6,7 +6,7 @@
     @close="handleClose"
   >
     <form class="fd space-y-5" novalidate @submit.prevent="submit">
-      <div data-field="user">
+      <div class="fd-row" data-field="user">
         <label class="input-label" for="aff-withdraw-user">{{ t('admin.affiliates.withdraw.user') }}</label>
         <div v-if="selectedUser" class="aff-picked" data-test="withdraw-selected-user">
           <span class="aff-picked__who">
@@ -55,7 +55,7 @@
         </div>
       </div>
 
-      <div v-if="selectedUser" data-field="available">
+      <div class="fd-row" v-if="selectedUser" data-field="available">
         <label class="input-label">{{ t('admin.affiliates.withdraw.availableQuota') }}</label>
         <div>
           <p class="aff-quota">
@@ -66,7 +66,7 @@
         </div>
       </div>
 
-      <div data-field="amount">
+      <div class="fd-row" data-field="amount">
         <label class="input-label" for="aff-withdraw-amount">{{ t('admin.affiliates.withdraw.amount') }}</label>
         <div>
           <div class="flex gap-2">

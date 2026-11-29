@@ -274,27 +274,27 @@
       <UiSegmented v-model="createMode" size="sm" class="px-mode" :options="createModeOptions" :aria-label="t('admin.proxies.createProxy')" data-test="proxy-create-mode" />
 
       <form v-if="createMode === 'standard'" id="create-proxy-form" class="fd space-y-4" @submit.prevent="handleCreateProxy">
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-create-name">{{ t('admin.proxies.name') }}</label>
           <input id="px-create-name" v-model="createForm.name" type="text" required class="input" :placeholder="t('admin.proxies.enterProxyName')" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
           <Select v-model="createForm.protocol" :options="protocolSelectOptions" :aria-label="t('admin.proxies.protocol')" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-create-host">{{ t('admin.proxies.host') }}</label>
           <input id="px-create-host" v-model="createForm.host" type="text" required :placeholder="t('admin.proxies.form.hostPlaceholder')" class="input" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-create-port">{{ t('admin.proxies.port') }}</label>
           <input id="px-create-port" v-model.number="createForm.port" type="number" required min="1" max="65535" :placeholder="t('admin.proxies.form.portPlaceholder')" class="input px-port" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-create-user">{{ t('admin.proxies.username') }}</label>
           <input id="px-create-user" v-model="createForm.username" type="text" class="input" :placeholder="t('admin.proxies.optionalAuth')" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-create-pass">{{ t('admin.proxies.password') }}</label>
           <div class="px-secret">
             <input id="px-create-pass" v-model="createForm.password" :type="createPasswordVisible ? 'text' : 'password'" class="input" :placeholder="t('admin.proxies.optionalAuth')" />
@@ -303,7 +303,7 @@
             </button>
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.proxies.expiresAt') }}</label>
           <div class="px-expiry">
             <div class="px-presets" role="group" :aria-label="t('admin.proxies.expiresAt')">
@@ -317,18 +317,18 @@
             </div>
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.proxies.fallbackMode') }}</label>
           <Select v-model="createForm.fallback_mode" :options="fallbackOptions" :aria-label="t('admin.proxies.fallbackMode')" />
         </div>
-        <div v-if="createForm.fallback_mode === 'proxy'">
+        <div class="fd-row" v-if="createForm.fallback_mode === 'proxy'">
           <label class="input-label">{{ t('admin.proxies.backupProxy') }}</label>
           <Select v-model="createForm.backup_proxy_id" :options="backupProxyOptions()" :aria-label="t('admin.proxies.backupProxy')" />
         </div>
       </form>
 
       <div v-else class="fd space-y-4">
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-batch-input">{{ t('admin.proxies.batchInput') }}</label>
           <div>
             <textarea id="px-batch-input" v-model="batchInput" rows="10" class="input font-mono text-sm" :placeholder="t('admin.proxies.batchInputPlaceholder')" @input="parseBatchInput"></textarea>
@@ -361,29 +361,29 @@
     <!-- Edit -->
     <BaseDialog :show="showEditModal" :title="t('admin.proxies.editProxy')" width="normal" @close="closeEditModal">
       <form v-if="editingProxy" id="edit-proxy-form" class="fd space-y-4" @submit.prevent="handleUpdateProxy">
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="px-edit-name">{{ t('admin.proxies.name') }}</label>
           <input id="px-edit-name" v-model="editForm.name" type="text" required class="input" />
         </div>
         <p v-if="!canEditNetwork" class="input-hint" data-testid="proxy-network-needs-flag">{{ t('admin.operatorAccess.proxyNetworkNeedsFlag') }}</p>
         <fieldset :disabled="!canEditNetwork" class="contents" data-testid="proxy-network-fields">
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
             <Select v-model="editForm.protocol" :options="protocolSelectOptions" :disabled="!canEditNetwork" :aria-label="t('admin.proxies.protocol')" />
           </div>
-          <div>
+          <div class="fd-row">
             <label class="input-label" for="px-edit-host">{{ t('admin.proxies.host') }}</label>
             <input id="px-edit-host" v-model="editForm.host" type="text" required class="input" />
           </div>
-          <div>
+          <div class="fd-row">
             <label class="input-label" for="px-edit-port">{{ t('admin.proxies.port') }}</label>
             <input id="px-edit-port" v-model.number="editForm.port" type="number" required min="1" max="65535" class="input px-port" />
           </div>
-          <div>
+          <div class="fd-row">
             <label class="input-label" for="px-edit-user">{{ t('admin.proxies.username') }}</label>
             <input id="px-edit-user" v-model="editForm.username" type="text" class="input" />
           </div>
-          <div>
+          <div class="fd-row">
             <label class="input-label" for="px-edit-pass">{{ t('admin.proxies.password') }}</label>
             <div class="px-secret">
               <input id="px-edit-pass" v-model="editForm.password" :type="editPasswordVisible ? 'text' : 'password'" :placeholder="t('admin.proxies.leaveEmptyToKeep')" class="input" @input="editPasswordDirty = true" />
@@ -393,11 +393,11 @@
             </div>
           </div>
         </fieldset>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.proxies.status') }}</label>
           <Select v-model="editForm.status" :options="editStatusOptions" :aria-label="t('admin.proxies.status')" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.proxies.expiresAt') }}</label>
           <div class="px-expiry">
             <div class="px-presets" role="group" :aria-label="t('admin.proxies.expiresAt')">
@@ -412,11 +412,11 @@
           </div>
         </div>
         <fieldset :disabled="!canEditNetwork" class="contents" data-testid="proxy-fallback-fields">
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{ t('admin.proxies.fallbackMode') }}</label>
             <Select v-model="editForm.fallback_mode" :disabled="!canEditNetwork" :options="fallbackOptions" :aria-label="t('admin.proxies.fallbackMode')" />
           </div>
-          <div v-if="editForm.fallback_mode === 'proxy'">
+          <div class="fd-row" v-if="editForm.fallback_mode === 'proxy'">
             <label class="input-label">{{ t('admin.proxies.backupProxy') }}</label>
             <Select v-model="editForm.backup_proxy_id" :options="backupProxyOptions(editingProxy?.id)" :disabled="!canEditNetwork" :aria-label="t('admin.proxies.backupProxy')" />
           </div>

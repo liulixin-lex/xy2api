@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-4">
-    <div>
+    <div class="fd-row">
       <label :for="`${idPrefix}-max-effort`" class="input-label">
         {{ t("admin.groups.form.maxReasoningEffort") }}
       </label>
@@ -17,7 +17,7 @@
       <p class="input-hint">{{ t("admin.groups.form.maxReasoningEffortHint") }}</p>
     </div>
 
-    <div>
+    <div class="fd-row">
       <label :for="`${idPrefix}-over-limit`" class="input-label">
         {{ t("admin.groups.form.maxReasoningEffortOverLimit") }}
       </label>
@@ -35,7 +35,7 @@
 
     <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
       <div class="mb-3 flex items-center justify-between gap-3">
-        <div>
+        <div class="fd-row">
           <label class="input-label mb-0">
             {{ t("admin.groups.form.reasoningEffortMappings") }}
           </label>

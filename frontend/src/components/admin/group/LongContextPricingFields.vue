@@ -1,6 +1,6 @@
 <template>
   <div class="ml-6 mt-3 space-y-3">
-    <div>
+    <div class="fd-row">
       <span class="input-label">{{ t('admin.groups.modelPricing.longContextScope') }}</span>
       <div class="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-dark-600 dark:bg-dark-800">
         <button
@@ -19,7 +19,7 @@
       </div>
     </div>
 
-    <div v-if="scope === 'selected'" ref="selectorRef" class="relative">
+    <div v-if="scope === 'selected'" ref="selectorRef" class="fd-row relative">
       <label class="input-label" :for="inputId">
         {{ t('admin.groups.modelPricing.longContextModels') }}
       </label>

@@ -198,7 +198,7 @@
           <!-- Basic Settings Tab -->
           <div v-show="activeTab === 'basic'" class="space-y-5">
             <!-- Name -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.name', 'Name') }} <span class="text-red-500">*</span></label>
               <input
                 v-model="form.name"
@@ -210,7 +210,7 @@
             </div>
 
             <!-- Description -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.description', 'Description') }}</label>
               <textarea
                 v-model="form.description"
@@ -221,13 +221,13 @@
             </div>
 
             <!-- Status (edit only) -->
-            <div v-if="editingChannel">
+            <div class="fd-row" v-if="editingChannel">
               <label class="input-label">{{ t('admin.channels.form.status', 'Status') }}</label>
               <Select v-model="form.status" :options="statusEditOptions" />
             </div>
 
             <!-- Model Restriction -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">
                 {{ t('admin.channels.form.restrictModels', 'Restrict Models') }}
                 <UiHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
@@ -238,7 +238,7 @@
             </div>
 
             <!-- Billing Basis -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">
                 {{ t('admin.channels.form.billingModelSource', 'Billing Basis') }}
                 <UiHint :text="t('admin.channels.form.billingModelSourceHint', 'Controls which model name is used for pricing lookup')" />
@@ -247,7 +247,7 @@
             </div>
 
             <!-- Platform Management -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.platformConfig') }}</label>
               <div class="cv-chips">
                 <label
@@ -269,7 +269,7 @@
             </div>
 
             <!-- Apply Pricing to Account Stats (toggle only in basic settings) -->
-            <div class="cv-rule">
+            <div class="fd-row cv-rule">
               <label class="input-label">
                 {{ t('admin.channels.form.applyPricingToAccountStats') }}
                 <UiHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
@@ -292,7 +292,7 @@
             class="space-y-4"
           >
             <!-- Groups -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">
                 {{ t('admin.channels.form.groups', 'Associated Groups') }} <span class="cv-req">*</span>
                 <span v-if="section.group_ids.length > 0" class="cv-count">
@@ -333,7 +333,7 @@
             </div>
 
             <!-- Web Search Emulation (Anthropic only, hidden when global disabled) -->
-            <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="cv-rule">
+            <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="fd-row cv-rule">
               <label class="input-label">{{ t('admin.channels.form.webSearchEmulation') }}</label>
               <div class="cv-inline">
                 <UiSwitch v-model="section.web_search_emulation" />
@@ -342,7 +342,7 @@
             </div>
 
             <!-- Codex Image Generation Bridge (OpenAI only) -->
-            <div v-if="section.platform === 'openai'" class="cv-rule">
+            <div v-if="section.platform === 'openai'" class="fd-row cv-rule">
               <label class="input-label">{{ t('admin.channels.form.codexImageGenerationBridge') }}</label>
               <div class="cv-inline">
                 <UiSwitch v-model="section.codex_image_generation_bridge" />
@@ -351,7 +351,7 @@
             </div>
 
             <!-- Bedrock CC Compatibility (Anthropic only) -->
-            <div v-if="section.platform === 'anthropic'" class="cv-rule">
+            <div v-if="section.platform === 'anthropic'" class="fd-row cv-rule">
               <label class="input-label">{{ t('admin.channels.form.bedrockCCCompat') }}</label>
               <div class="cv-inline">
                 <UiSwitch v-model="section.bedrock_cc_compat" />

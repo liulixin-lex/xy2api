@@ -80,6 +80,8 @@
         </div>
 
         <div class="mt-4 space-y-3">
+          <!-- A condition's fields stand side by side, so each keeps its label above (not the form's label column:
+               the old :has() inference put one there and squeezed the 208px type select to one character a line). -->
           <div
             v-for="(cond, condIndex) in (group.all_of || [])"
             :key="condIndex"

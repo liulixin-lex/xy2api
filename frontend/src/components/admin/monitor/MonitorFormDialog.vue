@@ -6,13 +6,13 @@
     @close="$emit('close')"
   >
     <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="fd fd--wide space-y-4">
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.channelMonitor.form.name') }} <span class="mfd-req">*</span></label>
         <input v-model="form.name" type="text" required class="input" :placeholder="t('admin.channelMonitor.form.namePlaceholder')" />
       </div>
 
       <!-- 检测模式：probe（探活）/ quota（仅配额）/ quota_probe（探活+配额） -->
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.channelMonitor.form.checkMode') }}</label>
         <div class="grid gap-3 sm:grid-cols-3" data-testid="monitor-check-mode">
           <button
@@ -32,7 +32,7 @@
         </div>
       </div>
 
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.channelMonitor.form.provider') }} <span class="mfd-req">*</span></label>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <button
@@ -52,7 +52,7 @@
       </div>
 
       <!-- 配额模式数据源：关联账号（复用账号侧用量/余额服务） -->
-      <div v-if="usesQuotaMode">
+      <div class="fd-row" v-if="usesQuotaMode">
         <label class="input-label">
           {{ t('admin.channelMonitor.form.linkedAccount') }} <span class="mfd-req">*</span>
         </label>
@@ -79,7 +79,7 @@
         </p>
       </div>
 
-      <div v-if="supportsMonitorResponses(form.provider) && usesProbePart">
+      <div class="fd-row" v-if="supportsMonitorResponses(form.provider) && usesProbePart">
         <label class="input-label">{{ t('admin.channelMonitor.form.apiMode') }}</label>
         <div class="grid gap-3 sm:grid-cols-2">
           <button
@@ -98,7 +98,7 @@
       </div>
 
       <!-- 编辑时没有“显示上游地址”权限：不显示地址（后端保留原地址） -->
-      <div v-if="usesProbePart && (!editing || canSeeEndpoint)">
+      <div class="fd-row" v-if="usesProbePart && (!editing || canSeeEndpoint)">
         <label class="input-label">{{ t('admin.channelMonitor.form.endpoint') }} <span class="mfd-req">*</span></label>
         <div class="flex gap-2">
           <input v-model="form.endpoint" data-testid="monitor-endpoint" type="text" required class="input flex-1" :placeholder="t('admin.channelMonitor.form.endpointPlaceholder')" />
@@ -112,7 +112,7 @@
         {{ t('admin.operatorAccess.monitorHeadersDropped') }}
       </p>
 
-      <div v-if="usesProbePart">
+      <div class="fd-row" v-if="usesProbePart">
         <label class="input-label">
           {{ t('admin.channelMonitor.form.apiKey') }}<span v-if="!editing" class="mfd-req"> *</span>
         </label>
@@ -131,7 +131,7 @@
         <p v-if="editing && editing.api_key_masked" class="input-hint">{{ editing.api_key_masked }}</p>
       </div>
 
-      <div v-if="usesProbePart">
+      <div class="fd-row" v-if="usesProbePart">
         <label class="input-label">{{ t('admin.channelMonitor.form.primaryModel') }} <span class="mfd-req">*</span></label>
         <input
           v-model="form.primary_model"
@@ -143,7 +143,7 @@
         />
       </div>
 
-      <div v-if="usesProbePart">
+      <div class="fd-row" v-if="usesProbePart">
         <label class="input-label">{{ t('admin.channelMonitor.form.extraModels') }}</label>
         <ModelTagInput
           :models="form.extra_models"
@@ -153,24 +153,24 @@
         />
       </div>
 
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.channelMonitor.form.groupName') }}</label>
         <input v-model="form.group_name" type="text" class="input" :placeholder="t('admin.channelMonitor.form.groupNamePlaceholder')" />
       </div>
 
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.channelMonitor.form.intervalSeconds') }} <span class="mfd-req">*</span></label>
         <input v-model.number="form.interval_seconds" type="number" min="15" max="3600" required class="input" />
         <p class="input-hint">{{ t('admin.channelMonitor.form.intervalSecondsHint') }}</p>
       </div>
 
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.channelMonitor.form.jitterSeconds') }}</label>
         <input v-model.number="form.jitter_seconds" type="number" min="0" :max="maxJitterSeconds" class="input" />
         <p class="input-hint">{{ t('admin.channelMonitor.form.jitterSecondsHint') }}</p>
       </div>
 
-      <div class="flex items-center justify-between">
+      <div class="fd-row fd-row--switch">
         <label class="input-label mb-0">{{ t('admin.channelMonitor.form.enabled') }}</label>
         <UiSwitch v-model="form.enabled" />
       </div>
@@ -183,7 +183,7 @@
         <p class="input-hint">{{ t('admin.channelMonitor.advanced.sectionHint') }}</p>
 
         <div class="mt-4 space-y-4">
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{ t('admin.channelMonitor.templateField.label') }}</label>
             <Select
               v-model="templateSelectValue"

@@ -181,28 +181,28 @@
     <!-- Create -->
     <BaseDialog :show="showCreateDialog" :title="t('admin.promo.createCode')" width="normal" @close="showCreateDialog = false">
       <form id="create-promo-form" ref="createFormRef" class="fd space-y-5" novalidate data-test="promo-create-form" @submit.prevent="handleCreate">
-        <div data-field="code">
+        <div class="fd-row" data-field="code">
           <label class="input-label" for="promo-create-code">{{ t('admin.promo.code') }}</label>
           <div>
             <input id="promo-create-code" v-model="createForm.code" type="text" class="input font-mono uppercase" :placeholder="t('admin.promoDesk.codeHint')" />
           </div>
         </div>
-        <div data-field="bonus">
+        <div class="fd-row" data-field="bonus">
           <label class="input-label" for="promo-create-bonus">{{ t('admin.promo.bonusAmount') }}</label>
           <input id="promo-create-bonus" v-model.number="createForm.bonus_amount" type="number" step="0.01" min="0" class="input fd-num" data-test="promo-create-bonus" />
           <FormIssueText :issues="issues" field="bonus" />
         </div>
-        <div data-field="max">
+        <div class="fd-row" data-field="max">
           <label class="input-label" for="promo-create-max">{{ t('admin.promo.maxUses') }}</label>
           <input id="promo-create-max" v-model.number="createForm.max_uses" type="number" min="0" class="input fd-num" />
           <FormIssueText v-if="issues.text('max')" :issues="issues" field="max" />
           <p v-else class="input-hint">{{ t('admin.promoDesk.zeroUnlimited') }}</p>
         </div>
-        <div data-field="expires">
+        <div class="fd-row" data-field="expires">
           <label class="input-label" for="promo-create-expires">{{ t('admin.promo.expiresAt') }}</label>
           <input id="promo-create-expires" v-model="createForm.expires_at_str" type="datetime-local" class="input fd-date" />
         </div>
-        <div data-field="notes">
+        <div class="fd-row" data-field="notes">
           <label class="input-label" for="promo-create-notes">{{ t('admin.promo.notes') }}</label>
           <textarea id="promo-create-notes" v-model="createForm.notes" rows="2" class="input" :placeholder="t('admin.promo.notesPlaceholder')"></textarea>
         </div>
@@ -220,33 +220,33 @@
     <!-- Edit -->
     <BaseDialog :show="showEditDialog" :title="t('admin.promo.editCode')" width="normal" @close="closeEditDialog">
       <form id="edit-promo-form" ref="editFormRef" class="fd space-y-5" novalidate data-test="promo-edit-form" @submit.prevent="handleUpdate">
-        <div data-field="code">
+        <div class="fd-row" data-field="code">
           <label class="input-label" for="promo-edit-code">{{ t('admin.promo.code') }}</label>
           <input id="promo-edit-code" v-model="editForm.code" type="text" class="input font-mono uppercase" />
           <FormIssueText :issues="issues" field="code" />
         </div>
-        <div data-field="bonus">
+        <div class="fd-row" data-field="bonus">
           <label class="input-label" for="promo-edit-bonus">{{ t('admin.promo.bonusAmount') }}</label>
           <input id="promo-edit-bonus" v-model.number="editForm.bonus_amount" type="number" step="0.01" min="0" class="input fd-num" />
           <FormIssueText :issues="issues" field="bonus" />
         </div>
-        <div data-field="max">
+        <div class="fd-row" data-field="max">
           <label class="input-label" for="promo-edit-max">{{ t('admin.promo.maxUses') }}</label>
           <input id="promo-edit-max" v-model.number="editForm.max_uses" type="number" min="0" class="input fd-num" />
           <FormIssueText v-if="issues.text('max')" :issues="issues" field="max" />
           <p v-else class="input-hint">{{ t('admin.promoDesk.zeroUnlimited') }}</p>
         </div>
-        <div data-field="status">
+        <div class="fd-row" data-field="status">
           <label class="input-label">{{ t('admin.promo.status') }}</label>
           <div>
             <UiSegmented :model-value="editForm.status" :options="statusOptions" :aria-label="t('admin.promo.status')" @update:model-value="editForm.status = $event as 'active' | 'disabled'" />
           </div>
         </div>
-        <div data-field="expires">
+        <div class="fd-row" data-field="expires">
           <label class="input-label" for="promo-edit-expires">{{ t('admin.promo.expiresAt') }}</label>
           <input id="promo-edit-expires" v-model="editForm.expires_at_str" type="datetime-local" class="input fd-date" />
         </div>
-        <div data-field="notes">
+        <div class="fd-row" data-field="notes">
           <label class="input-label" for="promo-edit-notes">{{ t('admin.promo.notes') }}</label>
           <textarea id="promo-edit-notes" v-model="editForm.notes" rows="2" class="input"></textarea>
         </div>
