@@ -36,6 +36,19 @@ describe('announcement pieces', () => {
     expect(patch).toEqual({ status: 'archived', starts_at: 0 })
   })
 
+  it('leaves out a time carrying seconds the minute input cannot show, while it is not edited (3H-17)', () => {
+    const timed = { ...item, starts_at: '2026-11-20T00:00:57Z', ends_at: '2026-12-01T12:30:42Z' }
+    const draft = draftOf(timed as never)
+    expect(announcementPatch(timed as never, draft)).toEqual({})
+    draft.notify_mode = 'silent'
+    expect(announcementPatch(timed as never, draft)).toEqual({ notify_mode: 'silent' })
+    // An edited time is sent as typed, to the minute.
+    draft.ends_at_str = draft.ends_at_str.replace(/T\d\d:\d\d$/, 'T13:00')
+    const ends = announcementPatch(timed as never, draft).ends_at as number
+    expect(new Date(ends * 1000).getMinutes()).toBe(0)
+    expect(new Date(ends * 1000).getSeconds()).toBe(0)
+  })
+
   it('writes the audience in words, an unknown package by its id', () => {
     expect(targetingLines(item.targeting as never, groups as never, t)).toEqual([
       ['admin.announcements.form.conditionBalance admin.announcements.operators.lt 10'],
@@ -63,5 +76,15 @@ describe('announcement pieces', () => {
     await flushPromises()
     expect(update).toHaveBeenCalledWith(10, { notify_mode: 'silent' })
     expect(wrapper.emitted('saved')![0][0]).toMatchObject({ notify_mode: 'silent' })
+  })
+
+  it('changes only the notice mode of an announcement whose times carry seconds (3H-17)', async () => {
+    const timed = { ...item, starts_at: '2026-11-20T00:00:57Z', ends_at: '2026-12-01T12:30:42Z' }
+    update.mockReset().mockResolvedValue({ ...timed, notify_mode: 'silent' })
+    const wrapper = mount(AnnouncementDrawerEdit, { props: { item: timed as never } })
+    await wrapper.get('[data-test="ann-edit-notify"] .seg__opt[data-value="silent"]').trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(10, { notify_mode: 'silent' })
   })
 })
