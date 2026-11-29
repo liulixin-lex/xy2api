@@ -1,7 +1,7 @@
 <template>
   <section class="set-sub" aria-labelledby="backup-archive-title">
     <div class="set-block__head">
-      <h3 id="backup-archive-title" class="set-sub__title">{{ t('admin.backup.archive.title') }}<SettingsHint :text="[t('admin.backup.archive.fallbackHint'), t('admin.backup.archive.independentHint')].join('\n')" /></h3>
+      <h3 id="backup-archive-title" class="set-sub__title">{{ t('admin.backup.archive.title') }}<UiHint :text="[t('admin.backup.archive.fallbackHint'), t('admin.backup.archive.independentHint')].join('\n')" /></h3>
       <label class="set-check">
         <input data-testid="archive-enabled" type="checkbox" :checked="modelValue.enabled" @change="update({ enabled: ($event.target as HTMLInputElement).checked })" />
         {{ t('admin.backup.archive.enabled') }}
@@ -63,8 +63,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import type { BackupMonthlyArchiveConfig } from '@/api/admin/backup'
 
 const props = defineProps<{ modelValue: BackupMonthlyArchiveConfig }>()

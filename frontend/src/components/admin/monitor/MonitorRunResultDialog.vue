@@ -38,7 +38,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import { useI18n } from 'vue-i18n'
 import type { CheckResult } from '@/api/admin/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'

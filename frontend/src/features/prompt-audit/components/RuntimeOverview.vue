@@ -61,8 +61,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import type { PromptAuditRuntime } from '../types'
 
 const props = defineProps<{ runtime: PromptAuditRuntime | null; loading: boolean; error: string }>()

@@ -2,12 +2,12 @@
   <button
     v-tip="text"
     type="button"
-    class="set-hint"
+    class="ui-hint"
     :aria-label="t('admin.settingsDesk.hint')"
-    data-settings-hint
+    data-ui-hint
     @click="showTipNow($event.currentTarget)"
   >
-    <Icon name="infoCircle" size="xs" class="set-hint__i" />
+    <Icon name="infoCircle" size="xs" class="ui-hint__i" />
   </button>
 </template>
 
@@ -26,7 +26,7 @@ const { t } = useI18n()
 </script>
 
 <style scoped>
-.set-hint {
+.ui-hint {
   all: unset;
   box-sizing: border-box;
   position: relative;
@@ -42,25 +42,25 @@ const { t } = useI18n()
   transition: color var(--motion-fast);
 }
 /* The hit area reaches 32px (44px under a coarse pointer) without moving the text around it */
-.set-hint::after {
+.ui-hint::after {
   content: '';
   position: absolute;
   inset: -8px;
 }
 @media (pointer: coarse) {
-  .set-hint::after {
+  .ui-hint::after {
     inset: -14px;
   }
 }
-.set-hint:hover,
-.set-hint:focus-visible {
+.ui-hint:hover,
+.ui-hint:focus-visible {
   color: var(--ink-1);
 }
-.set-hint:focus-visible {
+.ui-hint:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-.set-hint__i {
+.ui-hint__i {
   width: 14px;
   height: 14px;
 }

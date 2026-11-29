@@ -26,7 +26,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { userAPI } from '@/api'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import './profileDesk.css'
 
 const props = defineProps<{

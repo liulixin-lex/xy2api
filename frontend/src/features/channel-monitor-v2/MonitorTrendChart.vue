@@ -5,7 +5,7 @@
     <div class="v2-viz__head">
       <h2 class="v2-viz__t">
         {{ t('channelMonitorV2.chart.title') }}
-        <SettingsHint :text="t('channelMonitorV2.chart.description')" />
+        <UiHint :text="t('channelMonitorV2.chart.description')" />
       </h2>
       <span class="v2-tag num">{{ bucketLabel }}</span>
       <span class="v2-viz__sp"></span>
@@ -68,7 +68,7 @@
  * sharing one cursor rather than one chart with two axes. Zoom and pan stay the page's (monitorZoom: the window of
  * buckets handed to the charts), as they were before.
  */
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import './statusV2.css'
 import { useI18n } from 'vue-i18n'
 import { computed, ref, useId, watch } from 'vue'

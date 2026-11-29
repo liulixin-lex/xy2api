@@ -54,7 +54,7 @@ import { formatRelativeWithDateTime } from '@/utils/format'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import type { Announcement, UserAnnouncement } from '@/types'
 import StatusDot from '@/components/common/StatusDot.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import '@/styles/announcement-markdown.css'
 
 type PreviewAnnouncement = Pick<Announcement | UserAnnouncement, 'title' | 'content' | 'created_at'>

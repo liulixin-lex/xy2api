@@ -47,8 +47,8 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { userAPI } from '@/api'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 
 const { t } = useI18n()
 const appStore = useAppStore()

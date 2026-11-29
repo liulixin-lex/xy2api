@@ -58,9 +58,9 @@ import { useAuthStore } from '@/stores/auth'
 import { errorStatus, listConnections, revokeConnection, type MCPConnection } from './api'
 import { toolLabel } from './toolLabels'
 import StatusDot from '@/components/common/StatusDot.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import '@/components/desk/list/listDesk.css'
 import '@/components/user/profile/profileDesk.css'
 
 const { t, locale } = useI18n()

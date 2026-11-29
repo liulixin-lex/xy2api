@@ -3593,7 +3593,7 @@
                     t(
                       "admin.settings.gatewayForwarding.claudeOAuthSystemPromptBlocks",
                     )
-                  }}<SettingsHint :text='t( "admin.settings.gatewayForwarding.claudeOAuthSystemPromptBlocksHint", )' /></h3>
+                  }}<UiHint :text='t( "admin.settings.gatewayForwarding.claudeOAuthSystemPromptBlocksHint", )' /></h3>
                 <div class="space-y-3">
                   <div
                     v-for="(block, index) in claudeOAuthSystemPromptBlocks"
@@ -4250,7 +4250,7 @@
 
               <!-- Global Table Preferences -->
               <div class="set-sub">
-                <h3 class="set-sub__title">{{ t("admin.settings.site.tablePreferencesTitle") }}<SettingsHint :text='t("admin.settings.site.tablePreferencesDescription")' /></h3>
+                <h3 class="set-sub__title">{{ t("admin.settings.site.tablePreferencesTitle") }}<UiHint :text='t("admin.settings.site.tablePreferencesDescription")' /></h3>
                 
                 <div class="set-rows">
                   <SettingsRow :label='t("admin.settings.site.tableDefaultPageSize")' :hint='t("admin.settings.site.tableDefaultPageSizeHint")'>
@@ -4278,7 +4278,7 @@
 
               <!-- Custom Endpoints -->
               <div class="set-sub">
-                <h3 class="set-sub__title">{{ t("admin.settings.site.customEndpoints.title") }}<SettingsHint :text='t("admin.settings.site.customEndpoints.description")' /></h3>
+                <h3 class="set-sub__title">{{ t("admin.settings.site.customEndpoints.title") }}<UiHint :text='t("admin.settings.site.customEndpoints.description")' /></h3>
                 
 
                 <div class="space-y-3">
@@ -5115,7 +5115,7 @@
               <!-- 专属用户管理 -->
               <div class="set-sub">
                 <div class="set-block__head">
-                  <h3 class="set-sub__title">{{ t('admin.settings.features.affiliate.customUsers.title') }}<SettingsHint :text="t('admin.settings.features.affiliate.customUsers.description')" /></h3>
+                  <h3 class="set-sub__title">{{ t('admin.settings.features.affiliate.customUsers.title') }}<UiHint :text="t('admin.settings.features.affiliate.customUsers.description')" /></h3>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm"
@@ -6182,13 +6182,13 @@ import type { ProviderInstance } from "@/types/payment";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import PageBar from "@/components/layout/PageBar.vue";
 import BaseDialog from "@/components/common/BaseDialog.vue";
-import "@/components/admin/listDesk/formDialog.css";
-import SettingsDesk from "@/views/admin/settings/desk/SettingsDesk.vue";
-import SettingsSection from "@/views/admin/settings/desk/SettingsSection.vue";
-import SettingsRow from "@/views/admin/settings/desk/SettingsRow.vue";
-import SettingsHint from "@/views/admin/settings/desk/SettingsHint.vue";
-import SettingsSaveBar from "@/views/admin/settings/desk/SettingsSaveBar.vue";
-import { useSettingsDirty } from "@/views/admin/settings/desk/useSettingsDirty";
+import "@/components/desk/list/formDialog.css";
+import SettingsDesk from "@/components/desk/settings/SettingsDesk.vue";
+import SettingsSection from "@/components/desk/settings/SettingsSection.vue";
+import SettingsRow from "@/components/desk/settings/SettingsRow.vue";
+import UiHint from "@/components/ui/UiHint.vue";
+import SettingsSaveBar from "@/components/desk/settings/SettingsSaveBar.vue";
+import { useSettingsDirty } from "@/components/desk/settings/useSettingsDirty";
 import Icon from "@/components/icons/Icon.vue";
 import {
   SUPPORT_TICKET_CATEGORY_MAX,

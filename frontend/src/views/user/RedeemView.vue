@@ -22,7 +22,7 @@
       <form class="rd-form" @submit.prevent="handleRedeem">
         <label for="code" class="pd-h">
           {{ t('redeem.redeemCodeLabel') }}
-          <SettingsHint :text="rulesText" />
+          <UiHint :text="rulesText" />
         </label>
         <div class="rd-field">
           <input
@@ -149,9 +149,9 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import type { Column } from '@/components/common/types'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import PayMark from '@/components/payment/PayMark.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import '@/components/payment/payDesk.css'
 import { formatDateTime } from '@/utils/format'
 

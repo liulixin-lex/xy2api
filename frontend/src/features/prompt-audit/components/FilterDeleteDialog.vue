@@ -5,7 +5,7 @@
     <div class="fd fd--wide pa-fd" data-test="filter-delete-form">
       <div data-field="range">
         <!-- The label and its ⓘ in one label cell (a block whose first child is the label takes the form's grid). -->
-        <span class="input-label pa-fd__k">{{ t('admin.promptAudit.events.filterTimeRange') }}<SettingsHint :text="t('admin.promptAudit.events.filterTimeRangeHint')" /></span>
+        <span class="input-label pa-fd__k">{{ t('admin.promptAudit.events.filterTimeRange') }}<UiHint :text="t('admin.promptAudit.events.filterTimeRangeHint')" /></span>
         <div class="pa-fd__v">
           <div class="pa-fd__seg" role="radiogroup" :aria-label="t('admin.promptAudit.events.filterTimeRange')">
             <label v-for="option in DELETE_RANGE_PRESETS" :key="option.id" class="pa-fd__opt">
@@ -100,9 +100,9 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import '@/components/admin/listDesk/formDialog.css'
-import '@/components/admin/listDesk/listDesk.css'
+import UiHint from '@/components/ui/UiHint.vue'
+import '@/components/desk/list/formDialog.css'
+import '@/components/desk/list/listDesk.css'
 import type { PromptDeletePreview, PromptEventFilters } from '../types'
 import {
   DELETE_RANGE_PRESETS,

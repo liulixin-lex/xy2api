@@ -33,7 +33,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
 import { adminAPI } from '@/api/admin'
 import { operatorAccountErrorMessage } from '@/components/account/operatorAccountRules'

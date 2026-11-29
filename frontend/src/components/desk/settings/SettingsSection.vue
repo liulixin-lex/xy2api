@@ -9,7 +9,7 @@
   >
     <header class="set-sec__head">
       <h2 :id="titleId" class="set-sec__title" tabindex="-1" data-settings-heading>{{ title }}</h2>
-      <SettingsHint v-if="hint" :text="hint" />
+      <UiHint v-if="hint" :text="hint" />
       <div v-if="$slots.actions" class="set-sec__acts"><slot name="actions" /></div>
     </header>
     <div class="set-sec__body"><slot /></div>
@@ -25,7 +25,7 @@
  * It registers with the page's section directory (settingsNav) when there is one.
  */
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
-import SettingsHint from './SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import { useSettingsNav } from './settingsNav'
 
 const props = withDefaults(

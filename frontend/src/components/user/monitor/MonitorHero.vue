@@ -63,7 +63,7 @@ import Icon from '@/components/icons/Icon.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { MenuItem } from '@/components/ui/types'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 export type MonitorWindow = '7d' | '15d' | '30d'
 export type OverallStatus = 'operational' | 'degraded'
 

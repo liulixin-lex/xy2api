@@ -7,7 +7,7 @@ import enSettings from "@/i18n/locales/en/admin/settings";
 import zhCommon from "@/i18n/locales/zh/common";
 import zhSettings from "@/i18n/locales/zh/admin/settings";
 import SettingsView from "../SettingsView.vue";
-import SettingsHint from "../settings/desk/SettingsHint.vue";
+import UiHint from "@/components/ui/UiHint.vue";
 
 // This card owns its API and router dependencies and has a dedicated test suite.
 vi.mock("@/components/admin/settings/ManagementMCPSettings.vue", () => ({
@@ -847,7 +847,7 @@ describe("admin SettingsView payment visible method controls", () => {
     // The counting note moved into the section's info tip
     expect(
       wrapper
-        .findAllComponents(SettingsHint)
+        .findAllComponents(UiHint)
         .some((hint) => hint.props("text").includes("admin.settings.panelRateLimit.proxySafeNote")),
     ).toBe(true);
 

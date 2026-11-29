@@ -156,8 +156,8 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import type { NotifyEmailEntry } from '@/types'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import './profileDesk.css'
 
 const maxTotalEmails = 3

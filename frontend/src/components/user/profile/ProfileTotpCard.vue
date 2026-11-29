@@ -37,9 +37,9 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import StatusDot from '@/components/common/StatusDot.vue'
-import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import '@/components/desk/list/listDesk.css'
 import './profileDesk.css'
 import { useI18n } from 'vue-i18n'
 import { totpAPI } from '@/api'

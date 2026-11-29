@@ -58,7 +58,7 @@
 <script setup lang="ts">
 import StatusDot from '@/components/common/StatusDot.vue'
 import { monitorStatusTone } from '@/components/admin/monitor/monitorStatus'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import '@/components/user/monitor/monitorDesk.css'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'

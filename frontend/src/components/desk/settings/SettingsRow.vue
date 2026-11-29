@@ -9,7 +9,7 @@
       <component :is="labelFor ? 'label' : 'span'" :id="labelId" :for="labelFor || undefined" class="set-row__label">
         <slot name="label">{{ label }}</slot>
       </component>
-      <SettingsHint v-if="hint" :text="hint" />
+      <UiHint v-if="hint" :text="hint" />
     </div>
     <div class="set-row__v"><slot /></div>
   </div>
@@ -22,7 +22,7 @@
  * `stack` keeps the label above even on a wide sheet, for a control that needs the whole width (a matrix, a list).
  */
 import { useId } from 'vue'
-import SettingsHint from './SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 
 withDefaults(
   defineProps<{

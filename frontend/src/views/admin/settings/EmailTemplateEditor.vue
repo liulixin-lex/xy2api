@@ -204,8 +204,8 @@ import type {
 } from "@/api/admin/settings";
 import { useAppStore } from "@/stores";
 import { extractApiErrorMessage } from "@/utils/apiError";
-import SettingsSection from "./desk/SettingsSection.vue";
-import SettingsRow from "./desk/SettingsRow.vue";
+import SettingsSection from "@/components/desk/settings/SettingsSection.vue";
+import SettingsRow from "@/components/desk/settings/SettingsRow.vue";
 
 const { t, locale } = useI18n();
 const appStore = useAppStore();

@@ -4,7 +4,7 @@
     <header v-if="!embedded" class="plaza__head">
       <h1 class="plaza__title">{{ t('modelPlaza.title') }}</h1>
       <!-- 未登录:专属分组与倍率的提示收进 ⓘ -->
-      <SettingsHint v-if="!isAuthenticated" :text="t('modelPlaza.anonymousHint')" />
+      <UiHint v-if="!isAuthenticated" :text="t('modelPlaza.anonymousHint')" />
     </header>
 
     <!-- 全局价格说明(管理员配置,Markdown) -->
@@ -52,7 +52,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import { sanitizeHtml } from '@/utils/sanitize'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import PlazaFilterBar from './PlazaFilterBar.vue'
 import PlazaGroupSection from './PlazaGroupSection.vue'
 import type { ModelPlazaGroup, ModelPlazaResponse } from '@/api/modelPlaza'

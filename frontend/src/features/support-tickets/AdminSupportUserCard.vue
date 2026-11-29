@@ -45,7 +45,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import type { SupportTicketUser } from '@/api/supportTickets'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAppStore } from '@/stores/app'

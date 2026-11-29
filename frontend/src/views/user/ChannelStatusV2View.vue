@@ -17,7 +17,7 @@
       <!-- First-upgrade silent backfill: shown until the 30d window is covered -->
       <div v-if="bootstrapActive" class="paper v2-boot" role="status" aria-live="polite">
         <div class="v2-boot__row">
-          <span class="v2-boot__t">{{ t('channelMonitorV2.bootstrap.title') }}<SettingsHint :text="t('channelMonitorV2.bootstrap.description')" /></span>
+          <span class="v2-boot__t">{{ t('channelMonitorV2.bootstrap.title') }}<UiHint :text="t('channelMonitorV2.bootstrap.description')" /></span>
           <span class="num v2-boot__p">{{ t('channelMonitorV2.bootstrap.progress', { percent: bootstrapPercent }) }}</span>
         </div>
         <div class="v2-boot__track" role="progressbar" :aria-valuenow="bootstrapPercent" aria-valuemin="0" aria-valuemax="100" :aria-label="t('channelMonitorV2.bootstrap.working')">
@@ -276,8 +276,8 @@ import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import UiHint from '@/components/ui/UiHint.vue'
+import '@/components/desk/list/listDesk.css'
 import '@/features/channel-monitor-v2/statusV2.css'
 import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.vue'
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'

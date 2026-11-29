@@ -141,8 +141,8 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusDot from '@/components/common/StatusDot.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import '@/components/desk/list/listDesk.css'
 import './profileDesk.css'
 import { useRoute } from 'vue-router'
 import {

@@ -124,7 +124,7 @@ import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue
 import Icon from '@/components/icons/Icon.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
 import { stampTime } from '@/components/layout/shellBar'
 import { formatListDateTime, parseDateTimeLocalInput } from '@/utils/format'

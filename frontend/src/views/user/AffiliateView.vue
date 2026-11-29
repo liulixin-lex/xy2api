@@ -15,13 +15,13 @@
           <template v-if="detail.aff_frozen_quota > 0" #sub-totalQuota>
             <span class="af-frozen">{{ t('affiliate.stats.frozenQuota') }} {{ usd(detail.aff_frozen_quota) }}</span>
           </template>
-          <template #head-rebateRate><SettingsHint :text="t('affiliate.stats.rebateRateHint')" /></template>
+          <template #head-rebateRate><UiHint :text="t('affiliate.stats.rebateRateHint')" /></template>
         </KpiBand>
 
         <div class="af-ops">
           <div class="af-share">
             <div class="af-field">
-              <p class="pd-h">{{ t('affiliate.yourCode') }}<SettingsHint :text="tipsText" /></p>
+              <p class="pd-h">{{ t('affiliate.yourCode') }}<UiHint :text="tipsText" /></p>
               <div class="pd-copy">
                 <code class="pd-copy__v" data-test="affiliate-code">{{ detail.aff_code }}</code>
                 <button type="button" class="btn btn--secondary btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'code' }" data-test="affiliate-copy-code" @click="copyCode">
@@ -97,9 +97,9 @@ import KpiBand from '@/components/ui/KpiBand.vue'
 import type { KpiCellDef } from '@/components/ui/types'
 import DataTable from '@/components/common/DataTable.vue'
 import type { Column } from '@/components/common/types'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import PayMark from '@/components/payment/PayMark.vue'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import '@/components/payment/payDesk.css'
 import userAPI from '@/api/user'
 import type { UserAffiliateDetail } from '@/types'

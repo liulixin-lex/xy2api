@@ -468,7 +468,7 @@ import AccountToolsMenu, { type AccountToolAction } from '@/components/admin/acc
 import AccountsToolbar from '@/components/admin/account/table/AccountsToolbar.vue'
 import AccountsToolRow from '@/components/admin/account/table/AccountsToolRow.vue'
 import AccountStatusStrip from '@/components/admin/account/table/AccountStatusStrip.vue'
-import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import { FIELD, useAccountFilterOptions, type ToolbarFilterKey, type ToolbarFilters } from '@/components/admin/account/table/accountFilterOptions'
 import { useAccountStatusCounts } from '@/components/admin/account/table/useAccountStatusCounts'
 import { accountMatchesFilters, type AccountListFilters } from '@/components/admin/account/table/accountFilters'

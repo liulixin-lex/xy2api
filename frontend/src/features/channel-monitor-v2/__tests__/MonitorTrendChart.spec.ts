@@ -27,7 +27,7 @@ function mountChart(n = 10) {
   const trend = Array.from({ length: n }, (_, i) => point(i, 0.02, 0.4, 600))
   return mount(MonitorTrendChart, {
     props: { trend: trend as never, coverage: { bucket_seconds: 60 } as never },
-    global: { stubs: { AreaChart: AreaChartStub, SettingsHint: true, EmptyState: true } },
+    global: { stubs: { AreaChart: AreaChartStub, UiHint: true, EmptyState: true } },
   })
 }
 
@@ -47,7 +47,7 @@ describe('MonitorTrendChart (components/viz)', () => {
     const trend = [point(0, 0.1, 0.5, 900), point(1, 0.1, 0.5, 900), point(2, 0.1, 0.5, 900), point(3, 0, 0.2, 300), point(4, 0, 0.2, 300)]
     const wrapper = mount(MonitorTrendChart, {
       props: { trend: trend as never, coverage: { bucket_seconds: 60 } as never },
-      global: { stubs: { AreaChart: AreaChartStub, SettingsHint: true, EmptyState: true } },
+      global: { stubs: { AreaChart: AreaChartStub, UiHint: true, EmptyState: true } },
     })
     const read = () => wrapper.find('[data-testid="trend-read"]').text()
     expect(read()).toContain('300ms')

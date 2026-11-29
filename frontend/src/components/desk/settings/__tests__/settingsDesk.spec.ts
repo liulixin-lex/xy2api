@@ -5,7 +5,7 @@ import { createI18n } from 'vue-i18n'
 import SettingsDesk from '../SettingsDesk.vue'
 import SettingsSection from '../SettingsSection.vue'
 import SettingsRow from '../SettingsRow.vue'
-import SettingsHint from '../SettingsHint.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import SettingsSaveBar from '../SettingsSaveBar.vue'
 import { pickCurrentSection } from '../settingsNav'
 import { useSettingsDirty } from '../useSettingsDirty'
@@ -65,7 +65,7 @@ describe('SettingsRow', () => {
     expect(label.text()).toBe('站点名称')
     expect(label.attributes('for')).toBe('site-name')
     expect(w.get('[role="group"]').attributes('aria-labelledby')).toBe(label.attributes('id'))
-    expect(w.findComponent(SettingsHint).props('text')).toBe('显示在邮件和页面标题中')
+    expect(w.findComponent(UiHint).props('text')).toBe('显示在邮件和页面标题中')
     expect(w.text()).not.toContain('显示在邮件和页面标题中')
   })
 
@@ -75,7 +75,7 @@ describe('SettingsRow', () => {
       slots: { default: '<button role="switch" />' },
       global: { plugins: [i18n()] }
     })
-    expect(w.find('[data-settings-hint]').exists()).toBe(false)
+    expect(w.find('[data-ui-hint]').exists()).toBe(false)
     expect(w.classes()).toContain('set-row--switch')
     expect(w.get('.set-row__label').element.tagName).toBe('SPAN')
   })

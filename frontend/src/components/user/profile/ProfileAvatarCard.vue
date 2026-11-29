@@ -47,7 +47,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { userAPI } from '@/api'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import './profileDesk.css'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'

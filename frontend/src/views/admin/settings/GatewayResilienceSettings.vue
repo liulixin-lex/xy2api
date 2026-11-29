@@ -119,7 +119,7 @@
 
         <div class="set-block" data-testid="resilience-card-fcoCompat">
           <div class="set-block__head">
-            <h3 class="set-sub__title">{{ t('admin.resilience.settings.sections.fcoCompat') }}<SettingsHint :text="[t('admin.resilience.settings.sections.fcoCompatHint'), t('admin.resilience.settings.sections.fcoCompatScope')].join('\n')" /></h3>
+            <h3 class="set-sub__title">{{ t('admin.resilience.settings.sections.fcoCompat') }}<UiHint :text="[t('admin.resilience.settings.sections.fcoCompatHint'), t('admin.resilience.settings.sections.fcoCompatScope')].join('\n')" /></h3>
           </div>
           <SettingsRow :label="t('admin.resilience.settings.fields.fcoCompatMode')">
             <div class="set-choices" role="radiogroup" :aria-label="t('admin.resilience.settings.fields.fcoCompatMode')">
@@ -186,7 +186,7 @@
       </div>
 
       <details class="set-advanced" @toggle="onAdvancedToggle">
-        <summary class="set-advanced__sum">{{ t('admin.resilience.settings.advanced') }}<SettingsHint :text="t('admin.resilience.settings.advancedHint')" /></summary>
+        <summary class="set-advanced__sum">{{ t('admin.resilience.settings.advanced') }}<UiHint :text="t('admin.resilience.settings.advancedHint')" /></summary>
         <label for="resilience-json" class="sr-only">{{ t('admin.resilience.settings.advanced') }}</label>
         <textarea id="resilience-json" v-model="advancedText" rows="14" class="input mt-3 font-mono text-xs" :disabled="saving" spellcheck="false" data-testid="resilience-json" />
         <div class="set-inline-acts set-inline-acts--end">
@@ -211,9 +211,9 @@ import { RouterLink } from 'vue-router'
 import { adminAPI } from '@/api/admin'
 import type { GatewayResilienceSettingsDocument } from '@/api/admin/resilience'
 import Toggle from '@/components/common/Toggle.vue'
-import SettingsSection from './desk/SettingsSection.vue'
-import SettingsRow from './desk/SettingsRow.vue'
-import SettingsHint from './desk/SettingsHint.vue'
+import SettingsSection from '@/components/desk/settings/SettingsSection.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import CollaborationPlaintextConsent from '@/components/common/CollaborationPlaintextConsent.vue'
 import CollaborationSettingsFields from './CollaborationSettingsFields.vue'
 import { readCollaborationSettings, collaborationDefaults, patchCollaborationSettings, validCollaborationEdit, mergeCollaborationEdit, sameValue } from '@/utils/collaborationSettings'

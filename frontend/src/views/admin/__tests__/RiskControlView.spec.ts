@@ -151,8 +151,8 @@ const runtimeStatus = () => ({
 const AppLayoutStub = { template: '<div><slot /></div>' }
 // The page's actions live in the floating bar (batch 3): render them in place.
 const PageBarStub = { template: '<div><slot name="actions" /></div>' }
-/** The texts folded into the info tips (SettingsHint's v-tip). */
-const hintTexts = (w: { findAll: (s: string) => Array<{ element: Element }> }) => w.findAll('[data-settings-hint]').map((h) => (h.element as unknown as { __tipText?: string }).__tipText)
+/** The texts folded into the info tips (UiHint's v-tip). */
+const hintTexts = (w: { findAll: (s: string) => Array<{ element: Element }> }) => w.findAll('[data-ui-hint]').map((h) => (h.element as unknown as { __tipText?: string }).__tipText)
 const BaseDialogStub = defineComponent({
   props: {
     show: {

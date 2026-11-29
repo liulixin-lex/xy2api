@@ -111,7 +111,7 @@ describe('touch targets', () => {
     const app = read('../styles/theme/app.css')
     expect(px(touchRule(app, ':is(.pop .menu, .pop.menu)'), 'gap')).toBe(8)
     expect(px(touchRule(app, ':is(.pop .menu, .pop.menu) .menu__item'), 'min-height')).toBe(40)
-    for (const page of ['../views/admin/UsersView.vue', 'admin/group/GroupActionMenu.vue', 'admin/listDesk/listDesk.css']) {
+    for (const page of ['../views/admin/UsersView.vue', 'admin/group/GroupActionMenu.vue', 'desk/list/listDesk.css']) {
       const touch = mediaBlocks(read(page), '(pointer: coarse)')
       expect(touch, page).not.toMatch(/\.(users-menu|gmenu|menu)\b[^{]*\{[^}]*gap: 8px/)
       expect(touch, page).not.toMatch(/(users-menu > button|gmenu-item|\.menu__item)\s*\{\s*min-height/)

@@ -1,7 +1,7 @@
 <template>
   <div class="set-block" data-testid="resilience-card-collab">
     <div class="set-block__head">
-      <h3 class="set-sub__title">{{ t('admin.resilience.settings.collab.title') }}<SettingsHint :text="t('admin.resilience.settings.collab.hint')" /></h3>
+      <h3 class="set-sub__title">{{ t('admin.resilience.settings.collab.title') }}<UiHint :text="t('admin.resilience.settings.collab.hint')" /></h3>
     </div>
     <p v-if="unsupported" role="status" class="set-note set-note--warn" data-testid="resilience-collab-unsupported">{{ t('admin.resilience.settings.collab.unsupported') }}</p>
     <SettingsRow
@@ -63,8 +63,8 @@ import { adminAPI } from '@/api/admin'
 import type { CollaborationSettings } from '@/api/admin/resilience'
 import type { AdminGroup } from '@/types'
 import Toggle from '@/components/common/Toggle.vue'
-import SettingsRow from './desk/SettingsRow.vue'
-import SettingsHint from './desk/SettingsHint.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import GroupSelector from '@/components/common/GroupSelector.vue'
 import { COLLAB_BOOLEAN_FIELDS, COLLAB_LOCAL_ENDING_MODES } from '@/utils/collaborationSettings'
 

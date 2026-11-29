@@ -3273,7 +3273,7 @@ import type {
   OpenCodeGoUsageWindow
 } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import FormIssueText from '@/components/desk/list/FormIssueText.vue'
 import { useFormIssues } from '@/composables/useFormIssues'
 import './form/accountForm.css'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'

@@ -10,7 +10,7 @@
       <div>
         <label class="input-label">
           {{ t('admin.proxies.dataImportFile') }}
-          <SettingsHint :text="`${t('admin.proxies.dataImportHint')}\n${t('admin.proxies.dataImportWarning')}`" />
+          <UiHint :text="`${t('admin.proxies.dataImportHint')}\n${t('admin.proxies.dataImportWarning')}`" />
         </label>
         <div class="pxi-file">
           <div class="pxi-file__name">
@@ -60,8 +60,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
-import '@/components/admin/listDesk/formDialog.css'
+import UiHint from '@/components/ui/UiHint.vue'
+import '@/components/desk/list/formDialog.css'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import type { AdminDataImportResult } from '@/types'

@@ -1,6 +1,6 @@
 <template>
   <section class="set-sub" data-sq-ttft-rule>
-    <h3 class="set-sub__title">{{ t('admin.schedQuality.ttftRule.title') }}<SettingsHint :text="t('admin.schedQuality.ttftRule.hint')" /></h3>
+    <h3 class="set-sub__title">{{ t('admin.schedQuality.ttftRule.title') }}<UiHint :text="t('admin.schedQuality.ttftRule.hint')" /></h3>
     <div v-if="conflict || saveFailed" class="set-note set-note--err set-inline-acts" role="status" data-sq-ttft-failed>
       <span class="sq-fail-word text-sm">{{ t('admin.schedQuality.result.failed') }}</span>
       <span v-if="saveMessage" class="text-sm text-gray-700 dark:text-gray-300">{{ saveMessage }}</span>
@@ -83,8 +83,8 @@
 import { computed, reactive, ref, shallowRef, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import schedQualityAPI from '@/api/admin/schedQuality'
 import type { BackendTTFTRule, SchedTTFTRuleUpdateValues } from '@/api/admin/schedQualityTypes'
 import { useAppStore } from '@/stores/app'

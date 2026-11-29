@@ -59,7 +59,7 @@ import { formatListDateTime } from '@/utils/format'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
-import '@/components/admin/listDesk/listDesk.css'
+import '@/components/desk/list/listDesk.css'
 import './payDesk.css'
 
 const { t } = useI18n()
