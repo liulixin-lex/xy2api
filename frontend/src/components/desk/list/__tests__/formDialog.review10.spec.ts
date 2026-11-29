@@ -50,7 +50,7 @@ describe('formDialog.css explicit rows (round 10)', () => {
     const out = lightningcss
       .transform({ filename: 'formDialog.css', code: Buffer.from(css), minify: true, targets: lightningcss.browserslistToTargets(cssTarget()) })
       .code.toString()
-    for (const want of ['.fd .fd-row{', '.fd .fd-row>:not(:first-child){', '.fd .fd-row--switch>:nth-child(n+3){', '.fd .fd-indent{']) {
+    for (const want of ['.fd .fd-row{', '.fd .fd-row>:not(:first-child){', '.fd .fd-row--switch>:first-child+*~*{', '.fd .fd-indent{']) {
       expect(out).toContain(want)
     }
     expect(out).not.toContain(':has(')

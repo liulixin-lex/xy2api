@@ -41,7 +41,9 @@
   align-items: center;
   column-gap: 16px;
 }
-.fd .fd-row--switch > :nth-child(n + 3) {
+/* Sibling combinators, not :nth-child(): a class-less positional subject marks every parent in the document as having
+   position-dependent children, so any inserted row restyled its later siblings (round 10, T7's selector guard). */
+.fd .fd-row--switch > :first-child + * ~ * {
   grid-column: 1 / -1;
 }
 @media (min-width: 640px) {
@@ -64,7 +66,7 @@
   .fd .fd-row--switch > :first-child {
     padding-top: 0;
   }
-  .fd .fd-row--switch > :nth-child(2) {
+  .fd .fd-row--switch > :first-child + * {
     justify-self: start;
   }
   .fd .fd-indent {

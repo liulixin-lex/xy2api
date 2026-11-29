@@ -206,4 +206,43 @@ describe('selectors that restyle more than a DOM change touched (round 10, T7)',
     }
     expect(found).toEqual([])
   })
+
+  // After the merge: the account and form dialogs' `.afd` / `.fd` rows now carry classes (T3, T8), so the same shapes
+  // are kept out of every stylesheet and component style in the source, not only this lane's.
+  it('has no :has() before a class-less subject and no class-less positional subject anywhere in the source', () => {
+    const all: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(join(src, dir), { withFileTypes: true })) {
+        const path = `${dir}/${name.name}`
+        if (name.isDirectory()) { if (name.name !== '__tests__' && name.name !== '__demo__') walk(path) } else if (/\.(vue|css)$/.test(name.name)) all.push(path)
+      }
+    }
+    for (const dir of ['styles', 'components', 'views', 'features']) walk(dir)
+    all.push('style.css')
+    // A scoped component style compiles with the scope attribute on its subject, which names it; only its :deep() parts
+    // reach elements by their own compounds (RelayPulseMatrix's `.matrix-row > :nth-child(2)` compiles to
+    // `.matrix-row > :nth-child(2)[data-v-…]`).
+    const sheets = (path: string): string[] => {
+      const text = readFileSync(join(src, path), 'utf8')
+      if (!path.endsWith('.vue')) return selectors(cssOf(path))
+      const out: string[] = []
+      for (const [, attrs, body] of text.matchAll(/<style([^>]*)>([\s\S]*?)<\/style>/g)) {
+        const css = body.replace(/\/\*[\s\S]*?\*\//g, '')
+        if (!/\bscoped\b/.test(attrs)) { out.push(...selectors(css)); continue }
+        for (const [, head] of css.matchAll(/([^{};]+)\{[^{}]*\}/g)) {
+          if (/^\s*@/.test(head)) continue
+          for (const s of splitTop(head, ',')) if (s.includes(':deep(')) out.push(unwrapDeep(s).trim())
+        }
+      }
+      return out
+    }
+    const found: string[] = []
+    for (const path of all) {
+      for (const sel of sheets(path)) {
+        if (nonSubjectHas(sel)) found.push(`${path}: ${sel}  (:has() before a combinator)`)
+        if (classlessPositional(sel)) found.push(`${path}: ${sel}  (positional pseudo-class on any element)`)
+      }
+    }
+    expect(found).toEqual([])
+  })
 })
