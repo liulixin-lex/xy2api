@@ -153,7 +153,7 @@ export default {
       retrySubmitted: 'Retry job submitted for failed items.',
       retryFailed: 'Failed to retry failed items.',
       retryMissingPrompts: 'This job does not have saved prompts for failed items, so it cannot be retried automatically. Recreate it with the original prompt.',
-      retryNothingLeft: 'Every failed item has been recovered by a retry. Nothing is left to retry.',
+      retryNothingLeft: 'Every failed item has been recovered or is being retried. Nothing is left to send.',
       retryTaskNameSuffix: 'Retry failed items',
       deleteConfirm: 'This hides the job from your list while keeping billing records. Delete it?',
       deleteSelectedConfirm: 'This hides the selected jobs from your list while keeping billing records. Delete them?',
