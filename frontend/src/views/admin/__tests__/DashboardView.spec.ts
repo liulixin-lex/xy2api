@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
@@ -109,7 +109,16 @@ describe('admin DashboardView', () => {
     api.getUserBreakdown.mockResolvedValue({ users: [{ user_id: 9, email: 'r@example.com', requests: 80, input_tokens: 0, output_tokens: 0, cache_tokens: 0, total_tokens: 1, cost: 0, actual_cost: 0, account_cost: 0 }] })
   })
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('loads today on entry: one snapshot with stats, trend and models, the Top 12, the ranking and yesterday', async () => {
+    // Noon today: the 01:00 bucket below has arrived (before 01:00 the page rightly leaves a future bucket out).
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(noon)
     const w = mount(DashboardView, bar())
     await flushPromises()
     const today = ymd(new Date())
