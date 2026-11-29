@@ -153,6 +153,12 @@
                 <AccountStreamOnlyBadge :account="row" @cleared="mergeAccount($event as Account)" />
               </div>
             </template>
+            <template #header-schedulable="{ column }">
+              <!-- The column is 76/84px wide with a sort arrow: a short label where the name does not fit it (English),
+                   the full name in the tip and for screen readers. -->
+              <span v-if="schedulableHead === column.label" data-test="schedulable-head">{{ column.label }}</span>
+              <span v-else v-tip="column.label" data-test="schedulable-head"><span aria-hidden="true">{{ schedulableHead }}</span><span class="sr-only">{{ column.label }}</span></span>
+            </template>
             <template #cell-schedulable="{ row }">
               <div class="acell">
                 <AccountSchedCell :account="row" :disabled="!canManage" :busy="togglingSchedulable.has(row.id)" :save="(priority: number) => savePriority(row, priority)" @toggle="handleToggleSchedulable(row, $event)" @error="(message: string) => appStore.showError(message)" />
@@ -774,6 +780,8 @@ const handleManualRefresh = () => {
 }
 
 // ---- Columns ----
+/** The scheduling header's label: the column's name, or a short one where the name is wider than the column. */
+const schedulableHead = computed(() => t('admin.accounts.columns.schedulableShort'))
 // The actions header sits at the right, over the icons (text-right also right-aligns the shared header's content; 7i-8).
 const allColumns = computed(() => [
   { key: 'select', label: '', sortable: false },
@@ -1747,6 +1755,11 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(thead th > div),
 .account-table :deep(thead th > .dt-sort) {
   min-width: 0;
+}
+/* A two-word label wider than its column goes onto two lines in the 40px header ("Upstream / rate" in the 88/96px rate
+   column with its sort arrow, 74/82px inside the padding); the words are whole. */
+.account-table :deep(thead th .acol-head) {
+  white-space: normal;
 }
 .account-table :deep(tbody td) {
   height: calc(var(--row-height) - 1px);
