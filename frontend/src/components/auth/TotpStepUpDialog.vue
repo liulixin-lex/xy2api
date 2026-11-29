@@ -11,25 +11,14 @@
       data-step-up-dialog
       @keydown.tab="layer.trapTab"
     >
-      <div class="flex min-h-full items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="handleCancel"></div>
+      <div class="au-scrim" @click="handleCancel"></div>
+      <div class="pointer-events-none flex min-h-full items-center justify-center p-4">
+        <div ref="panelRef" tabindex="-1" class="au-dialog pointer-events-auto">
+          <span v-if="verifying" class="au-busy" aria-hidden="true"><i></i></span>
+          <h2 :id="titleId" class="au-title">{{ t('stepUp.title') }}</h2>
+          <p class="au-lede">{{ t('stepUp.hint') }}</p>
 
-        <div ref="panelRef" tabindex="-1" class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-all focus:outline-none dark:bg-dark-800">
-          <div class="mb-6 text-center">
-            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30">
-              <svg class="h-6 w-6 text-primary-600 dark:text-primary-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-              </svg>
-            </div>
-            <h3 :id="titleId" class="mt-4 text-xl font-semibold text-gray-900 dark:text-white">
-              {{ t('stepUp.title') }}
-            </h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('stepUp.hint') }}
-            </p>
-          </div>
-
-          <div class="mb-6">
+          <div class="au-dialog__body">
             <input
               ref="hiddenOtpInputRef"
               type="text"
@@ -41,7 +30,7 @@
               tabindex="-1"
               @input="handleHiddenOtpInput"
             />
-            <div class="flex justify-center gap-2">
+            <div class="au-otp" role="group" :aria-label="t('stepUp.title')">
               <input
                 v-for="(_, index) in 6"
                 :key="index"
@@ -51,27 +40,24 @@
                 inputmode="numeric"
                 pattern="[0-9]"
                 autocomplete="off"
-                class="h-12 w-10 rounded-lg border border-gray-300 text-center text-lg font-semibold focus:border-primary-500 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+                class="input au-otp__cell"
+                :class="{ 'input-error': !!errorText }"
+                :aria-label="`${index + 1} / 6`"
                 :disabled="verifying"
                 @input="handleCodeInput($event, index)"
                 @keydown="handleKeydown($event, index)"
                 @paste="handlePaste"
               />
             </div>
-            <div v-if="verifying" class="mt-3 flex items-center justify-center gap-2 text-sm text-gray-500">
-              <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-primary-500"></div>
-              {{ t('common.verifying') }}
-            </div>
+            <p v-if="errorText" class="au-msg au-msg--err" role="alert" data-testid="step-up-error">{{ errorText }}</p>
+            <p v-else-if="verifying" class="au-msg au-msg--hint" role="status">{{ t('common.verifying') }}</p>
           </div>
 
-          <button
-            type="button"
-            class="btn btn-secondary w-full"
-            :disabled="verifying"
-            @click="handleCancel"
-          >
-            {{ t('common.cancel') }}
-          </button>
+          <div class="au-dialog__foot">
+            <button type="button" class="btn btn--secondary au-submit" :disabled="verifying" @click="handleCancel">
+              {{ t('common.cancel') }}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -79,9 +65,9 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/auth/auth.css'
 import { ref, watch, nextTick, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAppStore } from '@/stores'
 import { totpAPI } from '@/api'
 import type { StepUpController } from '@/composables/useStepUp'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
@@ -91,9 +77,10 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const appStore = useAppStore()
 
 const verifying = ref(false)
+// A failed code is told in place, under the cells; typing again clears it.
+const errorText = ref('')
 const code = ref<string[]>(['', '', '', '', '', ''])
 const inputRefs = ref<(HTMLInputElement | null)[]>([])
 const hiddenOtpInputRef = ref<HTMLInputElement | null>(null)
@@ -138,7 +125,7 @@ async function submit(otp: string) {
     props.controller.onVerified()
   } catch (err: any) {
     verifying.value = false
-    appStore.showError(err?.message || t('stepUp.verifyFailed'))
+    errorText.value = err?.message || t('stepUp.verifyFailed')
     resetInputs()
     nextTick(() => inputRefs.value[0]?.focus())
   }
@@ -165,6 +152,7 @@ const handleCodeInput = (event: Event, index: number) => {
   const input = event.target as HTMLInputElement
   const value = input.value.replace(/[^0-9]/g, '')
   code.value[index] = value
+  if (value) errorText.value = ''
   if (value && index < 5) {
     nextTick(() => inputRefs.value[index + 1]?.focus())
   }

@@ -1,10 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import TotpLoginModal from '@/components/auth/TotpLoginModal.vue'
-
-const { showErrorMock } = vi.hoisted(() => ({
-  showErrorMock: vi.fn(),
-}))
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
@@ -12,30 +8,28 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
-vi.mock('@/stores', () => ({
-  useAppStore: () => ({
-    showError: (...args: any[]) => showErrorMock(...args),
-  }),
-}))
-
 describe('TotpLoginModal', () => {
-  beforeEach(() => {
-    showErrorMock.mockReset()
-  })
-
-  it('sends verification errors to toast and does not render inline red text', async () => {
+  it('tells a failed code in place under the cells and clears it once a digit is typed again', async () => {
     const wrapper = mount(TotpLoginModal, {
       props: {
         tempToken: 'temp-token',
         userEmailMasked: 'u***@example.com',
       },
+      attachTo: document.body,
     })
 
     ;(wrapper.vm as unknown as { setError: (message: string) => void }).setError('Invalid code')
     await wrapper.vm.$nextTick()
 
-    expect(showErrorMock).toHaveBeenCalledWith('Invalid code')
-    expect(wrapper.text()).not.toContain('Invalid code')
-    expect(wrapper.find('.bg-red-50').exists()).toBe(false)
+    const error = document.querySelector('[data-testid="totp-error"]')
+    expect(error?.textContent).toContain('Invalid code')
+    expect(error?.getAttribute('role')).toBe('alert')
+
+    const first = document.querySelector<HTMLInputElement>('.au-otp__cell')!
+    first.value = '1'
+    first.dispatchEvent(new Event('input'))
+    await wrapper.vm.$nextTick()
+    expect(document.querySelector('[data-testid="totp-error"]')).toBeNull()
+    wrapper.unmount()
   })
 })

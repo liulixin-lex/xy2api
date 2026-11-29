@@ -11,6 +11,7 @@ import admin from './admin'
 import misc from './misc'
 import managementMcp from './managementMcp'
 import mcp from './mcp'
+import publicPages from './publicPages'
 
 export default {
   ...supportTickets,
@@ -26,4 +27,5 @@ export default {
   mcp,
   managementMcp,
   ...misc,
+  ...publicPages,
 }

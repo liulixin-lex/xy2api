@@ -184,7 +184,8 @@ describe('EmailVerifyView', () => {
     await wrapper.get('#code').setValue('123456')
     await wrapper.get('form').trigger('submit.prevent')
     await flushPromises()
-    expect(showErrorMock).toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="verify-error"]').exists()).toBe(true)
+    expect(showErrorMock).not.toHaveBeenCalled()
     expect(sessionStorage.getItem('register_data')).not.toContain('password')
     expect(takeRegistrationPassword('fresh@example.com')).toBe('')
 
@@ -471,7 +472,7 @@ describe('EmailVerifyView', () => {
       })
     )
 
-    mount(EmailVerifyView, {
+    const wrapper = mount(EmailVerifyView, {
       global: {
         stubs: {
           AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
@@ -484,7 +485,7 @@ describe('EmailVerifyView', () => {
 
     await flushPromises()
 
-    expect(showErrorMock).toHaveBeenLastCalledWith(
+    expect(wrapper.get('[data-testid="verify-error"]').text()).toBe(
       '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
     )
   })
@@ -508,7 +509,7 @@ describe('EmailVerifyView', () => {
       })
     )
 
-    mount(EmailVerifyView, {
+    const wrapper = mount(EmailVerifyView, {
       global: {
         stubs: {
           AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
@@ -521,7 +522,7 @@ describe('EmailVerifyView', () => {
 
     await flushPromises()
 
-    expect(showErrorMock).toHaveBeenLastCalledWith(
+    expect(wrapper.get('[data-testid="verify-error"]').text()).toBe(
       '不支持该邮箱写法。请使用常规邮箱地址，不要包含引号、空格或特殊符号。'
     )
   })
@@ -563,7 +564,7 @@ describe('EmailVerifyView', () => {
     await flushPromises()
 
     expect(registerMock).toHaveBeenCalled()
-    expect(showErrorMock).toHaveBeenLastCalledWith(
+    expect(wrapper.get('[data-testid="verify-error"]').text()).toBe(
       '该邮箱域名无法注册新账户。请使用主流邮箱注册；如需使用企业邮箱，请联系客服添加域名白名单。'
     )
   })
@@ -584,7 +585,7 @@ describe('EmailVerifyView', () => {
       })
     )
 
-    mount(EmailVerifyView, {
+    const wrapper = mount(EmailVerifyView, {
       global: {
         stubs: {
           AuthLayout: { template: '<div><slot /><slot name="footer" /></div>' },
@@ -598,7 +599,7 @@ describe('EmailVerifyView', () => {
     await flushPromises()
 
     expect(sendVerifyCodeMock).not.toHaveBeenCalled()
-    expect(showErrorMock).toHaveBeenCalledWith('auth.emailSuffixNotAllowedWithAllowed')
+    expect(wrapper.get('[data-testid="verify-error"]').text()).toBe('auth.emailSuffixNotAllowedWithAllowed')
   })
 
   it('uses the pending oauth verify-code endpoint when auth store only carries the pending provider', async () => {
