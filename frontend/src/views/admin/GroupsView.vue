@@ -25,27 +25,25 @@
       <template v-if="phone" #filters>
         <TableToolbar compact filter-sheet :filter-count="filterTags.length" @clear-filters="clearGroupFilters">
           <template #sheet>
-            <div class="grid gap-4">
-              <label class="grid gap-1.5" data-filter="platform">
-                <span class="input-label !mb-0">{{ t('admin.groups.columns.platform') }}</span>
-                <Select v-model="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.groups.columns.platform')" @change="applyGroupFilterChange" />
-              </label>
-              <label class="grid gap-1.5" data-filter="status">
-                <span class="input-label !mb-0">{{ t('admin.groups.columns.status') }}</span>
-                <Select v-model="filters.status" :options="statusOptions" :aria-label="t('admin.groups.columns.status')" @change="applyGroupFilterChange" />
-              </label>
-              <label v-if="!authStore.isSimpleMode" class="grid gap-1.5" data-filter="is_exclusive">
-                <span class="input-label !mb-0">{{ t('admin.groups.columns.type') }}</span>
-                <Select v-model="filters.is_exclusive" :options="exclusiveOptions" :aria-label="t('admin.groups.columns.type')" @change="applyGroupFilterChange" />
-              </label>
-              <label v-if="!authStore.isSimpleMode && (groupCategories.categories.length > 0 || filters.group_category)" class="grid gap-1.5" data-filter="group_category">
-                <span class="input-label !mb-0">{{ t('admin.groupCategories.column') }}</span>
-                <GroupCategoryFilter v-model="filters.group_category" @change="applyGroupFilterChange" />
-              </label>
-            </div>
+            <label class="ld-sheet__field" data-filter="platform">
+              <span class="ld-sheet__k">{{ t('admin.groups.columns.platform') }}</span>
+              <Select v-model="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.groups.columns.platform')" @change="applyGroupFilterChange" />
+            </label>
+            <label class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.groups.columns.status') }}</span>
+              <Select v-model="filters.status" :options="statusOptions" :aria-label="t('admin.groups.columns.status')" @change="applyGroupFilterChange" />
+            </label>
+            <label v-if="!authStore.isSimpleMode" class="ld-sheet__field" data-filter="is_exclusive">
+              <span class="ld-sheet__k">{{ t('admin.groups.columns.type') }}</span>
+              <Select v-model="filters.is_exclusive" :options="exclusiveOptions" :aria-label="t('admin.groups.columns.type')" @change="applyGroupFilterChange" />
+            </label>
+            <label v-if="!authStore.isSimpleMode && (groupCategories.categories.length > 0 || filters.group_category)" class="ld-sheet__field" data-filter="group_category">
+              <span class="ld-sheet__k">{{ t('admin.groupCategories.column') }}</span>
+              <GroupCategoryFilter v-model="filters.group_category" @change="applyGroupFilterChange" />
+            </label>
           </template>
           <template #tags>
-            <UsageFilterTags :tags="filterTags" @remove="removeGroupFilter" />
+            <UiChip v-for="tag in filterTags" :key="tag.key" :label="tag.label" :value="tag.text" tone="accent" :data-key="tag.key" data-testid="group-filter-tag" @remove="removeGroupFilter(tag.key)" />
           </template>
           <template #info>
             <span data-test="groups-count">{{ t('common.table.count', { n: groupsTotal.toLocaleString() }) }}</span>
@@ -276,7 +274,8 @@
             </template>
 
             <template #empty>
-              <EmptyState :title="t('admin.groups.noGroupsYet')" :action-text="canManage ? t('admin.groups.createGroup') : undefined" @action="openCreateModal" />
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('admin.groups.noGroupsYet') }}</p>
             </template>
           </DataTable>
         </div>
@@ -362,28 +361,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.copyAccounts.tooltip')" />
           </div>
           <!-- 已选分组标签 -->
           <div
@@ -490,44 +468,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.form.exclusive") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <!-- Tooltip Popover -->
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="mb-2 text-xs font-medium">
-                    {{ t("admin.groups.exclusiveTooltip.title") }}
-                  </p>
-                  <p class="mb-2 text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.exclusiveTooltip.description") }}
-                  </p>
-                  <div class="rounded bg-gray-800 p-2 dark:bg-gray-700">
-                    <p class="text-xs leading-relaxed text-gray-300">
-                      <span
-                        class="inline-flex items-center gap-1 text-primary-400"
-                        ><Icon name="lightbulb" size="xs" />
-                        {{ t("admin.groups.exclusiveTooltip.example") }}</span
-                      >
-                      {{ t("admin.groups.exclusiveTooltip.exampleContent") }}
-                    </p>
-                  </div>
-                  <!-- Arrow -->
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="exclusiveHint" />
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Toggle v-model="createForm.is_exclusive" :disabled="!canAdjustBalance" class="disabled:cursor-not-allowed disabled:opacity-50" />
@@ -1133,29 +1074,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.supportedScopes.title") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.supportedScopes.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.supportedScopes.tooltip')" />
           </div>
           <div class="space-y-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -1207,28 +1126,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.mcpXml.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.mcpXml.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.mcp_xml_inject" />
@@ -1248,29 +1146,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.claudeCode.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.claudeCode.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="createForm.claude_code_only" />
@@ -1755,29 +1631,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.modelRouting.title") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-80 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.modelRouting.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.modelRouting.tooltip')" />
           </div>
           <!-- 启用开关 -->
           <div class="flex items-center gap-3 mb-3">
@@ -2021,28 +1875,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.copyAccounts.tooltipEdit") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.copyAccounts.tooltipEdit')" />
           </div>
           <!-- 已选分组标签 -->
           <div
@@ -2148,44 +1981,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.form.exclusive") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <!-- Tooltip Popover -->
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="mb-2 text-xs font-medium">
-                    {{ t("admin.groups.exclusiveTooltip.title") }}
-                  </p>
-                  <p class="mb-2 text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.exclusiveTooltip.description") }}
-                  </p>
-                  <div class="rounded bg-gray-800 p-2 dark:bg-gray-700">
-                    <p class="text-xs leading-relaxed text-gray-300">
-                      <span
-                        class="inline-flex items-center gap-1 text-primary-400"
-                        ><Icon name="lightbulb" size="xs" />
-                        {{ t("admin.groups.exclusiveTooltip.example") }}</span
-                      >
-                      {{ t("admin.groups.exclusiveTooltip.exampleContent") }}
-                    </p>
-                  </div>
-                  <!-- Arrow -->
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="exclusiveHint" />
           </div>
           <div class="flex flex-wrap items-center gap-3">
             <Toggle v-model="editForm.is_exclusive" :disabled="!canAdjustBalance && editingGroup?.is_exclusive === true" class="disabled:cursor-not-allowed disabled:opacity-50" />
@@ -2834,29 +2630,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.supportedScopes.title") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.supportedScopes.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.supportedScopes.tooltip')" />
           </div>
           <div class="space-y-2">
             <label class="flex items-center gap-2 cursor-pointer">
@@ -2908,28 +2682,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
             </label>
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.mcpXml.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.mcpXml.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.mcp_xml_inject" />
@@ -2949,29 +2702,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-72 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.claudeCode.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.claudeCode.tooltip')" />
           </div>
           <div class="flex items-center gap-3">
             <Toggle v-model="editForm.claude_code_only" />
@@ -3469,29 +3200,7 @@
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.modelRouting.title") }}
             </label>
-            <!-- Help Tooltip -->
-            <div class="group relative inline-flex">
-              <Icon
-                name="questionCircle"
-                size="sm"
-                :stroke-width="2"
-                class="cursor-help text-gray-400 transition-colors hover:text-primary-500 dark:text-gray-500 dark:hover:text-primary-400"
-              />
-              <div
-                class="pointer-events-none absolute bottom-full left-0 z-50 mb-2 w-80 opacity-0 transition-all duration-200 group-hover:pointer-events-auto group-hover:opacity-100"
-              >
-                <div
-                  class="rounded-[4px] bg-gray-900 p-3 text-white shadow-lg dark:bg-gray-800"
-                >
-                  <p class="text-xs leading-relaxed text-gray-300">
-                    {{ t("admin.groups.modelRouting.tooltip") }}
-                  </p>
-                  <div
-                    class="absolute -bottom-1.5 left-3 h-3 w-3 rotate-45 bg-gray-900 dark:bg-gray-800"
-                  ></div>
-                </div>
-              </div>
-            </div>
+            <SettingsHint :text="t('admin.groups.modelRouting.tooltip')" />
           </div>
           <!-- 启用开关 -->
           <div class="flex items-center gap-3 mb-3">
@@ -4210,7 +3919,7 @@
     <GroupActionMenu
       :show="!!rowMenu.group"
       :group="rowMenu.group"
-      :anchor-rect="rowMenu.anchorRect"
+      :anchor="rowMenu.opener"
       :actions="rowMenu.group ? rowActions(rowMenu.group) : NO_ROW_ACTIONS"
       :duplicating="!!rowMenu.group && duplicatingGroupIds.has(rowMenu.group.id)"
       @action="onRowAction"
@@ -4274,14 +3983,14 @@ import { useTableViewport } from "@/composables/useTableViewport";
 import { useColumnVisibility } from "@/composables/useColumnVisibility";
 import BottomSheet from "@/components/common/BottomSheet.vue";
 import TableSortHint from "@/components/common/TableSortHint.vue";
-import UsageFilterTags from "@/components/admin/usage/UsageFilterTags.vue";
+import UiChip from "@/components/ui/UiChip.vue";
 import GroupColumnSettings from "@/components/admin/group/GroupColumnSettings.vue";
+import SettingsHint from "@/views/admin/settings/desk/SettingsHint.vue";
 import GroupAliasField from "@/components/admin/group/GroupAliasField.vue";
 import Pagination from "@/components/common/Pagination.vue";
 import Toggle from "@/components/common/Toggle.vue";
 import BaseDialog from "@/components/common/BaseDialog.vue";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
-import EmptyState from "@/components/common/EmptyState.vue";
 import Select from "@/components/common/Select.vue";
 import PlatformIcon from "@/components/common/PlatformIcon.vue";
 import { platformLabel } from "@/utils/platformColors";
@@ -4485,6 +4194,14 @@ const groupPricingToAPI = (
     }));
 
 const { t } = useI18n();
+// The exclusive switch's ⓘ: what an exclusive group is, then a use case
+const exclusiveHint = computed(() =>
+  [
+    t("admin.groups.exclusiveTooltip.title"),
+    t("admin.groups.exclusiveTooltip.description"),
+    `${t("admin.groups.exclusiveTooltip.example")} ${t("admin.groups.exclusiveTooltip.exampleContent")}`,
+  ].join("\n"),
+);
 const appStore = useAppStore();
 const authStore = useAuthStore();
 const { canManage, has } = useAdminPermission("groups");
@@ -6009,25 +5726,21 @@ const sortHint = computed(() => {
 const NO_ROW_ACTIONS: GroupRowActions = { board: false, edit: false, duplicate: false, composite: false, rate: false, rpm: false, delete: false };
 const rowActions = (group: { platform: string }) =>
   groupRowActions(group, { simpleMode: authStore.isSimpleMode, manage: canManage.value, adjustBalance: canAdjustBalance.value });
-const rowMenu = reactive<{ group: LiveGroup | null; anchorRect: DOMRect | null; opener: HTMLElement | null }>({ group: null, anchorRect: null, opener: null });
+// The row's "⋯" menu (GroupActionMenu, the kit's UiMenu): a second press on the same "⋯" closes it; focus goes back to
+// "⋯" through the menu's own layer.
+const rowMenu = reactive<{ group: LiveGroup | null; opener: HTMLElement | null }>({ group: null, opener: null });
 const openRowMenu = (group: LiveGroup, event: MouseEvent) => {
+  if (rowMenu.group?.id === group.id) return closeRowMenu();
   rowMenu.group = group;
   rowMenu.opener = event.currentTarget as HTMLElement;
-  rowMenu.anchorRect = rowMenu.opener.getBoundingClientRect();
 };
-/** Closing gives focus back to the row's "⋯" when it was in the menu (or nowhere); a dialog an item opened keeps it. */
 const closeRowMenu = () => {
-  const opener = rowMenu.opener;
-  const active = document.activeElement;
   rowMenu.group = null;
-  rowMenu.anchorRect = null;
   rowMenu.opener = null;
-  if (opener?.isConnected && (!active || active === document.body || active.closest('[data-test="group-action-menu"]'))) opener.focus();
 };
-const onRowAction = (action: GroupRowAction) => {
-  const group = rowMenu.group;
-  if (!group) return;
-  runRowAction(action, group);
+const onRowAction = (action: GroupRowAction, group: { id: number }) => {
+  const row = groups.value.find((item) => item.id === group.id);
+  if (row) runRowAction(action, row);
 };
 const runRowAction = (action: GroupRowAction, group: LiveGroup) => {
   if (action === "board") openSchedBoard({ id: group.id, name: group.name });

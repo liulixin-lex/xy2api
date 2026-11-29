@@ -1,12 +1,12 @@
 <template>
-  <form class="ld-form" novalidate data-test="group-drawer-edit" @submit.prevent="save">
+  <form ref="formRef" class="ld-form" novalidate data-test="group-drawer-edit" @submit.prevent="save">
     <fieldset class="ld-form__g">
       <legend class="ld-form__lg">{{ t('admin.groupsDesk.drawer.basics') }}</legend>
-      <label class="ld-form__row">
+      <label class="ld-form__row" data-field="name">
         <span class="ld-form__k">{{ t('admin.groups.form.name') }}</span>
-        <input v-model="form.name" class="input ld-form__in" :class="{ 'is-invalid': invalid }" :aria-invalid="invalid ? 'true' : undefined" name="name" required data-test="edit-name" />
+        <input v-model="form.name" class="input ld-form__in" :aria-invalid="issues.is('name') ? 'true' : undefined" name="name" required data-test="edit-name" />
+        <FormIssueText :issues="issues" field="name" />
       </label>
-      <p v-if="invalid" class="ld-form__err">{{ t('admin.groupsDesk.drawer.nameRequired') }}</p>
       <label class="ld-form__row ld-form__row--top">
         <span class="ld-form__k">{{ t('admin.groups.form.description') }}</span>
         <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="3" name="description" data-test="edit-description"></textarea>
@@ -36,6 +36,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import { stampTime } from '@/components/layout/shellBar'
 import type { AdminGroup } from '@/types'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -47,15 +49,17 @@ const { t } = useI18n()
 const initial = () => ({ name: props.group.name, description: props.group.description ?? '', active: props.group.status === 'active' })
 const form = reactive(initial())
 const base = ref(initial())
-const invalid = ref(false)
 const saving = ref(false)
 const message = ref('')
 const msgTone = ref<'' | 'ok' | 'err'>('')
+const formRef = ref<HTMLFormElement | null>(null)
+// A field told wrong on its row; were the row not on screen, on the actions' line.
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
 
 const dirty = computed(() => form.name !== base.value.name || form.description !== base.value.description || form.active !== base.value.active)
 const reset = () => {
   Object.assign(form, base.value)
-  invalid.value = false
+  issues.clear()
   message.value = ''
 }
 watch(() => props.group, () => {
@@ -65,8 +69,7 @@ watch(() => props.group, () => {
 })
 
 const save = async () => {
-  invalid.value = !form.name.trim()
-  if (invalid.value) return
+  if (!form.name.trim()) return issues.fail('name', t('admin.groupsDesk.drawer.nameRequired'))
   const payload: { name?: string; description?: string; status?: 'active' | 'inactive' } = {}
   if (form.name !== base.value.name) payload.name = form.name.trim()
   if (form.description !== base.value.description) payload.description = form.description

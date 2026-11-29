@@ -11,23 +11,33 @@
       </template>
     </PageBar>
 
-    <TablePageLayout class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <template v-if="phone" #filters>
-        <TableToolbar>
+        <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="removeBarChip('status')">
           <template #search>
-            <div class="relative">
-              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" :aria-label="t('admin.channels.searchChannels')" class="input pl-10" @input="handleSearch" />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.channels.searchChannels') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.channels.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.channels.columns.status')" @update:model-value="setStatusFilter(String($event ?? ''))" />
             </div>
           </template>
-          <template #filters>
-            <Select v-model="filters.status" :options="statusFilterOptions" :placeholder="t('admin.channels.allStatus')" class="w-32" @change="applyFilters" />
+          <template #tags>
+            <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
         </TableToolbar>
       </template>
 
       <template #table>
-        <PaperToolRow
+        <ListToolRow
           v-if="!phone"
           :search="searchQuery"
           :placeholder="t('admin.channels.searchChannels')"
@@ -35,9 +45,9 @@
           @update:search="onSearchInput"
         >
           <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
-        </PaperToolRow>
+        </ListToolRow>
 
-        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
           ref="dataTableRef"
           :scroll-label="t('admin.channels.title')"
@@ -56,9 +66,9 @@
         >
           <!-- The channel: its name, then its description (whole, it wraps). A phone keeps the frozen identity. -->
           <template #cell-name="{ value, row }">
-            <div v-if="!phone" class="pl-c cv-name">
-              <span class="pl-c__p pl-c__p--strong">{{ value }}</span>
-              <span v-if="row.description" class="pl-c__s">{{ row.description }}</span>
+            <div v-if="!phone" class="ld-c cv-name">
+              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+              <span v-if="row.description" class="ld-c__s">{{ row.description }}</span>
             </div>
             <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.description || undefined" /></div>
           </template>
@@ -71,60 +81,56 @@
           <template #cell-status="{ row }">
             <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
             <label class="cv-switch">
-              <Toggle
-                :modelValue="row.status === 'active'"
+              <UiSwitch
+                :model-value="row.status === 'active'"
                 :disabled="!canToggleStatus(row)"
                 class="disabled:cursor-not-allowed disabled:opacity-50"
-                @update:modelValue="toggleChannelStatus(row)"
+                @update:model-value="toggleChannelStatus(row)"
               />
-              <span class="cv-switch__w" :class="{ 'pl-muted': row.status !== 'active' }">{{ row.status === 'active' ? t('admin.channels.statusActive') : t('admin.channels.statusDisabled') }}</span>
+              <span class="cv-switch__w" :class="{ 'ld-muted': row.status !== 'active' }">{{ row.status === 'active' ? t('admin.channels.statusActive') : t('admin.channels.statusDisabled') }}</span>
             </label>
           </template>
 
           <template #cell-group_count="{ row }">
-            <span class="pl-num" :class="{ 'pl-muted': !(row.group_ids || []).length }" v-tip="groupNames(row) || undefined">{{ (row.group_ids || []).length }}</span>
+            <span class="ld-num" :class="{ 'ld-muted': !(row.group_ids || []).length }" v-tip="groupNames(row) || undefined">{{ (row.group_ids || []).length }}</span>
           </template>
 
           <template #cell-pricing_count="{ row }">
-            <div class="pl-c pl-c--end">
-              <span class="pl-c__p pl-num" :class="{ 'pl-muted': !(row.model_pricing || []).length }">{{ (row.model_pricing || []).length }}</span>
-              <span v-if="pricedModels(row)" class="pl-c__s">{{ t('admin.channelsDesk.models', { n: pricedModels(row) }) }}</span>
+            <div class="ld-c ld-c--end">
+              <span class="ld-c__p ld-num" :class="{ 'ld-muted': !(row.model_pricing || []).length }">{{ (row.model_pricing || []).length }}</span>
+              <span v-if="pricedModels(row)" class="ld-c__s">{{ t('admin.channelsDesk.models', { n: pricedModels(row) }) }}</span>
             </div>
           </template>
 
           <template #cell-created_at="{ value }">
-            <span v-if="formatDate(value)" class="pl-num pl-muted">{{ formatDate(value) }}</span>
+            <span v-if="formatDate(value)" class="ld-num ld-muted">{{ formatDate(value) }}</span>
             <CellEmpty v-else />
           </template>
 
           <!-- From 768px: edit and "⋯"; a phone: "⋯" alone in the frozen 44px column (its first item edit). -->
           <template #cell-actions="{ row }">
-            <div v-if="phone" class="pl-more">
-              <button v-if="rowMenuItems.length" type="button" class="pl-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+            <div v-if="phone" class="ld-more">
+              <button v-if="rowMenuItems.length" type="button" class="ld-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
                 <Icon name="more" size="sm" />
               </button>
             </div>
-            <div v-else class="pl-ops">
-              <button v-if="canManage" type="button" class="pl-op" :aria-label="`${t('common.edit')} ${row.name}`" v-tip="t('common.edit')" data-test="row-edit" @click.stop="openEditDialog(row)">
+            <div v-else class="ld-ops">
+              <button v-if="canManage" type="button" class="ld-op" :aria-label="`${t('common.edit')} ${row.name}`" v-tip="t('common.edit')" data-test="row-edit" @click.stop="openEditDialog(row)">
                 <Icon name="edit" size="sm" />
               </button>
-              <button v-if="rowMenuItems.length" type="button" class="pl-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+              <button v-if="rowMenuItems.length" type="button" class="ld-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
                 <Icon name="more" size="sm" />
               </button>
             </div>
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.channels.noChannelsYet')"
-              :description="t('admin.channels.createFirstChannel')"
-              :action-text="canManage ? t('admin.channels.createChannel') : undefined"
-              @action="openCreateDialog"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.channels.noChannelsYet') }}</p>
           </template>
         </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
@@ -187,7 +193,7 @@
         </div>
 
         <!-- Tab Content -->
-        <form id="channel-form" @submit.prevent="handleSubmit" class="pf pf--wide flex-1 overflow-y-auto pt-4">
+        <form id="channel-form" @submit.prevent="handleSubmit" class="fd fd--wide flex-1 overflow-y-auto pt-4">
           <!-- Basic Settings Tab -->
           <div v-show="activeTab === 'basic'" class="space-y-5">
             <!-- Name -->
@@ -226,7 +232,7 @@
                 <SettingsHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
               </label>
               <div class="cv-inline">
-                <Toggle v-model="form.restrict_models" />
+                <UiSwitch v-model="form.restrict_models" />
               </div>
             </div>
 
@@ -252,7 +258,7 @@
                   <input
                     type="checkbox"
                     :checked="activePlatforms.includes(p)"
-                    class="pl-check"
+                    class="ld-check"
                     @change="togglePlatform(p)"
                   />
                   <PlatformIcon :platform="p" size="xs" />
@@ -268,10 +274,10 @@
                 <SettingsHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
               </label>
               <div class="cv-inline">
-                <Toggle
+                <UiSwitch
                   :disabled="pricingLocked"
-                  :modelValue="form.apply_pricing_to_account_stats"
-                  @update:modelValue="form.apply_pricing_to_account_stats = $event"
+                  :model-value="form.apply_pricing_to_account_stats"
+                  @update:model-value="form.apply_pricing_to_account_stats = $event"
                 />
               </div>
             </div>
@@ -310,7 +316,7 @@
                       type="checkbox"
                       :checked="section.group_ids.includes(group.id)"
                       :disabled="isGroupInOtherChannel(group.id, section.platform) || !has('users.balance_adjust')"
-                      class="pl-check"
+                      class="ld-check"
                       @change="toggleGroupInSection(sIdx, group.id)"
                     />
                     <span class="cv-chip__name">{{ group.name }}</span>
@@ -329,7 +335,7 @@
             <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="cv-rule">
               <label class="input-label">{{ t('admin.channels.form.webSearchEmulation') }}</label>
               <div class="cv-inline">
-                <Toggle v-model="section.web_search_emulation" />
+                <UiSwitch v-model="section.web_search_emulation" />
                 <p class="cv-warn">{{ t('admin.channels.form.webSearchEmulationHint') }}</p>
               </div>
             </div>
@@ -338,7 +344,7 @@
             <div v-if="section.platform === 'openai'" class="cv-rule">
               <label class="input-label">{{ t('admin.channels.form.codexImageGenerationBridge') }}</label>
               <div class="cv-inline">
-                <Toggle v-model="section.codex_image_generation_bridge" />
+                <UiSwitch v-model="section.codex_image_generation_bridge" />
                 <p class="cv-warn">{{ t('admin.channels.form.codexImageGenerationBridgeHint') }}</p>
               </div>
             </div>
@@ -347,7 +353,7 @@
             <div v-if="section.platform === 'anthropic'" class="cv-rule">
               <label class="input-label">{{ t('admin.channels.form.bedrockCCCompat') }}</label>
               <div class="cv-inline">
-                <Toggle v-model="section.bedrock_cc_compat" />
+                <UiSwitch v-model="section.bedrock_cc_compat" />
                 <p class="cv-warn">{{ t('admin.channels.form.bedrockCCCompatHint') }}</p>
               </div>
             </div>
@@ -390,7 +396,7 @@
                   <button
                     type="button"
                     @click="removeMappingEntry(sIdx, srcModel)"
-                    class="pl-op"
+                    class="ld-op"
                     :aria-label="t('common.delete')"
                   >
                     <Icon name="trash" size="sm" />
@@ -471,7 +477,7 @@
                     :aria-label="t('admin.channels.form.ruleName')"
                     class="input cv-rule-name"
                   />
-                  <button type="button" @click="removeAccountStatsRule(sIdx, ruleIndex)" class="btn btn--ghost btn--sm pl-bulk__danger">
+                  <button type="button" @click="removeAccountStatsRule(sIdx, ruleIndex)" class="btn btn--ghost btn--sm ld-bulk__danger">
                     {{ t('common.delete') }}
                   </button>
                 </div>
@@ -485,7 +491,7 @@
                       class="cv-chip cv-chip--sm"
                       :class="{ 'is-on': rule.group_ids.includes(gid) }"
                     >
-                      <input type="checkbox" :checked="rule.group_ids.includes(gid)" class="pl-check" @change="rule.group_ids.includes(gid) ? rule.group_ids.splice(rule.group_ids.indexOf(gid), 1) : rule.group_ids.push(gid)" />
+                      <input type="checkbox" :checked="rule.group_ids.includes(gid)" class="ld-check" @change="rule.group_ids.includes(gid) ? rule.group_ids.splice(rule.group_ids.indexOf(gid), 1) : rule.group_ids.push(gid)" />
                       <span class="cv-chip__name">{{ getGroupNameById(gid) }}</span>
                     </label>
                   </div>
@@ -533,7 +539,7 @@
                         :disabled="rule.account_ids.includes(account.id)"
                       >
                         <span class="cv-chip__name">{{ account.name }}</span>
-                        <span class="pl-muted pl-num">#{{ account.id }}</span>
+                        <span class="ld-muted ld-num">#{{ account.id }}</span>
                       </button>
                     </div>
                   </div>
@@ -622,21 +628,22 @@ import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
 import ChannelDrawer, { type ChannelDrawerTab } from '@/components/admin/channel/drawer/ChannelDrawer.vue'
-import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
-import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
-import '@/components/admin/paperList/paperList.css'
-import '@/components/admin/paperList/paperForm.css'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import type { MenuItem } from '@/components/ui/types'
 import { vTip } from '@/utils/tip'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
@@ -644,7 +651,6 @@ import CellEmpty from '@/components/common/CellEmpty.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useTableViewport } from '@/composables/useTableViewport'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
-import Toggle from '@/components/common/Toggle.vue'
 import PricingEntryCard from '@/components/admin/channel/PricingEntryCard.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useKeyedDebouncedSearch } from '@/composables/useKeyedDebouncedSearch'
@@ -1370,6 +1376,8 @@ const barChips = computed<BarChip[]>(() => {
   if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
   return chips
 })
+/** A phone's chosen filters, under its toolbar (its search shows in the field itself). */
+const sheetChips = computed(() => barChips.value.filter((chip) => chip.key !== 'search'))
 const applyFilters = () => {
   pagination.page = 1
   scrollToList()
@@ -1414,7 +1422,7 @@ const pricedModels = (channel: Channel) => (channel.model_pricing || []).reduce(
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
 const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
 
 // ---- The drawer: a row opens it, the row stays marked ----

@@ -43,6 +43,6 @@ describe('ProxyDrawerEdit', () => {
     await wrapper.get('[data-test="proxy-edit-name"]').setValue('kept')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.find('.pl-form__msg').classes()).toContain('is-err')
+    expect(wrapper.find('.ld-form__msg').classes()).toContain('is-err')
   })
 })

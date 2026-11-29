@@ -318,6 +318,18 @@
     padding: 0;
   }
   .btn--icon.btn--sm { width: 28px; }
+  /* A floating bar's folded button (theme/shell.css: the bar's fit-3 and a tight bulk bar; theme/phone.css: a phone's
+     closed bar): its icon alone, no side padding. Here, after .btn and its sizes in this layer, it wins without
+     !important; in the theme's layer the 14px sides left the 16px icon 4px wide. */
+  .cbar.fit-3 .cbar__actions .btn--foldable,
+  .cbar__bulk.is-tight .btn--foldable {
+    padding: 0;
+  }
+  @media (max-width: 820px) {
+    .cbar[class*='fit-']:not(.m-open) .cbar__actions .btn--foldable {
+      padding: 0;
+    }
+  }
 
   /* ============ 输入框样式（改版：控件 2px 圆角、1px 线；聚焦时外框换强调色加一圈淡光）============ */
   .input {
@@ -574,154 +586,10 @@
     outline: none;
   }
 
-  /* ============ 模态框 ============ */
-  .modal-overlay {
-    @apply fixed inset-0 z-50;
-    /* 遮罩是一层淡烟，不做毛玻璃：模糊整页背景会让弹窗内滚动掉到 30 多帧 */
-    background-color: var(--scrim);
-    @apply flex items-center justify-center p-2 sm:p-4;
-  }
-
-  /* 浮层：4px 圆角，实色（内容密），没有描边，层次靠投影 */
-  .modal-content {
-    @apply w-full;
-    @apply max-h-[95vh] sm:max-h-[90vh];
-    background-color: var(--surface-elevated);
-    border-radius: var(--r-float);
-    box-shadow: var(--drawer-shadow);
-    @apply flex flex-col;
-  }
-
-  .modal-header {
-    border-bottom: 1px solid var(--line);
-    @apply px-4 py-3;
-    @apply sm:px-6 sm:py-4;
-    @apply flex items-center justify-between;
-    @apply flex-shrink-0;
-  }
-
-  .modal-title {
-    font-family: var(--font-display);
-    font-size: var(--fs-title);
-    font-weight: var(--fw-strong);
-    letter-spacing: var(--track-title);
-    color: var(--ink-1);
-  }
-
-  .modal-body {
-    @apply px-4 py-3;
-    @apply sm:px-6 sm:py-4;
-    @apply flex-1 overflow-y-auto;
-  }
-
-  .modal-footer {
-    border-top: 1px solid var(--line);
-    @apply px-4 py-3;
-    @apply sm:px-6 sm:py-4;
-    @apply flex items-center justify-end gap-3;
-    @apply flex-shrink-0;
-  }
-
+  /* 对话框的形态与材质在 styles/theme/kit.css（基础与底部面板）、fx-liquid.css（桌面液态材质）、phone.css（手机）。 */
   /* 防止body滚动的工具类 */
   body.modal-open {
     overflow: hidden;
-  }
-
-  /* 弹窗进出场（时长与缓动见 styles/motion.css）。
-     遮罩的进场时长不短于面板：Vue 以根元素（遮罩）的过渡时长判断结束，
-     遮罩更短会提前移除 enter-active，面板动画被截断。 */
-  .modal-enter-active {
-    transition: opacity 320ms var(--ease-out-soft);
-  }
-
-  .modal-leave-active {
-    transition: opacity var(--motion-exit) var(--ease-in);
-  }
-
-  .modal-enter-from,
-  .modal-leave-to {
-    opacity: 0;
-  }
-
-  .modal-enter-active .modal-content {
-    transition:
-      transform var(--fx-dur-pop, 320ms) var(--fx-ease-pop, var(--ease-out)),
-      opacity var(--motion-base) var(--ease-out-soft);
-  }
-
-  .modal-leave-active .modal-content {
-    transition:
-      transform var(--motion-exit) var(--ease-in),
-      opacity var(--motion-exit) var(--ease-in);
-  }
-
-  .modal-enter-from .modal-content {
-    transform: translate3d(0, 12px, 0) scale(0.97);
-    opacity: 0;
-  }
-
-  .modal-leave-to .modal-content {
-    transform: translate3d(0, 6px, 0) scale(0.985);
-    opacity: 0;
-  }
-
-  .modal-enter-to .modal-content,
-  .modal-leave-from .modal-content {
-    transform: none;
-    opacity: 1;
-  }
-
-  /* A bottom sheet (BaseDialog placement="sheet"): the panel on the bottom edge across the screen, rounded on top only,
-     no taller than 85% of the visible height, clear of the home indicator. It slides up from the edge; with reduced
-     motion it only fades (motion.css shortens the transition). */
-  .modal-overlay--sheet {
-    @apply items-end p-0;
-  }
-
-  .modal-content--sheet {
-    @apply w-full max-w-none rounded-b-none border-x-0 border-b-0;
-    max-height: 85vh;
-    max-height: 85dvh;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .modal-enter-from .modal-content--sheet {
-    transform: translate3d(0, 24px, 0);
-  }
-
-  .modal-leave-to .modal-content--sheet {
-    transform: translate3d(0, 16px, 0);
-  }
-
-  /* ============ Dialog ============ */
-  .dialog-overlay {
-    @apply fixed inset-0 z-50;
-    background-color: var(--scrim);
-    @apply flex items-center justify-center p-4;
-  }
-
-  .dialog-container {
-    @apply flex w-full flex-col;
-    @apply max-h-[90vh];
-    background-color: var(--surface-elevated);
-    border-radius: var(--r-float);
-    box-shadow: var(--drawer-shadow);
-  }
-
-  .dialog-header {
-    border-bottom: 1px solid var(--line);
-    @apply px-6 py-4;
-    @apply flex items-center justify-between;
-  }
-
-  .dialog-body {
-    @apply overflow-y-auto px-6 py-4;
-  }
-
-  .dialog-footer {
-    border-top: 1px solid var(--line);
-    @apply px-6 py-4;
-    @apply flex items-center justify-end gap-3;
   }
 
   /* ============ Toast 通知 ============ */

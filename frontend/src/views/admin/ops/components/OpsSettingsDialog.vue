@@ -11,6 +11,8 @@ import UiSwitch from '@/components/ui/UiSwitch.vue'
 import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
 import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import '@/views/admin/settings/desk/desk.css'
 import type { OpsAlertRuntimeSettings, EmailNotificationConfig, AlertSeverity, OpsAdvancedSettings, OpsMetricThresholds } from '../types'
 import { useAdminPermission } from '@/composables/useAdminPermission'
@@ -210,7 +212,9 @@ const validation = computed(() => {
   return { valid: errors.length === 0, errors }
 })
 
-// Batch 3: each bad value is told on its own row (the same checks and messages as the list above).
+const formRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => appStore.showError(text) })
+// Batch 3: each bad value is told on its own row (the same checks and messages as the list above), as it is typed.
 const fieldErr = computed(() => {
   const out: Partial<Record<'eval' | 'quota' | 'sla' | 'ttft' | 'req' | 'up', string>> = {}
   const evalSeconds = runtimeSettings.value?.evaluation_interval_seconds
@@ -252,6 +256,14 @@ const refreshOptions = computed(() => [
 async function saveAllSettings() {
   if (loading.value || !settingsLoaded.value || saving.value) return
   if (!validation.value.valid) {
+    // The first wrong row (from the top) takes the focus and its message; one with no row of its own is a toast.
+    const err = fieldErr.value
+    const bad = [
+      ...(['eval', 'sla', 'ttft', 'req', 'up'] as const).filter((k) => err[k]).map((k) => [k, err[k]!] as const),
+      ...retentionFields.filter((f) => retentionBad(f.key)).map((f) => [f.key, t('admin.ops.settings.validation.retentionDaysRange')] as const),
+      ...(err.quota ? [['quota', err.quota] as const] : [])
+    ][0]
+    if (bad) return issues.fail(bad[0], bad[1])
     appStore.showError(validation.value.errors[0])
     return
   }
@@ -292,11 +304,11 @@ async function saveAllSettings() {
     <!-- Batch 3: the settings desk's sections and rows (views/admin/settings/desk), flattened into the dialog: each
          section a block between hairlines, the label left and the control right, every description in ⓘ, a bad value
          told on its own row. -->
-    <div v-else-if="runtimeSettings && emailConfig && advancedSettings" class="ops-set" data-test="ops-settings-form">
+    <div v-else-if="runtimeSettings && emailConfig && advancedSettings" ref="formRef" class="ops-set" data-test="ops-settings-form">
       <SettingsSection :title="t('admin.ops.settings.dataCollection')">
-        <SettingsRow :label="t('admin.ops.settings.evaluationInterval')" :hint="t('admin.ops.settings.evaluationIntervalHint')" label-for="ops-set-eval">
+        <SettingsRow data-field="eval" :label="t('admin.ops.settings.evaluationInterval')" :hint="t('admin.ops.settings.evaluationIntervalHint')" label-for="ops-set-eval">
           <input id="ops-set-eval" v-model.number="runtimeSettings.evaluation_interval_seconds" type="number" min="1" max="86400" class="input input--num w-40" :aria-invalid="fieldErr.eval ? 'true' : undefined" />
-          <p v-if="fieldErr.eval" class="ops-set__err" role="alert">{{ fieldErr.eval }}</p>
+          <FormIssueText :issues="issues" field="eval" :text="fieldErr.eval" />
         </SettingsRow>
       </SettingsSection>
 
@@ -358,21 +370,21 @@ async function saveAllSettings() {
       </fieldset>
 
       <SettingsSection :title="t('admin.ops.settings.metricThresholds')" :hint="t('admin.ops.settings.metricThresholdsHint')">
-        <SettingsRow :label="t('admin.ops.settings.slaMinPercent')" :hint="t('admin.ops.settings.slaMinPercentHint')" label-for="ops-set-sla">
+        <SettingsRow data-field="sla" :label="t('admin.ops.settings.slaMinPercent')" :hint="t('admin.ops.settings.slaMinPercentHint')" label-for="ops-set-sla">
           <input id="ops-set-sla" v-model.number="metricThresholds.sla_percent_min" type="number" min="0" max="100" step="0.1" class="input input--num w-40" :aria-invalid="fieldErr.sla ? 'true' : undefined" />
-          <p v-if="fieldErr.sla" class="ops-set__err" role="alert">{{ fieldErr.sla }}</p>
+          <FormIssueText :issues="issues" field="sla" :text="fieldErr.sla" />
         </SettingsRow>
-        <SettingsRow :label="t('admin.ops.settings.ttftP99MaxMs')" :hint="t('admin.ops.settings.ttftP99MaxMsHint')" label-for="ops-set-ttft">
+        <SettingsRow data-field="ttft" :label="t('admin.ops.settings.ttftP99MaxMs')" :hint="t('admin.ops.settings.ttftP99MaxMsHint')" label-for="ops-set-ttft">
           <input id="ops-set-ttft" v-model.number="metricThresholds.ttft_p99_ms_max" type="number" min="0" step="50" class="input input--num w-40" :aria-invalid="fieldErr.ttft ? 'true' : undefined" />
-          <p v-if="fieldErr.ttft" class="ops-set__err" role="alert">{{ fieldErr.ttft }}</p>
+          <FormIssueText :issues="issues" field="ttft" :text="fieldErr.ttft" />
         </SettingsRow>
-        <SettingsRow :label="t('admin.ops.settings.requestErrorRateMaxPercent')" :hint="t('admin.ops.settings.requestErrorRateMaxPercentHint')" label-for="ops-set-req">
+        <SettingsRow data-field="req" :label="t('admin.ops.settings.requestErrorRateMaxPercent')" :hint="t('admin.ops.settings.requestErrorRateMaxPercentHint')" label-for="ops-set-req">
           <input id="ops-set-req" v-model.number="metricThresholds.request_error_rate_percent_max" type="number" min="0" max="100" step="0.1" class="input input--num w-40" :aria-invalid="fieldErr.req ? 'true' : undefined" />
-          <p v-if="fieldErr.req" class="ops-set__err" role="alert">{{ fieldErr.req }}</p>
+          <FormIssueText :issues="issues" field="req" :text="fieldErr.req" />
         </SettingsRow>
-        <SettingsRow :label="t('admin.ops.settings.upstreamErrorRateMaxPercent')" :hint="t('admin.ops.settings.upstreamErrorRateMaxPercentHint')" label-for="ops-set-up">
+        <SettingsRow data-field="up" :label="t('admin.ops.settings.upstreamErrorRateMaxPercent')" :hint="t('admin.ops.settings.upstreamErrorRateMaxPercentHint')" label-for="ops-set-up">
           <input id="ops-set-up" v-model.number="metricThresholds.upstream_error_rate_percent_max" type="number" min="0" max="100" step="0.1" class="input input--num w-40" :aria-invalid="fieldErr.up ? 'true' : undefined" />
-          <p v-if="fieldErr.up" class="ops-set__err" role="alert">{{ fieldErr.up }}</p>
+          <FormIssueText :issues="issues" field="up" :text="fieldErr.up" />
         </SettingsRow>
       </SettingsSection>
 
@@ -387,9 +399,9 @@ async function saveAllSettings() {
               <input id="ops-set-cron" v-model="advancedSettings.data_retention.cleanup_schedule" type="text" class="input input--num ops-set__cron" placeholder="0 2 * * *" />
             </SettingsRow>
           </div>
-          <SettingsRow v-for="f in retentionFields" :key="f.key" :label="t(f.label)" :label-for="`ops-set-${f.key}`">
+          <SettingsRow v-for="f in retentionFields" :key="f.key" :data-field="f.key" :label="t(f.label)" :label-for="`ops-set-${f.key}`">
             <input :id="`ops-set-${f.key}`" v-model.number="advancedSettings.data_retention[f.key]" type="number" min="0" max="365" class="input input--num w-32" :aria-invalid="retentionBad(f.key) ? 'true' : undefined" />
-            <p v-if="retentionBad(f.key)" class="ops-set__err" role="alert">{{ t('admin.ops.settings.validation.retentionDaysRange') }}</p>
+            <FormIssueText :issues="issues" :field="f.key" :text="retentionBad(f.key) ? t('admin.ops.settings.validation.retentionDaysRange') : ''" />
           </SettingsRow>
 
           <div class="set-sub"><h3 class="set-sub__title">{{ t('admin.ops.settings.aggregation') }}</h3></div>
@@ -403,9 +415,9 @@ async function saveAllSettings() {
           <SettingsRow :label="t('admin.ops.settings.openaiQuotaAutoPauseDefault5h')" label-for="ops-set-q5h">
             <input id="ops-set-q5h" v-model.number="quotaAutoPause5hPercent" type="number" min="0" max="100" step="0.1" class="input input--num w-32" data-testid="ops-quota-auto-pause-5h" :aria-invalid="fieldErr.quota ? 'true' : undefined" />
           </SettingsRow>
-          <SettingsRow :label="t('admin.ops.settings.openaiQuotaAutoPauseDefault7d')" label-for="ops-set-q7d">
+          <SettingsRow data-field="quota" :label="t('admin.ops.settings.openaiQuotaAutoPauseDefault7d')" label-for="ops-set-q7d">
             <input id="ops-set-q7d" v-model.number="quotaAutoPause7dPercent" type="number" min="0" max="100" step="0.1" class="input input--num w-32" data-testid="ops-quota-auto-pause-7d" :aria-invalid="fieldErr.quota ? 'true' : undefined" />
-            <p v-if="fieldErr.quota" class="ops-set__err" role="alert">{{ fieldErr.quota }}</p>
+            <FormIssueText :issues="issues" field="quota" :text="fieldErr.quota" />
           </SettingsRow>
 
           <div class="set-sub"><h3 class="set-sub__title">{{ t('admin.ops.settings.errorFiltering') }}</h3></div>
@@ -477,11 +489,6 @@ async function saveAllSettings() {
 }
 .ops-set__fs :deep(.set-sec + .set-sec) {
   border-top: 1px solid var(--line);
-}
-.ops-set__err {
-  margin: 0;
-  color: var(--err-ink);
-  font-size: var(--fs-small);
 }
 .ops-set__add {
   display: flex;

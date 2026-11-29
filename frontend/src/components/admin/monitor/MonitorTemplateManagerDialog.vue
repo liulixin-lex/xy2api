@@ -20,7 +20,7 @@
           {{ tab.label }}
           <span
             v-if="countByProvider[tab.value] > 0"
-            class="ml-1.5 pl-num pl-muted text-xs"
+            class="ml-1.5 ld-num ld-muted text-xs"
           >
             {{ countByProvider[tab.value] }}
           </span>
@@ -52,20 +52,20 @@
         v-for="tpl in templatesForActiveProvider"
         v-else
         :key="tpl.id"
-        class="pl-frame p-4"
+        class="ld-frame p-4"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="font-medium text-gray-900 dark:text-white">{{ tpl.name }}</span>
               <span
-                class="pl-tag"
+                class="ld-tag"
               >
                 {{ modeLabel(tpl.body_override_mode) }}
               </span>
               <span
                 v-if="supportsMonitorResponses(tpl.provider)"
-                class="pl-tag"
+                class="ld-tag"
               >
                 {{ apiModeLabel(tpl.api_mode) }}
               </span>
@@ -84,7 +84,7 @@
                 n: Object.keys(tpl.extra_headers || {}).length,
               }) }}
             </p>
-            <p v-if="canManage && applyNeedsSuperAdmin(tpl)" class="input-hint pl-warn" data-testid="template-apply-super-only">
+            <p v-if="canManage && applyNeedsSuperAdmin(tpl)" class="input-hint ld-warn" data-testid="template-apply-super-only">
               {{ t('admin.operatorAccess.templateApplySuperOnly') }}
             </p>
           </div>
@@ -101,7 +101,7 @@
             <button class="btn btn--secondary btn--sm" @click="openEditForm(tpl)">
               {{ t('common.edit') }}
             </button>
-            <button class="btn btn--ghost btn--sm pl-err" @click="handleDelete(tpl)">
+            <button class="btn btn--ghost btn--sm ld-err" @click="handleDelete(tpl)">
               {{ t('common.delete') }}
             </button>
           </div>
@@ -114,7 +114,7 @@
       <div>
         <label class="input-label">
           {{ t('admin.channelMonitor.template.form.name') }}
-          <span class="pl-err">*</span>
+          <span class="ld-err">*</span>
         </label>
         <input
           v-model="form.name"
@@ -128,14 +128,14 @@
       <div v-if="editing === 'new'">
         <label class="input-label">
           {{ t('admin.channelMonitor.form.provider') }}
-          <span class="pl-err">*</span>
+          <span class="ld-err">*</span>
         </label>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <button
             v-for="opt in providerTabs"
             :key="opt.value"
             type="button"
-            class="pl-opt"
+            class="ld-opt"
             :class="{ 'is-on': form.provider === opt.value }"
             @click="form.provider = opt.value"
           >
@@ -151,7 +151,7 @@
             v-for="opt in apiModeOptions"
             :key="opt.value"
             type="button"
-            class="pl-opt pl-opt--stack"
+            class="ld-opt ld-opt--stack"
             :class="apiModeButtonClass(opt.value)"
             @click="form.api_mode = opt.value"
           >
@@ -228,7 +228,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
@@ -492,7 +492,7 @@ async function doDelete() {
 
 // --- misc ---
 function tabClass(value: Provider): string {
-  return activeProvider.value === value ? 'pl-utab is-on' : 'pl-utab'
+  return activeProvider.value === value ? 'ld-utab is-on' : 'ld-utab'
 }
 
 function modeLabel(mode: BodyOverrideMode): string {

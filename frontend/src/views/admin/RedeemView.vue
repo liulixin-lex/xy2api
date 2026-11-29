@@ -13,7 +13,7 @@
       <template v-if="bulkOn" #bulk>
         <UiBulkBar :count="selectedCount" data-test="bulk-bar" @clear="clearSelectedCodes">
           <button type="button" class="btn btn--secondary btn--sm" data-test="batch-update-open" :aria-label="t('admin.redeem.batchUpdate')" :disabled="batchUpdating" @click="openBatchUpdateDialog">
-            <Icon name="edit" size="sm" /><span :class="{ 'sr-only': phone }">{{ t('admin.redeem.batchUpdate') }}</span>
+            <Icon name="edit" size="sm" /><span>{{ t('admin.redeem.batchUpdate') }}</span>
           </button>
         </UiBulkBar>
       </template>
@@ -31,17 +31,17 @@
             </label>
           </template>
           <template #sheet>
-            <div class="cd-sheet__field" data-filter="type">
-              <span class="cd-sheet__k">{{ t('admin.redeem.columns.type') }}</span>
+            <div class="ld-sheet__field" data-filter="type">
+              <span class="ld-sheet__k">{{ t('admin.redeem.columns.type') }}</span>
               <Select :model-value="filters.type" :options="filterTypeOptions" :aria-label="t('admin.redeem.columns.type')" @update:model-value="setFilter('type', $event)" />
             </div>
-            <div class="cd-sheet__field" data-filter="status">
-              <span class="cd-sheet__k">{{ t('admin.redeem.columns.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.redeem.columns.status') }}</span>
               <Select :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.redeem.columns.status')" @update:model-value="setFilter('status', $event)" />
             </div>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="removeChip(chip.key)" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip(chip.key)" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
@@ -182,7 +182,7 @@
             </template>
 
             <template #cell-expires_at="{ value, row }">
-              <span v-if="value" class="ld-num" :class="row.status === 'expired' ? 'cd-ink-err' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <span v-if="value" class="ld-num" :class="row.status === 'expired' ? 'ld-err' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
               <span v-else class="ld-muted">{{ t('admin.redeem.neverExpires') }}</span>
             </template>
 
@@ -197,6 +197,7 @@
                 <CellEmpty v-if="!canIssue && !(canManage && row.status === 'unused')" />
               </div>
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.redeem.noCodes') }}</p></template>
           </DataTable>
         </div>
         <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
@@ -258,7 +259,7 @@
             <p v-if="generateForm.type === 'invitation'" class="input-hint mt-2">{{ t('admin.redeem.invitationHint') }}</p>
           </div>
         </div>
-        <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'" data-field="value" :class="{ 'is-invalid': issues.is('value') }">
+        <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'" data-field="value">
           <label class="input-label" for="redeem-generate-value">{{ generateForm.type === 'balance' ? t('admin.redeem.amount') : t('admin.redeem.columns.value') }}</label>
           <input
             id="redeem-generate-value"
@@ -268,10 +269,10 @@
             :min="generateForm.type === 'balance' ? '0.01' : '1'"
             class="input fd-num"
           />
-          <p v-if="issues.text('value')" class="input-error-text" role="alert">{{ issues.text('value') }}</p>
+          <FormIssueText :issues="issues" field="value" />
         </div>
         <template v-if="generateForm.type === 'subscription'">
-          <div data-field="group" :class="{ 'is-invalid': issues.is('group') }">
+          <div data-field="group">
             <label class="input-label">{{ t('admin.redeem.selectGroup') }}</label>
             <Select v-model="generateForm.group_id" :options="subscriptionGroupOptions" :placeholder="t('admin.redeem.selectGroupPlaceholder')" :error="issues.is('group')" data-test="generate-group">
               <template #selected="{ option }">
@@ -295,15 +296,15 @@
                 />
               </template>
             </Select>
-            <p v-if="issues.text('group')" class="input-error-text" role="alert" data-test="generate-group-error">{{ issues.text('group') }}</p>
+            <FormIssueText :issues="issues" field="group" data-test="generate-group-error" />
           </div>
-          <div data-field="validity" :class="{ 'is-invalid': issues.is('validity') }">
+          <div data-field="validity">
             <label class="input-label" for="redeem-generate-validity">{{ t('admin.redeem.validityDays') }}</label>
             <input id="redeem-generate-validity" v-model.number="generateForm.validity_days" type="number" min="1" max="36500" class="input fd-num" />
-            <p v-if="issues.text('validity')" class="input-error-text" role="alert">{{ issues.text('validity') }}</p>
+            <FormIssueText :issues="issues" field="validity" />
           </div>
         </template>
-        <div data-field="expiry" :class="{ 'is-invalid': issues.is('expiry') }">
+        <div data-field="expiry">
           <label class="input-label">{{ t('admin.redeem.codeExpiry') }}</label>
           <div class="grid gap-2">
             <UiSegmented :model-value="generateForm.expiry_option" :options="redeemCodeExpiryOptions" :aria-label="t('admin.redeem.codeExpiry')" data-test="generate-expiry" @update:model-value="generateForm.expiry_option = $event as RedeemCodeExpiryOption" />
@@ -319,12 +320,12 @@
               data-test="generate-custom-days"
             />
           </div>
-          <p v-if="issues.text('expiry')" class="input-error-text" role="alert" data-test="generate-expiry-error">{{ issues.text('expiry') }}</p>
+          <FormIssueText :issues="issues" field="expiry" data-test="generate-expiry-error" />
         </div>
-        <div data-field="count" :class="{ 'is-invalid': issues.is('count') }">
+        <div data-field="count">
           <label class="input-label" for="redeem-generate-count">{{ t('admin.redeem.count') }}</label>
           <input id="redeem-generate-count" v-model.number="generateForm.count" type="number" min="1" max="100" class="input fd-num" />
-          <p v-if="issues.text('count')" class="input-error-text" role="alert">{{ issues.text('count') }}</p>
+          <FormIssueText :issues="issues" field="count" />
         </div>
       </form>
       <template #footer>
@@ -351,7 +352,7 @@
           <Select v-if="batchUpdateForm.update_status" v-model="batchUpdateForm.status" data-test="batch-status-select" :options="batchStatusOptions" />
           <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
         </div>
-        <div data-field="expires" :class="{ 'is-invalid': issues.is('expires') }">
+        <div data-field="expires">
           <label class="input-label fd-pick">
             <input v-model="batchUpdateForm.update_expires_at" type="checkbox" class="ld-check" data-test="batch-field-expires" />
             {{ t('admin.redeem.batchFields.expiresAt') }}
@@ -362,7 +363,7 @@
               <input v-model="batchUpdateForm.expires_at_local" type="datetime-local" class="input" :aria-label="t('admin.redeem.batchFields.expiresAt')" />
               <p class="input-hint">{{ t('admin.redeem.localTimeZoneHint', { timezone: browserTimeZone }) }}</p>
             </template>
-            <p v-if="issues.text('expires')" class="input-error-text" role="alert">{{ issues.text('expires') }}</p>
+            <FormIssueText :issues="issues" field="expires" />
           </div>
           <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
         </div>
@@ -438,6 +439,7 @@ import { useTableSelection } from '@/composables/useTableSelection'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { useFormIssues } from '@/composables/useFormIssues'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
 import { formatListDateTime, getBrowserTimeZone, parseDateTimeLocalInput } from '@/utils/format'
 import type { RedeemCode, RedeemCodeType, Group, GroupPlatform, SubscriptionType, BatchUpdateRedeemCodeFields } from '@/types'

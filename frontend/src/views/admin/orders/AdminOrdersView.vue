@@ -22,21 +22,21 @@
             </label>
           </template>
           <template #sheet>
-            <div class="cd-sheet__field" data-filter="status">
-              <span class="cd-sheet__k">{{ t('payment.orders.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('payment.orders.status') }}</span>
               <Select :model-value="orderFilters.status" :options="statusFilterOptions" :aria-label="t('payment.orders.status')" @update:model-value="setFilter('status', $event)" />
             </div>
-            <div class="cd-sheet__field" data-filter="payment_type">
-              <span class="cd-sheet__k">{{ t('payment.orders.paymentMethod') }}</span>
+            <div class="ld-sheet__field" data-filter="payment_type">
+              <span class="ld-sheet__k">{{ t('payment.orders.paymentMethod') }}</span>
               <Select :model-value="orderFilters.payment_type" :options="paymentTypeFilterOptions" :aria-label="t('payment.orders.paymentMethod')" @update:model-value="setFilter('payment_type', $event)" />
             </div>
-            <div class="cd-sheet__field" data-filter="order_type">
-              <span class="cd-sheet__k">{{ t('payment.admin.orderType') }}</span>
+            <div class="ld-sheet__field" data-filter="order_type">
+              <span class="ld-sheet__k">{{ t('payment.admin.orderType') }}</span>
               <Select :model-value="orderFilters.order_type" :options="orderTypeFilterOptions" :aria-label="t('payment.admin.orderType')" @update:model-value="setFilter('order_type', $event)" />
             </div>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="removeChip(chip.key)" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip(chip.key)" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: orderPagination.total.toLocaleString() }) }}</span>
@@ -116,6 +116,7 @@
                 <CellEmpty v-else />
               </div>
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('payment.orders.empty') }}</p></template>
           </DataTable>
         </div>
         <Pagination v-if="paper.pageScroll.value && orderPagination.total > 0" class="ld-pager" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />

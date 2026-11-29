@@ -105,15 +105,27 @@ describe('touch targets', () => {
     expect(px(rule, 'min-height')).toBe(40)
   })
 
+  // Batch 3 (3F): the kit's menus on a panel — UiMenu, the account menu, the pages' row and tool menus — take one
+  // touch rule in theme/app.css: 40px items, 8px apart. No page repeats it.
+  it("kit menus on a panel: items 40px and 8px apart on touch, from the theme's one rule", () => {
+    const app = read('../styles/theme/app.css')
+    expect(px(touchRule(app, ':is(.pop .menu, .pop.menu)'), 'gap')).toBe(8)
+    expect(px(touchRule(app, ':is(.pop .menu, .pop.menu) .menu__item'), 'min-height')).toBe(40)
+    for (const page of ['../views/admin/UsersView.vue', 'admin/group/GroupActionMenu.vue', 'admin/listDesk/listDesk.css']) {
+      const touch = mediaBlocks(read(page), '(pointer: coarse)')
+      expect(touch, page).not.toMatch(/\.(users-menu|gmenu|menu)\b[^{]*\{[^}]*gap: 8px/)
+      expect(touch, page).not.toMatch(/(users-menu > button|gmenu-item|\.menu__item)\s*\{\s*min-height/)
+    }
+  })
+
   // Astra review (users page): the row menu, the usage sort, the phone's tools menu, the column settings (batch 3: the
-  // kit's menus, the filters in the tool row's popover), the column sheet and the sheet's text field.
-  it("users page: its menus' items 40px and 8px apart, the sheet's text field 40px at 16px", () => {
+  // kit's menus, the filters in the tool row's popover; their touch sizes are the theme's), the column sheet and the
+  // sheet's text field.
+  it("users page: its menus are kit menus on a panel, the sheet's text field 40px at 16px", () => {
     const source = read('../views/admin/UsersView.vue')
-    expect(source.match(/class="menu users-menu[ "]/g)).toHaveLength(4)
-    const menu = touchRule(source, '.users-menu')
-    expect(menu).toContain('flex-direction: column;')
-    expect(px(menu, 'gap')).toBe(8)
-    expect(px(touchRule(source, '.users-menu > button'), 'min-height')).toBe(40)
+    // 3F: the row's menu, the usage sort and the exclusive groups are UiMenus; the column settings a kit menu on a panel.
+    expect(source.match(/class="menu users-menu[ "]/g)).toHaveLength(1)
+    expect(source.match(/<UiMenu\b/g)!.length).toBeGreaterThanOrEqual(3)
     const input = touchRule(source, '.users-sheet__input')
     expect(px(input, 'min-height')).toBe(40)
     expect(px(input, 'font-size')).toBe(16)

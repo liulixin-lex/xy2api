@@ -1,22 +1,22 @@
 <template>
-  <form class="pl-form" novalidate data-test="proxy-drawer-edit" @submit.prevent="save">
-    <fieldset class="pl-form__g">
-      <label class="pl-form__row">
-        <span class="pl-form__k">{{ t('admin.proxies.name') }}</span>
-        <input v-model="form.name" class="input pl-form__in" :class="{ 'is-invalid': invalid }" :aria-invalid="invalid ? 'true' : undefined" name="name" required data-test="proxy-edit-name" />
+  <form ref="formRef" class="ld-form" novalidate data-test="proxy-drawer-edit" @submit.prevent="save">
+    <fieldset class="ld-form__g">
+      <label class="ld-form__row" data-field="name">
+        <span class="ld-form__k">{{ t('admin.proxies.name') }}</span>
+        <input v-model="form.name" class="input ld-form__in" :aria-invalid="issues.is('name') ? 'true' : undefined" name="name" required data-test="proxy-edit-name" />
+        <FormIssueText :issues="issues" field="name" />
       </label>
-      <p v-if="invalid" class="pl-form__err">{{ t('admin.proxies.nameRequired') }}</p>
-      <div class="pl-form__row">
-        <span class="pl-form__k">{{ t('admin.proxies.status') }}</span>
+      <div class="ld-form__row">
+        <span class="ld-form__k">{{ t('admin.proxies.status') }}</span>
         <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.proxies.status')" data-test="proxy-edit-status" />
       </div>
-      <label class="pl-form__row">
-        <span class="pl-form__k">{{ t('admin.proxies.expiresAt') }}</span>
-        <input v-model="form.expires_at" class="input pl-form__in pl-form__date" type="date" max="9999-12-31" name="expires_at" data-test="proxy-edit-expiry" />
+      <label class="ld-form__row">
+        <span class="ld-form__k">{{ t('admin.proxies.expiresAt') }}</span>
+        <input v-model="form.expires_at" class="input ld-form__in ld-form__date" type="date" max="9999-12-31" name="expires_at" data-test="proxy-edit-expiry" />
       </label>
     </fieldset>
-    <div class="pl-form__acts">
-      <span class="pl-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
+    <div class="ld-form__acts">
+      <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
       <button type="button" class="btn btn--ghost btn--sm" data-test="proxy-edit-full" @click="emit('full-edit')">{{ t('admin.proxiesDesk.drawer.fullEdit') }}</button>
       <button type="button" class="btn btn--ghost btn--sm" :disabled="saving || !changed" @click="reset">{{ t('admin.proxiesDesk.drawer.revert') }}</button>
       <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !changed || !canManage" data-test="proxy-edit-save">{{ t('common.save') }}</button>
@@ -33,6 +33,8 @@
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import { adminAPI } from '@/api/admin'
 import { operatorAccountErrorMessage } from '@/components/account/operatorAccountRules'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -55,21 +57,23 @@ const statusOptions = computed(() => [
   { value: 'inactive' as const, label: t('admin.accounts.status.inactive') }
 ])
 const changed = computed(() => form.name !== initial.value.name || form.status !== initial.value.status || form.expires_at !== initial.value.expires_at)
-const invalid = ref(false)
 const saving = ref(false)
 const message = ref('')
 const msgTone = ref<'ok' | 'err' | ''>('')
+const formRef = ref<HTMLFormElement | null>(null)
+// A field told wrong on its row; were the row not on screen, on the actions' line.
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
 
 const reset = () => {
   Object.assign(form, initial.value)
-  invalid.value = false
+  issues.clear()
   message.value = ''
   msgTone.value = ''
 }
 
 const save = async () => {
-  invalid.value = !form.name.trim()
-  if (invalid.value || !changed.value) return
+  if (!form.name.trim()) return issues.fail('name', t('admin.proxies.nameRequired'))
+  if (!changed.value) return
   const payload: UpdateProxyRequest = {}
   if (form.name !== initial.value.name) payload.name = form.name.trim()
   if (form.status !== initial.value.status) payload.status = form.status

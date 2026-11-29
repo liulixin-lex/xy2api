@@ -55,7 +55,7 @@
           <SettingsRow :label="draft.group_ids.length ? t('channelMonitorV2.settings.groupsSelected', { count: draft.group_ids.length }) : t('channelMonitorV2.settings.groupsAll')" stack>
             <div v-if="groups.length" class="msp-checks">
               <label v-for="group in groups" :key="group.id" class="msp-check">
-                <input type="checkbox" class="pl-check" :disabled="!canManage" :checked="draft.group_ids.includes(group.id)" @change="toggleGroup(group.id)" />
+                <input type="checkbox" class="ld-check" :disabled="!canManage" :checked="draft.group_ids.includes(group.id)" @change="toggleGroup(group.id)" />
                 <span class="msp-check__name">{{ group.name }}</span>
                 <small class="msp-check__meta">{{ platformLabel(group.platform) }} · #{{ group.id }}</small>
               </label>
@@ -68,9 +68,9 @@
           <SettingsRow :label="t('channelMonitorV2.settings.ignoredSummary', { ignored: draft.ignored_error_categories?.length || 0, counted: countedErrorCategoryCount })" stack>
             <div class="msp-checks">
               <label v-for="category in errorCategories" :key="category" class="msp-check">
-                <input type="checkbox" class="pl-check" :disabled="!canManage" :checked="isCategoryIgnored(category)" @change="toggleIgnoredCategory(category)" />
+                <input type="checkbox" class="ld-check" :disabled="!canManage" :checked="isCategoryIgnored(category)" @change="toggleIgnoredCategory(category)" />
                 <span class="msp-check__name">{{ categoryLabel(category) }}</span>
-                <small class="msp-check__meta pl-code">{{ category }}</small>
+                <small class="msp-check__meta ld-code">{{ category }}</small>
               </label>
             </div>
           </SettingsRow>
@@ -120,7 +120,7 @@ import StatusDot from '@/components/common/StatusDot.vue'
 import SettingsDesk from '@/views/admin/settings/desk/SettingsDesk.vue'
 import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
 import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
-import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { getChannelMonitorMode, isChannelMonitorV2Mode } from '@/utils/featureFlags'

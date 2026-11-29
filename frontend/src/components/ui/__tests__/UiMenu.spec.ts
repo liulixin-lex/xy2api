@@ -108,6 +108,19 @@ describe('UiMenu · running an item', () => {
     expect(document.body.querySelector('.pop')).toBeNull()
   })
 
+  it('reports the pick before it closes, so a parent that forgets its row on close still has it', async () => {
+    let closedBeforePick: boolean | null = null
+    let wrapper: ReturnType<typeof menu>['w'] | null = null
+    const { w } = menu({ onSelect: () => { closedBeforePick = !!wrapper?.emitted('update:open') } })
+    wrapper = w
+    await w.setProps({ open: true })
+    await settle()
+    item('zh').click()
+    await nextTick()
+    expect(closedBeforePick).toBe(false)
+    expect(w.emitted('update:open')).toEqual([[false]])
+  })
+
   it('a disabled item does nothing', async () => {
     const { w } = menu()
     await w.setProps({ open: true })

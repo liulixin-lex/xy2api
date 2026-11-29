@@ -60,7 +60,7 @@
             </template>
             <template v-if="order.refund_amount">
               <dt>{{ t('payment.admin.refundAmount') }}</dt>
-              <dd class="num cd-ink-err">{{ credited }}{{ order.refund_amount.toFixed(2) }}</dd>
+              <dd class="num ld-err">{{ credited }}{{ order.refund_amount.toFixed(2) }}</dd>
             </template>
             <template v-if="order.refund_reason">
               <dt>{{ t('payment.admin.refundReason') }}</dt>

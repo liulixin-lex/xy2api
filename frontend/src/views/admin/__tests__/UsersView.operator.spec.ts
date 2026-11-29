@@ -135,7 +135,7 @@ async function openMenu(wrapper: ReturnType<typeof mountView>, id: number) {
 }
 
 const menuTexts = (wrapper: ReturnType<typeof mountView>) =>
-  wrapper.findAll('.action-menu-content button').map((b) => b.text())
+  wrapper.findAll('.menu .menu__item').map((b) => b.text())
 
 describe('UsersView row actions by role', () => {
   beforeEach(() => {

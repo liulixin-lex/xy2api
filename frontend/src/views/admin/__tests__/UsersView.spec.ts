@@ -191,8 +191,8 @@ const mountBulkDeleteView = () => mount(UsersView, {
 
 /** The row's enable / disable: the first item of its "⋯" menu (batch 3), opened first when it is closed. */
 const getToggleStatusButton = async (wrapper: ReturnType<typeof mountBulkDeleteView>, id: number) => {
-  if (!wrapper.find('[data-test="menu-toggle-status"]').exists()) await wrapper.get(`[data-test="actions-${id}"] [data-test="row-more"]`).trigger('click')
-  return wrapper.get('[data-test="menu-toggle-status"]')
+  if (!wrapper.find('.menu__item[data-key="toggle-status"]').exists()) await wrapper.get(`[data-test="actions-${id}"] [data-test="row-more"]`).trigger('click')
+  return wrapper.get('.menu__item[data-key="toggle-status"]')
 }
 
 describe('admin UsersView', () => {
@@ -420,7 +420,7 @@ describe('admin UsersView', () => {
     wrapper.unmount()
   })
 
-  it('shows the address and the user name in the identity on a phone; a user name that does not fit folds into the tip a tap shows (7o-5, T1)', async () => {
+  it('shows the address and the user name in the identity on a phone, both whole: a long one wraps, nothing folds (7o-5, T1, 3F)', async () => {
     const matchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: !query.includes('min-width'),
@@ -441,11 +441,7 @@ describe('admin UsersView', () => {
       expect(primary.text()).toBe(email)
       expect(cell.get('.table-identity__secondary').text()).toBe('acceptance')
       expect(wrapper.get('[data-test="columns"]').text().split(',')).not.toContain('username')
-      const secondary = cell.get('.table-identity__secondary')
-      Object.defineProperty(secondary.element, 'scrollWidth', { configurable: true, value: 400 })
-      Object.defineProperty(secondary.element, 'clientWidth', { configurable: true, value: 160 })
-      await cell.trigger('click')
-      expect(document.getElementById('sq-tip')!.textContent).toBe(`${email}\nacceptance`)
+      expect(cell.find('.is-folded').exists()).toBe(false)
       wrapper.unmount()
     } finally {
       window.matchMedia = matchMedia
@@ -666,7 +662,7 @@ describe('admin UsersView', () => {
     const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {})
     await wrapper.get('[data-test="usage-sort-trigger-usage"]').trigger('click')
     await flushPromises()
-    await wrapper.get('[data-test="usage-sort-usage-today"]').trigger('click')
+    await wrapper.get('.menu__item[data-key="today"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.get('[data-test="row-order"]').text()).toBe('usage-first@example.com,last-used-first@example.com')
@@ -861,9 +857,9 @@ describe('admin UsersView', () => {
       expect(more.attributes('aria-label')).toBe('common.more phone@example.test')
       await more.trigger('click')
       await flushPromises()
-      const items = wrapper.findAll('.action-menu-content button').map((el) => el.attributes('data-test') ?? '')
-      expect(items.slice(0, 2)).toEqual(['menu-edit', 'menu-toggle-status'])
-      await wrapper.get('[data-test="menu-toggle-status"]').trigger('click')
+      const items = wrapper.findAll('.menu__item').map((el) => el.attributes('data-key') ?? '')
+      expect(items.slice(0, 2)).toEqual(['edit', 'toggle-status'])
+      await wrapper.get('.menu__item[data-key="toggle-status"]').trigger('click')
       await flushPromises()
       expect(toggleStatus).toHaveBeenCalled()
       wrapper.unmount()
@@ -885,7 +881,7 @@ describe('admin UsersView', () => {
 
   // Follow-ups after #96 (package A): the phone info row is "N 条 · ● 实时 [刷新][列][⋯]"; "⋯" holds the attributes
   // config and the bulk actions with their text, and the search shows a short hint.
-  it('puts the attributes config and the bulk actions behind the phone toolbar\'s "⋯", with a short search hint', async () => {
+  it('puts the attributes config on the phone toolbar, the bulk actions in the dock only, with a short search hint', async () => {
     const matchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: query !== '(min-width: 768px)' && query !== '(min-width: 1024px)',
@@ -901,69 +897,18 @@ describe('admin UsersView', () => {
       await flushPromises()
       expect(wrapper.get('.table-toolbar__input').attributes('placeholder')).toBe('admin.users.searchUsersShort')
       expect(wrapper.find('[data-test="bulk-actions"]').exists()).toBe(false)
-      expect(wrapper.find('button[aria-label="admin.users.attributes.configButton"]').exists()).toBe(false)
-
-      // Nothing ticked: "⋯" opens anyway; the attributes config works, the bulk items are there but disabled.
+      // 3F: the phone's tools are the attributes config alone; the bulk actions are the bottom dock's, not a menu's.
       const tools = wrapper.get('[data-test="users-tools"]')
-      expect(tools.attributes('aria-label')).toBe('admin.users.moreActions')
-      expect(tools.attributes('disabled')).toBeUndefined()
-      await tools.trigger('click')
-      const items = () => wrapper.findAll('[data-test="bulk-menu"] [role="menuitem"]')
-      expect(items().map((item) => item.attributes('data-test')))
-        .toEqual(['tools-attributes', 'bulk-edit-limits', 'bulk-enable-users', 'bulk-disable-users', 'bulk-delete-users'])
-      expect(items().map((item) => item.attributes('disabled') !== undefined)).toEqual([false, true, true, true, true])
-      expect(wrapper.get('[data-test="tools-bulk-caption"]').text()).toBe('admin.users.bulkNoneSelected')
-      await wrapper.get('[data-test="tools-attributes"]').trigger('click')
+      expect(tools.attributes('aria-label')).toBe('admin.users.attributes.configButton')
       expect(wrapper.find('[data-test="bulk-menu"]').exists()).toBe(false)
+      await tools.trigger('click')
       expect(wrapper.get('user-attributes-config-modal-stub').attributes('show')).toBe('true')
-
-      // A row ticked: the count in the menu, the bulk items enabled.
-      await wrapper.get('[data-test="select-42"]').trigger('click')
-      await tools.trigger('click')
-      expect(items().map((item) => item.attributes('disabled') !== undefined)).toEqual([false, false, false, false, false])
-      expect(wrapper.get('[data-test="tools-bulk-caption"]').text()).toBe('admin.users.bulkSelected:1')
       wrapper.unmount()
     } finally {
       window.matchMedia = matchMedia
     }
   })
 
-  // Follow-ups review (Astra): "⋯" opened at 390 with nothing ticked, then the window widened to 834 — the wide bulk
-  // button is disabled there, so the menu has to close itself.
-  it('closes the phone "⋯" menu on leaving the phone layout with nothing ticked', async () => {
-    const matchMedia = window.matchMedia
-    let wide = false
-    const listeners = new Set<(event: { matches: boolean }) => void>()
-    window.matchMedia = ((query: string) => {
-      const tablet = query === '(min-width: 768px)'
-      return {
-        get matches() { return tablet ? wide : query !== '(min-width: 1024px)' },
-        media: query,
-        addEventListener: (_: string, listener: (event: { matches: boolean }) => void) => { if (tablet) listeners.add(listener) },
-        removeEventListener: (_: string, listener: (event: { matches: boolean }) => void) => { listeners.delete(listener) },
-        addListener: () => {},
-        removeListener: () => {}
-      }
-    }) as unknown as typeof window.matchMedia
-    try {
-      listUsers.mockResolvedValue({ items: [createAdminUser({ id: 42 })], total: 1, page: 1, page_size: 20, pages: 1 })
-      const wrapper = mountBulkDeleteView()
-      await flushPromises()
-      await wrapper.get('[data-test="users-tools"]').trigger('click')
-      expect(wrapper.find('[data-test="bulk-menu"]').exists()).toBe(true)
-
-      wide = true
-      for (const listener of listeners) listener({ matches: true })
-      await flushPromises()
-      expect(wrapper.find('[data-test="bulk-bar"]').exists()).toBe(false)
-      expect(wrapper.find('[data-test="bulk-menu"]').exists()).toBe(false)
-      wrapper.unmount()
-    } finally {
-      window.matchMedia = matchMedia
-    }
-  })
-
-  // Astra review: the page's own usage sort, on while its column is hidden (a phone), still fetches and orders.
   it('fetches usage and orders by it while the usage sort is on and its column hidden', async () => {
     const matchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
@@ -995,36 +940,6 @@ describe('admin UsersView', () => {
     } finally {
       window.matchMedia = matchMedia
       localStorage.removeItem('admin-users-usage-sort')
-    }
-  })
-
-  // Astra review: a super admin's menu (nine items, 395px) ran past a 320px-high screen; it is placed by its real
-  // height and scrolls inside itself when taller than the room.
-  it('places the row menu by its real height, scrolling inside when the screen is shorter', async () => {
-    const proto = HTMLElement.prototype
-    const scrollHeight = Object.getOwnPropertyDescriptor(proto, 'scrollHeight')
-    const offsetWidth = Object.getOwnPropertyDescriptor(proto, 'offsetWidth')
-    Object.defineProperty(proto, 'scrollHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('action-menu-content') ? 395 : 0 } })
-    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get() { return (this as HTMLElement).classList.contains('action-menu-content') ? 192 : 0 } })
-    const height = window.innerHeight
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 320 })
-    try {
-      listUsers.mockResolvedValue({ items: [createAdminUser({ id: 42 })], total: 1, page: 1, page_size: 20, pages: 1 })
-      const wrapper = mountBulkDeleteView()
-      await flushPromises()
-      await wrapper.get('[data-test="actions-42"] .action-menu-trigger').trigger('click')
-      await flushPromises()
-      const menu = wrapper.get('.action-menu-content').element as HTMLElement
-      expect(menu.style.maxHeight).toBe('304px')
-      expect(menu.style.overflowY).toBe('auto')
-      expect(menu.style.top).toBe('8px')
-      wrapper.unmount()
-    } finally {
-      if (scrollHeight) Object.defineProperty(proto, 'scrollHeight', scrollHeight)
-      else delete (proto as { scrollHeight?: number }).scrollHeight
-      if (offsetWidth) Object.defineProperty(proto, 'offsetWidth', offsetWidth)
-      else delete (proto as { offsetWidth?: number }).offsetWidth
-      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height })
     }
   })
 

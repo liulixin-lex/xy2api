@@ -30,7 +30,7 @@
             <p class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-dark-400">
               {{ t('adminCompliance.version') }}
             </p>
-            <p class="mt-1 break-all font-mono text-gray-900 dark:text-white">
+            <p class="mt-1 wrap-anywhere font-mono text-gray-900 dark:text-white">
               {{ complianceStore.status?.version || 'v2026.06.10' }}
             </p>
           </div>

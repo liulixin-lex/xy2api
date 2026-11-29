@@ -2,7 +2,7 @@ import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { getActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import Toggle from '@/components/common/Toggle.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminFlagId, AdminLevel, MeAccess } from '@/types/adminAccess'
 import ChannelsView from '@/views/admin/ChannelsView.vue'
@@ -67,7 +67,7 @@ function mountView() {
 }
 
 const toggleOf = (wrapper: ReturnType<typeof mountView>, id: number) =>
-  wrapper.get(`[data-test="channel-${id}"]`).getComponent(Toggle)
+  wrapper.get(`[data-test="channel-${id}"]`).getComponent(UiSwitch)
 
 describe('ChannelsView status toggle for operators', () => {
   beforeEach(() => {
@@ -132,7 +132,7 @@ it.each([false, true, 'admin'] as const)('locks grouped account-stats pricing an
   await wrapper.get('[data-test="row-edit"]').trigger('click')
   await flushPromises()
   expect(wrapper.get('[data-testid="account-stats-pricing"]').attributes('disabled') !== undefined).toBe(!flag)
-  const pricingToggle = wrapper.findAllComponents(Toggle).find(toggle => toggle.props('modelValue') === true && toggle.attributes('disabled') !== undefined)
+  const pricingToggle = wrapper.findAllComponents(UiSwitch).find(toggle => toggle.props('modelValue') === true && toggle.attributes('disabled') !== undefined)
   if (!flag) expect(pricingToggle).toBeDefined()
   await wrapper.get('#channel-form').trigger('submit')
   await flushPromises()

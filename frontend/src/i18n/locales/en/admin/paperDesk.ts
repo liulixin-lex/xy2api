@@ -1,12 +1,6 @@
-// The redesigned list pages of batch 3C (proxies, subscriptions, channels, channel monitor): the shared tool row and
-// each page's bar, drawer and quick edit.
+// The redesigned list pages of batch 3C (proxies, subscriptions, channels, channel monitor): each page's bar, drawer
+// and quick edit. The shared tool row's words are admin.listDesk (listDesk.ts).
 export default {
-  paperList: {
-    moreFilters: 'Filters',
-    clearFilters: 'Clear filters',
-    range: '{from}–{to} / {total}',
-    moreActions: 'More actions'
-  },
   proxiesDesk: {
     all: 'All',
     searchChip: 'Search',
@@ -14,9 +8,7 @@ export default {
     hidePassword: 'Hide password',
     tools: {
       testAll: 'Test all connections',
-      qualityAll: 'Quality check all',
-      testSelected: 'Test {n} ticked',
-      qualitySelected: 'Check {n} ticked'
+      qualityAll: 'Quality check all'
     },
     drawer: {
       tabs: { overview: 'Overview', accounts: 'Accounts', edit: 'Edit' },

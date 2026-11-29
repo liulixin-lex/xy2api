@@ -27,7 +27,7 @@
           />
           <button
             type="button"
-            class="pl-op flex-none"
+            class="ld-op flex-none"
             :title="t('common.delete')"
             @click="removeRow(i)"
           >
@@ -47,7 +47,7 @@
           {{ t('admin.channelMonitor.advanced.headerAddRow') }}
         </button>
       </div>
-      <p v-if="headersError" class="input-hint pl-err">{{ headersError }}</p>
+      <p v-if="headersError" class="input-hint ld-err">{{ headersError }}</p>
       <p v-else class="input-hint">
         {{ t('admin.channelMonitor.advanced.headersHint') }}
       </p>
@@ -61,7 +61,7 @@
           v-for="opt in bodyModeOptions"
           :key="opt.value"
           type="button"
-          class="pl-opt"
+          class="ld-opt"
           :class="bodyModeButtonClass(opt.value)"
           @click="updateBodyMode(opt.value)"
         >
@@ -97,7 +97,7 @@
         spellcheck="false"
         @blur="commitBody"
       />
-      <p v-if="bodyError" class="input-hint pl-err">{{ bodyError }}</p>
+      <p v-if="bodyError" class="input-hint ld-err">{{ bodyError }}</p>
       <p v-else class="input-hint">
         {{ t('admin.channelMonitor.advanced.bodyJsonHint') }}
       </p>

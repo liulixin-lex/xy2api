@@ -15,7 +15,7 @@
         @click.self="handleClose"
       >
         <!-- Modal panel -->
-        <div ref="dialogRef" :class="['modal-content', asSheet ? 'modal-content--sheet' : widthClasses]" tabindex="-1" @click.stop>
+        <div ref="dialogRef" :class="['modal-content', asSheet ? 'modal-content--sheet' : widthClasses, { 'modal-content--full': fullSheet }]" tabindex="-1" @click.stop>
           <!-- A phone: the dialog is a bottom sheet; its grab closes it, or pull it down (from the grab or the head) -->
           <UiSheetGrab v-if="phone && closable" :sheet="dialogRef" :handles="[headerRef]" :enabled="show" @close="emit('close')" />
           <!-- Header -->
@@ -112,6 +112,9 @@ const emit = defineEmits<Emits>()
 /** A phone (≤820px): every dialog rises from the bottom edge as a sheet (theme/phone.css) */
 const phone = usePhoneShell()
 const asSheet = computed(() => props.placement === 'sheet' || phone.value)
+/** On a phone every dialog but a confirmation (narrow) is a full-height sheet, its actions at the screen's foot (page
+ *  guide §4); a sheet placed as one (filters, column settings) and a confirmation keep their content's height. */
+const fullSheet = computed(() => phone.value && props.placement === 'center' && props.width !== 'narrow')
 /** The grab and a pull close it only where the dialog can be closed (its close button or Esc) */
 const closable = computed(() => props.showCloseButton || props.closeOnEscape)
 

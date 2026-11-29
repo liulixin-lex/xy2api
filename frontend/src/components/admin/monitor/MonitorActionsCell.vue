@@ -1,10 +1,10 @@
 <template>
   <!-- The row's four actions as 30px icon buttons (40px on touch, 8px apart), each named for a screen reader and in its
        tip: check now, duplicate, edit, delete. -->
-  <div class="pl-ops">
+  <div class="ld-ops">
     <button
       type="button"
-      class="pl-op"
+      class="ld-op"
       :disabled="running"
       v-tip="t('admin.channelMonitor.runNow')"
       data-testid="monitor-run"
@@ -15,7 +15,7 @@
     </button>
     <button
       type="button"
-      class="pl-op"
+      class="ld-op"
       data-testid="monitor-duplicate"
       :title="duplicateTitle"
       :disabled="duplicating || Boolean(row.api_key_decrypt_failed)"
@@ -24,11 +24,11 @@
       <Icon name="copy" size="sm" />
       <span class="sr-only">{{ duplicating ? t('admin.channelMonitor.duplicating') : t('admin.channelMonitor.duplicate') }}</span>
     </button>
-    <button type="button" class="pl-op" v-tip="t('common.edit')" data-testid="monitor-edit" @click.stop="$emit('edit', row)">
+    <button type="button" class="ld-op" v-tip="t('common.edit')" data-testid="monitor-edit" @click.stop="$emit('edit', row)">
       <Icon name="edit" size="sm" />
       <span class="sr-only">{{ t('common.edit') }}</span>
     </button>
-    <button type="button" class="pl-op mac-delete" v-tip="t('common.delete')" data-testid="monitor-delete" @click.stop="$emit('delete', row)">
+    <button type="button" class="ld-op mac-delete" v-tip="t('common.delete')" data-testid="monitor-delete" @click.stop="$emit('delete', row)">
       <Icon name="trash" size="sm" />
       <span class="sr-only">{{ t('common.delete') }}</span>
     </button>

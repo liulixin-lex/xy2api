@@ -23,13 +23,13 @@
             </label>
           </template>
           <template #sheet>
-            <div class="cd-sheet__field" data-filter="status">
-              <span class="cd-sheet__k">{{ t('admin.promo.columns.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.promo.columns.status') }}</span>
               <Select :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.promo.columns.status')" @update:model-value="setStatus($event)" />
             </div>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="removeChip()" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip()" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
@@ -114,7 +114,7 @@
             </template>
 
             <template #cell-expires_at="{ value, row }">
-              <span v-if="value" class="ld-num" :class="promoState(row, t).tone === 'back' ? 'cd-ink-warn' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <span v-if="value" class="ld-num" :class="promoState(row, t).tone === 'back' ? 'ld-warn' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
               <span v-else class="ld-muted">{{ t('admin.promo.neverExpires') }}</span>
             </template>
 
@@ -142,6 +142,7 @@
                 </button>
               </div>
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.promo.noCodesYet') }}</p></template>
           </DataTable>
         </div>
         <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
@@ -184,15 +185,15 @@
             <input id="promo-create-code" v-model="createForm.code" type="text" class="input font-mono uppercase" :placeholder="t('admin.promoDesk.codeHint')" />
           </div>
         </div>
-        <div data-field="bonus" :class="{ 'is-invalid': issues.is('bonus') }">
+        <div data-field="bonus">
           <label class="input-label" for="promo-create-bonus">{{ t('admin.promo.bonusAmount') }}</label>
           <input id="promo-create-bonus" v-model.number="createForm.bonus_amount" type="number" step="0.01" min="0" class="input fd-num" data-test="promo-create-bonus" />
-          <p v-if="issues.text('bonus')" class="input-error-text" role="alert">{{ issues.text('bonus') }}</p>
+          <FormIssueText :issues="issues" field="bonus" />
         </div>
-        <div data-field="max" :class="{ 'is-invalid': issues.is('max') }">
+        <div data-field="max">
           <label class="input-label" for="promo-create-max">{{ t('admin.promo.maxUses') }}</label>
           <input id="promo-create-max" v-model.number="createForm.max_uses" type="number" min="0" class="input fd-num" />
-          <p v-if="issues.text('max')" class="input-error-text" role="alert">{{ issues.text('max') }}</p>
+          <FormIssueText v-if="issues.text('max')" :issues="issues" field="max" />
           <p v-else class="input-hint">{{ t('admin.promoDesk.zeroUnlimited') }}</p>
         </div>
         <div data-field="expires">
@@ -217,20 +218,20 @@
     <!-- Edit -->
     <BaseDialog :show="showEditDialog" :title="t('admin.promo.editCode')" width="normal" @close="closeEditDialog">
       <form id="edit-promo-form" ref="editFormRef" class="fd space-y-5" novalidate data-test="promo-edit-form" @submit.prevent="handleUpdate">
-        <div data-field="code" :class="{ 'is-invalid': issues.is('code') }">
+        <div data-field="code">
           <label class="input-label" for="promo-edit-code">{{ t('admin.promo.code') }}</label>
           <input id="promo-edit-code" v-model="editForm.code" type="text" class="input font-mono uppercase" />
-          <p v-if="issues.text('code')" class="input-error-text" role="alert">{{ issues.text('code') }}</p>
+          <FormIssueText :issues="issues" field="code" />
         </div>
-        <div data-field="bonus" :class="{ 'is-invalid': issues.is('bonus') }">
+        <div data-field="bonus">
           <label class="input-label" for="promo-edit-bonus">{{ t('admin.promo.bonusAmount') }}</label>
           <input id="promo-edit-bonus" v-model.number="editForm.bonus_amount" type="number" step="0.01" min="0" class="input fd-num" />
-          <p v-if="issues.text('bonus')" class="input-error-text" role="alert">{{ issues.text('bonus') }}</p>
+          <FormIssueText :issues="issues" field="bonus" />
         </div>
-        <div data-field="max" :class="{ 'is-invalid': issues.is('max') }">
+        <div data-field="max">
           <label class="input-label" for="promo-edit-max">{{ t('admin.promo.maxUses') }}</label>
           <input id="promo-edit-max" v-model.number="editForm.max_uses" type="number" min="0" class="input fd-num" />
-          <p v-if="issues.text('max')" class="input-error-text" role="alert">{{ issues.text('max') }}</p>
+          <FormIssueText v-if="issues.text('max')" :issues="issues" field="max" />
           <p v-else class="input-hint">{{ t('admin.promoDesk.zeroUnlimited') }}</p>
         </div>
         <div data-field="status">
@@ -285,6 +286,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { useFormIssues } from '@/composables/useFormIssues'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
 import { formatDateTimeLocalInput, formatListDateTime } from '@/utils/format'
 import type { PromoCode } from '@/types'

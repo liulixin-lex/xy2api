@@ -5,7 +5,7 @@
     width="wide"
     @close="$emit('close')"
   >
-    <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="pf pf--wide space-y-4">
+    <form id="channel-monitor-form" @submit.prevent="handleSubmit" class="fd fd--wide space-y-4">
       <div>
         <label class="input-label">{{ t('admin.channelMonitor.form.name') }} <span class="mfd-req">*</span></label>
         <input v-model="form.name" type="text" required class="input" :placeholder="t('admin.channelMonitor.form.namePlaceholder')" />
@@ -172,7 +172,7 @@
 
       <div class="flex items-center justify-between">
         <label class="input-label mb-0">{{ t('admin.channelMonitor.form.enabled') }}</label>
-        <Toggle v-model="form.enabled" />
+        <UiSwitch v-model="form.enabled" />
       </div>
 
       <!-- 高级设置区：请求模板 + 自定义 headers/body（仅探活模式有意义） -->
@@ -241,7 +241,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/paperList/paperForm.css'
+import '@/components/admin/listDesk/formDialog.css'
 import { ref, reactive, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -261,8 +261,8 @@ import type {
 import type { ChannelMonitorTemplate } from '@/api/admin/channelMonitorTemplate'
 import type { ApiKey } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
-import Toggle from '@/components/common/Toggle.vue'
 import Select from '@/components/common/Select.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import ModelTagInput from '@/components/admin/channel/ModelTagInput.vue'
 import MonitorKeyPickerDialog from '@/components/admin/monitor/MonitorKeyPickerDialog.vue'
 import MonitorAdvancedRequestConfig from '@/components/admin/monitor/MonitorAdvancedRequestConfig.vue'

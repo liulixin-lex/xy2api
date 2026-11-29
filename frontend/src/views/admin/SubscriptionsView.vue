@@ -12,18 +12,18 @@
       </template>
       <template v-if="bulkOn" #bulk>
         <UiBulkBar :count="selectedCount" data-test="subscription-bulk-actions" @clear="clearSelection">
-          <div class="pl-bulk">
+          <div class="ld-bulk">
             <template v-for="(action, i) in permittedBulkActions" :key="action">
-              <span v-if="i > 0 && action === 'revoke'" class="pl-bulk__sep" aria-hidden="true"></span>
+              <span v-if="i > 0 && action === 'revoke'" class="ld-bulk__sep" aria-hidden="true"></span>
               <button
                 type="button"
                 class="btn btn--ghost btn--sm"
-                :class="{ 'pl-bulk__danger': action === 'revoke' }"
+                :class="{ 'ld-bulk__danger': action === 'revoke' }"
                 :data-test="`bulk-${action}`"
                 :disabled="loading || bulkTargets[action].length === 0"
                 @click="openBulkAction(action)"
               >
-                <Icon :name="BULK_ICON[action]" size="sm" />{{ t(`admin.subscriptionsDesk.bulk.${action}`) }}<span class="sv-bulk-n pl-num">{{ bulkTargets[action].length }}</span>
+                <Icon :name="BULK_ICON[action]" size="sm" />{{ t(`admin.subscriptionsDesk.bulk.${action}`) }}<span class="sv-bulk-n ld-num">{{ bulkTargets[action].length }}</span>
               </button>
             </template>
           </div>
@@ -31,7 +31,7 @@
       </template>
     </PageBar>
 
-    <TablePageLayout class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <!-- A phone (mobile list plan): the narrow toolbar; the user search on its own row, the filters scrolled sideways. -->
       <template v-if="phone" #filters>
         <!-- A phone (mobile list plan): the user search, "Filters" (a bottom sheet with the status, the group and the
@@ -51,16 +51,16 @@
             />
           </template>
           <template #sheet>
-            <label class="sv-sheet__field">
-              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.status') }}</span>
+            <label class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.subscriptions.columns.status') }}</span>
               <Select :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.subscriptions.columns.status')" @update:model-value="setFilter('status', String($event ?? ''))" />
             </label>
-            <label class="sv-sheet__field">
-              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.group') }}</span>
+            <label class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.subscriptions.columns.group') }}</span>
               <Select :model-value="filters.group_id" :options="groupOptions" :aria-label="t('admin.subscriptions.columns.group')" @update:model-value="setFilter('group_id', String($event ?? ''))" />
             </label>
-            <label class="sv-sheet__field">
-              <span class="sv-sheet__k">{{ t('admin.subscriptionsDesk.platform') }}</span>
+            <label class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.subscriptionsDesk.platform') }}</span>
               <Select :model-value="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.subscriptionsDesk.platform')" @update:model-value="setFilter('platform', String($event ?? ''))" />
             </label>
           </template>
@@ -83,7 +83,7 @@
 
       <template #table>
         <!-- From 768px the paper's first block: the user, the status, the group and the platform, the range, the tools. -->
-        <PaperToolRow v-if="!phone" search="" placeholder="" :range="pageRange" :sort-hint="sortHint">
+        <ListToolRow v-if="!phone" search="" placeholder="" :range="pageRange" :sort-hint="sortHint">
           <template #search>
             <SubscriptionUserFilter
               v-model:keyword="filterUserKeyword"
@@ -98,19 +98,19 @@
             />
           </template>
           <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
-          <Select :model-value="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" :aria-label="t('admin.subscriptions.columns.group')" size="sm" class="pl-select pl-select--wide" data-test="subscription-group-filter" @update:model-value="setFilter('group_id', String($event ?? ''))" />
-          <Select :model-value="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" :aria-label="t('admin.subscriptionsDesk.platform')" size="sm" class="pl-select" data-test="subscription-platform-filter" @update:model-value="setFilter('platform', String($event ?? ''))" />
+          <Select :model-value="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" :aria-label="t('admin.subscriptions.columns.group')" size="sm" class="ld-select ld-select--wide" data-test="subscription-group-filter" @update:model-value="setFilter('group_id', String($event ?? ''))" />
+          <Select :model-value="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" :aria-label="t('admin.subscriptionsDesk.platform')" size="sm" class="ld-select" data-test="subscription-platform-filter" @update:model-value="setFilter('platform', String($event ?? ''))" />
           <template #tools>
-            <button ref="columnButtonRef" type="button" class="pl-tool-icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" v-tip="t('admin.users.columnSettings')" data-test="subscription-columns" @click="showColumnDropdown = !showColumnDropdown">
+            <button ref="columnButtonRef" type="button" class="ld-tool-icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" v-tip="t('admin.users.columnSettings')" data-test="subscription-columns" @click="showColumnDropdown = !showColumnDropdown">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
             </button>
-            <button type="button" class="pl-tool-icon" :aria-label="t('admin.subscriptions.guide.showGuide')" v-tip="t('admin.subscriptions.guide.showGuide')" data-test="subscription-guide" @click="showGuideModal = true">
+            <button type="button" class="ld-tool-icon" :aria-label="t('admin.subscriptions.guide.showGuide')" v-tip="t('admin.subscriptions.guide.showGuide')" data-test="subscription-guide" @click="showGuideModal = true">
               <Icon name="questionCircle" size="sm" />
             </button>
           </template>
-        </PaperToolRow>
+        </ListToolRow>
 
-        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
           ref="dataTableRef"
           :scroll-label="t('admin.subscriptions.title')"
@@ -135,15 +135,15 @@
                link is in the drawer there). -->
           <template #cell-user="{ row }">
             <div class="sv-user">
-              <div v-if="!phone" class="pl-c sv-user__name">
-                <span class="pl-c__p pl-c__p--strong" data-test="subscription-user-name">{{ subscriptionUserName(row) }}</span>
-                <span class="pl-c__s">{{ userSecondLine(row) }}</span>
+              <div v-if="!phone" class="ld-c sv-user__name">
+                <span class="ld-c__p ld-c__p--strong" data-test="subscription-user-name">{{ subscriptionUserName(row) }}</span>
+                <span class="ld-c__s">{{ userSecondLine(row) }}</span>
               </div>
               <TableIdentityCell v-else class="max-w-[200px]" :primary="subscriptionUserName(row)" data-test="subscription-user-name" />
               <RouterLink
                 v-if="!phone"
                 :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
-                class="pl-op sv-user__link"
+                class="ld-op sv-user__link"
                 :aria-label="`${t('admin.usage.title')} · ${subscriptionUserName(row)}`"
                 v-tip="t('admin.usage.title')"
                 data-test="subscription-user-link"
@@ -152,9 +152,9 @@
           </template>
 
           <template #cell-group="{ row }">
-            <div v-if="row.group" class="pl-c sv-group">
-              <span class="pl-c__p">{{ row.group.name }}</span>
-              <span class="pl-c__s">{{ platformName(row.group.platform) }}<span class="pl-sep">·</span><span class="pl-num">×{{ row.group.rate_multiplier }}</span></span>
+            <div v-if="row.group" class="ld-c sv-group">
+              <span class="ld-c__p">{{ row.group.name }}</span>
+              <span class="ld-c__s">{{ platformName(row.group.platform) }}<span class="ld-sep">·</span><span class="ld-num">×{{ row.group.rate_multiplier }}</span></span>
             </div>
             <CellEmpty v-else />
           </template>
@@ -164,53 +164,49 @@
             <div v-if="windows(row).length" class="sv-usage">
               <div v-for="window in windows(row)" :key="window.key" class="sv-win" v-tip="window.reset" tabindex="0">
                 <span class="sv-win__k">{{ window.label }}</span>
-                <span class="sv-win__v pl-num"><span :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span><span class="pl-muted"> / {{ money(window.limit) }}</span></span>
-                <span class="pl-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
+                <span class="sv-win__v ld-num"><span :class="window.tone ? `pl-${window.tone}` : ''">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
+                <span class="ld-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
               </div>
             </div>
-            <span v-else class="pl-muted">{{ t('admin.subscriptions.unlimited') }}</span>
+            <span v-else class="ld-muted">{{ t('admin.subscriptions.unlimited') }}</span>
           </template>
 
           <template #cell-expires_at="{ value }">
-            <div v-if="value" class="pl-c">
-              <span class="pl-c__p pl-num" :class="{ 'pl-warn': expiringSoon(value) }">{{ formatListDateTime(value, { seconds: false }) }}</span>
-              <span v-if="remaining(value)" class="pl-c__s">{{ remaining(value) }}</span>
+            <div v-if="value" class="ld-c">
+              <span class="ld-c__p ld-num" :class="{ 'ld-warn': expiringSoon(value) }">{{ formatListDateTime(value, { seconds: false }) }}</span>
+              <span v-if="remaining(value)" class="ld-c__s">{{ remaining(value) }}</span>
             </div>
-            <span v-else class="pl-muted">{{ t('admin.subscriptions.noExpiration') }}</span>
+            <span v-else class="ld-muted">{{ t('admin.subscriptions.noExpiration') }}</span>
           </template>
 
           <template #cell-status="{ value }">
-            <span class="pl-state" :class="{ 'is-quiet': value === 'active' }"><StatusDot :tone="value === 'active' ? 'ok' : value === 'expired' ? 'back' : 'off'" />{{ t(`admin.subscriptions.status.${value}`) }}</span>
+            <span class="ld-state" :class="{ 'is-quiet': value === 'active' }"><StatusDot :tone="value === 'active' ? 'ok' : value === 'expired' ? 'back' : 'off'" />{{ t(`admin.subscriptions.status.${value}`) }}</span>
           </template>
 
           <!-- From 768px: adjust (the row's edit) and "⋯"; a phone: "⋯" alone in the frozen 44px column. -->
           <template #cell-actions="{ row }">
-            <div v-if="phone" class="pl-more">
-              <button type="button" class="pl-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${subscriptionUserName(row)}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+            <div v-if="phone" class="ld-more">
+              <button type="button" class="ld-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${subscriptionUserName(row)}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
                 <Icon name="more" size="sm" />
               </button>
             </div>
-            <div v-else class="pl-ops">
-              <button v-if="canAdjustBalance && (row.status === 'active' || row.status === 'expired')" type="button" class="pl-op" :aria-label="`${t('admin.subscriptions.adjust')} ${subscriptionUserName(row)}`" v-tip="t('admin.subscriptions.adjust')" data-test="row-adjust" @click.stop="handleExtend(row)">
+            <div v-else class="ld-ops">
+              <button v-if="canAdjustBalance && (row.status === 'active' || row.status === 'expired')" type="button" class="ld-op" :aria-label="`${t('admin.subscriptions.adjust')} ${subscriptionUserName(row)}`" v-tip="t('admin.subscriptions.adjust')" data-test="row-adjust" @click.stop="handleExtend(row)">
                 <Icon name="calendar" size="sm" />
               </button>
-              <button type="button" class="pl-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${subscriptionUserName(row)}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+              <button type="button" class="ld-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${subscriptionUserName(row)}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
                 <Icon name="more" size="sm" />
               </button>
             </div>
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.subscriptions.noSubscriptionsYet')"
-              :description="t('admin.subscriptions.assignFirstSubscription')"
-              :action-text="canAdjustBalance ? t('admin.subscriptions.assignSubscription') : undefined"
-              @action="showAssignModal = true"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.subscriptions.noSubscriptionsYet') }}</p>
           </template>
         </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
@@ -226,7 +222,7 @@
         <button type="button" role="menuitemradio" class="menu__item" :class="{ 'is-checked': userColumnMode === 'username' }" :aria-checked="userColumnMode === 'username' ? 'true' : 'false'" @click="setUserColumnMode('username')">{{ t('admin.users.columns.username') }}</button>
         <div class="menu__sep" role="separator"></div>
         <label v-for="col in toggleableColumns" :key="col.key" class="menu__item sv-cols__check">
-          <input type="checkbox" class="pl-check" :checked="isColumnVisible(col.key)" @change="toggleColumn(col.key)" />
+          <input type="checkbox" class="ld-check" :checked="isColumnVisible(col.key)" @change="toggleColumn(col.key)" />
           <span>{{ col.label }}</span>
         </label>
       </div>
@@ -268,11 +264,11 @@
       :close-on-escape="!submitting"
       @close="closeAssignModal"
     >
-      <form id="assign-subscription-form" class="pf space-y-4" @submit.prevent="handleAssignSubscription">
+      <form id="assign-subscription-form" class="fd space-y-4" @submit.prevent="handleAssignSubscription">
         <div>
           <label class="input-label">{{ t('admin.subscriptionsDesk.assign.mode') }}</label>
           <label class="sv-batch">
-            <input v-model="batchAssignEnabled" type="checkbox" class="pl-check" :disabled="submitting" @change="resetAssignUsers" />
+            <input v-model="batchAssignEnabled" type="checkbox" class="ld-check" :disabled="submitting" @change="resetAssignUsers" />
             <span>{{ t('admin.subscriptions.batchAssign.enable') }}</span>
             <SettingsHint v-if="batchAssignEnabled" :text="t('admin.subscriptions.batchAssign.hint')" />
           </label>
@@ -306,7 +302,7 @@
                   @click="selectUser(user)"
                 >
                   <span class="sv-pick__mail">{{ user.email }}</span>
-                  <span class="pl-muted pl-num">#{{ user.id }}</span>
+                  <span class="ld-muted ld-num">#{{ user.id }}</span>
                 </button>
               </div>
             </div>
@@ -314,10 +310,10 @@
               <p class="sv-chosen__n">{{ t('admin.subscriptions.batchAssign.selected', { count: assignUsers.length }) }}</p>
               <ul class="sv-chosen__list">
                 <li v-for="user in assignUsers" :key="user.id" class="sv-chosen__row">
-                  <span class="sv-pick__mail">{{ user.email }} <span class="pl-muted pl-num">#{{ user.id }}</span></span>
+                  <span class="sv-pick__mail">{{ user.email }} <span class="ld-muted ld-num">#{{ user.id }}</span></span>
                   <button
                     type="button"
-                    class="pl-op"
+                    class="ld-op"
                     :disabled="submitting"
                     :aria-label="t('admin.subscriptions.batchAssign.removeUser', { email: user.email })"
                     @click="assignUsers = assignUsers.filter((selected) => selected.id !== user.id)"
@@ -349,7 +345,7 @@
                 :subscription-type="(option as unknown as GroupOption).subscriptionType"
                 :rate-multiplier="(option as unknown as GroupOption).rate"
               />
-              <span v-else class="pl-muted">{{ t('admin.subscriptions.selectGroup') }}</span>
+              <span v-else class="ld-muted">{{ t('admin.subscriptions.selectGroup') }}</span>
             </template>
             <template #option="{ option, selected }">
               <GroupOptionItem
@@ -403,11 +399,11 @@
           </div>
           <div>
             <dt>{{ t('admin.subscriptions.currentExpiration') }}</dt>
-            <dd class="pl-num">{{ extendingSubscription.expires_at ? formatDateTimeToMinute(extendingSubscription.expires_at) : t('admin.subscriptions.noExpiration') }}</dd>
+            <dd class="ld-num">{{ extendingSubscription.expires_at ? formatDateTimeToMinute(extendingSubscription.expires_at) : t('admin.subscriptions.noExpiration') }}</dd>
           </div>
           <div>
             <dt>{{ t('admin.subscriptions.remainingDays') }}</dt>
-            <dd class="pl-num">{{ extendingSubscription.expires_at ? (daysLeft(extendingSubscription.expires_at) ?? 0) : '—' }}</dd>
+            <dd class="ld-num">{{ extendingSubscription.expires_at ? (daysLeft(extendingSubscription.expires_at) ?? 0) : '—' }}</dd>
           </div>
         </dl>
         <div>
@@ -460,7 +456,7 @@
       <div class="sv-guide" data-test="subscription-guide-dialog">
         <p class="sv-guide__lead">{{ t('admin.subscriptions.guide.subtitle') }}</p>
         <section class="sv-guide__step">
-          <h3 class="sv-guide__h"><span class="sv-guide__n pl-num">1</span>{{ t('admin.subscriptions.guide.step1.title') }}</h3>
+          <h3 class="sv-guide__h"><span class="sv-guide__n ld-num">1</span>{{ t('admin.subscriptions.guide.step1.title') }}</h3>
           <ol class="sv-guide__list">
             <li>{{ t('admin.subscriptions.guide.step1.line1') }}</li>
             <li>{{ t('admin.subscriptions.guide.step1.line2') }}</li>
@@ -471,7 +467,7 @@
           </RouterLink>
         </section>
         <section class="sv-guide__step">
-          <h3 class="sv-guide__h"><span class="sv-guide__n pl-num">2</span>{{ t('admin.subscriptions.guide.step2.title') }}</h3>
+          <h3 class="sv-guide__h"><span class="sv-guide__n ld-num">2</span>{{ t('admin.subscriptions.guide.step2.title') }}</h3>
           <ol class="sv-guide__list">
             <li>{{ t('admin.subscriptions.guide.step2.line1') }}</li>
             <li>{{ t('admin.subscriptions.guide.step2.line2') }}</li>
@@ -479,8 +475,8 @@
           </ol>
         </section>
         <section class="sv-guide__step">
-          <h3 class="sv-guide__h"><span class="sv-guide__n pl-num">3</span>{{ t('admin.subscriptions.guide.step3.title') }}</h3>
-          <dl class="pl-kv sv-guide__kv">
+          <h3 class="sv-guide__h"><span class="sv-guide__n ld-num">3</span>{{ t('admin.subscriptions.guide.step3.title') }}</h3>
+          <dl class="ld-kv sv-guide__kv">
             <template v-for="(row, i) in guideActionRows" :key="i">
               <dt>{{ row.action }}</dt>
               <dd>{{ row.desc }}</dd>
@@ -512,10 +508,10 @@ import SubscriptionUserFilter from '@/components/admin/subscription/Subscription
 import SubscriptionDrawer, { type SubscriptionDrawerTab } from '@/components/admin/subscription/drawer/SubscriptionDrawer.vue'
 import { subscriptionWindows } from '@/components/admin/subscription/subscriptionWindows'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
-import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
-import '@/components/admin/paperList/paperList.css'
-import '@/components/admin/paperList/paperForm.css'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import type { Column } from '@/components/common/types'
 import type { IconName, MenuItem } from '@/components/ui/types'
@@ -530,7 +526,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
@@ -1243,7 +1238,7 @@ const sortHint = computed(() => {
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
 const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
 
 // ---- The drawer: a row opens it, the row stays marked ----
@@ -1341,7 +1336,7 @@ onUnmounted(() => {
 .sv-user__name {
   max-width: 280px;
 }
-.sv-user__name .pl-c__p {
+.sv-user__name .ld-c__p {
   overflow-wrap: anywhere;
 }
 .sv-user__link {
@@ -1384,15 +1379,6 @@ onUnmounted(() => {
 }
 
 /* ---- A phone's filter sheet: one field per filter, its name above it ---- */
-.sv-sheet__field {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-.sv-sheet__k {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-}
 
 /* ---- Column settings ---- */
 .sv-cols__k {

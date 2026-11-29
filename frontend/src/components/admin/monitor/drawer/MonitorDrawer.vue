@@ -15,67 +15,67 @@
       <span v-if="monitor">{{ providerLabel(monitor.provider) }} · {{ checkModeLabel(monitor.check_mode) }}<template v-if="monitor.group_name"> · {{ monitor.group_name }}</template></span>
     </template>
     <template v-if="monitor" #header>
-      <dl class="dkv pl-dhead" style="--dkv-cols: 4" data-test="monitor-drawer-head">
+      <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="monitor-drawer-head">
         <div>
           <dt>{{ t('admin.channelMonitor.columns.primaryModel') }}</dt>
-          <dd><span class="pl-state" :class="{ 'is-quiet': monitor.primary_status === 'operational' }"><StatusDot :tone="statusTone(monitor.primary_status)" />{{ statusLabel(monitor.primary_status) }}</span></dd>
+          <dd><span class="ld-state" :class="{ 'is-quiet': monitor.primary_status === 'operational' }"><StatusDot :tone="statusTone(monitor.primary_status)" />{{ statusLabel(monitor.primary_status) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.availability7d') }}</dt>
-          <dd class="pl-num">{{ formatAvailability(monitor) }}</dd>
+          <dd class="ld-num">{{ formatAvailability(monitor) }}</dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.latency') }}</dt>
-          <dd class="pl-num">{{ formatLatency(monitor.primary_latency_ms) }}</dd>
+          <dd class="ld-num">{{ formatLatency(monitor.primary_latency_ms) }}</dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.enabled') }}</dt>
           <dd>{{ monitor.enabled ? t('common.enabled') : t('common.disabled') }}</dd>
         </div>
       </dl>
-      <p v-if="monitor.api_key_decrypt_failed" class="pl-dnote pl-err">{{ t('admin.channelMonitor.apiKeyDecryptFailed') }}</p>
+      <p v-if="monitor.api_key_decrypt_failed" class="ld-dnote ld-err">{{ t('admin.channelMonitor.apiKeyDecryptFailed') }}</p>
     </template>
     <template v-if="monitor">
       <section class="dsec" data-test="monitor-drawer-models">
         <div class="dsec__head"><span class="dsec__title">{{ t('admin.monitorDesk.models') }}</span></div>
-        <ul class="pl-list">
-          <li class="pl-list__row">
-            <span class="pl-c">
-              <span class="pl-c__p pl-c__p--strong pl-code">{{ formatMonitorModel(monitor.primary_model) }}</span>
-              <span class="pl-c__s">{{ t('admin.monitorDesk.primary') }}</span>
+        <ul class="ld-list">
+          <li class="ld-list__row">
+            <span class="ld-c">
+              <span class="ld-c__p ld-c__p--strong ld-code">{{ formatMonitorModel(monitor.primary_model) }}</span>
+              <span class="ld-c__s">{{ t('admin.monitorDesk.primary') }}</span>
             </span>
             <span class="md-read">
-              <span class="pl-state" :class="{ 'is-quiet': monitor.primary_status === 'operational' }"><StatusDot :tone="statusTone(monitor.primary_status)" />{{ statusLabel(monitor.primary_status) }}</span>
-              <span class="pl-num pl-muted">{{ formatLatency(monitor.primary_latency_ms) }}</span>
+              <span class="ld-state" :class="{ 'is-quiet': monitor.primary_status === 'operational' }"><StatusDot :tone="statusTone(monitor.primary_status)" />{{ statusLabel(monitor.primary_status) }}</span>
+              <span class="ld-num ld-muted">{{ formatLatency(monitor.primary_latency_ms) }}</span>
             </span>
           </li>
-          <li v-for="model in extraModels" :key="model.model" class="pl-list__row">
-            <span class="pl-code">{{ model.model }}</span>
+          <li v-for="model in extraModels" :key="model.model" class="ld-list__row">
+            <span class="ld-code">{{ model.model }}</span>
             <span class="md-read">
-              <span class="pl-state" :class="{ 'is-quiet': model.status === 'operational' }"><StatusDot :tone="statusTone(model.status)" />{{ statusLabel(model.status) }}</span>
-              <span class="pl-num pl-muted">{{ formatLatency(model.latency_ms) }}</span>
+              <span class="ld-state" :class="{ 'is-quiet': model.status === 'operational' }"><StatusDot :tone="statusTone(model.status)" />{{ statusLabel(model.status) }}</span>
+              <span class="ld-num ld-muted">{{ formatLatency(model.latency_ms) }}</span>
             </span>
           </li>
         </ul>
         <MonitorQuotaView :snapshot="monitor.latest_quota" />
       </section>
       <section class="dsec">
-        <dl class="pl-kv">
+        <dl class="ld-kv">
           <template v-if="canSeeEndpoint && monitor.endpoint">
             <dt>{{ t('admin.channelMonitor.form.endpoint') }}</dt>
-            <dd class="pl-code">{{ monitor.endpoint }}</dd>
+            <dd class="ld-code">{{ monitor.endpoint }}</dd>
           </template>
           <dt>{{ t('admin.channelMonitor.form.apiKey') }}</dt>
-          <dd class="pl-code">{{ monitor.api_key_masked || '—' }}</dd>
+          <dd class="ld-code">{{ monitor.api_key_masked || '—' }}</dd>
           <dt>{{ t('admin.channelMonitor.form.intervalSeconds') }}</dt>
-          <dd class="pl-num">{{ monitor.interval_seconds }} s<template v-if="monitor.jitter_seconds"> ± {{ monitor.jitter_seconds }} s</template></dd>
+          <dd class="ld-num">{{ monitor.interval_seconds }} s<template v-if="monitor.jitter_seconds"> ± {{ monitor.jitter_seconds }} s</template></dd>
           <dt>{{ t('admin.monitorDesk.lastChecked') }}</dt>
-          <dd class="pl-num">{{ monitor.last_checked_at ? formatListDateTime(monitor.last_checked_at) : '—' }}</dd>
+          <dd class="ld-num">{{ monitor.last_checked_at ? formatListDateTime(monitor.last_checked_at) : '—' }}</dd>
           <dt>{{ t('admin.monitorDesk.createdAt') }}</dt>
-          <dd class="pl-num">{{ formatListDateTime(monitor.created_at, { seconds: false }) || '—' }}</dd>
+          <dd class="ld-num">{{ formatListDateTime(monitor.created_at, { seconds: false }) || '—' }}</dd>
         </dl>
       </section>
-      <div v-if="canManage" class="pl-dacts">
+      <div v-if="canManage" class="ld-dacts">
         <button type="button" class="btn btn--secondary btn--sm" :disabled="running" data-test="drawer-run" @click="emit('run', monitor)">
           <Icon name="refresh" size="sm" :class="{ 'animate-spin': running }" />{{ t('admin.channelMonitor.runNow') }}
         </button>
@@ -85,7 +85,7 @@
         <button type="button" class="btn btn--ghost btn--sm" :disabled="duplicating || Boolean(monitor.api_key_decrypt_failed)" data-test="drawer-duplicate" @click="emit('duplicate', monitor)">
           <Icon name="copy" size="sm" />{{ t('admin.channelMonitor.duplicate') }}
         </button>
-        <button type="button" class="btn btn--ghost btn--sm pl-bulk__danger" data-test="drawer-delete" @click="emit('delete', monitor)">
+        <button type="button" class="btn btn--ghost btn--sm ld-bulk__danger" data-test="drawer-delete" @click="emit('delete', monitor)">
           <Icon name="trash" size="sm" />{{ t('common.delete') }}
         </button>
       </div>

@@ -3,12 +3,12 @@
     <form id="plan-form" ref="formRef" class="fd space-y-5" novalidate data-test="plan-form" @submit.prevent="handleSavePlan">
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.plan') }}</h4>
-        <div data-field="name" :class="{ 'is-invalid': issues.is('name') }">
+        <div data-field="name">
           <label class="input-label" for="plan-name">{{ t('payment.admin.planName') }}</label>
           <input id="plan-name" v-model="planForm.name" type="text" class="input" />
-          <p v-if="issues.text('name')" class="input-error-text" role="alert">{{ issues.text('name') }}</p>
+          <FormIssueText :issues="issues" field="name" />
         </div>
-        <div data-field="group" :class="{ 'is-invalid': issues.is('group') }">
+        <div data-field="group">
           <label class="input-label">{{ t('payment.admin.group') }}</label>
           <div>
             <Select v-model="planForm.group_id" :options="groupOptions" :placeholder="t('payment.admin.selectGroup')" :error="issues.is('group')" class="w-full">
@@ -21,7 +21,7 @@
                 <Icon v-if="selected" name="check" size="sm" class="plan-opt__check" :stroke-width="2" />
               </template>
             </Select>
-            <p v-if="issues.text('group')" class="input-error-text" role="alert">{{ issues.text('group') }}</p>
+            <FormIssueText :issues="issues" field="group" />
             <!-- The chosen group: its badge and its spending limits. -->
             <div v-if="selectedGroupInfo" class="fd-facts mt-2" data-test="plan-group-info">
               <GroupBadge :name="selectedGroupInfo.name" :platform="selectedGroupInfo.platform" :rate-multiplier="selectedGroupInfo.rate_multiplier" />
@@ -31,20 +31,20 @@
             </div>
           </div>
         </div>
-        <div data-field="description" :class="{ 'is-invalid': issues.is('description') }">
+        <div data-field="description">
           <label class="input-label" for="plan-description">{{ t('payment.admin.planDescription') }}</label>
           <textarea id="plan-description" v-model="planForm.description" rows="2" class="input"></textarea>
-          <p v-if="issues.text('description')" class="input-error-text" role="alert">{{ issues.text('description') }}</p>
+          <FormIssueText :issues="issues" field="description" />
         </div>
       </section>
 
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.price') }}</h4>
-        <div data-field="price" :class="{ 'is-invalid': issues.is('price') }">
+        <div data-field="price">
           <label class="input-label" for="plan-price">{{ t('payment.admin.price') }}</label>
           <div>
             <input id="plan-price" v-model.number="planForm.price" type="number" step="0.01" min="0.01" class="input fd-num" />
-            <p v-if="issues.text('price')" class="input-error-text" role="alert">{{ issues.text('price') }}</p>
+            <FormIssueText v-if="issues.text('price')" :issues="issues" field="price" />
             <p v-else-if="subscriptionCnyPreview" class="input-hint num" data-test="plan-cny-preview">
               {{ t('payment.admin.subscriptionCnyPayPreview', { amount: subscriptionCnyPreview.amount }) }}
               <span v-if="subscriptionCnyPreview.feeRate > 0">
@@ -57,11 +57,11 @@
           <label class="input-label" for="plan-original">{{ t('payment.admin.originalPrice') }}</label>
           <input id="plan-original" v-model.number="planForm.original_price" type="number" step="0.01" min="0" class="input fd-num" />
         </div>
-        <div data-field="currency" :class="{ 'is-invalid': issues.is('currency') }">
+        <div data-field="currency">
           <label class="input-label" for="plan-currency">{{ t('payment.admin.currency') }}</label>
           <div>
             <input id="plan-currency" v-model="planForm.currency" type="text" maxlength="3" class="input uppercase plan-cur" :placeholder="t('payment.admin.currencyPlaceholder')" />
-            <p v-if="issues.text('currency')" class="input-error-text" role="alert">{{ issues.text('currency') }}</p>
+            <FormIssueText v-if="issues.text('currency')" :issues="issues" field="currency" />
             <p v-else class="input-hint">{{ t('payment.admin.currencyHint') }}</p>
           </div>
         </div>
@@ -69,14 +69,14 @@
 
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.validity') }}</h4>
-        <div data-field="validity" :class="{ 'is-invalid': issues.is('validity') }">
+        <div data-field="validity">
           <label class="input-label" for="plan-validity">{{ t('payment.admin.validity') }}</label>
           <div>
             <div class="plan-validity">
               <input id="plan-validity" v-model.number="planForm.validity_days" type="number" min="1" class="input fd-num" />
               <Select v-model="planForm.validity_unit" class="plan-validity__unit" :options="validityUnitOptions" :aria-label="t('payment.admin.validityUnit')" />
             </div>
-            <p v-if="issues.text('validity')" class="input-error-text" role="alert">{{ issues.text('validity') }}</p>
+            <FormIssueText :issues="issues" field="validity" />
           </div>
         </div>
       </section>
@@ -114,6 +114,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue'
 import { useFormIssues } from '@/composables/useFormIssues'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import '@/components/admin/listDesk/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'

@@ -15,6 +15,8 @@ import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
 import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
 import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
 import '@/views/admin/settings/desk/desk.css'
@@ -309,14 +311,14 @@ function newRuleDraft(): AlertRule {
 }
 
 function openCreate() {
-  showEditorErrors.value = false
+  issues.clear()
   editingId.value = null
   draft.value = newRuleDraft()
   showEditor.value = true
 }
 
 function openEdit(rule: AlertRule) {
-  showEditorErrors.value = false
+  issues.clear()
   editingId.value = rule.id ?? null
   draft.value = JSON.parse(JSON.stringify(rule))
   showEditor.value = true
@@ -350,13 +352,16 @@ const editorValidation = computed(() => {
 function errOf(field: 'name' | 'threshold' | 'sustained' | 'cooldown'): string {
   const r = draft.value
   if (!r) return ''
-  if (field === 'name') return showEditorErrors.value && (!r.name || !r.name.trim()) ? t('admin.ops.alertRules.validation.nameRequired') : ''
+  if (field === 'name') return !r.name || !r.name.trim() ? t('admin.ops.alertRules.validation.nameRequired') : ''
   if (field === 'threshold') return typeof r.threshold === 'number' && Number.isFinite(r.threshold) ? '' : t('admin.ops.alertRules.validation.thresholdRequired')
   if (field === 'sustained') return typeof r.sustained_minutes === 'number' && Number.isInteger(r.sustained_minutes) && r.sustained_minutes >= 1 && r.sustained_minutes <= 1440 ? '' : t('admin.ops.alertRules.validation.sustainedRange')
   return typeof r.cooldown_minutes === 'number' && Number.isInteger(r.cooldown_minutes) && r.cooldown_minutes >= 0 && r.cooldown_minutes <= 1440 ? '' : t('admin.ops.alertRules.validation.cooldownRange')
 }
-/** A missing name shows once the user tried to save; a bad number shows as it is typed. */
-const showEditorErrors = ref(false)
+/** A bad number shows as it is typed (FormIssueText's text); a save that fails names its first wrong field there and
+ *  takes the focus to it (useFormIssues), the missing name among them. A problem with no field of its own is a toast. */
+const formRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => appStore.showError(text) })
+const FIELDS = ['name', 'threshold', 'sustained', 'cooldown'] as const
 
 function metricLabel(type: string): string {
   return metricDefinitions.value.find((m) => m.type === type)?.label ?? type
@@ -367,9 +372,10 @@ function groupLabel(id: unknown): string {
 }
 
 async function save() {
-  showEditorErrors.value = true
   if (!draft.value) return
   if (!editorValidation.value.valid) {
+    const field = FIELDS.find((f) => errOf(f))
+    if (field) return issues.fail(field, errOf(field))
     appStore.showError(editorValidation.value.errors[0] || t('admin.ops.alertRules.validation.invalid'))
     return
   }
@@ -471,11 +477,11 @@ function cancelDelete() {
       width="wide"
       @close="showEditor = false"
     >
-      <div v-if="draft" class="fd ar-form">
-        <div>
+      <div v-if="draft" ref="formRef" class="fd ar-form">
+        <div data-field="name">
           <label class="input-label" for="ar-f-name">{{ t('admin.ops.alertRules.form.name') }}</label>
-          <input id="ar-f-name" v-model="draft.name" class="input" type="text" :aria-invalid="errOf('name') ? 'true' : undefined" />
-          <p v-if="errOf('name')" class="input-error-text">{{ errOf('name') }}</p>
+          <input id="ar-f-name" v-model="draft.name" class="input" type="text" :aria-invalid="issues.is('name') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="name" />
         </div>
         <div>
           <label class="input-label" for="ar-f-desc">{{ t('admin.ops.alertRules.form.description') }}</label>
@@ -493,10 +499,10 @@ function cancelDelete() {
           <label class="input-label">{{ t('admin.ops.alertRules.form.operator') }}</label>
           <UiSegmented v-model="draft.operator" size="sm" :options="operatorOptions" :aria-label="t('admin.ops.alertRules.form.operator')" class="ar-seg" />
         </div>
-        <div>
+        <div data-field="threshold">
           <label class="input-label" for="ar-f-threshold">{{ t('admin.ops.alertRules.form.threshold') }}</label>
-          <input id="ar-f-threshold" v-model.number="draft.threshold" class="input input--num ar-num" type="number" :aria-invalid="errOf('threshold') ? 'true' : undefined" />
-          <p v-if="errOf('threshold')" class="input-error-text">{{ errOf('threshold') }}</p>
+          <input id="ar-f-threshold" v-model.number="draft.threshold" class="input input--num ar-num" type="number" :aria-invalid="errOf('threshold') || issues.is('threshold') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="threshold" :text="errOf('threshold')" />
         </div>
         <div>
           <label class="input-label">{{ t('admin.ops.alertRules.form.groupId') }}<span v-if="isGroupMetricSelected" class="ar-req" aria-hidden="true">*</span></label>
@@ -513,15 +519,15 @@ function cancelDelete() {
           <label class="input-label">{{ t('admin.ops.alertRules.form.window') }}</label>
           <UiSegmented v-model="draft.window_minutes" size="sm" :options="windowOptions" :aria-label="t('admin.ops.alertRules.form.window')" class="ar-seg" />
         </div>
-        <div>
+        <div data-field="sustained">
           <label class="input-label" for="ar-f-sustained">{{ t('admin.ops.alertRules.form.sustained') }}</label>
-          <input id="ar-f-sustained" v-model.number="draft.sustained_minutes" class="input input--num ar-num" type="number" min="1" max="1440" :aria-invalid="errOf('sustained') ? 'true' : undefined" />
-          <p v-if="errOf('sustained')" class="input-error-text">{{ errOf('sustained') }}</p>
+          <input id="ar-f-sustained" v-model.number="draft.sustained_minutes" class="input input--num ar-num" type="number" min="1" max="1440" :aria-invalid="errOf('sustained') || issues.is('sustained') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="sustained" :text="errOf('sustained')" />
         </div>
-        <div>
+        <div data-field="cooldown">
           <label class="input-label" for="ar-f-cooldown">{{ t('admin.ops.alertRules.form.cooldown') }}</label>
-          <input id="ar-f-cooldown" v-model.number="draft.cooldown_minutes" class="input input--num ar-num" type="number" min="0" max="1440" :aria-invalid="errOf('cooldown') ? 'true' : undefined" />
-          <p v-if="errOf('cooldown')" class="input-error-text">{{ errOf('cooldown') }}</p>
+          <input id="ar-f-cooldown" v-model.number="draft.cooldown_minutes" class="input input--num ar-num" type="number" min="0" max="1440" :aria-invalid="errOf('cooldown') || issues.is('cooldown') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="cooldown" :text="errOf('cooldown')" />
         </div>
         <div>
           <span class="input-label">{{ t('admin.ops.alertRules.form.enabled') }}</span>

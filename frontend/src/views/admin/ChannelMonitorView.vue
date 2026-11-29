@@ -1,9 +1,10 @@
 <template>
   <AppLayout>
     <!-- The floating bar: the title, the V2 configuration / V1 probing switch (the system's mode in its ⓘ); on V1 the
-         "updated at", refresh, add and the chosen filters; on V2 the "unsaved" capsule and save. -->
+         "updated at", refresh, add and the chosen filters; on V2 the "unsaved" capsule and save. On a phone the closed
+         bar shows the chosen view and opens to both (the phone shell). -->
     <PageBar :stamp="adminMonitorTab === 'legacy' ? barStamp : null">
-      <template v-if="!phone" #scope>
+      <template #scope>
         <span class="cm-scope">
           <UiSegmented v-model="adminMonitorTab" size="sm" :options="tabOptions" :aria-label="t('channelMonitorV2.admin.tabAria')" data-test="monitor-tabs" />
           <SettingsHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
@@ -21,29 +22,36 @@
       </template>
     </PageBar>
 
-    <!-- A phone's bar has no room for the switch: it leads the page instead. -->
-    <div v-if="phone" class="cm-scope cm-scope--page">
-      <UiSegmented v-model="adminMonitorTab" size="sm" :options="tabOptions" :aria-label="t('channelMonitorV2.admin.tabAria')" data-test="monitor-tabs" />
-      <SettingsHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
-    </div>
-
     <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" form-id="monitor-v2-form" @state="v2State = $event" />
 
-    <TablePageLayout v-else class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+    <TablePageLayout v-else class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <template v-if="phone" #filters>
-        <TableToolbar>
+        <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="clearSheetFilters">
           <template #search>
-            <div class="relative">
-              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" :aria-label="t('admin.channelMonitor.searchPlaceholder')" class="input pl-10" @input="handleSearch" />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.channelMonitor.searchPlaceholder') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.channelMonitor.columns.provider') }}</span>
+              <Select :model-value="providerFilter" :options="providerFilterOptions" :aria-label="t('admin.channelMonitor.columns.provider')" @update:model-value="setFilter('provider', String($event ?? ''))" />
+            </div>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.channelMonitor.columns.enabled') }}</span>
+              <Select :model-value="enabledFilter" :options="enabledFilterOptions" :aria-label="t('admin.channelMonitor.columns.enabled')" @update:model-value="setFilter('enabled', String($event ?? ''))" />
             </div>
           </template>
-          <template #filters>
-            <Select v-model="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" class="w-36" @change="applyFilters" />
-            <Select v-model="enabledFilter" :options="enabledFilterOptions" :placeholder="t('admin.channelMonitor.allStatus')" class="w-32" @change="applyFilters" />
+          <template #tags>
+            <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
-            <button type="button" class="btn btn-secondary table-toolbar__icon" :aria-label="t('admin.channelMonitor.template.manageButton')" data-test="monitor-templates" @click="showTemplateManager = true">
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.channelMonitor.template.manageButton')" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="md" />
             </button>
           </template>
@@ -51,23 +59,23 @@
       </template>
 
       <template #table>
-        <PaperToolRow
+        <ListToolRow
           v-if="!phone"
           :search="searchQuery"
           :placeholder="t('admin.channelMonitor.searchPlaceholder')"
           :range="pageRange"
           @update:search="onSearchInput"
         >
-          <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="pl-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
+          <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="ld-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
           <UiSegmented :model-value="enabledFilter" size="sm" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
           <template #tools>
-            <button type="button" class="pl-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
+            <button type="button" class="ld-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="sm" />{{ t('admin.channelMonitor.template.manageButton') }}
             </button>
           </template>
-        </PaperToolRow>
+        </ListToolRow>
 
-        <div ref="tableAreaRef" class="pl-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
           ref="dataTableRef"
           :scroll-label="t('admin.channelMonitor.title')"
@@ -82,19 +90,19 @@
         >
           <!-- The monitor: its name, then its group; a key that can no longer be read says so in the error ink. -->
           <template #cell-name="{ row, value }">
-            <div v-if="!phone" class="pl-c cm-name">
-              <span class="pl-c__p pl-c__p--strong">{{ value }}</span>
-              <span v-if="row.api_key_decrypt_failed" class="pl-c__s pl-err">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
-              <span v-else-if="row.group_name" class="pl-c__s">{{ row.group_name }}</span>
+            <div v-if="!phone" class="ld-c cm-name">
+              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+              <span v-if="row.api_key_decrypt_failed" class="ld-c__s ld-err">{{ t('admin.monitorDesk.keyUnavailable') }}</span>
+              <span v-else-if="row.group_name" class="ld-c__s">{{ row.group_name }}</span>
             </div>
             <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.group_name || undefined" /></div>
           </template>
 
           <!-- The provider, then how it is checked (a quota mode in the body ink, a probe quiet). -->
           <template #cell-provider="{ row }">
-            <div class="pl-c provider-cell">
-              <span class="pl-c__p">{{ providerLabel(row.provider) }}</span>
-              <span class="pl-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode">{{ checkModeLabel(row.check_mode) }}</span>
+            <div class="ld-c provider-cell">
+              <span class="ld-c__p">{{ providerLabel(row.provider) }}</span>
+              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode">{{ checkModeLabel(row.check_mode) }}</span>
             </div>
           </template>
 
@@ -103,17 +111,17 @@
           </template>
 
           <template #cell-availability_7d="{ row }">
-            <span class="pl-num" :class="availabilityTone(row)">{{ formatAvailability(row) }}</span>
+            <span class="ld-num" :class="availabilityTone(row)">{{ formatAvailability(row) }}</span>
           </template>
 
           <template #cell-latency="{ row }">
-            <span class="pl-num">{{ formatLatency(row.primary_latency_ms) }}</span>
+            <span class="ld-num">{{ formatLatency(row.primary_latency_ms) }}</span>
           </template>
 
           <template #cell-enabled="{ row }">
             <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
             <label class="cm-switch">
-              <Toggle :modelValue="row.enabled" :disabled="!canManage" class="disabled:cursor-not-allowed disabled:opacity-60" @update:modelValue="toggleEnabled(row)" />
+              <UiSwitch :model-value="row.enabled" :disabled="!canManage" :aria-label="t('admin.channelMonitor.columns.enabled')" class="disabled:cursor-not-allowed disabled:opacity-60" @update:model-value="toggleEnabled(row)" />
             </label>
           </template>
 
@@ -131,16 +139,12 @@
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.channelMonitor.noMonitorsYet')"
-              :description="t('admin.channelMonitor.createFirstMonitor')"
-              :action-text="canManage ? t('admin.channelMonitor.createButton') : undefined"
-              @action="openCreateDialog"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.channelMonitor.noMonitorsYet') }}</p>
           </template>
         </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="pl-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
@@ -214,16 +218,18 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
-import PaperToolRow from '@/components/admin/paperList/PaperToolRow.vue'
-import { usePaperScroll } from '@/components/admin/paperList/usePaperScroll'
-import '@/components/admin/paperList/paperList.css'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
 import MonitorDrawer from '@/components/admin/monitor/drawer/MonitorDrawer.vue'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import SettingsSaveBar from '@/views/admin/settings/desk/SettingsSaveBar.vue'
 import type { MonitorSettingsState } from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
 import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import {
   PROVIDER_OPENAI,
@@ -240,11 +246,9 @@ import {
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
-import Toggle from '@/components/common/Toggle.vue'
 import MonitorFormDialog from '@/components/admin/monitor/MonitorFormDialog.vue'
 import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemplateManagerDialog.vue'
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
@@ -310,8 +314,8 @@ const columns = computed<Column[]>(() => [
   { key: 'name', label: t('admin.channelMonitor.columns.name'), sortable: false },
   { key: 'provider', label: t('admin.channelMonitor.columns.provider'), sortable: false },
   { key: 'primary_model', label: t('admin.channelMonitor.columns.primaryModel'), sortable: false },
-  { key: 'availability_7d', label: t('admin.channelMonitor.columns.availability7d'), sortable: false },
-  { key: 'latency', label: t('admin.channelMonitor.columns.latency'), sortable: false },
+  { key: 'availability_7d', label: t('admin.channelMonitor.columns.availability7d'), sortable: false, class: 'text-right' },
+  { key: 'latency', label: t('admin.channelMonitor.columns.latency'), sortable: false, class: 'text-right' },
   { key: 'enabled', label: t('admin.channelMonitor.columns.enabled'), sortable: false },
   { key: 'actions', label: t('admin.channelMonitor.columns.actions'), sortable: false },
 ])
@@ -378,6 +382,13 @@ const barChips = computed<BarChip[]>(() => {
   if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
   return chips
 })
+/** A phone's chosen filters, under its toolbar (its search shows in the field itself). */
+const sheetChips = computed(() => barChips.value.filter((chip) => chip.key !== 'search'))
+function clearSheetFilters() {
+  providerFilter.value = ''
+  enabledFilter.value = ''
+  applyFilters()
+}
 function applyFilters() {
   pagination.page = 1
   scrollToList()
@@ -411,14 +422,14 @@ const pageRange = computed(() => {
 /** The 7-day availability in a status ink below 99% (amber) and 95% (red); none yet stays quiet. */
 function availabilityTone(row: ChannelMonitor) {
   const value = row.availability_7d
-  if (value === null || value === undefined || !row.primary_status) return 'pl-muted'
-  return value < 95 ? 'pl-err' : value < 99 ? 'pl-warn' : ''
+  if (value === null || value === undefined || !row.primary_status) return 'ld-muted'
+  return value < 95 ? 'ld-err' : value < 99 ? 'ld-warn' : ''
 }
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const tableAreaRef = ref<HTMLElement | null>(null)
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
-const paper = usePaperScroll({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
 const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
 
 // ---- The drawer: a row opens it, the row stays marked ----
@@ -552,10 +563,6 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-.cm-scope--page {
-  display: flex;
-  margin: 0 0 12px;
 }
 .cm-name {
   max-width: 280px;

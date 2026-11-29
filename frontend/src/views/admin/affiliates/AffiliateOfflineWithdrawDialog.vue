@@ -66,7 +66,7 @@
         </div>
       </div>
 
-      <div data-field="amount" :class="{ 'is-invalid': !!amountError }">
+      <div data-field="amount">
         <label class="input-label" for="aff-withdraw-amount">{{ t('admin.affiliates.withdraw.amount') }}</label>
         <div>
           <div class="flex gap-2">
@@ -91,7 +91,7 @@
               {{ t('admin.affiliates.withdraw.fillAll') }}
             </button>
           </div>
-          <p v-if="amountError" class="input-error-text" role="alert" data-test="withdraw-amount-error">{{ amountError }}</p>
+          <FormIssueText v-if="amountError" field="amount" :text="amountError" data-test="withdraw-amount-error" />
           <p v-else class="input-hint">{{ t('admin.affiliates.withdraw.amountHint') }}</p>
         </div>
       </div>
@@ -131,6 +131,7 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import { vTip } from '@/utils/tip'
 import '@/components/admin/listDesk/listDesk.css'
 import '@/components/admin/listDesk/formDialog.css'

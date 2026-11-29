@@ -28,9 +28,9 @@
       <div v-else-if="filteredKeys.length === 0" class="py-6 text-center text-sm text-gray-500">
         {{ t('admin.channelMonitor.form.noActiveKey') }}
       </div>
-      <div v-else class="pl-frame max-h-96 overflow-auto">
+      <div v-else class="ld-frame max-h-96 overflow-auto">
         <table class="w-full text-sm">
-          <thead class="pl-frame__head sticky top-0 z-10">
+          <thead class="ld-frame__head sticky top-0 z-10">
             <tr class="text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">
               <th class="px-3 py-2">{{ t('common.name') }}</th>
               <th class="px-3 py-2">{{ t('keys.apiKey') }}</th>
@@ -41,7 +41,7 @@
             <tr
               v-for="k in filteredKeys"
               :key="k.id"
-              class="pl-frame__row cursor-pointer"
+              class="ld-frame__row cursor-pointer"
               @click="$emit('pick', k)"
             >
               <td class="px-3 py-2 font-medium text-gray-900 dark:text-white">{{ k.name }}</td>
@@ -73,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import '@/components/admin/paperList/paperList.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ApiKey } from '@/types'

@@ -271,7 +271,7 @@ describe('GroupsView duplicate action', () => {
 
     resolveDuplicate({ ...sourceGroup, id: 43, name: 'Primary (Copy)', status: 'inactive' })
     await flushPromises()
-    expect(document.body.querySelector<HTMLButtonElement>('[data-test="menu-duplicate"]')?.disabled).toBe(false)
+    expect(document.body.querySelector<HTMLButtonElement>('.menu__item[data-key="duplicate"]')?.disabled).toBe(false)
     wrapper.unmount()
   })
 

@@ -31,17 +31,17 @@
             </label>
           </template>
           <template #sheet>
-            <label class="cd-sheet__field" data-filter="start">
-              <span class="cd-sheet__k">{{ t('admin.affDesk.from') }}</span>
+            <label class="ld-sheet__field" data-filter="start">
+              <span class="ld-sheet__k">{{ t('admin.affDesk.from') }}</span>
               <input v-model="filters.start_at" type="date" class="input" @change="reloadFromFirstPage" />
             </label>
-            <label class="cd-sheet__field" data-filter="end">
-              <span class="cd-sheet__k">{{ t('admin.affDesk.to') }}</span>
+            <label class="ld-sheet__field" data-filter="end">
+              <span class="ld-sheet__k">{{ t('admin.affDesk.to') }}</span>
               <input v-model="filters.end_at" type="date" class="input" @change="reloadFromFirstPage" />
             </label>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="clearDates" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="clearDates" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
@@ -138,6 +138,7 @@
               <span v-if="row.created_at" class="ld-num ld-muted">{{ formatListDateTime(row.created_at) }}</span>
               <CellEmpty v-else />
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
           </DataTable>
         </div>
         <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />

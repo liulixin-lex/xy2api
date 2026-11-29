@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 const { update } = vi.hoisted(() => ({ update: vi.fn() }))
@@ -16,7 +16,10 @@ const mountEdit = (canManage = true) => mount(GroupDrawerEdit, { props: { group:
 describe('GroupDrawerEdit', () => {
   beforeEach(() => {
     update.mockReset().mockImplementation(async (id: number, patch: Record<string, unknown>) => ({ ...group, ...patch, id }))
+    // The drawer's rows are laid out (jsdom lays nothing out): an empty name is told on its row (useFormIssues).
+    vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
   })
+  afterEach(() => vi.restoreAllMocks())
 
   it('sends only what changed (the name trimmed, the status) and hands the row its new values', async () => {
     const wrapper = mountEdit()
@@ -36,6 +39,7 @@ describe('GroupDrawerEdit', () => {
     await flushPromises()
     expect(update).not.toHaveBeenCalled()
     expect(wrapper.get('[data-test="edit-name"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('[data-field="name"] .form-issue').text()).toBe('admin.groupsDesk.drawer.nameRequired')
   })
 
   it('keeps saving closed to a viewer, and hands "full edit" to the page', async () => {

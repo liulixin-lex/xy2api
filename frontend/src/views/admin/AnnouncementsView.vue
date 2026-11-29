@@ -24,8 +24,8 @@
             </label>
           </template>
           <template #sheet>
-            <div class="ann-sheet__f">
-              <span class="ann-sheet__k">{{ t('admin.announcements.status') }}</span>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.announcements.status') }}</span>
               <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.announcements.status')" @update:model-value="setStatus($event)" />
             </div>
           </template>
@@ -111,12 +111,8 @@
             </template>
 
             <template #empty>
-              <EmptyState
-                :title="t('empty.noData')"
-                :description="t('admin.announcements.createFirstAnnouncement')"
-                :action-text="canManage ? t('admin.announcements.createAnnouncement') : undefined"
-                @action="openCreateDialog"
-              />
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('announcements.empty') }}</p>
             </template>
           </DataTable>
         </div>
@@ -253,7 +249,6 @@ import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
@@ -670,14 +665,6 @@ onUnmounted(() => {
 }
 .ann-when__k {
   color: var(--ink-3);
-}
-.ann-sheet__f {
-  display: grid;
-  gap: 6px;
-}
-.ann-sheet__k {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
 }
 .ann-form {
   display: grid;

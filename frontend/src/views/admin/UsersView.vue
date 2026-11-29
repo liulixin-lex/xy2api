@@ -53,16 +53,16 @@
             </label>
           </template>
           <template #sheet>
-            <div class="users-sheet__field" data-filter="role">
-              <span class="users-sheet__k">{{ t('admin.users.columns.role') }}</span>
+            <div class="ld-sheet__field" data-filter="role">
+              <span class="ld-sheet__k">{{ t('admin.users.columns.role') }}</span>
               <Select :model-value="filters.role" :options="roleFilterOptions" :aria-label="t('admin.users.columns.role')" @update:model-value="setSheetFilter('role', $event)" />
             </div>
-            <div class="users-sheet__field" data-filter="status">
-              <span class="users-sheet__k">{{ t('admin.users.columns.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.users.columns.status') }}</span>
               <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.users.columns.status')" @update:model-value="setSheetFilter('status', $event)" />
             </div>
-            <div class="users-sheet__field" data-filter="group">
-              <span class="users-sheet__k">{{ t('admin.users.authorizedGroupFilter') }}</span>
+            <div class="ld-sheet__field" data-filter="group">
+              <span class="ld-sheet__k">{{ t('admin.users.authorizedGroupFilter') }}</span>
               <Select
                 :model-value="filters.group"
                 :options="groupFilterOptions"
@@ -74,8 +74,8 @@
                 @update:model-value="setSheetFilter('group', $event)"
               />
             </div>
-            <div class="users-sheet__field" data-filter="apiKeyGroup">
-              <span class="users-sheet__k">{{ t('admin.users.apiKeyGroupFilter') }}</span>
+            <div class="ld-sheet__field" data-filter="apiKeyGroup">
+              <span class="ld-sheet__k">{{ t('admin.users.apiKeyGroupFilter') }}</span>
               <Select
                 :model-value="filters.apiKeyGroup"
                 :options="apiKeyGroupFilterOptions"
@@ -85,8 +85,8 @@
                 @update:model-value="setSheetFilter('apiKeyGroup', $event)"
               />
             </div>
-            <label v-for="attr in filterableAttributes" :key="attr.id" class="users-sheet__field" :data-filter="`attr_${attr.id}`">
-              <span class="users-sheet__k">{{ attr.name }}</span>
+            <label v-for="attr in filterableAttributes" :key="attr.id" class="ld-sheet__field" :data-filter="`attr_${attr.id}`">
+              <span class="ld-sheet__k">{{ attr.name }}</span>
               <Select
                 v-if="attr.type === 'select' || attr.type === 'multi_select'"
                 :model-value="activeAttributeFilters[attr.id] ?? ''"
@@ -106,13 +106,7 @@
             </label>
           </template>
           <template #tags>
-            <span v-for="tag in filterTags" :key="tag.key" class="users-tag" :data-key="tag.key">
-              <span class="users-tag__k">{{ tag.label }}：</span>
-              <span class="users-tag__v">{{ tag.text }}</span>
-              <button type="button" class="users-tag__x" :aria-label="t('common.table.removeFilter', { label: tag.label })" @click="removeFilterTag(tag.key)">
-                <Icon name="x" size="xs" />
-              </button>
-            </span>
+            <UiChip v-for="tag in filterTags" :key="tag.key" :label="tag.label" :value="tag.text" tone="accent" :data-key="tag.key" @remove="removeFilterTag(tag.key)" />
           </template>
           <template #info>
             <span data-test="users-count">{{ t('common.table.count', { n: usersTotal.toLocaleString() }) }}</span>
@@ -125,37 +119,10 @@
             <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnSheet ? 'true' : 'false'" data-test="users-columns" @click="showColumnSheet = true">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
             </button>
-            <!-- The phone's "⋯": the attributes config, then the bulk items (disabled until a row is ticked). -->
-            <div v-if="canManage" ref="bulkRootRef" class="relative">
-              <button
-                ref="bulkButtonRef"
-                type="button"
-                class="table-toolbar__icon-btn table-toolbar__icon"
-                data-test="users-tools"
-                aria-haspopup="menu"
-                :aria-expanded="bulkMenuOpen ? 'true' : 'false'"
-                :aria-label="t('admin.users.moreActions')"
-                @click="bulkMenuOpen = !bulkMenuOpen"
-              >
-                <Icon name="more" size="sm" />
-              </button>
-              <div v-if="bulkMenuOpen" ref="bulkMenuRef" role="menu" class="pop is-open ud-pop ud-pop--right" :style="{ zIndex: bulkMenuLayer.zIndex.value }" data-test="bulk-menu">
-                <div class="menu users-menu">
-                  <button type="button" role="menuitem" class="menu__item" data-test="tools-attributes" @click="bulkMenuOpen = false; showAttributesModal = true">
-                    <Icon name="cog" size="sm" class="menu__icon" />{{ t('admin.users.attributes.configButton') }}
-                  </button>
-                  <div class="menu__sep" role="separator"></div>
-                  <p class="ud-pop__caption" data-test="tools-bulk-caption">
-                    {{ selectedCount ? t('admin.users.bulkSelected', { count: selectedCount }) : t('admin.users.bulkNoneSelected') }}
-                  </p>
-                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-edit-limits" :disabled="selectedCount === 0" @click="bulkMenuOpen = false; showBulkEditModal = true">{{ t('admin.users.bulkLimits.label') }}</button>
-                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-enable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('active')">{{ t('admin.users.enable') }}</button>
-                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-disable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('disabled')">{{ t('admin.users.disable') }}</button>
-                  <div class="menu__sep" role="separator"></div>
-                  <button type="button" role="menuitem" class="menu__item is-danger" data-test="bulk-delete-users" :disabled="selectedCount === 0 || bulkDeleting" @click="bulkMenuOpen = false; bulkDeleteIds = [...selectedIds]">{{ t('common.delete') }}</button>
-                </div>
-              </div>
-            </div>
+            <!-- The phone's tools: the attributes config. Bulk actions are the bottom dock's (the bar's bulk slot), not here. -->
+            <button v-if="canManage" type="button" class="table-toolbar__icon-btn table-toolbar__icon" data-test="users-tools" :aria-label="t('admin.users.attributes.configButton')" v-tip="t('admin.users.attributes.configButton')" @click="showAttributesModal = true">
+              <Icon name="cog" size="sm" />
+            </button>
           </template>
         </TableToolbar>
       </template>
@@ -371,7 +338,7 @@
                     :aria-label="t('admin.users.sortBy')"
                     v-tip="t('admin.users.sortBy')"
                     :data-test="`usage-sort-trigger-${usageKey}`"
-                    @click.stop="toggleUsageSortMenu(usageKey)"
+                    @click.stop="toggleUsageSortMenu(usageKey, $event)"
                   >
                     <span v-if="usageSort && usageSort.key === usageKey">{{ usageSort.metric === 'today' ? t('admin.users.today') : t('admin.users.total') }}</span>
                     <svg v-if="usageSort && usageSort.key === usageKey" class="h-3.5 w-3.5" :class="{ 'rotate-180': usageSort.order === 'desc' }" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
@@ -379,27 +346,6 @@
                     </svg>
                     <svg v-else class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l-4 5h8l-4-5zM10 17l4-5H6l4 5z" /></svg>
                   </button>
-                  <div v-if="openUsageSortMenu === usageKey" class="pop is-open ud-pop ud-pop--right ud-pop--in-head" role="menu">
-                    <div class="menu users-menu">
-                      <button
-                        v-for="metric in (['today', 'total'] as const)"
-                        :key="metric"
-                        type="button"
-                        role="menuitemradio"
-                        class="menu__item"
-                        :aria-checked="isUsageSortActive(usageKey, metric) ? 'true' : 'false'"
-                        :data-test="`usage-sort-${usageKey}-${metric}`"
-                        @click.stop="toggleUsageSort(usageKey, metric)"
-                      >
-                        <span>{{ metric === 'today' ? t('admin.users.today') : t('admin.users.total') }}</span>
-                        <svg v-if="getUsageSortOrder(usageKey, metric)" class="menu__meta h-3 w-3" :class="{ 'rotate-180': getUsageSortOrder(usageKey, metric) === 'desc' }" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                          <path fill-rule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clip-rule="evenodd" />
-                        </svg>
-                      </button>
-                      <div class="menu__sep" role="separator"></div>
-                      <p class="ud-pop__caption">{{ t('admin.users.sortCurrentPageOnly') }}</p>
-                    </div>
-                  </div>
                 </div>
               </div>
             </template>
@@ -474,7 +420,8 @@
             </template>
 
             <template #empty>
-              <EmptyState :title="t('admin.users.noUsersYet')" :action-text="canManage ? t('admin.users.createUser') : undefined" @action="showCreateModal = true" />
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('admin.users.noUsersYet') }}</p>
             </template>
           </DataTable>
         </div>
@@ -503,52 +450,14 @@
       @open="onDrawerOpen"
     />
 
-    <!-- The row's menu: the pop's material (theme/kit.css .pop, .menu), placed by its real size inside the screen. -->
-    <Teleport to="body">
-      <div
-        v-if="activeMenuId !== null && menuPosition && menuUser"
-        ref="actionMenuRef"
-        role="menu"
-        :aria-label="menuUser.email"
-        class="action-menu-content pop is-open ud-pop ud-pop--fixed"
-        :style="{ top: menuPosition.top + 'px', left: menuPosition.left + 'px', zIndex: actionMenuLayer.zIndex.value, maxHeight: menuMaxHeight ? menuMaxHeight + 'px' : undefined, overflowY: menuMaxHeight ? 'auto' : undefined }"
-      >
-        <div class="menu users-menu">
-          <button v-if="phone && (isSuperAdmin || canActOn(menuUser))" type="button" role="menuitem" class="menu__item" data-test="menu-edit" @click="handleEdit(menuUser); closeActionMenu()">
-            <Icon name="edit" size="sm" class="menu__icon" />{{ t('common.edit') }}
-          </button>
-          <button v-if="canActOn(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-toggle-status" @click="handleToggleStatus(menuUser); closeActionMenu()">
-            <Icon :name="menuUser.status === 'active' ? 'ban' : 'checkCircle'" size="sm" class="menu__icon" />{{ menuUser.status === 'active' ? t('admin.users.disable') : t('admin.users.enable') }}
-          </button>
-          <div v-if="canActOn(menuUser) || (phone && isSuperAdmin)" class="menu__sep" role="separator"></div>
-          <button type="button" role="menuitem" class="menu__item" data-test="menu-api-keys" @click="handleViewApiKeys(menuUser); closeActionMenu()">
-            <Icon name="key" size="sm" class="menu__icon" />{{ t('admin.users.apiKeys') }}
-          </button>
-          <button v-if="isSuperAdmin || canActOn(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-groups" @click="handleAllowedGroups(menuUser); closeActionMenu()">
-            <Icon name="users" size="sm" class="menu__icon" />{{ t('admin.users.groups') }}
-          </button>
-          <div class="menu__sep" role="separator"></div>
-          <button v-if="canAdjustBalanceOf(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-deposit" @click="handleDeposit(menuUser); closeActionMenu()">
-            <Icon name="plus" size="sm" class="menu__icon" />{{ t('admin.users.deposit') }}
-          </button>
-          <button v-if="canAdjustBalanceOf(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-withdraw" @click="handleWithdraw(menuUser); closeActionMenu()">
-            <svg class="menu__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15" /></svg>{{ t('admin.users.withdraw') }}
-          </button>
-          <button v-if="isSuperAdmin || canActOn(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-platform-quota" @click="handlePlatformQuota(menuUser); closeActionMenu()">
-            <Icon name="chartBar" size="sm" class="menu__icon" />{{ t('admin.users.platformQuota.menuItem') }}
-          </button>
-          <button type="button" role="menuitem" class="menu__item" data-test="menu-balance-history" @click="handleBalanceHistory(menuUser); closeActionMenu()">
-            <Icon name="dollar" size="sm" class="menu__icon" />{{ t('admin.users.balanceHistory') }}
-          </button>
-          <template v-if="canActOn(menuUser)">
-            <div class="menu__sep" role="separator"></div>
-            <button type="button" role="menuitem" class="menu__item is-danger" data-test="menu-delete" @click="handleDelete(menuUser); closeActionMenu()">
-              <Icon name="trash" size="sm" class="menu__icon" />{{ t('common.delete') }}
-            </button>
-          </template>
-        </div>
-      </div>
-    </Teleport>
+    <!-- A usage column's sort: today or in total (a second pick of the same one flips its order, a third clears it); the
+         kit's UiMenu under the header's button, a bottom sheet on a phone. -->
+    <UiMenu :open="openUsageSortMenu !== null" :anchor="usageSortAnchor" :items="usageSortItems" :aria-label="t('admin.users.sortBy')" @update:open="(open: boolean) => { if (!open) openUsageSortMenu = null }" @select="(item: MenuItem) => usageSortKey && toggleUsageSort(usageSortKey, item.key as UsageMetric)">
+      <div class="menu__sep" role="separator"></div>
+      <p class="ud-pop__caption">{{ t('admin.users.sortCurrentPageOnly') }}</p>
+    </UiMenu>
+    <!-- The row's menu: the kit's UiMenu beside "⋯" (a bottom sheet on a phone). -->
+    <UiMenu :open="!!menuUser" :anchor="menuAnchor" :items="userMenuItems" :aria-label="menuUser?.email" @update:open="(open: boolean) => { if (!open) closeActionMenu() }" @select="runUserMenuItem" />
 
     <!-- An exclusive groups cell's menu: a click on a group replaces it. -->
     <UiMenu
@@ -638,8 +547,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
-import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -669,6 +577,7 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
@@ -689,7 +598,6 @@ import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import Select from '@/components/common/Select.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
@@ -1147,9 +1055,27 @@ const toggleUsageSort = (key: string, metric: UsageMetric) => {
 }
 
 // 点击图标本身不触发排序，仅开关菜单；首次排序由用户在菜单内选择 metric 触发（默认 desc，详见 toggleUsageSort）。
-const toggleUsageSortMenu = (key: string) => {
-  openUsageSortMenu.value = openUsageSortMenu.value === key ? null : key
+const usageSortAnchor = ref<HTMLElement | null>(null)
+/** The column the menu was opened for: kept past the close the menu reports before the item it ran. */
+let usageSortKey: string | null = null
+const toggleUsageSortMenu = (key: string, event: MouseEvent) => {
+  if (openUsageSortMenu.value === key) {
+    openUsageSortMenu.value = null
+    return
+  }
+  usageSortAnchor.value = event.currentTarget as HTMLElement
+  usageSortKey = key
+  openUsageSortMenu.value = key
 }
+/** Today and in total, the chosen one checked with its order (↓ high first, ↑ low first). */
+const usageSortItems = computed<MenuItem[]>(() => {
+  const key = openUsageSortMenu.value
+  if (!key) return []
+  return (['today', 'total'] as const).map((metric) => {
+    const order = getUsageSortOrder(key, metric)
+    return { key: metric, label: metric === 'today' ? t('admin.users.today') : t('admin.users.total'), checked: isUsageSortActive(key, metric), meta: order ? (order === 'desc' ? '↓' : '↑') : undefined }
+  })
+})
 
 const getUsageValue = (row: LiveUser, key: string, metric: UsageMetric): number => {
   const stats = row.usage_stats
@@ -1332,27 +1258,6 @@ const {
 })
 const usersTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 
-// The phone's tools menu ("⋯") is a sub-layer like the row menu: Escape closes it and gives focus back to its button, a dialog it
-// opens closes it, a press outside closes it (handleClickOutside). It closes when the last row is unticked.
-const bulkMenuOpen = ref(false)
-const bulkRootRef = ref<HTMLElement | null>(null)
-const bulkButtonRef = ref<HTMLButtonElement | null>(null)
-const bulkMenuRef = ref<HTMLElement | null>(null)
-const bulkMenuLayer = useOverlayLayer(bulkMenuOpen, {
-  root: bulkMenuRef,
-  modal: false,
-  floor: 9999,
-  onEscape: () => {
-    bulkMenuOpen.value = false
-    bulkButtonRef.value?.focus({ preventScroll: true })
-  },
-  onCovered: () => { bulkMenuOpen.value = false }
-})
-// The phone's "⋯" menu holds the attributes config too and stays open with nothing ticked, its bulk items disabled.
-// Wider, or on leaving the phone layout, nothing ticked closes it: the wide bulk button is disabled then and could not.
-watch([selectedCount, phone], ([count, isPhone]) => {
-  if (count === 0 && !isPhone) bulkMenuOpen.value = false
-})
 const userRowClass = (row: LiveUser) => ({
   'opacity-60': liveUsers.transitioning.value || liveUsers.isDimmed(row.id),
   'is-active': drawer.open && drawer.id === row.id
@@ -1441,89 +1346,61 @@ const applyUserFilters = () => {
   return reloadUsers()
 }
 
-// Action Menu State
+// The row's menu (UiMenu, batch 3F: the kit's menu, a bottom sheet on a phone). A second press on the same "⋯" closes it;
+// Escape, a press outside and the focus going back to "⋯" are the menu's. It says "closed" before it reports the item,
+// so the item runs for the user it was opened for.
 const activeMenuId = ref<number | null>(null)
 /** The user whose row menu is open. */
 const menuUser = computed(() => (activeMenuId.value === null ? null : users.value.find((user) => user.id === activeMenuId.value) ?? null))
-const menuPosition = ref<{ top: number; left: number } | null>(null)
-// A sub-layer of the overlay stack (design spec 0.2): while open, Escape closes it before the layer or page
-// below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
-const actionMenuRef = ref<HTMLElement | null>(null)
-const actionMenuLayer = useOverlayLayer(() => activeMenuId.value !== null && !!menuPosition.value, { root: actionMenuRef, modal: false, floor: 9999, onEscape: () => closeActionMenu() })
-
-/** Where the row's menu was opened: its "⋯" (a phone centres the menu on it) or the click (wider screens). */
-let menuAnchor: { rect: DOMRect; x: number; y: number } | null = null
-/** Set when the menu is taller than the room on screen: it scrolls inside itself. */
-const menuMaxHeight = ref<number | null>(null)
-const MENU_PADDING = 8
-/** Places the open menu by its real size (a super admin's has nine items), inside the screen, after it renders. */
-const placeActionMenu = () => {
-  const menu = actionMenuRef.value
-  const anchor = menuAnchor
-  if (!menu || !anchor) return
-  const viewportWidth = window.innerWidth
-  const viewportHeight = window.innerHeight
-  const room = viewportHeight - MENU_PADDING * 2
-  const height = Math.min(menu.scrollHeight, room)
-  const width = menu.offsetWidth
-  const clampLeft = (left: number) => Math.max(MENU_PADDING, Math.min(left, viewportWidth - width - MENU_PADDING))
-  let left: number
-  let top: number
-  if (viewportWidth < 768) {
-    // 居中于按钮；优先显示在下方，放不下就在上方，都放不下就贴着视口
-    left = clampLeft(anchor.rect.left + anchor.rect.width / 2 - width / 2)
-    const below = anchor.rect.bottom + 4
-    const above = anchor.rect.top - height - 4
-    top = below + height <= viewportHeight - MENU_PADDING ? below : above >= MENU_PADDING ? above : viewportHeight - MENU_PADDING - height
-  } else {
-    left = clampLeft(anchor.x - width)
-    top = Math.min(anchor.y, viewportHeight - MENU_PADDING - height)
-  }
-  menuPosition.value = { top: Math.max(MENU_PADDING, top), left }
-  menuMaxHeight.value = menu.scrollHeight > room ? room : null
-}
+const menuAnchor = ref<HTMLElement | null>(null)
+let menuOpenedFor: AdminUser | null = null
 
 const openActionMenu = (user: AdminUser, e: MouseEvent) => {
-  if (activeMenuId.value === user.id) {
-    closeActionMenu()
-    return
-  }
-  const target = e.currentTarget as HTMLElement
-  if (!target) {
-    closeActionMenu()
-    return
-  }
-  const rect = target.getBoundingClientRect()
-  menuAnchor = { rect, x: e.clientX || rect.right, y: e.clientY || rect.bottom }
-  // Drawn first where the click was, then placed by its real height once it is there.
-  menuMaxHeight.value = null
-  menuPosition.value = { top: rect.bottom + 4, left: Math.max(MENU_PADDING, rect.left) }
+  if (activeMenuId.value === user.id) return closeActionMenu()
+  menuAnchor.value = e.currentTarget as HTMLElement
   activeMenuId.value = user.id
-  void nextTick(placeActionMenu)
+  menuOpenedFor = user
 }
 
 const closeActionMenu = () => {
   activeMenuId.value = null
-  menuPosition.value = null
-  menuMaxHeight.value = null
-  menuAnchor = null
+  menuAnchor.value = null
+}
+
+/** The row's actions, each with its permission: a phone's row has only "⋯", so editing leads its menu there. */
+const userMenuItems = computed<MenuItem[]>(() => {
+  const user = menuUser.value
+  if (!user) return []
+  const acts = canActOn(user)
+  const items: MenuItem[] = []
+  if (phone.value && (isSuperAdmin.value || acts)) items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
+  if (acts) items.push({ key: 'toggle-status', label: user.status === 'active' ? t('admin.users.disable') : t('admin.users.enable'), icon: user.status === 'active' ? 'ban' : 'checkCircle' })
+  items.push({ key: 'api-keys', label: t('admin.users.apiKeys'), icon: 'key', separator: items.length > 0 })
+  if (isSuperAdmin.value || acts) items.push({ key: 'groups', label: t('admin.users.groups'), icon: 'users' })
+  const money: MenuItem[] = []
+  if (canAdjustBalanceOf(user)) money.push({ key: 'deposit', label: t('admin.users.deposit'), icon: 'plus' }, { key: 'withdraw', label: t('admin.users.withdraw'), icon: 'minus' })
+  if (isSuperAdmin.value || acts) money.push({ key: 'platform-quota', label: t('admin.users.platformQuota.menuItem'), icon: 'chartBar' })
+  money.push({ key: 'balance-history', label: t('admin.users.balanceHistory'), icon: 'dollar' })
+  money[0].separator = true
+  items.push(...money)
+  if (acts) items.push({ key: 'delete', label: t('common.delete'), icon: 'trash', danger: true, separator: true })
+  return items
+})
+const runUserMenuItem = (item: MenuItem) => {
+  const user = menuOpenedFor
+  if (!user) return
+  if (item.key === 'edit') handleEdit(user)
+  else if (item.key === 'toggle-status') handleToggleStatus(user)
+  else if (item.key === 'api-keys') handleViewApiKeys(user)
+  else if (item.key === 'groups') handleAllowedGroups(user)
+  else if (item.key === 'deposit') handleDeposit(user)
+  else if (item.key === 'withdraw') handleWithdraw(user)
+  else if (item.key === 'platform-quota') handlePlatformQuota(user)
+  else if (item.key === 'balance-history') handleBalanceHistory(user)
+  else if (item.key === 'delete') handleDelete(user)
 }
 
 // Close menu when clicking outside
-const handleClickOutside = (event: MouseEvent) => {
-  const target = event.target as HTMLElement
-  if (!target.closest('.action-menu-trigger') && !target.closest('.action-menu-content')) {
-    closeActionMenu()
-  }
-  if (bulkRootRef.value && !bulkRootRef.value.contains(target)) {
-    bulkMenuOpen.value = false
-  }
-  // Close usage sort dropdown when clicking outside any usage-sort-trigger
-  if (openUsageSortMenu.value !== null && !target.closest('.usage-sort-trigger')) {
-    openUsageSortMenu.value = null
-  }
-}
-
 // Allowed groups modal state
 const showAllowedGroupsModal = ref(false)
 const allowedGroupsUser = ref<AdminUser | null>(null)
@@ -1906,10 +1783,6 @@ const handleWithdrawFromHistory = () => {
 }
 
 // 滚动时关闭菜单
-const handleScroll = () => {
-  closeActionMenu()
-}
-
 onMounted(async () => {
   await loadAttributeDefinitions()
   loadSavedFilters()
@@ -1917,14 +1790,10 @@ onMounted(async () => {
   // The groups column, the drawer and the filters' lists.
   loadAllGroups()
   loadAllGroupsForApiKeyFilter()
-  document.addEventListener('click', handleClickOutside)
-  window.addEventListener('scroll', handleScroll, true)
 })
 
 onUnmounted(() => {
   clearTimeout(attributeTyping)
-  document.removeEventListener('click', handleClickOutside)
-  window.removeEventListener('scroll', handleScroll, true)
   clearTimeout(searchTimeout)
 })
 </script>
@@ -1950,17 +1819,8 @@ onUnmounted(() => {
   background: var(--color-bg-control-hover);
   color: var(--color-text-primary);
 }
-/* On touch every menu and popover list of the page (the row's, the usage sort's, the bulk one, the filter and column
-   settings): 40px items, 8px apart. */
+/* On touch the page's menus take the kit's 40px items, 8px apart (theme/app.css); here the rest of its touch sizes. */
 @media (pointer: coarse) {
-  .users-menu {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .users-menu > button {
-    min-height: 40px;
-  }
   .users-sheet__input {
     min-height: 40px;
     font-size: 16px;
@@ -1982,56 +1842,6 @@ onUnmounted(() => {
     min-width: 40px;
     min-height: 40px;
     justify-content: center;
-  }
-}
-/* A phone's filter sheet: one field per filter, its name above it. */
-.users-sheet__field {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-.users-sheet__k {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-}
-/* The chosen filters as tags on a phone, removed with their "x". */
-.users-tag {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 32px;
-  align-items: center;
-  gap: 2px;
-  padding-left: 10px;
-  border: 1px solid var(--color-line-control);
-  border-radius: var(--radius-full);
-  background: var(--color-bg-control);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-small);
-}
-.users-tag__k {
-  color: var(--color-text-secondary);
-}
-.users-tag__v {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.users-tag__x {
-  display: inline-grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--radius-full);
-  color: var(--color-text-muted);
-}
-@media (pointer: coarse) {
-  .users-tag {
-    min-height: 40px;
-  }
-  .users-tag__x {
-    width: 40px;
-    height: 40px;
   }
 }
 /* A phone's column settings: one row per column, 44px to hit. */
@@ -2178,27 +1988,7 @@ onUnmounted(() => {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
-/* The pops the page places itself (theme/kit.css .pop is fixed): in place under their button, or at a point. */
-.ud-pop {
-  min-width: 176px;
-}
-.ud-pop--right {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  left: auto;
-}
-.ud-pop--in-head {
-  z-index: 230;
-  min-width: 140px;
-  font-size: var(--fs-small);
-  font-weight: var(--fw-regular, 400);
-  text-transform: none;
-}
-.ud-pop--fixed {
-  position: fixed;
-  width: 208px;
-}
+/* The usage sort menu's note (UiMenu's slot). */
 .ud-pop__caption {
   margin: 2px 10px 4px;
   color: var(--ink-3);
