@@ -185,6 +185,25 @@ describe('PromptAuditView', () => {
     // No fixed bottom bar any more: the save sits in the bar's actions, beside the unsaved capsule.
     expect(wrapper.html()).not.toContain('fixed inset-x-0 bottom-0')
     expect(wrapper.find('[data-test="save-config"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pa-phone-actions"]').exists()).toBe(false)
+  })
+
+  it('moves the configuration actions to the panel foot on a phone, where the bar holds the tabs only', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: !query.includes('min-width: 768px'), media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }) as unknown as MediaQueryList)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="tab-config"]').trigger('click')
+    const foot = wrapper.get('[data-test="pa-phone-actions"]')
+    expect(wrapper.findAll('[data-test="save-config"]')).toHaveLength(1)
+    expect(foot.find('[data-test="save-config"]').exists()).toBe(true)
+    expect(foot.find('[data-test="save-config"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="store-pass-toggle"]').trigger('click')
+    expect(foot.find('[data-test="settings-dirty"]').exists()).toBe(true)
+    expect(foot.find('[data-test="save-config"]').attributes('disabled')).toBeUndefined()
+    media.mockRestore()
   })
 
   it('executes single, selected-batch, and preview-confirmed filter deletion flows', async () => {

@@ -21,7 +21,14 @@
         >
           <!-- Two lines: the title (whole, wrapping), then the number and the category. An unread one leads with a dot. -->
           <template #cell-title="{ row }">
-            <div class="ld-c tk-title">
+            <!-- A phone's frozen first column: the identity cell wraps the title whole in the column's width. -->
+            <TableIdentityCell v-if="phone" :primary="row.title" :secondary="`#${row.id} · ${row.category || t('supportTickets.noCategory')}`">
+              <template #primary>
+                <span v-if="row.admin_unread" class="tk-unread" :title="t('supportTickets.newFromUser')" :aria-label="t('supportTickets.newFromUser')" data-testid="ticket-unread"></span>
+                <router-link :to="`/admin/support-tickets/${row.id}`" class="tk-link" @click.stop>{{ row.title }}</router-link>
+              </template>
+            </TableIdentityCell>
+            <div v-else class="ld-c tk-title">
               <span class="ld-c__p ld-c__p--strong tk-title__p">
                 <span v-if="row.admin_unread" class="tk-unread" :title="t('supportTickets.newFromUser')" :aria-label="t('supportTickets.newFromUser')" data-testid="ticket-unread"></span>
                 <router-link :to="`/admin/support-tickets/${row.id}`" class="tk-link" @click.stop>{{ row.title }}</router-link>
@@ -76,6 +83,7 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { Column } from '@/components/common/types'
 import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'

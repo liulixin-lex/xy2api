@@ -20,7 +20,7 @@
           </button>
         </div>
       </template>
-      <template v-if="draft && activeTab === 'config' && superOnly" #actions>
+      <template v-if="draft && activeTab === 'config' && superOnly && !phone" #actions>
         <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
         <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
         <UiButton variant="primary" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
@@ -38,7 +38,7 @@
           <!-- The run switches (they were the old bottom bar's), then the runtime, the endpoints, the policy. -->
           <SettingsSection v-if="draft" :title="t('admin.promptAudit.tabs.config')" class="pa-switches">
             <template #actions>
-              <span class="pa-ver ld-num">{{ t('admin.promptAudit.configVersion', { version: draft.config_version }) }}<template v-if="draft.updated_at"><span class="ld-sep">·</span>{{ formatDate(draft.updated_at) }}</template></span>
+              <span class="pa-ver ld-num">{{ t('admin.promptAudit.configVersion', { version: draft.config_version }) }}<template v-if="savedAt(draft.updated_at)"><span class="ld-sep">·</span>{{ formatDate(draft.updated_at) }}</template></span>
             </template>
             <SettingsRow :label="t('admin.promptAudit.saveBar.enabled')" control="switch">
               <UiSwitch :model-value="draft.enabled" :disabled="!superOnly" :aria-label="t('admin.promptAudit.saveBar.enabled')" data-test="enabled-toggle" @update:model-value="setEnabled" />
@@ -74,6 +74,14 @@
               <PolicyPanel :draft="draft" :groups="groups" @update:draft="replaceDraft" />
             </div></section>
           </template>
+
+          <!-- A phone's bar has room for the tabs only: the capsule, reset and save stick to the bottom of the panel. -->
+          <div v-if="draft && superOnly && phone" class="pa-acts" data-test="pa-phone-actions">
+            <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
+            <span class="pa-acts__gap"></span>
+            <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
+            <UiButton variant="primary" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
+          </div>
         </div>
 
         <div v-show="activeTab === 'events'" class="pa-panel" data-test="tab-panel-events">
@@ -142,6 +150,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -185,6 +194,11 @@ const adminAccess = useAdminAccessStore()
 const superOnly = computed(() => !adminAccess.isOperator)
 type PromptAuditPageTab = 'config' | 'events'
 const activeTab = ref<PromptAuditPageTab>('events')
+/** Below 768 the floating bar holds the tabs only; the configuration's actions move to the panel's foot. */
+const wideBar = useMediaQuery('(min-width: 768px)')
+const phone = computed(() => !wideBar.value)
+/** A configuration never saved carries Go's zero time (0001-01-01): no time to show then. */
+const savedAt = (value?: string | null) => !!value && !value.startsWith('0001-')
 const pageTabs = computed(() => [
   { id: 'events' as const, label: t('admin.promptAudit.tabs.events') },
   { id: 'config' as const, label: t('admin.promptAudit.tabs.config') },
@@ -500,6 +514,20 @@ onMounted(loadInitial)
   height: 6px;
   border-radius: 999px;
   background: var(--warn);
+}
+.pa-acts {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.pa-acts__gap {
+  flex: 1;
 }
 @media (max-width: 767px) {
   .pa-sec {
