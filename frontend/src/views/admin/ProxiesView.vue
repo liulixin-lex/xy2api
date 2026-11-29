@@ -1712,7 +1712,7 @@ const onRowClick = (row: Proxy) => {
 const proxyRowClass = (row: Proxy) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 // ---- A row's "⋯" (a phone's first items: test and edit, the row's own buttons from 768px) ----
-// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+// `picked` is the row the menu was opened for: the pick (reported before the close) acts on it, once.
 const rowMenu = reactive<{ row: Proxy | null; anchor: HTMLElement | null; picked: Proxy | null }>({ row: null, anchor: null, picked: null })
 const openRowMenu = (row: Proxy, event: MouseEvent) => {
   if (rowMenu.row?.id === row.id) {

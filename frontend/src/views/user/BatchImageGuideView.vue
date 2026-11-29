@@ -1230,8 +1230,8 @@ function toggleChildRows(batchId: string) {
   expandedParentIds.value = next
 }
 
-/* The row's "⋯": retry the failed items, delete the record. The menu closes (update:open) before it reports the pick
-   (select), so the pick acts on the row held from the opening. */
+/* The row's "⋯": retry the failed items, delete the record. The pick (reported before the
+   close) acts on the row held from the opening. */
 const rowMenu = reactive<{ id: string | null; anchor: HTMLElement | null; row: BatchImageJobRow | null }>({ id: null, anchor: null, row: null })
 const rowMenuOpen = computed({
   get: () => rowMenu.id !== null,

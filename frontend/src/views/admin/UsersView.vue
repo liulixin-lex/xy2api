@@ -1056,7 +1056,7 @@ const toggleUsageSort = (key: string, metric: UsageMetric) => {
 
 // 点击图标本身不触发排序，仅开关菜单；首次排序由用户在菜单内选择 metric 触发（默认 desc，详见 toggleUsageSort）。
 const usageSortAnchor = ref<HTMLElement | null>(null)
-/** The column the menu was opened for: kept past the close the menu reports before the item it ran. */
+/** The column the menu was opened for: the pick (reported before the close) acts on it. */
 let usageSortKey: string | null = null
 const toggleUsageSortMenu = (key: string, event: MouseEvent) => {
   if (openUsageSortMenu.value === key) {
@@ -1347,8 +1347,8 @@ const applyUserFilters = () => {
 }
 
 // The row's menu (UiMenu, batch 3F: the kit's menu, a bottom sheet on a phone). A second press on the same "⋯" closes it;
-// Escape, a press outside and the focus going back to "⋯" are the menu's. It says "closed" before it reports the item,
-// so the item runs for the user it was opened for.
+// Escape, a press outside and the focus going back to "⋯" are the menu's. The item runs for the user
+// the menu was opened for.
 const activeMenuId = ref<number | null>(null)
 /** The user whose row menu is open. */
 const menuUser = computed(() => (activeMenuId.value === null ? null : users.value.find((user) => user.id === activeMenuId.value) ?? null))

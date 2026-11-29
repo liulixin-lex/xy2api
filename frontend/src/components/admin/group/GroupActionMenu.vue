@@ -14,8 +14,8 @@
  * A group row's actions (the "⋯" of every row; mobile list plan): the wide row's actions in the same order, each with
  * its own permission and disabled state. It is the kit's menu (UiMenu): a popover beside "⋯" on the desktop, a modal
  * bottom sheet on a phone (batch 3F), the arrows between its items, Escape and a press outside closing it with focus
- * back on "⋯". Its items come from groupRowActions, so the row knows whether "⋯" has anything to offer. The menu
- * closes before it reports the item: the action carries the group it was opened for.
+ * back on "⋯". Its items come from groupRowActions, so the row knows whether "⋯" has anything to offer. The action
+ * carries the group the menu was opened for.
  */
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -46,7 +46,7 @@ const items = computed<MenuItem[]>(() => {
   return list
 })
 
-// The group the menu was opened for, kept past the close the menu reports before the item it ran.
+// The group the menu was opened for: the pick (reported before the close) carries it.
 let openedFor: { id: number; name: string } | null = null
 watch(() => props.group, (group) => { if (group) openedFor = group }, { immediate: true })
 const onSelect = (item: MenuItem) => {

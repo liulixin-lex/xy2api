@@ -1264,7 +1264,7 @@ const onRowClick = (row: UserSubscription) => {
 const subscriptionRowClass = (row: UserSubscription) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 // ---- A row's "⋯": adjust (a phone's first item), reset quota, revoke or restore (the usage records: the user cell's link) ----
-// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+// `picked` is the row the menu was opened for: the pick (reported before the close) acts on it, once.
 const rowMenu = reactive<{ row: UserSubscription | null; anchor: HTMLElement | null; picked: UserSubscription | null }>({ row: null, anchor: null, picked: null })
 const openRowMenu = (row: UserSubscription, event: MouseEvent) => {
   if (rowMenu.row?.id === row.id) {

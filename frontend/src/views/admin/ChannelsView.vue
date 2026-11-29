@@ -1456,7 +1456,7 @@ const onRowClick = (channel: Channel) => {
 const channelRowClass = (channel: Channel) => ({ 'is-active': drawer.open && drawer.id === channel.id })
 
 // ---- A row's "⋯": a phone's edit, then delete ----
-// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+// `picked` is the row the menu was opened for: the pick (reported before the close) acts on it, once.
 const rowMenu = reactive<{ row: Channel | null; anchor: HTMLElement | null; picked: Channel | null }>({ row: null, anchor: null, picked: null })
 const rowMenuItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = []

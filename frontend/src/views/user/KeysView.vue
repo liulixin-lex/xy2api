@@ -1961,8 +1961,8 @@ const stepDrawer = (dir: -1 | 1) => {
 }
 const keyRowClass = (row: ApiKey) => (drawerId.value === row.id ? 'is-active' : undefined)
 
-/* The row's "⋯": CC Switch, enable or disable, delete (a phone: use and edit first). The menu closes (update:open)
-   before it reports the pick (select), so the pick acts on the row held from the opening, not on the open id. */
+/* The row's "⋯": CC Switch, enable or disable, delete (a phone: use and edit first). The pick (reported before
+   the close) acts on the row held from the opening, not on the open id. */
 const rowMenu = reactive<{ id: number | null; anchor: HTMLElement | null; row: ApiKey | null }>({ id: null, anchor: null, row: null })
 const rowMenuOpen = computed({
   get: () => rowMenu.id !== null,
