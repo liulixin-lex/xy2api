@@ -12,10 +12,10 @@ import UserDrawer from '../UserDrawer.vue'
 
 const user = { id: 36, email: 'yao@example.test', username: 'yao', notes: 'vip', role: 'user', status: 'active', balance: 96.12, concurrency: 1, current_concurrency: 0, allowed_groups: [7], created_at: '2026-11-27T10:17:53Z', subscriptions: [] }
 const groups = [{ id: 7, name: 'Claude 高速', is_exclusive: true }, { id: 8, name: 'GPT 标准', is_exclusive: false }]
-const mountDrawer = (tab = 'overview') =>
+const mountDrawer = (tab = 'overview', canRead = true) =>
   mount(UserDrawer, {
     attachTo: document.body,
-    props: { open: true, tab: tab as never, user: user as never, ids: [35, 36, 37], groups: groups as never, canEdit: true, canToggle: true, canAdjustBalance: true, canRead: true },
+    props: { open: true, tab: tab as never, user: user as never, ids: [35, 36, 37], groups: groups as never, canEdit: true, canToggle: true, canAdjustBalance: true, canRead },
     global: { stubs: { TotpStepUpDialog: true } }
   })
 
@@ -45,4 +45,15 @@ describe('UserDrawer', () => {
     expect(wrapper.emitted('open')!.at(-1)).toEqual(['apiKeys', user])
     wrapper.unmount()
   })
+
+  it('reads no keys and offers no key management for a row the reader may not read (3H-4)', async () => {
+    getUserApiKeys.mockClear()
+    const wrapper = mountDrawer('keys', false)
+    await flushPromises()
+    expect(getUserApiKeys).not.toHaveBeenCalled()
+    expect(document.body.querySelector('[data-test="user-drawer-keys"]')).toBeNull()
+    expect(document.body.querySelector('[data-test="drawer-manage-keys"]')).toBeNull()
+    wrapper.unmount()
+  })
+
 })
