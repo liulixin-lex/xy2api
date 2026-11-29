@@ -1,9 +1,10 @@
 <template>
   <button
     type="button"
-    class="fixed left-0 top-0 z-[45] flex touch-none select-none items-center justify-center rounded-full bg-primary-700 text-white shadow-[0_6px_16px_rgb(15_23_42/0.18)] hover:bg-primary-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-300 dark:shadow-[0_6px_16px_rgb(0_0_0/0.5)] dark:ring-1 dark:ring-primary-300/35 dark:focus-visible:ring-4 dark:focus-visible:ring-primary-400/70"
-    :class="bubble.dragging.value ? 'cursor-grabbing' : 'cursor-pointer'"
-    :style="bubble.style.value"
+    class="support-bubble fixed left-0 top-0 z-[45] flex touch-none select-none items-center justify-center rounded-full bg-primary-700 text-white shadow-[0_6px_16px_rgb(15_23_42/0.18)] hover:bg-primary-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-300 dark:shadow-[0_6px_16px_rgb(0_0_0/0.5)] dark:ring-1 dark:ring-primary-300/35 dark:focus-visible:ring-4 dark:focus-visible:ring-primary-400/70"
+    :class="[bubble.dragging.value ? 'cursor-grabbing' : 'cursor-pointer', { 'is-docked': docked, 'is-left': bubble.side.value === 'left' }]"
+    :style="[bubble.style.value, { '--peek-out': `${bubble.peekOut.value}px` }]"
+    :data-docked="docked ? '' : undefined"
     :aria-label="expanded ? t('supportChat.bubble.close') : t('supportChat.bubble.open')"
     :aria-expanded="expanded"
     data-testid="support-bubble"
@@ -46,6 +47,12 @@ const emit = defineEmits<{ (e: 'toggle'): void }>()
 const { t } = useI18n()
 const { motionReduced: reducedMotion } = useAppearance()
 const showHalo = computed(() => !props.expanded && !reducedMotion.value)
+/*
+ * Round 10: at rest the bubble docks to its edge as a 12px half-moon in the page's gutter, so it covers no row, pager or
+ * action, even at the end of a page. It slides out under the pointer, on keyboard focus, while dragged, while the chat
+ * is open and while something is unread. A click or a tap on the half-moon opens the chat as before.
+ */
+const docked = computed(() => !props.expanded && !props.bubble.dragging.value && props.badge === 0)
 
 function onClick(event: MouseEvent) {
   if (props.bubble.acceptClick(event)) emit('toggle')
@@ -54,6 +61,34 @@ function onClick(event: MouseEvent) {
 
 <style scoped>
 @reference "../../style.css";
+
+/* Unclipped: room for the focus ring and the shadow. Docked: moved out past the edge (translate, on top of the
+   position's transform) and cut to the 12px still on screen, so on the left it never lies over the sidebar. */
+.support-bubble {
+  clip-path: inset(-24px);
+}
+.support-bubble.is-docked {
+  translate: var(--peek-out) 0;
+  clip-path: inset(-24px calc(100% - 12px) -24px -24px);
+}
+.support-bubble.is-docked.is-left {
+  clip-path: inset(-24px -24px -24px calc(100% - 12px));
+}
+.support-bubble.is-docked:focus-visible {
+  translate: 0 0;
+  clip-path: inset(-24px);
+}
+@media (hover: hover) {
+  .support-bubble.is-docked:hover {
+    translate: 0 0;
+    clip-path: inset(-24px);
+  }
+}
+/* A docked half-moon is still: its halo rests (and costs nothing) until the bubble comes out. */
+.support-bubble.is-docked:not(:hover, :focus-visible) .support-bubble-halo {
+  opacity: 0;
+  animation-play-state: paused;
+}
 
 /* 收起时外圈的细光环：一段渐亮的弧绕按钮转，3.2 秒一圈。
    只转 transform，由合成层完成、不逐帧重绘；开启“减少动画”时不渲染（见 docs/development/frontend.md）。 */
