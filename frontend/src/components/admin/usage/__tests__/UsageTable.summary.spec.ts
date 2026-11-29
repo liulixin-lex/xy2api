@@ -68,26 +68,28 @@ enableAutoUnmount(afterEach)
 afterEach(() => { document.body.innerHTML = '' })
 
 describe('UsageTable cells', () => {
-  // Redesign (round-8 prototype): the admin cells are two lines — the total over ↑in ↓out and the cache read, a third
-  // line for the cache write, the hit rate and image tokens when present; the breakdown tip sits on the total.
-  it('writes the Token total over ↑in ↓out and the cache read, the write and the cache share on a third line', () => {
+  // Round 9 (owner, 11-29): the original Token and cost cells. Input (green ↓) and output (violet ↑) on one line, the
+  // cache read (sky) and write (amber) on the next, then the cache share; the breakdown tip on the small icon.
+  it('lists input and output, then the cache read and write counts and the cache share, under each other', () => {
     const tokens = cell(mountTable(ADMIN), 'tokens').get('[data-testid="usage-token-cell"]')
-    const lines = tokens.findAll(':scope > span')
-    expect(lines[0].text()).toBe('14,563')
-    expect(lines[1].findAll('.um').map((u) => u.text())).toEqual(['↑12.3K', '↓678', 'admin.insight.usage.cell.read 1.50K'])
-    expect(lines[2].findAll('.um').map((u) => u.text())).toEqual(['admin.insight.usage.cell.write 40', expect.stringMatching(/%$/)])
-    expect(tokens.get('[data-testid="usage-cache-read"]').text()).toContain('1.50K')
-    expect(tokens.get('[data-testid="usage-cache-creation"]').text()).toContain('40')
-    expect(tokens.get('[data-testid="usage-token-tip"]').text()).toBe('14,563')
+    const lines = tokens.findAll('.space-y-1 > div').map((line) => line.text())
+    expect(lines).toEqual(['12,345678', '1.5K40', expect.stringMatching(/%$/)])
+    expect(tokens.get('[data-testid="usage-cache-read"]').text()).toBe('1.5K')
+    expect(tokens.get('[data-testid="usage-cache-read"] span').classes()).toEqual(expect.arrayContaining(['text-sky-600', 'dark:text-sky-400']))
+    expect(tokens.get('[data-testid="usage-cache-creation"]').text()).toBe('40')
+    expect(tokens.get('[data-testid="usage-cache-creation"] span').classes()).toEqual(expect.arrayContaining(['text-amber-600', 'dark:text-amber-400']))
+    expect(tokens.get('[data-testid="usage-token-tip"] > div').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4']))
   })
 
-  it('writes the charged cost with six decimals over the standard cost and the account cost "A $…"', () => {
+  it('writes the charged cost in green with six decimals, the account cost "A $…" in orange on its own line in 11px', () => {
     const admin = cell(mountTable(ADMIN), 'cost')
-    const [main, sub] = admin.findAll('.cell2 > span')
-    expect(main.text()).toContain('$1,234.012345')
-    expect(main.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
-    expect(sub.text()).toContain('admin.insight.usage.cell.standard $0.012345')
-    expect(admin.get('[data-testid="usage-account-billed"]').text()).toBe('· A $0.000237')
+    const charged = admin.get('[data-testid="usage-cost-cell"] > span')
+    expect(charged.text()).toContain('$1,234.012345')
+    expect(charged.get('span').classes()).toEqual(expect.arrayContaining(['text-green-600', 'dark:text-green-400']))
+    expect(charged.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
+    const billed = admin.get('[data-testid="usage-account-billed"]')
+    expect(billed.text()).toBe('A $0.000237')
+    expect(billed.classes()).toEqual(expect.arrayContaining(['text-[11px]', 'text-orange-500', 'dark:text-orange-400']))
     const user = cell(mountTable(USER), 'cost')
     expect(user.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
     expect(user.text()).not.toContain('A $')
@@ -98,7 +100,7 @@ describe('UsageTable cells', () => {
     const model = cell(admin, 'model').get('[data-testid="usage-model-cell"]')
     expect(model.classes()).toContain('text-xs')
     expect(model.get('[data-testid="usage-model-steps"]').findAll(':scope > div').map((s) => s.text())).toEqual(['gpt-6.1-sol', '↳gpt-6.1'])
-    expect(cell(mountTable(USER), 'model').get('[data-testid="usage-model-steps"] .cell2__main').text()).toBe('gpt-6.1-sol')
+    expect(cell(mountTable(USER), 'model').get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6.1-sol')
     const endpoint = cell(admin, 'endpoint').get('[data-testid="usage-endpoint"]')
     expect(endpoint.findAll(':scope > div').map((d) => d.findAll('span').map((s) => s.text()))).toEqual([
       ['usage.inbound:', '/v1/messages'],
@@ -108,23 +110,20 @@ describe('UsageTable cells', () => {
     expect(user.findAll(':scope > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages'])
   })
 
-  it('keeps the account and its rescue marks on one line; the admin group cell has the group and its fallback over the account', () => {
+  it('keeps the account and its rescue marks, and the group badge and its fallback, on one line', () => {
     const wrapper = mountTable(ADMIN, [{ ...row, result: 2, switches: 1 }])
     const account = cell(wrapper, 'account')
     expect(account.get('[data-testid="usage-request-marks"]').classes()).toContain('inline-flex')
     expect(account.text()).toBe('acc-1admin.usage.resultRescuedadmin.usage.switches:{"n":1}')
-    const route = cell(wrapper, 'group').get('[data-testid="usage-route-cell"]')
-    const [main, sub] = route.findAll(':scope > span')
-    expect(main.text()).toContain('Main')
-    expect(main.find('[data-testid="usage-fallback-marker"]').exists()).toBe(true)
-    expect(sub.text()).toContain('acc-1')
-    expect(sub.get('[data-testid="usage-request-marks"]').text()).toContain('admin.usage.resultRescued')
+    expect(cell(wrapper, 'group').get('div').classes()).toEqual(expect.arrayContaining(['flex', 'items-center']))
+    expect(cell(wrapper, 'group').text()).toContain('Main')
+    expect(cell(wrapper, 'group').get('span').classes()).toEqual(expect.arrayContaining(['bg-indigo-100', 'text-indigo-800']))
   })
 
-  it('shows this year\'s time without the year over the row id, next to the row\'s Details button on a touch-first desktop', () => {
+  it('shows this year\'s time without the year, next to the row\'s Details button on a touch-first desktop', () => {
     const time = cell(mountTable(ADMIN), 'created_at')
-    expect(time.get('.cell2__main').text()).toBe('11-20 06:54:11')
-    expect(time.get('.cell2__sub').text()).toBe('#9')
+    expect(time.get('span').text()).toBe('11-20 06:54:11')
+    expect(time.text()).not.toContain('#9')
     expect(time.get('button').text()).toBe('usage.requestDetail.button')
   })
 
@@ -135,7 +134,7 @@ describe('UsageTable cells', () => {
     vi.restoreAllMocks()
     setMedia(width, true)
     const wrapper = mountTable(ADMIN)
-    expect(cell(wrapper, 'created_at').get('.cell2__main').text()).toBe('11-20 06:54:11')
+    expect(cell(wrapper, 'created_at').text()).toBe('11-20 06:54:11')
     const buttons = cell(wrapper, 'created_at').findAll('button')
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.classes()).toEqual(['usage-detail-quiet'])
@@ -146,18 +145,22 @@ describe('UsageTable cells', () => {
     expect(wrapper.find('[data-testid="usage-request-detail"]').exists()).toBe(true)
   })
 
-  // The 240px cap is the tablet's (768–1023px): from 1024px the email shows whole, as before the plan.
-  it('caps the user cell at 240px below 1024px only', () => {
+  // The 240px cap is the tablet's (768–1023px): from 1024px the email and the key name show whole, as before the plan.
+  it('caps the user and API key cells at 240px below 1024px only', () => {
     const userCell = cell(mountTable(ADMIN), 'user').get('[data-testid="usage-user-cell"]')
-    expect(userCell.classes()).toContain('max-lg:max-w-[240px]')
-    expect(userCell.classes()).not.toContain('max-w-[240px]')
+    const keyCell = cell(mountTable(USER), 'api_key').get('span')
+    for (const el of [userCell, keyCell]) {
+      expect(el.classes()).toContain('max-lg:max-w-[240px]')
+      expect(el.classes()).not.toContain('max-w-[240px]')
+    }
   })
 
   // The shared empty cell (mobile list plan, copy): one light "—"; an unknown endpoint keeps its label.
   it('shows the shared light dash for an empty account and group, and "—" after an unknown endpoint\'s label', () => {
     const wrapper = mountTable(USER, [{ ...row, account: null, inbound_endpoint: '', group: null, group_id: null, origin_group_id: null }])
-    expect(cell(wrapper, 'account').get('[data-test="cell-empty"]').text()).toBe('—')
-    expect(cell(wrapper, 'group').text()).toBe('—')
+    for (const key of ['account', 'group']) {
+      expect(cell(wrapper, key).get('[data-test="cell-empty"]').text()).toBe('—')
+    }
     expect(cell(wrapper, 'endpoint').text()).toBe('usage.inbound:—')
   })
 })
@@ -390,11 +393,9 @@ describe('UsageTable after review', () => {
     expect(tip.find('.right-full').exists()).toBe(false)
   })
 
-  it('puts the token breakdown tip on the total (mouse hover; "Details" carries it on touch); the latency cell has no tip', () => {
+  it('hides the hover-only token icon on touch screens, where the drawer carries it; the latency cell has no tip', () => {
     const wrapper = mountTable(ADMIN)
-    const tip = cell(wrapper, 'tokens').get('[data-testid="usage-token-tip"]')
-    expect(tip.classes()).toContain('usage-hover')
-    expect(tip.find('svg, icon-stub').exists()).toBe(false)
+    expect(cell(wrapper, 'tokens').get('[data-testid="usage-token-tip"]').classes()).toContain('[@media(hover:none)]:hidden')
     expect(cell(wrapper, 'latency').find('.group').exists()).toBe(false)
   })
 
@@ -451,7 +452,7 @@ describe('UsageTable after review', () => {
       attachTo: document.body,
     })
     const model = wrapper.get('[data-cell="model"]')
-    expect(model.get('[data-testid="usage-model-steps"] .cell2__main').text()).toBe('gpt-6.1-sol')
+    expect(model.get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6.1-sol')
     expect(model.text()).not.toContain('gpt-6.1-x')
     expect(wrapper.get('[data-cell="reasoning_effort"]').text()).not.toContain('→')
     await wrapper.get('[data-cell="created_at"] button').trigger('click')

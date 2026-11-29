@@ -815,30 +815,7 @@ const usageRowClass = (row: UsageLog) => (openRow.value && openRow.value.id === 
 const phone = usePhoneViewport()
 const ALWAYS_VISIBLE_WIDE = ['created_at']
 const alwaysVisible = computed(() => (phone.value ? ['api_key', ...ALWAYS_VISIBLE_WIDE] : ALWAYS_VISIBLE_WIDE))
-// The redesign's two-line cells carry the group (under the key), the type and reasoning (under the model); the
-// endpoint, IP and billing mode are in the request drawer. They stay in the column settings.
-const DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'user_agent']
-const COLUMNS_VERSION_KEY = 'user-usage-columns-version'
-const COLUMNS_VERSION = 2
-/** A saved wide set from before the two-line cells: the columns those cells now repeat are hidden once. */
-const migrateWideColumns = (hidden: Set<string>) => {
-  let stored = 1
-  try {
-    stored = Number(localStorage.getItem(COLUMNS_VERSION_KEY) ?? '1')
-    if (stored < COLUMNS_VERSION) localStorage.setItem(COLUMNS_VERSION_KEY, String(COLUMNS_VERSION))
-  } catch {
-    return false
-  }
-  if (stored >= COLUMNS_VERSION) return false
-  let changed = false
-  for (const key of ['reasoning_effort', 'group', 'stream']) {
-    if (!hidden.has(key)) {
-      hidden.add(key)
-      changed = true
-    }
-  }
-  return changed
-}
+const DEFAULT_HIDDEN_COLUMNS = ['user_agent']
 // Below 768px (mobile list plan): API key (frozen), model, tokens, cost, latency and time; the rest in the settings.
 const NARROW_DEFAULT_HIDDEN_COLUMNS = ['reasoning_effort', 'endpoint', 'ip_address', 'group', 'stream', 'billing_mode', 'user_agent']
 const HIDDEN_COLUMNS_KEY = 'user-usage-hidden-columns'
@@ -852,9 +829,9 @@ const allColumns = computed<Column[]>(() => [
   { key: 'group', label: t('admin.usage.group'), sortable: false },
   { key: 'stream', label: t('usage.type'), sortable: false },
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
-  { key: 'tokens', label: t('usage.tokens'), sortable: false },
-  { key: 'cost', label: t('usage.cost'), sortable: false },
-  { key: 'latency', label: t('usage.latencyFirstToken'), sortable: false },
+  { key: 'tokens', label: t('usage.tokens'), sortable: false, class: 'text-right' },
+  { key: 'cost', label: t('usage.cost'), sortable: false, class: 'text-right' },
+  { key: 'latency', label: t('usage.latency'), sortable: false, class: 'text-right' },
   { key: 'created_at', label: t('usage.time'), sortable: true },
   { key: 'user_agent', label: t('usage.userAgent'), sortable: false },
 ])
@@ -862,7 +839,7 @@ const allColumns = computed<Column[]>(() => [
 const toggleableColumns = computed(() => allColumns.value.filter((col) => !alwaysVisible.value.includes(col.key)))
 const usageColumns = useColumnVisibility({
   keys: computed(() => toggleableColumns.value.map((col) => col.key)),
-  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS, migrate: migrateWideColumns },
+  wide: { storageKey: HIDDEN_COLUMNS_KEY, defaultHidden: DEFAULT_HIDDEN_COLUMNS },
   narrow: { storageKey: `${HIDDEN_COLUMNS_KEY}-narrow`, defaultHidden: NARROW_DEFAULT_HIDDEN_COLUMNS },
 })
 const visibleColumns = computed(() =>

@@ -178,11 +178,9 @@
 /* The list's header row at the header token's height, as the accounts list (DataTable's own py-3 makes it 45px). */
 .ux-list thead th { height: var(--header-height); padding-top: 0 !important; padding-bottom: 0 !important; }
 
-/* ---------- the list's rows: two-line cells, prototype density (≥1024) ---------- */
+/* ---------- the list's rows: the original multi-line cells, prototype density (≥1024) ---------- */
 @media (min-width: 1024px) {
   .ux-list tbody td { padding-top: 10px !important; padding-bottom: 10px !important; vertical-align: middle; }
-  .ux-list .cell2 { gap: 2px; }
-  .ux-list .cell2__main { font-size: var(--fs-small); }
 }
 
 /* The drawer reuses the page's latency, token and cost breakdowns: set in the drawer's type and inks */

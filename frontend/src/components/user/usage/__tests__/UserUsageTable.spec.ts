@@ -1,5 +1,5 @@
-// Batch 4: the user usage page asks UsageTable for the redesign's two-line cells (`two-line`): key over group, model
-// over type and reasoning, first token over duration, in ink; no coloured badges.
+// Round 9 (owner, 11-29): the user usage page is back on the original columns and cells: the group, type and billing
+// mode as coloured badges; the latency as first token, total duration and average TPS beside a bar graded by speed.
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
@@ -52,28 +52,27 @@ function mountTable() {
   })
 }
 
-describe('UsageTable two-line cells on the user page', () => {
-  it('writes the key over its group and the model over its type and reasoning', () => {
+describe('UsageTable original cells on the user page', () => {
+  it('writes the key and the model as they are, and the group, type and billing mode as coloured badges', () => {
     const w = mountTable()
-    const key = w.get('[data-testid="usage-key-cell"]')
-    expect(key.get('.cell2__main').text()).toBe('workspace')
-    expect(key.get('.cell2__sub').text()).toBe('GPT team')
-    const model = w.get('[data-testid="usage-model-steps"]')
-    expect(model.get('.cell2__main').text()).toBe('gpt-6-astra')
-    expect(model.get('.cell2__sub').text()).toContain('usage.stream')
+    expect(w.text()).toContain('workspace')
+    expect(w.get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6-astra')
+    expect(w.find('.bg-indigo-100').text()).toBe('GPT team')
+    expect(w.get('[data-testid="request-type-badge"]').classes()).toEqual(expect.arrayContaining(['rounded-md', 'bg-blue-100']))
   })
 
-  it('reads the latency as the first token over the duration, the cost over its standard', () => {
+  it('reads the latency as first token, total and average TPS beside the graded bar', () => {
     const w = mountTable()
-    expect(w.get('[data-testid="usage-latency-first-token"]').text()).toBe('420ms')
-    expect(w.get('[data-testid="usage-latency-duration"]').text()).toContain('3.11s')
-    expect(w.get('[data-testid="usage-token-cell"]').classes()).toContain('cell2')
-    expect(w.text()).toContain('admin.insight.usage.cell.standard')
+    const grid = w.get('[data-testid="usage-latency-cell"] > div')
+    expect(grid.findAll(':scope > span').map((s) => s.text())).toEqual(['usage.latencyFirstToken', '420ms', 'usage.latencyDuration', '3.11s'])
+    expect(w.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-emerald-600')
+    expect(w.get('[data-testid="usage-latency-cell"] > span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-emerald-500', 'to-emerald-500']))
   })
 
-  it('draws no coloured badges for the group, type and billing mode', () => {
+  it('writes the input and output on one line and the charge in green, with no account cost', () => {
     const w = mountTable()
-    expect(w.find('.bg-indigo-100').exists()).toBe(false)
-    expect(w.get('[data-testid="request-type-badge"]').classes()).not.toContain('rounded')
+    expect(w.get('[data-testid="usage-token-cell"] .space-y-1 > div').text()).toBe('1,470610')
+    expect(w.get('[data-testid="usage-cost-cell"]').text()).toContain('$0.005200')
+    expect(w.find('[data-testid="usage-account-billed"]').exists()).toBe(false)
   })
 })
