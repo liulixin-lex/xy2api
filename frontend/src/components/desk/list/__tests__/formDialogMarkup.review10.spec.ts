@@ -77,6 +77,10 @@ describe('form dialogs say what each field is (round 10)', () => {
     expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain(':has(')
   })
 
+  it('a button in a row keeps its own width (the old grid stretched a switch or a text button across the column)', () => {
+    expect(css).toMatch(/\.fd \.fd-row > button \{\s*justify-self: start;/)
+  })
+
   it('finds the form dialogs', () => {
     expect(FORMS.length).toBeGreaterThanOrEqual(23)
     expect(FORMS).toContain('views/admin/GroupsView.vue')

@@ -32,6 +32,10 @@
 .fd .fd-row > :first-child {
   margin: 0;
 }
+/* A button in a row (add a rule, choose a file, a switch) is an action, not a field: its own width, never the column's. */
+.fd .fd-row > button {
+  justify-self: start;
+}
 .fd .fd-row--switch {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
