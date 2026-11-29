@@ -3,7 +3,7 @@
     <!-- The floating bar: the title, the V2 configuration / V1 probing switch (the system's mode in its ⓘ); on V1 the
          "updated at", refresh, add and the chosen filters; on V2 the "unsaved" capsule and save. -->
     <PageBar :stamp="adminMonitorTab === 'legacy' ? barStamp : null">
-      <template #scope>
+      <template v-if="!phone" #scope>
         <span class="cm-scope">
           <UiSegmented v-model="adminMonitorTab" size="sm" :options="tabOptions" :aria-label="t('channelMonitorV2.admin.tabAria')" data-test="monitor-tabs" />
           <SettingsHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
@@ -20,6 +20,12 @@
         <SettingsSaveBar v-else-if="v2State.canManage" form="monitor-v2-form" :dirty="v2State.dirty" :saving="v2State.saving" :disabled="v2State.loading || !v2State.dirty" />
       </template>
     </PageBar>
+
+    <!-- A phone's bar has no room for the switch: it leads the page instead. -->
+    <div v-if="phone" class="cm-scope cm-scope--page">
+      <UiSegmented v-model="adminMonitorTab" size="sm" :options="tabOptions" :aria-label="t('channelMonitorV2.admin.tabAria')" data-test="monitor-tabs" />
+      <SettingsHint :text="isV1Mode ? t('channelMonitorV2.admin.descriptionV1') : t('channelMonitorV2.admin.descriptionV2')" />
+    </div>
 
     <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" form-id="monitor-v2-form" @state="v2State = $event" />
 
@@ -547,6 +553,10 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.cm-scope--page {
+  display: flex;
+  margin: 0 0 12px;
 }
 .cm-name {
   max-width: 280px;

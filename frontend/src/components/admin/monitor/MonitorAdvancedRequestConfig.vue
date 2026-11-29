@@ -7,14 +7,14 @@
         <div
           v-for="(row, i) in headerRows"
           :key="i"
-          class="flex items-center gap-2"
+          class="flex flex-wrap items-center gap-2"
         >
           <input
             v-model="row.name"
             type="text"
             spellcheck="false"
             :placeholder="t('admin.channelMonitor.advanced.headerNamePlaceholder')"
-            class="input w-52 flex-none font-mono text-xs"
+            class="input min-w-0 flex-[1_1_208px] font-mono text-xs sm:flex-none sm:basis-52"
             @blur="commitHeaders"
           />
           <input
@@ -22,12 +22,12 @@
             type="text"
             spellcheck="false"
             :placeholder="t('admin.channelMonitor.advanced.headerValuePlaceholder')"
-            class="input flex-1 font-mono text-xs"
+            class="input min-w-[160px] flex-1 font-mono text-xs"
             @blur="commitHeaders"
           />
           <button
             type="button"
-            class="flex-none rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+            class="pl-op flex-none"
             :title="t('common.delete')"
             @click="removeRow(i)"
           >
@@ -38,7 +38,7 @@
         </div>
         <button
           type="button"
-          class="inline-flex items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-1 text-xs text-gray-500 hover:border-primary-400 hover:text-primary-600 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
+          class="btn btn--ghost btn--sm"
           @click="addRow"
         >
           <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -48,7 +48,7 @@
         </button>
       </div>
       <p v-if="headersError" class="input-hint pl-err">{{ headersError }}</p>
-      <p v-else class="mt-1 text-xs text-gray-400">
+      <p v-else class="input-hint">
         {{ t('admin.channelMonitor.advanced.headersHint') }}
       </p>
     </div>
@@ -98,7 +98,7 @@
         @blur="commitBody"
       />
       <p v-if="bodyError" class="input-hint pl-err">{{ bodyError }}</p>
-      <p v-else class="mt-1 text-xs text-gray-400">
+      <p v-else class="input-hint">
         {{ t('admin.channelMonitor.advanced.bodyJsonHint') }}
       </p>
     </div>

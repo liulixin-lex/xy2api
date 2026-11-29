@@ -31,7 +31,7 @@
           <dt>{{ t('admin.subscriptions.columns.expires') }}</dt>
           <dd>
             <template v-if="subscription.expires_at">
-              <span class="pl-num">{{ formatListDateTime(subscription.expires_at, { seconds: false }) }}</span>
+              <span class="sd-date">{{ formatListDateTime(subscription.expires_at, { seconds: false }) }}</span>
               <small v-if="remainingText" :class="{ 'pl-warn': soon }">{{ remainingText }}</small>
             </template>
             <span v-else class="pl-muted">{{ t('admin.subscriptions.noExpiration') }}</span>
@@ -229,6 +229,10 @@ const adjust = async () => {
 </script>
 
 <style scoped>
+/* The expiry in the head: its date and time may take two lines in a narrow drawer. */
+.sd-date {
+  font-variant-numeric: tabular-nums;
+}
 .sd-meter {
   display: block;
   max-width: 240px;

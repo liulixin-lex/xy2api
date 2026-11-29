@@ -34,7 +34,9 @@
     <TablePageLayout class="pl-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <!-- A phone (mobile list plan): the narrow toolbar; the user search on its own row, the filters scrolled sideways. -->
       <template v-if="phone" #filters>
-        <TableToolbar>
+        <!-- A phone (mobile list plan): the user search, "Filters" (a bottom sheet with the status, the group and the
+             platform), the chosen ones as removable tags, the count and the tools. -->
+        <TableToolbar compact filter-sheet :filter-count="phoneFilterCount" @clear-filters="clearSheetFilters">
           <template #search>
             <SubscriptionUserFilter
               v-model:keyword="filterUserKeyword"
@@ -48,17 +50,32 @@
               @clear="clearFilterUser"
             />
           </template>
-          <template #filters>
-            <Select v-model="filters.status" :options="statusOptions" :placeholder="t('admin.subscriptions.allStatus')" class="w-32" @change="applyFilters" />
-            <Select v-model="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" class="w-40" @change="applyFilters" />
-            <Select v-model="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" class="w-36" @change="applyFilters" />
+          <template #sheet>
+            <label class="sv-sheet__field">
+              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.subscriptions.columns.status')" @update:model-value="setFilter('status', String($event ?? ''))" />
+            </label>
+            <label class="sv-sheet__field">
+              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.group') }}</span>
+              <Select :model-value="filters.group_id" :options="groupOptions" :aria-label="t('admin.subscriptions.columns.group')" @update:model-value="setFilter('group_id', String($event ?? ''))" />
+            </label>
+            <label class="sv-sheet__field">
+              <span class="sv-sheet__k">{{ t('admin.subscriptionsDesk.platform') }}</span>
+              <Select :model-value="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.subscriptionsDesk.platform')" @update:model-value="setFilter('platform', String($event ?? ''))" />
+            </label>
+          </template>
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
-            <button ref="columnButtonRef" type="button" class="btn btn-secondary table-toolbar__icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" data-test="subscription-columns" @click="showColumnDropdown = !showColumnDropdown">
+            <button ref="columnButtonRef" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" data-test="subscription-columns" @click="showColumnDropdown = !showColumnDropdown">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
             </button>
-            <button type="button" class="btn btn-secondary table-toolbar__icon" :aria-label="t('admin.subscriptions.guide.showGuide')" data-test="subscription-guide" @click="showGuideModal = true">
-              <Icon name="questionCircle" size="md" />
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.subscriptions.guide.showGuide')" data-test="subscription-guide" @click="showGuideModal = true">
+              <Icon name="questionCircle" size="sm" />
             </button>
           </template>
         </TableToolbar>
@@ -521,6 +538,7 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
@@ -1182,6 +1200,14 @@ const barChips = computed<BarChip[]>(() => {
   if (selectedFilterUser.value) chips.push({ key: 'user', label: t('admin.subscriptions.columns.user'), value: selectedFilterUser.value.email })
   return chips
 })
+/** The phone's "Filters" count: the sheet's own filters that are set (the user search has its own field). */
+const phoneFilterCount = computed(() => [filters.status, filters.group_id, filters.platform].filter(Boolean).length)
+const clearSheetFilters = () => {
+  filters.status = ''
+  filters.group_id = ''
+  filters.platform = ''
+  applyFilters()
+}
 const removeBarChip = (key: string) => {
   if (key === 'user') clearFilterUser()
   else setFilter(key as FilterKey, '')
@@ -1351,6 +1377,17 @@ onUnmounted(() => {
 .sv-bulk-n {
   margin-left: 4px;
   color: var(--ink-3);
+}
+
+/* ---- A phone's filter sheet: one field per filter, its name above it ---- */
+.sv-sheet__field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.sv-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
 }
 
 /* ---- Column settings ---- */
