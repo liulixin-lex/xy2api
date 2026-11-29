@@ -42,4 +42,12 @@ describe('accountForm.css keeps its selectors whatever the CSS target (round 10)
     expect(css).toContain('.afd .afd-row--switch>:first-child{display:contents}')
     expect(css).toMatch(/\.afd \.afd-row--switch>:first-child>:not\(:first-child\)\{grid-column:2\}/)
   })
+
+  it('splits label and control by the form\'s own width, and lets a mapping row fold onto two lines', () => {
+    const css = minify(sheet, BUILD_TARGET)
+    expect(css).toMatch(/\.afd\{--afd-k:136px;[^}]*container:afd\/inline-size[^}]*\}/)
+    expect(css).toMatch(/@container afd \(width>=600px\)\{\.afd \.afd-row\{/)
+    expect(css).not.toMatch(/@media[^{]*640px/)
+    expect(css).toMatch(/@container afd-map \(width<=599px\)\{[^}]*\.afd-map>input:first-child\{flex-basis:calc\(100% - 48px\)\}/)
+  })
 })

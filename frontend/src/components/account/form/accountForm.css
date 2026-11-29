@@ -5,8 +5,8 @@
  *   switched off for the chosen platform takes no room;
  * - one grid for labels and controls: a field's label in the left column (13px, the secondary ink), its control and
  *   its hint or its message under it in the right one; a switch row reads the same way, the switch on the label's
- *   line and its description under it. Fields set side by side in a grid of their own keep their label above. Below
- *   640px every label goes above its control;
+ *   line and its description under it. Fields set side by side in a grid of their own keep their label above. In a
+ *   form narrower than 600px every label goes above its control;
  * - the older controls in the kit's look: the hand-made switches, the platform rows (segmented), the type tiles
  *   (no coloured icon blocks), and a token bridge for the palette classes still in the markup, so no raw colour shows.
  * Class names start with afd- (global sheet, imported by the two dialogs).
@@ -15,6 +15,9 @@
 .afd {
   --afd-k: 136px;
   --afd-gap: 20px;
+  /* The two columns follow the form's own width, not the viewport's: a dialog narrower than 600px (a tablet, a
+     phone in desktop mode) gives every field the full width with its label above. */
+  container: afd / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -94,7 +97,7 @@
   display: inline;
   margin: 0;
 }
-@media (min-width: 640px) {
+@container afd (min-width: 600px) {
   .afd .afd-row {
     display: grid;
     grid-template-columns: var(--afd-k) minmax(0, 1fr);
@@ -153,9 +156,41 @@
 
 /* Fields set side by side (concurrency, priority, limits): their labels stay above, the row starts at the controls'
    column so every control of a section shares one left edge. */
-@media (min-width: 640px) {
+@container afd (min-width: 600px) {
   .afd-sec__b > div[class*='grid-cols-'] {
     padding-left: calc(var(--afd-k) + var(--afd-gap));
+  }
+}
+
+/* ---- A mapping row (from, arrow, to, delete; .afd-map in the markup): one line while both fields have room for a
+   long model name, else the source beside its delete on the first line and the arrow with the target under it. ---- */
+:is(.afd, .afd-skin) .afd-map {
+  container: afd-map / inline-size;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+:is(.afd, .afd-skin) .afd-map > input {
+  min-width: 0;
+  flex: 1 1 0;
+}
+:is(.afd, .afd-skin) .afd-map > :is(svg, span) {
+  flex: none;
+}
+@container afd-map (max-width: 599px) {
+  :is(.afd, .afd-skin) .afd-map > input:first-child {
+    flex-basis: calc(100% - 48px);
+  }
+  :is(.afd, .afd-skin) .afd-map > button:last-child {
+    order: 1;
+  }
+  :is(.afd, .afd-skin) .afd-map > :is(svg, span) {
+    order: 2;
+    width: 16px;
+    margin-left: 4px;
+  }
+  :is(.afd, .afd-skin) .afd-map > input:nth-child(3) {
+    order: 3;
+    flex-basis: calc(100% - 32px);
   }
 }
 

@@ -444,7 +444,7 @@
                 <div
                   v-for="(mapping, index) in modelMappings"
                   :key="index"
-                  class="flex items-center gap-2"
+                  class="afd-map flex items-center gap-2"
                 >
                   <input
                     v-model="mapping.from"
@@ -1334,7 +1334,7 @@
             <div
               v-for="(mapping, index) in openAICompactModelMappings"
               :key="index"
-              class="flex items-center gap-2"
+              class="afd-map flex items-center gap-2"
             >
               <input
                 v-model="mapping.from"
