@@ -50,4 +50,11 @@ describe('accountForm.css keeps its selectors whatever the CSS target (round 10)
     expect(css).not.toMatch(/@media[^{]*640px/)
     expect(css).toMatch(/@container afd-map \(width<=599px\)\{[^}]*\.afd-map>input:first-child\{flex-basis:calc\(100% - 48px\)\}/)
   })
+
+  it('lets a switch row with a select wrap its control under the label in a narrow form instead of squeezing it', () => {
+    const css = minify(sheet, BUILD_TARGET)
+    const outside = css.split('@container afd (width>=600px)')[0]
+    expect(outside).toMatch(/\.afd \.afd-row--pick\{[^}]*flex-wrap:wrap/)
+    expect(outside).toMatch(/\.afd \.afd-row--pick>:last-child:not\(:first-child\)\{[^}]*flex:none/)
+  })
 })

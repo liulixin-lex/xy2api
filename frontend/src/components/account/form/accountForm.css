@@ -9,7 +9,11 @@
  *   form narrower than 600px every label goes above its control;
  * - the older controls in the kit's look: the hand-made switches, the platform rows (segmented), the type tiles
  *   (no coloured icon blocks), and a token bridge for the palette classes still in the markup, so no raw colour shows.
- * Class names start with afd- (global sheet, imported by the two dialogs).
+ * Round 10: every row is marked in the markup (.afd-row and its modifiers, .afd-key, .afd-switch, .afd-map, .afd-pf);
+ * nothing here guesses a row from the markup's shape, so the production build cannot reorder the rules. The skin
+ * (switches, token bridge, radii, mapping rows) also dresses the bulk editor and the other account dialogs through
+ * .afd-skin, without the two-column grid.
+ * Class names start with afd- (global sheet, imported by the account dialogs).
  */
 
 .afd {
@@ -96,6 +100,20 @@
 :is(.afd, .afd-skin) .afd-key > .input-label {
   display: inline;
   margin: 0;
+}
+/* A switch row whose control is a select keeps that control whole in a narrow form: it moves under the label when
+   the two do not fit side by side (the label and its note no longer squeeze it to a sliver). */
+.afd .afd-row--pick {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.afd .afd-row--pick > :first-child {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.afd .afd-row--pick > :last-child:not(:first-child) {
+  max-width: 100%;
+  flex: none;
 }
 @container afd (min-width: 600px) {
   .afd .afd-row {
