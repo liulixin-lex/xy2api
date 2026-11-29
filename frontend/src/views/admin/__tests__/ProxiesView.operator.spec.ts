@@ -4,6 +4,7 @@ import { getActivePinia } from 'pinia'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminFlagId, MeAccess } from '@/types/adminAccess'
 import ProxiesView from '../ProxiesView.vue'
+import { PageBarStub } from './paperDeskStubs'
 
 const { list, update, getAllWithCount } = vi.hoisted(() => ({ list: vi.fn(), update: vi.fn(), getAllWithCount: vi.fn() }))
 vi.mock('@/api/admin', () => ({ adminAPI: { proxies: { list, update, getAllWithCount } } }))
@@ -32,6 +33,8 @@ function seedOperator(flags: AdminFlagId[]) {
 const mountView = () => shallowMount(ProxiesView, {
   global: { stubs: {
     AppLayout: { template: '<div><slot /></div>' },
+    PageBar: PageBarStub,
+    UiButton: false,
     TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /></div>' },
     TableToolbar: false,
     DataTable: { props: ['data'], template: '<div v-for="row in data" :key="row.id"><slot name="cell-actions" :row="row" /></div>' },
@@ -55,7 +58,7 @@ afterEach(() => wrapper?.unmount())
 async function openEdit() {
   wrapper = mountView()
   await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+  await wrapper.get('[data-test="row-edit"]').trigger('click')
 }
 
 async function submitEdit() {
