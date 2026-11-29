@@ -8,7 +8,8 @@ vi.mock('vue-i18n', async () => {
   return { ...actual, useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key) }) }
 })
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ isSimpleMode: false }) }))
-vi.mock('@/stores/groupCategories', () => ({ useGroupCategoriesStore: () => ({ categories: [], reload: vi.fn() }) }))
+const categoryStore = vi.hoisted(() => ({ categories: [] as Array<{ id: number; name: string }>, reload: vi.fn() }))
+vi.mock('@/stores/groupCategories', () => ({ useGroupCategoriesStore: () => categoryStore }))
 
 const groups = [
   { id: 2, name: 'GPT 标准', platform: 'openai' },
@@ -83,6 +84,19 @@ describe('AccountsToolRow', () => {
     expect(wrapper.emitted('update:search')!.at(-1)).toEqual([''])
     await wrapper.setProps({ range: { from: 0, to: 0, total: 0 } })
     expect(wrapper.get('[data-test="accounts-range"]').text()).toBe('0 / 0')
+    wrapper.unmount()
+  })
+
+  it('loads the group categories and offers their filter in the popover', async () => {
+    categoryStore.reload.mockClear()
+    categoryStore.categories = [{ id: 7, name: '主力' }]
+    const wrapper = mountRow()
+    await flushPromises()
+    expect(categoryStore.reload).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-test="more-filters"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-test="more-filters-menu"] [data-filter="category"]')).not.toBeNull()
+    categoryStore.categories = []
     wrapper.unmount()
   })
 })

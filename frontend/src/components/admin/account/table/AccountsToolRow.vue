@@ -93,7 +93,7 @@
  * The segments hold "All" and the platforms the site's groups use (the catalog has more than a row fits); the current
  * platform is added when it is another, and every platform stays in the popover's platform list.
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import Select from '@/components/common/Select.vue'
@@ -101,6 +101,8 @@ import TableSortHint from '@/components/common/TableSortHint.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { useAuthStore } from '@/stores/auth'
+import { useGroupCategoriesStore } from '@/stores/groupCategories'
 import type { AdminGroup } from '@/types'
 import { useAccountFilterOptions, FIELD, type ToolbarFilterKey } from './accountFilterOptions'
 import type { ToolbarFilters } from './accountFilterOptions'
@@ -166,6 +168,13 @@ const onSearchEscape = (event: KeyboardEvent) => {
   event.stopPropagation()
   emit('update:search', '')
 }
+// The group categories feed the "Group category" filter of the popover (as the phone toolbar does on a phone).
+const authStore = useAuthStore()
+const categories = useGroupCategoriesStore()
+onMounted(() => {
+  if (!authStore.isSimpleMode) void categories.reload()
+})
+
 defineExpose({ focusSearch: () => searchRef.value?.focus() })
 </script>
 
