@@ -105,11 +105,11 @@ describe('touch targets', () => {
     expect(px(rule, 'min-height')).toBe(40)
   })
 
-  // Astra review (users page): the row menu, the usage sort, the bulk menu, the filter and column settings, the
-  // column sheet and the sheet's text field.
+  // Astra review (users page): the row menu, the usage sort, the phone's tools menu, the column settings (batch 3: the
+  // kit's menus, the filters in the tool row's popover), the column sheet and the sheet's text field.
   it("users page: its menus' items 40px and 8px apart, the sheet's text field 40px at 16px", () => {
     const source = read('../views/admin/UsersView.vue')
-    expect(source.match(/class="users-menu /g)).toHaveLength(5)
+    expect(source.match(/class="menu users-menu[ "]/g)).toHaveLength(4)
     const menu = touchRule(source, '.users-menu')
     expect(menu).toContain('flex-direction: column;')
     expect(px(menu, 'gap')).toBe(8)

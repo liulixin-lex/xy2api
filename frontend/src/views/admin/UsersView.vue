@@ -563,7 +563,7 @@
 
     <!-- From 768px the column settings: this width's columns and their "restore default columns". -->
     <UiPopover :open="showColumnDropdown && !phone" :anchor="columnButtonRef" placement="bottom-end" :aria-label="t('admin.users.columnSettings')" @update:open="showColumnDropdown = $event">
-      <div class="menu ud-cols" data-test="column-menu">
+      <div class="menu users-menu ud-cols" data-test="column-menu">
         <button
           v-for="col in toggleableColumns"
           :key="col.key"
