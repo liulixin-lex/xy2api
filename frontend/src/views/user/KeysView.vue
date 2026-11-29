@@ -326,7 +326,7 @@
       @close="closeModals"
     >
       <form id="key-form" @submit.prevent="handleSubmit" class="fd space-y-5">
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('keys.nameLabel') }}</label>
           <input
             v-model="formData.name"
@@ -385,7 +385,7 @@
           </p>
         </fieldset>
 
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="key-form-group">{{ t('keys.groupLabel') }}</label>
           <Select
             :key="showEditModal ? 'edit' : createProvider"
@@ -438,7 +438,7 @@
           </Select>
         </div>
 
-        <div v-if="showAnthropicCacheTTL" data-test="anthropic-cache-ttl-field">
+        <div v-if="showAnthropicCacheTTL" class="fd-row" data-test="anthropic-cache-ttl-field">
           <label class="input-label" for="key-form-cache-ttl">{{ t('keys.cacheTTL.label') }}</label>
           <Select
             id="key-form-cache-ttl"
@@ -451,11 +451,11 @@
 
         <!-- Custom Key Section (only for create) -->
         <div v-if="!showEditModal" class="space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="input-label mb-0">{{ t('keys.customKeyLabel') }}</label>
+          <div class="fd-row fd-row--switch">
+            <label class="input-label">{{ t('keys.customKeyLabel') }}</label>
             <UiSwitch v-model="formData.use_custom_key" :aria-label="t('keys.customKeyLabel')" />
           </div>
-          <div v-if="formData.use_custom_key">
+          <div v-if="formData.use_custom_key" class="fd-indent">
             <input
               v-model="formData.custom_key"
               type="text"
@@ -468,7 +468,7 @@
           </div>
         </div>
 
-        <div v-if="showEditModal">
+        <div v-if="showEditModal" class="fd-row">
           <label class="input-label">{{ t('keys.statusLabel') }}</label>
           <Select
             v-model="formData.status"
@@ -479,13 +479,13 @@
 
         <!-- IP Restriction Section -->
         <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="input-label mb-0">{{ t('keys.ipRestriction') }}</label>
+          <div class="fd-row fd-row--switch">
+            <label class="input-label">{{ t('keys.ipRestriction') }}</label>
             <UiSwitch v-model="formData.enable_ip_restriction" :aria-label="t('keys.ipRestriction')" />
           </div>
 
           <div v-if="formData.enable_ip_restriction" class="space-y-4 pt-2">
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('keys.ipWhitelist') }}</label>
               <textarea
                 v-model="formData.ip_whitelist"
@@ -496,7 +496,7 @@
               <p class="input-hint">{{ t('keys.ipWhitelistHint') }}</p>
             </div>
 
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('keys.ipBlacklist') }}</label>
               <textarea
                 v-model="formData.ip_blacklist"
@@ -510,7 +510,7 @@
         </div>
 
         <!-- Quota Limit Section -->
-        <div class="space-y-3">
+        <div class="fd-row">
           <label class="input-label">{{ t('keys.quotaLimit') }}</label>
           <!-- Switch commented out - always show input, 0 = unlimited
           <div class="flex items-center justify-between">
@@ -536,7 +536,7 @@
             </div>
 
             <!-- Quota used display (only in edit mode) -->
-            <div v-if="showEditModal && selectedKey && selectedKey.quota > 0">
+            <div v-if="showEditModal && selectedKey && selectedKey.quota > 0" class="fd-row">
               <label class="input-label">{{ t('keys.quotaUsed') }}</label>
               <div class="flex items-center gap-2">
                 <div class="flex-1 rounded-lg bg-gray-100 px-3 py-2 dark:bg-dark-700">
@@ -563,15 +563,15 @@
 
         <!-- Rate Limit Section -->
         <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="input-label mb-0">{{ t('keys.rateLimitSection') }}</label>
+          <div class="fd-row fd-row--switch">
+            <label class="input-label">{{ t('keys.rateLimitSection') }}</label>
             <UiSwitch v-model="formData.enable_rate_limit" :aria-label="t('keys.rateLimitSection')" />
           </div>
 
           <div v-if="formData.enable_rate_limit" class="space-y-4 pt-2">
-            <p class="input-hint -mt-2">{{ t('keys.rateLimitHint') }}</p>
+            <p class="input-hint fd-indent -mt-2">{{ t('keys.rateLimitHint') }}</p>
             <!-- 5-Hour Limit -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('keys.rateLimit5h') }}</label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
@@ -617,7 +617,7 @@
             </div>
 
             <!-- Daily Limit -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('keys.rateLimit1d') }}</label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
@@ -663,7 +663,7 @@
             </div>
 
             <!-- 7-Day Limit -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('keys.rateLimit7d') }}</label>
               <div class="relative">
                 <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
@@ -709,7 +709,7 @@
             </div>
 
             <!-- Reset Rate Limit button (edit mode only) -->
-            <div v-if="showEditModal && selectedKey && (selectedKey.rate_limit_5h > 0 || selectedKey.rate_limit_1d > 0 || selectedKey.rate_limit_7d > 0)">
+            <div v-if="showEditModal && selectedKey && (selectedKey.rate_limit_5h > 0 || selectedKey.rate_limit_1d > 0 || selectedKey.rate_limit_7d > 0)" class="fd-indent">
               <button
                 type="button"
                 @click="confirmResetRateLimit"
@@ -723,14 +723,14 @@
 
         <!-- Expiration Section -->
         <div class="space-y-3">
-          <div class="flex items-center justify-between">
-            <label class="input-label mb-0">{{ t('keys.expiration') }}</label>
+          <div class="fd-row fd-row--switch">
+            <label class="input-label">{{ t('keys.expiration') }}</label>
             <UiSwitch v-model="formData.enable_expiration" :aria-label="t('keys.expiration')" />
           </div>
 
           <div v-if="formData.enable_expiration" class="space-y-4 pt-2">
             <!-- Quick select buttons (for both create and edit mode) -->
-            <div class="flex flex-wrap gap-2">
+            <div class="fd-indent flex flex-wrap gap-2">
               <button
                 v-for="days in ['7', '30', '90']"
                 :key="days"
@@ -760,7 +760,7 @@
             </div>
 
             <!-- Date picker (always show for precise adjustment) -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('keys.expirationDate') }}</label>
               <input
                 v-model="formData.expiration_date"
@@ -771,11 +771,9 @@
             </div>
 
             <!-- Current expiration display (only in edit mode) -->
-            <div v-if="showEditModal && selectedKey?.expires_at" class="text-sm">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('keys.currentExpiration') }}: </span>
-              <span class="font-medium text-gray-900 dark:text-white">
-                {{ formatDateTime(selectedKey.expires_at) }}
-              </span>
+            <div v-if="showEditModal && selectedKey?.expires_at" class="fd-row">
+              <span class="input-label">{{ t('keys.currentExpiration') }}</span>
+              <span class="fd-value">{{ formatDateTime(selectedKey.expires_at) }}</span>
             </div>
           </div>
         </div>
