@@ -1,5 +1,5 @@
 <template>
-  <div class="relative" ref="containerRef">
+  <div class="relative" :class="{ 'select-grow': size === 'sm' && grow }" ref="containerRef">
     <button
       ref="triggerRef"
       type="button"
@@ -171,9 +171,15 @@ interface Props {
   /**
    * md (default): the form control. sm: the dense toolbars' control (spec 12.6), 32px high (40px below 1024px) on the
    * control colours, the placeholder in the secondary text colour until a value is chosen; its panel is at least as
-   * wide as the trigger and 168px, at most 320px wide and high, with 34px options cut by an ellipsis.
+   * wide as the trigger and 168px, at most 320px wide and high, with 34px options (a long one wraps). A long chosen
+   * value wraps inside the trigger, which then grows taller: never cut, never an ellipsis.
    */
   size?: 'md' | 'sm'
+  /**
+   * sm: the trigger takes the width its chosen value needs, from --select-min up to --select-max (set on the
+   * component; default 0 and 240px), and wraps the value only past that. For a toolbar whose row has room to give.
+   */
+  grow?: boolean
 }
 
 interface Emits {
@@ -194,7 +200,8 @@ const props = withDefaults(defineProps<Props>(), {
   remote: false,
   loading: false,
   matchTriggerWidth: false,
-  size: 'md'
+  size: 'md',
+  grow: false
 })
 
 const emit = defineEmits<Emits>()
@@ -385,8 +392,8 @@ watch(filteredOptions, (next, previous) => {
 })
 
 /**
- * sm: an option cut by its ellipsis carries its whole text as a native title. The shared tip is drawn under this
- * panel (its layer is far above the tip's), so it could not show here.
+ * sm: an option whose text runs past its row (a long unbroken one) carries its whole text as a native title. The shared
+ * tip is drawn under this panel (its layer is far above the tip's), so it could not show here.
  */
 const titleIfCut = (event: MouseEvent) => {
   const label = event.currentTarget as HTMLElement
@@ -634,9 +641,10 @@ onUnmounted(() => {
 /* sm (spec 12.6): the accounts toolbar's search box look. Two classes, so it wins over the base rule and its dark and
    state variants; the focus and open borders are restated for the same reason. */
 .select-trigger.select-trigger--sm {
-  height: var(--control-height);
+  height: auto;
+  min-height: var(--control-height);
   gap: 6px;
-  padding: 0 10px;
+  padding: 5px 10px;
   border-color: var(--color-line-control);
   border-radius: var(--radius-md);
   background-color: var(--color-bg-control);
@@ -660,14 +668,20 @@ onUnmounted(() => {
 }
 @media (max-width: 1023px) {
   .select-trigger.select-trigger--sm {
-    height: 40px;
+    min-height: 40px;
   }
 }
 /* Touch at any width (mobile list plan, item 17): the sm trigger is 40px high, as on a narrow screen. */
 @media (pointer: coarse) {
   .select-trigger.select-trigger--sm {
-    height: 40px;
+    min-height: 40px;
   }
+}
+/* grow: as wide as the chosen value, between the page's bounds; the value wraps only at the upper one. */
+.select-grow {
+  width: max-content;
+  min-width: var(--select-min, 0px);
+  max-width: var(--select-max, 240px);
 }
 </style>
 

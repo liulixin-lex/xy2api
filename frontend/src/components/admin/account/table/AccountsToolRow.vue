@@ -26,6 +26,7 @@
     />
     <Select
       size="sm"
+      grow
       class="acct-group"
       :model-value="filters.group ?? ''"
       :options="groupOptions"
@@ -229,8 +230,16 @@ defineExpose({ focusSearch: () => searchRef.value?.focus() })
   flex: none;
 }
 .acct-group {
-  width: 132px;
+  /* As wide as the chosen group's name, from 132px up to what the row has to spare (measured: about 108px at 1440,
+     34px at 1366, where the row is one line); past that the name wraps in the trigger, the row keeps its lines. */
+  --select-min: 132px;
+  --select-max: 220px;
   flex: none;
+}
+@media (min-width: 1366px) and (max-width: 1439px) {
+  .acct-group {
+    --select-max: 160px;
+  }
 }
 .acct-tool-btn {
   position: relative;
