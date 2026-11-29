@@ -86,10 +86,11 @@
               <span :class="{ 'ld-muted': !(row.targeting?.any_of?.length) }">{{ targetingSummary(row.targeting) }}</span>
             </template>
 
+            <!-- The start over the end; the header names them ("开始 / 结束"), each row only the values. -->
             <template #cell-timeRange="{ row }">
-              <div class="ld-c">
-                <span class="ld-c__p ann-when"><span class="ann-when__k">{{ t('admin.annDesk.starts') }}</span><span class="ld-num">{{ row.starts_at ? formatListDateTime(row.starts_at) : t('admin.announcements.timeImmediate') }}</span></span>
-                <span class="ld-c__s ann-when"><span class="ann-when__k">{{ t('admin.annDesk.ends') }}</span><span class="ld-num">{{ row.ends_at ? formatListDateTime(row.ends_at) : t('admin.announcements.timeNever') }}</span></span>
+              <div class="ld-c" data-test="ann-window">
+                <span class="ld-c__p ld-num">{{ row.starts_at ? formatListDateTime(row.starts_at) : t('admin.announcements.timeImmediate') }}</span>
+                <span class="ld-c__s ld-num">{{ row.ends_at ? formatListDateTime(row.ends_at) : t('admin.announcements.timeNever') }}</span>
               </div>
             </template>
 
@@ -321,7 +322,7 @@ const columns = computed<Column[]>(() => [
   { key: 'status', label: t('admin.announcements.columns.status'), sortable: true },
   { key: 'notify_mode', label: t('admin.announcements.columns.notifyMode'), sortable: true },
   { key: 'targeting', label: t('admin.announcements.columns.targeting') },
-  { key: 'timeRange', label: t('admin.announcements.columns.timeRange') },
+  { key: 'timeRange', label: t('admin.annDesk.window') },
   { key: 'created_at', label: t('admin.announcements.columns.createdAt'), sortable: true },
   { key: 'actions', label: t('admin.announcements.columns.actions') }
 ])
@@ -658,14 +659,6 @@ onUnmounted(() => {
   min-width: 200px;
   max-width: 360px;
   white-space: normal;
-}
-.ann-when {
-  display: flex;
-  gap: 6px;
-  white-space: nowrap;
-}
-.ann-when__k {
-  color: var(--ink-3);
 }
 .ann-form {
   display: grid;

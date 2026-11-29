@@ -15,7 +15,8 @@ export default {
     orGroup: 'Group {n}',
     noChange: 'Nothing changed',
     starts: 'Starts',
-    ends: 'Ends'
+    ends: 'Ends',
+    window: 'Starts / Ends'
   },
   auditDesk: {
     rangeAll: 'All',
