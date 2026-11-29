@@ -465,8 +465,14 @@
   color: var(--ink-2);
 }
 
-.pf-endpoint {
+.pf-field > .pf-endpoint {
   flex: 1 1 320px;
+}
+/* A narrow paper gives the address the whole row, the copy below it */
+@container setsec (max-width: 560px) {
+  .pf-field > .pf-endpoint {
+    flex-basis: 100%;
+  }
 }
 .pf-dlg-err {
   margin-top: 12px;

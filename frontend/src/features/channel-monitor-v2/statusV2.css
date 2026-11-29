@@ -5,7 +5,11 @@
  */
 .v2 {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+.v2 > .paper {
+  min-width: 0;
 }
 .v2 > .paper + .paper {
   margin-top: 0;

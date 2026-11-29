@@ -11,7 +11,7 @@
     <div v-else-if="!detail" class="md-state">
       {{ t('channelStatus.detailLoadError') }}
     </div>
-    <div v-else class="overflow-x-auto">
+    <div v-else class="md-scroll overflow-x-auto">
       <table class="md-table">
         <thead>
           <tr>
