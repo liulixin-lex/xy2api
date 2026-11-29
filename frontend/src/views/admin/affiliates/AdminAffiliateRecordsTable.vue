@@ -76,14 +76,18 @@
             @row-click="onRowClick"
           >
             <template #cell-inviter="{ row }">
-              <AffiliateUserCell :id="row.inviter_id" :email="row.inviter_email" :username="row.inviter_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
+              <TableIdentityCell v-if="phone && props.type === 'invites'" :primary="row.inviter_email || `#${row.inviter_id}`" :secondary="[row.inviter_username, `#${row.inviter_id}`].filter(Boolean).join(' · ')" />
+              <AffiliateUserCell
+                v-else :id="row.inviter_id" :email="row.inviter_email" :username="row.inviter_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
             </template>
             <template #cell-invitee="{ row }">
               <CellEmpty v-if="row.invitee_id == null" />
               <AffiliateUserCell v-else :id="row.invitee_id" :email="row.invitee_email" :username="row.invitee_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
             </template>
             <template #cell-user="{ row }">
-              <AffiliateUserCell :id="row.user_id" :email="row.user_email" :username="row.username" clickable @open="(id: number) => openUser(row, id)" />
+              <TableIdentityCell v-if="phone" :primary="row.user_email || `#${row.user_id}`" :secondary="[row.username, `#${row.user_id}`].filter(Boolean).join(' · ')" />
+              <AffiliateUserCell
+                v-else :id="row.user_id" :email="row.user_email" :username="row.username" clickable @open="(id: number) => openUser(row, id)" />
             </template>
             <template #cell-aff_code="{ row }">
               <span v-if="row.aff_code" class="cd-code__t">{{ row.aff_code }}</span>
@@ -92,6 +96,7 @@
             <!-- The rebate's order: its number, then the trade number under it. -->
             <template #cell-order="{ row }">
               <CellEmpty v-if="row.order_id == null" />
+              <TableIdentityCell v-else-if="phone" class="font-mono" :primary="`#${row.order_id}`" :secondary="row.out_trade_no || undefined" />
               <div v-else class="ld-c">
                 <span class="ld-c__p ld-num">#{{ row.order_id }}</span>
                 <span v-if="row.out_trade_no" class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
@@ -176,6 +181,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'

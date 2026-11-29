@@ -67,7 +67,8 @@
           >
             <!-- The order: its number and type, then the merchant's trade number. -->
             <template #cell-id="{ row }">
-              <div class="ld-c">
+              <TableIdentityCell v-if="phone" :primary="`#${row.id} · ${row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder')}`" :secondary="row.out_trade_no" />
+              <div v-else class="ld-c">
                 <span class="ld-c__p"><span class="ld-num ld-c__p--strong">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
                 <span class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
               </div>
@@ -166,6 +167,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'

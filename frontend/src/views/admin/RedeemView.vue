@@ -12,8 +12,8 @@
       </template>
       <template v-if="bulkOn" #bulk>
         <UiBulkBar :count="selectedCount" data-test="bulk-bar" @clear="clearSelectedCodes">
-          <button type="button" class="btn btn--secondary btn--sm" data-test="batch-update-open" :disabled="batchUpdating" @click="openBatchUpdateDialog">
-            <Icon name="edit" size="sm" />{{ t('admin.redeem.batchUpdate') }}
+          <button type="button" class="btn btn--secondary btn--sm" data-test="batch-update-open" :aria-label="t('admin.redeem.batchUpdate')" :disabled="batchUpdating" @click="openBatchUpdateDialog">
+            <Icon name="edit" size="sm" /><span :class="{ 'sr-only': phone }">{{ t('admin.redeem.batchUpdate') }}</span>
           </button>
         </UiBulkBar>
       </template>
@@ -123,7 +123,13 @@
 
             <!-- Two lines: the code (whole, mono) with its copy button, then the id and the notes. -->
             <template #cell-code="{ row }">
-              <div class="ld-c">
+              <div v-if="phone" class="cd-ident">
+                <TableIdentityCell class="font-mono" :primary="row.code" :secondary="row.notes ? `#${row.id} · ${row.notes}` : `#${row.id}`" />
+                <button type="button" class="cd-copy" :class="{ 'is-done': copiedCode === row.code }" :aria-label="copiedCode === row.code ? t('admin.redeem.copied') : t('keys.copyToClipboard')" @click="copyToClipboard(row.code)">
+                  <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
+                </button>
+              </div>
+              <div v-else class="ld-c">
                 <span class="cd-code">
                   <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
                   <button
@@ -451,6 +457,7 @@ import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'

@@ -16,12 +16,14 @@
   --afd-k: 168px;
   --afd-gap: 24px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
 
 /* ---- Sections ---- */
 .afd-sec {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
   padding: 20px 0;
@@ -44,6 +46,7 @@
 }
 .afd-sec__b {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   min-width: 0;
 }
@@ -292,4 +295,15 @@
 }
 .afd .afd-issue {
   color: var(--err-ink);
+}
+
+/* The group picker's head (search and category tabs) in a narrow dialog: the tabs take a line of their own rather
+   than pushing past the dialog's edge. */
+@media (max-width: 639px) {
+  .afd div.flex:has(> [data-test='group-category-tabs']) {
+    flex-wrap: wrap;
+  }
+  .afd [data-test='group-category-tabs'] {
+    max-width: 100%;
+  }
 }

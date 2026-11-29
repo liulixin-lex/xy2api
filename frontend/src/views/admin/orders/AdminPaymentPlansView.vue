@@ -25,7 +25,8 @@
           >
             <!-- The plan: its name, then the id and how many features it lists. -->
             <template #cell-name="{ value, row }">
-              <div class="ld-c">
+              <TableIdentityCell v-if="phone" :primary="value" :secondary="row.features?.length ? `#${row.id} · ${t('admin.plansDesk.features', { n: row.features.length })}` : `#${row.id}`" />
+              <div v-else class="ld-c">
                 <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
                 <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.features?.length"><span class="ld-sep">·</span>{{ t('admin.plansDesk.features', { n: row.features.length }) }}</template></span>
               </div>
@@ -113,6 +114,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { useTableViewport } from '@/composables/useTableViewport'

@@ -2,7 +2,7 @@
   <AppLayout>
     <!-- The floating bar: the period (7 / 30 / 90 days) and refresh. -->
     <PageBar :stamp="barStamp" :refreshing="loading">
-      <template #scope>
+      <template v-if="!phone" #scope>
         <UiSegmented size="sm" :model-value="days" :options="dayOptions" :aria-label="t('payment.admin.paymentDistribution')" data-test="pay-days" @update:model-value="days = Number($event)" />
       </template>
       <template #actions>
@@ -12,6 +12,9 @@
 
     <UiPaper class="pd" :metric="metric === 'revenue' ? 'cost' : 'request'" data-test="pay-dashboard">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
+      <div v-if="phone" class="pd-scope">
+        <UiSegmented size="sm" :model-value="days" :options="dayOptions" :aria-label="t('payment.admin.paymentDistribution')" @update:model-value="days = Number($event)" />
+      </div>
       <!-- The band: the period's revenue and orders (tabs: the chart below follows), today, the average order. -->
       <KpiBand class="pd-kpis" :cells="cells" :model-value="metric" :values="kpiValues" :aria-label="t('payment.admin.dailyRevenue')" @update:model-value="metric = $event as PayMetric">
         <template #at-revenue>{{ t('admin.payDesk.days', { n: days }) }}</template>
@@ -212,6 +215,10 @@ onMounted(() => loadDashboard())
 }
 .pd-trend {
   border-top: 1px solid var(--line);
+}
+.pd-scope {
+  padding: 12px var(--cell-pad-x);
+  border-bottom: 1px solid var(--line);
 }
 .pd-trend__head {
   min-height: 50px;

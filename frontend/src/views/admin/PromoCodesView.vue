@@ -70,7 +70,13 @@
           >
             <!-- Two lines: the code (whole, mono) with its copy button, then the id and the notes. -->
             <template #cell-code="{ row }">
-              <div class="ld-c">
+              <div v-if="phone" class="cd-ident">
+                <TableIdentityCell class="font-mono" :primary="row.code" :secondary="row.notes ? `#${row.id} · ${row.notes}` : `#${row.id}`" />
+                <button type="button" class="cd-copy" :class="{ 'is-done': copiedCode === row.code }" :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')" @click="copyToClipboard(row.code)">
+                  <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
+                </button>
+              </div>
+              <div v-else class="ld-c">
                 <span class="cd-code">
                   <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
                   <button
@@ -295,6 +301,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import Icon from '@/components/icons/Icon.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiChip from '@/components/ui/UiChip.vue'

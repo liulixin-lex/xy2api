@@ -69,12 +69,21 @@
     color: var(--err-ink);
   }
 }
-.cd-op--text {
+/* A row action with its word (an order's refund, cancel, retry): the icon and the word on one line. */
+.ld-op.cd-op--text {
+  display: inline-flex;
   width: auto;
+  align-items: center;
   gap: 4px;
   padding: 0 8px;
+  color: var(--ink-2);
   font-size: var(--fs-micro);
   white-space: nowrap;
+}
+@media (hover: hover) {
+  .ld-op.cd-op--text:hover:not(:disabled) {
+    color: var(--ink-1);
+  }
 }
 
 /* A word in the status ink without a dot (expired, refund amounts). */
@@ -226,4 +235,16 @@
 .cd-sheet__k {
   color: var(--ink-2);
   font-size: var(--fs-small);
+}
+
+/* A phone's frozen identity column with the code's copy button beside it. */
+.cd-ident {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.cd-ident > :first-child {
+  min-width: 0;
+  flex: 1;
 }

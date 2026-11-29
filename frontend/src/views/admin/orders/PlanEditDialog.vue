@@ -294,7 +294,7 @@ async function handleSavePlan() {
   flex: none;
 }
 .plan-cur {
-  max-width: 120px;
+  max-width: 200px;
 }
 .plan-switch {
   display: flex;
