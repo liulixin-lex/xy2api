@@ -15,7 +15,8 @@ const api = vi.hoisted(() => ({
   refreshUser: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
-  simple: false
+  simple: false,
+  batch: false
 }))
 
 vi.mock('@/api/usage', () => ({
@@ -36,7 +37,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ push: api.push, replace: api.replace })
 }))
 vi.mock('@/composables/useBatchImageAccess', () => ({
-  useBatchImageAccess: () => ({ canUseBatchImage: ref(false), refreshBatchImageAccess: vi.fn() })
+  useBatchImageAccess: () => ({ canUseBatchImage: ref(api.batch), refreshBatchImageAccess: vi.fn() })
 }))
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
@@ -80,6 +81,7 @@ describe('user DashboardView', () => {
   beforeEach(() => {
     Object.values(api).forEach((f) => typeof f === 'function' && (f as ReturnType<typeof vi.fn>).mockReset())
     api.simple = false
+    api.batch = false
     const today = ymd(new Date())
     api.getDashboardStats.mockResolvedValue(stats())
     api.getDashboardSnapshotV2.mockResolvedValue({
@@ -123,6 +125,21 @@ describe('user DashboardView', () => {
     expect(api.push).toHaveBeenCalledWith({ path: '/keys', query: { create: '1' } })
     $('[data-slot="actions"] [data-testid="ud-redeem"]')!.click()
     expect(api.push).toHaveBeenCalledWith('/redeem')
+  })
+
+  it('the "⋯" with batch images shows only to a user whose key allows them, and opens the batch image page', async () => {
+    mount(DashboardView, bar())
+    await flushPromises()
+    expect($('[data-testid="ud-more"]')).toBeNull()
+
+    api.batch = true
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    expect($('[data-slot="actions"] [data-testid="ud-more"]')).not.toBeNull()
+    const menu = w.findAllComponents({ name: 'UiMenu' }).find((m) => (m.props('items') as { key: string }[]).some((i) => i.key === 'batch'))!
+    menu.vm.$emit('update:open', false)
+    menu.vm.$emit('select', { key: 'batch', label: 'batch' })
+    expect(api.push).toHaveBeenCalledWith('/batch-image')
   })
 
   it('"view all" opens the usage page on the same dates', async () => {
