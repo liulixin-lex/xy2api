@@ -338,6 +338,10 @@ describe('support bubble docks at rest (round 10)', () => {
     expect(css).toMatch(/@media \(hover: hover\) \{\s*\.support-bubble\.is-docked:hover \{\s*translate: 0 0;/)
     expect(css).toMatch(/\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble__mark,\s*\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble-halo \{\s*opacity: 0;/)
     expect(css).toMatch(/\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble-halo \{\s*animation-play-state: paused;/)
+    // a pointer that came out on the half-moon stays on the bubble once it has slid out (an invisible 16px bridge to
+    // the edge), so it does not slide back and forth under a still pointer
+    expect(css).toMatch(/\.support-bubble::after \{\s*content: '';\s*position: absolute;\s*top: 0;\s*right: -16px;\s*bottom: 0;\s*width: 16px;/)
+    expect(css).toMatch(/\.support-bubble\.is-left::after \{\s*right: auto;\s*left: -16px;/)
     // the words are hidden while docked: no cut sliver of a character at the edge
     const wrapper = mountWidget()
     expect(wrapper.get('[data-testid="support-bubble-mark"]').classes()).toContain('support-bubble__mark')

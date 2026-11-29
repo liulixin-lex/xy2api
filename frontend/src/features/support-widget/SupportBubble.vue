@@ -62,6 +62,21 @@ function onClick(event: MouseEvent) {
 <style scoped>
 @reference "../../style.css";
 
+/* The 16px between the bubble and its edge (useFloatingBubble's margin) still belong to it: the pointer that came out
+   on the 12px half-moon is still on the bubble once it has slid out to its place, so it stays out instead of sliding
+   back and forth. Invisible; nothing else lives in that gutter. */
+.support-bubble::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -16px;
+  bottom: 0;
+  width: 16px;
+}
+.support-bubble.is-left::after {
+  right: auto;
+  left: -16px;
+}
 /* Unclipped: room for the focus ring and the shadow. Docked: moved out past the edge (translate, on top of the
    position's transform) and cut to the 12px still on screen, so on the left it never lies over the sidebar. */
 .support-bubble {
