@@ -38,6 +38,9 @@ export default {
     customAt: '指定时间'
   },
   promoDesk: {
+    bonusInvalid: '赠送金额不能小于 0',
+    maxInvalid: '使用次数是不小于 0 的整数',
+    codeRequired: '请输入优惠码',
     search: '搜索优惠码',
     usage: '使用次数',
     unlimited: '不限',

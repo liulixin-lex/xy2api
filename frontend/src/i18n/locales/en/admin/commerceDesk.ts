@@ -38,6 +38,9 @@ export default {
     customAt: 'At a set time'
   },
   promoDesk: {
+    bonusInvalid: 'The bonus cannot be below 0',
+    maxInvalid: 'Uses must be a whole number of 0 or more',
+    codeRequired: 'Enter a promo code',
     search: 'Search promo codes',
     usage: 'Uses',
     unlimited: 'Unlimited',
