@@ -71,11 +71,14 @@ const { t } = useI18n()
 .tparts__b[data-part='cache_read'],
 .tparts__b[data-part='hit_rate'] { --tp-ink: var(--color-sky-600); }
 .tparts__b[data-part='cache_write'] { --tp-ink: var(--color-amber-600); }
-:global(.dark) .tparts__b[data-part='input'] { --tp-ink: var(--color-emerald-400); }
-:global(.dark) .tparts__b[data-part='output'] { --tp-ink: var(--color-violet-400); }
-:global(.dark) .tparts__b[data-part='cache_read'],
-:global(.dark) .tparts__b[data-part='hit_rate'] { --tp-ink: var(--color-sky-400); }
-:global(.dark) .tparts__b[data-part='cache_write'] { --tp-ink: var(--color-amber-400); }
+/* The dark theme is the .dark class on <html> (useAppearance; Tailwind's dark variant is :is(.dark *)). A plain
+   descendant selector: scoped CSS marks only the button, and .dark stays the ancestor (:global(.dark) would compile to
+   .dark alone, which the button's own light value outweighs; review 9 #6). */
+.dark .tparts__b[data-part='input'] { --tp-ink: var(--color-emerald-400); }
+.dark .tparts__b[data-part='output'] { --tp-ink: var(--color-violet-400); }
+.dark .tparts__b[data-part='cache_read'],
+.dark .tparts__b[data-part='hit_rate'] { --tp-ink: var(--color-sky-400); }
+.dark .tparts__b[data-part='cache_write'] { --tp-ink: var(--color-amber-400); }
 .tparts__b b {
   color: var(--tp-ink, var(--ink-1));
   font-weight: var(--fw-medium);
