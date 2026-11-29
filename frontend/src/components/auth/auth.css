@@ -236,6 +236,7 @@
     var(--fx-drop-stuck, var(--pop-shadow));
 }
 .au-dialog--wide { max-width: 560px; }
+.au-dialog :is(p, dd, li, label) { text-wrap: pretty; }
 .au-dialog .au-title { font-size: 20px; }
 .au-dialog__who { margin: 4px 0 0; font-size: var(--fs-ui); color: var(--ink-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
 .au-dialog__body { margin-top: 24px; display: grid; gap: 14px; }

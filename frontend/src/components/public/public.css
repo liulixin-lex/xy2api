@@ -44,6 +44,8 @@ a.site-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offse
   display: flex; flex-direction: column; color: var(--ink-1);
   --pub-pad: clamp(20px, 4.4vw, 64px);
 }
+/* Running text never ends on one or two stranded characters (Chromium 117+; elsewhere it wraps as before). */
+.pub-page :is(p, dd, li, label) { text-wrap: pretty; }
 /* The far light is fixed at z 0 inside the page; everything else is lifted above it. */
 .pub-page > :not(.app-bg) { position: relative; z-index: 1; }
 .pub-top {
