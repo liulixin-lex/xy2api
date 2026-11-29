@@ -437,6 +437,33 @@ describe('admin RiskControlView', () => {
     expect(showError).toHaveBeenLastCalledWith('admin.riskControl.modelFilterModelsRequired')
   })
 
+  it('lists the records in the shared table: a filter reloads from the first page as a removable bar chip, a row opens its input', async () => {
+    const record = {
+      id: 7, request_id: 'req-7', user_id: 41, user_email: 'user41@example.test', api_key_id: 3, api_key_name: 'batch key', group_id: 2, group_name: 'Alpha',
+      endpoint: '/v1/messages', provider: 'anthropic', model: 'claude-test', mode: 'pre_block', action: 'block', flagged: true, highest_category: 'harassment',
+      highest_score: 0.91, matched_keyword: '', category_scores: {}, threshold_snapshot: {}, input_excerpt: 'synthetic excerpt', upstream_latency_ms: 210, error: '',
+      violation_count: 1, auto_banned: false, email_sent: false, user_status: 'active', queue_delay_ms: 12, created_at: '2026-11-28T01:11:00Z', engine_meta: null,
+    }
+    listLogs.mockResolvedValue({ items: [record], total: 45, page: 1, page_size: 20, pages: 3 })
+    const BarStub = { template: '<div><slot name="filters" /><slot name="actions" /></div>' }
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: BarStub, BaseDialog: BaseDialogStub, Icon: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    await flushPromises()
+    expect(wrapper.get('[data-test="risk-records"]').findAll('tbody tr[data-row-id]')).toHaveLength(1)
+    expect(wrapper.find('[data-test="list-range"]').exists()).toBe(true)
+
+    const blocked = wrapper.get('[data-test="risk-result-seg"]').findAll('button').find((button) => button.text() === 'admin.riskControl.result.blocked')
+    await blocked!.trigger('click')
+    await flushPromises()
+    expect(listLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, result: 'blocked' }))
+    const chip = wrapper.get('[data-test="bar-chips"] .chip[data-key="result"]')
+    await chip.get('button').trigger('click')
+    await flushPromises()
+    expect(listLogs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, result: undefined }))
+
+    await wrapper.get('[data-test="risk-records"] tbody tr[data-row-id] td').trigger('click')
+    expect(wrapper.text()).toContain('admin.riskControl.inputDetailContent')
+  })
+
   it('submits edited risk control thresholds when saving moderation config', async () => {
     const wrapper = mount(RiskControlView, {
       global: {

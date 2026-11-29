@@ -3,6 +3,9 @@
     <!-- The floating bar (batch 3): "updated at" (the status reloads every 15 s), refresh, and the page's one primary
          action, the audit settings. -->
     <PageBar :stamp="statusStamp">
+      <template v-if="!phone && recordChips.length" #filters>
+        <AccountBarChips :chips="recordChips" @remove="removeRecordChip" />
+      </template>
       <template #actions>
         <UiButton variant="ghost" icon="refresh" icon-only :loading="statusLoading" :label="t('admin.riskControl.refreshStatus')" data-test="risk-refresh-status" @click="loadStatus(false)" />
         <UiButton variant="primary" icon="cog" class="btn--foldable" :label="t('admin.riskControl.openSettings')" data-test="risk-open-settings" @click="openSettings" />
@@ -120,125 +123,180 @@
           </div>
         </section>
 
-        <!-- The records: the list page in a paper — the model scope line, the filters, the table, the pager. -->
-        <section class="paper" data-test="risk-records">
-          <div class="rc-block rc-block--list">
-            <header class="rc-head">
+        <!-- The records (batch 3G): the list page type under the runtime papers — a paper holding the head, the model
+             scope, the tool row, the shared table and the pager. From 1024px, with the table fitting its paper, the page
+             scrolls and the header sticks under the floating bar (usePaperList); otherwise the table scrolls sideways
+             in its paper. The papers above stay as they are: the layout never takes a bounded region of its own. -->
+        <TablePageLayout class="ld-layout rc-list" :class="paper.layoutClass.value" table-layout page-scroll data-test="risk-records">
+          <template v-if="phone" #filters>
+            <TableToolbar compact filter-sheet :filter-count="recordChips.length" @clear-filters="clearRecordFilters">
+              <template #search>
+                <label class="table-toolbar__search-box">
+                  <span class="sr-only">{{ t('admin.riskControl.filters.search') }}</span>
+                  <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+                  <input :value="filters.search" type="search" :placeholder="t('admin.riskControl.filters.search')" class="table-toolbar__input" @input="onRecordSearch(($event.target as HTMLInputElement).value)" />
+                </label>
+              </template>
+              <template #sheet>
+                <div class="rc-sheet__f">
+                  <span class="rc-sheet__k">{{ t('admin.riskControl.table.result') }}</span>
+                  <Select :model-value="filters.result" :options="resultOptions" :aria-label="t('admin.riskControl.table.result')" @update:model-value="setRecordFilter('result', $event)" />
+                </div>
+                <div class="rc-sheet__f">
+                  <span class="rc-sheet__k">{{ t('admin.riskControl.table.group') }}</span>
+                  <Select :model-value="filters.group_id" :options="groupFilterOptions" :aria-label="t('admin.riskControl.table.group')" @update:model-value="setRecordFilter('group_id', $event)" />
+                </div>
+                <div class="rc-sheet__f">
+                  <span class="rc-sheet__k">{{ t('admin.riskControl.table.endpoint') }}</span>
+                  <Select :model-value="filters.endpoint" :options="endpointOptions" :aria-label="t('admin.riskControl.table.endpoint')" @update:model-value="setRecordFilter('endpoint', $event)" />
+                </div>
+                <label class="rc-sheet__f">
+                  <span class="rc-sheet__k">{{ t('admin.riskControl.filters.from') }}</span>
+                  <input :value="filters.from" type="datetime-local" class="input input--num" @change="setRecordWhen('from', $event)" />
+                </label>
+                <label class="rc-sheet__f">
+                  <span class="rc-sheet__k">{{ t('admin.riskControl.filters.to') }}</span>
+                  <input :value="filters.to" type="datetime-local" class="input input--num" @change="setRecordWhen('to', $event)" />
+                </label>
+              </template>
+              <template #tags>
+                <UiChip v-for="chip in recordChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeRecordChip(chip.key)" />
+              </template>
+              <template #info>
+                <span>{{ t('common.table.count', { n: formatNumber(pagination.total) }) }}</span>
+              </template>
+            </TableToolbar>
+          </template>
+
+          <template #table>
+            <header class="rc-head rc-list__head">
               <h2 class="rc-h">{{ t('admin.riskControl.records') }}</h2>
               <SettingsHint :text="t('admin.riskControl.recordsHint')" />
-              <span class="rc-head__read ld-num">{{ formatNumber(pagination.total) }}</span>
-              <UiButton variant="ghost" icon="refresh" icon-only :loading="logsLoading" :label="t('admin.riskControl.refresh')" @click="loadLogs" />
-            </header>
-            <div class="rc-scope">
-              <Icon name="filter" size="sm" class="rc-scope__i" />
-              <span class="rc-scope__k">{{ t('admin.riskControl.modelFilter') }}</span>
-              <span class="rc-scope__v">{{ modelFilterSummary }}</span>
-              <template v-if="modelFilterPreviewModels.length > 0">
-                <span v-for="model in modelFilterPreviewModels" :key="model" class="rc-chip rc-code">{{ model }}</span>
-                <span v-if="hiddenModelFilterModelCount > 0" class="rc-chip ld-num">+{{ hiddenModelFilterModelCount }}</span>
-              </template>
-            </div>
-            <div class="rc-filters">
-              <label class="rc-search">
-                <span class="sr-only">{{ t('admin.riskControl.filters.search') }}</span>
-                <Icon name="search" size="sm" class="rc-search__i" />
-                <input v-model.trim="filters.search" type="search" class="rc-search__in" :placeholder="t('admin.riskControl.filters.search')" @keyup.enter="reloadLogsFromFirstPage" @change="reloadLogsFromFirstPage" />
-              </label>
-              <Select v-model="filters.result" size="sm" class="rc-sel" :options="resultOptions" @change="reloadLogsFromFirstPage" />
-              <Select v-model="filters.group_id" size="sm" class="rc-sel" :options="groupFilterOptions" @change="reloadLogsFromFirstPage" />
-              <Select v-model="filters.endpoint" size="sm" class="rc-sel" :options="endpointOptions" @change="reloadLogsFromFirstPage" />
-              <label class="rc-when">
-                <span class="rc-when__k">{{ t('admin.riskControl.filters.from') }}</span>
-                <input v-model="filters.from" type="datetime-local" class="input input--num rc-when__in" @change="reloadLogsFromFirstPage" />
-              </label>
-              <label class="rc-when">
-                <span class="rc-when__k">{{ t('admin.riskControl.filters.to') }}</span>
-                <input v-model="filters.to" type="datetime-local" class="input input--num rc-when__in" @change="reloadLogsFromFirstPage" />
-              </label>
-            </div>
-          </div>
-
-          <div class="rc-scroll" tabindex="0" :aria-label="t('admin.riskControl.records')">
-            <table class="rc-table">
-              <thead>
-                <tr>
-                  <th>{{ t('admin.riskControl.table.time') }}</th>
-                  <th>{{ t('admin.riskControl.table.user') }}</th>
-                  <th>{{ t('admin.riskControl.table.endpoint') }}</th>
-                  <th>{{ t('admin.riskControl.table.result') }}</th>
-                  <th>{{ t('admin.riskControl.table.highest') }}</th>
-                  <th>{{ t('admin.riskControl.table.actionMeta') }}</th>
-                  <th class="is-num">{{ t('admin.riskControl.table.latency') }}</th>
-                  <th>{{ t('admin.riskControl.table.input') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-if="logsLoading"><td colspan="8" class="rc-state">{{ t('common.loading') }}</td></tr>
-                <tr v-else-if="logs.length === 0"><td colspan="8" class="rc-state">{{ t('admin.riskControl.emptyLogs') }}</td></tr>
-                <template v-else>
-                  <tr v-for="row in logs" :key="row.id">
-                    <td class="ld-num rc-time">{{ formatDateTime(row.created_at) }}</td>
-                    <td>
-                      <div class="ld-c">
-                        <span class="ld-c__p rc-wrap">{{ row.user_email || '-' }}</span>
-                        <span class="ld-c__s">
-                          <template v-if="row.user_id">UID {{ row.user_id }}<span class="ld-sep">·</span></template>{{ row.group_name || '-' }}<span class="ld-sep">·</span>{{ row.api_key_name || '-' }}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="ld-c">
-                        <span class="ld-c__p rc-code rc-path"><template v-for="(piece, i) in breakPoints(row.endpoint || '-')" :key="i">{{ piece }}<wbr /></template></span>
-                        <span class="ld-c__s rc-wrap">{{ row.provider || '-' }} / {{ row.model || '-' }}</span>
-                      </div>
-                    </td>
-                    <td><span class="ld-state" :class="{ 'is-quiet': resultTone(row) === 'ok' }"><StatusDot :tone="resultTone(row)" />{{ resultLabel(row) }}</span></td>
-                    <td>
-                      <div class="ld-c">
-                        <span class="ld-c__p">{{ row.highest_category || '-' }}</span>
-                        <span class="ld-c__s ld-num">{{ percent(row.highest_score) }}</span>
-                        <span v-if="row.matched_keyword" class="ld-c__s rc-hit rc-wrap">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
-                      </div>
-                    </td>
-                    <td class="rc-act">
-                      <div class="ld-c">
-                        <span class="ld-c__p">{{ violationCountText(row) }}</span>
-                        <span class="ld-c__s">{{ row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}<template v-if="row.auto_banned"><span class="ld-sep">·</span>{{ t('admin.riskControl.autoBanned') }}</template></span>
-                        <button v-if="canManage && canUnbanRow(row)" type="button" class="btn btn--secondary btn--sm rc-unban" :disabled="unbanningUserID === row.user_id" @click="unbanUser(row)">
-                          <Icon name="checkCircle" size="xs" />{{ unbanningUserID === row.user_id ? t('common.processing') : t('admin.riskControl.unbanUser') }}
-                        </button>
-                      </div>
-                    </td>
-                    <td class="is-num rc-lat">
-                      <div class="ld-c ld-c--end">
-                        <span class="ld-c__p ld-num">{{ latencyText(row.upstream_latency_ms) }}</span>
-                        <span v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="ld-c__s">{{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}</span>
-                      </div>
-                    </td>
-                    <td class="rc-input">
-                      <div class="rc-input__row">
-                        <TruncatedTextPopover class="rc-input__text line-clamp-3" :text="inputSummaryText(row)" enabled />
-                        <button type="button" class="ld-op" :aria-label="t('admin.riskControl.inputDetailTitle')" v-tip="t('admin.riskControl.inputDetailTitle')" data-test="risk-input-open" @click="openInputDetail(row)">
-                          <Icon name="eye" size="sm" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
+              <span class="rc-scope" data-test="risk-model-scope">
+                <span class="rc-scope__k">{{ t('admin.riskControl.modelFilter') }}</span>
+                <span class="rc-scope__v">{{ modelFilterSummary }}</span>
+                <template v-if="modelFilterPreviewModels.length > 0">
+                  <span v-for="model in modelFilterPreviewModels" :key="model" class="rc-chip rc-code">{{ model }}</span>
+                  <span v-if="hiddenModelFilterModelCount > 0" class="rc-chip ld-num">+{{ hiddenModelFilterModelCount }}</span>
                 </template>
-              </tbody>
-            </table>
-          </div>
+              </span>
+              <UiButton variant="ghost" size="sm" icon="refresh" icon-only :loading="logsLoading" :label="t('admin.riskControl.refresh')" data-test="risk-logs-refresh" @click="loadLogs" />
+            </header>
 
-          <Pagination
-            v-if="pagination.total > 0"
-            class="ld-pager"
-            :page="pagination.page"
-            :total="pagination.total"
-            :page-size="pagination.page_size"
-            @update:page="onPageChange"
-            @update:pageSize="onPageSizeChange"
-          />
-        </section>
+            <!-- From 768px the paper's tool row: the search, the result, the group and the entry; the window in "Filters". -->
+            <ListToolRow
+              v-if="!phone"
+              :search="filters.search"
+              :placeholder="t('admin.riskControl.filters.search')"
+              :range="recordRange"
+              :more-count="filters.from || filters.to ? 1 : 0"
+              @update:search="onRecordSearch"
+              @clear="clearRecordWindow"
+            >
+              <UiSegmented size="sm" :model-value="filters.result" :options="resultSegments" :aria-label="t('admin.riskControl.table.result')" data-test="risk-result-seg" @update:model-value="setRecordFilter('result', $event)" />
+              <Select size="sm" class="rc-sel" :model-value="filters.group_id" :options="groupFilterOptions" :aria-label="t('admin.riskControl.table.group')" data-test="risk-group-filter" @update:model-value="setRecordFilter('group_id', $event)" />
+              <Select size="sm" class="rc-sel" :model-value="filters.endpoint" :options="endpointOptions" :aria-label="t('admin.riskControl.table.endpoint')" data-test="risk-endpoint-filter" @update:model-value="setRecordFilter('endpoint', $event)" />
+              <template #more>
+                <label class="ld-filter__row" data-filter="from">
+                  <span class="ld-filter__k">{{ t('admin.riskControl.filters.from') }}</span>
+                  <input :value="filters.from" type="datetime-local" class="input input--num ld-filter__in" :aria-label="t('admin.riskControl.filters.from')" data-test="risk-from" @change="setRecordWhen('from', $event)" />
+                </label>
+                <label class="ld-filter__row" data-filter="to">
+                  <span class="ld-filter__k">{{ t('admin.riskControl.filters.to') }}</span>
+                  <input :value="filters.to" type="datetime-local" class="input input--num ld-filter__in" :aria-label="t('admin.riskControl.filters.to')" data-test="risk-to" @change="setRecordWhen('to', $event)" />
+                </label>
+              </template>
+            </ListToolRow>
+
+            <div ref="tableAreaRef" class="ld-table rc-table-area relative flex min-h-0 flex-1 flex-col">
+              <DataTable
+                ref="tableRef"
+                :scroll-label="t('admin.riskControl.records')"
+                :columns="recordColumns"
+                :data="logs"
+                :loading="logsLoading"
+                row-key="id"
+                :row-class="recordRowClass"
+                clickable-rows
+                @row-click="openInputDetail"
+              >
+                <template #cell-created_at="{ value }">
+                  <div class="ld-c">
+                    <span class="ld-c__p ld-num">{{ timeOf(value) }}</span>
+                    <span class="ld-c__s ld-num">{{ dayOf(value) }}</span>
+                  </div>
+                </template>
+                <template #cell-user="{ row }">
+                  <div class="ld-c rc-c-user">
+                    <span class="ld-c__p">{{ row.user_email || '-' }}</span>
+                    <span class="ld-c__s">
+                      <template v-if="row.user_id">UID {{ row.user_id }}<span class="ld-sep">·</span></template>{{ row.group_name || '-' }}<span class="ld-sep">·</span>{{ row.api_key_name || '-' }}
+                    </span>
+                  </div>
+                </template>
+                <template #cell-endpoint="{ row }">
+                  <div class="ld-c rc-c-route">
+                    <span class="ld-c__p rc-code rc-path"><template v-for="(piece, i) in breakPoints(row.endpoint || '-')" :key="i">{{ piece }}<wbr /></template></span>
+                    <span class="ld-c__s">{{ row.provider || '-' }} / {{ row.model || '-' }}</span>
+                  </div>
+                </template>
+                <template #cell-result="{ row }">
+                  <span class="ld-state" :class="{ 'is-quiet': resultTone(row) === 'ok' }"><StatusDot :tone="resultTone(row)" />{{ resultLabel(row) }}</span>
+                </template>
+                <template #cell-highest="{ row }">
+                  <div class="ld-c rc-c-high">
+                    <span class="ld-c__p">{{ row.highest_category || '-' }}</span>
+                    <span class="ld-c__s ld-num">{{ percent(row.highest_score) }}</span>
+                    <span v-if="row.matched_keyword" class="ld-c__s rc-hit">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
+                  </div>
+                </template>
+                <template #cell-action="{ row }">
+                  <div class="ld-c rc-c-act">
+                    <span class="ld-c__p">{{ violationCountText(row) }}</span>
+                    <span class="ld-c__s">{{ row.email_sent ? t('admin.riskControl.emailSent') : t('admin.riskControl.emailNotSent') }}<template v-if="row.auto_banned"><span class="ld-sep">·</span>{{ t('admin.riskControl.autoBanned') }}</template></span>
+                    <button v-if="canManage && canUnbanRow(row)" type="button" class="btn btn--secondary btn--sm rc-unban" :disabled="unbanningUserID === row.user_id" @click.stop="unbanUser(row)">
+                      <Icon name="checkCircle" size="xs" />{{ unbanningUserID === row.user_id ? t('common.processing') : t('admin.riskControl.unbanUser') }}
+                    </button>
+                  </div>
+                </template>
+                <template #cell-latency="{ row }">
+                  <div class="ld-c ld-c--end">
+                    <span class="ld-c__p ld-num">{{ latencyText(row.upstream_latency_ms) }}</span>
+                    <span v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="ld-c__s rc-nowrap">{{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}</span>
+                  </div>
+                </template>
+                <template #cell-input="{ row }">
+                  <TruncatedTextPopover class="rc-c-input line-clamp-4" :text="inputSummaryText(row)" enabled />
+                </template>
+                <template #header-actions>
+                  <span class="sr-only">{{ t('admin.riskControl.inputDetailTitle') }}</span>
+                </template>
+                <template #cell-actions="{ row }">
+                  <div class="ld-ops">
+                    <button type="button" class="ld-op" :aria-label="t('admin.riskControl.inputDetailTitle')" v-tip="t('admin.riskControl.inputDetailTitle')" data-test="risk-input-open" @click.stop="openInputDetail(row)">
+                      <Icon name="eye" size="sm" />
+                    </button>
+                  </div>
+                </template>
+                <template #empty>
+                  <div class="flex flex-col items-center">
+                    <Icon name="inbox" size="xl" class="mb-4 text-fg-muted" />
+                    <p class="text-lg font-medium text-fg-primary">{{ t('admin.riskControl.emptyLogs') }}</p>
+                  </div>
+                </template>
+              </DataTable>
+            </div>
+            <Pagination
+              v-if="pagination.total > 0"
+              class="ld-pager"
+              :page="pagination.page"
+              :total="pagination.total"
+              :page-size="pagination.page_size"
+              @update:page="onPageChange"
+              @update:pageSize="onPageSizeChange"
+            />
+          </template>
+        </TablePageLayout>
       </template>
 
       <BaseDialog :show="settingsOpen" :title="t('admin.riskControl.settingsTitle')" width="extra-wide" @close="settingsOpen = false">
@@ -689,6 +747,17 @@ import Icon from '@/components/icons/Icon.vue'
 import { breakPoints } from '@/components/admin/audit/auditRows'
 import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import DataTable from '@/components/common/DataTable.vue'
+import type { Column } from '@/components/common/types'
+import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import { useTableViewport } from '@/composables/useTableViewport'
+import { formatListDateTime } from '@/utils/format'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import ProxySelector from '@/components/common/ProxySelector.vue'
 import { useAdminPermission } from '@/composables/useAdminPermission'
@@ -1492,7 +1561,7 @@ async function loadLogs() {
       result: filters.result || undefined,
       group_id: filters.group_id || undefined,
       endpoint: filters.endpoint || undefined,
-      search: filters.search || undefined,
+      search: filters.search.trim() || undefined,
       from: normalizeDateTimeLocal(filters.from),
       to: normalizeDateTimeLocal(filters.to),
     }
@@ -1588,19 +1657,97 @@ async function failOn(tab: SettingsTab, field: string, message: string): Promise
   return issues.fail(field, message)
 }
 
+/* ---- The records as the list page type (batch 3G) ---- */
+const { phone, desktop } = useTableViewport()
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
+
+const recordColumns = computed<Column[]>(() => [
+  { key: 'created_at', label: t('admin.riskControl.table.time') },
+  { key: 'user', label: t('admin.riskControl.table.user') },
+  { key: 'endpoint', label: t('admin.riskControl.table.endpoint') },
+  { key: 'result', label: t('admin.riskControl.table.result') },
+  { key: 'highest', label: t('admin.riskControl.table.highest') },
+  { key: 'action', label: t('admin.riskControl.table.actionMeta') },
+  { key: 'latency', label: t('admin.riskControl.table.latency'), class: 'text-right', headerClass: 'text-right' },
+  { key: 'input', label: t('admin.riskControl.table.input') },
+  { key: 'actions', label: t('admin.riskControl.inputDetailTitle') },
+])
+/** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */
+const timeOf = (value: string) => formatListDateTime(value).split(' ').pop() ?? ''
+const dayOf = (value: string) => formatListDateTime(value).split(' ').slice(0, -1).join(' ')
+/** The record the input detail shows stays marked. */
+const recordRowClass = (row: ContentModerationLog) => (inputDetailRow.value?.id === row.id ? 'is-active' : '')
+const resultSegments = computed(() => resultOptions.value.map((option) => ({ value: String(option.value), label: option.value ? option.label : t('common.all') })))
+const recordRange = computed(() => ({
+  from: pagination.total ? (pagination.page - 1) * pagination.page_size + 1 : 0,
+  to: Math.min(pagination.page * pagination.page_size, pagination.total),
+  total: pagination.total,
+}))
+const shortWhen = (value: string) => value.replace(/^\d{4}-/, '').replace('T', ' ')
+const optionLabel = (options: SelectOption[], value: unknown) => options.find((option) => option.value === value)?.label ?? String(value)
+/** The chosen filters as chips (the bar from 768px, the phone's tags): every filter but the search. */
+const recordChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (filters.result) chips.push({ key: 'result', label: t('admin.riskControl.table.result'), value: optionLabel(resultOptions.value, filters.result) })
+  if (filters.group_id) chips.push({ key: 'group_id', label: t('admin.riskControl.table.group'), value: optionLabel(groupFilterOptions.value, filters.group_id) })
+  if (filters.endpoint) chips.push({ key: 'endpoint', label: t('admin.riskControl.table.endpoint'), value: filters.endpoint })
+  if (filters.from || filters.to) chips.push({ key: 'window', label: t('admin.auditDesk.rangeChip'), value: `${filters.from ? shortWhen(filters.from) : '…'} – ${filters.to ? shortWhen(filters.to) : '…'}` })
+  return chips
+})
+function setRecordFilter(key: 'result' | 'group_id' | 'endpoint', value: unknown) {
+  const next = key === 'group_id' ? Number(value) || 0 : String(value ?? '')
+  if (filters[key] === next) return
+  ;(filters as Record<typeof key, string | number>)[key] = next
+  reloadLogsFromFirstPage()
+}
+function setRecordWhen(key: 'from' | 'to', event: Event) {
+  const next = (event.target as HTMLInputElement).value
+  if (filters[key] === next) return
+  filters[key] = next
+  reloadLogsFromFirstPage()
+}
+let recordSearchTimer: ReturnType<typeof setTimeout> | undefined
+function onRecordSearch(value: string) {
+  filters.search = value
+  clearTimeout(recordSearchTimer)
+  recordSearchTimer = setTimeout(reloadLogsFromFirstPage, 300)
+}
+function clearRecordWindow() {
+  filters.from = ''
+  filters.to = ''
+  reloadLogsFromFirstPage()
+}
+function removeRecordChip(key: string) {
+  if (key === 'window') return clearRecordWindow()
+  if (key === 'group_id') filters.group_id = 0
+  else if (key === 'result' || key === 'endpoint') filters[key] = ''
+  reloadLogsFromFirstPage()
+}
+function clearRecordFilters() {
+  Object.assign(filters, { result: '', group_id: 0, endpoint: '', search: '', from: '', to: '' })
+  reloadLogsFromFirstPage()
+}
+
 function reloadLogsFromFirstPage() {
+  clearTimeout(recordSearchTimer)
   pagination.page = 1
+  backToList()
   void loadLogs()
 }
 
 function onPageChange(page: number) {
   pagination.page = page
+  backToList()
   void loadLogs()
 }
 
 function onPageSizeChange(pageSize: number) {
   pagination.page = 1
   pagination.page_size = pageSize
+  backToList()
   void loadLogs()
 }
 
@@ -1972,6 +2119,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearTimeout(recordSearchTimer)
   if (statusTimer !== null) {
     window.clearInterval(statusTimer)
     statusTimer = null
@@ -2057,9 +2205,6 @@ onUnmounted(() => {
 .rc-block {
   min-width: 0;
   padding: 16px 20px 18px;
-}
-.rc-block--list {
-  padding-bottom: 12px;
 }
 .rc-head {
   display: flex;
@@ -2197,11 +2342,6 @@ onUnmounted(() => {
   overflow-wrap: normal;
   word-break: normal;
 }
-/* Short words that read as one: "未发邮件", "排队 13 ms". */
-.rc-act .ld-c__s,
-.rc-lat .ld-c__s {
-  white-space: nowrap;
-}
 .rc-workers {
   display: grid;
   grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
@@ -2260,9 +2400,6 @@ onUnmounted(() => {
   color: var(--ink-2);
   font-size: var(--fs-small);
 }
-.rc-scope__i {
-  color: var(--ink-3);
-}
 .rc-scope__k {
   color: var(--ink-1);
   font-weight: var(--fw-medium);
@@ -2277,118 +2414,8 @@ onUnmounted(() => {
   color: var(--ink-2);
   font-size: var(--fs-micro);
 }
-.rc-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-}
-.rc-search {
-  position: relative;
-  display: inline-flex;
-  width: 240px;
-  height: 32px;
-  align-items: center;
-  border-radius: var(--r-ctl);
-  background: var(--surface-base);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.rc-search:focus-within {
-  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
-}
-.rc-search__i {
-  position: absolute;
-  left: 10px;
-  width: 15px;
-  height: 15px;
-  color: var(--ink-3);
-  pointer-events: none;
-}
-.rc-search__in {
-  width: 100%;
-  height: 100%;
-  padding: 0 10px 0 32px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-1);
-  font-size: var(--fs-small);
-  outline: none;
-}
-.rc-search__in::placeholder {
-  color: var(--ink-3);
-}
 .rc-sel {
   width: 150px;
-}
-.rc-when {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-3);
-  font-size: var(--fs-small);
-}
-.rc-when__k {
-  flex: none;
-  white-space: nowrap;
-}
-.rc-when__in {
-  width: 200px;
-  min-width: 0;
-  height: 32px;
-  font-size: var(--fs-small);
-}
-.rc-scroll {
-  overflow-x: auto;
-  border-top: 1px solid var(--line);
-}
-.rc-scroll:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
-}
-.rc-table {
-  width: 100%;
-  min-width: 1080px;
-  border-collapse: collapse;
-}
-.rc-table th {
-  height: 40px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  text-align: left;
-  white-space: nowrap;
-}
-.rc-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-1);
-  font-size: var(--fs-small);
-  vertical-align: middle;
-}
-.rc-table th:first-child,
-.rc-table td:first-child {
-  padding-left: 20px;
-}
-.rc-table th:last-child,
-.rc-table td:last-child {
-  padding-right: 16px;
-}
-.rc-table .is-num {
-  text-align: right;
-}
-.rc-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-.rc-state {
-  padding: 48px 12px !important;
-  color: var(--ink-3) !important;
-  text-align: center;
-}
-.rc-time {
-  color: var(--ink-2) !important;
-  white-space: nowrap;
 }
 .rc-hit {
   color: var(--err-ink);
@@ -2396,21 +2423,6 @@ onUnmounted(() => {
 .rc-unban {
   align-self: flex-start;
   margin-top: 4px;
-}
-.rc-input {
-  width: 300px;
-}
-.rc-input__row {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-}
-.rc-input__text {
-  min-width: 0;
-  flex: 1;
-  color: var(--ink-2);
-  line-height: 18px;
-  overflow-wrap: anywhere;
 }
 .rc-detail {
   display: grid;
@@ -2475,6 +2487,63 @@ onUnmounted(() => {
 .rc-tab:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+/* ---- The records (batch 3G): the list page type's paper under the runtime papers. ---- */
+.rc-list__head {
+  margin: 0;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.rc-list__head .rc-scope {
+  margin: 0 0 0 auto;
+}
+/* The table's cells keep one line by default (DataTable): these wrap at their caps, which add up to the paper's width
+   at 1440 (report §2, width basis). */
+.rc-c-user,
+.rc-c-route,
+.rc-c-high,
+.rc-c-act,
+.rc-c-input {
+  white-space: normal;
+  text-wrap: pretty;
+}
+.rc-c-user {
+  min-width: 140px;
+  max-width: 180px;
+}
+.rc-c-route {
+  min-width: 120px;
+  max-width: 160px;
+}
+.rc-c-high {
+  min-width: 96px;
+  max-width: 150px;
+}
+.rc-c-act {
+  min-width: 88px;
+  max-width: 130px;
+}
+.rc-c-input {
+  display: block;
+  min-width: 170px;
+  max-width: 200px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+/* Short words that read as one: "未发邮件", "排队 13 ms". */
+.rc-nowrap,
+.rc-c-act .ld-c__s {
+  white-space: nowrap;
+}
+.rc-sheet__f {
+  display: grid;
+  gap: 6px;
+}
+.rc-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
 }
 /* ---- The settings dialog (batch 3G): the settings desk's sections and rows flattened into the dialog, as the ops
    settings — each section a block between hairlines, no paper of its own (the dialog is the material). ---- */
@@ -2864,12 +2933,7 @@ onUnmounted(() => {
   .rc-detail__kv {
     --dkv-cols: 2;
   }
-  .rc-search,
-  .rc-sel,
-  .rc-when__in {
-    width: 100%;
-  }
-  .rc-when {
+  .rc-sel {
     width: 100%;
   }
   .rc-key {

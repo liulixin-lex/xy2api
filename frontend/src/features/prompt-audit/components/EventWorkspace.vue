@@ -382,6 +382,7 @@ function onMore(item: MenuItem) {
 .pa-events__result,
 .pa-events__preview {
   white-space: normal;
+  text-wrap: pretty;
 }
 .pa-events__who {
   min-width: 150px;
