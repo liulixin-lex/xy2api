@@ -56,8 +56,10 @@ function goBack(): void {
   flex: 1 0 auto; display: grid; place-content: center; justify-items: center; text-align: center;
   padding: 24px 20px 12vh;
 }
+/* The accent italic 0 is 8% larger than its line and its face hangs about .21em below the line box: at the largest
+   sizes that reaches into the title, so the number keeps the overhang below it (round 10). */
 .nf-code {
-  margin: 0; font-family: var(--font-display); font-weight: 520; color: var(--ink-1);
+  margin: 0 0 max(0px, calc(.22em - 24px)); font-family: var(--font-display); font-weight: 520; color: var(--ink-1);
   font-size: clamp(120px, 18vw, 232px); line-height: .9; letter-spacing: -0.05em;
   font-variant-numeric: lining-nums;
 }

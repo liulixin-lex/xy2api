@@ -24,4 +24,10 @@ describe('layout rules (round 10)', () => {
     expect(css).toMatch(/\.plaza \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
     expect(css).toMatch(/\.plaza__groups \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/)
   })
+
+  it("keeps the 404's italic 0 clear of the title under it at every size", () => {
+    const css = flat(read('views/NotFoundView.vue'))
+    expect(css).toMatch(/\.nf-code \{ margin: 0 0 max\(0px, calc\(\.22em - 24px\)\);/)
+  })
 })
+
