@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import RedeemView from '../RedeemView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listRedeemCodes, batchUpdateRedeemCodes, getAllGroups, showSuccess, showError, showInfo } =
   vi.hoisted(() => ({
@@ -151,6 +152,7 @@ describe('admin RedeemView batch update', () => {
       global: {
         stubs: {
           AppLayout: { template: '<div><slot /></div>' },
+          PageBar: PageBarStub,
           TablePageLayout: {
             template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
           },
@@ -184,6 +186,7 @@ describe('admin RedeemView batch update', () => {
       global: {
         stubs: {
           AppLayout: { template: '<div><slot /></div>' },
+          PageBar: PageBarStub,
           TablePageLayout: {
             template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
           },

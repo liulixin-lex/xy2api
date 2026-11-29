@@ -14,6 +14,8 @@ import schedQuality from './schedQuality'
 import insight from './insight'
 import accountsDesk from './accountsDesk'
 import settingsDesk from './settingsDesk'
+import listDesk from './listDesk'
+import commerceDesk from './commerceDesk'
 
 export default {
   ...overview,
@@ -32,4 +34,6 @@ export default {
   ...insight,
   ...accountsDesk,
   ...settingsDesk,
+  ...listDesk,
+  ...commerceDesk,
 }
