@@ -57,6 +57,10 @@
   --text-4xl--line-height: 2.5rem;
 }
 
+/* Round 9: the accent ramps retuned for the graphite theme (emerald … zinc, see the file); after the block above, so
+   they replace its v3 hex values for those families. */
+@import "./styles/theme/accents.css";
+
 /* ② rounded-sm's 2px written into the utility: styles/tokens.css keeps its own --radius-sm (4px) for the components
    that use the design variable, and that unlayered value would otherwise win over the theme's. */
 @theme inline {
