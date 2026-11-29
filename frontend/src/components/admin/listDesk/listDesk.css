@@ -1,0 +1,481 @@
+/*
+ * A list on paper (batch 3 page guide §1), shared by the users and groups pages after the accounts page (2C): one
+ * paper holding the tool row, the table and the pager; from 1024px the page scrolls and the header sticks under the
+ * floating bar (usePaperList); two-line cells, numbers right-aligned in tabular digits, the row the drawer shows marked.
+ * Class names start with ld- (global sheet, imported by the pages).
+ */
+
+.ld-layout {
+  --table-stick-top: calc(var(--bar-stick-top) + var(--bar-h) + 8px);
+}
+/* From 768px: two short lines and air above and below; a phone keeps the taller touch row (#96). */
+@media (min-width: 768px) {
+  .ld-layout {
+    --row-height: 60px;
+  }
+}
+
+/* The page mode: nothing between the header and the page may scroll or clip, or the header would stick to that box. */
+.ld-layout.ld-page .table-scroll-container,
+.ld-layout.ld-page .table-scroll-container .table-wrapper {
+  overflow: visible;
+}
+.ld-layout.ld-page .table-wrapper .sticky-header-cell {
+  top: var(--table-stick-top);
+}
+/* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
+   The fill is each header cell's own strip above it (a cell in collapsed borders paints no box-shadow). */
+.ld-layout.is-head-stuck .table-wrapper .sticky-header-cell {
+  background-color: var(--dt-solid);
+}
+.ld-layout.is-head-stuck .table-wrapper .sticky-header-cell::before {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 9px;
+  background: var(--dt-solid);
+  content: '';
+  pointer-events: none;
+}
+.ld-layout .ld-pager {
+  border-top: 1px solid var(--line);
+}
+
+/* ---- The table ---- */
+.ld-layout .ld-table thead th {
+  height: var(--header-height);
+  padding: 0 12px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+}
+.ld-layout .ld-table thead th.text-right .dt-sort,
+.ld-layout .ld-table thead th.text-right > div {
+  justify-content: flex-end;
+}
+/* Sort arrows only on the sorted column and on a sortable header under the pointer (as the accounts page). */
+.ld-layout .ld-table thead th .sort-indicator {
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+.ld-layout .ld-table thead th .sort-indicator:not(.is-sorted) {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .ld-layout .ld-table thead th:hover .sort-indicator {
+    opacity: 1;
+  }
+}
+.ld-layout .ld-table tbody td {
+  height: calc(var(--row-height) - 1px);
+  padding: 6px 12px;
+  vertical-align: middle;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+.ld-layout .ld-table tbody tr[data-row-id] {
+  cursor: pointer;
+}
+/* The first and last columns keep the paper's 20px. */
+.ld-layout .ld-table thead th:first-child,
+.ld-layout .ld-table tbody td:first-child {
+  padding-left: 20px;
+}
+.ld-layout .ld-table thead th:last-child,
+.ld-layout .ld-table tbody td:last-child {
+  padding-right: 16px;
+}
+.ld-layout .ld-table .dt-select {
+  padding-left: 0;
+}
+/* The row the drawer shows stays marked: an accent tint and a 2px accent edge. */
+.ld-layout .ld-table tbody tr.is-active > td {
+  background-color: color-mix(in oklab, var(--surface-base) 91%, var(--accent));
+}
+.ld-layout .ld-table tbody tr.is-active > td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* A cell's lines: the name or value, then what qualifies it. Lines wrap whole; nothing is cut. */
+.ld-c {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+.ld-c--end {
+  align-items: flex-end;
+  text-align: right;
+}
+.ld-c__p {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.ld-c__p--strong {
+  font-weight: var(--fw-medium);
+}
+.ld-c__s {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.ld-c__s b {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+.ld-num {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.ld-muted {
+  color: var(--ink-3);
+}
+.ld-sep {
+  margin: 0 4px;
+  color: var(--ink-4);
+}
+/* A state: the dot and the word (normal reads quiet, the rest in body ink). */
+.ld-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ld-state.is-quiet {
+  color: var(--ink-2);
+}
+/* A value the row offers to open (balance history, a quota): body ink with a hairline under it, no colour. */
+.ld-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline dashed;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.ld-link:hover:not(:disabled) {
+  text-decoration-color: var(--ink-2);
+}
+.ld-link:disabled {
+  cursor: default;
+  text-decoration: none;
+}
+.ld-link:focus-visible {
+  border-radius: var(--r-ctl);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Row buttons: 30px icon squares with a mouse, 40px on touch; the row's end. */
+.ld-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.ld-op {
+  position: relative;
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--btn-radius, var(--r-ctl));
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.ld-op::after {
+  content: '';
+  position: absolute;
+  inset: -7px -1px;
+}
+.ld-op svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  .ld-op:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--ink-1);
+  }
+}
+.ld-op.is-open {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.ld-op:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.ld-op:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .ld-ops {
+    gap: 8px;
+  }
+  .ld-op {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* The paper's check boxes. */
+.ld-check {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border-radius: 3px;
+  border-color: var(--color-line-control);
+  background-color: var(--color-bg-control);
+  color: var(--accent);
+  cursor: pointer;
+}
+.ld-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ---- The drawer ---- */
+.ld-dhead {
+  border-top: 0;
+  border-left: 0;
+}
+.ld-dhead > div:last-child {
+  border-right: 0;
+}
+.ld-dhead dd {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+}
+.ld-dhead small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.ld-dnote {
+  margin: 0;
+  padding: 8px var(--cell-pad-x);
+  border-top: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* A key-value list in a drawer section: the key 13px secondary ink on the left, the value on the right of a grid. */
+.ld-kv {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  margin: 0;
+  column-gap: 16px;
+  row-gap: 0;
+}
+.ld-kv > dt,
+.ld-kv > dd {
+  min-height: 32px;
+  margin: 0;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-small);
+  line-height: 18px;
+}
+.ld-kv > dt {
+  color: var(--ink-3);
+}
+.ld-kv > dd {
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+}
+.ld-kv > dt:last-of-type,
+.ld-kv > dd:last-of-type {
+  border-bottom: 0;
+}
+.ld-dacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px var(--cell-pad-x) 6px;
+}
+.ld-dempty {
+  padding: 18px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+/* The drawer's quick edit: sections of label and control on one grid, the actions stuck at the bottom. */
+.ld-form {
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+}
+.ld-form__g {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 12px var(--cell-pad-x) 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  row-gap: 2px;
+}
+.ld-form__g:first-child {
+  padding-top: 16px;
+}
+.ld-form__lg {
+  padding: 0;
+  margin: 0 0 4px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.ld-form__row {
+  display: grid;
+  min-height: 40px;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+.ld-form__k {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.ld-form__in {
+  width: 100%;
+  max-width: 360px;
+}
+.ld-form__ta {
+  min-height: 64px;
+  padding-top: 6px;
+  resize: vertical;
+}
+.ld-form__num {
+  width: 140px;
+  text-align: right;
+}
+.ld-form__err {
+  grid-column: 2;
+  margin: 0 0 4px;
+  color: var(--err-ink);
+  font-size: var(--fs-micro);
+}
+.ld-form .is-invalid {
+  border-color: var(--err);
+  box-shadow: 0 0 0 3px var(--err-soft);
+}
+.ld-form__acts {
+  position: sticky;
+  bottom: -20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px var(--cell-pad-x) 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-elevated);
+}
+.ld-form__msg {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.ld-form__msg.is-ok {
+  color: var(--ink-2);
+}
+.ld-form__msg.is-err {
+  color: var(--err-ink);
+}
+
+/* The tool row's icon tools (column settings, a page's config): 32px squares in the row's line. */
+.ld-tool-icon {
+  position: relative;
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.ld-tool-icon::after {
+  content: '';
+  position: absolute;
+  inset: -6px -2px;
+}
+.ld-tool-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.ld-tool-icon:hover,
+.ld-tool-icon[aria-expanded='true'] {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.ld-tool-icon:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .ld-tool-icon {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* The tool row's "more actions": a quiet text button with its chevron, the row's 32px. */
+.ld-tool-btn-text {
+  position: relative;
+  display: inline-flex;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ld-tool-btn-text::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.ld-tool-btn-text:hover,
+.ld-tool-btn-text[aria-expanded='true'] {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.ld-tool-btn-text:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .ld-tool-btn-text {
+    height: 40px;
+  }
+}

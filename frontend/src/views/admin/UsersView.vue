@@ -1,146 +1,57 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <!-- The compact toolbar (12.9): live, refresh, filter and column settings, a rule, then attributes, the bulk
-             menu and create. -->
+    <!-- The floating bar (batch 3 page guide §1): "updated at", the live switch (the 10 s beat), refresh, create; the
+         chosen filters as chips from 768px; the bulk bar in place of all that while users are ticked. -->
+    <PageBar
+      :stamp="barStamp"
+      :auto-refresh="liveStatus !== 'paused'"
+      :refresh-interval="USER_BEAT_MS"
+      :ring="false"
+      :refreshing="loading"
+      :bulk="bulkOn"
+      @update:auto-refresh="setLive"
+      @refresh="refreshUsers"
+      @clear-bulk="clearSelection"
+    >
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeFilterTag" />
+      </template>
+      <template v-if="canManage" #actions>
+        <UiButton variant="primary" icon="plus" class="btn--foldable" :label="t('admin.users.createUser')" data-test="users-create" @click="showCreateModal = true" />
+      </template>
+      <template v-if="bulkOn" #bulk>
+        <UiBulkBar :count="selectedCount" data-test="bulk-bar" @clear="clearSelection">
+          <div class="ud-bulk" data-test="bulk-actions">
+            <button type="button" class="btn btn--ghost btn--sm" :disabled="bulkStatusUpdating" data-test="bulk-enable-users" @click="openBulkStatus('active')">
+              <Icon name="checkCircle" size="sm" />{{ t('admin.users.enable') }}
+            </button>
+            <button type="button" class="btn btn--ghost btn--sm" :disabled="bulkStatusUpdating" data-test="bulk-disable-users" @click="openBulkStatus('disabled')">
+              <Icon name="ban" size="sm" />{{ t('admin.users.disable') }}
+            </button>
+            <span class="ud-bulk__sep" aria-hidden="true"></span>
+            <button type="button" class="btn btn--secondary btn--sm" data-test="bulk-edit-limits" @click="showBulkEditModal = true">
+              <Icon name="edit" size="sm" />{{ t('admin.users.bulkLimits.label') }}
+            </button>
+            <button type="button" class="btn btn--ghost btn--sm ud-bulk__danger" :disabled="bulkDeleting" data-test="bulk-delete-users" @click="bulkDeleteIds = [...selectedIds]">
+              <Icon name="trash" size="sm" />{{ t('common.delete') }}
+            </button>
+          </div>
+        </UiBulkBar>
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the toolbar's phone form; every filter in its bottom sheet, the chosen ones as tags,
+           the count and the sort beside the columns and the tools. -->
+      <template v-if="phone" #filters>
         <TableToolbar compact filter-sheet :filter-count="filterTags.length" @clear-filters="clearAllFilters">
-          <template #status>
-            <TableSortHint v-if="!phone && !desktop && sortHint" :label="sortHint.label" :order="sortHint.order" />
-            <LiveStatusIndicator :status="liveStatus" :pause="liveUsers.pause" :resume="liveUsers.resume" :detail="t('admin.users.liveDetail')" />
-          </template>
           <template #search>
             <label class="table-toolbar__search-box">
               <span class="sr-only">{{ t('admin.users.searchUsers') }}</span>
               <Icon name="search" size="sm" class="table-toolbar__search-icon" />
-              <input
-                v-model="searchQuery"
-                type="text"
-                :placeholder="t('admin.users.searchUsersShort')"
-                class="table-toolbar__input users-search"
-                @input="handleSearch"
-              />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.users.searchUsersShort')" class="table-toolbar__input users-search" @input="handleSearch" />
             </label>
           </template>
-
-          <template #filters>
-            <!-- Role Filter (visible when enabled) -->
-            <div v-if="visibleFilters.has('role')" class="table-toolbar__filter" data-filter="role">
-              <!-- Nothing chosen: the filter's name (decided, item 15); "all" stays first in its list. -->
-              <Select
-                v-model="filters.role"
-                size="sm"
-                :options="roleFilterOptions"
-                :aria-label="t('admin.users.columns.role')"
-                @change="applyFilter"
-              >
-                <template #selected="{ option }">{{ filters.role ? option?.label ?? filters.role : t('admin.users.columns.role') }}</template>
-              </Select>
-            </div>
-
-            <!-- Status Filter (visible when enabled) -->
-            <div v-if="visibleFilters.has('status')" class="table-toolbar__filter" data-filter="status">
-              <Select
-                v-model="filters.status"
-                size="sm"
-                :options="statusFilterOptions"
-                :aria-label="t('admin.users.columns.status')"
-                @change="applyFilter"
-              >
-                <template #selected="{ option }">{{ filters.status ? option?.label ?? filters.status : t('admin.users.columns.status') }}</template>
-              </Select>
-            </div>
-
-            <!-- Group Filter (visible when enabled) -->
-            <div v-if="visibleFilters.has('group')" class="table-toolbar__filter" data-filter="group">
-              <Select
-                v-model="filters.group"
-                size="sm"
-                :options="groupFilterOptions"
-                searchable
-                creatable
-                :creatable-prefix="t('admin.users.fuzzySearch')"
-                :search-placeholder="t('admin.users.searchAuthorizedGroups')"
-                :aria-label="t('admin.users.authorizedGroupFilter')"
-                @change="applyFilter"
-              >
-                <template #selected="{ option }">{{ filters.group ? option?.label ?? filters.group : t('admin.users.authorizedGroupFilter') }}</template>
-              </Select>
-            </div>
-
-            <!-- API Key Group Filter (visible when enabled) -->
-            <div v-if="visibleFilters.has('apiKeyGroup')" class="table-toolbar__filter" data-filter="apiKeyGroup">
-              <Select
-                v-model="filters.apiKeyGroup"
-                size="sm"
-                :options="apiKeyGroupFilterOptions"
-                searchable
-                :search-placeholder="t('admin.users.searchApiKeyGroups')"
-                :aria-label="t('admin.users.apiKeyGroupFilter')"
-                @change="applyFilter"
-              >
-                <template #selected="{ option }">{{ filters.apiKeyGroup !== null ? option?.label : t('admin.users.apiKeyGroupFilter') }}</template>
-              </Select>
-            </div>
-
-            <!-- Dynamic Attribute Filters -->
-            <template v-for="(value, attrId) in activeAttributeFilters" :key="attrId">
-              <div
-                v-if="visibleFilters.has(`attr_${attrId}`)"
-                class="relative table-toolbar__filter"
-                :data-filter="`attr_${attrId}`"
-              >
-                <!-- Text/Email/URL/Textarea/Date type: styled input -->
-                <input
-                  v-if="['text', 'textarea', 'email', 'url', 'date'].includes(getAttributeDefinition(Number(attrId))?.type || 'text')"
-                  :value="value"
-                  @input="(e) => updateAttributeFilter(Number(attrId), (e.target as HTMLInputElement).value)"
-                  @keyup.enter="applyFilter"
-                  :placeholder="getAttributeDefinitionName(Number(attrId))"
-                  class="table-toolbar__input table-toolbar__input--plain"
-                />
-                <!-- Number type: number input -->
-                <input
-                  v-else-if="getAttributeDefinition(Number(attrId))?.type === 'number'"
-                  :value="value"
-                  type="number"
-                  @input="(e) => updateAttributeFilter(Number(attrId), (e.target as HTMLInputElement).value)"
-                  @keyup.enter="applyFilter"
-                  :placeholder="getAttributeDefinitionName(Number(attrId))"
-                  class="table-toolbar__input table-toolbar__input--plain"
-                />
-                <!-- Select/Multi-select type -->
-                <template v-else-if="['select', 'multi_select'].includes(getAttributeDefinition(Number(attrId))?.type || '')">
-                  <div class="w-full">
-                    <Select
-                      :model-value="value"
-                      :aria-label="getAttributeDefinitionName(Number(attrId))"
-                      size="sm"
-                      :options="[
-                        { value: '', label: getAttributeDefinitionName(Number(attrId)) },
-                        ...(getAttributeDefinition(Number(attrId))?.options || [])
-                      ]"
-                      @update:model-value="(val) => { updateAttributeFilter(Number(attrId), String(val ?? '')); applyFilter() }"
-                    />
-                  </div>
-                </template>
-                <!-- Fallback -->
-                <input
-                  v-else
-                  :value="value"
-                  @input="(e) => updateAttributeFilter(Number(attrId), (e.target as HTMLInputElement).value)"
-                  @keyup.enter="applyFilter"
-                  :placeholder="getAttributeDefinitionName(Number(attrId))"
-                  class="table-toolbar__input table-toolbar__input--plain"
-                />
-              </div>
-            </template>
-          </template>
-
-          <!-- A phone (mobile list plan): every filter in the bottom sheet, the attributes' too, applied at once; the chosen
-               ones as removable tags; the count and the sort (when its column is hidden) beside the live state. The
-               toolbar renders these slots in its own phone form only; a condition here on the page's own width would
-               remove a focused field before the toolbar hands its focus over. -->
           <template #sheet>
             <div class="users-sheet__field" data-filter="role">
               <span class="users-sheet__k">{{ t('admin.users.columns.role') }}</span>
@@ -210,737 +121,468 @@
               <TableSortHint :label="sortHint.label" :order="sortHint.order" />
             </template>
           </template>
-
           <template #actions>
-            <button
-              type="button"
-              @click="refreshUsers"
-              :disabled="loading"
-              class="table-toolbar__icon-btn table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnSheet ? 'true' : 'false'" data-test="users-columns" @click="showColumnSheet = true">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
             </button>
-            <!-- Filter Settings Dropdown (a phone has every filter in its sheet) -->
-            <div v-if="!phone" class="relative" ref="filterDropdownRef">
-              <button
-                type="button"
-                @click="showFilterDropdown = !showFilterDropdown"
-                class="table-toolbar__icon-btn table-toolbar__icon"
-                :aria-label="t('admin.users.filterSettings')"
-                aria-haspopup="true"
-                :aria-expanded="showFilterDropdown ? 'true' : 'false'"
-                v-tip="t('admin.users.filterSettings')"
-              >
-                <Icon name="filter" size="sm" />
-              </button>
-              <div
-                v-if="showFilterDropdown"
-                class="users-menu absolute right-0 top-full z-50 mt-1 w-48 rounded-popover border border-line-popover bg-surface-popover py-1 shadow-dropdown"
-              >
-                <!-- Built-in filters -->
-                <button
-                  v-for="filter in builtInFilters"
-                  :key="filter.key"
-                  type="button"
-                  @click="toggleBuiltInFilter(filter.key)"
-                  :class="[POPOVER_ITEM, POPOVER_ITEM_TEXT]"
-                >
-                  <span>{{ filter.name }}</span>
-                  <Icon
-                    v-if="visibleFilters.has(filter.key)"
-                    name="check"
-                    size="sm"
-                    class="text-primary-500"
-                    :stroke-width="2"
-                  />
-                </button>
-                <!-- Divider if custom attributes exist -->
-                <div
-                  v-if="filterableAttributes.length > 0"
-                  class="my-1 border-t border-line-popover"
-                ></div>
-                <!-- Custom attribute filters -->
-                <button
-                  v-for="attr in filterableAttributes"
-                  :key="attr.id"
-                  type="button"
-                  @click="toggleAttributeFilter(attr)"
-                  :class="[POPOVER_ITEM, POPOVER_ITEM_TEXT]"
-                >
-                  <span>{{ attr.name }}</span>
-                  <Icon
-                    v-if="visibleFilters.has(`attr_${attr.id}`)"
-                    name="check"
-                    size="sm"
-                    class="text-primary-500"
-                    :stroke-width="2"
-                  />
-                </button>
-              </div>
-            </div>
-            <!-- Column Settings Dropdown -->
-            <div class="relative" ref="columnDropdownRef">
-              <!-- A phone: this width's columns in a bottom sheet (mobile list plan); wider, the dropdown. -->
-              <button
-                type="button"
-                @click="phone ? (showColumnSheet = true) : (showColumnDropdown = !showColumnDropdown)"
-                class="table-toolbar__icon-btn table-toolbar__icon"
-                :aria-label="t('admin.users.columnSettings')"
-                :aria-haspopup="phone ? 'dialog' : 'true'"
-                :aria-expanded="(phone ? showColumnSheet : showColumnDropdown) ? 'true' : 'false'"
-                v-tip="t('admin.users.columnSettings')"
-                data-test="users-columns"
-              >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-                </svg>
-              </button>
-              <div
-                v-if="showColumnDropdown && !phone"
-                class="users-menu absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-popover border border-line-popover bg-surface-popover py-1 shadow-dropdown"
-              >
-                <button
-                  v-for="col in toggleableColumns"
-                  :key="col.key"
-                  type="button"
-                  :disabled="isForcedVisibleColumn(col.key)"
-                  @click="toggleColumn(col.key)"
-                  :class="[
-                    POPOVER_ITEM,
-                    isForcedVisibleColumn(col.key)
-                      ? 'cursor-not-allowed text-gray-400 dark:text-gray-500'
-                      : POPOVER_ITEM_TEXT
-                  ]"
-                  :title="isForcedVisibleColumn(col.key) ? t('admin.users.columnAlwaysVisible') : ''"
-                >
-                  <span>{{ col.label }}</span>
-                  <Icon
-                    v-if="isColumnVisible(col.key)"
-                    name="check"
-                    size="sm"
-                    :class="isForcedVisibleColumn(col.key) ? 'text-gray-400 dark:text-gray-500' : 'text-primary-500'"
-                    :stroke-width="2"
-                  />
-                </button>
-                <button
-                  v-if="!columnVisibility.atDefault.value"
-                  type="button"
-                  :class="[POPOVER_ITEM, 'border-t border-line-popover text-primary-600 hover:bg-surface-popover-hover dark:text-primary-400']"
-                  data-test="reset-columns"
-                  @click="resetColumns"
-                >
-                  {{ t('common.table.resetColumns') }}
-                </button>
-              </div>
-            </div>
-            <span v-if="canManage && !phone" class="table-toolbar__divider" aria-hidden="true"></span>
-            <button
-              v-if="canManage && !phone"
-              type="button"
-              @click="showAttributesModal = true"
-              class="table-toolbar__btn table-toolbar__btn--secondary"
-              :aria-label="t('admin.users.attributes.configButton')"
-              v-tip="t('admin.users.attributes.configButton')"
-            >
-              <Icon name="cog" size="sm" />
-              <span class="table-toolbar__label table-toolbar__label--wide">{{ t('admin.users.attributes.configButton') }}</span>
-            </button>
-
-            <!-- The four bulk actions in one menu (12.9-5), disabled until a row is ticked, the count on the button in a
-                 slot that keeps its width: ticking rows changes neither the toolbar's rows nor the table's place. On a
-                 phone (mobile list plan, "N 条 · ● 实时 [刷新][列][⋯]") the button is "⋯", always open-able, and its
-                 menu starts with the attributes config; the bulk items stay disabled until a row is ticked. -->
+            <!-- The phone's "⋯": the attributes config, then the bulk items (disabled until a row is ticked). -->
             <div v-if="canManage" ref="bulkRootRef" class="relative">
               <button
                 ref="bulkButtonRef"
                 type="button"
-                class="table-toolbar__btn table-toolbar__btn--secondary users-bulk"
-                :data-test="phone ? 'users-tools' : 'bulk-actions'"
-                :disabled="!phone && selectedCount === 0"
+                class="table-toolbar__icon-btn table-toolbar__icon"
+                data-test="users-tools"
                 aria-haspopup="menu"
                 :aria-expanded="bulkMenuOpen ? 'true' : 'false'"
-                :aria-label="phone ? t('admin.users.moreActions') : t('admin.users.bulkActions')"
-                v-tip="selectedCount ? t('admin.users.bulkLimits.selectedCount', { count: selectedCount }) : phone ? t('admin.users.moreActions') : t('admin.users.bulkActions')"
+                :aria-label="t('admin.users.moreActions')"
                 @click="bulkMenuOpen = !bulkMenuOpen"
               >
-                <Icon :name="phone ? 'more' : 'users'" size="sm" />
-                <span class="table-toolbar__label">{{ phone ? t('admin.users.moreActions') : t('admin.users.bulkActions') }}</span>
-                <span class="users-bulk__count" :class="{ 'is-empty': selectedCount === 0 }" data-test="bulk-count">{{ selectedCount || '' }}</span>
-                <Icon name="chevronDown" size="xs" class="users-bulk__chevron" />
+                <Icon name="more" size="sm" />
               </button>
-              <div
-                v-if="bulkMenuOpen"
-                ref="bulkMenuRef"
-                role="menu"
-                class="users-menu absolute right-0 top-full mt-1 w-44 rounded-popover border border-line-popover bg-surface-popover py-1 shadow-dropdown"
-                :style="{ zIndex: bulkMenuLayer.zIndex.value }"
-                data-test="bulk-menu"
-              >
-                <template v-if="phone">
-                  <button type="button" role="menuitem" :class="BULK_ITEM" data-test="tools-attributes" @click="bulkMenuOpen = false; showAttributesModal = true">
-                    {{ t('admin.users.attributes.configButton') }}
+              <div v-if="bulkMenuOpen" ref="bulkMenuRef" role="menu" class="pop is-open ud-pop ud-pop--right" :style="{ zIndex: bulkMenuLayer.zIndex.value }" data-test="bulk-menu">
+                <div class="menu users-menu">
+                  <button type="button" role="menuitem" class="menu__item" data-test="tools-attributes" @click="bulkMenuOpen = false; showAttributesModal = true">
+                    <Icon name="cog" size="sm" class="menu__icon" />{{ t('admin.users.attributes.configButton') }}
                   </button>
-                  <div class="my-1 border-t border-line-popover" role="separator"></div>
-                  <p class="px-4 text-xs text-gray-500 dark:text-gray-400" data-test="tools-bulk-caption">
+                  <div class="menu__sep" role="separator"></div>
+                  <p class="ud-pop__caption" data-test="tools-bulk-caption">
                     {{ selectedCount ? t('admin.users.bulkSelected', { count: selectedCount }) : t('admin.users.bulkNoneSelected') }}
                   </p>
-                </template>
-                <button type="button" role="menuitem" :class="BULK_ITEM" data-test="bulk-edit-limits" :disabled="selectedCount === 0" @click="bulkMenuOpen = false; showBulkEditModal = true">
-                  {{ t('admin.users.bulkLimits.label') }}
-                </button>
-                <button type="button" role="menuitem" :class="BULK_ITEM" data-test="bulk-enable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('active')">
-                  {{ t('admin.users.enable') }}
-                </button>
-                <button type="button" role="menuitem" :class="BULK_ITEM" data-test="bulk-disable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('disabled')">
-                  {{ t('admin.users.disable') }}
-                </button>
-                <div class="my-1 border-t border-line-popover" role="separator"></div>
-                <button type="button" role="menuitem" :class="[BULK_ITEM, BULK_DANGER]" data-test="bulk-delete-users" :disabled="selectedCount === 0 || bulkDeleting" @click="bulkMenuOpen = false; bulkDeleteIds = [...selectedIds]">
-                  {{ t('common.delete') }}
-                </button>
+                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-edit-limits" :disabled="selectedCount === 0" @click="bulkMenuOpen = false; showBulkEditModal = true">{{ t('admin.users.bulkLimits.label') }}</button>
+                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-enable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('active')">{{ t('admin.users.enable') }}</button>
+                  <button type="button" role="menuitem" class="menu__item" data-test="bulk-disable-users" :disabled="selectedCount === 0 || bulkStatusUpdating" @click="bulkMenuOpen = false; openBulkStatus('disabled')">{{ t('admin.users.disable') }}</button>
+                  <div class="menu__sep" role="separator"></div>
+                  <button type="button" role="menuitem" class="menu__item is-danger" data-test="bulk-delete-users" :disabled="selectedCount === 0 || bulkDeleting" @click="bulkMenuOpen = false; bulkDeleteIds = [...selectedIds]">{{ t('common.delete') }}</button>
+                </div>
               </div>
             </div>
-
-          </template>
-          <template v-if="canManage" #create>
-            <button type="button" class="table-toolbar__btn table-toolbar__btn--primary" :aria-label="t('admin.users.createUser')" data-test="users-create" @click="showCreateModal = true">
-              <Icon name="plus" size="sm" />
-              <span>{{ phone ? t('admin.users.createShort') : t('admin.users.createUser') }}</span>
-            </button>
           </template>
         </TableToolbar>
       </template>
 
-      <!-- Users Table -->
       <template #table>
-        <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
-        <DataTable
-          ref="usersTableRef"
-          class="dense-cells"
-          :scroll-label="t('admin.users.title')"
-          :columns="columns"
-          :data="users"
-          :loading="loading"
-          :row-class="userRowClass"
-          row-key="id"
-          selectable
-          :selected-keys="selectedIds"
-          :selection-label="getUserSelectionLabel"
-          :row-selectable="canSelectUser"
-          :actions-count="7"
-          :server-side-sort="true"
-          :sort="tableSort"
-          :sort-storage-key="USER_SORT_STORAGE_KEY"
-          @sort="handleSort"
-          @update:selected-keys="handleSelectedKeysUpdate"
+        <!-- From 768px the paper's first block: search, the status and the role, "Filters" for the rest. -->
+        <ListToolRow
+          v-if="!phone"
+          ref="toolRowRef"
+          :search="searchQuery"
+          :placeholder="t('admin.users.searchUsersShort')"
+          :label="t('admin.users.searchUsers')"
+          :range="pageRange"
+          :sort-hint="sortHint"
+          :more-count="moreFilterCount"
+          @update:search="onSearchInput"
+          @clear="clearAllFilters"
         >
-          <!-- From 1024px the desktop's cell as before the mobile list plan: the initial's badge and the address (the user name
-               has its own column). Below, the frozen identity: the address, the user name under it, each cut with "…" at the
-               column's width (on a phone clamp(120px, 36vw, 160px), from 768px 240px); hovered or tapped, the tip has both. -->
-          <template #cell-email="{ value, row }">
-            <div v-if="desktop" class="flex min-w-0 items-center gap-2">
-              <div class="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30">
-                <span class="text-sm font-medium text-primary-700 dark:text-primary-300">{{ value.charAt(0).toUpperCase() }}</span>
-              </div>
-              <span class="min-w-0 truncate font-medium text-gray-900 dark:text-white lg:max-w-60" v-tip="value" data-test="user-email" @click="showTipNow($event.currentTarget)">{{ value }}</span>
-            </div>
-            <TableIdentityCell v-else class="users-identity" :primary="value" :secondary="row.username || undefined" data-test="user-email" />
-          </template>
-
-          <template #cell-username="{ value }">
-            <span v-if="value" class="text-sm text-gray-700 dark:text-gray-300">{{ value }}</span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-notes="{ value }">
-            <div class="max-w-xs">
-              <span
-                v-if="value"
-                :title="value.length > 30 ? value : undefined"
-                class="block truncate text-sm text-gray-600 dark:text-gray-400"
-              >
-                {{ value.length > 30 ? value.substring(0, 25) + '...' : value }}
-              </span>
-              <CellEmpty v-else />
-            </div>
-          </template>
-
-          <!-- Dynamic attribute columns -->
-          <template
-            v-for="def in attributeDefinitions.filter(d => d.enabled)"
-            :key="def.id"
-            #[`cell-attr_${def.id}`]="{ row }"
-          >
-            <div class="max-w-xs">
-              <span
-                v-if="getAttributeValue(row, def.id)"
-                class="block truncate text-sm text-gray-700 dark:text-gray-300"
-                :title="getAttributeValue(row, def.id)"
-              >
-                {{ getAttributeValue(row, def.id) }}
-              </span>
-              <CellEmpty v-else />
-            </div>
-          </template>
-
-          <template #cell-role="{ value }">
-            <span :class="['badge', value === 'admin' ? 'badge-purple' : value === 'operator' ? 'badge-primary' : 'badge-gray']">
-              {{ t('admin.users.roles.' + value) }}
-            </span>
-          </template>
-
-          <template #cell-groups="{ row }">
-            <div v-if="allGroups.length > 0" class="flex flex-col gap-1">
-              <!-- 专属分组行 -->
-              <span
-                v-if="getUserGroups(row).exclusive.length > 0"
-                class="group/ex relative inline-flex cursor-pointer items-center gap-1 whitespace-nowrap text-xs"
-                @click.stop="toggleExpandedGroup(row.id)"
-              >
-                <Icon name="shield" size="xs" class="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />
-                <span class="font-medium text-purple-600 dark:text-purple-400">{{ getUserGroups(row).exclusive.length }}</span>
-                <span class="text-gray-500 dark:text-dark-400">{{ t('admin.users.exclusiveLabel') }}</span>
-                <!-- Hover tooltip（操作菜单未打开时显示） -->
-                <div
-                  v-if="expandedGroupUserId !== row.id"
-                  class="pointer-events-none absolute left-0 top-full z-50 mt-1.5 rounded bg-gray-900 px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-opacity duration-75 group-hover/ex:opacity-100 dark:bg-dark-600"
-                >
-                  <div class="absolute left-4 bottom-full border-4 border-transparent border-b-gray-900 dark:border-b-dark-600"></div>
-                  <div class="flex flex-col gap-0.5 whitespace-nowrap">
-                    <span v-for="g in getUserGroups(row).exclusive" :key="g.id">{{ g.name }}</span>
-                  </div>
-                </div>
-                <!-- 点击展开分组操作菜单 -->
-                <div
-                  v-if="expandedGroupUserId === row.id"
-                  class="absolute left-0 top-full z-50 mt-1.5 min-w-[160px] overflow-hidden rounded-lg border border-gray-200 bg-white py-1 text-xs shadow-xl dark:border-dark-600 dark:bg-dark-700"
-                >
-                  <div class="border-b border-gray-100 px-3 py-1.5 text-xs font-medium uppercase tracking-wider text-gray-400 dark:border-dark-600 dark:text-dark-400">
-                    {{ t('admin.users.clickToReplace') }}
-                  </div>
-                  <div
-                    v-for="g in getUserGroups(row).exclusive"
-                    :key="g.id"
-                    class="flex cursor-pointer items-center gap-2 px-3 py-2 text-gray-700 transition-colors hover:bg-primary-50 hover:text-primary-600 dark:text-dark-200 dark:hover:bg-primary-900/30 dark:hover:text-primary-400"
-                    @click.stop="openGroupReplace(row, g)"
-                  >
-                    <Icon name="swap" size="xs" class="h-3.5 w-3.5 flex-shrink-0 opacity-50" />
-                    <span class="flex-1">{{ g.name }}</span>
-                  </div>
-                </div>
-              </span>
-              <!-- 公开分组行 -->
-              <span
-                v-if="getUserGroups(row).publicGroups.length > 0"
-                class="group/pub relative inline-flex cursor-default items-center gap-1 whitespace-nowrap text-xs"
-              >
-                <Icon name="globe" size="xs" class="h-3.5 w-3.5 text-gray-400 dark:text-dark-500" />
-                <span class="font-medium text-gray-600 dark:text-dark-300">{{ getUserGroups(row).publicGroups.length }}</span>
-                <span class="text-gray-400 dark:text-dark-500">{{ t('admin.users.publicLabel') }}</span>
-                <!-- Tooltip: 向下弹出 -->
-                <div class="pointer-events-none absolute left-0 top-full z-50 mt-1.5 rounded bg-gray-900 px-2.5 py-1.5 text-xs text-white opacity-0 shadow-lg transition-opacity duration-75 group-hover/pub:opacity-100 dark:bg-dark-600">
-                  <div class="absolute left-4 bottom-full border-4 border-transparent border-b-gray-900 dark:border-b-dark-600"></div>
-                  <div class="flex flex-col gap-0.5 whitespace-nowrap">
-                    <span v-for="g in getUserGroups(row).publicGroups" :key="g.id">{{ g.name }}</span>
-                  </div>
-                </div>
-              </span>
-              <!-- 都没有 -->
-              <CellEmpty v-if="getUserGroups(row).exclusive.length === 0 && getUserGroups(row).publicGroups.length === 0" />
-            </div>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-subscriptions="{ row }">
-            <div
-              v-if="row.subscriptions && row.subscriptions.length > 0"
-              class="flex flex-wrap gap-1.5"
-            >
-              <GroupBadge
-                v-for="sub in row.subscriptions"
-                :key="sub.id"
-                :name="sub.group?.name || ''"
-                :platform="sub.group?.platform"
-                :subscription-type="sub.group?.subscription_type"
-                :rate-multiplier="sub.group?.rate_multiplier"
-                :days-remaining="sub.expires_at ? getDaysRemaining(sub.expires_at) : null"
-                :title="sub.expires_at ? formatDateTime(sub.expires_at) : ''"
+          <UiSegmented
+            size="sm"
+            :model-value="filters.status"
+            :options="statusSegments"
+            :aria-label="t('admin.users.columns.status')"
+            data-test="status-seg"
+            @update:model-value="setToolFilter('status', String($event))"
+          />
+          <Select
+            size="sm"
+            class="ud-role"
+            :model-value="filters.role"
+            :options="roleFilterOptions"
+            :aria-label="t('admin.users.columns.role')"
+            data-filter="role"
+            @update:model-value="setToolFilter('role', String($event ?? ''))"
+          />
+          <template #more>
+            <div class="ld-filter__row" data-filter="group">
+              <span class="ld-filter__k">{{ t('admin.users.authorizedGroupFilter') }}</span>
+              <Select
+                size="sm"
+                :model-value="filters.group"
+                :options="groupFilterOptions"
+                searchable
+                creatable
+                :creatable-prefix="t('admin.users.fuzzySearch')"
+                :search-placeholder="t('admin.users.searchAuthorizedGroups')"
+                :aria-label="t('admin.users.authorizedGroupFilter')"
+                @update:model-value="setToolFilter('group', $event)"
               />
             </div>
-            <span
-              v-else
-              class="inline-flex items-center gap-1.5 rounded-md bg-gray-50 px-2 py-1 text-xs text-gray-400 dark:bg-dark-700/50 dark:text-dark-500"
-            >
-              <Icon name="ban" size="xs" class="h-3.5 w-3.5" />
-              <span>{{ t('admin.users.noSubscription') }}</span>
-            </span>
-          </template>
-
-          <template #cell-balance="{ value, row }">
-            <div class="flex items-center gap-2">
-              <div class="group relative">
-                <button
-                  class="users-balance font-medium text-gray-900 underline decoration-dashed decoration-gray-300 underline-offset-4 transition-colors hover:text-primary-600 dark:text-white dark:decoration-dark-500 dark:hover:text-primary-400"
-                  :disabled="!canReadRow(row)"
-                  @click="handleBalanceHistory(row)"
-                >
-                  ${{ value.toFixed(2) }}
-                </button>
-                <!-- Instant tooltip -->
-                <div class="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded bg-gray-900 px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity duration-75 group-hover:opacity-100 dark:bg-dark-600">
-                  {{ t('admin.users.balanceHistoryTip') }}
-                  <div class="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-gray-900 dark:border-t-dark-600"></div>
-                </div>
-              </div>
-              <button
-                v-if="canAdjustBalanceOf(row)"
-                @click.stop="handleDeposit(row)"
-                class="users-balance rounded px-2 py-0.5 text-xs font-medium text-emerald-600 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-900/20"
-                :title="t('admin.users.deposit')"
-              >
-                {{ t('admin.users.deposit') }}
-              </button>
+            <div class="ld-filter__row" data-filter="apiKeyGroup">
+              <span class="ld-filter__k">{{ t('admin.users.apiKeyGroupFilter') }}</span>
+              <Select
+                size="sm"
+                :model-value="filters.apiKeyGroup"
+                :options="apiKeyGroupFilterOptions"
+                searchable
+                :search-placeholder="t('admin.users.searchApiKeyGroups')"
+                :aria-label="t('admin.users.apiKeyGroupFilter')"
+                @update:model-value="setToolFilter('apiKeyGroup', $event)"
+              />
             </div>
+            <label v-for="attr in filterableAttributes" :key="attr.id" class="ld-filter__row" :data-filter="`attr_${attr.id}`">
+              <span class="ld-filter__k">{{ attr.name }}</span>
+              <Select
+                v-if="attr.type === 'select' || attr.type === 'multi_select'"
+                size="sm"
+                :model-value="activeAttributeFilters[attr.id] ?? ''"
+                :options="[{ value: '', label: t('admin.listDesk.any') }, ...(attr.options || [])]"
+                :aria-label="attr.name"
+                @update:model-value="setSheetAttribute(attr.id, String($event ?? ''), true)"
+              />
+              <input
+                v-else
+                :value="activeAttributeFilters[attr.id] ?? ''"
+                :type="attr.type === 'number' ? 'number' : 'text'"
+                class="input ld-filter__in"
+                @input="typeSheetAttribute(attr.id, ($event.target as HTMLInputElement).value)"
+                @change="setSheetAttribute(attr.id, ($event.target as HTMLInputElement).value, true)"
+              />
+            </label>
           </template>
-
-          <template #cell-balance_platform_quota="{ row }">
-            <button
-              type="button"
-              class="block text-left underline decoration-dashed decoration-gray-300 underline-offset-4 transition-colors hover:decoration-primary-400 dark:decoration-dark-500"
-              :title="t('admin.users.platformQuota.cellColumnTooltip')"
-              :disabled="!canReadRow(row)"
-              @click="handlePlatformQuota(row)"
-            >
-              <UserPlatformQuotaCell :quotas="row.platform_quotas" />
+          <template #tools>
+            <button ref="columnButtonRef" type="button" class="ld-tool-icon" :aria-label="t('admin.users.columnSettings')" aria-haspopup="dialog" :aria-expanded="showColumnDropdown ? 'true' : 'false'" v-tip="t('admin.users.columnSettings')" data-test="users-columns" @click="showColumnDropdown = !showColumnDropdown">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" /></svg>
+            </button>
+            <button v-if="canManage" type="button" class="ld-tool-icon" :aria-label="t('admin.users.attributes.configButton')" v-tip="t('admin.users.attributes.configButton')" data-test="users-attributes" @click="showAttributesModal = true">
+              <Icon name="cog" size="sm" />
             </button>
           </template>
+        </ListToolRow>
 
-          <!-- 用量列自定义表头：列名 + 单个排序图标按钮，点击展开"今日/近30天"菜单。
-               column.sortable=false，DataTable 内置点击逻辑不会触发；
-               菜单项三态循环：desc → asc → off。 -->
-          <template
-            v-for="usageKey in USAGE_COLUMN_KEYS"
-            :key="usageKey"
-            #[`header-${usageKey}`]="{ column }"
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
+          <DataTable
+            ref="usersTableRef"
+            :scroll-label="t('admin.users.title')"
+            :columns="columns"
+            :data="users"
+            :loading="loading"
+            :row-class="userRowClass"
+            row-key="id"
+            clickable-rows
+            selectable
+            :selected-keys="selectedIds"
+            :selection-label="getUserSelectionLabel"
+            :row-selectable="canSelectUser"
+            :actions-count="2"
+            :server-side-sort="true"
+            :sort="tableSort"
+            :sort-storage-key="USER_SORT_STORAGE_KEY"
+            @sort="handleSort"
+            @row-click="onRowClick"
+            @update:selected-keys="handleSelectedKeysUpdate"
           >
-            <div class="flex items-center gap-1.5">
-              <span>{{ column.label }}</span>
-              <div class="usage-sort-trigger relative">
-                <button
-                  type="button"
-                  class="flex items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-gray-200 dark:hover:bg-dark-700"
-                  :class="usageSort && usageSort.key === usageKey
-                    ? 'text-primary-600 dark:text-primary-400'
-                    : 'text-gray-400 dark:text-dark-500'"
-                  :title="t('admin.users.sortBy')"
-                  :data-test="`usage-sort-trigger-${usageKey}`"
-                  @click.stop="toggleUsageSortMenu(usageKey)"
-                >
-                  <span
-                    v-if="usageSort && usageSort.key === usageKey"
-                    class="text-xs normal-case font-medium tracking-normal"
-                  >{{ usageSort.metric === 'today' ? t('admin.users.today') : t('admin.users.total') }}</span>
-                  <svg
-                    v-if="usageSort && usageSort.key === usageKey"
-                    class="h-3.5 w-3.5"
-                    :class="{ 'rotate-180': usageSort.order === 'desc' }"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fill-rule="evenodd"
-                      d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z"
-                      clip-rule="evenodd"
-                    />
-                  </svg>
-                  <svg v-else class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M10 3l-4 5h8l-4-5zM10 17l4-5H6l4 5z" />
-                  </svg>
-                </button>
-                <!-- 弹出菜单：今日 / 近30天，点击进行三态循环切换。 -->
-                <div
-                  v-if="openUsageSortMenu === usageKey"
-                  class="users-menu absolute right-0 top-full z-50 mt-1 min-w-[120px] rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
-                >
+            <!-- From 768px two lines: the address, then the user name and the id. On a phone the frozen identity, the
+                 user name under the address, both whole in the tip. -->
+            <template #cell-email="{ value, row }">
+              <div v-if="!phone" class="ld-c ud-identity" data-test="user-email">
+                <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+                <span class="ld-c__s"><template v-if="row.username">{{ row.username }}<span class="ld-sep">·</span></template><span class="ld-num">#{{ row.id }}</span></span>
+              </div>
+              <TableIdentityCell v-else class="users-identity" :primary="value" :secondary="row.username || undefined" data-test="user-email" />
+            </template>
+
+            <template #cell-id="{ value }">
+              <span class="ld-num ld-muted">#{{ value }}</span>
+            </template>
+
+            <template #cell-username="{ value }">
+              <span v-if="value" class="ud-wrap">{{ value }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <!-- Notes: whole, wrapped; a long one keeps its first lines and the rest in its float (no "…"). -->
+            <template #cell-notes="{ value }">
+              <TruncatedTextPopover v-if="value" :text="value" enabled class="ud-notes" />
+              <CellEmpty v-else />
+            </template>
+
+            <template v-for="def in attributeDefinitions.filter((d) => d.enabled)" :key="def.id" #[`cell-attr_${def.id}`]="{ row }">
+              <span v-if="getAttributeValue(row, def.id)" class="ud-wrap ud-attr">{{ getAttributeValue(row, def.id) }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-role="{ value }">
+              <span class="ud-role-text" :class="{ 'is-staff': value !== 'user' }">{{ t('admin.users.roles.' + value) }}</span>
+            </template>
+
+            <template #cell-groups="{ row }">
+              <div v-if="allGroups.length > 0" class="ld-c">
+                <span v-if="getUserGroups(row).exclusive.length > 0" class="ud-groups">
                   <button
-                    v-for="metric in (['today', 'total'] as const)"
-                    :key="metric"
                     type="button"
-                    class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs normal-case tracking-normal hover:bg-gray-100 dark:hover:bg-dark-700"
-                    :class="isUsageSortActive(usageKey, metric)
-                      ? 'font-medium text-primary-600 dark:text-primary-400'
-                      : 'text-gray-700 dark:text-gray-300'"
-                    :data-test="`usage-sort-${usageKey}-${metric}`"
-                    @click.stop="toggleUsageSort(usageKey, metric)"
+                    class="ld-link"
+                    :class="{ 'is-open': expandedGroup?.userId === row.id }"
+                    v-tip="getUserGroups(row).exclusive.map((g) => g.name).join('\n')"
+                    :aria-expanded="expandedGroup?.userId === row.id ? 'true' : 'false'"
+                    aria-haspopup="menu"
+                    data-test="user-exclusive-groups"
+                    @click.stop="toggleExpandedGroup(row, $event)"
                   >
-                    <span>{{ metric === 'today' ? t('admin.users.today') : t('admin.users.total') }}</span>
-                    <svg
-                      v-if="getUsageSortOrder(usageKey, metric)"
-                      class="h-3 w-3"
-                      :class="{ 'rotate-180': getUsageSortOrder(usageKey, metric) === 'desc' }"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                    >
-                      <path
-                        fill-rule="evenodd"
-                        d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z"
-                        clip-rule="evenodd"
-                      />
-                    </svg>
+                    <span class="ld-num">{{ getUserGroups(row).exclusive.length }}</span> {{ t('admin.users.exclusiveLabel') }}
                   </button>
-                  <div class="mt-1 border-t border-gray-100 px-3 py-1 text-xs normal-case tracking-normal text-gray-400 dark:border-dark-700 dark:text-dark-500">
-                    {{ t('admin.users.sortCurrentPageOnly') }}
+                </span>
+                <span v-if="getUserGroups(row).publicGroups.length > 0" class="ld-c__s" v-tip="getUserGroups(row).publicGroups.map((g) => g.name).join('\n')">
+                  <span class="ld-num">{{ getUserGroups(row).publicGroups.length }}</span> {{ t('admin.users.publicLabel') }}
+                </span>
+                <CellEmpty v-if="getUserGroups(row).exclusive.length === 0 && getUserGroups(row).publicGroups.length === 0" />
+              </div>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-subscriptions="{ row }">
+              <div v-if="row.subscriptions && row.subscriptions.length > 0" class="flex flex-wrap gap-1.5">
+                <GroupBadge
+                  v-for="sub in row.subscriptions"
+                  :key="sub.id"
+                  :name="sub.group?.name || ''"
+                  :platform="sub.group?.platform"
+                  :subscription-type="sub.group?.subscription_type"
+                  :rate-multiplier="sub.group?.rate_multiplier"
+                  :days-remaining="sub.expires_at ? getDaysRemaining(sub.expires_at) : null"
+                  :title="sub.expires_at ? formatDateTime(sub.expires_at) : ''"
+                />
+              </div>
+              <span v-else class="ld-muted">{{ t('admin.users.noSubscription') }}</span>
+            </template>
+
+            <!-- The balance: the amount opens its history; "deposit" under it for those who may adjust it. -->
+            <template #cell-balance="{ value, row }">
+              <div class="ld-c ld-c--end">
+                <button type="button" class="ld-link ld-c__p ld-num users-balance" :disabled="!canReadRow(row)" v-tip="canReadRow(row) ? t('admin.users.balanceHistoryTip') : undefined" data-test="user-balance" @click.stop="handleBalanceHistory(row)">${{ value.toFixed(2) }}</button>
+                <button v-if="canAdjustBalanceOf(row)" type="button" class="ud-mini users-balance" data-test="user-deposit" @click.stop="handleDeposit(row)">{{ t('admin.users.deposit') }}</button>
+              </div>
+            </template>
+
+            <template #cell-balance_platform_quota="{ row }">
+              <button type="button" class="ld-link block text-left" v-tip="t('admin.users.platformQuota.cellColumnTooltip')" :disabled="!canReadRow(row)" @click.stop="handlePlatformQuota(row)">
+                <UserPlatformQuotaCell :quotas="row.platform_quotas" />
+              </button>
+            </template>
+
+            <!-- The usage columns' own sort: today or 30 days, on the current page (desc → asc → off). -->
+            <template v-for="usageKey in USAGE_COLUMN_KEYS" :key="usageKey" #[`header-${usageKey}`]="{ column }">
+              <div class="flex items-center gap-1.5">
+                <span>{{ column.label }}</span>
+                <div class="usage-sort-trigger relative">
+                  <button
+                    type="button"
+                    class="ud-usort"
+                    :class="{ 'is-on': usageSort && usageSort.key === usageKey }"
+                    :aria-label="t('admin.users.sortBy')"
+                    v-tip="t('admin.users.sortBy')"
+                    :data-test="`usage-sort-trigger-${usageKey}`"
+                    @click.stop="toggleUsageSortMenu(usageKey)"
+                  >
+                    <span v-if="usageSort && usageSort.key === usageKey">{{ usageSort.metric === 'today' ? t('admin.users.today') : t('admin.users.total') }}</span>
+                    <svg v-if="usageSort && usageSort.key === usageKey" class="h-3.5 w-3.5" :class="{ 'rotate-180': usageSort.order === 'desc' }" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                      <path fill-rule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clip-rule="evenodd" />
+                    </svg>
+                    <svg v-else class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l-4 5h8l-4-5zM10 17l4-5H6l4 5z" /></svg>
+                  </button>
+                  <div v-if="openUsageSortMenu === usageKey" class="pop is-open ud-pop ud-pop--right ud-pop--in-head" role="menu">
+                    <div class="menu users-menu">
+                      <button
+                        v-for="metric in (['today', 'total'] as const)"
+                        :key="metric"
+                        type="button"
+                        role="menuitemradio"
+                        class="menu__item"
+                        :aria-checked="isUsageSortActive(usageKey, metric) ? 'true' : 'false'"
+                        :data-test="`usage-sort-${usageKey}-${metric}`"
+                        @click.stop="toggleUsageSort(usageKey, metric)"
+                      >
+                        <span>{{ metric === 'today' ? t('admin.users.today') : t('admin.users.total') }}</span>
+                        <svg v-if="getUsageSortOrder(usageKey, metric)" class="menu__meta h-3 w-3" :class="{ 'rotate-180': getUsageSortOrder(usageKey, metric) === 'desc' }" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                          <path fill-rule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clip-rule="evenodd" />
+                        </svg>
+                      </button>
+                      <div class="menu__sep" role="separator"></div>
+                      <p class="ud-pop__caption">{{ t('admin.users.sortCurrentPageOnly') }}</p>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #cell-usage="{ row }">
-            <PlatformUsageBreakdown
-              :today="row.usage_stats?.today_actual_cost ?? 0"
-              :total="row.usage_stats?.total_actual_cost ?? 0"
-              :by-platform="row.usage_stats?.by_platform"
-            />
-          </template>
+            <template #cell-usage="{ row }">
+              <PlatformUsageBreakdown :today="row.usage_stats?.today_actual_cost ?? 0" :total="row.usage_stats?.total_actual_cost ?? 0" :by-platform="row.usage_stats?.by_platform" />
+            </template>
+            <template #cell-usage_anthropic="{ row }"><PlatformCostCell :usage="getPlatformUsage(row, 'anthropic')" /></template>
+            <template #cell-usage_openai="{ row }"><PlatformCostCell :usage="getPlatformUsage(row, 'openai')" /></template>
+            <template #cell-usage_gemini="{ row }"><PlatformCostCell :usage="getPlatformUsage(row, 'gemini')" /></template>
+            <template #cell-usage_antigravity="{ row }"><PlatformCostCell :usage="getPlatformUsage(row, 'antigravity')" /></template>
 
-          <template #cell-usage_anthropic="{ row }">
-            <PlatformCostCell :usage="getPlatformUsage(row, 'anthropic')" />
-          </template>
+            <template #cell-concurrency="{ row }">
+              <UserConcurrencyCell :current="row.current_concurrency ?? 0" :max="row.concurrency" />
+            </template>
 
-          <template #cell-usage_openai="{ row }">
-            <PlatformCostCell :usage="getPlatformUsage(row, 'openai')" />
-          </template>
+            <template #cell-status="{ value }">
+              <span class="ld-state" :class="{ 'is-quiet': value === 'active' }">
+                <StatusDot :tone="value === 'active' ? 'ok' : 'off'" />
+                {{ value === 'active' ? t('common.active') : t('admin.users.disabled') }}
+              </span>
+            </template>
 
-          <template #cell-usage_gemini="{ row }">
-            <PlatformCostCell :usage="getPlatformUsage(row, 'gemini')" />
-          </template>
+            <template #cell-created_at="{ value }">
+              <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+            </template>
+            <template #cell-last_used_at="{ value }">
+              <span v-if="value" class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-last_active_at="{ value }">
+              <span v-if="value" class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+              <CellEmpty v-else />
+            </template>
 
-          <template #cell-usage_antigravity="{ row }">
-            <PlatformCostCell :usage="getPlatformUsage(row, 'antigravity')" />
-          </template>
+            <template #cell-actions="{ row }">
+              <!-- A phone: only "⋯" in the 44px frozen column; editing and enabling lead its menu (mobile list plan). -->
+              <div v-if="phone" class="users-more">
+                <button
+                  v-if="canReadRow(row)"
+                  type="button"
+                  class="action-menu-trigger ld-op users-more__btn"
+                  :class="{ 'is-open': activeMenuId === row.id }"
+                  :aria-label="`${t('common.more')} ${row.email}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="activeMenuId === row.id ? 'true' : 'false'"
+                  data-test="row-more"
+                  @click="openActionMenu(row, $event)"
+                >
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+              <div v-else class="ld-ops">
+                <button v-if="isSuperAdmin || canActOn(row)" type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.email}`" data-test="row-edit" @click="handleEdit(row)">
+                  <Icon name="edit" size="sm" />
+                </button>
+                <button
+                  v-if="canReadRow(row)"
+                  type="button"
+                  class="action-menu-trigger ld-op"
+                  :class="{ 'is-open': activeMenuId === row.id }"
+                  v-tip="t('common.more')"
+                  :aria-label="`${t('common.more')} ${row.email}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="activeMenuId === row.id ? 'true' : 'false'"
+                  data-test="row-more"
+                  @click="openActionMenu(row, $event)"
+                >
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+            </template>
 
-          <template #cell-concurrency="{ row }">
-            <UserConcurrencyCell
-              :current="row.current_concurrency ?? 0"
-              :max="row.concurrency"
-            />
-          </template>
-
-          <template #cell-status="{ value }">
-            <span class="inline-flex items-center gap-1.5 whitespace-nowrap" :class="{ 'status-text-normal': value === 'active' }">
-              <StatusDot :tone="value === 'active' ? 'ok' : 'off'" />
-              {{ value === 'active' ? t('common.active') : t('admin.users.disabled') }}
-            </span>
-          </template>
-
-          <template #cell-created_at="{ value }">
-            <span class="text-sm tabular-nums text-gray-500 dark:text-dark-400">{{ formatListDateTime(value) }}</span>
-          </template>
-
-          <template #cell-last_used_at="{ value }">
-            <span v-if="value" class="text-sm tabular-nums text-gray-500 dark:text-dark-400">{{ formatListDateTime(value) }}</span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-last_active_at="{ value }">
-            <span v-if="value" class="text-sm tabular-nums text-gray-500 dark:text-dark-400">{{ formatListDateTime(value) }}</span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-actions="{ row }">
-            <!-- A phone: only "⋯" in the 44px frozen column; editing and enabling lead its menu (mobile list plan). -->
-            <div v-if="phone" class="users-more">
-              <button
-                v-if="canReadRow(row)"
-                type="button"
-                class="action-menu-trigger users-more__btn sq-focus"
-                :class="{ 'is-open': activeMenuId === row.id }"
-                :aria-label="`${t('common.more')} ${row.email}`"
-                aria-haspopup="menu"
-                :aria-expanded="activeMenuId === row.id ? 'true' : 'false'"
-                data-test="row-more"
-                @click="openActionMenu(row, $event)"
-              >
-                <Icon name="more" size="sm" />
-              </button>
-            </div>
-            <div v-else class="users-ops flex items-center gap-1">
-              <!-- Edit Button -->
-              <button
-                v-if="isSuperAdmin || canActOn(row)"
-                @click="handleEdit(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
-                <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t('common.edit') }}</span>
-              </button>
-
-              <!-- Toggle Status Button (not for admin) -->
-              <button
-                v-if="canActOn(row)"
-                @click="handleToggleStatus(row)"
-                :class="[
-                  'flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors',
-                  row.status === 'active'
-                    ? 'hover:bg-orange-50 hover:text-orange-600 dark:hover:bg-orange-900/20 dark:hover:text-orange-400'
-                    : 'hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400'
-                ]"
-              >
-                <Icon v-if="row.status === 'active'" name="ban" size="sm" />
-                <Icon v-else name="checkCircle" size="sm" />
-                <span class="text-xs">{{ row.status === 'active' ? t('admin.users.disable') : t('admin.users.enable') }}</span>
-              </button>
-
-              <!-- More Actions Menu Trigger -->
-              <button
-                v-if="canReadRow(row)"
-                @click="openActionMenu(row, $event)"
-                class="action-menu-trigger flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-dark-700 dark:hover:text-white"
-                :class="{ 'bg-gray-100 text-gray-900 dark:bg-dark-700 dark:text-white': activeMenuId === row.id }"
-              >
-                <Icon name="more" size="sm" />
-                <span class="text-xs">{{ t('common.more') }}</span>
-              </button>
-            </div>
-          </template>
-
-          <template #empty>
-            <EmptyState
-              :title="t('admin.users.noUsersYet')"
-              :description="t('admin.users.createFirstUser')"
-              :action-text="canManage ? t('admin.users.createUser') : undefined"
-              @action="showCreateModal = true"
-            />
-          </template>
-        </DataTable>
+            <template #empty>
+              <EmptyState :title="t('admin.users.noUsersYet')" :action-text="canManage ? t('admin.users.createUser') : undefined" @action="showCreateModal = true" />
+            </template>
+          </DataTable>
+        </div>
+        <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
+        <Pagination v-if="paper.pageScroll.value && usersTotal > 0" class="ld-pager" :page="pagination.page" :total="usersTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <!-- Pagination -->
-      <template #pagination>
-      <Pagination
-        v-if="usersTotal > 0"
-        :page="pagination.page"
-        :total="usersTotal"
-        :page-size="pagination.page_size"
-        @update:page="handlePageChange"
-        @update:pageSize="handlePageSizeChange"
-      />
+      <template v-if="!paper.pageScroll.value && (usersTotal > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="usersTotal" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
-    <!-- Action Menu (Teleported) -->
+    <UserDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :user="drawerUser"
+      :ids="rowIds"
+      :groups="allGroups"
+      :can-edit="!!drawerUser && (isSuperAdmin || canActOn(drawerUser))"
+      :can-toggle="!!drawerUser && canActOn(drawerUser)"
+      :can-adjust-balance="!!drawerUser && canAdjustBalanceOf(drawerUser)"
+      :can-read="!!drawerUser && canReadRow(drawerUser)"
+      @navigate="(id: number) => (drawer.id = id)"
+      @saved="handleDrawerSaved"
+      @full-edit="(user: AdminUser) => closeDrawerThen(() => handleEdit(user))"
+      @open="onDrawerOpen"
+    />
+
+    <!-- The row's menu: the pop's material (theme/kit.css .pop, .menu), placed by its real size inside the screen. -->
     <Teleport to="body">
       <div
-        v-if="activeMenuId !== null && menuPosition"
-        class="action-menu-content fixed z-[9999] w-48 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10"
-        :style="{ top: menuPosition.top + 'px', left: menuPosition.left + 'px', zIndex: actionMenuLayer.zIndex.value, maxHeight: menuMaxHeight ? menuMaxHeight + 'px' : undefined, overflowY: menuMaxHeight ? 'auto' : undefined }"
+        v-if="activeMenuId !== null && menuPosition && menuUser"
         ref="actionMenuRef"
+        role="menu"
+        :aria-label="menuUser.email"
+        class="action-menu-content pop is-open ud-pop ud-pop--fixed"
+        :style="{ top: menuPosition.top + 'px', left: menuPosition.left + 'px', zIndex: actionMenuLayer.zIndex.value, maxHeight: menuMaxHeight ? menuMaxHeight + 'px' : undefined, overflowY: menuMaxHeight ? 'auto' : undefined }"
       >
-        <div class="users-menu py-1">
-          <template v-for="user in users" :key="user.id">
-            <template v-if="user.id === activeMenuId">
-              <!-- A phone: the row's direct buttons first (mobile list plan). -->
-              <template v-if="phone && (isSuperAdmin || canActOn(user))">
-                <button
-                  @click="handleEdit(user); closeActionMenu()"
-                  class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-                  data-test="menu-edit"
-                >
-                  <Icon name="edit" size="sm" class="text-gray-400" :stroke-width="2" />
-                  {{ t('common.edit') }}
-                </button>
-                <button
-                  v-if="canActOn(user)"
-                  @click="handleToggleStatus(user); closeActionMenu()"
-                  class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-                  data-test="menu-toggle-status"
-                >
-                  <Icon :name="user.status === 'active' ? 'ban' : 'checkCircle'" size="sm" class="text-gray-400" :stroke-width="2" />
-                  {{ user.status === 'active' ? t('admin.users.disable') : t('admin.users.enable') }}
-                </button>
-                <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
-              </template>
-              <!-- View API Keys -->
-              <button
-                @click="handleViewApiKeys(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-              >
-                <Icon name="key" size="sm" class="text-gray-400" :stroke-width="2" />
-                {{ t('admin.users.apiKeys') }}
-              </button>
-
-              <!-- Allowed Groups -->
-              <button
-                v-if="isSuperAdmin || canActOn(user)"
-                @click="handleAllowedGroups(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-              >
-                <Icon name="users" size="sm" class="text-gray-400" :stroke-width="2" />
-                {{ t('admin.users.groups') }}
-              </button>
-
-              <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
-
-              <!-- Deposit -->
-              <button
-                v-if="canAdjustBalanceOf(user)"
-                @click="handleDeposit(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-              >
-                <Icon name="plus" size="sm" class="text-emerald-500" :stroke-width="2" />
-                {{ t('admin.users.deposit') }}
-              </button>
-
-              <!-- Withdraw -->
-              <button
-                v-if="canAdjustBalanceOf(user)"
-                @click="handleWithdraw(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-              >
-                <svg class="h-4 w-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
-                </svg>
-                {{ t('admin.users.withdraw') }}
-              </button>
-
-              <!-- Platform Quotas -->
-              <button
-                v-if="isSuperAdmin || canActOn(user)"
-                @click="handlePlatformQuota(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-              >
-                <Icon name="chartBar" size="sm" class="text-gray-400" :stroke-width="2" />
-                {{ t('admin.users.platformQuota.menuItem') }}
-              </button>
-
-              <!-- Balance History -->
-              <button
-                @click="handleBalanceHistory(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-              >
-                <Icon name="dollar" size="sm" class="text-gray-400" :stroke-width="2" />
-                {{ t('admin.users.balanceHistory') }}
-              </button>
-
-              <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
-
-              <!-- Delete (not for admin) -->
-              <button
-                v-if="canActOn(user)"
-                @click="handleDelete(user); closeActionMenu()"
-                class="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20"
-              >
-                <Icon name="trash" size="sm" :stroke-width="2" />
-                {{ t('common.delete') }}
-              </button>
-            </template>
+        <div class="menu users-menu">
+          <button v-if="phone && (isSuperAdmin || canActOn(menuUser))" type="button" role="menuitem" class="menu__item" data-test="menu-edit" @click="handleEdit(menuUser); closeActionMenu()">
+            <Icon name="edit" size="sm" class="menu__icon" />{{ t('common.edit') }}
+          </button>
+          <button v-if="canActOn(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-toggle-status" @click="handleToggleStatus(menuUser); closeActionMenu()">
+            <Icon :name="menuUser.status === 'active' ? 'ban' : 'checkCircle'" size="sm" class="menu__icon" />{{ menuUser.status === 'active' ? t('admin.users.disable') : t('admin.users.enable') }}
+          </button>
+          <div v-if="canActOn(menuUser) || (phone && isSuperAdmin)" class="menu__sep" role="separator"></div>
+          <button type="button" role="menuitem" class="menu__item" data-test="menu-api-keys" @click="handleViewApiKeys(menuUser); closeActionMenu()">
+            <Icon name="key" size="sm" class="menu__icon" />{{ t('admin.users.apiKeys') }}
+          </button>
+          <button v-if="isSuperAdmin || canActOn(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-groups" @click="handleAllowedGroups(menuUser); closeActionMenu()">
+            <Icon name="users" size="sm" class="menu__icon" />{{ t('admin.users.groups') }}
+          </button>
+          <div class="menu__sep" role="separator"></div>
+          <button v-if="canAdjustBalanceOf(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-deposit" @click="handleDeposit(menuUser); closeActionMenu()">
+            <Icon name="plus" size="sm" class="menu__icon" />{{ t('admin.users.deposit') }}
+          </button>
+          <button v-if="canAdjustBalanceOf(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-withdraw" @click="handleWithdraw(menuUser); closeActionMenu()">
+            <svg class="menu__icon" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15" /></svg>{{ t('admin.users.withdraw') }}
+          </button>
+          <button v-if="isSuperAdmin || canActOn(menuUser)" type="button" role="menuitem" class="menu__item" data-test="menu-platform-quota" @click="handlePlatformQuota(menuUser); closeActionMenu()">
+            <Icon name="chartBar" size="sm" class="menu__icon" />{{ t('admin.users.platformQuota.menuItem') }}
+          </button>
+          <button type="button" role="menuitem" class="menu__item" data-test="menu-balance-history" @click="handleBalanceHistory(menuUser); closeActionMenu()">
+            <Icon name="dollar" size="sm" class="menu__icon" />{{ t('admin.users.balanceHistory') }}
+          </button>
+          <template v-if="canActOn(menuUser)">
+            <div class="menu__sep" role="separator"></div>
+            <button type="button" role="menuitem" class="menu__item is-danger" data-test="menu-delete" @click="handleDelete(menuUser); closeActionMenu()">
+              <Icon name="trash" size="sm" class="menu__icon" />{{ t('common.delete') }}
+            </button>
           </template>
         </div>
       </div>
     </Teleport>
+
+    <!-- An exclusive groups cell's menu: a click on a group replaces it. -->
+    <UiMenu
+      :open="!!expandedGroup"
+      :anchor="expandedGroup?.anchor ?? null"
+      placement="bottom-start"
+      :items="expandedGroupItems"
+      :aria-label="t('admin.users.clickToReplace')"
+      @update:open="(open: boolean) => { if (!open) expandedGroup = null }"
+      @select="onExpandedGroupPick"
+    />
+
+    <!-- From 768px the column settings: this width's columns and their "restore default columns". -->
+    <UiPopover :open="showColumnDropdown && !phone" :anchor="columnButtonRef" placement="bottom-end" :aria-label="t('admin.users.columnSettings')" @update:open="showColumnDropdown = $event">
+      <div class="menu ud-cols" data-test="column-menu">
+        <button
+          v-for="col in toggleableColumns"
+          :key="col.key"
+          type="button"
+          class="menu__item ud-cols__item"
+          :disabled="isForcedVisibleColumn(col.key)"
+          :aria-pressed="isColumnVisible(col.key) ? 'true' : 'false'"
+          data-test="column-setting"
+          @click="toggleColumn(col.key)"
+        >
+          <span>{{ col.label }}</span>
+          <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="ud-cols__check" :stroke-width="2" />
+        </button>
+        <template v-if="!columnVisibility.atDefault.value">
+          <div class="menu__sep" role="separator"></div>
+          <button type="button" class="menu__item ud-cols__reset" data-test="reset-columns" @click="resetColumns">{{ t('common.table.resetColumns') }}</button>
+        </template>
+      </div>
+    </UiPopover>
 
     <ConfirmDialog :show="showDeleteDialog" :title="t('admin.users.deleteUser')" :message="t('admin.users.deleteConfirm', { email: deletingUser?.email })" :danger="true" @confirm="confirmDelete" @cancel="showDeleteDialog = false" />
     <ConfirmDialog
@@ -955,9 +597,7 @@
     <ConfirmDialog
       :show="bulkStatusTarget !== null"
       :title="bulkStatusTarget === 'disabled' ? t('admin.users.bulkStatus.disableTitle') : t('admin.users.bulkStatus.enableTitle')"
-      :message="bulkStatusTarget === 'disabled'
-        ? t('admin.users.bulkStatus.disableConfirm', { count: bulkStatusIds.length })
-        : t('admin.users.bulkStatus.enableConfirm', { count: bulkStatusIds.length })"
+      :message="bulkStatusTarget === 'disabled' ? t('admin.users.bulkStatus.disableConfirm', { count: bulkStatusIds.length }) : t('admin.users.bulkStatus.enableConfirm', { count: bulkStatusIds.length })"
       :confirm-text="bulkStatusTarget === 'disabled' ? t('admin.users.disable') : t('admin.users.enable')"
       :danger="bulkStatusTarget === 'disabled'"
       @confirm="confirmBulkStatus"
@@ -965,18 +605,8 @@
     />
     <UserCreateModal :show="showCreateModal" @close="showCreateModal = false" @success="reloadUsers" />
     <UserEditModal :show="showEditModal" :user="editingUser" @close="closeEditModal" @success="reloadUsers" />
-    <BulkEditUserModal
-      :show="showBulkEditModal"
-      :selected-ids="selectedIds"
-      @close="showBulkEditModal = false"
-      @success="handleBulkLimitsSuccess"
-    />
-    <UserPlatformQuotaModal
-      :show="showPlatformQuotaModal"
-      :user="platformQuotaUser"
-      @close="closePlatformQuotaModal"
-      @success="reloadUsers"
-    />
+    <BulkEditUserModal :show="showBulkEditModal" :selected-ids="selectedIds" @close="showBulkEditModal = false" @success="handleBulkLimitsSuccess" />
+    <UserPlatformQuotaModal :show="showPlatformQuotaModal" :user="platformQuotaUser" @close="closePlatformQuotaModal" @success="reloadUsers" />
     <UserApiKeysModal :show="showApiKeysModal" :user="viewingUser" @close="closeApiKeysModal" />
     <UserAllowedGroupsModal :show="showAllowedGroupsModal" :user="allowedGroupsUser" @close="closeAllowedGroupsModal" @success="reloadUsers" />
     <UserBalanceModal :show="showBalanceModal" :user="balanceUser" :operation="balanceOperation" @close="closeBalanceModal" @success="reloadUsers" />
@@ -996,8 +626,8 @@
           data-test="column-setting"
           @click="toggleColumn(col.key)"
         >
-          <span class="truncate">{{ col.label }}</span>
-          <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="text-primary-500" :stroke-width="2" />
+          <span>{{ col.label }}</span>
+          <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="ud-cols__check" :stroke-width="2" />
         </button>
         <button v-if="!columnVisibility.atDefault.value" type="button" class="users-colsheet__reset" data-test="reset-columns" @click="resetColumns">
           {{ t('common.table.resetColumns') }}
@@ -1021,7 +651,7 @@ import { useTableViewport } from '@/composables/useTableViewport'
 import { formatDateTime, formatListDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import Icon from '@/components/icons/Icon.vue'
-import { showTipNow, vTip } from '@/utils/tip'
+import { vTip } from '@/utils/tip'
 
 const { t } = useI18n()
 import { adminAPI } from '@/api/admin'
@@ -1033,13 +663,28 @@ import type { PlatformQuotaItem } from '@/api/admin/users'
 import type { Column } from '@/components/common/types'
 import type { SelectOption } from '@/components/common/Select.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiPopover from '@/components/ui/UiPopover.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem } from '@/components/ui/types'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import UserDrawer from '@/components/admin/user/drawer/UserDrawer.vue'
+import type { UserDrawerAction, UserDrawerTab } from '@/components/admin/user/drawer/userDrawer'
 import DataTable from '@/components/common/DataTable.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
-import LiveStatusIndicator from '@/components/common/LiveStatusIndicator.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Pagination from '@/components/common/Pagination.vue'
@@ -1136,7 +781,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'role', label: t('admin.users.columns.role'), sortable: true },
   { key: 'groups', label: t('admin.users.columns.groups'), sortable: false },
   { key: 'subscriptions', label: t('admin.users.columns.subscriptions'), sortable: false },
-  { key: 'balance', label: t('admin.users.columns.balance'), sortable: true },
+  { key: 'balance', label: t('admin.users.columns.balance'), sortable: true, class: 'text-right' },
   { key: 'balance_platform_quota', label: t('admin.users.columns.balancePlatformQuota'), sortable: false },
   { key: 'usage', label: t('admin.users.columns.usage'), sortable: false },
   { key: 'usage_anthropic', label: t('admin.users.columns.usageAnthropic'), sortable: false },
@@ -1156,14 +801,14 @@ const toggleableColumns = computed(() =>
   allColumns.value.filter(col => col.key !== 'email' && col.key !== 'actions')
 )
 
-// Default hidden columns from 1024px, as before the mobile list plan. From 768 to 1023px the user name is the identity's
-// second line, so its own column starts hidden there too. One saved setting serves both widths and keeps its own.
+// Default hidden columns from 768px. The user name and the id are the identity cell's second line (batch 3, two-line
+// cells), so their own columns start hidden; one saved setting serves the widths from 768px and keeps its own.
 const DEFAULT_HIDDEN_COLUMNS = [
+  'id', 'username',
   'notes', 'groups', 'subscriptions', 'usage', 'concurrency',
   'usage_anthropic', 'usage_openai', 'usage_gemini', 'usage_antigravity',
   'balance_platform_quota'
 ]
-const TABLET_DEFAULT_HIDDEN_COLUMNS = ['username', ...DEFAULT_HIDDEN_COLUMNS]
 const REMOVED_COLUMNS = new Set(['last_login_at'])
 // 强制可见列：加载时会被移出隐藏集，并在列设置 UI 上 disabled。
 // 当前没有列需要强制可见 —— last_active_at 已改为可被用户隐藏。
@@ -1179,10 +824,12 @@ const PHONE_DEFAULT_COLUMNS = ['balance', 'status', 'last_used_at']
 // 并在 VERSION_NEW_HIDDEN_COLUMNS 中登记该版本新增的 key。
 // 这样老用户升级后这些新列会被自动隐藏一次，而不会影响他们对其它老列的偏好。
 const COLUMN_SETTINGS_VERSION_KEY = 'user-column-settings-version'
-const COLUMN_SETTINGS_VERSION = 3
+const COLUMN_SETTINGS_VERSION = 4
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ['usage_anthropic', 'usage_openai', 'usage_gemini', 'usage_antigravity'],
-  3: ['balance_platform_quota']
+  3: ['balance_platform_quota'],
+  // Batch 3: the identity cell's second line carries the user name and the id.
+  4: ['id', 'username']
 }
 // A first visit has no saved set: the defaults already carry every version.
 try {
@@ -1217,7 +864,7 @@ const columnVisibility = useColumnVisibility({
   keys: computed(() => toggleableColumns.value.map((col) => col.key)),
   wide: {
     storageKey: HIDDEN_COLUMNS_KEY,
-    defaultHidden: () => (desktop.value ? DEFAULT_HIDDEN_COLUMNS : TABLET_DEFAULT_HIDDEN_COLUMNS),
+    defaultHidden: DEFAULT_HIDDEN_COLUMNS,
     migrate: migrateWideColumns
   },
   narrow: { storageKey: PHONE_HIDDEN_COLUMNS_KEY, defaultVisible: PHONE_DEFAULT_COLUMNS },
@@ -1263,7 +910,6 @@ const PLATFORM_USAGE_COLUMNS = USAGE_COLUMN_KEYS.filter((k) => k !== 'usage')
 const hasVisibleUsageColumn = computed(
   () => isColumnVisible('usage') || PLATFORM_USAGE_COLUMNS.some((k) => isColumnVisible(k))
 )
-const hasVisibleGroupsColumn = computed(() => isColumnVisible('groups'))
 const hasVisiblePlatformQuotaColumn = computed(() => isColumnVisible('balance_platform_quota'))
 const hasVisibleAttributeColumns = computed(() =>
   attributeDefinitions.value.some((def) => def.enabled && isColumnVisible(`attr_${def.id}`))
@@ -1383,44 +1029,22 @@ const filters = reactive({
 })
 const activeAttributeFilters = reactive<Record<number, string>>({})
 
-// Visible filters tracking (which filters are shown in the UI)
-// Keys: 'role', 'status', 'attr_${id}'
-const visibleFilters = reactive<Set<string>>(new Set())
-
-// Dropdown states
-const showFilterDropdown = ref(false)
+// The column settings from 768px (a popover on the tool row's columns button).
 const showColumnDropdown = ref(false)
+const columnButtonRef = ref<HTMLElement | null>(null)
 
-// Dropdown refs for click outside detection
-const filterDropdownRef = ref<HTMLElement | null>(null)
-const columnDropdownRef = ref<HTMLElement | null>(null)
-
-// localStorage keys
+// localStorage key of the chosen filter values. Every filter now has a place of its own (the status and the role on
+// the tool row, the rest in its "Filters" popover), so the old per-filter visibility setting is gone (batch 3).
 const FILTER_VALUES_KEY = 'user-filter-values'
-const VISIBLE_FILTERS_KEY = 'user-visible-filters'
 
 // All filterable attribute definitions (enabled attributes)
 const filterableAttributes = computed(() =>
   attributeDefinitions.value.filter(def => def.enabled)
 )
 
-// Built-in filter definitions
-const builtInFilters = computed(() => [
-  { key: 'role', name: t('admin.users.columns.role'), type: 'select' as const },
-  { key: 'status', name: t('admin.users.columns.status'), type: 'select' as const },
-  { key: 'group', name: t('admin.users.authorizedGroupFilter'), type: 'select' as const },
-  { key: 'apiKeyGroup', name: t('admin.users.apiKeyGroupFilter'), type: 'select' as const }
-])
-
 // Load saved filters from localStorage
 const loadSavedFilters = () => {
   try {
-    // Load visible filters
-    const savedVisible = localStorage.getItem(VISIBLE_FILTERS_KEY)
-    if (savedVisible) {
-      const parsed = JSON.parse(savedVisible) as string[]
-      parsed.forEach(key => visibleFilters.add(key))
-    }
     // Load filter values
     const savedValues = localStorage.getItem(FILTER_VALUES_KEY)
     if (savedValues) {
@@ -1441,8 +1065,6 @@ const loadSavedFilters = () => {
 // Save filters to localStorage
 const saveFiltersToStorage = () => {
   try {
-    // Save visible filters
-    localStorage.setItem(VISIBLE_FILTERS_KEY, JSON.stringify([...visibleFilters]))
     // Save filter values
     const values = {
       role: filters.role,
@@ -1635,14 +1257,19 @@ const readableIds = (ids: number[]) => {
 }
 /** Page count as the server reports it, for keeping a page change in range. */
 let serverPages = 0
+/** The page's rows beat: the current page fetched again (the bar's live switch and "updated at"). */
+const USER_BEAT_MS = 10_000
+/** When the page last came back from the server (each load and each beat): the bar's "updated at". */
+const syncedAt = ref<number | null>(null)
 const liveUsers = useLiveTable<LiveUser>({
   getId: (user) => user.id,
   fetchPage: async (signal) => {
     const page = await adminAPI.users.list(pagination.page, pagination.page_size, userListFilters(), { signal })
     serverPages = page.pages
+    syncedAt.value = Date.now()
     return page
   },
-  membershipIntervalMs: 10_000,
+  membershipIntervalMs: USER_BEAT_MS,
   // A row whose status or role no longer matches the filter stays in place, dimmed.
   matches: (user) => (!filters.status || user.status === filters.status) && (!filters.role || user.role === filters.role),
   sources: [
@@ -1705,14 +1332,7 @@ const {
 })
 const usersTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 
-// The toolbar's dropdown rows in the popover material (12.6). Filter and column settings are multi-select lists: a
-// ticked row is told by its brand check alone, without the selected background or text colour (12.6-5).
-const POPOVER_ITEM = 'flex w-full items-center justify-between px-4 py-2 text-left text-sm'
-const POPOVER_ITEM_TEXT = 'text-gray-700 hover:bg-surface-popover-hover dark:text-gray-300'
-const BULK_ITEM = 'flex w-full items-center px-4 py-2 text-left text-sm text-gray-700 hover:bg-surface-popover-hover disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-200'
-// The danger item (delete): the error text, on a light red under the pointer and keyboard focus (12.12-6).
-const BULK_DANGER = '!text-status-error-text hover:!bg-surface-popover-danger-hover focus-visible:!bg-surface-popover-danger-hover'
-// The bulk menu is a sub-layer like the row menu: Escape closes it and gives focus back to its button, a dialog it
+// The phone's tools menu ("⋯") is a sub-layer like the row menu: Escape closes it and gives focus back to its button, a dialog it
 // opens closes it, a press outside closes it (handleClickOutside). It closes when the last row is unticked.
 const bulkMenuOpen = ref(false)
 const bulkRootRef = ref<HTMLElement | null>(null)
@@ -1733,11 +1353,76 @@ const bulkMenuLayer = useOverlayLayer(bulkMenuOpen, {
 watch([selectedCount, phone], ([count, isPhone]) => {
   if (count === 0 && !isPhone) bulkMenuOpen.value = false
 })
-const userRowClass = (row: LiveUser) =>
-  liveUsers.transitioning.value || liveUsers.isDimmed(row.id) ? 'opacity-60' : undefined
+const userRowClass = (row: LiveUser) => ({
+  'opacity-60': liveUsers.transitioning.value || liveUsers.isDimmed(row.id),
+  'is-active': drawer.open && drawer.id === row.id
+})
+
+// ---- The floating bar: "updated at", the live switch, the chosen filters as chips, the bulk bar ----
+const barStamp = computed(() =>
+  syncedAt.value === null
+    ? null
+    : { time: stampTime(new Date(syncedAt.value)), tip: t('admin.usersDesk.stampTip'), tone: liveStatus.value === 'stale' ? ('warn' as const) : undefined }
+)
+const setLive = (on: boolean) => (on ? liveUsers.resume() : liveUsers.pause())
+const bulkOn = computed(() => canManage.value && selectedCount.value > 0)
+const barChips = computed<BarChip[]>(() => filterTags.value.map((tag) => ({ key: tag.key, label: tag.label, value: tag.text })))
+/** The page's rows on the tool row: "21–40 / 128". */
+const pageRange = computed(() => {
+  const count = users.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: usersTotal.value }
+})
+const onSearchInput = (value: string) => {
+  searchQuery.value = value
+  handleSearch()
+}
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => usersTableRef.value?.tableWrapperEl ?? null, desktop })
+
+// ---- The user drawer: a row opens it, the row stays marked; previous / next walk the page's rows ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: UserDrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerUser = computed(() => (drawer.id === null ? null : users.value.find((user) => user.id === drawer.id) ?? liveUsers.record(drawer.id) ?? null))
+const rowIds = computed(() => users.value.map((user) => user.id))
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+/** A click on a control in a row (a check box, a button, a link) is that control's, not the row's. */
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop], .dt-select')
+}
+const onRowClick = (row: LiveUser) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  if (!canReadRow(row)) return
+  drawer.id = row.id
+  drawer.tab = 'overview'
+  drawer.open = true
+}
+/** A quick edit saved in the drawer: the row takes the answer's fields at once, the page reloads behind it. */
+const handleDrawerSaved = (patch: Partial<AdminUser> & { id: number }) => {
+  liveUsers.mergeRows([[patch.id, patch as Partial<LiveUser>]])
+  void reloadUsers()
+}
+/** The drawer's links to the page's dialogs: the drawer closes first (as the accounts page does). */
+const onDrawerOpen = (action: UserDrawerAction, user: AdminUser) =>
+  closeDrawerThen(() => {
+    if (action === 'apiKeys') handleViewApiKeys(user)
+    else if (action === 'groups') handleAllowedGroups(user)
+    else if (action === 'deposit') handleDeposit(user)
+    else if (action === 'withdraw') handleWithdraw(user)
+    else if (action === 'quota') handlePlatformQuota(user)
+    else handleBalanceHistory(user)
+  })
 watch(usageSort, (sort, previous) => {
   // A usage sort the user picks starts from the first row (spec 8.4a); the first run applies the stored one.
-  if (previous !== undefined) usersTableRef.value?.scrollToTop?.()
+  if (previous !== undefined) paper.scrollToList(() => usersTableRef.value?.scrollToTop?.())
   liveUsers.sortBy(sort ? usageComparator(sort) : null)
 }, { immediate: true })
 
@@ -1750,14 +1435,16 @@ const reloadUsers = () => liveUsers.reload().catch(showLoadError)
 const applyPending = () => liveUsers.applyPending().catch(showLoadError)
 /** The manual refresh button. */
 const refreshUsers = () => reloadUsers()
-/** A filter or search change: back to the first row, then reload. */
+/** A filter or search change: back to the first row (the paper's head under the bar when the page scrolls), then reload. */
 const applyUserFilters = () => {
-  usersTableRef.value?.scrollToTop()
+  paper.scrollToList(() => usersTableRef.value?.scrollToTop())
   return reloadUsers()
 }
 
 // Action Menu State
 const activeMenuId = ref<number | null>(null)
+/** The user whose row menu is open. */
+const menuUser = computed(() => (activeMenuId.value === null ? null : users.value.find((user) => user.id === activeMenuId.value) ?? null))
 const menuPosition = ref<{ top: number; left: number } | null>(null)
 // A sub-layer of the overlay stack (design spec 0.2): while open, Escape closes it before the layer or page
 // below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
@@ -1828,14 +1515,6 @@ const handleClickOutside = (event: MouseEvent) => {
   if (!target.closest('.action-menu-trigger') && !target.closest('.action-menu-content')) {
     closeActionMenu()
   }
-  // Close filter dropdown when clicking outside
-  if (filterDropdownRef.value && !filterDropdownRef.value.contains(target)) {
-    showFilterDropdown.value = false
-  }
-  // Close column dropdown when clicking outside
-  if (columnDropdownRef.value && !columnDropdownRef.value.contains(target)) {
-    showColumnDropdown.value = false
-  }
   if (bulkRootRef.value && !bulkRootRef.value.contains(target)) {
     bulkMenuOpen.value = false
   }
@@ -1843,20 +1522,25 @@ const handleClickOutside = (event: MouseEvent) => {
   if (openUsageSortMenu.value !== null && !target.closest('.usage-sort-trigger')) {
     openUsageSortMenu.value = null
   }
-  // Close expanded group dropdown when clicking outside
-  if (expandedGroupUserId.value !== null) {
-    expandedGroupUserId.value = null
-  }
 }
 
 // Allowed groups modal state
 const showAllowedGroupsModal = ref(false)
 const allowedGroupsUser = ref<AdminUser | null>(null)
 
-// Expanded group dropdown state (click to show exclusive groups list)
-const expandedGroupUserId = ref<number | null>(null)
-const toggleExpandedGroup = (userId: number) => {
-  expandedGroupUserId.value = expandedGroupUserId.value === userId ? null : userId
+// An exclusive groups cell's menu (its count opens it): a group picked there is replaced (GroupReplaceModal).
+const expandedGroup = ref<{ userId: number; anchor: HTMLElement } | null>(null)
+const toggleExpandedGroup = (user: AdminUser, event: MouseEvent) => {
+  expandedGroup.value = expandedGroup.value?.userId === user.id ? null : { userId: user.id, anchor: event.currentTarget as HTMLElement }
+}
+const expandedGroupUser = computed(() => (expandedGroup.value ? users.value.find((user) => user.id === expandedGroup.value!.userId) ?? null : null))
+const expandedGroupItems = computed<MenuItem[]>(() =>
+  expandedGroupUser.value ? getUserGroups(expandedGroupUser.value).exclusive.map((group) => ({ key: String(group.id), label: group.name, icon: 'swap' as const })) : []
+)
+const onExpandedGroupPick = (item: MenuItem) => {
+  const user = expandedGroupUser.value
+  const group = user ? getUserGroups(user).exclusive.find((g) => String(g.id) === item.key) : undefined
+  if (user && group) openGroupReplace(user, group)
 }
 
 // Group replace modal state
@@ -1914,6 +1598,7 @@ const handlePageChange = (page: number) => {
   // 确保页码在有效范围内
   const validPage = Math.max(1, Math.min(page, serverPages || 1))
   pagination.page = validPage
+  paper.scrollToList(() => usersTableRef.value?.scrollToTop())
   void reloadUsers()
 }
 
@@ -1937,39 +1622,6 @@ const getAttributeDefinitionName = (attrId: number): string => {
   return def?.name || String(attrId)
 }
 
-// Toggle a built-in filter (role/status)
-const toggleBuiltInFilter = (key: string) => {
-  if (visibleFilters.has(key)) {
-    visibleFilters.delete(key)
-    if (key === 'role') filters.role = ''
-    if (key === 'status') filters.status = ''
-    if (key === 'group') filters.group = ''
-    if (key === 'apiKeyGroup') filters.apiKeyGroup = null
-  } else {
-    visibleFilters.add(key)
-    if (key === 'group') loadAllGroups()
-    if (key === 'apiKeyGroup') loadAllGroupsForApiKeyFilter()
-  }
-  saveFiltersToStorage()
-  pagination.page = 1
-  void applyUserFilters()
-}
-
-// Toggle a custom attribute filter
-const toggleAttributeFilter = (attr: UserAttributeDefinition) => {
-  const key = `attr_${attr.id}`
-  if (visibleFilters.has(key)) {
-    visibleFilters.delete(key)
-    delete activeAttributeFilters[attr.id]
-  } else {
-    visibleFilters.add(key)
-    activeAttributeFilters[attr.id] = ''
-  }
-  saveFiltersToStorage()
-  pagination.page = 1
-  void applyUserFilters()
-}
-
 const updateAttributeFilter = (attrId: number, value: string) => {
   activeAttributeFilters[attrId] = value
 }
@@ -1980,24 +1632,25 @@ const applyFilter = () => {
   void applyUserFilters()
 }
 
-// ---- A phone's filter sheet and tags (mobile list plan) ----
+// ---- The filters: the tool row and its popover from 768px, a phone's sheet and tags (mobile list plan) ----
 type SheetFilterKey = 'role' | 'status' | 'group' | 'apiKeyGroup'
-/** A filter set from the sheet also shows from 768px, so a chosen filter is never hidden there. */
-const showFilter = (key: string) => {
-  if (visibleFilters.has(key)) return
-  visibleFilters.add(key)
-  if (key === 'group') loadAllGroups()
-  if (key === 'apiKeyGroup') loadAllGroupsForApiKeyFilter()
-}
 const setSheetFilter = (key: SheetFilterKey, value: string | number | boolean | null) => {
   if (key === 'apiKeyGroup') filters.apiKeyGroup = value === '' || value === null || typeof value === 'boolean' ? null : Number(value)
   else filters[key] = value === null || typeof value === 'boolean' ? '' : String(value)
-  showFilter(key)
   pagination.page = 1
   applyFilter()
 }
+/** The tool row's filters: the same as the sheet's. */
+const setToolFilter = setSheetFilter
+/** The status as segments on the tool row: all, active, disabled. */
+const statusSegments = computed(() => [
+  { value: '', label: t('admin.listDesk.all') },
+  { value: 'active', label: t('common.active') },
+  { value: 'disabled', label: t('admin.users.disabled') }
+])
+/** How many of the popover's filters are set (the authorised group, the key group, the attributes). */
+const moreFilterCount = computed(() => filterTags.value.filter((tag) => tag.key !== 'role' && tag.key !== 'status').length)
 const setSheetAttribute = (attrId: number, value: string, apply: boolean) => {
-  showFilter(`attr_${attrId}`)
   updateAttributeFilter(attrId, value)
   if (!apply) return
   clearTimeout(attributeTyping)
@@ -2059,12 +1712,6 @@ const sortHint = computed(() => {
   }
   return columns.value.some((column) => column.key === sortState.sort_by) ? null : { label: columnLabel(sortState.sort_by), order: sortState.sort_order }
 })
-// A phone's sheet offers the group filters: their options load once the phone toolbar shows.
-watch(phone, (on) => {
-  if (!on) return
-  if (!allGroups.value.length) loadAllGroups()
-  if (!allGroupsForApiKeyFilter.value.length) loadAllGroupsForApiKeyFilter()
-}, { immediate: true })
 
 const handleEdit = (user: AdminUser) => {
   editingUser.value = user
@@ -2116,7 +1763,7 @@ const closeAllowedGroupsModal = () => {
 }
 
 const openGroupReplace = (user: AdminUser, group: { id: number; name: string }) => {
-  expandedGroupUserId.value = null
+  expandedGroup.value = null
   groupReplaceUser.value = user
   groupReplaceOldGroup.value = group
   showGroupReplaceModal.value = true
@@ -2267,12 +1914,9 @@ onMounted(async () => {
   await loadAttributeDefinitions()
   loadSavedFilters()
   void reloadUsers()
-  if (hasVisibleGroupsColumn.value || visibleFilters.has('group')) {
-    loadAllGroups()
-  }
-  if (visibleFilters.has('apiKeyGroup')) {
-    loadAllGroupsForApiKeyFilter()
-  }
+  // The groups column, the drawer and the filters' lists.
+  loadAllGroups()
+  loadAllGroupsForApiKeyFilter()
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('scroll', handleScroll, true)
 })
@@ -2370,9 +2014,7 @@ onUnmounted(() => {
 }
 .users-tag__v {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .users-tag__x {
   display: inline-grid;
@@ -2426,22 +2068,9 @@ onUnmounted(() => {
     max-width: 15rem;
   }
 }
-/* Cells 12px from their column's edges, as on the accounts page (--cell-pad-x, 20px elsewhere): at 1920 the columns fit
-   beside the open navigation and a classic scrollbar, nothing under the frozen actions column (7o-4). */
-.dense-cells :deep(thead th),
-.dense-cells :deep(tbody td) {
-  padding-right: var(--cell-pad-x);
-  padding-left: var(--cell-pad-x);
-}
-/* The search hint is the short one at every width (the full text stays the field's name): the field is at most 220px,
-   178px for text, and the full hint (209px in Chinese at the desktop's 13px, 273px in English) was cut even at 1440.
-   The short one is 159px at the field's 13px; with touch, where the field is 16px, it is 14px (171px), and on a phone,
-   where the field has 151px at 390 beside "筛选" and "添加", 12px (147px; 133px in English). Narrower (an iPad in
-   landscape, whose actions leave the field 176px) it ends in an ellipsis. Only the hint shrinks: typed text stays
-   16px on touch, so the browser does not zoom in. */
-.users-search {
-  text-overflow: ellipsis;
-}
+/* A phone's search hint is the short one: with touch, where the field is 16px, it is 14px, and on a phone, where the
+   field has 151px at 390, 12px (147px; 133px in English). Only the hint shrinks: typed text stays 16px on touch, so
+   the browser does not zoom in. */
 @media (pointer: coarse) {
   .users-search::placeholder {
     font-size: 14px;
@@ -2452,38 +2081,140 @@ onUnmounted(() => {
     font-size: 12px;
   }
 }
-/* The bulk menu's button (12.9-5): the count in a slot as wide as three digits, empty until a row is ticked, so the
-   button keeps its width; below 1024px a badge on the corner of the 40px square, the chevron gone. */
-.users-bulk {
-  position: relative;
+/* ---- Batch 3: the tool row's role list, the bulk bar, the cells, the pops ---- */
+.ud-role {
+  width: 120px;
+  flex: none;
 }
-.users-bulk__count {
-  min-width: 30px;
+.ud-bulk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ud-bulk__sep {
+  width: 1px;
   height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-full);
-  background: var(--color-bg-pill-hover);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-small);
-  font-variant-numeric: tabular-nums;
+  margin: 0 4px;
+  background: var(--line);
+}
+.ud-bulk__danger {
+  color: var(--err-ink);
+}
+/* The identity from 768px: the address whole (it breaks at its "@" or anywhere), at most 300px. */
+.ud-identity {
+  max-width: 300px;
+}
+.ud-wrap {
+  overflow-wrap: anywhere;
+}
+.ud-attr {
+  display: block;
+  max-width: 240px;
+}
+.ud-notes {
+  display: block;
+  max-width: 260px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
   line-height: 18px;
-  text-align: center;
+  white-space: normal;
 }
-.users-bulk__count.is-empty {
-  visibility: hidden;
+.ud-role-text {
+  color: var(--ink-2);
+  white-space: nowrap;
 }
-@media (max-width: 1023px) {
-  .users-bulk__count {
-    position: absolute;
-    top: -6px;
-    right: -6px;
-    min-width: 18px;
-    background: theme('colors.primary.500');
-    color: #fff;
-  }
-  .users-bulk__count.is-empty,
-  .users-bulk__chevron {
-    display: none;
-  }
+.ud-role-text.is-staff {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.ud-groups .ld-link.is-open {
+  text-decoration-color: var(--ink-2);
+}
+/* "Deposit" under the balance: a quiet text button, its ink only. */
+.ud-mini {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  cursor: pointer;
+}
+.ud-mini:hover {
+  color: var(--ink-1);
+}
+.ud-mini:focus-visible {
+  border-radius: var(--r-ctl);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+/* The usage columns' sort trigger in their header. */
+.ud-usort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+}
+.ud-usort:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.ud-usort.is-on {
+  color: var(--ink-1);
+}
+.ud-usort:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+/* The pops the page places itself (theme/kit.css .pop is fixed): in place under their button, or at a point. */
+.ud-pop {
+  min-width: 176px;
+}
+.ud-pop--right {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: auto;
+}
+.ud-pop--in-head {
+  z-index: 230;
+  min-width: 140px;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular, 400);
+  text-transform: none;
+}
+.ud-pop--fixed {
+  position: fixed;
+  width: 208px;
+}
+.ud-pop__caption {
+  margin: 2px 10px 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+/* The column settings: a ticked column is told by its check alone (12.6-5). */
+.ud-cols {
+  max-height: 360px;
+  overflow-y: auto;
+}
+.ud-cols__item {
+  justify-content: space-between;
+}
+.ud-cols__item:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+.ud-cols__check {
+  flex: none;
+  color: var(--accent);
+}
+.ud-cols__reset {
+  color: var(--accent-ink);
 }
 </style>
