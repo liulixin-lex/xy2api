@@ -59,12 +59,14 @@ const layout = computed(() => {
   const W = width.value || 400
   const H = props.height
   const nm = (d.marks ?? []).length
-  const T = 22 + Math.min(nm, 4) * ROW
+  const single = d.focus != null && d.focus >= 0
+  /* The focused count is a pill 24px above its bar; when that bar is the tallest the pill must still clear the last
+     label row (3 + rows·ROW), so a focus reserves 7px more than the plain count text needs. */
+  const T = 22 + Math.min(nm, 4) * ROW + (single ? 7 : 0)
   const n = Math.max(1, d.buckets.length)
   const bw = (W - L - R) / n
   const max = Math.max(1, ...d.buckets.map((b) => b.count ?? 0))
   const by = H - B + 0.5
-  const single = d.focus != null && d.focus >= 0
   const grid = [1, 2, 3].map((k) => Math.round(T + (H - B - T) * (1 - k / 3)) + 0.5)
   const bars = d.buckets.map((b, i) => {
     const c = b.count ?? 0
