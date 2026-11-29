@@ -151,7 +151,7 @@
                 <tr v-for="row in modelRows" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
                   <td>
                     <div class="v2-model">
-                      <StatusDot :tone="healthTone(row.health)" />
+                      <i class="v2-dot" :class="MONITOR_FILL[healthBand(row.health?.score, row.health?.overall)]" aria-hidden="true"></i>
                       <div class="ld-c">
                         <span class="ld-c__p ld-c__p--strong v2-mono">{{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}</span>
                         <span class="ld-c__s">{{ row.platform }}</span>
@@ -160,13 +160,13 @@
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num">{{ formatPercent(1 - row.metrics.error_rate) }}</span>
+                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthBand(row.health?.error_rate_score, row.health?.error_rate)]">{{ formatPercent(1 - row.metrics.error_rate) }}</span></span>
                       <span class="ld-c__s">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</span>
                     </div>
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num">{{ formatMs(row.metrics.ttft.p50_ms) }}</span>
+                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[ttftBand(row)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
                       <span class="ld-c__s">{{ latencyDetail(row.metrics.ttft) }}</span>
                     </div>
                   </td>
@@ -185,7 +185,7 @@
                   {{ errorLabel(row.category) }}
                   <span v-if="row.ignored" class="v2-tag">{{ t('channelMonitorV2.ignored') }}</span>
                 </span>
-                <span class="v2-err__bar"><i :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
+                <span class="v2-err__bar"><i :class="row.ignored ? 'bg-gray-400 dark:bg-dark-500' : 'bg-red-500'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
                 <span class="v2-err__rate num">{{ formatPercent(row.rate) }}</span>
                 <Icon name="chevronDown" size="sm" class="v2-err__chev" :class="{ 'is-open': expandedErrors.has(row.category) }" />
               </button>
@@ -264,7 +264,8 @@
 /**
  * 渠道状态 V2 (batch 4 · 4D): the floating bar holds the range, how far the data reaches and refresh; the overview
  * paper the filters and view switches, the KPI band and the pulse matrix or trend; the breakdown paper the models,
- * error categories and user ranking behind a segmented switch. Health reads as status dots; no coloured blocks.
+ * error categories and user ranking behind a segmented switch. Health is coloured in its band (round 9): a dot of the
+ * band's fill, the success rate and first token in its ink.
  */
 import { useI18n } from 'vue-i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -295,7 +296,6 @@ import type {
   MonitorDimensions,
   MonitorErrorRow,
   MonitorFilter,
-  MonitorHealth,
   MonitorMatrixGroupBy,
   MonitorMatrixResponse,
   MonitorModelRow,
@@ -313,7 +313,10 @@ import {
   tokensPerSecondFromTpm,
   monitorErrorCategoryLabel,
   ttftDisplayState,
+  healthBand,
+  isTtftUnavailable,
 } from '@/features/channel-monitor-v2/monitorFormat'
+import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
@@ -700,14 +703,10 @@ function formatTime(value: string) {
     minute: '2-digit',
   }).format(new Date(value))
 }
-/** A row's health as a status dot: the 0–100 score when there is one (70+ ok, 40+ amber, below red), else the state. */
-function healthTone(health?: MonitorHealth | HealthState): 'ok' | 'back' | 'error' | 'off' {
-  if (!health) return 'off'
-  if (typeof health !== 'string' && health.score != null) {
-    return health.score >= 70 ? 'ok' : health.score >= 40 ? 'back' : 'error'
-  }
-  const state = typeof health === 'string' ? health : health.overall
-  return state === 'healthy' ? 'ok' : state === 'warning' ? 'back' : state === 'critical' ? 'error' : 'off'
+/** A model's first token in its band: none when the traffic has no first-token samples (never painted as slow). */
+function ttftBand(row: MonitorModelRow) {
+  if (isTtftUnavailable(row.metrics.ttft)) return 'none'
+  return healthBand(row.health?.ttft_score, row.health?.ttft)
 }
 function errorLabel(value: string) {
   const key = `channelMonitorV2.errorCategories.${value}`

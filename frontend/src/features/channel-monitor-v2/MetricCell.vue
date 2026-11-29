@@ -1,7 +1,7 @@
 <template>
   <div class="v2-kpi" :title="title || undefined">
     <span class="v2-kpi__k">{{ label }}</span>
-    <strong class="v2-kpi__v" :class="stateClass"><StatusDot v-if="resolvedState" :tone="dotTone" />{{ value }}</strong>
+    <strong class="v2-kpi__v" :class="stateClass" :data-band="band"><i v-if="resolvedState" class="v2-dot" :class="MONITOR_FILL[band]" aria-hidden="true"></i>{{ value }}</strong>
     <span v-if="detailParts.length > 1" class="v2-kpi__parts">
       <span v-for="(part, index) in detailParts" :key="`${index}:${part}`" class="v2-kpi__part">{{ part }}</span>
     </span>
@@ -12,7 +12,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { HealthState } from '@/api/channelMonitorV2'
-import StatusDot from '@/components/common/StatusDot.vue'
+import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
+import { healthBand } from './monitorFormat'
 import './statusV2.css'
 
 const props = defineProps<{
@@ -41,19 +42,12 @@ const missingValue = computed(() => {
 
 const resolvedState = computed(() => (missingValue.value ? undefined : props.state))
 
-/** Colour only says something is wrong: the value is body ink when healthy, the warning or error ink otherwise. */
-const stateClass = computed(() => {
-  if (!resolvedState.value) return missingValue.value ? 'is-none' : ''
-  if (resolvedState.value === 'warning') return 'is-warn'
-  if (resolvedState.value === 'critical') return 'is-err'
-  if (resolvedState.value === 'unknown') return 'is-none'
-  return ''
-})
+/** The state's band: the value in its ink with a dot of its fill (green healthy, amber warning, red critical). */
+const band = computed(() => healthBand(null, resolvedState.value))
 
-const dotTone = computed(() => {
-  if (resolvedState.value === 'healthy') return 'ok'
-  if (resolvedState.value === 'warning') return 'back'
-  if (resolvedState.value === 'critical') return 'error'
-  return 'off'
+const stateClass = computed(() => {
+  if (missingValue.value) return 'is-none'
+  if (!resolvedState.value) return ''
+  return band.value === 'none' ? 'is-none' : MONITOR_INK[band.value]
 })
 </script>

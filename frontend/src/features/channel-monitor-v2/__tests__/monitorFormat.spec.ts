@@ -10,6 +10,8 @@ import {
   formatMonitorSuccessRateFromError,
   formatMonitorThroughput,
   formatMonitorTokensPerSecond,
+  healthBand,
+  healthFillClass,
   healthScoreClass,
   healthStateClass,
   scoreToBand,
@@ -133,5 +135,22 @@ describe('monitorFormat accuracy', () => {
     expect(formatLatencyPrivacy(100, 250, 120, 300)).toBe('AVG 120ms · P50 100ms · P90 250ms')
     expect(formatLatencyPrivacy(100, null, null, 300)).toBe('P50 100ms · P95 300ms')
     expect(formatLatencyPrivacy(null, null)).toBe('-')
+  })
+
+  it('fills the 11 score bands green → amber → red and leaves no data to its own grey', () => {
+    expect(healthFillClass('health-score10')).toBe('bg-emerald-500')
+    expect(healthFillClass('health-score5')).toBe('bg-amber-400')
+    expect(healthFillClass('health-score0')).toBe('bg-red-500')
+    expect(healthFillClass('health-warning')).toBe('bg-amber-500')
+    expect(healthFillClass('health-unknown')).toBe('')
+  })
+
+  it('bands a score at 70 and 40, else the coarse state', () => {
+    expect(healthBand(85)).toBe('ok')
+    expect(healthBand(70)).toBe('ok')
+    expect(healthBand(55)).toBe('warn')
+    expect(healthBand(12)).toBe('err')
+    expect(healthBand(null, 'warning')).toBe('warn')
+    expect(healthBand(undefined, 'unknown')).toBe('none')
   })
 })
