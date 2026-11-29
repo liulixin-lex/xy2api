@@ -72,4 +72,12 @@ describe('AccountActionMenu — recover state (contract delta F1, F2)', () => {
     remove.click()
     expect(wrapper.emitted('delete')).toEqual([[account]])
   })
+
+  // Round 10: the row menu is a menu for assistive tech and for the layout checks (a layer over the table).
+  it('is a menu of menu items', () => {
+    open({ recoverable: true })
+    expect(document.body.querySelector('.action-menu-content [role="menu"]')).not.toBeNull()
+    expect(items().length).toBeGreaterThan(3)
+    expect(items().every((item) => item.getAttribute('role') === 'menuitem')).toBe(true)
+  })
 })

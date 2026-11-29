@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-center gap-1.5">
       <button
         type="button"
-        class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-cyan-700 transition-colors hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-900/30"
+        class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[12px] font-medium text-cyan-700 transition-colors hover:bg-cyan-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-cyan-900/30"
         :disabled="loading"
         :title="t('admin.accounts.usageWindow.grokProbeTooltip')"
         @click="handleProbe"
@@ -29,11 +29,11 @@
     <!-- Compact mode: parent already shows 7d/30d/prepaid or 24h — only surface errors. -->
     <div
       v-if="!compact && summary"
-      class="text-[11px] text-gray-600 dark:text-gray-300"
+      class="text-[12px] text-gray-600 dark:text-gray-300"
     >
       {{ summary }}
     </div>
-    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[11px] text-red-600 dark:text-red-400 line-clamp-1" />
+    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[12px] text-red-600 dark:text-red-400 line-clamp-1" />
   </div>
 </template>
 

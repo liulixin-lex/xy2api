@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
 import AccountBulkActionsBar from '../AccountBulkActionsBar.vue'
 
@@ -81,5 +81,38 @@ describe('AccountBulkActionsBar', () => {
     expect(disabled()).toEqual([true, true])
     expect(wrapper.find('[data-test="bulk-sched-demote"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="bulk-sched-test"]').exists()).toBe(false)
+  })
+
+  // Round 10: at 980px (a phone showing the desktop site) the bar cut its buttons off. Too narrow, the quality and
+  // scheduling buttons fold under "More", first there; edit and "More" stay in the bar.
+  it('folds the quality and scheduling buttons under 更多 when the bar is too narrow for them', async () => {
+    const sizes = { scroll: 600, client: 400 }
+    const callbacks: (() => void)[] = []
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { callbacks.push(cb) } observe() { callbacks.at(-1)!() } unobserve() {} disconnect() {} })
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('acct-bulk__acts') ? sizes.scroll : 0 })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('acct-bulk__acts') ? sizes.client : 0 })
+    try {
+      const wrapper = mountBar()
+      await flushPromises()
+      const bar = wrapper.get('[data-test="bulk-actions"]')
+      expect(bar.find('[data-test="bulk-sched-reset"]').exists()).toBe(false)
+      expect(bar.text()).toContain('admin.accounts.bulkActions.edit')
+      await wrapper.get('[data-test="bulk-more"]').trigger('click')
+      expect(menuItems().slice(0, 4).map((item) => item.textContent?.trim())).toEqual([
+        'admin.schedQuality.action.reset', 'admin.schedQuality.action.exempt',
+        'admin.accounts.bulkActions.enableScheduling', 'admin.accounts.bulkActions.disableScheduling'
+      ])
+      menuItems()[0].click()
+      expect(wrapper.emitted('sched-action')?.[0]?.[0]).toBe('reset')
+      // Wide enough again: the buttons come back to the bar.
+      sizes.client = 640
+      callbacks.forEach((cb) => cb())
+      await flushPromises()
+      expect(wrapper.find('[data-test="bulk-actions"] [data-test="bulk-sched-reset"]').exists()).toBe(true)
+    } finally {
+      scroll.mockRestore()
+      client.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 })
