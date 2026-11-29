@@ -148,8 +148,9 @@ function pick(action: MoreAction) {
 /**
  * Round 10: on a narrow bar (a phone showing the desktop site at 980px, 1024px beside the navigation) the actions do
  * not fit and the bar cut them off. They fold instead: the quality and scheduling buttons go first under "More", edit
- * and "More" stay. The row of actions takes the bar's room left over; it folds when its buttons are wider than that
- * room, and unfolds once the room holds the width they took.
+ * and "More" stay. The row folds when its buttons are wider than the room it is given (the bar shrinks it), and
+ * unfolds once its own width and the bar's free space (the spacer before ✕) hold the width they took. Both the row
+ * and the bar are watched: a wider window leaves a folded row as it was and widens only the bar.
  */
 const actsRef = ref<HTMLElement | null>(null)
 const folded = ref(false)
@@ -162,13 +163,17 @@ const fit = () => {
       unfoldedWidth = acts.scrollWidth
       folded.value = true
     }
-  } else if (acts.clientWidth >= unfoldedWidth) {
+    return
+  }
+  const spacer = acts.parentElement?.querySelector<HTMLElement>(':scope > .cbar__spacer')
+  if (acts.clientWidth + (spacer?.clientWidth ?? 0) >= unfoldedWidth) {
     folded.value = false
     // Unfolded again, measure once more: a label may have changed meanwhile.
     void nextTick(fit)
   }
 }
 useResizeObserver(actsRef, fit)
+useResizeObserver(() => actsRef.value?.parentElement ?? null, fit)
 /** A quality action from the folded menu: its dialog opens beside "More". */
 function pickSched(action: (typeof SCHED_ACTIONS)[number]) {
   const anchor = moreRef.value
@@ -188,7 +193,6 @@ const layer = useOverlayLayer(() => moreRect.value !== null, { root: menuRootRef
 .acct-bulk__acts {
   display: flex;
   min-width: 0;
-  flex: 1 1 auto;
   align-items: center;
   gap: 2px;
 }

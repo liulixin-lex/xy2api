@@ -86,11 +86,20 @@ describe('AccountBulkActionsBar', () => {
   // Round 10: at 980px (a phone showing the desktop site) the bar cut its buttons off. Too narrow, the quality and
   // scheduling buttons fold under "More", first there; edit and "More" stay in the bar.
   it('folds the quality and scheduling buttons under 更多 when the bar is too narrow for them', async () => {
-    const sizes = { scroll: 600, client: 400 }
+    // The bar gives the row `room`: the row is as wide as its buttons (600 unfolded, 188 folded) or the room, whichever
+    // is less; the spacer before ✕ takes what is left.
+    const sizes = { room: 400 }
+    const content = (acts: HTMLElement) => (acts.querySelector('[data-test="bulk-sched-reset"]') ? 600 : 188)
     const callbacks: (() => void)[] = []
     vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { callbacks.push(cb) } observe() { callbacks.at(-1)!() } unobserve() {} disconnect() {} })
-    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('acct-bulk__acts') ? sizes.scroll : 0 })
-    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('acct-bulk__acts') ? sizes.client : 0 })
+    const actsOf = (el: HTMLElement) => (el.classList.contains('acct-bulk__acts') ? el : null)
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { const acts = actsOf(this); return acts ? content(acts) : 0 })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      const acts = actsOf(this)
+      if (acts) return Math.min(content(acts), sizes.room)
+      if (this.classList.contains('cbar__spacer')) { const row = this.parentElement!.querySelector<HTMLElement>('.acct-bulk__acts')!; return Math.max(0, sizes.room - Math.min(content(row), sizes.room)) }
+      return 0
+    })
     try {
       const wrapper = mountBar()
       await flushPromises()
@@ -104,8 +113,13 @@ describe('AccountBulkActionsBar', () => {
       ])
       menuItems()[0].click()
       expect(wrapper.emitted('sched-action')?.[0]?.[0]).toBe('reset')
-      // Wide enough again: the buttons come back to the bar.
-      sizes.client = 640
+      // Folded, the row is as wide as edit and "More"; a wider window widens the bar's free space only. Once the row
+      // and that space hold the buttons, they come back to the bar.
+      sizes.room = 500
+      callbacks.forEach((cb) => cb())
+      await flushPromises()
+      expect(wrapper.find('[data-test="bulk-actions"] [data-test="bulk-sched-reset"]').exists()).toBe(false)
+      sizes.room = 620
       callbacks.forEach((cb) => cb())
       await flushPromises()
       expect(wrapper.find('[data-test="bulk-actions"] [data-test="bulk-sched-reset"]').exists()).toBe(true)
