@@ -13,10 +13,10 @@
     aria-haspopup="dialog"
     :aria-label="t('admin.accounts.table.groupsSheetOpen', { name: account.name, n: groups.length })"
     data-test="group-pills"
-    @click="sheetOpen = true"
+    @click="openSheet"
   >
     <span v-if="!groups.length" class="pill pill--empty" aria-hidden="true" data-test="group-pill-empty"><Icon name="plus" size="xs" /></span>
-    <span v-for="pill in shownPills" :key="pill.group.id" class="pill" :class="{ 'pill--nodot': !pill.state }" :data-group-id="pill.group.id" aria-hidden="true" data-test="group-pill">
+    <span v-for="pill in shownPills" :key="pill.group.id" class="pill" :class="{ 'pill--nodot': !pill.state }" :data-pf="pill.pf" :data-group-id="pill.group.id" aria-hidden="true" data-test="group-pill">
       <span v-if="pill.state" class="pill__dot"><StatusDot :tone="DOT_TONES[pill.state]" /></span>
       <span class="pill__text" :class="{ 'pill__text--latin': pill.latin }">{{ pill.text }}</span>
     </span>
@@ -24,7 +24,7 @@
       <span v-if="restWorst" class="pill__dot"><StatusDot :tone="DOT_TONES[restWorst.state]" /></span>
       <span class="pill__text">+{{ rest.length }}</span>
     </span>
-    <BottomSheet :show="sheetOpen" :title="t('admin.accounts.table.groupsSheetTitle', { name: account.name })" test-id="groups-sheet" @close="sheetOpen = false">
+    <BottomSheet v-if="sheetMounted" :show="sheetOpen" :title="t('admin.accounts.table.groupsSheetTitle', { name: account.name })" test-id="groups-sheet" @close="sheetOpen = false">
       <ul v-if="groups.length" class="gsheet">
         <li v-for="item in sheetItems" :key="item.group.id">
           <button v-if="item.state" type="button" class="gsheet__item" :data-group-id="item.group.id" data-test="groups-sheet-item" @click="openGroup(item.group.id)">
@@ -62,6 +62,7 @@
       <span
         class="pill"
         :class="{ 'pill--nodot': !pill.state }"
+        :data-pf="pill.pf"
         :data-group-id="pill.group.id"
         data-test="group-pill"
       >
@@ -117,8 +118,8 @@
 
 <script setup lang="ts">
 /**
- * Groups column (spec 4.3, prototype): a fixed 3×3 grid of pills in the groups page's order. One to three pills sit in
- * one row, centred; more fill from the top. With more than nine the ninth is "+N" with the worst folded state; hovering
+ * Groups column (spec 4.3, prototype): a 3×3 grid of 50px pills in the groups page's order, as many rows as it needs
+ * (round 10: one to three, the row as tall as they are; the column is three pills wide, accountColumns.ts). With more than nine the ninth is "+N" with the worst folded state; hovering
  * or clicking its text lists every folded group (spec 4.3, 7d-7), its dot opens the worst one. Each pill has two hit
  * zones: the dot opens the quality panel on that group, the text edits the account's groups; both show the group's
  * tip card (12.7): its full name and state, and the state's data. Non-OpenAI accounts have no quality data and no dot.
@@ -177,7 +178,10 @@ const split = computed(() => splitPills(props.groups))
 const shownPills = computed(() =>
   split.value.shown.map((group) => {
     const text = groupPillText(group)
-    return { group, text, latin: isLatinPillText(text), state: stateOf(group) }
+    const state = stateOf(group)
+    // Without a dot the pill takes its platform's wash and ink (as GroupAliasPill); with one it stays neutral, the dot
+    // its colour (round 10).
+    return { group, text, latin: isLatinPillText(text), state, pf: state ? undefined : group.platform || undefined }
   })
 )
 const rest = computed(() => split.value.rest)
@@ -185,6 +189,15 @@ const rest = computed(() => split.value.rest)
 // ---- Touch: the cell's bottom sheet ----
 const cellRef = ref<HTMLElement | null>(null)
 const sheetOpen = ref(false)
+/**
+ * The sheet is created on first use (round 10): a closed dialog still puts its anchors into <body>, and a row the list
+ * windows into view while it scrolls must not change <body>.
+ */
+const sheetMounted = ref(false)
+const openSheet = () => {
+  sheetMounted.value = true
+  sheetOpen.value = true
+}
 /** The quality panel gives focus back to the element with its opener key: the cell, for the group opened last. */
 const openerKey = ref<string | undefined>(undefined)
 const sheetItems = computed(() => props.groups.map((group) => ({ group, state: stateOf(group) })))
@@ -378,15 +391,18 @@ function moreTip(): TipCard {
 <style scoped>
 @reference "../../../../style.css";
 
+/* Round 10: the pill sized for the console's larger type, here only: two Chinese characters at 13px or three letters
+   and digits at 12px beside a 14px dot zone, in 50px; rows as tall as their pills. */
 .pills {
+  --pill-width: 50px;
+  --pill-height: 20px;
+  --pill-dot-zone: 14px;
+  --pill-gap-x: 4px;
+  --pill-gap-y: 4px;
   display: grid;
-  height: 66px;
   grid-template-columns: repeat(3, var(--pill-width));
   grid-auto-rows: var(--pill-height);
   gap: var(--pill-gap-y) var(--pill-gap-x);
-  align-content: start;
-}
-.pills--center {
   align-content: center;
 }
 .pill {
@@ -423,9 +439,9 @@ function moreTip(): TipCard {
 .pill__text {
   flex: 1;
   min-width: 0;
-  padding-right: 4px;
+  padding-right: 3px;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  font-size: var(--font-size-small);
+  font-size: var(--fs-small);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -434,7 +450,11 @@ function moreTip(): TipCard {
   cursor: default;
 }
 .pill__text--latin {
-  font-size: var(--font-size-small);
+  font-size: var(--fs-micro);
+}
+.pill[data-pf] {
+  background: var(--pf-fill);
+  color: var(--pf-ink);
 }
 .pill__dot:focus-visible,
 .pill__text:focus-visible {

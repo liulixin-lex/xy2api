@@ -41,4 +41,12 @@ describe('AccountSchedCell', () => {
     expect(wrapper.get('[data-test="sched-priority"]').attributes('disabled')).toBeDefined()
     wrapper.unmount()
   })
+
+  // Round 10: with the priority column shown, the priority is written there only; the switch stands alone.
+  it('leaves the priority out under the switch while the priority column shows it', () => {
+    const wrapper = mountCell({ showPriority: false })
+    expect(wrapper.find('[data-test="sched-priority"]').exists()).toBe(false)
+    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
+    wrapper.unmount()
+  })
 })

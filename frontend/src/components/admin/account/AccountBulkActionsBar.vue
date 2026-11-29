@@ -9,7 +9,8 @@
       @click="$emit('select-all-results')"
     >{{ selectingAll ? t('admin.accounts.bulkActions.selectingAll') : t('admin.accounts.bulkActions.selectAllResults', { count: totalResults }) }}</button>
     <span class="cbar__divider" aria-hidden="true"></span>
-    <div class="acct-bulk__acts" data-test="bulk-actions">
+    <div ref="actsRef" class="acct-bulk__acts" :class="{ 'is-folded': folded }" data-test="bulk-actions">
+      <template v-if="!folded">
       <button
         v-for="action in SCHED_ACTIONS"
         :key="action"
@@ -28,6 +29,7 @@
         <Icon name="ban" size="sm" />{{ t('admin.accounts.bulkActions.disableScheduling') }}
       </button>
       <span class="acct-bulk__sep" aria-hidden="true" />
+      </template>
       <button type="button" class="btn btn--secondary btn--sm" @click="$emit('edit-selected')"><Icon name="edit" size="sm" />{{ t('admin.accounts.bulkActions.edit') }}</button>
       <button
         ref="moreRef"
@@ -50,6 +52,24 @@
           data-test="bulk-more-menu"
         >
           <div class="menu">
+            <!-- Folded (round 10): the bar is too narrow for the quality and scheduling buttons; they come first here. -->
+            <template v-if="folded">
+              <button
+                v-for="action in SCHED_ACTIONS"
+                :key="action"
+                type="button"
+                role="menuitem"
+                class="menu__item"
+                :data-test="`bulk-sched-${action}`"
+                :disabled="schedBusy || (action === 'reset' && recoverBusy)"
+                :aria-busy="schedBusy || (action === 'reset' && recoverBusy)"
+                @click="pickSched(action)"
+              >{{ t(`admin.schedQuality.action.${action}`) }}</button>
+              <div class="menu__sep" role="separator"></div>
+              <button type="button" role="menuitem" class="menu__item" :disabled="schedulingBusy" :aria-busy="schedulingBusy" @click="pickScheduling(true)"><Icon name="play" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.enableScheduling') }}</button>
+              <button type="button" role="menuitem" class="menu__item" :disabled="schedulingBusy" :aria-busy="schedulingBusy" @click="pickScheduling(false)"><Icon name="ban" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.disableScheduling') }}</button>
+              <div class="menu__sep" role="separator"></div>
+            </template>
             <button type="button" role="menuitem" class="menu__item" @click="pick('select-page')"><Icon name="check" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.selectCurrentPage') }}</button>
             <div class="menu__sep" role="separator"></div>
             <button type="button" role="menuitem" class="menu__item" @click="pick('reset-status')"><Icon name="refresh" size="sm" class="menu__icon" />{{ t('admin.accounts.bulkActions.resetStatus') }}</button>
@@ -72,8 +92,8 @@
  * and the rest under "More" (this page, reset status, refresh token, probe the upstream rate, IQ check, delete).
  * Rendered in the bar's bulk slot (PageBar #bulk); the ✕ and Esc clear the selection.
  */
-import { ref, shallowRef } from 'vue'
-import { useWindowSize } from '@vueuse/core'
+import { nextTick, ref, shallowRef } from 'vue'
+import { useResizeObserver, useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@/components/icons'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
@@ -125,6 +145,52 @@ function pick(action: MoreAction) {
   emit(action)
 }
 
+/**
+ * Round 10: on a narrow bar (a phone showing the desktop site at 980px, 1024px beside the navigation) the actions do
+ * not fit and the bar cut them off. They fold instead: the quality and scheduling buttons go first under "More", edit
+ * and "More" stay. The row folds when its buttons are wider than the room it is given (the bar shrinks it), and
+ * unfolds once its own width and the bar's free space (the spacer before ✕) hold the width they took. Both the row
+ * and the bar are watched: a wider window leaves a folded row as it was and widens only the bar.
+ */
+const actsRef = ref<HTMLElement | null>(null)
+const folded = ref(false)
+let unfoldedWidth = 0
+/** The bar's width when the row folded: a wider bar is worth a try (the buttons' width may differ by then, touch). */
+let foldedBarWidth = 0
+const fit = () => {
+  const acts = actsRef.value
+  if (!acts) return
+  const bar = acts.parentElement
+  if (!folded.value) {
+    if (acts.scrollWidth > acts.clientWidth + 1) {
+      unfoldedWidth = acts.scrollWidth
+      foldedBarWidth = bar?.clientWidth ?? 0
+      folded.value = true
+    }
+    return
+  }
+  const spacer = bar?.querySelector<HTMLElement>(':scope > .cbar__spacer')
+  // Unfolded and measured in the same frame (a resize observation, then Vue's update before paint): a try that does
+  // not fit folds again before it is drawn.
+  if (acts.clientWidth + (spacer?.clientWidth ?? 0) >= unfoldedWidth || (bar?.clientWidth ?? 0) > foldedBarWidth + 8) {
+    folded.value = false
+    // Unfolded again, measure once more: a label may have changed meanwhile.
+    void nextTick(fit)
+  }
+}
+useResizeObserver(actsRef, fit)
+useResizeObserver(() => actsRef.value?.parentElement ?? null, fit)
+/** A quality action from the folded menu: its dialog opens beside "More". */
+function pickSched(action: (typeof SCHED_ACTIONS)[number]) {
+  const anchor = moreRef.value
+  moreRect.value = null
+  emit('sched-action', action, anchor)
+}
+function pickScheduling(on: boolean) {
+  moreRect.value = null
+  emit('toggle-schedulable', on)
+}
+
 // Escape closes the menu before the page below (design spec 0.2).
 const layer = useOverlayLayer(() => moreRect.value !== null, { root: menuRootRef, modal: false, floor: 9998, onEscape: () => { moreRect.value = null } })
 </script>
@@ -139,10 +205,11 @@ const layer = useOverlayLayer(() => moreRect.value !== null, { root: menuRootRef
 .acct-bulk__acts .btn {
   white-space: nowrap;
 }
+/* 3px a side (round 10): at 1440 beside the navigation the six buttons then fit the bar without folding. */
 .acct-bulk__sep {
   width: 1px;
   height: 18px;
-  margin: 0 6px;
+  margin: 0 3px;
   background: var(--line);
 }
 .acct-bulk__note {

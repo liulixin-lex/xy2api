@@ -30,7 +30,7 @@
     />
     <span
       v-if="snapshot && snapshot.status !== 'ok'"
-      class="inline-block rounded px-1.5 py-0.5 text-[11px] font-medium"
+      class="inline-block rounded px-1.5 py-0.5 text-[12px] font-medium"
       :class="snapshot.status === 'unauthorized'
         ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
         : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'"
@@ -41,7 +41,7 @@
     <div class="flex items-center pt-0.5">
       <button
         type="button"
-        class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-blue-600 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
+        class="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[12px] font-medium text-blue-600 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
         :disabled="refreshing"
         data-testid="opencode-go-usage-query"
         @click="refreshUsage"

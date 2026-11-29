@@ -2,6 +2,7 @@
   <div class="sched" data-test="account-sched">
     <AccountSwitch :checked="account.schedulable" :label="label" :disabled="disabled" :busy="busy" @toggle="emit('toggle', $event)" />
     <button
+      v-if="showPriority"
       ref="priorityRef"
       type="button"
       class="sched__pri num"
@@ -13,7 +14,7 @@
       data-test="sched-priority"
       @click.stop="toggle"
     >{{ t('admin.accountsDesk.drawer.head.priority', { n: account.priority ?? '—' }) }}</button>
-    <UiPopover v-if="popMounted" :open="open" :anchor="priorityRef" placement="bottom-start" padded :aria-label="t('admin.accounts.columns.priority')" @update:open="open = $event">
+    <UiPopover v-if="showPriority && popMounted" :open="open" :anchor="priorityRef" placement="bottom-start" padded :aria-label="t('admin.accounts.columns.priority')" @update:open="open = $event">
       <div class="sched__pop">
         <span class="sched__k">{{ t('admin.accounts.columns.priority') }}</span>
         <AccountPriorityCell :account="account" :save="save" @error="emit('error', $event)" />
@@ -26,6 +27,7 @@
 /**
  * The scheduling column (prototype): the switch, with the priority under it ("优先级 30"). The priority is edited in
  * place: a click opens the quick editor (AccountPriorityCell: − / + or a typed value, saved on its own) beside it.
+ * With the priority column shown beside it, the switch is alone (round 10: a value in one place per row).
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -34,13 +36,15 @@ import UiPopover from '@/components/ui/UiPopover.vue'
 import type { Account } from '@/types'
 import AccountSwitch from './AccountSwitch.vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   account: Account
+  /** The priority under the switch; off while the priority column shows it. */
+  showPriority?: boolean
   disabled?: boolean
   busy?: boolean
   /** Saves a new priority (the page's optimistic edit) */
   save: (priority: number) => Promise<void>
-}>()
+}>(), { showPriority: true })
 const emit = defineEmits<{ toggle: [next: boolean]; error: [message: string] }>()
 const { t } = useI18n()
 

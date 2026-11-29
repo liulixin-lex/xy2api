@@ -61,10 +61,11 @@
           <span v-if="stats.summary.today" class="dsec__read num">{{ stats.summary.today.date }}</span>
         </div>
         <dl class="dkv" style="--dkv-cols: 4">
-          <div><dt>{{ t('admin.accountsDesk.drawer.overview.requests') }}</dt><dd class="num">{{ full(today?.requests) }}</dd></div>
-          <div><dt>{{ t('admin.accountsDesk.drawer.overview.tokens') }}</dt><dd class="num">{{ full(today?.tokens) }}</dd></div>
-          <div><dt>{{ t('admin.accountsDesk.drawer.overview.userCost') }}</dt><dd class="num">{{ money(today?.user_cost) }}</dd></div>
-          <div><dt>{{ t('admin.accountsDesk.drawer.overview.accountCost') }}</dt><dd class="num">{{ money(today?.cost) }}</dd></div>
+          <!-- Round 10: each figure in its metric's or amount's ink, as the table's today cell. -->
+          <div><dt>{{ t('admin.accountsDesk.drawer.overview.requests') }}</dt><dd class="num ad-today" data-key="requests">{{ full(today?.requests) }}</dd></div>
+          <div><dt>{{ t('admin.accountsDesk.drawer.overview.tokens') }}</dt><dd class="num ad-today" data-key="tokens">{{ full(today?.tokens) }}</dd></div>
+          <div><dt>{{ t('admin.accountsDesk.drawer.overview.userCost') }}</dt><dd class="num ad-today" data-key="user_cost">{{ money(today?.user_cost) }}</dd></div>
+          <div><dt>{{ t('admin.accountsDesk.drawer.overview.accountCost') }}</dt><dd class="num ad-today" data-key="cost">{{ money(today?.cost) }}</dd></div>
         </dl>
       </div>
 
@@ -515,5 +516,17 @@ const upstream = computed(() => (stats.value?.upstream_endpoints ?? []).map((row
 .ad-acts {
   display: flex;
   justify-content: flex-start;
+}
+.ad-today[data-key='requests'] {
+  color: var(--m-request-ink);
+}
+.ad-today[data-key='tokens'] {
+  color: var(--m-token-ink);
+}
+.ad-today[data-key='user_cost'] {
+  color: var(--amt-paid);
+}
+.ad-today[data-key='cost'] {
+  color: var(--amt-account);
 }
 </style>

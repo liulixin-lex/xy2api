@@ -400,6 +400,22 @@ describe('AccountGroupPills', () => {
     expect(cardOf(mountPills(0).get('[data-test="group-pill-empty"]'))).toBeUndefined()
   })
 
+  // Round 10: a row the list windows into view while it scrolls must not change <body>; the sheet (a dialog, which puts
+  // its anchors into <body> even closed) is created on the first tap.
+  it('on a touch screen creates its bottom sheet only on the first tap', async () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia
+    onTestFinished(() => { window.matchMedia = matchMedia })
+    const before = document.body.childNodes.length
+    const wrapper = mountPills(3)
+    // attachTo adds the wrapper's own element, nothing else.
+    expect(document.body.childNodes.length).toBe(before + 1)
+    await wrapper.get('button[data-test="group-pills"]').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-test="groups-sheet"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
   // Mobile list plan (review #5): 50x20 pills are too small to hit by touch. The whole cell opens a bottom sheet with
   // every group, 48px each; a group with quality data opens its panel, managers edit the groups from the sheet's foot.
   it('on a touch screen lists every group in a bottom sheet from the whole cell, at any width', async () => {
@@ -421,9 +437,8 @@ describe('AccountGroupPills', () => {
     items()[1].click()
     await flushPromises()
     expect(wrapper.emitted('open-quality')).toEqual([[2]])
-    // The sheet has closed (its leave transition runs on the next frames).
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(document.querySelector('[data-test="groups-sheet"]')).toBeNull()
+    // The sheet has closed (its leave transition runs on the next frames; a loaded machine takes longer than 50ms).
+    await vi.waitFor(() => expect(document.querySelector('[data-test="groups-sheet"]')).toBeNull(), { timeout: 2000 })
     expect(cell.attributes('data-quality-opener')).toBeTruthy()
 
     await cell.trigger('click')
@@ -432,7 +447,7 @@ describe('AccountGroupPills', () => {
     await flushPromises()
     expect(wrapper.emitted('edit-groups-at')).toEqual([[cell.element]])
     wrapper.unmount()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(document.querySelector('[data-test="groups-sheet"]')).toBeNull(), { timeout: 2000 })
 
     // Without quality data a group has nothing to open: its name and "no quality data"; a viewer has no edit.
     const plain = mount(AccountGroupPills, { props: { account: { id: 1, name: 'acc-1', platform: 'anthropic' } as never, groups: [{ id: 1, name: 'Group 1' }] as never, quality: null, readonly: true } })
@@ -498,5 +513,16 @@ describe('AccountGroupPills', () => {
     await tap('mouse')
     await pill.trigger('mouseleave')
     expect(document.getElementById('sq-tip')!.hidden).toBe(true)
+  })
+
+  // Round 10: a short name is written whole ("探3", not "探"); a pill without a dot takes its platform's wash and ink, one
+  // with a dot stays neutral, the dot its colour.
+  it('writes a short group name whole, and colours a pill without a dot by its platform', () => {
+    const groups = [{ id: 1, name: '探3', platform: 'anthropic', status: 'active' }, { id: 2, name: 'K图', platform: 'gemini', status: 'active' }] as AdminGroup[]
+    const plain = mount(AccountGroupPills, { props: { account: { id: 7, name: 'acc-7' } as never, groups, quality: null } })
+    expect(plain.findAll('[data-test="group-pill-text"]').map((el) => el.text())).toEqual(['探3', 'K图'])
+    expect(plain.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-pf'))).toEqual(['anthropic', 'gemini'])
+    const dotted = mount(AccountGroupPills, { props: { account: { id: 7, name: 'acc-7' } as never, groups, quality } })
+    expect(dotted.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-pf'))).toEqual([undefined, undefined])
   })
 })

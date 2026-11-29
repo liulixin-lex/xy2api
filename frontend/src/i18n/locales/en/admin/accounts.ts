@@ -77,6 +77,7 @@ export default {
         ratioNotProbed: 'Not probed',
         ratioProbe: 'Probe again (updates this cell only)',
         todayRequests: 'Requests',
+        todayRequestsHead: 'Req. today',
         todayTokens: 'Tokens',
         todayCost: 'Acct cost',
         todayUserCost: 'Charged',

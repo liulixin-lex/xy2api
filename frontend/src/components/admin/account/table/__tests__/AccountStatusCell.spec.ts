@@ -104,4 +104,27 @@ describe('AccountStatusCell detail line', () => {
     wide.mockRestore()
     vi.unstubAllGlobals()
   })
+
+  // Round 10: a row the list windows into view while it scrolls creates no observer unless it has a detail line.
+  it('watches its width only while it has a detail line', async () => {
+    const observed: Element[] = []
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class { observe(el: Element) { observed.push(el) } disconnect() { disconnect() } unobserve() {} })
+    try {
+      at(NOW)
+      mountCell()
+      await nextTick()
+      expect(observed).toHaveLength(0)
+      const temp = mountCell({ temp_unschedulable_until: later(30) })
+      await nextTick()
+      expect(observed).toHaveLength(1)
+      // The end time passes: the detail goes, and its observer with it.
+      at(NOW + 31 * 60_000)
+      await nextTick()
+      expect(temp.find('.account-status__detail').exists()).toBe(false)
+      expect(disconnect).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

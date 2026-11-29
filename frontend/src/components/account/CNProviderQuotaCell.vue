@@ -26,7 +26,7 @@
       <button
         type="button"
         data-test="cn-provider-quota-probe"
-        class="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium leading-4 text-blue-600 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
+        class="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-[12px] font-medium leading-4 text-blue-600 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
         :disabled="loading"
         :title="t('admin.accounts.cnProviders.probeTooltip')"
         @click="handleProbe()"
@@ -49,7 +49,7 @@
       </button>
     </div>
 
-    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[11px] leading-4 text-red-600 dark:text-red-400 line-clamp-1" />
+    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[12px] leading-4 text-red-600 dark:text-red-400 line-clamp-1" />
   </div>
 </template>
 

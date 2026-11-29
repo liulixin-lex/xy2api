@@ -248,6 +248,8 @@ describe('AccountsView on a phone (mobile list plan)', () => {
   it('makes the whole today cell, its padding included, the tap target', () => {
     const source = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../AccountsView.vue'), 'utf8')
     expect(source).toMatch(/:deep\(td\.acol-today_stats\) \{\s*padding: 0;\s*\}/)
-    expect(source).toMatch(/:deep\(td\.acol-today_stats \.today\) \{\s*flex: 1 1 auto;\s*align-content: center;\s*padding: 0 var\(--cell-pad-x\);/)
+    // Round 10: the cell's padding (6px 10px, as every cell's) moves inside it, the cell as tall as its row.
+    expect(source).toMatch(/:deep\(td\.acol-today_stats \.today\) \{\s*flex: 1 1 auto;\s*align-content: center;\s*padding: 6px 10px;/)
+    expect(source).toMatch(/:deep\(td\.acol-today_stats \.acell\) \{\s*min-height: calc\(var\(--row-height\) - 1px\);/)
   })
 })

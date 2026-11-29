@@ -56,7 +56,7 @@ const muted = (text: string) => ({ text, tone: 'muted' })
 // Recent status: the whole account's values, each in its band's latency colour (accountRecent.spec.ts has the bands).
 describe('AccountRecentCell', () => {
   // Prototype (2C): a value in the good band stays in ink; warn and critical take their status ink.
-  it('marks each value with its band (good in ink, warn and critical in their status ink); the labels stay plain', () => {
+  it('marks each value with its band (good, warn and critical in their status inks); the names are for screen readers', () => {
     expect(cells(quality({ error: { n: 100, short: false, red: true, rate: 0.12, failed: 12 } }))).toEqual([
       { dim: 'ttfo', text: '7.0s', cls: ['num', 'recent__v--warn'] },
       { dim: 'error', text: '12%', cls: ['num', 'recent__v--critical'] },
@@ -67,7 +67,10 @@ describe('AccountRecentCell', () => {
       { dim: 'error', text: '0.1%', cls: ['num', 'recent__v--good'] },
       { dim: 'cache', text: '93%', cls: ['num', 'recent__v--good'] }
     ])
-    expect(mountCell(quality()).findAll('.recent__k').every((label) => label.classes().join(' ') === 'recent__k')).toBe(true)
+    // Round 10: the names are in the column's header; the cell keeps them for screen readers only.
+    const labels = mountCell(quality()).findAll('.recent__k')
+    expect(labels.map((label) => label.text())).toEqual(['admin.accounts.table.dimsShort.ttfo', 'admin.accounts.table.dimsShort.error', 'admin.accounts.table.dimsShort.cache'])
+    expect(labels.every((label) => label.classes().join(' ') === 'recent__k sr-only')).toBe(true)
   })
 
   it('writes first token as the median in seconds, "超时" (red) when the median is a timeout, "—" (muted) without samples', () => {

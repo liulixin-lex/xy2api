@@ -47,4 +47,16 @@ describe('AccountTodayCell', () => {
     const empty = mount(AccountTodayCell, { props: { stats: null } })
     expect(empty.get('[data-test="account-today"]').attributes('tabindex')).toBeUndefined()
   })
+
+  // Round 10: the names are in the column's two-line header; the cell writes two lines of two values, each keyed for
+  // its metric's or amount's colour, the names read out to screen readers; a zero is faint.
+  it('writes only the values, keyed for their colours, the names for screen readers; zeros faint', () => {
+    const wrapper = mount(AccountTodayCell, { props: { stats: { requests: 12, tokens: 0, cost: 0.004, user_cost: 2.5 } as never } })
+    expect(wrapper.findAll('.today__v').map((el) => el.attributes('data-key'))).toEqual(['requests', 'tokens', 'cost', 'user_cost'])
+    expect(wrapper.findAll('.sr-only').map((el) => el.text())).toEqual([
+      'admin.accounts.table.todayRequests', 'admin.accounts.table.todayTokens', 'admin.accounts.table.todayCost', 'admin.accounts.table.todayUserCost'
+    ])
+    expect(wrapper.findAll('.today__v--zero').map((el) => el.attributes('data-key'))).toEqual(['tokens', 'cost'])
+    expect(wrapper.find('.today__k').exists()).toBe(false)
+  })
 })

@@ -22,9 +22,9 @@
         :style="[panelStyle, { zIndex: layer.zIndex.value }]"
         @click.stop
       >
-        <div class="menu overflow-y-auto p-1.5" :style="{ maxHeight: `${position.maxHeight}px` }">
+        <div class="menu overflow-y-auto p-1.5" :style="{ maxHeight: `${position.maxHeight}px` }" role="menu">
           <template v-if="canManage">
-            <button type="button" class="account-tools-menu-item menu__item" data-test="tools-bulk-edit-filtered" @click="pick('bulk-edit-filtered')">
+            <button role="menuitem" type="button" class="account-tools-menu-item menu__item" data-test="tools-bulk-edit-filtered" @click="pick('bulk-edit-filtered')">
               <Icon name="edit" size="sm" class="menu__icon" />
               <span class="tools-item__text">{{ t('admin.accounts.bulkEdit.submit') }}</span>
             </button>
@@ -33,19 +33,19 @@
           <!-- 数据导入、导出与 CRS 同步只对超级管理员开放 -->
           <template v-if="isSuperAdmin">
             <div class="tools-k">{{ t('admin.accounts.dataActions') }}</div>
-            <button type="button" class="account-tools-menu-item menu__item" @click="pick('sync-crs')">
+            <button role="menuitem" type="button" class="account-tools-menu-item menu__item" @click="pick('sync-crs')">
               <Icon name="sync" size="sm" class="menu__icon" />
               <span class="tools-item__text">{{ t('admin.accounts.syncFromCrs') }}</span>
             </button>
-            <button type="button" class="account-tools-menu-item menu__item" @click="pick('import')">
+            <button role="menuitem" type="button" class="account-tools-menu-item menu__item" @click="pick('import')">
               <Icon name="upload" size="sm" class="menu__icon" />
               <span class="tools-item__text">{{ t('admin.accounts.dataImport') }}</span>
             </button>
-            <button v-if="isAdmin" data-test="openai-login-import" type="button" class="account-tools-menu-item menu__item" @click="pick('openai-login')">
+            <button role="menuitem" v-if="isAdmin" data-test="openai-login-import" type="button" class="account-tools-menu-item menu__item" @click="pick('openai-login')">
               <Icon name="shield" size="sm" class="menu__icon" />
               <span class="tools-item__text">{{ t('admin.accounts.openaiTotp.loginTitle') }}</span>
             </button>
-            <button type="button" class="account-tools-menu-item menu__item" @click="pick('export')">
+            <button role="menuitem" type="button" class="account-tools-menu-item menu__item" @click="pick('export')">
               <Icon name="download" size="sm" class="menu__icon" />
               <span class="tools-item__text">{{ selectedCount ? t('admin.accounts.dataExportSelected') : t('admin.accounts.dataExport') }}</span>
               <span v-if="selectedCount" class="menu__meta">
@@ -55,11 +55,11 @@
             <div class="menu__sep" role="separator"></div>
           </template>
           <div class="tools-k">{{ t('admin.accounts.toolActions') }}</div>
-          <button type="button" class="account-tools-menu-item menu__item" @click="pick('error-passthrough')">
+          <button role="menuitem" type="button" class="account-tools-menu-item menu__item" @click="pick('error-passthrough')">
             <Icon name="shield" size="sm" class="menu__icon" />
             <span class="tools-item__text">{{ t('admin.errorPassthrough.title') }}</span>
           </button>
-          <button type="button" class="account-tools-menu-item menu__item" @click="pick('tls-profiles')">
+          <button role="menuitem" type="button" class="account-tools-menu-item menu__item" @click="pick('tls-profiles')">
             <Icon name="lock" size="sm" class="menu__icon" />
             <span class="tools-item__text">{{ t('admin.tlsFingerprintProfiles.title') }}</span>
           </button>

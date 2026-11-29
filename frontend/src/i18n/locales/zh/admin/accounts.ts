@@ -77,6 +77,7 @@ export default {
         ratioNotProbed: '未探测',
         ratioProbe: '重新探测（只更新这一格）',
         todayRequests: '请求',
+        todayRequestsHead: '今日请求',
         todayTokens: 'Token',
         todayCost: '账号计费',
         todayUserCost: '用户扣费',
