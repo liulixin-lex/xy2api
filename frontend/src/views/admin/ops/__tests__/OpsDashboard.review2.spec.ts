@@ -83,9 +83,20 @@ describe('ops fullscreen details', () => {
     await flushPromises()
     expect(w.findComponent(OpsErrorDetailModal).props('show')).toBe(true)
     expect(w.findComponent(OpsErrorDetailModal).props('errorId')).toBe(42)
-    // Esc closes the dialog's own layer; it does not also leave fullscreen.
+    // Esc closes the dialog's own layer; it does not also leave fullscreen, whether the layer is still open
+    // or has already closed itself and marked the key handled.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-    expect(replace).not.toHaveBeenCalledWith(expect.objectContaining({ query: {} }))
+    expect(replace).not.toHaveBeenCalled()
+    w.findComponent(OpsErrorDetailModal).vm.$emit('update:show', false)
+    w.findComponent(OpsRequestDetailsModal).vm.$emit('update:modelValue', false)
+    await flushPromises()
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    handled.preventDefault()
+    window.dispatchEvent(handled)
+    expect(replace).not.toHaveBeenCalled()
+    // A plain Esc with nothing open leaves fullscreen.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(replace).toHaveBeenCalledWith({ query: {} })
     w.unmount()
   })
 })

@@ -462,9 +462,12 @@ function enterFullscreen() {
   router.replace({ query: { ...route.query, [QUERY_KEYS.fullscreen]: '1' } })
 }
 
-/** Esc leaves fullscreen, unless it is closing a dialog or drawer opened on the board. */
+/**
+ * Esc leaves fullscreen, unless it is closing a dialog or drawer opened on the board: the layers' own Esc runs first
+ * (on the document) and marks the event handled, and a layer still open says so too.
+ */
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !isFullscreen.value) return
+  if (e.key !== 'Escape' || !isFullscreen.value || e.defaultPrevented) return
   if (showErrorDetails.value || showRequestDetails.value || showErrorModal.value || codeDrawer.open || healthOpen.value || customOpen.value || filterOpen.value) return
   exitFullscreen()
 }
