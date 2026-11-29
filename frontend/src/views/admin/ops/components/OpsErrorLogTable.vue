@@ -77,9 +77,9 @@
               :title="`${row.user_email}\n${t('admin.usage.clickToViewBalance')}`"
               @click.stop="emit('userClick', row.user_id, row.user_email)"
             >
-              <span class="block truncate underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
+              <span class="block whitespace-normal break-all underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
             </button>
-            <span v-else class="min-w-0 truncate font-medium text-gray-900 dark:text-white" :title="row.user_email || undefined">{{ row.user_email || '-' }}</span>
+            <span v-else class="min-w-0 whitespace-normal break-all font-medium text-gray-900 dark:text-white">{{ row.user_email || '-' }}</span>
             <span class="ml-1 flex-none text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
           </div>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
@@ -130,8 +130,7 @@
         <template #cell-message="{ row }">
           <span
             v-if="row.message"
-            class="block max-w-[280px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.message"
+            class="block max-w-[280px] whitespace-normal break-words text-sm text-gray-600 dark:text-gray-400"
           >{{ formatSmartMessage(row.message) || '-' }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -139,8 +138,7 @@
         <template #cell-user_agent="{ row }">
           <span
             v-if="row.user_agent"
-            class="block max-w-[320px] truncate text-sm text-gray-600 dark:text-gray-400"
-            :title="row.user_agent"
+            class="block max-w-[320px] whitespace-normal break-all text-sm text-gray-600 dark:text-gray-400"
           >{{ row.user_agent }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>

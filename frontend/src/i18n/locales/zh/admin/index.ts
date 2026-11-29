@@ -11,6 +11,7 @@ import resilience from './resilience'
 import groupCategories from './groupCategories'
 import operatorAccess from './operatorAccess'
 import schedQuality from './schedQuality'
+import insight from './insight'
 
 export default {
   ...overview,
@@ -26,4 +27,5 @@ export default {
   ...groupCategories,
   ...operatorAccess,
   ...schedQuality,
+  ...insight,
 }

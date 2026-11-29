@@ -33,10 +33,12 @@
         :server-side-sort="serverSideSort"
         :sort="sort"
         :scroll-label="scrollLabel"
+        :clickable-rows="rowOpen"
         @sort="(key, order) => $emit('sort', key, order)"
+        @row-click="(row: AdminUsageLog) => rowOpen && $emit('open', row)"
       >
         <!--
-          手机上第一列冻结为身份列：一行邮箱，超长省略，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
+          手机上第一列冻结为身份列：邮箱写全，放不下时先在 @ 前换行，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
           从 768px 起编号和“已删除”跟在邮箱后面；768–1023px（平板上也冻结）最宽 240px，邮箱超长省略、悬停看全文；
           从 1024px 起不设上限，与改版前一样整段显示。
         -->
@@ -48,20 +50,36 @@
               data-testid="usage-identity-user"
               class="relative block w-full text-left text-sm font-medium text-primary-600 before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] dark:text-primary-400"
               :title="row.user.email"
-              @click="$emit('userClick', row.user_id, row.user?.email)"
-            ><span class="block truncate underline decoration-dashed underline-offset-2">{{ row.user.email }}</span></button>
+              @click.stop="$emit('userClick', row.user_id, row.user?.email)"
+            ><span class="block whitespace-normal [overflow-wrap:anywhere] underline decoration-dashed underline-offset-2">{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</span></button>
             <CellEmpty v-else />
           </template>
-          <div v-else class="flex items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
+          <div v-else-if="isAdmin" class="cell2 max-lg:max-w-[240px]" data-testid="usage-user-cell">
+            <span class="cell2__main usage-who">
+              <button
+                v-if="row.user?.email"
+                type="button"
+                data-testid="usage-user-email"
+                class="usage-link relative before:absolute before:inset-x-0 before:-inset-y-3 before:content-['']"
+                :title="`${row.user.email}\n${t('admin.usage.clickToViewBalance')}`"
+                @click.stop="$emit('userClick', row.user_id, row.user?.email)"
+              >{{ row.user.email }}</button>
+              <CellEmpty v-else />
+              <span v-if="row.user?.deleted_at" class="usage-deleted">{{ t('admin.usage.userDeletedBadge') }}</span>
+              <span class="usage-uid num">#{{ row.user_id }}</span>
+            </span>
+            <span class="cell2__sub" data-testid="usage-user-key">{{ row.api_key?.name || '—' }}</span>
+          </div>
+          <div v-else class="flex flex-wrap items-center text-sm max-lg:max-w-[240px]" data-testid="usage-user-cell">
             <button
               v-if="row.user?.email"
               type="button"
               data-testid="usage-user-email"
-              class="relative min-w-0 text-left font-medium text-primary-600 transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="relative min-w-0 break-all text-left font-medium text-primary-600 transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
               @click="$emit('userClick', row.user_id, row.user?.email)"
               :title="`${row.user.email}\n${t('admin.usage.clickToViewBalance')}`"
             >
-              <span class="block truncate underline decoration-dashed underline-offset-2">{{ row.user.email }}</span>
+              <span class="whitespace-normal underline decoration-dashed underline-offset-2">{{ row.user.email }}</span>
             </button>
             <CellEmpty v-else />
             <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
@@ -73,13 +91,13 @@
 
         <template #cell-api_key="{ row }">
           <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
-          <span v-else-if="row.api_key?.name" class="block truncate text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]" :title="row.api_key.name">{{ row.api_key.name }}</span>
+          <span v-else-if="row.api_key?.name" class="block break-words text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]">{{ row.api_key.name }}</span>
           <CellEmpty v-else />
         </template>
 
         <template #cell-account="{ row }">
-          <span class="inline-flex max-w-[280px] items-baseline align-middle">
-            <span v-if="row.account?.name" class="min-w-0 truncate text-sm text-gray-900 dark:text-white" :title="row.account.name">{{ row.account.name }}</span>
+          <span class="inline-flex max-w-[280px] flex-wrap items-baseline align-middle">
+            <span v-if="row.account?.name" class="min-w-0 break-words text-sm text-gray-900 dark:text-white">{{ row.account.name }}</span>
             <CellEmpty v-else />
             <!-- 后端 0.6.5 请求层：换号后成功的请求标"已救回"，换过号的标次数；与账号同一行 -->
             <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="ml-1.5 inline-flex flex-none gap-x-1.5 text-xs" data-testid="usage-request-marks">
@@ -149,7 +167,26 @@
         </template>
 
         <template #cell-group="{ row }">
-          <div class="flex items-center gap-1.5">
+          <div v-if="isAdmin" class="cell2" data-testid="usage-route-cell">
+            <span class="cell2__main">
+              <span v-if="groupLabel(row, showFallbackOrigin)">{{ groupLabel(row, showFallbackOrigin) }}</span>
+              <CellEmpty v-else />
+              <span
+                v-if="crossGroup(row, showFallbackOrigin)"
+                data-testid="usage-fallback-marker"
+                class="usage-mark usage-mark--warn"
+                :title="t('admin.resilience.usage.fallbackTitle')"
+              >{{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}</span>
+            </span>
+            <span class="cell2__sub">
+              <span v-if="row.account?.name">{{ row.account.name }}</span><span v-else>—</span>
+              <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="usage-marks" data-testid="usage-request-marks">
+                <span v-if="row.result === 2" class="usage-mark usage-mark--warn">{{ t('admin.usage.resultRescued') }}</span>
+                <span v-if="(row.switches ?? 0) > 0" class="usage-mark">{{ t('admin.usage.switches', { n: row.switches }) }}</span>
+              </span>
+            </span>
+          </div>
+          <div v-else class="flex items-center gap-1.5">
             <span v-if="groupLabel(row, showFallbackOrigin)" class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
               {{ groupLabel(row, showFallbackOrigin) }}
             </span>
@@ -161,6 +198,16 @@
               :title="t('admin.resilience.usage.fallbackTitle')"
             >
               {{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}
+            </span>
+          </div>
+        </template>
+
+        <!-- Admin: the request's result (dot + word), its switches or its type under it -->
+        <template #cell-result="{ row }">
+          <div class="cell2" data-testid="usage-result">
+            <span class="status" :data-tone="resultTone(row.result)"><i class="status__dot"></i><span>{{ resultLabel(row.result) }}</span></span>
+            <span class="cell2__sub">
+              {{ (row.switches ?? 0) > 0 ? t('admin.usage.switches', { n: row.switches }) : requestTypeLabel(row, t) }}<template v-if="row.native_compaction_v2"> · {{ t('usage.nativeCompactionV2') }}</template>
             </span>
           </div>
         </template>
@@ -188,8 +235,36 @@
 
         <!-- 输入 / 输出一行，缓存读写、缓存读取占比、图片 Token 各占一行；右侧小图标悬停看 Token 明细 -->
         <template #cell-tokens="{ row }">
+          <!-- Admin: the total (a subtotal word when some of the four kinds are missing) over ↑in ↓out, cache read and
+               write in the metric inks; the breakdown tip on the total (mouse), the full breakdown in the drawer. -->
+          <div v-if="isAdmin" class="cell2 is-num" data-testid="usage-token-cell">
+            <span v-if="isUnbilled(row) && row.input_tokens == null && row.output_tokens == null" class="cell2__main usage-muted">—</span>
+            <template v-else-if="isImageUsage(row)">
+              <span class="cell2__main num">{{ row.image_count }}{{ t('usage.imageUnit') }}</span>
+              <span class="cell2__sub">{{ formatImageBillingSize(row, t) }}</span>
+            </template>
+            <template v-else>
+              <span
+                class="cell2__main num usage-hover"
+                data-testid="usage-token-tip"
+                @mouseenter="!isUnbilled(row) && showTokenTooltip($event, row)"
+                @mouseleave="hideTokenTooltip"
+              ><span v-if="!tokenParts(row).complete" class="usage-part">{{ t('admin.insight.usage.cell.subtotal') }}</span>{{ tokenParts(row).total }}</span>
+              <span class="cell2__sub num usage-ums">
+                <span class="um um--tok">↑{{ formatCompactTokens(row.input_tokens) }}</span>
+                <span class="um um--tok">↓{{ formatCompactTokens(row.output_tokens) }}</span>
+                <span v-if="row.cache_read_tokens > 0" class="um um--cache" data-testid="usage-cache-read">{{ t('admin.insight.usage.cell.read') }} {{ formatCompactTokens(row.cache_read_tokens) }}</span>
+              </span>
+              <span v-if="tokenExtras(row)" class="cell2__sub num usage-ums">
+                <span v-if="row.cache_creation_tokens > 0" class="um um--cache" data-testid="usage-cache-creation">{{ t('admin.insight.usage.cell.write') }} {{ formatCompactTokens(row.cache_creation_tokens) }}<span v-if="row.cache_creation_1h_tokens > 0" class="usage-badge">1h</span><span v-if="row.cache_ttl_overridden" class="usage-badge usage-badge--warn">{{ t('usage.cacheTtlOverriddenLabel') }}</span></span>
+                <span v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)" class="um um--cache" data-testid="usage-cache-hit-rate" :aria-label="`${t('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`">{{ formatCacheHitRate(row) }}</span>
+                <span v-if="hasImageInputTokens(row)" class="um">{{ t('admin.insight.usage.cell.imageIn') }} {{ formatCompactTokens(row.image_input_tokens) }}</span>
+                <span v-if="hasImageOutputTokens(row)" class="um">{{ t('admin.insight.usage.cell.imageOut') }} {{ formatCompactTokens(row.image_output_tokens) }}</span>
+              </span>
+            </template>
+          </div>
           <!-- 无账单请求未观测到用量：不编造 0 -->
-          <span v-if="isUnbilled(row) && row.input_tokens == null && row.output_tokens == null" class="text-sm text-gray-400 dark:text-gray-500">—</span>
+          <span v-else-if="isUnbilled(row) && row.input_tokens == null && row.output_tokens == null" class="text-sm text-gray-400 dark:text-gray-500">—</span>
           <!-- 图片生成请求（仅按次计费时显示图片格式） -->
           <div v-else-if="isImageUsage(row)" class="flex items-center gap-1.5">
             <svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -259,8 +334,41 @@
           第二行管理端的账号计费“A $…”。
         -->
         <template #cell-cost="{ row }">
+          <!-- Admin: charged over the standard cost and the account's billing; the breakdown tip and the tier details on
+               the small icon, as before. -->
+          <div v-if="isAdmin" class="cell2 is-num">
+            <template v-if="isUnbilled(row) && row.actual_cost == null">
+              <span class="cell2__main usage-muted" data-testid="usage-unbilled">{{ t('admin.insight.usage.cell.unbilled') }}</span>
+              <span v-if="unbilledWord(row, t)" class="cell2__sub">{{ unbilledWord(row, t) }}</span>
+            </template>
+            <template v-else>
+              <span class="cell2__main num usage-cost">
+                <span
+                  v-if="row.long_context_billing_applied"
+                  data-testid="long-context-billing-marker"
+                  :title="t('admin.usage.longContextPricingTooltip')"
+                  class="usage-badge usage-badge--warn"
+                >{{ t('admin.usage.longContext') }}</span>
+                {{ formatUsd(row.actual_cost, 6) }}
+                <button
+                  type="button"
+                  class="usage-info relative h-4 w-4 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
+                  :aria-label="t('usage.tierDetails.title')"
+                  aria-haspopup="dialog"
+                  data-testid="usage-tier-details"
+                  @mouseenter="showTooltip($event, row)"
+                  @mouseleave="hideTooltip"
+                  @click.stop="hideTooltip(); tierDetailRow = row"
+                ><Icon name="infoCircle" size="xs" /></button>
+              </span>
+              <span class="cell2__sub num">
+                {{ t('admin.insight.usage.cell.standard') }} {{ formatUsd(row.total_cost, 6) }}
+                <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="usage-acct"> · A {{ formatUsd(accountBilled(row), 6) }}</span>
+              </span>
+            </template>
+          </div>
           <!-- 无账单请求没有费用：显示 —，失败 / 取消的标上结果 -->
-          <div v-if="isUnbilled(row) && row.actual_cost == null" class="text-sm text-gray-400 dark:text-gray-500" data-testid="usage-unbilled">
+          <div v-else-if="isUnbilled(row) && row.actual_cost == null" class="text-sm text-gray-400 dark:text-gray-500" data-testid="usage-unbilled">
             —<span v-if="unbilledWord(row, t)" class="ml-1.5 text-xs">{{ unbilledWord(row, t) }}</span>
           </div>
           <div v-else class="text-sm">
@@ -296,7 +404,22 @@
           TPS（不着色），标签悬停说明口径；用户端：首字、总耗时、平均 TPS。
         -->
         <template #cell-latency="{ row }">
-          <div class="flex items-stretch gap-2" data-testid="usage-latency-cell">
+          <!-- Admin: end-to-end first output (ink; a status ink only past its threshold) over the last attempt's first
+               token and its duration, then the output rate when the setting is on. -->
+          <div v-if="isAdmin && showEndToEnd" class="cell2 is-num" data-testid="usage-latency-cell">
+            <span
+              data-testid="usage-latency-e2e"
+              class="cell2__main num"
+              :class="row.end_to_end_first_output_ms != null ? sevClass(firstTokenSeverity(row.end_to_end_first_output_ms)) : 'usage-muted'"
+              :title="row.end_to_end_first_output_ms == null ? t('usage.latencyEndToEndUnknownHint') : undefined"
+            >{{ row.end_to_end_first_output_ms != null ? formatLatency(row.end_to_end_first_output_ms) : t('usage.latencyUnknown') }}</span>
+            <span class="cell2__sub num">
+              <span data-testid="usage-latency-last-attempt" :class="row.first_token_ms != null ? sevClass(firstTokenSeverity(row.first_token_ms)) : ''">{{ t('usage.latencyFirstToken') }} {{ row.first_token_ms != null ? formatLatency(row.first_token_ms) : t('usage.latencyUnknown') }}</span>
+              · <span data-testid="usage-latency-duration" :class="row.duration_ms != null ? sevClass(durationSeverity(row.duration_ms)) : ''">{{ t('admin.insight.usage.cell.total') }} {{ formatLatency(row.duration_ms) }}</span>
+            </span>
+            <span v-if="props.showTokenSpeed && hasUsageTokenMetrics(row)" class="cell2__sub num" data-testid="usage-token-speed">{{ formatTokenSpeed(row) }}</span>
+          </div>
+          <div v-else class="flex items-stretch gap-2" data-testid="usage-latency-cell">
             <span
               class="w-1 shrink-0 rounded-full"
               :class="latencyBarClasses(row)"
@@ -333,7 +456,11 @@
         -->
         <template #cell-created_at="{ row, value }">
           <div class="flex items-center gap-3 whitespace-nowrap">
-            <span class="text-sm tabular-nums text-gray-600 dark:text-gray-400">{{ formatListDateTime(value) }}</span>
+            <span v-if="isAdmin" class="cell2">
+              <span class="cell2__main num">{{ formatListDateTime(value) }}</span>
+              <span class="cell2__sub num">#{{ row.id }}</span>
+            </span>
+            <span v-else class="text-sm tabular-nums text-gray-600 dark:text-gray-400">{{ formatListDateTime(value) }}</span>
             <button
               v-if="desktop && !mouseFirst"
               type="button"
@@ -342,7 +469,7 @@
               class="relative rounded text-xs font-medium text-primary-600 underline decoration-dashed underline-offset-2 transition-colors before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
               :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
               aria-haspopup="dialog"
-              @click="detailRow = row"
+              @click.stop="openDetail(row)"
             >{{ t('usage.requestDetail.button') }}</button>
           </div>
         </template>
@@ -364,7 +491,7 @@
               :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(row.created_at) })"
               :title="t('usage.requestDetail.button')"
               aria-haspopup="dialog"
-              @click="detailRow = row"
+              @click.stop="openDetail(row)"
             >
               <Icon name="document" size="sm" />
             </button>
@@ -372,8 +499,8 @@
         </template>
 
         <template #cell-request_id="{ row }">
-          <div v-if="row.request_id" class="flex max-w-[160px] items-center gap-1.5">
-            <span class="truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="row.request_id">
+          <div v-if="row.request_id" class="flex max-w-[200px] items-center gap-1.5">
+            <span class="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
               {{ row.request_id }}
             </span>
             <button
@@ -381,7 +508,7 @@
               class="shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
               :class="copiedRequestId === row.request_id ? 'text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.request_id ? t('keys.copied') : t('keys.copyToClipboard')"
-              @click="copyRequestId(row.request_id)"
+              @click.stop="copyRequestId(row.request_id)"
             >
               <Icon :name="copiedRequestId === row.request_id ? 'check' : 'copy'" size="sm" class="h-3.5 w-3.5" />
             </button>
@@ -390,8 +517,8 @@
         </template>
 
         <template #cell-upstream_request_id="{ row }">
-          <div v-if="row.upstream_request_id" class="flex max-w-[160px] items-center gap-1.5">
-            <span class="truncate font-mono text-xs text-gray-500 dark:text-gray-400" :title="row.upstream_request_id">
+          <div v-if="row.upstream_request_id" class="flex max-w-[200px] items-center gap-1.5">
+            <span class="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
               {{ row.upstream_request_id }}
             </span>
             <button
@@ -399,7 +526,7 @@
               class="shrink-0 rounded p-0.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
               :class="copiedRequestId === row.upstream_request_id ? 'text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.upstream_request_id ? t('keys.copied') : t('keys.copyToClipboard')"
-              @click="copyUpstreamRequestId(row.upstream_request_id)"
+              @click.stop="copyUpstreamRequestId(row.upstream_request_id)"
             >
               <Icon :name="copiedRequestId === row.upstream_request_id ? 'check' : 'copy'" size="sm" class="h-3.5 w-3.5" />
             </button>
@@ -408,7 +535,7 @@
         </template>
 
         <template #cell-user_agent="{ row }">
-          <span v-if="row.user_agent" class="text-sm text-gray-600 dark:text-gray-400 block max-w-[320px] truncate" :title="row.user_agent">{{ row.user_agent }}</span>
+          <span v-if="row.user_agent" class="block max-w-[320px] break-all text-xs text-gray-600 dark:text-gray-400">{{ row.user_agent }}</span>
           <CellEmpty v-else />
         </template>
 
@@ -496,6 +623,7 @@ import {
 } from '@/utils/billingMode'
 import { formatImageBillingSize, hasImageInputTokens, hasImageOutputTokens } from '@/utils/imageUsage'
 import { formatCacheTokens } from '@/utils/formatters'
+import { formatCompactTokens } from '@/utils/compactNumber'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
 import DataTable from '@/components/common/DataTable.vue'
@@ -554,6 +682,8 @@ interface Props {
    * the upstream's answer), in the cells, tips and detail, and its detail has no user, account or upstream request ID.
    */
   viewer?: 'admin' | 'user'
+  /** The page shows the detail itself (the admin request drawer): a row click and the detail buttons emit `open`. */
+  rowOpen?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -568,12 +698,14 @@ const props = withDefaults(defineProps<Props>(), {
   showFallbackOrigin: false,
   showEndToEnd: false,
   flat: false,
-  viewer: 'user'
+  viewer: 'user',
+  rowOpen: false
 })
 const emit = defineEmits<{
   userClick: [userID: number, email?: string]
   sort: [key: string, order: 'asc' | 'desc']
   ipGeoBatchFailed: []
+  open: [row: AdminUsageLog]
 }>()
 const { t } = useI18n()
 
@@ -583,8 +715,15 @@ const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
+/** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */
+const emailHead = (email: string) => (email.indexOf('@') > 0 ? email.slice(0, email.indexOf('@')) : email)
+const emailAt = (email: string) => (email.indexOf('@') > 0 ? email.slice(email.indexOf('@')) : '')
 /** The row whose request detail dialog is open (a snapshot: a live refresh does not change it under the reader). */
 const detailRow = ref<AdminUsageLog | null>(null)
+const openDetail = (row: AdminUsageLog) => {
+  if (props.rowOpen) emit('open', row)
+  else detailRow.value = row
+}
 
 // 后端 0.6.5 起，管理端列表把没有账单的请求（多为失败或取消）和 usage 行排在一起。这些行来自另一张表：
 // id 自成序列，没有费用，常常也没有 Token 数。行键带上来源；费用与 Token 显示 —，不编造 0。
@@ -598,6 +737,25 @@ const scrollToTop = () => tableRef.value?.scrollToTop()
 defineExpose({ isAtTop, scrollToTop })
 
 const rowKey = (row: AdminUsageLog) => `${row.source ?? 'usage'}:${row.id}`
+
+/* Admin two-line cells (redesign): result word and tone, latency past its threshold, the Token total. */
+const RESULT_TONE: Record<number, 'ok' | 'warn' | 'err' | 'neutral'> = { 1: 'ok', 2: 'warn', 3: 'err', 4: 'neutral', 5: 'neutral', 6: 'warn' }
+const RESULT_KEY: Record<number, string> = {
+  1: 'admin.usage.resultSuccess', 2: 'admin.usage.resultRescued', 3: 'admin.usage.resultFailed',
+  4: 'admin.usage.resultCanceled', 5: 'admin.usage.resultLocalEnded', 6: 'admin.usage.resultLocalUndeliverable'
+}
+const resultTone = (r: number | null | undefined) => (r != null ? RESULT_TONE[r] ?? 'neutral' : 'neutral')
+const resultLabel = (r: number | null | undefined) => (r != null && RESULT_KEY[r] ? t(RESULT_KEY[r]) : '—')
+const sevClass = (sev: string) => (sev === 'good' ? '' : sev === 'warn' ? 'usage-sev--warn' : 'usage-sev--err')
+/** The four token kinds: their sum, and whether all four came back (else the sum is a subtotal). */
+/** A third line for the extras: cache write (1h, TTL override), the hit rate and image tokens when present or on. */
+const tokenExtras = (row: AdminUsageLog) =>
+  row.cache_creation_tokens > 0 || (props.showCacheHitRate && hasUsageTokenMetrics(row)) || hasImageInputTokens(row) || hasImageOutputTokens(row)
+const tokenParts = (row: AdminUsageLog) => {
+  const a = [row.input_tokens, row.output_tokens, row.cache_creation_tokens, row.cache_read_tokens]
+  const known = a.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+  return { total: known.length ? known.reduce((x, y) => x + y, 0).toLocaleString('en-US') : '—', complete: known.length === 4 }
+}
 
 const showIpGeoToolbar = computed(() => props.columns.some((col) => col.key === 'ip_address'))
 
@@ -752,3 +910,35 @@ const hideTokenTooltip = () => {
   tokenTooltipData.value = null
 }
 </script>
+
+<style>
+/* Admin two-line cells (redesign): ink by default, status inks only for marks and slow latency. */
+.usage-who { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.usage-link {
+  all: unset; position: relative; cursor: pointer; color: var(--ink-1); overflow-wrap: anywhere;
+  text-decoration: underline dashed color-mix(in oklab, var(--ink-3) 70%, transparent); text-underline-offset: 3px;
+}
+.usage-link:hover { color: var(--accent-ink); }
+.usage-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.usage-uid { font-size: var(--fs-micro); color: var(--ink-3); }
+.usage-deleted { font-size: var(--fs-micro); color: var(--err-ink); }
+.usage-marks { margin-left: 6px; }
+.usage-mark { font-size: var(--fs-micro); color: var(--ink-3); }
+.usage-mark + .usage-mark { margin-left: 6px; }
+.usage-mark--warn { color: var(--warn-ink); }
+.usage-muted { color: var(--ink-3); }
+.usage-part { margin-right: 6px; font-size: var(--fs-micro); color: var(--ink-3); border-bottom: 1px dashed var(--line-strong); }
+.usage-ums { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 7px; }
+.um--tok { color: var(--m-token-ink); }
+.um--cache { color: var(--m-cache-ink); }
+.usage-badge { display: inline-block; margin-left: 4px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); font-size: var(--fs-micro); line-height: 14px; color: var(--ink-2); }
+.usage-badge--warn { color: var(--warn-ink); border-color: color-mix(in oklab, var(--warn) 45%, var(--line-strong)); }
+.usage-cost { display: inline-flex; align-items: center; gap: 4px; }
+.usage-info { all: unset; position: relative; cursor: pointer; display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--ink-4); }
+.usage-info:hover { color: var(--ink-2); }
+.usage-info:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.usage-acct { color: var(--ink-3); }
+.usage-hover { cursor: help; }
+.usage-sev--warn { color: var(--warn-ink); }
+.usage-sev--err { color: var(--err-ink); }
+</style>

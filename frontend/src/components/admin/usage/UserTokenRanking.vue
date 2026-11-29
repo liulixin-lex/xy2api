@@ -1,48 +1,42 @@
 <template>
-  <!-- 用量页"用户排行"tab 内容：无卡片外观，依赖父级统一卡片；筛选/时间范围复用页面级筛选栏 -->
-  <div>
-    <!-- Toolbar -->
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-dark-700/50 sm:px-6">
-      <p class="text-xs text-gray-400 dark:text-gray-500">{{ t('admin.usage.tokenRanking.subtitle') }}</p>
-      <div class="flex items-center gap-3">
-        <span v-if="!loading && items.length > 0" class="text-xs text-gray-400 dark:text-gray-500">
-          {{ t('admin.usage.tokenRanking.userCount', { count: items.length }) }}
-        </span>
-        <div class="w-28">
-          <Select v-model="limit" :options="limitOptions" @change="load" />
-        </div>
+  <!-- The usage page's "user ranking" tab in the list's look (redesign): ink figures, the rank as two digits, the sorted
+       column in the first ink with its arrow; a row (click or Enter) opens that user's usage. The page's filters and
+       dates apply; the parent paper carries the frame. -->
+  <div class="utr">
+    <div class="utr__bar">
+      <span v-if="!loading && items.length > 0" class="utr__count num">{{ t('admin.usage.tokenRanking.userCount', { count: items.length }) }}</span>
+      <div class="w-28">
+        <Select v-model="limit" :options="limitOptions" @change="load" />
       </div>
     </div>
 
-    <!-- Table -->
     <div class="overflow-x-auto">
-      <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
-        <thead class="bg-gray-50 dark:bg-dark-800">
+      <table class="utr__table">
+        <thead>
           <tr>
-            <th class="w-16 px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400 sm:px-6">#</th>
-            <th class="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-dark-400">
-              {{ t('admin.usage.tokenRanking.columns.user') }}
-            </th>
+            <th class="utr__rk">#</th>
+            <th>{{ t('admin.usage.tokenRanking.columns.user') }}</th>
             <th
               v-for="col in sortableColumns"
               :key="col.key"
-              class="cursor-pointer select-none whitespace-nowrap px-4 py-3 text-right text-xs font-medium uppercase tracking-wider transition-colors hover:bg-gray-100 dark:hover:bg-dark-700"
-              :class="sortBy === col.key ? 'text-primary-600 dark:text-primary-400' : 'text-gray-500 dark:text-dark-400'"
+              class="is-num is-sort"
+              :class="{ 'is-on': sortBy === col.key }"
+              :aria-sort="sortBy === col.key ? 'descending' : undefined"
               @click="setSort(col.key)"
             >
-              {{ t(col.label) }}
-              <span v-if="sortBy === col.key" aria-hidden="true">↓</span>
+              {{ t(col.label) }}<span v-if="sortBy === col.key" aria-hidden="true"> ↓</span>
             </th>
+            <th class="utr__go" aria-hidden="true"></th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
+        <tbody>
           <tr v-if="loading">
-            <td :colspan="sortableColumns.length + 2" class="py-12 text-center">
+            <td :colspan="sortableColumns.length + 3" class="utr__state">
               <LoadingSpinner />
             </td>
           </tr>
           <tr v-else-if="items.length === 0">
-            <td :colspan="sortableColumns.length + 2" class="py-12 text-center text-sm text-gray-400">
+            <td :colspan="sortableColumns.length + 3" class="utr__state">
               {{ t('admin.dashboard.noDataAvailable') }}
             </td>
           </tr>
@@ -50,28 +44,23 @@
             v-for="(item, index) in items"
             v-else
             :key="item.user_id"
-            class="cursor-pointer transition-colors hover:bg-gray-50 dark:hover:bg-dark-700/40"
-            :title="t('admin.usage.tokenRanking.rowHint')"
+            class="utr__row"
+            tabindex="0"
             @click="$emit('select-user', item.user_id, item.email)"
+            @keydown.enter="$emit('select-user', item.user_id, item.email)"
           >
-            <td class="px-4 py-3 sm:px-6">
-              <span
-                v-if="index < 3"
-                class="inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold"
-                :class="RANK_BADGE_CLASSES[index]"
-              >{{ index + 1 }}</span>
-              <span v-else class="inline-block w-6 text-center text-sm tabular-nums text-gray-400">{{ index + 1 }}</span>
+            <td class="utr__rk num">{{ String(index + 1).padStart(2, '0') }}</td>
+            <td class="utr__user">
+              <span class="utr__name">{{ nameHead(item) }}<wbr />{{ nameAt(item) }}</span>
+              <span class="utr__id num">#{{ item.user_id }}</span>
             </td>
-            <td class="max-w-[260px] truncate px-4 py-3 text-sm font-medium text-gray-700 dark:text-gray-200" :title="item.email">
-              {{ item.email || `User #${item.user_id}` }}
-              <span class="ml-1 font-normal text-gray-400 dark:text-gray-500">#{{ item.user_id }}</span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ item.requests.toLocaleString() }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.input_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.output_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ fmtTokens(item.cache_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-gray-900 dark:text-gray-100">{{ fmtTokens(item.total_tokens) }}</td>
-            <td class="whitespace-nowrap px-4 py-3 text-right text-sm font-medium tabular-nums text-green-600 dark:text-green-400">{{ fmtCost(item.actual_cost) }}</td>
+            <td class="is-num num">{{ item.requests.toLocaleString() }}</td>
+            <td class="is-num num">{{ fmtTokens(item.input_tokens) }}</td>
+            <td class="is-num num">{{ fmtTokens(item.output_tokens) }}</td>
+            <td class="is-num num">{{ fmtTokens(item.cache_tokens) }}</td>
+            <td class="is-num num is-strong">{{ fmtTokens(item.total_tokens) }}</td>
+            <td class="is-num num is-strong">{{ fmtCost(item.actual_cost) }}</td>
+            <td class="utr__go"><Icon name="chevronRight" size="xs" /></td>
           </tr>
         </tbody>
       </table>
@@ -87,6 +76,7 @@ import { formatCompactNumber, formatUsdTotal } from '@/utils/format'
 import type { UserBreakdownItem } from '@/types'
 import Select from '@/components/common/Select.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import Icon from '@/components/icons/Icon.vue'
 
 const props = defineProps<{
   startDate: string
@@ -116,13 +106,6 @@ const limitOptions = [
   { value: 200, label: 'Top 200' },
 ]
 
-// 前三名金/银/铜徽章
-const RANK_BADGE_CLASSES = [
-  'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-400',
-  'bg-gray-200 text-gray-600 dark:bg-gray-500/20 dark:text-gray-300',
-  'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400',
-]
-
 const items = ref<UserBreakdownItem[]>([])
 const loading = ref(false)
 const sortBy = ref<SortKey>('total_tokens')
@@ -131,6 +114,10 @@ let reqSeq = 0
 
 const fmtTokens = (v: number) => formatCompactNumber(v)
 const fmtCost = (v: number) => formatUsdTotal(v)
+/** The name breaks before its "@" first ("name" over "@domain"), never mid-word. */
+const nameOf = (item: UserBreakdownItem) => item.email || `User #${item.user_id}`
+const nameHead = (item: UserBreakdownItem) => (nameOf(item).indexOf('@') > 0 ? nameOf(item).slice(0, nameOf(item).indexOf('@')) : nameOf(item))
+const nameAt = (item: UserBreakdownItem) => (nameOf(item).indexOf('@') > 0 ? nameOf(item).slice(nameOf(item).indexOf('@')) : '')
 
 const setSort = (key: SortKey) => {
   if (sortBy.value === key) return
@@ -170,3 +157,105 @@ watch(
 
 defineExpose({ reload: load })
 </script>
+
+<style scoped>
+/* Colours only from the theme tokens (ink, lines, row hover); figures in ink, no medal or metric colours. */
+.utr__bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 10px var(--cell-pad-x, 16px);
+}
+.utr__count {
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+}
+.utr__table {
+  width: 100%;
+  min-width: max-content;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+.utr__table th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.utr__table th.is-sort {
+  cursor: pointer;
+  user-select: none;
+}
+.utr__table th.is-sort:hover,
+.utr__table th.is-on {
+  color: var(--ink-1);
+}
+.utr__table td {
+  padding: 11px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.utr__table tbody tr:first-child td {
+  border-top: 0;
+}
+.utr__table .is-num {
+  text-align: right;
+}
+.utr__table td.is-strong {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.utr__table .utr__rk {
+  width: 56px;
+  padding-left: var(--cell-pad-x, 16px);
+  color: var(--ink-3);
+}
+.utr__table .utr__user {
+  min-width: 180px;
+  max-width: 300px;
+  white-space: normal;
+}
+.utr__name {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.utr__id {
+  margin-left: 6px;
+  color: var(--ink-3);
+}
+.utr__table .utr__go {
+  width: 32px;
+  padding-left: 0;
+  color: var(--ink-4);
+}
+.utr__row {
+  cursor: pointer;
+}
+/* Touch: a row is a 44px target at least. */
+@media (pointer: coarse) {
+  .utr__table td {
+    padding-block: 13px;
+  }
+}
+.utr__row:hover td {
+  background: var(--color-bg-row-hover);
+}
+.utr__row:hover .utr__go {
+  color: var(--ink-2);
+}
+.utr__row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.utr__table .utr__state {
+  padding: 48px 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+</style>

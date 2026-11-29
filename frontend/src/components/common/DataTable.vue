@@ -1313,8 +1313,8 @@ defineExpose({
   outline-offset: -2px;
 }
 /* Phones: the cells sit 12px from their edges whatever the column count; the frozen identity column (the first one,
-   after any check box) is clamp(120px, 36vw, 160px) wide and cuts its lines with "…"; the frozen actions column is a
-   44px square for the row's "⋯". */
+   after any check box) is clamp(120px, 36vw, 160px) wide and wraps a word too long for it (no "…"); the frozen actions
+   column is a 44px square for the row's "⋯". */
 @media (max-width: 767px) {
   .dt-layout-table {
     --table-identity-width: clamp(120px, 36vw, 160px);
@@ -1329,7 +1329,7 @@ defineExpose({
     min-width: var(--table-identity-width);
     max-width: var(--table-identity-width);
     overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
   }
   .dt-layout-table :deep(.sticky-col-right) {
     width: 44px;
