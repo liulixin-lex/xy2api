@@ -18,7 +18,7 @@
  * and the refresh button (its ring counts down `refresh-interval`). `bulk` swaps the bar's content for the #bulk
  * slot in place. Popovers opened from the bar must mount on body (UiPopover, UiMenu and Select do).
  */
-import { inject, onBeforeUnmount, useSlots, watch, watchEffect } from 'vue'
+import { inject, onBeforeUnmount, onUpdated, useSlots, watch, watchEffect } from 'vue'
 import { createShellBar, SHELL_BAR_KEY, type ShellStamp } from './shellBar'
 
 const props = withDefaults(
@@ -67,6 +67,15 @@ watchEffect(() => {
         }
   state.bulk = props.bulk && !!slots.bulk
   state.onBulkClear = () => emit('clear-bulk')
+  state.slots.scope = !!slots.scope
+  state.slots.filters = !!slots.filters
+  state.slots.actions = !!slots.actions
+})
+
+// The slots are not reactive, so the effect above misses a slot that comes or goes with the page's own state (the
+// chosen filters' chips, say) while the props stay put; the page re-renders this bar when its slots change.
+onUpdated(() => {
+  state.bulk = props.bulk && !!slots.bulk
   state.slots.scope = !!slots.scope
   state.slots.filters = !!slots.filters
   state.slots.actions = !!slots.actions
