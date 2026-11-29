@@ -430,6 +430,8 @@ onMounted(loadInitial)
 }
 .pa-panel {
   display: grid;
+  /* One column no wider than the page: the events table scrolls inside its paper, never the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .pa-sec {

@@ -2353,6 +2353,8 @@ onUnmounted(() => {
    paper. Square structure, hairlines, colour only for state. */
 .rc {
   display: grid;
+  /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .rc-loading {
@@ -2694,8 +2696,13 @@ onUnmounted(() => {
   color: var(--ink-3);
   font-size: var(--fs-small);
 }
+.rc-when__k {
+  flex: none;
+  white-space: nowrap;
+}
 .rc-when__in {
   width: 200px;
+  min-width: 0;
   height: 32px;
   font-size: var(--fs-small);
 }
