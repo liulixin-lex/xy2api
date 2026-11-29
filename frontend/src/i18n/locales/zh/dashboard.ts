@@ -836,6 +836,8 @@ export default {
       disable: '禁用',
       featureDisabled: '功能未开放',
       featureDisabledHint: '管理员尚未开放双因素认证功能',
+      statusLoadFailed: '读取状态失败',
+      retry: '重试',
       setupTitle: '设置双因素认证',
       setupStep1: '使用认证器应用扫描下方二维码',
       setupStep2: '输入应用显示的 6 位验证码',
