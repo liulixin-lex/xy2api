@@ -1,0 +1,43 @@
+/* =====================================================================
+   User usage page (batch 4). Built on the admin usage page's papers (admin/usage/usage.css: .ux insight paper,
+   .ux-list list paper, the request drawer's .uq-* parts); only the user's own bits are here.
+   ===================================================================== */
+
+/* The filters' glass popover under the bar's "Filters" button (≥1024), as the admin page's */
+.uu-fpop { width: min(720px, calc(100vw - 32px)); max-width: min(720px, calc(100vw - 32px)) !important; }
+.uu-fpop__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+.uu-fpop__grid > * { min-width: 0 !important; width: auto !important; }
+.uu-fpop__foot { display: flex; justify-content: flex-end; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+
+/* The list paper's head: tabs (or the title) on the left */
+.uu-list__title { margin: 0; font-size: var(--fs-ui); font-weight: var(--fw-strong); color: var(--ink-1); }
+
+/* The request drawer's key–value list */
+.uu-kv { display: flex; flex-direction: column; margin: 0; }
+.uu-kv > div { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 12px; align-items: baseline; min-height: 32px; padding: 6px 0; border-top: 1px solid var(--line); font-size: var(--fs-small); }
+.uu-kv > div:first-child { border-top: 0; }
+.uu-kv dt { color: var(--ink-3); }
+.uu-kv dd { margin: 0; color: var(--ink-1); overflow-wrap: anywhere; }
+
+/* The errors tab's table sits flat on the list paper */
+.ux-list .uu-errors .card { box-shadow: none; border: 0; border-radius: 0; }
+.uu-warn { color: var(--warn-ink); }
+
+/* The average duration cell: a static figure like the dashboard's balance; on a phone its own row on top */
+.uu .ux-kpis > [data-kpi="dur"] .kpi__sub { margin-top: 10px; }
+@media (max-width: 820px) {
+  .uu .ux-kpis > [data-kpi="dur"] {
+    grid-column: 1 / -1; grid-row: 1; padding: 12px var(--cell-pad-x) 0; border-right: 0;
+    display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center;
+  }
+  .uu .ux-kpis > [data-kpi="dur"] .kpi__lab { grid-column: 1; grid-row: 1; }
+  .uu .ux-kpis > [data-kpi="dur"] .kpi__val { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 24px; }
+  .uu .ux-kpis > [data-kpi="dur"] .kpi__sub { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0 0 4px; }
+}
+
+/* The export tasks (shared panel, still in the old card dress): flat on the list paper, a band with a hairline under it */
+.uu-exports > section { margin: 0; padding: 14px var(--cell-pad-x); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.uu-exports h3 { color: var(--ink-1); font-size: var(--fs-ui); font-weight: var(--fw-strong); }
+.uu-exports p { color: var(--ink-2); }
+.uu-exports [role='alert'] { color: var(--err-ink); }
+.uu-exports ul > li { border-color: var(--line); }

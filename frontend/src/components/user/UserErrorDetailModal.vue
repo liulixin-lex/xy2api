@@ -22,7 +22,7 @@
           <p class="mt-0.5 text-gray-900 [overflow-wrap:anywhere] dark:text-dark-100">
             {{ detail.key_name || '-' }}<span
               v-if="detail.key_deleted"
-              class="ml-1.5 inline-flex items-center rounded px-1 py-px align-middle text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30"
+              class="ml-1.5 text-xs font-medium" style="color: var(--warn-ink)"
             >{{ t('usage.errors.keyDeleted') }}</span>
           </p>
         </div>
@@ -68,13 +68,13 @@
       <!-- Message -->
       <div v-if="detail.message">
         <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.message') }}</span>
-        <p class="mt-0.5 text-gray-900 dark:text-dark-100 break-all">{{ detail.message }}</p>
+        <p class="mt-0.5 text-gray-900 dark:text-dark-100 wrap-anywhere">{{ detail.message }}</p>
       </div>
 
       <!-- Error Body -->
       <div v-if="detail.error_body">
         <span class="font-medium text-gray-500 dark:text-dark-400">{{ t('usage.errors.detail.responseBody') }}</span>
-        <pre class="mt-1 overflow-auto max-h-[40vh] whitespace-pre-wrap break-all rounded-lg bg-gray-50 dark:bg-dark-900 border border-gray-200 dark:border-dark-700 p-3 text-xs text-gray-800 dark:text-dark-200">{{ detail.error_body }}</pre>
+        <pre class="mt-1 overflow-auto max-h-[40vh] whitespace-pre-wrap wrap-anywhere rounded-lg bg-gray-50 dark:bg-dark-900 border border-gray-200 dark:border-dark-700 p-3 text-xs text-gray-800 dark:text-dark-200">{{ detail.error_body }}</pre>
       </div>
     </div>
   </BaseDialog>

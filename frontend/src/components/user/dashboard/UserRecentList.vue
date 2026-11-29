@@ -1,0 +1,47 @@
+<template>
+  <section class="dash-cell ud-rec" :aria-label="t('dashboard.recentUsage')" data-testid="ud-recent">
+    <header class="cell-head">
+      <h2 class="cell-head__title">{{ t('dashboard.recentUsage') }}</h2>
+      <span v-if="rangeText" class="dash-days num">{{ rangeText }}</span>
+      <span class="cell-head__spacer"></span>
+      <button type="button" class="dash-ulist__rank ud-rec__all" data-testid="ud-recent-all" @click="emit('all')">
+        {{ t('dashboard.viewAllUsage') }}<Icon name="chevronRight" size="xs" />
+      </button>
+    </header>
+    <div v-if="rows && rows.length" class="ud-rec__rows" role="list">
+      <div v-for="r in rows" :key="r.id" class="ud-rec__row" role="listitem" data-testid="ud-recent-row">
+        <span class="ud-rec__t num">{{ formatShortTime(r.created_at) }}</span>
+        <span class="ud-rec__nm">
+          <span class="ud-rec__model">{{ r.model }}</span>
+          <span v-if="r.api_key?.name" class="ud-rec__key">{{ r.api_key.name }}</span>
+        </span>
+        <span class="ud-rec__tok num">{{ compact(r.input_tokens + r.output_tokens, 'tokens') }}</span>
+        <span class="ud-rec__cost num">
+          <b>{{ money4(r.actual_cost) }}</b>
+          <span>{{ t('admin.insight.read.standard') }} {{ money4(r.total_cost) }}</span>
+        </span>
+      </div>
+    </div>
+    <div v-else-if="rows" class="empty"><p class="empty__t">{{ t('dashboard.noUsageRecords') }}</p></div>
+  </section>
+</template>
+
+<script setup lang="ts">
+/*
+ * The newest records of the dashboard's range: time, model (with the key it used), input + output Token, the charge
+ * and the standard cost under it. "View all" opens the usage page on the same dates.
+ */
+import { useI18n } from 'vue-i18n'
+import Icon from '@/components/icons/Icon.vue'
+import type { UsageLog } from '@/types'
+import { compact } from '@/components/admin/insight/insightFormat'
+import { formatShortTime } from '@/components/admin/account/table/accountTime'
+
+defineProps<{
+  rows: UsageLog[] | null
+  rangeText?: string
+}>()
+const emit = defineEmits<{ (e: 'all'): void }>()
+const { t } = useI18n()
+const money4 = (n: number | null | undefined) => `$${(Number.isFinite(n) ? (n as number) : 0).toFixed(4)}`
+</script>

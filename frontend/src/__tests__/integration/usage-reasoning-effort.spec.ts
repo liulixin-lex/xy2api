@@ -161,7 +161,6 @@ vi.mock('vue-router', () => ({
 }))
 
 const layoutStub = { template: '<div><slot /></div>' }
-const chartStub = { template: '<div />' }
 const iconStub = { template: '<span />' }
 const adminFiltersStub = defineComponent({
   template: '<div><slot name="after-reset" /></div>',
@@ -222,11 +221,6 @@ const sharedPageStubs = {
   Select: true,
   DateRangePicker: true,
   Icon: iconStub,
-  UsageStatsCards: chartStub,
-  ModelDistributionChart: chartStub,
-  GroupDistributionChart: chartStub,
-  EndpointDistributionChart: chartStub,
-  TokenUsageTrend: chartStub,
   IpGeoCell: true,
   EmptyState: true,
 }
@@ -264,13 +258,14 @@ describe('usage reasoning effort page display', () => {
     localStorage.clear()
   })
 
+  // Batch 4: the user page writes the reasoning effort under the model (its own column is in the column settings).
   it('user usage page only shows the requested reasoning effort', async () => {
     const wrapper = mount(UserUsageView, {
       global: { stubs: sharedPageStubs },
     })
     await flushPromises()
 
-    const cell = reasoningCellText(wrapper)
+    const cell = wrapper.get('[data-testid="usage-model-steps"]').text()
     expect(cell).toContain('Max')
     expect(cell).not.toContain('XHigh')
     expect(cell).not.toContain('→')

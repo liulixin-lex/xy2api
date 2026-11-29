@@ -91,6 +91,10 @@
 
         <template #cell-api_key="{ row }">
           <TableIdentityCell v-if="identityKey === 'api_key' && row.api_key?.name" :primary="row.api_key.name" />
+          <div v-else-if="twoLine" class="cell2" data-testid="usage-key-cell">
+            <span class="cell2__main">{{ row.api_key?.name || '—' }}</span>
+            <span class="cell2__sub">{{ groupLabel(row, showFallbackOrigin) || '—' }}</span>
+          </div>
           <span v-else-if="row.api_key?.name" class="block break-words text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]">{{ row.api_key.name }}</span>
           <CellEmpty v-else />
         </template>
@@ -122,6 +126,10 @@
                 :style="i > 0 && isMappingChain(row) ? `padding-left: ${i * 0.75}rem` : ''"
               ><span v-if="i > 0" class="mr-0.5">↳</span>{{ step }}</div>
             </div>
+            <span v-else-if="twoLine && !isAdmin" class="cell2" data-testid="usage-model-steps">
+              <span class="cell2__main">{{ row.model }}</span>
+              <span class="cell2__sub">{{ requestTypeLabel(row, t) }}<template v-if="row.native_compaction_v2"> · {{ t('usage.nativeCompactionV2') }}</template><template v-if="row.reasoning_effort"> · {{ formatReasoningEffort(row.reasoning_effort) }}</template></span>
+            </span>
             <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="usage-model-steps">{{ row.model }}</span>
             <div
               v-if="isAdmin && hasModelAudit(row)"
@@ -186,6 +194,7 @@
               </span>
             </span>
           </div>
+          <span v-else-if="twoLine" class="text-sm">{{ groupLabel(row, showFallbackOrigin) || '—' }}</span>
           <div v-else class="flex items-center gap-1.5">
             <span v-if="groupLabel(row, showFallbackOrigin)" class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
               {{ groupLabel(row, showFallbackOrigin) }}
@@ -213,7 +222,8 @@
         </template>
 
         <template #cell-stream="{ row }">
-          <div class="flex items-center gap-1">
+          <span v-if="twoLine" class="text-sm" data-testid="request-type-badge">{{ requestTypeLabel(row, t) }}<template v-if="row.native_compaction_v2"> · {{ t('usage.nativeCompactionV2') }}</template></span>
+          <div v-else class="flex items-center gap-1">
             <span data-testid="request-type-badge" class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
               {{ requestTypeLabel(row, t) }}
             </span>
@@ -228,7 +238,8 @@
         </template>
 
         <template #cell-billing_mode="{ row }">
-          <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getBillingModeBadgeClass(getDisplayBillingMode(row))">
+          <span v-if="twoLine" class="text-sm">{{ getBillingModeLabel(getDisplayBillingMode(row), t) }}</span>
+          <span v-else class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getBillingModeBadgeClass(getDisplayBillingMode(row))">
             {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
           </span>
         </template>
@@ -237,7 +248,7 @@
         <template #cell-tokens="{ row }">
           <!-- Admin: the total (a subtotal word when some of the four kinds are missing) over ↑in ↓out, cache read and
                write in the metric inks; the breakdown tip on the total (mouse), the full breakdown in the drawer. -->
-          <div v-if="isAdmin" class="cell2 is-num" data-testid="usage-token-cell">
+          <div v-if="isAdmin || twoLine" class="cell2 is-num" data-testid="usage-token-cell">
             <span v-if="isUnbilled(row) && row.input_tokens == null && row.output_tokens == null" class="cell2__main usage-muted">—</span>
             <template v-else-if="isImageUsage(row)">
               <span class="cell2__main num">{{ row.image_count }}{{ t('usage.imageUnit') }}</span>
@@ -336,7 +347,7 @@
         <template #cell-cost="{ row }">
           <!-- Admin: charged over the standard cost and the account's billing; the breakdown tip and the tier details on
                the small icon, as before. -->
-          <div v-if="isAdmin" class="cell2 is-num">
+          <div v-if="isAdmin || twoLine" class="cell2 is-num">
             <template v-if="isUnbilled(row) && row.actual_cost == null">
               <span class="cell2__main usage-muted" data-testid="usage-unbilled">{{ t('admin.insight.usage.cell.unbilled') }}</span>
               <span v-if="unbilledWord(row, t)" class="cell2__sub">{{ unbilledWord(row, t) }}</span>
@@ -419,6 +430,19 @@
             </span>
             <span v-if="props.showTokenSpeed && hasUsageTokenMetrics(row)" class="cell2__sub num" data-testid="usage-token-speed">{{ formatTokenSpeed(row) }}</span>
           </div>
+          <!-- The user page's two lines: the first token (a status ink only past its threshold) over the duration and the
+               output rate when the setting is on. -->
+          <div v-else-if="twoLine" class="cell2 is-num" data-testid="usage-latency-cell">
+            <span
+              data-testid="usage-latency-first-token"
+              class="cell2__main num"
+              :class="row.first_token_ms != null ? sevClass(firstTokenSeverity(row.first_token_ms)) : 'usage-muted'"
+            >{{ row.first_token_ms != null ? formatLatency(row.first_token_ms) : '—' }}</span>
+            <span class="cell2__sub num">
+              <span data-testid="usage-latency-duration" :class="row.duration_ms != null ? sevClass(durationSeverity(row.duration_ms)) : ''">{{ t('admin.insight.usage.cell.total') }} {{ formatLatency(row.duration_ms) }}</span>
+              <template v-if="props.showTokenSpeed && hasUsageTokenMetrics(row)"> · <span data-testid="usage-token-speed">{{ formatTokenSpeed(row) }}</span></template>
+            </span>
+          </div>
           <div v-else class="flex items-stretch gap-2" data-testid="usage-latency-cell">
             <span
               class="w-1 shrink-0 rounded-full"
@@ -460,6 +484,7 @@
               <span class="cell2__main num">{{ formatListDateTime(value) }}</span>
               <span class="cell2__sub num">#{{ row.id }}</span>
             </span>
+            <span v-else-if="twoLine" class="cell2"><span class="cell2__main num">{{ formatListDateTime(value) }}</span></span>
             <span v-else class="text-sm tabular-nums text-gray-600 dark:text-gray-400">{{ formatListDateTime(value) }}</span>
             <button
               v-if="desktop && !mouseFirst"
@@ -694,6 +719,11 @@ interface Props {
   viewer?: 'admin' | 'user'
   /** The page shows the detail itself (the admin request drawer): a row click and the detail buttons emit `open`. */
   rowOpen?: boolean
+  /**
+   * The user page in the redesign's list language (batch 4): the admin page's two-line cells for its own columns (key
+   * over group, model over type, Token, cost, first token over duration) in ink, no coloured badges.
+   */
+  twoLine?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -709,7 +739,8 @@ const props = withDefaults(defineProps<Props>(), {
   showEndToEnd: false,
   flat: false,
   viewer: 'user',
-  rowOpen: false
+  rowOpen: false,
+  twoLine: false
 })
 const emit = defineEmits<{
   userClick: [userID: number, email?: string]
