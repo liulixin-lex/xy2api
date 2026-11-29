@@ -114,7 +114,8 @@ function place(animate: boolean) {
 }
 
 /* The thumb is measured in the next frame, with the frame's own layout, never right after the choice changes: a page
-   that re-renders on that change (a filter switching a whole-page table) would otherwise lay out twice. */
+   that re-renders on that change (a filter switching a whole-page table) would otherwise lay out twice. Mounting, a
+   resize and the fonts arriving go through the same frame. */
 let frame = 0
 let frameAnimates = false
 function placeSoon(animate: boolean) {
@@ -137,13 +138,13 @@ watch(
 )
 
 onMounted(() => {
-  place(false)
+  placeSoon(false)
   if (typeof ResizeObserver !== 'undefined' && root.value) {
-    observer = new ResizeObserver(() => place(false))
+    observer = new ResizeObserver(() => placeSoon(false))
     observer.observe(root.value)
   }
   // Web fonts change the labels' widths once they arrive.
-  void document.fonts?.ready.then(() => place(false))
+  void document.fonts?.ready.then(() => placeSoon(false))
 })
 
 onBeforeUnmount(() => {

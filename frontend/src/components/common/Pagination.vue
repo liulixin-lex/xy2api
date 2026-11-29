@@ -278,7 +278,8 @@ async function fitPages() {
   }
 }
 /* The row is measured in the next frame, with that frame's layout: a new total arrives with a new list, and reading the
-   row's width right then would lay the whole page out once more (a full-page table switching filters). */
+   row's width right then would lay the whole page out once more (a full-page table switching filters). The first fit
+   and a resize go through the same frame (one measure however many ask in it). */
 let fitFrame = 0
 function fitSoon() {
   if (fitFrame) return
@@ -293,14 +294,14 @@ watch(() => [props.page, props.total, props.pageSize, coarse.value], fitSoon)
 let observer: ResizeObserver | null = null
 let lastWidth = -1
 onMounted(() => {
-  void fitPages()
+  fitSoon()
   if (typeof ResizeObserver === 'undefined' || !wideRef.value?.parentElement) return
   // Its width only: fewer pages can change the row's height (a line of its own on touch), which must not refit.
   observer = new ResizeObserver(([entry]) => {
     const width = Math.round(entry.contentRect.width)
     if (width === lastWidth) return
     lastWidth = width
-    void fitPages()
+    fitSoon()
   })
   observer.observe(wideRef.value.parentElement)
 })
