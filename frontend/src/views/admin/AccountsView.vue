@@ -1372,6 +1372,8 @@ const loadAccountDetails = async (account: Pick<AccountListItem, 'id'>): Promise
   }
 }
 const handleEdit = async (account: Pick<AccountListItem, 'id'>) => {
+  // Every way into the full editor (row button, row menu, drawer, quality panel) needs the manage permission.
+  if (!canManage.value) return
   const detail = await loadAccountDetails(account)
   if (!detail) return
   edAcc.value = detail

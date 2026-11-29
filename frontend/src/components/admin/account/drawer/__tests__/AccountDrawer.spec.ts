@@ -64,4 +64,16 @@ describe('AccountDrawer', () => {
     expect(wrapper.emitted('open-quality')![0][1]).toBe(2)
     wrapper.unmount()
   })
+
+  // Review item 4: viewers keep overview, quality and usage; the edit tab and its full-editor entry are not offered.
+  it('offers a viewer no edit tab and shows the overview for a stale edit tab', async () => {
+    const wrapper = mountDrawer({ canManage: false, tab: 'edit' })
+    await flushPromises()
+    const tabs = [...document.querySelectorAll<HTMLElement>('[data-test="drawer-tabs"] [data-value]')].map((el) => el.dataset.value)
+    expect(tabs).toEqual(['overview', 'quality', 'usage'])
+    expect(document.querySelector('[data-test="drawer-edit"]')).toBeNull()
+    expect(document.querySelector('[data-test="edit-full"]')).toBeNull()
+    expect(wrapper.findComponent({ name: 'AccountDrawerOverview' }).exists()).toBe(true)
+    wrapper.unmount()
+  })
 })
