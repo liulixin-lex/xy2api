@@ -101,7 +101,7 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     const brand = oklch(hex(css, '--brand'))[2]
     expect(hueGap(oklch(hex(css, '--m-cost'))[2], brand)).toBeGreaterThanOrEqual(18)
     expect(hueGap(oklch(hex(css, '--err'))[2], brand)).toBeGreaterThanOrEqual(30)
-    expect(hueGap(oklch(hex(css, '--warn'))[2], brand)).toBeGreaterThanOrEqual(18)
+    expect(hueGap(oklch(hex(css, '--warn'))[2], brand)).toBeGreaterThanOrEqual(25)
   })
 
   it('the meaning colours are saturated (round 9 had calmed the dark ones; mean chroma .136 there)', () => {
