@@ -107,6 +107,27 @@ describe('admin ticket list', () => {
     await rows[1].trigger('click')
     expect(mocks.push).toHaveBeenCalledWith('/admin/support-tickets/2')
   })
+  // 3F: on a phone the list takes the list pages' phone toolbar: the keyword, the status and the category in the
+  // filter sheet, a chosen one as a removable chip under the toolbar (the default "not closed" is no chip).
+  it('filters from the phone toolbar and shows a chosen status as a chip', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: !/min-width/.test(query), media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }) as unknown as MediaQueryList)
+    const wrapper = mount(SupportTicketsView, { global: { stubs: { ...stubs, BottomSheet: { props: ['show'], template: '<div><slot /></div>' } } } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ticket-keyword-row"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="table-toolbar-phone"]').exists()).toBe(true)
+    expect(wrapper.find('.chip').exists()).toBe(false)
+    await wrapper.get('[data-testid="ticket-status-filter"] [data-value="closed"]').trigger('click')
+    await flushPromises()
+    expect(mocks.listTickets).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'closed' }))
+    expect(wrapper.get('.chip').text()).toContain('supportTickets.status.closed')
+    await wrapper.get('.chip .chip__x').trigger('click')
+    await flushPromises()
+    expect(mocks.listTickets).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'open' }))
+    media.mockRestore()
+  })
 })
 
 describe('admin ticket detail', () => {

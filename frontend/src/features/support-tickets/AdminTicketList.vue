@@ -1,10 +1,38 @@
 <template>
   <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value" data-testid="admin-ticket-list">
+    <!-- A phone (mobile list plan): the list pages' phone toolbar, the status and the category in its bottom sheet. -->
+    <template v-if="phone" #filters>
+      <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="clearSheetFilters">
+        <template #search>
+          <label class="table-toolbar__search-box">
+            <span class="sr-only">{{ t('supportTickets.filters.keywordPlaceholder') }}</span>
+            <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+            <input :value="keyword" type="text" :placeholder="t('supportTickets.filters.keywordPlaceholder')" class="table-toolbar__input" data-testid="ticket-keyword-phone" @input="onKeyword(($event.target as HTMLInputElement).value)" />
+          </label>
+        </template>
+        <template #sheet>
+          <div class="ld-sheet__field">
+            <span class="ld-sheet__k">{{ t('supportTickets.columns.status') }}</span>
+            <Select v-model="status" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-status-filter" />
+          </div>
+          <div v-if="categories.length" class="ld-sheet__field">
+            <span class="ld-sheet__k">{{ t('supportTickets.filters.allCategories') }}</span>
+            <Select v-model="category" :options="categoryOptions" :aria-label="t('supportTickets.filters.allCategories')" data-testid="ticket-category-filter" />
+          </div>
+        </template>
+        <template #tags>
+          <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeSheetChip(chip.key)" />
+        </template>
+        <template #info>
+          <span>{{ t('common.table.count', { n: total.toLocaleString() }) }}</span>
+        </template>
+      </TableToolbar>
+    </template>
+
     <template #table>
-      <!-- The paper's first block (batch 3 page guide §1): the keyword, the status, the category, the range. -->
-      <ListToolRow :search="keyword" :placeholder="t('supportTickets.filters.keywordPlaceholder')" :range="pageRange" data-testid="ticket-keyword-row" @update:search="onKeyword">
-        <UiSegmented v-if="!phone" v-model="status" size="sm" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-status-filter" />
-        <Select v-else v-model="status" size="sm" class="tk-filter" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-status-filter" />
+      <!-- From 768px the paper's first block (batch 3 page guide §1): the keyword, the status, the category, the range. -->
+      <ListToolRow v-if="!phone" :search="keyword" :placeholder="t('supportTickets.filters.keywordPlaceholder')" :range="pageRange" data-testid="ticket-keyword-row" @update:search="onKeyword">
+        <UiSegmented v-model="status" size="sm" :options="statusOptions" :aria-label="t('supportTickets.columns.status')" data-testid="ticket-status-filter" />
         <Select v-if="categories.length" v-model="category" size="sm" class="tk-filter" :options="categoryOptions" :aria-label="t('supportTickets.filters.allCategories')" data-testid="ticket-category-filter" />
       </ListToolRow>
 
@@ -78,6 +106,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
+import Icon from '@/components/icons/Icon.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
@@ -179,6 +210,22 @@ const pageRange = computed(() => ({
   to: Math.min(page.value * pageSize.value, total.value),
   total: total.value
 }))
+
+/** A phone's chosen filters under its toolbar: a status other than the default "not closed", a category. */
+const sheetChips = computed(() => {
+  const chips: { key: 'status' | 'category'; label: string; value: string }[] = []
+  if (status.value !== 'open') chips.push({ key: 'status', label: t('supportTickets.columns.status'), value: statusOptions.value.find((o) => o.value === status.value)?.label ?? status.value })
+  if (category.value) chips.push({ key: 'category', label: t('supportTickets.columns.category'), value: category.value })
+  return chips
+})
+function removeSheetChip(key: 'status' | 'category') {
+  if (key === 'status') status.value = 'open'
+  else category.value = ''
+}
+function clearSheetFilters() {
+  status.value = 'open'
+  category.value = ''
+}
 
 function reload() {
   page.value = 1
