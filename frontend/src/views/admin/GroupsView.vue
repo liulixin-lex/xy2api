@@ -138,7 +138,7 @@
             <!-- From 768px two lines: the alias pill and the name, then the platform, the type and the id. On a phone the
                  frozen identity column (the alias pill on its second line). -->
             <template #cell-name="{ row, value }">
-              <div v-if="!phone" class="ld-c gd-identity" data-test="group-name">
+              <div v-if="!phone" class="ld-c gd-identity table-identity-box" data-test="group-name">
                 <span class="ld-c__p ld-c__p--strong"><GroupAliasPill :group="row" class="mr-2 align-top" />{{ value }}</span>
                 <span class="ld-c__s">{{ nameLine(row) }}</span>
               </div>
@@ -7120,6 +7120,17 @@ onUnmounted(() => {
 /* The standard billing type is every ordinary group's: quieter than a subscription, which carries its limits */
 .gd-plain {
   color: var(--ink-3);
+}
+/* Round 10: the frozen name wraps (the cell is nowrap): a long name made the frozen column so wide that the columns
+   scrolling beside it had no room to be seen whole. From 1024px DataTable caps it at 40% of the table's width
+   (.table-identity-box); below, 240px as the other pages. */
+.gd-identity {
+  white-space: normal;
+}
+@media (max-width: 1023.98px) {
+  .gd-identity {
+    max-width: 240px;
+  }
 }
 /* A phone's frozen name takes taps over the cell's own padding (6px), not 10px: a long name that sets the row's
    height left the old hit area 4px inside the next row (round 10). */

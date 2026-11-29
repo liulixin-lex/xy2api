@@ -87,6 +87,13 @@ describe('admin pages A: round 10 layout rules', () => {
     expect(file(name)).toMatch(new RegExp(`\\.${cls} \\{[^}]*white-space: normal`))
   })
 
+  it('groups: the frozen name wraps and takes the frozen-identity cap (40% from 1024px, 240px below)', () => {
+    const groups = file('/GroupsView.vue')
+    expect(groups).toMatch(/class="ld-c gd-identity table-identity-box"/)
+    expect(groups).toMatch(/\.gd-identity \{\s*white-space: normal;/)
+    expect(blocks(groups, /@media \(max-width: 1023\.98px\)/).join('\n')).toMatch(/\.gd-identity \{\s*max-width: 240px;/)
+  })
+
   it('groups: the phone name\'s touch area stays inside its row (6px, the cell padding)', () => {
     const groups = file('/GroupsView.vue')
     expect(groups).not.toMatch(/\[@media\(pointer:coarse\)\]:-my-2\.5/)
