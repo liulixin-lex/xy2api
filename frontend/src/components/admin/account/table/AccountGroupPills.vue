@@ -17,18 +17,18 @@
   >
     <span v-if="!groups.length" class="pill pill--empty" aria-hidden="true" data-test="group-pill-empty"><Icon name="plus" size="xs" /></span>
     <span v-for="pill in shownPills" :key="pill.group.id" class="pill" :class="{ 'pill--nodot': !pill.state }" :data-pf="pill.pf" :data-group-id="pill.group.id" aria-hidden="true" data-test="group-pill">
-      <span v-if="pill.state" class="pill__dot"><StatusDot :tone="DOT_TONES[pill.state]" /></span>
+      <span v-if="pill.state" class="pill__dot"><span class="status-dot" :class="`status-dot--${DOT_TONES[pill.state]}`" aria-hidden="true"></span></span>
       <span class="pill__text" :class="{ 'pill__text--latin': pill.latin }">{{ pill.text }}</span>
     </span>
     <span v-if="rest.length" class="pill pill--more" :class="{ 'pill--nodot': !restWorst }" aria-hidden="true" data-test="group-pill-more">
-      <span v-if="restWorst" class="pill__dot"><StatusDot :tone="DOT_TONES[restWorst.state]" /></span>
+      <span v-if="restWorst" class="pill__dot"><span class="status-dot" :class="`status-dot--${DOT_TONES[restWorst.state]}`" aria-hidden="true"></span></span>
       <span class="pill__text">+{{ rest.length }}</span>
     </span>
     <BottomSheet v-if="sheetMounted" :show="sheetOpen" :title="t('admin.accounts.table.groupsSheetTitle', { name: account.name })" test-id="groups-sheet" @close="sheetOpen = false">
       <ul v-if="groups.length" class="gsheet">
         <li v-for="item in sheetItems" :key="item.group.id">
           <button v-if="item.state" type="button" class="gsheet__item" :data-group-id="item.group.id" data-test="groups-sheet-item" @click="openGroup(item.group.id)">
-            <StatusDot :tone="DOT_TONES[item.state]" />
+            <span class="status-dot" :class="`status-dot--${DOT_TONES[item.state]}`" aria-hidden="true"></span>
             <span class="gsheet__name">{{ item.group.name }}</span>
             <span class="gsheet__state">{{ stateLabel(item.state) }}</span>
           </button>
@@ -76,7 +76,7 @@
           data-test="group-pill-dot"
           @click="hush(`pill:${pill.group.id}`); emit('open-quality', pill.group.id)"
         >
-          <StatusDot :tone="DOT_TONES[pill.state]" />
+          <span class="status-dot" :class="`status-dot--${DOT_TONES[pill.state]}`" aria-hidden="true"></span>
         </button>
         <button
           type="button"
@@ -102,7 +102,7 @@
         :data-quality-opener="qualityOpenerKey(account.id, restWorst.group.id)"
         @click="hush('more'); emit('open-quality', restWorst.group.id)"
       >
-        <StatusDot :tone="DOT_TONES[restWorst.state]" />
+        <span class="status-dot" :class="`status-dot--${DOT_TONES[restWorst.state]}`" aria-hidden="true"></span>
       </button>
       <button
         type="button"
@@ -133,7 +133,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
+import type { StatusDotTone } from '@/components/common/StatusDot.vue'
 import { iqModelLabel } from '@/components/admin/account/iqCheckPresentation'
 import { usePointerCoarse } from '@/composables/usePointerCoarse'
 import { qualityOpenerKey } from '@/composables/useSchedLayers'
@@ -166,7 +166,8 @@ const emit = defineEmits<{
 const { t, te } = useI18n()
 const coarse = usePointerCoarse()
 
-// Trial is blue (info); unknown keeps the grey of the former "observing".
+// Trial is blue (info); unknown keeps the grey of the former "observing". The dots are StatusDot's span written in
+// place (round 10, T9): the same element and classes, without a component instance for each pill of each row.
 const DOT_TONES: Record<GroupDotState, StatusDotTone> = { ok: 'ok', back: 'back', exempt: 'exempt', trial: 'info', unknown: 'observe', stopped: 'off' }
 const stateLabel = (state: GroupDotState) => t(`admin.accounts.table.dotStates.${state}`)
 const TIP_TONES: Record<GroupDotState, TipTone> = { ok: 'ok', back: 'back', exempt: 'exempt', trial: 'info', unknown: 'observe', stopped: 'stopped' }

@@ -152,7 +152,9 @@
             <template #cell-status="{ row }">
               <div class="acell">
                 <AccountStatusCell :account="row" @show-temp-unsched="handleShowTempUnsched" />
-                <AccountStreamOnlyBadge :account="row" @cleared="mergeAccount($event as Account)" />
+                <!-- Only a row with something learned has the badge (round 10, T9): it shows nothing otherwise, and each
+                     instance set up a store, a permission and a watcher for every row the scroll brought in. -->
+                <AccountStreamOnlyBadge v-if="row.capability_learned?.length" :account="row" @cleared="mergeAccount($event as Account)" />
               </div>
             </template>
             <template #header-schedulable="{ column }">
