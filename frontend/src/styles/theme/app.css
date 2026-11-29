@@ -181,8 +181,11 @@
 .user-menu__contact-v { font-size: var(--fs-small); color: var(--ink-1); overflow-wrap: anywhere; }
 .menu__item { text-decoration: none; }
 .menu__item:disabled { color: var(--ink-4); cursor: default; }
+/* Touch (pointer: coarse): every kit menu on a panel (UiMenu, the account menu, the pages' own row and tool menus built
+   on .pop and .menu) has 40px items, 8px apart (mobile list plan). The one rule for them all: pages add none. */
 @media (pointer: coarse) {
-  .user-menu .menu__item { min-height: 40px; }
+  :is(.pop .menu, .pop.menu) { gap: 8px; }
+  :is(.pop .menu, .pop.menu) .menu__item { min-height: 40px; }
 }
 
 /* ---------------------------------------------------------------------

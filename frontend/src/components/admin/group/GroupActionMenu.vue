@@ -149,13 +149,4 @@ const layer = useOverlayLayer(() => props.show && !!props.group && !!props.ancho
 .gmenu-item.is-danger .menu__icon {
   color: currentColor;
 }
-/* Touch: every item 40px high, 8px apart (the menu's gap, Astra review 2). */
-@media (pointer: coarse) {
-  .gmenu {
-    gap: 8px;
-  }
-  .gmenu-item {
-    min-height: 40px;
-  }
-}
 </style>

@@ -77,8 +77,8 @@ describe('GroupActionMenu keys', () => {
   })
 })
 
-// Astra review 2: on touch the menu's 40px items are 8px apart (the .gmenu rules under pointer: coarse); batch 3: the
-// menu is the pop's material, its rows the kit's menu items.
+// Astra review 2: on touch the menu's 40px items are 8px apart; batch 3: the menu is the pop's material, its rows the
+// kit's menu items, so the theme's touch rule for kit menus on a panel (theme/app.css) sizes them.
 describe('GroupActionMenu on touch', () => {
   it('is a pop menu whose items carry the touch spacing rules', () => {
     const wrapper = mount(GroupActionMenu, {

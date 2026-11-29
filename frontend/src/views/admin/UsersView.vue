@@ -1950,17 +1950,8 @@ onUnmounted(() => {
   background: var(--color-bg-control-hover);
   color: var(--color-text-primary);
 }
-/* On touch every menu and popover list of the page (the row's, the usage sort's, the bulk one, the filter and column
-   settings): 40px items, 8px apart. */
+/* On touch the page's menus take the kit's 40px items, 8px apart (theme/app.css); here the rest of its touch sizes. */
 @media (pointer: coarse) {
-  .users-menu {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .users-menu > button {
-    min-height: 40px;
-  }
   .users-sheet__input {
     min-height: 40px;
     font-size: 16px;
