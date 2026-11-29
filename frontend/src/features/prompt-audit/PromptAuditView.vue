@@ -225,8 +225,12 @@ const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id:
 const probeResults = reactive<Record<string, PromptProbeResult>>({})
 const probingIds = ref<string[]>([])
 const showFilterDelete = ref(false)
-const deletePreview = ref<PromptDeletePreview | null>(null)
-const deletePreviewFilters = ref<PromptEventFilters | null>(null)
+/**
+ * The delete-by-filter preview with what it was read for: the dialog's criteria key and the criteria as sent (a
+ * relative window keeps the bounds resolved for this preview). Only a preview whose key matches the confirm is used.
+ */
+const deletePreviewState = ref<{ key: string; filters: PromptEventFilters; preview: PromptDeletePreview } | null>(null)
+const deletePreview = computed(() => deletePreviewState.value?.preview ?? null)
 const showBlockingConfirmation = ref(false)
 const deleteRequest = reactive<{ mode: '' | 'single' | 'batch'; ids: number[] }>({ mode: '', ids: [] })
 const loading = reactive({ config: false, runtime: false, groups: false, events: false, saving: false, detail: false, deleting: false, previewing: false })
@@ -270,17 +274,22 @@ async function loadGroups() {
   catch (error) { loadErrors.groups = errorMessage(error, 'admin.promptAudit.errors.loadGroups') }
   finally { loading.groups = false }
 }
+// Only the latest query writes the events, the paging, the selection, the error and the loading state.
+let eventsSeq = 0
 async function loadEvents() {
+  const mine = ++eventsSeq
   loading.events = true
   loadErrors.events = ''
   try {
     const result = await promptAuditAPI.listEvents(appliedFilters.value, events.page, events.page_size)
+    if (mine !== eventsSeq) return
     Object.assign(events, result)
     selectedEventIds.value = []
   } catch (error) {
+    if (mine !== eventsSeq) return
     loadErrors.events = errorMessage(error, 'admin.promptAudit.errors.loadEvents')
   } finally {
-    loading.events = false
+    if (mine === eventsSeq) loading.events = false
   }
 }
 async function loadInitial() {
@@ -396,9 +405,13 @@ async function confirmIDDelete() {
   } catch (error) { appStore.showError(errorMessage(error, 'admin.promptAudit.errors.delete')) }
   finally { loading.deleting = false }
 }
+// Every change of the criteria, and closing or opening the dialog, moves the sequence on: a preview read before it is
+// dropped when it comes back, so an old token never returns for criteria the admin has since changed.
+let previewSeq = 0
 function clearDeletePreview() {
-  deletePreview.value = null
-  deletePreviewFilters.value = null
+  previewSeq++
+  deletePreviewState.value = null
+  loading.previewing = false
 }
 function requestFilterDeletePreview() {
   clearDeletePreview()
@@ -408,31 +421,41 @@ function closeFilterDelete() {
   showFilterDelete.value = false
   clearDeletePreview()
 }
-async function runFilterDeletePreview(value: PromptEventFilters) {
+async function runFilterDeletePreview(value: PromptEventFilters, key: string = JSON.stringify(value)) {
+  const sent = cloneData(value)
+  const mine = ++previewSeq
+  deletePreviewState.value = null
   loading.previewing = true
   try {
-    deletePreview.value = await promptAuditAPI.previewDelete(value)
-    deletePreviewFilters.value = cloneData(value)
+    const preview = await promptAuditAPI.previewDelete(sent)
+    if (mine !== previewSeq) return
+    deletePreviewState.value = { key, filters: sent, preview }
   } catch (error) {
-    clearDeletePreview()
+    if (mine !== previewSeq) return
+    deletePreviewState.value = null
     appStore.showError(errorMessage(error, 'admin.promptAudit.errors.previewDelete'))
-  } finally { loading.previewing = false }
+  } finally {
+    if (mine === previewSeq) loading.previewing = false
+  }
 }
-async function confirmFilterDelete(filters?: PromptEventFilters) {
+async function confirmFilterDelete(filters?: PromptEventFilters, key: string | undefined = filters ? JSON.stringify(filters) : undefined) {
   if (loading.deleting) return
+  const shown = deletePreviewState.value
+  const mine = previewSeq
   loading.deleting = true
   try {
-    let preview = deletePreview.value
-    let previewFilters = deletePreviewFilters.value ? cloneData(deletePreviewFilters.value) : null
-    // One-click path: no fresh preview (never requested, or cleared by a
-    // criteria change) — mint the confirmation token on the fly from the
-    // criteria the dialog just emitted, then delete in the same action.
-    if ((!preview || !previewFilters) && filters) {
-      preview = await promptAuditAPI.previewDelete(filters)
-      previewFilters = cloneData(filters)
+    // The preview on screen is used only when it was read for exactly these criteria. Otherwise (none yet, or read
+    // for other criteria) a token is minted for the criteria the dialog just sent, then deleted with in one action.
+    let target = shown && (key === undefined || shown.key === key) ? shown : null
+    if (!target && filters && key !== undefined) {
+      const sent = cloneData(filters)
+      const preview = await promptAuditAPI.previewDelete(sent)
+      // The criteria changed (or the dialog closed) while the token was minted: nothing is deleted.
+      if (mine !== previewSeq) return
+      target = { key, filters: sent, preview }
     }
-    if (!preview || !previewFilters) return
-    const result = await promptAuditAPI.deleteEventsByFilter(previewFilters, preview)
+    if (!target) return
+    const result = await promptAuditAPI.deleteEventsByFilter(target.filters, target.preview)
     closeFilterDelete()
     appStore.showSuccess(t('admin.promptAudit.messages.deleted', { count: result.deleted_events }))
     await Promise.allSettled([loadEvents(), loadRuntime()])
