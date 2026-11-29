@@ -3,6 +3,7 @@ import openaiTotp from './openaiTotp'
 export default {
     accounts: {
       failedWithReason: '{action}: {reason}',
+      tableEmpty: 'No matching accounts',
       groupPicker: {
         search: 'Search alias or name',
         searchLabel: 'Search groups',

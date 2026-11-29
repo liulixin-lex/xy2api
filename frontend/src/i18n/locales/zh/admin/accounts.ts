@@ -3,6 +3,7 @@ import openaiTotp from './openaiTotp'
 export default {
     accounts: {
       failedWithReason: '{action}：{reason}',
+      tableEmpty: '没有匹配的账号',
       groupPicker: {
         search: '搜索别名或全名',
         searchLabel: '搜索分组',

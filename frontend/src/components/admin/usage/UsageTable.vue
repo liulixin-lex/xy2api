@@ -548,7 +548,7 @@
           <CellEmpty v-else />
         </template>
 
-        <template #empty><EmptyState :message="t('usage.noRecords')" /></template>
+        <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('usage.noRecords') }}</p></template>
       </DataTable>
     </div>
   </div>
@@ -627,7 +627,6 @@ import { formatCompactTokens } from '@/utils/compactNumber'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
 import DataTable from '@/components/common/DataTable.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'

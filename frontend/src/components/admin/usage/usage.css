@@ -157,6 +157,9 @@
   .uq-link::after { right: -3px; top: auto; bottom: 0; border: 3.5px solid transparent; border-top: 5px solid var(--line-strong); border-bottom: 0; }
 }
 
+/* The list's header row at the header token's height, as the accounts list (DataTable's own py-3 makes it 45px). */
+.ux-list thead th { height: var(--header-height); padding-top: 0 !important; padding-bottom: 0 !important; }
+
 /* ---------- the list's rows: two-line cells, prototype density (≥1024) ---------- */
 @media (min-width: 1024px) {
   .ux-list tbody td { padding-top: 10px !important; padding-bottom: 10px !important; vertical-align: middle; }

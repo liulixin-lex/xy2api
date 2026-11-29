@@ -125,6 +125,7 @@
             :virtualize-threshold="50"
             @sort="handleSort"
           >
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.accounts.tableEmpty') }}</p></template>
             <template #header-select>
               <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :indeterminate="someVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
             </template>

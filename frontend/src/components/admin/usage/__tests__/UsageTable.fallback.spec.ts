@@ -58,7 +58,7 @@ const rows = [
 function mountTable(props: Record<string, unknown> = {}) {
   return mount(UsageTable, {
     props: { data: rows, loading: false, columns: [], ...props },
-    global: { stubs: { DataTable: DataTableGroupStub, EmptyState: true, Icon: true, Teleport: true } },
+    global: { stubs: { DataTable: DataTableGroupStub, Icon: true, Teleport: true } },
   })
 }
 
