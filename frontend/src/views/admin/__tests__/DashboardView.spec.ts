@@ -5,6 +5,7 @@ import { ref } from 'vue'
 
 import type { DashboardStats } from '@/types'
 import DashboardView from '../DashboardView.vue'
+import { AreaChart } from '@/components/viz'
 import { createShellBar, SHELL_BAR_KEY } from '@/components/layout/shellBar'
 
 const api = vi.hoisted(() => ({
@@ -274,4 +275,26 @@ describe('admin DashboardView', () => {
     await flushPromises()
     expect(api.getSnapshotV2).not.toHaveBeenCalled()
   })
+
+  // Review item 11: the four Token parts and the hit rate, as toggles that draw the part on the main chart.
+  it('reads the Token parts and draws a pressed one with the other components as grey lines', async () => {
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(noon)
+    const today = ymd(noon)
+    // The chart rests on the last whole hour, 11:00: the read-out row reads that bucket.
+    api.getSnapshotV2.mockResolvedValue({ generated_at: noon.toISOString(), stats: stats(), models: [], trend: [point(`${today} 11:00`, 100)] })
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    expect(w.findAll('[data-testid="token-parts"] button').map((b) => b.attributes('data-part'))).toEqual(['input', 'output', 'cache_read', 'cache_write', 'hit_rate'])
+    await w.get('[data-part="cache_read"]').trigger('click')
+    expect(w.findComponent(AreaChart).props('data').values[11]).toBe(500) // 100 requests × 5
+    expect(w.findComponent(AreaChart).props('data').overlays).toHaveLength(3)
+    await w.find('[data-kpi="requests"]').trigger('click')
+    await flushPromises()
+    expect(w.findComponent(AreaChart).props('data').values[11]).toBe(100)
+    expect(w.findComponent(AreaChart).props('data').overlays).toBeUndefined()
+  })
 })
+

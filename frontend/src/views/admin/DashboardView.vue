@@ -104,12 +104,7 @@
                 <template v-else>
                   <span class="dash-read__v num" :style="{ color: m.ink }">{{ full(readRow[m.field], m.kind) }}</span>
                   <span v-if="readCompare">{{ readRunning ? t('admin.insight.read.yesterdayWhole') : t('admin.insight.read.yesterday') }} <b class="num">{{ compact(readCompare[m.field], m.kind) }}</b></span>
-                  <template v-if="m.id === 'tokens'">
-                    <span>{{ t('admin.insight.read.input') }} <b class="num">{{ compact(readRow.input_tokens, 'tokens') }}</b></span>
-                    <span>{{ t('admin.insight.read.output') }} <b class="num">{{ compact(readRow.output_tokens, 'tokens') }}</b></span>
-                    <span>{{ t('admin.insight.read.cacheRead') }} <b class="num">{{ compact(readRow.cache_read_tokens, 'tokens') }}</b></span>
-                    <span>{{ t('admin.insight.read.cacheWrite') }} <b class="num">{{ compact(readRow.cache_creation_tokens, 'tokens') }}</b></span>
-                  </template>
+                  <InsightTokenParts v-if="m.id === 'tokens'" :row="readRow" :selected="part" @select="setPart" />
                   <span v-else-if="m.id === 'cost'">{{ t('admin.insight.read.standard') }} <b class="num">{{ full(readRow.cost, 'money') }}</b></span>
                   <span v-else>
                     {{ t('admin.insight.read.perMinute') }} <b class="num">{{ full(readRow.requests / readMinutes, 'requests') }}</b>
@@ -309,6 +304,8 @@ import Icon from '@/components/icons/Icon.vue'
 import { AreaChart, FocusLines, Spark, FlowList, type AreaChartData, type FocusLinesData, type FlowRow, type MorphMode, type ReadHow } from '@/components/viz'
 import type { KpiCellDef, MenuItem } from '@/components/ui/types'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
+import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
 import { usePhone } from '@/components/admin/insight/usePhone'
 import AccountCounts, { type CountItem } from '@/components/admin/dashboard/AccountCounts.vue'
 import DashboardDrawers from '@/components/admin/dashboard/DashboardDrawers.vue'
@@ -620,9 +617,40 @@ const compareSeries = computed(() => {
   const f = m.value.field
   return rows.map((r) => (r ? (r[f] ?? null) : null))
 })
+/** Under the Token metric, the part drawn instead of the total (the read-out row's toggles); null is the total. */
+const part = ref<TokenPart | null>(null)
+function setPart(p: TokenPart | null) {
+  userChange()
+  part.value = p
+}
+watch(() => d.S.metric, (id) => id !== 'tokens' && (part.value = null))
+const partView = computed(() => (m.value.id === 'tokens' && part.value ? partChart(d.view.value.live, part.value) : null))
 const trendData = computed<AreaChartData>(() => {
   const v = d.view.value
   const kind = m.value.kind
+  const pv = partView.value
+  if (pv) {
+    const rows = d.compareRows.value
+    return {
+      values: d.loading.first ? [] : pv.values,
+      overlays: pv.overlays,
+      slots: v.times.length,
+      times: v.times,
+      bucketMs: v.bucketMs,
+      labels: labels.value.full,
+      tickLabels: labels.value.ticks,
+      unit: v.gran,
+      maxTicks: isPhone.value ? 5 : v.gran === 'day' ? 10 : 12,
+      color: pv.color,
+      partial: v.partial,
+      limit: v.limit,
+      pin: v.pin,
+      compare: rows ? rows.map((r) => partValue(r, part.value!)) : null,
+      fmtY: pv.fmtY,
+      fmtChip: pv.fmtChip,
+      ariaLabel: `${t('admin.insight.dash.trend')} · ${t('admin.insight.read.parts')}`
+    }
+  }
   return {
     values: d.loading.first ? [] : d.series(d.S.metric),
     slots: v.times.length,

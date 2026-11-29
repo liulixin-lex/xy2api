@@ -36,6 +36,8 @@ export default {
       output: 'Output',
       cacheRead: 'Cache read',
       cacheWrite: 'Cache write',
+      hitRate: 'Hit rate',
+      parts: 'Token parts',
       standard: 'Standard',
       actual: 'Charged',
       noSample: 'No samples'
@@ -84,6 +86,8 @@ export default {
         billingMode: 'billing mode'
       },
       dist: {
+        metaCostAcct: 'Token {tok} · standard {cost} · account cost {acct}',
+        contrib: 'Users',
         label: 'Distribution',
         model: 'Models',
         group: 'Groups',
@@ -107,6 +111,9 @@ export default {
         openContrib: 'Users behind {name}'
       },
       contrib: {
+        notIncluded: 'Leaves out {what}',
+        modelFilter: 'the requested-model filter',
+        mismatch: 'upstream model mismatch',
         sub: '{kind} · {range}',
         unfiltered: 'filters not applied',
         topBy: 'Top {n} by {metric}',
