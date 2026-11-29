@@ -36,16 +36,16 @@
 :root, :root [data-metric] {
   --m-amb: var(--fx-amb, var(--halo-day, var(--halo-request)));
   --m-shade-c: color-mix(in oklab, rgb(var(--shade)) 72%, var(--m-amb));
+  /* 第九轮：没有贴边的接触影，两层宽而淡（同 fx-liquid 的 --fx-drop） */
   --m-drop:
-    0 1px 2px -1px color-mix(in oklab, var(--m-shade-c) 10%, transparent),
-    0 12px 28px -14px color-mix(in oklab, var(--m-shade-c) 24%, transparent),
-    0 30px 70px -30px color-mix(in oklab, var(--m-shade-c) 30%, transparent);
-  --m-sheet-drop: 0 -18px 60px -24px color-mix(in oklab, var(--m-shade-c) 34%, transparent);
+    0 10px 28px -16px color-mix(in oklab, var(--m-shade-c) 16%, transparent),
+    0 22px 48px -26px color-mix(in oklab, var(--m-shade-c) 20%, transparent);
+  --m-sheet-drop: 0 -14px 48px -24px color-mix(in oklab, var(--m-shade-c) 26%, transparent);
   --m-scrim: color-mix(in oklab, rgb(var(--shade)) 22%, color-mix(in oklab, var(--m-amb) 14%, transparent));
 }
 :root[data-theme="dark"], :root[data-theme="dark"] [data-metric] {
-  --m-drop: 0 14px 40px -18px rgba(0, 0, 0, .6), 0 36px 90px -40px color-mix(in oklab, var(--m-amb) 12%, rgba(0, 0, 0, .5));
-  --m-sheet-drop: 0 -20px 70px -24px rgba(0, 0, 0, .7);
+  --m-drop: 0 14px 40px -20px rgba(0, 0, 0, .45), 0 26px 48px -28px color-mix(in oklab, var(--m-amb) 14%, rgba(0, 0, 0, .36));
+  --m-sheet-drop: 0 -16px 48px -22px rgba(0, 0, 0, .55);
   --m-scrim: color-mix(in oklab, #000 52%, color-mix(in oklab, var(--m-amb) 10%, transparent));
 }
 :root[data-theme="dark"] {
@@ -164,20 +164,18 @@ body { overflow-x: hidden; }
 .m-tabbar__drop {
   position: absolute; left: 6px; top: 6px; bottom: 6px; width: calc((100% - 12px) / var(--n, 5)); border-radius: var(--r-round);
   background: var(--seg-thumb-bg, var(--ink-1));
-  box-shadow: 0 6px 14px -6px color-mix(in oklab, var(--seg-thumb-bg, var(--ink-1)) 48%, transparent);
+  box-shadow: 0 5px 14px -8px color-mix(in oklab, var(--seg-thumb-bg, var(--ink-1)) 38%, transparent);
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform var(--motion-switch, 260ms) var(--ease-move);
 }
+/* The drop's light (round nine): one wide, soft gradient from the upper left — no bright cap, no glow underneath */
 .m-tabbar__drop::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background:
-    radial-gradient(70% 60% at 30% 0%, color-mix(in oklab, #fff 26%, transparent) 0%, transparent 70%),
-    radial-gradient(60% 50% at 70% 100%, color-mix(in oklab, #fff 12%, transparent) 0%, transparent 70%);
+  background: radial-gradient(130% 160% at 24% -30%, color-mix(in oklab, #fff 20%, transparent) 0%, transparent 62%);
 }
 :root[data-theme="dark"] .m-tabbar__drop::after {
-  background:
-    radial-gradient(70% 60% at 30% 0%, color-mix(in oklab, var(--m-amb) 22%, transparent) 0%, transparent 70%),
-    radial-gradient(60% 50% at 70% 100%, color-mix(in oklab, #fff 40%, transparent) 0%, transparent 70%);
+  background: radial-gradient(130% 160% at 24% -30%, color-mix(in oklab, #fff 60%, transparent) 0%, transparent 62%),
+    linear-gradient(170deg, transparent 40%, color-mix(in oklab, var(--m-amb) 14%, transparent) 100%);
 }
 .m-tab {
   all: unset; box-sizing: border-box; position: relative; z-index: 1; cursor: pointer;

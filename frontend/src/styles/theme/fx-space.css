@@ -350,16 +350,19 @@
       transparent 100%) fixed,
     linear-gradient(180deg, var(--sp-air) 0%, var(--sp-air) 38%, var(--sp-air-deep) 100%) fixed;
   -webkit-backdrop-filter: blur(var(--sp-mist-blur)); backdrop-filter: blur(var(--sp-mist-blur));
-  height: calc(var(--bar-stick-top) + var(--bar-h) * .62);
-  /* ease-in-out 采样的遮罩：上方 12px 全不透明，往下 1 → 0 平滑过去 */
+  /* 第九轮：雾带往下延到浮条高度的 .9，遮罩按 smoothstep 取 10 个停点、尾巴拉长到 48px——滚过去的内容是慢慢「沉进」空气里，
+     两个胶囊之间的缝和胶囊两端也被雾接住，没有一道看得见的边 */
+  height: calc(var(--bar-stick-top) + var(--bar-h) * .9);
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(var(--bar-stick-top) - 2px),
-    rgba(0,0,0,.94) calc(var(--bar-stick-top) + 3px), rgba(0,0,0,.80) calc(var(--bar-stick-top) + 7px),
-    rgba(0,0,0,.58) calc(var(--bar-stick-top) + 11px), rgba(0,0,0,.34) calc(var(--bar-stick-top) + 15px),
-    rgba(0,0,0,.15) calc(var(--bar-stick-top) + 20px), rgba(0,0,0,.04) calc(var(--bar-stick-top) + 25px), transparent 100%);
+    rgba(0,0,0,.97) calc(var(--bar-stick-top) + 4px), rgba(0,0,0,.90) calc(var(--bar-stick-top) + 9px),
+    rgba(0,0,0,.78) calc(var(--bar-stick-top) + 14px), rgba(0,0,0,.63) calc(var(--bar-stick-top) + 19px),
+    rgba(0,0,0,.46) calc(var(--bar-stick-top) + 24px), rgba(0,0,0,.30) calc(var(--bar-stick-top) + 29px),
+    rgba(0,0,0,.17) calc(var(--bar-stick-top) + 34px), rgba(0,0,0,.07) calc(var(--bar-stick-top) + 39px), transparent 100%);
   mask-image: linear-gradient(180deg, #000 0, #000 calc(var(--bar-stick-top) - 2px),
-    rgba(0,0,0,.94) calc(var(--bar-stick-top) + 3px), rgba(0,0,0,.80) calc(var(--bar-stick-top) + 7px),
-    rgba(0,0,0,.58) calc(var(--bar-stick-top) + 11px), rgba(0,0,0,.34) calc(var(--bar-stick-top) + 15px),
-    rgba(0,0,0,.15) calc(var(--bar-stick-top) + 20px), rgba(0,0,0,.04) calc(var(--bar-stick-top) + 25px), transparent 100%);
+    rgba(0,0,0,.97) calc(var(--bar-stick-top) + 4px), rgba(0,0,0,.90) calc(var(--bar-stick-top) + 9px),
+    rgba(0,0,0,.78) calc(var(--bar-stick-top) + 14px), rgba(0,0,0,.63) calc(var(--bar-stick-top) + 19px),
+    rgba(0,0,0,.46) calc(var(--bar-stick-top) + 24px), rgba(0,0,0,.30) calc(var(--bar-stick-top) + 29px),
+    rgba(0,0,0,.17) calc(var(--bar-stick-top) + 34px), rgba(0,0,0,.07) calc(var(--bar-stick-top) + 39px), transparent 100%);
   transition: opacity var(--motion-base) var(--ease-out), --sp-fog-hc var(--sp-dur) var(--sp-ease), --sp-fog-lean var(--sp-dur) var(--sp-ease);
   --sp-fog-lean: var(--sp-lean, 0px);
 }

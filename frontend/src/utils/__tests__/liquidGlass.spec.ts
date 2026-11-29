@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DROP_T,
   EASE,
+  LENS,
   LENS_OK,
+  SPEC,
   bindGlint,
   dispProfile,
   dropletFrames,
@@ -199,6 +201,26 @@ describe('sdf', () => {
     expect(corner.ny).toBeLessThan(0)
     const onArc = R - R * Math.SQRT1_2
     expect(sdf(onArc, onArc, W, H, R).d).toBeCloseTo(0, 6)
+  })
+})
+
+describe('the lens and its light (round nine: softer, more liquid)', () => {
+  it('bends at most half as far as before over a wider rim, the rim partly frosted', () => {
+    expect(LENS.bar.disp).toBeLessThanOrEqual(6.5)
+    expect(LENS.pop.disp).toBeLessThanOrEqual(4.5)
+    expect(LENS.bar.bezel).toBeGreaterThan(19)
+    expect(LENS.pop.bezel).toBeGreaterThan(13)
+    for (const k of ['bar', 'pop'] as const) {
+      expect(LENS[k].disp / LENS[k].bezel).toBeLessThan(0.3)
+      expect(LENS[k].clear).toBeGreaterThan(0)
+      expect(LENS[k].clear).toBeLessThan(1)
+    }
+  })
+
+  it('draws the arc highlight as a wide faint sheen, not a bright band', () => {
+    expect(SPEC.streak).toBeLessThanOrEqual(0.5)
+    expect(SPEC.streakWidth).toBeGreaterThanOrEqual(0.3)
+    expect(SPEC.focus).toBeLessThan(0.55)
   })
 })
 

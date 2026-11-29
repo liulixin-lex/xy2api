@@ -16,7 +16,7 @@
   --bar-bg: color-mix(in oklab, var(--surface-base) 62%, transparent);
   --bar-border: color-mix(in oklab, var(--surface-base) 88%, transparent);
   --bar-rest-filter: blur(20px) saturate(1.35);
-  --bar-rest-shadow: 0 0 0 1px rgba(var(--shade), .045), 0 1px 2px rgba(var(--shade), .04), 0 10px 28px -16px rgba(var(--shade), .20);
+  --bar-rest-shadow: 0 10px 28px -16px rgba(var(--shade), .16), 0 22px 44px -26px rgba(var(--shade), .12);
   --glass-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
   --glass-blur: 20px;
   --glass-solid: var(--surface-base);
@@ -57,7 +57,7 @@
   --bar-bg: var(--surface-base);
   --bar-border: var(--line);
   --bar-rest-filter: none;
-  --bar-rest-shadow: 0 0 0 1px rgba(var(--shade), .03), 0 1px 2px rgba(var(--shade), .05), 0 8px 22px -14px rgba(var(--shade), .22);
+  --bar-rest-shadow: 0 8px 24px -14px rgba(var(--shade), .2);
   --glass-bg: var(--glass-solid);
   --glass-blur: 0px;
   --sidebar-bg: var(--surface-recessed);
