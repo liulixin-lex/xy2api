@@ -7,24 +7,28 @@
  *   does not empty the others.
  * - "disabled" is an account status the backend keeps apart from "inactive"; it gets its own count and shows only when
  *   it has accounts or is the filter.
- * - Counts follow a filter change (debounced like the search), a manual refresh and a successful write, and refresh
- *   every 30 s while the page is visible and live; they never follow the rows' 3 s beat. A newer run aborts an older
- *   one, and an answer for filters that are no longer current is dropped.
- * - A failed status count keeps its previous value; a failed overload read (no dashboard access) shows "—".
+ * - The counts are a task of the page's live table (`task`): they follow the page's auto refresh — after every load
+ *   (a filter, a search, a sort; a page turn under the same filters within the beat reads nothing), then on the list
+ *   total's beat while the page is live and its tab visible; off when auto refresh is off. A manual refresh and a
+ *   successful write read at once (`refresh`). They never follow the rows' 3 s beat.
+ * - Only while the strip is on screen (`visible`): a read due while it is scrolled away is owed, and made once when it
+ *   comes back.
+ * - A newer run aborts an older one, and an answer for filters that are no longer current is dropped. A failed status
+ *   count keeps its previous value; a failed overload read (no dashboard access) shows "—".
  * - One more count without any status, `all`: "All" while a status is the filter (the list's own total is then that
  *   status's), so "All" never reads as one of the segments.
  */
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { useDocumentVisibility } from '@vueuse/core'
 import { adminAPI } from '@/api/admin'
+import type { LiveTask } from '@/composables/useLiveTable'
 import type { AccountListFilters } from './accountFilters'
 
 export const STRIP_STATUSES = ['active', 'error', 'rate_limited', 'temp_unschedulable', 'unschedulable', 'inactive', 'disabled'] as const
 export type StripStatus = (typeof STRIP_STATUSES)[number]
 export type StatusCounts = Record<StripStatus, number | null>
 
+/** The list total's own beat (the live table's membership check): the strip's counts are totals too. */
 export const COUNTS_BEAT_MS = 30_000
-const DEBOUNCE_MS = 300
 
 const emptyCounts = (): StatusCounts => Object.fromEntries(STRIP_STATUSES.map((status) => [status, null])) as StatusCounts
 
@@ -36,10 +40,10 @@ export function countFilters(filters: AccountListFilters): AccountListFilters {
 
 export interface StatusCountsOptions {
   filters: () => AccountListFilters
-  /** Live updates are on (the bar's auto switch): the 30 s beat runs only then. */
-  live: () => boolean
   /** The overload count needs the dashboard's read permission. */
   canReadOverload: () => boolean
+  /** Reactive: the strip is on screen. Reads wait for it. */
+  visible: () => boolean
 }
 
 export function useAccountStatusCounts(options: StatusCountsOptions) {
@@ -49,16 +53,17 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
   const loading = ref(false)
   /** The filters the counts on screen belong to (JSON), so a stale answer is never shown under new filters. */
   const shownFor = shallowRef('')
-  const visibility = useDocumentVisibility()
   let controller: AbortController | null = null
-  let debounce: ReturnType<typeof setTimeout> | undefined
-  let beat: ReturnType<typeof setInterval> | undefined
+  let readAt = 0
+  /** A read came due while the strip was off screen */
+  let owed = false
   let disposed = false
 
-  async function readCounts() {
+  async function readCounts(signal?: AbortSignal) {
     controller?.abort()
     const own = new AbortController()
     controller = own
+    signal?.addEventListener('abort', () => own.abort(), { once: true })
     const filters = countFilters(options.filters())
     const key = JSON.stringify(filters)
     loading.value = true
@@ -75,6 +80,7 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
       all.value = whole.status === 'fulfilled' && typeof whole.value === 'number' ? whole.value : same ? all.value : null
       counts.value = next
       shownFor.value = key
+      readAt = Date.now()
     } finally {
       if (controller === own) {
         controller = null
@@ -96,39 +102,41 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     }
   }
 
-  /** Reads everything now (first load, manual refresh, after a write). */
+  async function readAll(signal?: AbortSignal) {
+    if (!options.visible()) {
+      owed = true
+      return
+    }
+    owed = false
+    await Promise.all([readCounts(signal), readOverload()])
+  }
+
+  /** Reads everything now (manual refresh, after a write), or once the strip is back on screen. */
   function refresh() {
-    clearTimeout(debounce)
-    void readCounts()
-    void readOverload()
+    void readAll()
   }
 
-  /** A filter changed: counts again once the input settles. */
-  function filtersChanged() {
-    clearTimeout(debounce)
-    debounce = setTimeout(() => void readCounts(), DEBOUNCE_MS)
+  /** The live table's task: after each load, then on the beat (the engine pauses it with auto refresh and the tab). */
+  const task: LiveTask = {
+    name: 'status-counts',
+    intervalMs: COUNTS_BEAT_MS,
+    run: async (signal) => {
+      // A page turn under the same filters, read within the beat: the counts on screen are still current.
+      const fresh = JSON.stringify(countFilters(options.filters())) === shownFor.value && Date.now() - readAt < COUNTS_BEAT_MS - 1000
+      if (fresh) return
+      await readAll(signal)
+    }
   }
 
-  watch(() => JSON.stringify(countFilters(options.filters())), filtersChanged)
-
-  const startBeat = () => {
-    clearInterval(beat)
-    beat = setInterval(() => {
-      if (visibility.value === 'visible' && options.live()) refresh()
-    }, COUNTS_BEAT_MS)
-  }
-  startBeat()
-  // Back to a visible tab: one catch-up read, then the beat goes on.
-  watch(visibility, (state) => {
-    if (state === 'visible' && options.live()) refresh()
+  // Back on screen with a read owed: make it now.
+  watch(options.visible, (on) => {
+    if (on && owed) refresh()
   })
 
   onScopeDispose(() => {
     disposed = true
     controller?.abort()
-    clearTimeout(debounce)
-    clearInterval(beat)
   })
 
-  return { counts, all, overload, loading, refresh, filtersChanged }
+  return { counts, all, overload, loading, refresh, task }
 }
