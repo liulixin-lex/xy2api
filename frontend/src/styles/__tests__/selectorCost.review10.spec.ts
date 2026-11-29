@@ -178,6 +178,24 @@ describe('selectors that restyle more than a DOM change touched (round 10, T7)',
     expect(classlessPositional('.paper > :is(:first-child:not(.mk), .mk + :not(.mk))')).toBe(false)
   })
 
+  // Tailwind emits an arbitrary variant into the global stylesheet once any template uses it, so a `[&>*:nth-child(…)]`
+  // anywhere costs every page (UsageTable's latency cell had `[&>*:nth-child(even)]:text-right`; now `[&>span:…]`).
+  it('has no Tailwind variant putting a positional pseudo-class on any element, in any template or script', () => {
+    const found: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(join(src, dir), { withFileTypes: true })) {
+        const path = `${dir}/${name.name}`
+        if (name.isDirectory()) { if (name.name !== '__tests__') walk(path) } else if (/\.(vue|ts)$/.test(name.name)) {
+          for (const m of readFileSync(join(src, path), 'utf8').matchAll(/\[&[^\]\s]*?[>_~+]\*:(nth-(last-)?(child|of-type)|(first|last|only)-of-type)[^\]\s]*\]/g)) found.push(`${path}: ${m[0]}`)
+        }
+      }
+    }
+    walk('components')
+    walk('views')
+    walk('features')
+    expect(found).toEqual([])
+  })
+
   it('has no :has() before a class-less subject and no class-less positional subject in this lane’s stylesheets', () => {
     const found: string[] = []
     for (const path of [...THEME, ...LAYOUT]) {
