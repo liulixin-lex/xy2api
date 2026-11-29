@@ -257,9 +257,4 @@ defineExpose({ focusSearch: () => searchRef.value?.focus(), closeMore: () => (mo
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-@media (max-width: 1365px) {
-  .ld-search {
-    width: 200px;
-  }
-}
 </style>

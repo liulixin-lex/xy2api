@@ -36,7 +36,7 @@
           </select>
         </div>
         <p v-if="!canAdjustBalance" class="input-hint" data-test="create-no-signup-grants">{{ t('admin.operatorAccess.createNoSignupGrants') }}</p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="space-y-5">
           <div v-if="canAdjustBalance">
             <label class="input-label">{{ t('admin.users.columns.balance') }}</label>
             <input v-model="form.balance" type="number" step="any" class="input" />

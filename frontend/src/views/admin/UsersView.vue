@@ -2100,6 +2100,12 @@ onUnmounted(() => {
 .ud-bulk__danger {
   color: var(--err-ink);
 }
+/* Below 1280px the floating bar is narrow: the bulk actions keep their words and drop their icons. */
+@media (max-width: 1279px) {
+  .ud-bulk .btn svg {
+    display: none;
+  }
+}
 /* The identity from 768px: the address whole (it breaks at its "@" or anywhere), at most 300px. */
 .ud-identity {
   max-width: 300px;
