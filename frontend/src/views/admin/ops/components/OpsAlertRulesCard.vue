@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -11,12 +10,23 @@ import { opsAPI } from '@/api/admin/ops'
 import type { AlertRule, MetricType, Operator } from '../types'
 import type { OpsSeverity } from '@/api/admin/ops'
 import { formatDateTime } from '../utils/opsFormatters'
+import Icon from '@/components/icons/Icon.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import '@/views/admin/settings/desk/desk.css'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import { vTip } from '@/utils/tip'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 
-// 与 DataTable 一致：< 768px 切换为卡片视图，避免宽表在移动端被截断。
-const isDesktopViewport = useMediaQuery('(min-width: 768px)')
 
 const loading = ref(false)
 const rules = ref<AlertRule[]>([])
@@ -301,12 +311,14 @@ function newRuleDraft(): AlertRule {
 }
 
 function openCreate() {
+  issues.clear()
   editingId.value = null
   draft.value = newRuleDraft()
   showEditor.value = true
 }
 
 function openEdit(rule: AlertRule) {
+  issues.clear()
   editingId.value = rule.id ?? null
   draft.value = JSON.parse(JSON.stringify(rule))
   showEditor.value = true
@@ -336,9 +348,34 @@ const editorValidation = computed(() => {
   return { valid: errors.length === 0, errors }
 })
 
+/** Each problem of the editor told on its own field (the same checks and messages as editorValidation). */
+function errOf(field: 'name' | 'threshold' | 'sustained' | 'cooldown'): string {
+  const r = draft.value
+  if (!r) return ''
+  if (field === 'name') return !r.name || !r.name.trim() ? t('admin.ops.alertRules.validation.nameRequired') : ''
+  if (field === 'threshold') return typeof r.threshold === 'number' && Number.isFinite(r.threshold) ? '' : t('admin.ops.alertRules.validation.thresholdRequired')
+  if (field === 'sustained') return typeof r.sustained_minutes === 'number' && Number.isInteger(r.sustained_minutes) && r.sustained_minutes >= 1 && r.sustained_minutes <= 1440 ? '' : t('admin.ops.alertRules.validation.sustainedRange')
+  return typeof r.cooldown_minutes === 'number' && Number.isInteger(r.cooldown_minutes) && r.cooldown_minutes >= 0 && r.cooldown_minutes <= 1440 ? '' : t('admin.ops.alertRules.validation.cooldownRange')
+}
+/** A bad number shows as it is typed (FormIssueText's text); a save that fails names its first wrong field there and
+ *  takes the focus to it (useFormIssues), the missing name among them. A problem with no field of its own is a toast. */
+const formRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => appStore.showError(text) })
+const FIELDS = ['name', 'threshold', 'sustained', 'cooldown'] as const
+
+function metricLabel(type: string): string {
+  return metricDefinitions.value.find((m) => m.type === type)?.label ?? type
+}
+function groupLabel(id: unknown): string {
+  const n = parsePositiveInt(id)
+  return groupOptionsBase.value.find((g) => g.value === n)?.label ?? `#${n}`
+}
+
 async function save() {
   if (!draft.value) return
   if (!editorValidation.value.valid) {
+    const field = FIELDS.find((f) => errOf(f))
+    if (field) return issues.fail(field, errOf(field))
     appStore.showError(editorValidation.value.errors[0] || t('admin.ops.alertRules.validation.invalid'))
     return
   }
@@ -391,121 +428,48 @@ function cancelDelete() {
 </script>
 
 <template>
-  <div>
-    <div class="mb-4 flex flex-wrap items-start justify-between gap-3 sm:gap-4">
-      <div>
-        <h3 class="text-sm font-bold text-gray-900 dark:text-white">{{ t('admin.ops.alertRules.title') }}</h3>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.ops.alertRules.description') }}</p>
-      </div>
+  <!-- Batch 3: the rules on the settings desk (views/admin/settings/desk): one section, a row per rule (its name and
+       description left, its condition, timing, level and state right, edit and delete at the end); the editor is a
+       form dialog on one label grid with each problem told on its field. -->
+  <div class="ops-set ar" data-test="ops-alert-rules">
+    <SettingsSection :title="t('admin.opsDesk.rulesCount', { n: sortedRules.length })" :hint="t('admin.ops.alertRules.description')">
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loading" :label="t('common.refresh')" @click="load" />
+        <UiButton variant="primary" icon="plus" :disabled="loading" :label="t('admin.ops.alertRules.create')" @click="openCreate" />
+      </template>
 
-      <div class="flex items-center gap-2">
-        <button class="btn btn-sm btn-primary" :disabled="loading" @click="openCreate">
-          {{ t('admin.ops.alertRules.create') }}
-        </button>
-        <button
-          class="flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-bold text-gray-700 transition-colors hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600"
-          :disabled="loading"
-          @click="load"
-        >
-          <svg class="h-3.5 w-3.5" :class="{ 'animate-spin': loading }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          {{ t('common.refresh') }}
-        </button>
-      </div>
-    </div>
-
-    <div v-if="loading" class="py-10 text-center text-sm text-gray-500 dark:text-gray-400">
-      {{ t('admin.ops.alertRules.loading') }}
-    </div>
-
-    <div v-else-if="sortedRules.length === 0" class="rounded border border-dashed border-gray-200 p-8 text-center text-sm text-gray-500 dark:border-dark-700 dark:text-gray-400">
-      {{ t('admin.ops.alertRules.empty') }}
-    </div>
-
-    <div v-else class="max-h-[520px] overflow-hidden rounded border border-gray-200 dark:border-dark-700">
-      <div class="max-h-[520px] overflow-y-auto">
-        <div v-if="!isDesktopViewport" class="divide-y divide-gray-100 dark:divide-dark-800">
-          <div v-for="row in sortedRules" :key="row.id" class="space-y-2 p-4">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="text-xs font-bold text-gray-900 dark:text-white">{{ row.name }}</div>
-                <div v-if="row.description" class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-                  {{ row.description }}
-                </div>
-              </div>
-              <span class="shrink-0 text-xs font-bold text-gray-700 dark:text-gray-200">{{ row.severity }}</span>
-            </div>
-            <div class="text-xs text-gray-700 dark:text-gray-200">
-              <span class="font-mono">{{ row.metric_type }}</span>
-              <span class="mx-1 text-gray-400">{{ row.operator }}</span>
-              <span class="font-mono">{{ row.threshold }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-gray-700 dark:text-gray-200">
-                {{ row.enabled ? t('common.enabled') : t('common.disabled') }}
-              </span>
-              <div class="flex items-center gap-2">
-                <button class="btn btn-sm btn-secondary" @click="openEdit(row)">{{ t('common.edit') }}</button>
-                <button class="btn btn-sm btn-danger" @click="requestDelete(row)">{{ t('common.delete') }}</button>
-              </div>
-            </div>
-            <div v-if="row.updated_at" class="text-[10px] text-gray-400">
-              {{ formatDateTime(row.updated_at) }}
-            </div>
+      <p v-if="loading && !sortedRules.length" class="ar-empty">{{ t('admin.ops.alertRules.loading') }}</p>
+      <p v-else-if="sortedRules.length === 0" class="set-empty">{{ t('admin.ops.alertRules.empty') }}</p>
+      <SettingsRow v-for="row in sortedRules" v-else :key="row.id" class="ar-row" :data-rule="row.id">
+        <template #label>
+          <span class="ar-name">
+            <span class="ar-name__p">{{ row.name }}</span>
+            <span v-if="row.description" class="ar-name__s">{{ row.description }}</span>
+            <span v-if="row.updated_at" class="ar-name__s ld-num">{{ formatDateTime(row.updated_at) }}</span>
+          </span>
+        </template>
+        <div class="ar-line">
+          <div class="ar-cond">
+            <span class="ar-cond__p"><b>{{ metricLabel(row.metric_type) }}</b><span class="ar-op">{{ row.operator }}</span><span class="ld-num">{{ row.threshold }}</span></span>
+            <span class="ar-cond__s">
+              <span>{{ row.severity }}</span><span class="ld-sep">·</span>
+              <span>{{ t('admin.ops.alertRules.form.window') }} {{ row.window_minutes }}m</span><span class="ld-sep">·</span>
+              <span>{{ t('admin.ops.alertRules.form.sustained') }} {{ row.sustained_minutes }}m</span><span class="ld-sep">·</span>
+              <span>{{ t('admin.ops.alertRules.form.cooldown') }} {{ row.cooldown_minutes }}m</span>
+              <template v-if="row.filters?.group_id"><span class="ld-sep">·</span><span>{{ groupLabel(row.filters.group_id) }}</span></template>
+            </span>
+          </div>
+          <span class="ld-state" :class="{ 'is-quiet': row.enabled }"><StatusDot :tone="row.enabled ? 'ok' : 'off'" />{{ row.enabled ? t('common.enabled') : t('common.disabled') }}</span>
+          <span class="ar-mail" :class="{ 'is-off': !row.notify_email }" v-tip="t('admin.ops.alertRules.form.notifyEmail')" :aria-label="`${t('admin.ops.alertRules.form.notifyEmail')} ${row.notify_email ? t('common.enabled') : t('common.disabled')}`" role="img">
+            <Icon name="mail" size="sm" />
+          </span>
+          <div class="ld-ops">
+            <button type="button" class="ld-op" :aria-label="t('common.edit')" v-tip="t('common.edit')" @click="openEdit(row)"><Icon name="edit" size="sm" /></button>
+            <button type="button" class="ld-op ar-del" :aria-label="t('common.delete')" v-tip="t('common.delete')" @click="requestDelete(row)"><Icon name="trash" size="sm" /></button>
           </div>
         </div>
-        <table v-else class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
-          <thead class="sticky top-0 z-10 bg-gray-50 dark:bg-dark-900">
-            <tr>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                {{ t('admin.ops.alertRules.table.name') }}
-              </th>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                {{ t('admin.ops.alertRules.table.metric') }}
-              </th>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                {{ t('admin.ops.alertRules.table.severity') }}
-              </th>
-              <th class="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                {{ t('admin.ops.alertRules.table.enabled') }}
-              </th>
-              <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                {{ t('admin.ops.alertRules.table.actions') }}
-              </th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-800">
-            <tr v-for="row in sortedRules" :key="row.id" class="hover:bg-gray-50 dark:hover:bg-dark-700/50">
-              <td class="px-4 py-3">
-                <div class="text-xs font-bold text-gray-900 dark:text-white">{{ row.name }}</div>
-                <div v-if="row.description" class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-                  {{ row.description }}
-                </div>
-                <div v-if="row.updated_at" class="mt-1 text-[10px] text-gray-400">
-                  {{ formatDateTime(row.updated_at) }}
-                </div>
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-700 dark:text-gray-200">
-                <span class="font-mono">{{ row.metric_type }}</span>
-                <span class="mx-1 text-gray-400">{{ row.operator }}</span>
-                <span class="font-mono">{{ row.threshold }}</span>
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs font-bold text-gray-700 dark:text-gray-200">
-                {{ row.severity }}
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-700 dark:text-gray-200">
-                {{ row.enabled ? t('common.enabled') : t('common.disabled') }}
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-right text-xs">
-                <button class="btn btn-sm btn-secondary" @click="openEdit(row)">{{ t('common.edit') }}</button>
-                <button class="ml-2 btn btn-sm btn-danger" @click="requestDelete(row)">{{ t('common.delete') }}</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
+      </SettingsRow>
+    </SettingsSection>
 
     <BaseDialog
       :show="showEditor"
@@ -513,110 +477,71 @@ function cancelDelete() {
       width="wide"
       @close="showEditor = false"
     >
-      <div class="space-y-4">
-        <div v-if="!editorValidation.valid" class="rounded bg-red-50 p-4 text-xs text-red-700 dark:bg-red-900/30 dark:text-red-300">
-          <div class="font-bold">{{ t('admin.ops.alertRules.validation.title') }}</div>
-          <ul class="mt-1 list-disc pl-5">
-            <li v-for="e in editorValidation.errors" :key="e">{{ e }}</li>
-          </ul>
+      <div v-if="draft" ref="formRef" class="fd ar-form">
+        <div data-field="name">
+          <label class="input-label" for="ar-f-name">{{ t('admin.ops.alertRules.form.name') }}</label>
+          <input id="ar-f-name" v-model="draft.name" class="input" type="text" :aria-invalid="issues.is('name') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="name" />
         </div>
-
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div class="md:col-span-2">
-            <label class="input-label">{{ t('admin.ops.alertRules.form.name') }}</label>
-            <input v-model="draft!.name" class="input" type="text" />
-          </div>
-
-          <div class="md:col-span-2">
-            <label class="input-label">{{ t('admin.ops.alertRules.form.description') }}</label>
-            <input v-model="draft!.description" class="input" type="text" />
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.metric') }}</label>
-            <Select v-model="draft!.metric_type" :options="metricOptions" />
-            <div v-if="selectedMetricDefinition" class="mt-1 space-y-0.5 text-xs text-gray-500 dark:text-gray-400">
-              <p>{{ selectedMetricDefinition.description }}</p>
-              <p>
-                {{
-                  t('admin.ops.alertRules.hints.recommended', {
-                    operator: selectedMetricDefinition.recommendedOperator,
-                    threshold: selectedMetricDefinition.recommendedThreshold,
-                    unit: selectedMetricDefinition.unit || ''
-                  })
-                }}
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.operator') }}</label>
-            <Select v-model="draft!.operator" :options="operatorOptions" />
-          </div>
-
-          <div class="md:col-span-2">
-            <label class="input-label">
-              {{ t('admin.ops.alertRules.form.groupId') }}
-              <span v-if="isGroupMetricSelected" class="ml-1 text-red-500">*</span>
-            </label>
-            <Select
-              v-model="draftGroupId"
-              :options="groupOptions"
-              searchable
-              :placeholder="t('admin.ops.alertRules.form.groupPlaceholder')"
-              :error="isGroupMetricSelected && !draftGroupId"
-            />
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ isGroupMetricSelected ? t('admin.ops.alertRules.hints.groupRequired') : t('admin.ops.alertRules.hints.groupOptional') }}
-            </p>
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.threshold') }}</label>
-            <input v-model.number="draft!.threshold" class="input" type="number" />
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.severity') }}</label>
-            <Select v-model="draft!.severity" :options="severityOptions" />
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.window') }}</label>
-            <Select v-model="draft!.window_minutes" :options="windowOptions" />
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.sustained') }}</label>
-            <input v-model.number="draft!.sustained_minutes" class="input" type="number" min="1" max="1440" />
-          </div>
-
-          <div>
-            <label class="input-label">{{ t('admin.ops.alertRules.form.cooldown') }}</label>
-            <input v-model.number="draft!.cooldown_minutes" class="input" type="number" min="0" max="1440" />
-          </div>
-
-          <div class="flex items-center justify-between rounded bg-gray-50 px-4 py-3 dark:bg-dark-800/50 md:col-span-2">
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-200">{{ t('admin.ops.alertRules.form.enabled') }}</span>
-            <input v-model="draft!.enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
-          </div>
-
-          <div class="flex items-center justify-between rounded bg-gray-50 px-4 py-3 dark:bg-dark-800/50 md:col-span-2">
-            <span class="text-xs font-bold text-gray-700 dark:text-gray-200">{{ t('admin.ops.alertRules.form.notifyEmail') }}</span>
-            <input v-model="draft!.notify_email" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
-          </div>
+        <div>
+          <label class="input-label" for="ar-f-desc">{{ t('admin.ops.alertRules.form.description') }}</label>
+          <input id="ar-f-desc" v-model="draft.description" class="input" type="text" />
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.ops.alertRules.form.metric') }}</label>
+          <Select v-model="draft.metric_type" :options="metricOptions" />
+          <p v-if="selectedMetricDefinition" class="input-hint">
+            {{ selectedMetricDefinition.description }}
+            {{ t('admin.ops.alertRules.hints.recommended', { operator: selectedMetricDefinition.recommendedOperator, threshold: selectedMetricDefinition.recommendedThreshold, unit: selectedMetricDefinition.unit || '' }) }}
+          </p>
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.ops.alertRules.form.operator') }}</label>
+          <UiSegmented v-model="draft.operator" size="sm" :options="operatorOptions" :aria-label="t('admin.ops.alertRules.form.operator')" class="ar-seg" />
+        </div>
+        <div data-field="threshold">
+          <label class="input-label" for="ar-f-threshold">{{ t('admin.ops.alertRules.form.threshold') }}</label>
+          <input id="ar-f-threshold" v-model.number="draft.threshold" class="input input--num ar-num" type="number" :aria-invalid="errOf('threshold') || issues.is('threshold') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="threshold" :text="errOf('threshold')" />
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.ops.alertRules.form.groupId') }}<span v-if="isGroupMetricSelected" class="ar-req" aria-hidden="true">*</span></label>
+          <Select v-model="draftGroupId" :options="groupOptions" searchable :placeholder="t('admin.ops.alertRules.form.groupPlaceholder')" :error="isGroupMetricSelected && !draftGroupId" />
+          <p class="input-hint" :class="{ 'input-error-text': isGroupMetricSelected && !draftGroupId }">
+            {{ isGroupMetricSelected ? t('admin.ops.alertRules.hints.groupRequired') : t('admin.ops.alertRules.hints.groupOptional') }}
+          </p>
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.ops.alertRules.form.severity') }}</label>
+          <UiSegmented v-model="draft.severity" size="sm" :options="severityOptions" :aria-label="t('admin.ops.alertRules.form.severity')" class="ar-seg" />
+        </div>
+        <div>
+          <label class="input-label">{{ t('admin.ops.alertRules.form.window') }}</label>
+          <UiSegmented v-model="draft.window_minutes" size="sm" :options="windowOptions" :aria-label="t('admin.ops.alertRules.form.window')" class="ar-seg" />
+        </div>
+        <div data-field="sustained">
+          <label class="input-label" for="ar-f-sustained">{{ t('admin.ops.alertRules.form.sustained') }}</label>
+          <input id="ar-f-sustained" v-model.number="draft.sustained_minutes" class="input input--num ar-num" type="number" min="1" max="1440" :aria-invalid="errOf('sustained') || issues.is('sustained') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="sustained" :text="errOf('sustained')" />
+        </div>
+        <div data-field="cooldown">
+          <label class="input-label" for="ar-f-cooldown">{{ t('admin.ops.alertRules.form.cooldown') }}</label>
+          <input id="ar-f-cooldown" v-model.number="draft.cooldown_minutes" class="input input--num ar-num" type="number" min="0" max="1440" :aria-invalid="errOf('cooldown') || issues.is('cooldown') ? 'true' : undefined" />
+          <FormIssueText :issues="issues" field="cooldown" :text="errOf('cooldown')" />
+        </div>
+        <div>
+          <span class="input-label">{{ t('admin.ops.alertRules.form.enabled') }}</span>
+          <UiSwitch v-model="draft.enabled" :aria-label="t('admin.ops.alertRules.form.enabled')" class="ar-switch" />
+        </div>
+        <div>
+          <span class="input-label">{{ t('admin.ops.alertRules.form.notifyEmail') }}</span>
+          <UiSwitch v-model="draft.notify_email" :aria-label="t('admin.ops.alertRules.form.notifyEmail')" class="ar-switch" />
         </div>
       </div>
 
       <template #footer>
-        <div class="flex items-center justify-end gap-2">
-          <button class="btn btn-secondary" :disabled="saving" @click="showEditor = false">
-            {{ t('common.cancel') }}
-          </button>
-          <button class="btn btn-primary" :disabled="saving" @click="save">
-            {{ saving ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
+        <UiButton variant="secondary" :disabled="saving" :label="t('common.cancel')" @click="showEditor = false" />
+        <UiButton variant="primary" :loading="saving" :label="saving ? t('common.saving') : t('common.save')" @click="save" />
       </template>
     </BaseDialog>
 
@@ -626,8 +551,103 @@ function cancelDelete() {
       :message="t('admin.ops.alertRules.deleteConfirmMessage')"
       :confirmText="t('common.delete')"
       :cancelText="t('common.cancel')"
+      danger
       @confirm="confirmDelete"
       @cancel="cancelDelete"
     />
   </div>
 </template>
+
+<style scoped>
+.ops-set :deep(.set-sec) {
+  --set-k-w: 220px;
+  --set-pad-x: 0px;
+  background: transparent;
+  box-shadow: none;
+}
+.ops-set :deep(.set-sec)::before,
+.ops-set :deep(.set-sec)::after {
+  display: none;
+}
+.ops-set :deep(.set-sec > *) {
+  background: transparent;
+}
+.ar-empty {
+  padding: 24px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+.ar-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ar-name__p {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.ar-name__s {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+.ar-line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.ar-cond {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: 2px;
+}
+.ar-cond__p {
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+}
+.ar-cond__p b {
+  font-weight: var(--fw-medium);
+}
+.ar-op {
+  margin: 0 6px;
+  color: var(--ink-3);
+  font-family: var(--tp-code, var(--font-mono));
+}
+.ar-cond__s {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+}
+.ar-mail {
+  display: inline-grid;
+  color: var(--ink-2);
+}
+.ar-mail.is-off {
+  color: var(--ink-4);
+}
+.ar-del:hover:not(:disabled) {
+  color: var(--err-ink);
+}
+.ar-form {
+  display: grid;
+  gap: 16px;
+}
+.ar-seg,
+.ar-switch {
+  justify-self: start;
+}
+.ar-num {
+  max-width: 180px;
+}
+.ar-req {
+  margin-left: 4px;
+  color: var(--err-ink);
+}
+</style>

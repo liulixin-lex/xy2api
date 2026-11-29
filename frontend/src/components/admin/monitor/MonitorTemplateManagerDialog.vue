@@ -14,14 +14,13 @@
           type="button"
           role="tab"
           :aria-selected="activeProvider === tab.value"
-          class="px-4 py-2 text-sm font-medium transition-colors"
           :class="tabClass(tab.value)"
           @click="activeProvider = tab.value"
         >
           {{ tab.label }}
           <span
             v-if="countByProvider[tab.value] > 0"
-            class="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 text-xs dark:bg-dark-700"
+            class="ml-1.5 ld-num ld-muted text-xs"
           >
             {{ countByProvider[tab.value] }}
           </span>
@@ -32,7 +31,7 @@
     <!-- active provider list -->
     <div v-if="!editing" class="space-y-2">
       <div v-if="canManage" class="flex justify-end">
-        <button class="btn btn-primary btn-sm" @click="openCreateForm">
+        <button class="btn btn--primary btn--sm" @click="openCreateForm">
           <Icon name="plus" size="sm" class="mr-1" />
           {{ t('admin.channelMonitor.template.createButton') }}
         </button>
@@ -53,22 +52,20 @@
         v-for="tpl in templatesForActiveProvider"
         v-else
         :key="tpl.id"
-        class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-800"
+        class="ld-frame p-4"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <span class="font-medium text-gray-900 dark:text-white">{{ tpl.name }}</span>
               <span
-                class="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs"
-                :class="modeBadgeClass(tpl.body_override_mode)"
+                class="ld-tag"
               >
                 {{ modeLabel(tpl.body_override_mode) }}
               </span>
               <span
                 v-if="supportsMonitorResponses(tpl.provider)"
-                class="inline-flex items-center rounded-md px-1.5 py-0.5 text-xs"
-                :class="apiModeBadgeClass(tpl.api_mode)"
+                class="ld-tag"
               >
                 {{ apiModeLabel(tpl.api_mode) }}
               </span>
@@ -87,13 +84,13 @@
                 n: Object.keys(tpl.extra_headers || {}).length,
               }) }}
             </p>
-            <p v-if="canManage && applyNeedsSuperAdmin(tpl)" class="mt-1 text-xs text-amber-600 dark:text-amber-400" data-testid="template-apply-super-only">
+            <p v-if="canManage && applyNeedsSuperAdmin(tpl)" class="input-hint ld-warn" data-testid="template-apply-super-only">
               {{ t('admin.operatorAccess.templateApplySuperOnly') }}
             </p>
           </div>
           <div v-if="canManage" class="flex flex-shrink-0 gap-2">
             <button
-              class="btn btn-secondary btn-sm"
+              class="btn btn--secondary btn--sm"
               :disabled="tpl.associated_monitors === 0 || applyNeedsSuperAdmin(tpl)"
               :title="applyNeedsSuperAdmin(tpl) ? t('admin.operatorAccess.templateApplySuperOnly') : t('admin.channelMonitor.template.applyTooltip')"
               @click="confirmApply(tpl)"
@@ -101,10 +98,10 @@
               <Icon name="refresh" size="sm" class="mr-1" />
               {{ t('admin.channelMonitor.template.applyButton') }}
             </button>
-            <button class="btn btn-secondary btn-sm" @click="openEditForm(tpl)">
+            <button class="btn btn--secondary btn--sm" @click="openEditForm(tpl)">
               {{ t('common.edit') }}
             </button>
-            <button class="btn btn-secondary btn-sm text-red-600" @click="handleDelete(tpl)">
+            <button class="btn btn--ghost btn--sm ld-err" @click="handleDelete(tpl)">
               {{ t('common.delete') }}
             </button>
           </div>
@@ -117,7 +114,7 @@
       <div>
         <label class="input-label">
           {{ t('admin.channelMonitor.template.form.name') }}
-          <span class="text-red-500">*</span>
+          <span class="ld-err">*</span>
         </label>
         <input
           v-model="form.name"
@@ -131,15 +128,15 @@
       <div v-if="editing === 'new'">
         <label class="input-label">
           {{ t('admin.channelMonitor.form.provider') }}
-          <span class="text-red-500">*</span>
+          <span class="ld-err">*</span>
         </label>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <button
             v-for="opt in providerTabs"
             :key="opt.value"
             type="button"
-            class="rounded-lg border-2 px-3 py-2 text-sm font-medium transition-colors"
-            :class="providerPickerClass(opt.value, form.provider === opt.value)"
+            class="ld-opt"
+            :class="{ 'is-on': form.provider === opt.value }"
             @click="form.provider = opt.value"
           >
             {{ opt.label }}
@@ -147,14 +144,14 @@
         </div>
       </div>
 
-      <div v-if="supportsMonitorResponses(form.provider)" class="rounded-lg border border-blue-100 bg-blue-50/50 p-3 dark:border-blue-500/20 dark:bg-blue-500/10">
+      <div v-if="supportsMonitorResponses(form.provider)">
         <label class="input-label">{{ t('admin.channelMonitor.form.apiMode') }}</label>
         <div class="grid gap-3 sm:grid-cols-2">
           <button
             v-for="opt in apiModeOptions"
             :key="opt.value"
             type="button"
-            class="rounded-lg border-2 px-3 py-2 text-left transition-colors"
+            class="ld-opt ld-opt--stack"
             :class="apiModeButtonClass(opt.value)"
             @click="form.api_mode = opt.value"
           >
@@ -192,16 +189,16 @@
       <div class="flex w-full items-center justify-between">
         <!-- Left: back to list / nothing -->
         <div>
-          <button v-if="editing" class="btn btn-secondary" @click="backToList">
+          <button v-if="editing" class="btn btn--secondary" @click="backToList">
             {{ t('common.back') }}
           </button>
         </div>
         <!-- Right: save or close -->
         <div class="flex gap-2">
-          <button class="btn btn-secondary" @click="$emit('close')">
+          <button class="btn btn--secondary" @click="$emit('close')">
             {{ t('common.close') }}
           </button>
-          <button v-if="editing" class="btn btn-primary" :disabled="submitting" @click="handleSubmit">
+          <button v-if="editing" class="btn btn--primary" :disabled="submitting" @click="handleSubmit">
             {{ submitting ? t('common.submitting') : editing === 'new' ? t('common.create') : t('common.update') }}
           </button>
         </div>
@@ -231,6 +228,7 @@
 </template>
 
 <script setup lang="ts">
+import '@/components/admin/listDesk/listDesk.css'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
@@ -250,7 +248,6 @@ import MonitorAdvancedRequestConfig from '@/components/admin/monitor/MonitorAdva
 import MonitorTemplateApplyPickerDialog from '@/components/admin/monitor/MonitorTemplateApplyPickerDialog.vue'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
-import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import {
   PROVIDER_ANTHROPIC,
   PROVIDER_OPENAI,
@@ -277,7 +274,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { providerPickerClass } = useChannelMonitorFormat()
 const { canManage } = useAdminPermission('channels')
 const adminAccess = useAdminAccessStore()
 // 含请求头的模板只能由超级管理员应用（应用会把请求头复制到所选监控）
@@ -496,20 +492,7 @@ async function doDelete() {
 
 // --- misc ---
 function tabClass(value: Provider): string {
-  return activeProvider.value === value
-    ? 'border-b-2 border-primary-500 text-primary-600 dark:text-primary-400'
-    : 'border-b-2 border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200'
-}
-
-function modeBadgeClass(mode: BodyOverrideMode): string {
-  switch (mode) {
-    case 'merge':
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'
-    case 'replace':
-      return 'bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300'
-    default:
-      return 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'
-  }
+  return activeProvider.value === value ? 'ld-utab is-on' : 'ld-utab'
 }
 
 function modeLabel(mode: BodyOverrideMode): string {
@@ -541,10 +524,7 @@ function normalizeAPIMode(mode: APIMode | undefined | null): APIMode {
 
 function apiModeButtonClass(mode: APIMode): string {
   const active = form.api_mode === mode
-  if (active) {
-    return 'border-primary-500 bg-white text-primary-700 shadow-sm dark:border-primary-400 dark:bg-primary-500/15 dark:text-primary-300'
-  }
-  return 'border-blue-100 bg-white/70 text-gray-600 hover:border-primary-300 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-400'
+  return active ? 'is-on' : ''
 }
 
 function apiModeLabel(mode: APIMode): string {
@@ -553,10 +533,4 @@ function apiModeLabel(mode: APIMode): string {
     : t('admin.channelMonitor.form.apiModeChatCompletions')
 }
 
-function apiModeBadgeClass(mode: APIMode): string {
-  if (normalizeAPIMode(mode) === API_MODE_RESPONSES) {
-    return 'bg-blue-100 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300'
-  }
-  return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-}
 </script>

@@ -1,278 +1,229 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <TableToolbar>
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, "generate"; the chosen filters as chips from
+         768px; the bulk bar in place of all that while codes are ticked. -->
+    <PageBar :stamp="barStamp" :refreshing="loading" :bulk="bulkOn" @clear-bulk="clearSelectedCodes">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeChip" />
+      </template>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="loading" data-test="redeem-refresh" @click="loadCodes" />
+        <UiButton v-if="canIssue" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.redeem.generateCodes')" data-test="redeem-generate" @click="openGenerate" />
+      </template>
+      <template v-if="bulkOn" #bulk>
+        <UiBulkBar :count="selectedCount" data-test="bulk-bar" @clear="clearSelectedCodes">
+          <button type="button" class="btn btn--secondary btn--sm" data-test="batch-update-open" :aria-label="t('admin.redeem.batchUpdate')" :disabled="batchUpdating" @click="openBatchUpdateDialog">
+            <Icon name="edit" size="sm" /><span>{{ t('admin.redeem.batchUpdate') }}</span>
+          </button>
+        </UiBulkBar>
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the toolbar's phone form, the type and the status in its bottom sheet. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="barChips.length" @clear-filters="clearFilters">
           <template #search>
-            <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="hasIssue ? t('admin.redeem.searchCodes') : t('admin.operatorAccess.searchByEmail')"
-              class="input"
-              @input="handleSearch"
-            />
-            <p v-if="searchNeedsEmail" class="input-hint" data-test="redeem-search-needs-email">{{ t('admin.operatorAccess.searchByEmail') }}</p>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ searchPlaceholder }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="searchPlaceholder" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
           </template>
-          <template #filters>
-            <Select
-              v-model="filters.type"
-              :options="filterTypeOptions"
-              class="w-36"
-              @change="loadCodes"
-            />
-            <Select
-              v-model="filters.status"
-              :options="filterStatusOptions"
-              class="w-36"
-              @change="loadCodes"
-            />
+          <template #sheet>
+            <div class="ld-sheet__field" data-filter="type">
+              <span class="ld-sheet__k">{{ t('admin.redeem.columns.type') }}</span>
+              <Select :model-value="filters.type" :options="filterTypeOptions" :aria-label="t('admin.redeem.columns.type')" @update:model-value="setFilter('type', $event)" />
+            </div>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.redeem.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.redeem.columns.status')" @update:model-value="setFilter('status', $event)" />
+            </div>
           </template>
-          <template #actions>
-            <button
-              @click="loadCodes"
-              :disabled="loading"
-              class="btn btn-secondary table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button
-              v-if="has('data.export') && hasIssue"
-              @click="handleExportCodes"
-              class="btn btn-secondary"
-              :aria-label="t('admin.redeem.exportCsv')"
-              v-tip="t('admin.redeem.exportCsv')"
-            >
-              <Icon name="download" size="md" class="lg:mr-2" />
-              <span class="table-toolbar__label">{{ t('admin.redeem.exportCsv') }}</span>
-            </button>
-            <button
-              v-if="canIssue"
-              data-test="batch-update-open"
-              @click="openBatchUpdateDialog"
-              :disabled="selectedCount === 0 || batchUpdating"
-              class="btn btn-secondary"
-              :aria-label="t('admin.redeem.batchUpdate')"
-              v-tip="t('admin.redeem.batchUpdate')"
-            >
-              <Icon name="edit" size="md" class="lg:mr-2" />
-              <span class="table-toolbar__label">{{ t('admin.redeem.batchUpdate') }}</span>
-            </button>
-            <button v-if="canIssue" @click="showGenerateDialog = true" class="btn btn-primary">
-              {{ t('admin.redeem.generateCodes') }}
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
+            <span v-if="searchNeedsEmail" class="cd-note" data-test="redeem-search-needs-email">{{ t('admin.redeemDesk.searchByEmail') }}</span>
+          </template>
+          <template v-if="toolItems.length" #actions>
+            <button ref="phoneToolsRef" type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.commerceDesk.moreActions')" aria-haspopup="menu" :aria-expanded="toolsOpen ? 'true' : 'false'" @click="openTools(phoneToolsRef)">
+              <Icon name="more" size="sm" />
             </button>
           </template>
         </TableToolbar>
       </template>
 
       <template #table>
-        <DataTable
-          :scroll-label="t('admin.redeem.title')"
-          :columns="columns"
-          :data="codes"
-          :loading="loading"
-          :server-side-sort="true"
-          default-sort-key="id"
-          default-sort-order="desc"
-          @sort="handleSort"
+        <!-- From 768px the paper's first block: search, the type, the status; the tools on the right. -->
+        <ListToolRow
+          v-if="!phone"
+          :search="searchQuery"
+          :placeholder="searchPlaceholder"
+          :range="pageRange"
+          :sort-hint="null"
+          @update:search="onSearchInput"
         >
-          <!-- The check boxes sit in labels as wide as their 52px column (the frozen code column starts right after it)
-               and 40px high on touch. -->
-          <template #header-select>
-            <label class="redeem-check">
-              <input
-                data-test="select-all-codes"
-                type="checkbox"
-                class="h-4 w-4 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                :checked="allVisibleSelected"
-                :indeterminate="someVisibleSelected"
-                :aria-label="t('common.selectAll')"
-                @click.stop
-                @change="toggleSelectAllVisible($event)"
-              />
-            </label>
+          <span v-if="searchNeedsEmail" class="cd-note" data-test="redeem-search-needs-email">{{ t('admin.redeemDesk.searchByEmail') }}</span>
+          <UiSegmented size="sm" :model-value="filters.type" :options="typeSegments" :aria-label="t('admin.redeem.columns.type')" data-test="redeem-type-seg" @update:model-value="setFilter('type', String($event))" />
+          <Select size="sm" class="cd-filter" :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.redeem.columns.status')" data-filter="status" @update:model-value="setFilter('status', $event)" />
+          <template v-if="toolItems.length" #tools>
+            <button ref="toolsRef" type="button" class="ld-tool-icon" :aria-label="t('admin.commerceDesk.moreActions')" v-tip="t('admin.commerceDesk.moreActions')" aria-haspopup="menu" :aria-expanded="toolsOpen ? 'true' : 'false'" data-test="redeem-tools" @click="openTools(toolsRef)">
+              <Icon name="more" size="sm" />
+            </button>
           </template>
+        </ListToolRow>
 
-          <template #cell-select="{ row }">
-            <label class="redeem-check" @click.stop>
-              <input
-                data-test="select-code"
-                type="checkbox"
-                class="h-4 w-4 cursor-pointer rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                :checked="selectedCodeIds.has(row.id)"
-                :aria-label="row.code"
-                @click.stop
-                @change="toggleSelectRow(row.id, $event)"
-              />
-            </label>
-          </template>
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t('admin.redeem.title')"
+            :columns="columns"
+            :data="codes"
+            :loading="loading"
+            row-key="id"
+            :row-class="rowClass"
+            clickable-rows
+            :server-side-sort="true"
+            default-sort-key="id"
+            default-sort-order="desc"
+            @sort="handleSort"
+            @row-click="onRowClick"
+          >
+            <template #header-select>
+              <label class="redeem-check">
+                <input
+                  data-test="select-all-codes"
+                  type="checkbox"
+                  class="ld-check"
+                  :checked="allVisibleSelected"
+                  :indeterminate="someVisibleSelected"
+                  :disabled="!canIssue"
+                  :aria-label="t('common.selectAll')"
+                  @click.stop
+                  @change="toggleSelectAllVisible($event)"
+                />
+              </label>
+            </template>
+            <template #cell-select="{ row }">
+              <label class="redeem-check" @click.stop>
+                <input
+                  data-test="select-code"
+                  type="checkbox"
+                  class="ld-check"
+                  :checked="selectedCodeIds.has(row.id)"
+                  :disabled="!canIssue"
+                  :aria-label="row.code"
+                  @click.stop
+                  @change="toggleSelectRow(row.id, $event)"
+                />
+              </label>
+            </template>
 
-          <template #cell-code="{ value }">
-            <!-- The frozen identity column: at most 240px below 1024px, the code cut with "…" and whole on a tap; the copy button stays,
-                 on touch a 40px square of its own, 8px from the code (it reaches into the cell's right padding). -->
-            <div class="flex max-lg:max-w-[240px] items-center gap-2">
-              <TableIdentityCell class="font-mono" :primary="value" />
-              <button
-                type="button"
-                @click="copyToClipboard(value)"
-                class="flex flex-none items-center justify-center rounded-lg transition-colors [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-mr-3 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
-                :class="[
-                  copiedCode === value
-                    ? 'text-green-500'
-                    : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-                ]"
-                :title="copiedCode === value ? t('admin.redeem.copied') : t('keys.copyToClipboard')"
-                :aria-label="copiedCode === value ? t('admin.redeem.copied') : t('keys.copyToClipboard')"
-              >
-                <Icon v-if="copiedCode !== value" name="copy" size="sm" :stroke-width="2" />
-                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </button>
-            </div>
-          </template>
+            <!-- Two lines: the code (whole, mono) with its copy button, then the id and the notes. -->
+            <template #cell-code="{ row }">
+              <div v-if="phone" class="cd-ident">
+                <TableIdentityCell class="font-mono" :primary="row.code" :secondary="row.notes ? `#${row.id} · ${row.notes}` : `#${row.id}`" />
+                <button type="button" class="cd-copy" :class="{ 'is-done': copiedCode === row.code }" :aria-label="copiedCode === row.code ? t('admin.redeem.copied') : t('keys.copyToClipboard')" @click="copyToClipboard(row.code)">
+                  <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
+                </button>
+              </div>
+              <div v-else class="ld-c">
+                <span class="cd-code">
+                  <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
+                  <button
+                    type="button"
+                    class="cd-copy"
+                    :class="{ 'is-done': copiedCode === row.code }"
+                    :aria-label="copiedCode === row.code ? t('admin.redeem.copied') : t('keys.copyToClipboard')"
+                    v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
+                    data-test="redeem-copy"
+                    @click="copyToClipboard(row.code)"
+                  >
+                    <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
+                  </button>
+                </span>
+                <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.notes"><span class="ld-sep">·</span>{{ row.notes }}</template></span>
+              </div>
+            </template>
 
-          <template #cell-type="{ value }">
-            <span
-              :class="[
-                'badge',
-                value === 'balance'
-                  ? 'badge-success'
-                  : value === 'subscription'
-                    ? 'badge-warning'
-                    : 'badge-primary'
-              ]"
-            >
-              {{ t('admin.redeem.types.' + value) }}
-            </span>
-          </template>
+            <template #cell-type="{ value }">
+              <span class="ld-muted">{{ t('admin.redeem.types.' + value) }}</span>
+            </template>
 
-          <template #cell-value="{ value, row }">
-            <span class="text-sm font-medium text-gray-900 dark:text-white">
-              <template v-if="row.type === 'balance'">${{ value.toFixed(2) }}</template>
-              <template v-else-if="row.type === 'subscription'">
-                {{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}
-                <span v-if="row.group" class="ml-1 text-xs text-gray-500 dark:text-gray-400"
-                  >({{ row.group.name }})</span
-                >
-              </template>
-              <template v-else>{{ value }}</template>
-            </span>
-          </template>
+            <!-- The value right-aligned: an amount, a count of days with the group under it, or a concurrency step. -->
+            <template #cell-value="{ value, row }">
+              <div class="ld-c ld-c--end">
+                <span v-if="row.type === 'balance' || row.type === 'admin_balance'" class="ld-c__p ld-num">{{ moneyText(row.type, value) }}</span>
+                <template v-else-if="row.type === 'subscription'">
+                  <span class="ld-c__p ld-num">{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</span>
+                  <span v-if="row.group" class="ld-c__s">{{ row.group.name }}</span>
+                </template>
+                <span v-else-if="row.type === 'invitation'" class="ld-muted">—</span>
+                <span v-else class="ld-c__p ld-num">{{ value }}</span>
+              </div>
+            </template>
 
-          <template #cell-status="{ value }">
-            <span
-              :class="[
-                'badge',
-                value === 'unused'
-                  ? 'badge-success'
-                  : value === 'used'
-                    ? 'badge-gray'
-                    : 'badge-danger'
-              ]"
-            >
-              {{ t('admin.redeem.status.' + value) }}
-            </span>
-          </template>
+            <template #cell-status="{ value }">
+              <span class="ld-state" :class="{ 'is-quiet': value === 'unused' || value === 'used' }">
+                <StatusDot :tone="statusTone(value)" />{{ t('admin.redeem.status.' + value) }}
+              </span>
+            </template>
 
-          <template #cell-used_by="{ value, row }">
-            <span v-if="row.user?.email || value" class="text-sm text-gray-500 dark:text-dark-400">
-              {{ row.user?.email || t('admin.redeem.userPrefix', { id: value }) }}
-            </span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-used_at="{ value }">
-            <span v-if="value" class="text-sm text-gray-500 dark:text-dark-400">{{ formatListDateTime(value) }}</span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-expires_at="{ value, row }">
-            <span
-              :class="[
-                'text-sm',
-                row.status === 'expired'
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-gray-500 dark:text-dark-400'
-              ]"
-            >
-              {{ value ? formatListDateTime(value) : t('admin.redeem.neverExpires') }}
-            </span>
-          </template>
-
-          <template #cell-actions="{ row }">
-            <!-- One 40px button on touch; on a phone its label goes (read by screen readers) so it fits the frozen 44px. -->
-            <div class="flex items-center space-x-2 [@media(pointer:coarse)]:-my-1.5">
-              <button
-                v-if="canManage && row.status === 'unused'"
-                @click="handleDelete(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                  />
-                </svg>
-                <span class="text-xs max-md:sr-only">{{ t('common.delete') }}</span>
-              </button>
+            <!-- Who used it and when, on two lines (sorted by the time). -->
+            <template #cell-used_at="{ row }">
+              <div v-if="row.user?.email || row.used_by" class="ld-c">
+                <span class="ld-c__p">{{ row.user?.email || t('admin.redeem.userPrefix', { id: row.used_by }) }}</span>
+                <span v-if="row.used_at" class="ld-c__s ld-num">{{ formatListDateTime(row.used_at) }}</span>
+              </div>
+              <span v-else-if="row.used_at" class="ld-num ld-muted">{{ formatListDateTime(row.used_at) }}</span>
               <CellEmpty v-else />
-            </div>
-          </template>
-        </DataTable>
+            </template>
+
+            <template #cell-expires_at="{ value, row }">
+              <span v-if="value" class="ld-num" :class="row.status === 'expired' ? 'ld-err' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <span v-else class="ld-muted">{{ t('admin.redeem.neverExpires') }}</span>
+            </template>
+
+            <template #cell-actions="{ row }">
+              <div class="ld-ops">
+                <button v-if="canIssue" type="button" class="ld-op" v-tip="t('admin.redeemDesk.editTitle')" :aria-label="`${t('common.edit')} ${row.code}`" data-test="row-edit" @click="openDrawer(row, 'edit')">
+                  <Icon name="edit" size="sm" />
+                </button>
+                <button v-if="canManage && row.status === 'unused'" type="button" class="ld-op cd-op--danger" v-tip="t('common.delete')" :aria-label="`${t('common.delete')} ${row.code}`" data-test="row-delete" @click="handleDelete(row)">
+                  <Icon name="trash" size="sm" />
+                </button>
+                <CellEmpty v-if="!canIssue && !(canManage && row.status === 'unused')" />
+              </div>
+            </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.redeem.noCodes') }}</p></template>
+          </DataTable>
+        </div>
+        <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <template #pagination>
-        <div
-          v-if="canIssue && selectedCount > 0"
-          class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-primary-50 p-3 dark:bg-primary-900/20"
-        >
-          <span class="text-sm font-medium text-primary-900 dark:text-primary-100">
-            {{ t('admin.redeem.selectedCount', { count: selectedCount }) }}
-          </span>
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class="text-xs font-medium text-primary-700 hover:text-primary-800 dark:text-primary-300 dark:hover:text-primary-200 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:px-2"
-              @click="clearSelectedCodes"
-            >
-              {{ t('admin.redeem.clearSelection') }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-primary btn-sm [@media(pointer:coarse)]:min-h-10"
-              @click="openBatchUpdateDialog"
-            >
-              {{ t('admin.redeem.batchUpdate') }}
-            </button>
-          </div>
-        </div>
-
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
-
-        <!-- Batch Actions -->
-        <div v-if="canManage && filters.status === 'unused'" class="flex justify-end">
-          <button @click="showDeleteUnusedDialog = true" class="btn btn-danger">
-            {{ t('admin.redeem.deleteAllUnused') }}
-          </button>
-        </div>
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
+
+    <UiMenu v-model:open="toolsOpen" :anchor="toolsAnchor" :items="toolItems" :aria-label="t('admin.commerceDesk.moreActions')" @select="onTool" />
+
+    <RedeemDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :code="drawerCode"
+      :ids="rowIds"
+      :groups="subscriptionGroupOptions"
+      :can-edit="canIssue"
+      :can-delete="canManage"
+      @navigate="(id: number) => (drawer.id = id)"
+      @saved="loadCodes"
+      @copy="copyToClipboard"
+      @delete="(code: RedeemCode) => closeDrawerThen(() => handleDelete(code))"
+    />
 
     <!-- Delete Confirmation Dialog -->
     <ConfirmDialog
@@ -290,393 +241,239 @@
     <ConfirmDialog
       :show="showDeleteUnusedDialog"
       :title="t('admin.redeem.deleteAllUnused')"
-      :message="t('admin.redeem.deleteAllUnusedConfirm')"
+      :message="t('admin.redeem.deleteUnusedCountConfirm', { count: unusedSnapshot.length })"
       :confirm-text="t('admin.redeem.deleteAll')"
       :cancel-text="t('common.cancel')"
       danger
       @confirm="confirmDeleteUnused"
-      @cancel="showDeleteUnusedDialog = false"
+      @cancel="cancelDeleteUnused"
     />
 
-    <!-- Generate Codes Dialog -->
-    <Teleport to="body">
-      <div v-if="showGenerateDialog" class="fixed inset-0 z-50 flex items-center justify-center" ref="generateRef" :style="{ zIndex: generateLayer.zIndex.value, outline: 'none' }" tabindex="-1" @keydown.tab="generateLayer.trapTab" role="dialog" aria-modal="true">
-        <div class="fixed inset-0 bg-black/50" @click="showGenerateDialog = false"></div>
-        <div
-          class="relative z-10 w-full max-w-md rounded-xl bg-white p-6 shadow-xl dark:bg-dark-800"
-        >
-          <h2 class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
-            {{ t('admin.redeem.generateCodesTitle') }}
-          </h2>
-          <form @submit.prevent="handleGenerateCodes" class="space-y-4">
-            <div>
-              <label class="input-label">{{ t('admin.redeem.codeType') }}</label>
-              <Select v-model="generateForm.type" :options="typeOptions" />
-            </div>
-            <!-- 余额/并发类型：显示数值输入 -->
-            <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'">
-              <label class="input-label">
-                {{
-                  generateForm.type === 'balance'
-                    ? t('admin.redeem.amount')
-                    : t('admin.redeem.columns.value')
-                }}
-              </label>
-              <input
-                v-model.number="generateForm.value"
-                type="number"
-                :step="generateForm.type === 'balance' ? '0.01' : '1'"
-                :min="generateForm.type === 'balance' ? '0.01' : '1'"
-                required
-                class="input"
-              />
-            </div>
-            <!-- 邀请码类型：显示提示信息 -->
-            <div v-if="generateForm.type === 'invitation'" class="rounded-lg bg-blue-50 p-3 dark:bg-blue-900/20">
-              <p class="text-sm text-blue-700 dark:text-blue-300">
-                {{ t('admin.redeem.invitationHint') }}
-              </p>
-            </div>
-            <!-- 订阅类型：显示分组选择和有效天数 -->
-            <template v-if="generateForm.type === 'subscription'">
-              <div>
-                <label class="input-label">{{ t('admin.redeem.selectGroup') }}</label>
-                <Select
-                  v-model="generateForm.group_id"
-                  :options="subscriptionGroupOptions"
-                  :placeholder="t('admin.redeem.selectGroupPlaceholder')"
-                >
-                  <template #selected="{ option }">
-                    <GroupBadge
-                      v-if="option"
-                      :name="(option as unknown as GroupOption).label"
-                      :platform="(option as unknown as GroupOption).platform"
-                      :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                      :rate-multiplier="(option as unknown as GroupOption).rate"
-                    />
-                    <span v-else class="text-gray-400">{{
-                      t('admin.redeem.selectGroupPlaceholder')
-                    }}</span>
-                  </template>
-                  <template #option="{ option, selected }">
-                    <GroupOptionItem
-                      :name="(option as unknown as GroupOption).label"
-                      :platform="(option as unknown as GroupOption).platform"
-                      :subscription-type="(option as unknown as GroupOption).subscriptionType"
-                      :rate-multiplier="(option as unknown as GroupOption).rate"
-                      :description="(option as unknown as GroupOption).description"
-                      :selected="selected"
-                    />
-                  </template>
-                </Select>
-              </div>
-              <div>
-                <label class="input-label">{{ t('admin.redeem.validityDays') }}</label>
-                <input
-                  v-model.number="generateForm.validity_days"
-                  type="number"
-                  min="1"
-                  max="36500"
-                  required
-                  class="input"
-                />
-              </div>
-            </template>
-            <div>
-              <label class="input-label">{{ t('admin.redeem.codeExpiry') }}</label>
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <button
-                  v-for="option in redeemCodeExpiryOptions"
-                  :key="option.value"
-                  type="button"
-                  @click="generateForm.expiry_option = option.value"
-                  :class="[
-                    'rounded-lg border px-3 py-2 text-sm transition-colors',
-                    generateForm.expiry_option === option.value
-                      ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-primary-900/20 dark:text-primary-300'
-                      : 'border-gray-200 text-gray-700 hover:bg-gray-50 dark:border-dark-600 dark:text-gray-300 dark:hover:bg-dark-700'
-                  ]"
-                >
-                  {{ option.label }}
-                </button>
-              </div>
-              <input
-                v-if="generateForm.expiry_option === 'custom'"
-                v-model.number="generateForm.custom_expiry_days"
-                type="number"
-                min="1"
-                max="3650"
-                required
-                class="input mt-2"
-                :placeholder="t('admin.redeem.customExpiryDays')"
-              />
-            </div>
-            <div>
-              <label class="input-label">{{ t('admin.redeem.count') }}</label>
-              <input
-                v-model.number="generateForm.count"
-                type="number"
-                min="1"
-                max="100"
-                required
-                class="input"
-              />
-            </div>
-            <div class="flex justify-end gap-3 pt-2">
-              <button type="button" @click="showGenerateDialog = false" class="btn btn-secondary">
-                {{ t('common.cancel') }}
-              </button>
-              <button type="submit" :disabled="generating" class="btn btn-primary">
-                {{ generating ? t('admin.redeem.generating') : t('admin.redeem.generate') }}
-              </button>
-            </div>
-          </form>
+    <!-- Generate: the type first, then what it needs, the code's own expiry and the count. -->
+    <BaseDialog :show="showGenerateDialog" :title="t('admin.redeem.generateCodesTitle')" width="normal" @close="showGenerateDialog = false">
+      <form id="redeem-generate-form" ref="generateFormRef" class="fd space-y-5" novalidate data-test="generate-form" @submit.prevent="handleGenerateCodes">
+        <div data-field="type">
+          <label class="input-label">{{ t('admin.redeem.codeType') }}</label>
+          <div>
+            <UiSegmented :model-value="generateForm.type" :options="typeOptions" :aria-label="t('admin.redeem.codeType')" data-test="generate-type" @update:model-value="generateForm.type = $event as RedeemCodeType" />
+            <p v-if="generateForm.type === 'invitation'" class="input-hint mt-2">{{ t('admin.redeem.invitationHint') }}</p>
+          </div>
         </div>
-      </div>
-    </Teleport>
-
-    <!-- Batch Update Dialog -->
-    <Teleport to="body">
-      <div
-        v-if="showBatchUpdateDialog"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        ref="batchUpdateRef"
-        :style="{ zIndex: batchUpdateLayer.zIndex.value, outline: 'none' }"
-        tabindex="-1"
-        @keydown.tab="batchUpdateLayer.trapTab"
-        role="dialog"
-        aria-modal="true"
-      >
-        <div class="fixed inset-0 bg-black/50" @click="closeBatchUpdateDialog"></div>
-        <div
-          class="relative z-10 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-dark-800"
-        >
-          <h2 class="mb-1 text-lg font-semibold text-gray-900 dark:text-white">
-            {{ t('admin.redeem.batchUpdateTitle') }}
-          </h2>
-          <p class="mb-4 text-sm text-gray-500 dark:text-gray-400">
-            {{ t('admin.redeem.selectedCount', { count: selectedCount }) }}
-          </p>
-
-          <form data-test="batch-update-form" class="space-y-4" @submit.prevent="handleBatchUpdate">
-            <div class="space-y-2">
-              <label class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                <input
-                  data-test="batch-field-status"
-                  v-model="batchUpdateForm.update_status"
-                  type="checkbox"
-                  class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+        <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'" data-field="value">
+          <label class="input-label" for="redeem-generate-value">{{ generateForm.type === 'balance' ? t('admin.redeem.amount') : t('admin.redeem.columns.value') }}</label>
+          <input
+            id="redeem-generate-value"
+            v-model.number="generateForm.value"
+            type="number"
+            :step="generateForm.type === 'balance' ? '0.01' : '1'"
+            :min="generateForm.type === 'balance' ? '0.01' : '1'"
+            class="input fd-num"
+          />
+          <FormIssueText :issues="issues" field="value" />
+        </div>
+        <template v-if="generateForm.type === 'subscription'">
+          <div data-field="group">
+            <label class="input-label">{{ t('admin.redeem.selectGroup') }}</label>
+            <Select v-model="generateForm.group_id" :options="subscriptionGroupOptions" :placeholder="t('admin.redeem.selectGroupPlaceholder')" :error="issues.is('group')" data-test="generate-group">
+              <template #selected="{ option }">
+                <GroupBadge
+                  v-if="option"
+                  :name="(option as unknown as GroupOption).label"
+                  :platform="(option as unknown as GroupOption).platform"
+                  :subscription-type="(option as unknown as GroupOption).subscriptionType"
+                  :rate-multiplier="(option as unknown as GroupOption).rate"
                 />
-                {{ t('admin.redeem.batchFields.status') }}
-              </label>
-              <Select
-                v-if="batchUpdateForm.update_status"
-                v-model="batchUpdateForm.status"
-                data-test="batch-status-select"
-                :options="batchStatusOptions"
-              />
-            </div>
-
-            <div class="space-y-2">
-              <label class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                <input
-                  v-model="batchUpdateForm.update_expires_at"
-                  type="checkbox"
-                  class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                />
-                {{ t('admin.redeem.batchFields.expiresAt') }}
-              </label>
-              <template v-if="batchUpdateForm.update_expires_at">
-                <Select v-model="batchUpdateForm.expires_mode" :options="batchExpiryModeOptions" />
-                <input
-                  v-if="batchUpdateForm.expires_mode === 'custom'"
-                  v-model="batchUpdateForm.expires_at_local"
-                  type="datetime-local"
-                  class="input"
-                />
-                <p v-if="batchUpdateForm.expires_mode === 'custom'" class="input-hint">
-                  {{ t('admin.redeem.localTimeZoneHint', { timezone: browserTimeZone }) }}
-                </p>
+                <span v-else class="ld-muted">{{ t('admin.redeem.selectGroupPlaceholder') }}</span>
               </template>
-            </div>
-
-            <div class="space-y-2">
-              <label class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                <input
-                  data-test="batch-field-notes"
-                  v-model="batchUpdateForm.update_notes"
-                  type="checkbox"
-                  class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+              <template #option="{ option, selected }">
+                <GroupOptionItem
+                  :name="(option as unknown as GroupOption).label"
+                  :platform="(option as unknown as GroupOption).platform"
+                  :subscription-type="(option as unknown as GroupOption).subscriptionType"
+                  :rate-multiplier="(option as unknown as GroupOption).rate"
+                  :description="(option as unknown as GroupOption).description"
+                  :selected="selected"
                 />
-                {{ t('admin.redeem.batchFields.notes') }}
-              </label>
-              <textarea
-                v-if="batchUpdateForm.update_notes"
-                data-test="batch-notes-input"
-                v-model="batchUpdateForm.notes"
-                rows="3"
-                class="input"
-                :placeholder="t('admin.redeem.batchNotesPlaceholder')"
-              ></textarea>
-            </div>
-
-            <div class="space-y-2">
-              <label class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-                <input
-                  v-model="batchUpdateForm.update_group_id"
-                  type="checkbox"
-                  class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                />
-                {{ t('admin.redeem.batchFields.group') }}
-              </label>
-              <Select
-                v-if="batchUpdateForm.update_group_id"
-                v-model="batchUpdateForm.group_id"
-                :options="batchGroupOptions"
-                :placeholder="t('admin.redeem.selectGroupPlaceholder')"
-              />
-            </div>
-
-            <div class="flex justify-end gap-3 pt-2">
-              <button type="button" @click="closeBatchUpdateDialog" class="btn btn-secondary">
-                {{ t('common.cancel') }}
-              </button>
-              <button
-                data-test="batch-update-submit"
-                type="submit"
-                :disabled="batchUpdating"
-                class="btn btn-primary"
-              >
-                {{ batchUpdating ? t('common.submitting') : t('admin.redeem.batchUpdate') }}
-              </button>
-            </div>
-          </form>
+              </template>
+            </Select>
+            <FormIssueText :issues="issues" field="group" data-test="generate-group-error" />
+          </div>
+          <div data-field="validity">
+            <label class="input-label" for="redeem-generate-validity">{{ t('admin.redeem.validityDays') }}</label>
+            <input id="redeem-generate-validity" v-model.number="generateForm.validity_days" type="number" min="1" max="36500" class="input fd-num" />
+            <FormIssueText :issues="issues" field="validity" />
+          </div>
+        </template>
+        <div data-field="expiry">
+          <label class="input-label">{{ t('admin.redeem.codeExpiry') }}</label>
+          <div class="grid gap-2">
+            <UiSegmented :model-value="generateForm.expiry_option" :options="redeemCodeExpiryOptions" :aria-label="t('admin.redeem.codeExpiry')" data-test="generate-expiry" @update:model-value="generateForm.expiry_option = $event as RedeemCodeExpiryOption" />
+            <input
+              v-if="generateForm.expiry_option === 'custom'"
+              v-model.number="generateForm.custom_expiry_days"
+              type="number"
+              min="1"
+              max="3650"
+              class="input fd-num"
+              :aria-label="t('admin.redeem.customExpiryDays')"
+              :placeholder="t('admin.redeem.customExpiryDays')"
+              data-test="generate-custom-days"
+            />
+          </div>
+          <FormIssueText :issues="issues" field="expiry" data-test="generate-expiry-error" />
         </div>
-      </div>
-    </Teleport>
-
-    <!-- Generated Codes Result Dialog -->
-    <Teleport to="body">
-      <div v-if="showResultDialog" class="fixed inset-0 z-50 flex items-center justify-center p-4" ref="resultRef" :style="{ zIndex: resultLayer.zIndex.value, outline: 'none' }" tabindex="-1" @keydown.tab="resultLayer.trapTab" role="dialog" aria-modal="true">
-        <div class="fixed inset-0 bg-black/50" @click="closeResultDialog"></div>
-        <div class="relative z-10 w-full max-w-lg rounded-xl bg-white shadow-xl dark:bg-dark-800">
-          <!-- Header -->
-          <div
-            class="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-dark-600"
-          >
-            <div class="flex items-center gap-3">
-              <div
-                class="flex h-10 w-10 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30"
-              >
-                <svg
-                  class="h-5 w-5 text-green-600 dark:text-green-400"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </div>
-              <div>
-                <h2 class="text-base font-semibold text-gray-900 dark:text-white">
-                  {{ t('admin.redeem.generatedSuccessfully') }}
-                </h2>
-                <p class="text-sm text-gray-500 dark:text-gray-400">
-                  {{ t('admin.redeem.codesCreated', { count: generatedCodes.length }) }}
-                </p>
-              </div>
-            </div>
-            <button
-              @click="closeResultDialog"
-              class="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-            >
-              <Icon name="x" size="md" :stroke-width="2" />
-            </button>
-          </div>
-          <!-- Content -->
-          <div class="p-5">
-            <div class="relative">
-              <textarea
-                readonly
-                :value="generatedCodesText"
-                :style="{ height: textareaHeight }"
-                class="w-full resize-none rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-sm text-gray-800 focus:outline-none dark:border-dark-600 dark:bg-dark-700 dark:text-gray-200"
-              ></textarea>
-            </div>
-          </div>
-          <!-- Footer -->
-          <div
-            class="flex justify-end gap-2 rounded-b-xl border-t border-gray-200 bg-gray-50 px-5 py-4 dark:border-dark-600 dark:bg-dark-700/50"
-          >
-            <button
-              @click="copyGeneratedCodes"
-              :class="[
-                'btn flex items-center gap-2 transition-all',
-                copiedAll ? 'btn-success' : 'btn-secondary'
-              ]"
-            >
-              <Icon v-if="!copiedAll" name="copy" size="sm" :stroke-width="2" />
-              <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-              {{ copiedAll ? t('admin.redeem.copied') : t('admin.redeem.copyAll') }}
-            </button>
-            <button @click="downloadGeneratedCodes" class="btn btn-primary flex items-center gap-2">
-              <Icon name="download" size="sm" :stroke-width="2" />
-              {{ t('admin.redeem.download') }}
-            </button>
-          </div>
+        <div data-field="count">
+          <label class="input-label" for="redeem-generate-count">{{ t('admin.redeem.count') }}</label>
+          <input id="redeem-generate-count" v-model.number="generateForm.count" type="number" min="1" max="100" class="input fd-num" />
+          <FormIssueText :issues="issues" field="count" />
         </div>
-      </div>
-    </Teleport>
+      </form>
+      <template #footer>
+        <div class="fd-foot">
+          <button type="button" class="btn btn--secondary" @click="showGenerateDialog = false">{{ t('common.cancel') }}</button>
+          <button type="submit" form="redeem-generate-form" :disabled="generating" class="btn btn--primary" data-test="generate-submit">
+            {{ generating ? t('admin.redeem.generating') : t('admin.redeem.generate') }}
+          </button>
+        </div>
+      </template>
+    </BaseDialog>
+
+    <!-- Batch update: each field is changed only when its box is ticked. -->
+    <BaseDialog :show="showBatchUpdateDialog" :title="t('admin.redeem.batchUpdateTitle')" width="normal" @close="closeBatchUpdateDialog">
+      <template #title>
+        {{ t('admin.redeem.batchUpdateTitle') }}<span class="fd-title-n num">{{ t('admin.redeemDesk.batchCount', { n: selectedCount }) }}</span>
+      </template>
+      <form id="redeem-batch-form" ref="batchFormRef" data-test="batch-update-form" class="fd space-y-5" novalidate @submit.prevent="handleBatchUpdate">
+        <div data-field="status">
+          <label class="input-label fd-pick">
+            <input data-test="batch-field-status" v-model="batchUpdateForm.update_status" type="checkbox" class="ld-check" />
+            {{ t('admin.redeem.batchFields.status') }}
+          </label>
+          <Select v-if="batchUpdateForm.update_status" v-model="batchUpdateForm.status" data-test="batch-status-select" :options="batchStatusOptions" />
+          <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
+        </div>
+        <div data-field="expires">
+          <label class="input-label fd-pick">
+            <input v-model="batchUpdateForm.update_expires_at" type="checkbox" class="ld-check" data-test="batch-field-expires" />
+            {{ t('admin.redeem.batchFields.expiresAt') }}
+          </label>
+          <div v-if="batchUpdateForm.update_expires_at" class="grid gap-2">
+            <UiSegmented :model-value="batchUpdateForm.expires_mode" :options="batchExpiryModeOptions" :aria-label="t('admin.redeem.batchFields.expiresAt')" @update:model-value="batchUpdateForm.expires_mode = $event as 'clear' | 'custom'" />
+            <template v-if="batchUpdateForm.expires_mode === 'custom'">
+              <input v-model="batchUpdateForm.expires_at_local" type="datetime-local" class="input" :aria-label="t('admin.redeem.batchFields.expiresAt')" />
+              <p class="input-hint">{{ t('admin.redeem.localTimeZoneHint', { timezone: browserTimeZone }) }}</p>
+            </template>
+            <FormIssueText :issues="issues" field="expires" />
+          </div>
+          <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
+        </div>
+        <div data-field="notes">
+          <label class="input-label fd-pick">
+            <input data-test="batch-field-notes" v-model="batchUpdateForm.update_notes" type="checkbox" class="ld-check" />
+            {{ t('admin.redeem.batchFields.notes') }}
+          </label>
+          <textarea
+            v-if="batchUpdateForm.update_notes"
+            data-test="batch-notes-input"
+            v-model="batchUpdateForm.notes"
+            rows="3"
+            class="input"
+            :placeholder="t('admin.redeem.batchNotesPlaceholder')"
+          ></textarea>
+          <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
+        </div>
+        <div data-field="group">
+          <label class="input-label fd-pick">
+            <input v-model="batchUpdateForm.update_group_id" type="checkbox" class="ld-check" data-test="batch-field-group" />
+            {{ t('admin.redeem.batchFields.group') }}
+          </label>
+          <Select v-if="batchUpdateForm.update_group_id" v-model="batchUpdateForm.group_id" :options="batchGroupOptions" :placeholder="t('admin.redeem.selectGroupPlaceholder')" />
+          <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
+        </div>
+      </form>
+      <template #footer>
+        <div class="fd-foot">
+          <p class="fd-foot__msg" :class="{ 'is-err': !!batchMessage }" role="status" data-test="batch-message">{{ batchMessage }}</p>
+          <button type="button" class="btn btn--secondary" @click="closeBatchUpdateDialog">{{ t('common.cancel') }}</button>
+          <button data-test="batch-update-submit" type="submit" form="redeem-batch-form" :disabled="batchUpdating" class="btn btn--primary">
+            {{ batchUpdating ? t('common.submitting') : t('admin.redeem.batchUpdate') }}
+          </button>
+        </div>
+      </template>
+    </BaseDialog>
+
+    <!-- The generated codes: all of them, one per line, to copy or download. -->
+    <BaseDialog :show="showResultDialog" :title="t('admin.redeem.generatedSuccessfully')" width="normal" @close="closeResultDialog">
+      <template #title>
+        {{ t('admin.redeem.generatedSuccessfully') }}<span class="fd-title-n num">{{ t('admin.redeemDesk.resultCount', { n: generatedCodes.length }) }}</span>
+      </template>
+      <textarea readonly :value="generatedCodesText" :style="{ height: textareaHeight }" class="input redeem-result" :aria-label="t('admin.redeem.codesCreated', { count: generatedCodes.length })" data-test="redeem-result"></textarea>
+      <template #footer>
+        <div class="fd-foot">
+          <button type="button" class="btn btn--secondary" @click="copyGeneratedCodes">
+            <Icon :name="copiedAll ? 'check' : 'copy'" size="sm" />
+            {{ copiedAll ? t('admin.redeem.copied') : t('admin.redeem.copyAll') }}
+          </button>
+          <button type="button" class="btn btn--primary" @click="downloadGeneratedCodes">
+            <Icon name="download" size="sm" />
+            {{ t('admin.redeem.download') }}
+          </button>
+        </div>
+      </template>
+    </BaseDialog>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { useOverlayLayer } from '@/composables/useOverlayLayer'
+/**
+ * Redeem codes (batch 3 page guide §1, after the accounts page): the list on paper, the tool row (search, the type, the
+ * status, the tools: export, delete all unused), two-line cells, a drawer per code (its facts and a quick edit through
+ * the batch update of that one code), the bulk bar for the batch update, and the form dialogs: generate, batch update,
+ * and the generated codes.
+ */
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useClipboard } from '@/composables/useClipboard'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { useTableViewport } from '@/composables/useTableViewport'
+import { useFormIssues } from '@/composables/useFormIssues'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
-import {
-  formatListDateTime,
-  getBrowserTimeZone,
-  parseDateTimeLocalInput
-} from '@/utils/format'
-import type {
-  RedeemCode,
-  RedeemCodeType,
-  Group,
-  GroupPlatform,
-  SubscriptionType,
-  BatchUpdateRedeemCodeFields
-} from '@/types'
+import { formatListDateTime, getBrowserTimeZone, parseDateTimeLocalInput } from '@/utils/format'
+import type { RedeemCode, RedeemCodeType, Group, GroupPlatform, SubscriptionType, BatchUpdateRedeemCodeFields } from '@/types'
 import type { Column } from '@/components/common/types'
+import type { MenuItem, SegmentedOption } from '@/components/ui/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
-import Icon from '@/components/icons/Icon.vue'
+import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
+import RedeemDrawer from '@/components/admin/redeem/RedeemDrawer.vue'
+import type { RedeemDrawerTab } from '@/components/admin/redeem/redeemDrawer'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
@@ -688,8 +485,9 @@ const hasIssue = computed(() => has('redeem_codes.issue'))
 const canIssue = computed(() => canManage.value && hasIssue.value)
 const { copyToClipboard: clipboardCopy } = useClipboard()
 const browserTimeZone = getBrowserTimeZone()
+const { phone, desktop } = useTableViewport()
 
-interface GroupOption {
+type GroupOption = {
   value: number
   label: string
   description: string | null
@@ -704,7 +502,7 @@ const generatedCodes = ref<RedeemCode[]>([])
 const subscriptionGroups = ref<Group[]>([])
 
 // 订阅类型分组选项
-const subscriptionGroupOptions = computed(() => {
+const subscriptionGroupOptions = computed<GroupOption[]>(() => {
   return subscriptionGroups.value
     .filter((g) => g.subscription_type === 'subscription')
     .map((g) => ({
@@ -717,26 +515,15 @@ const subscriptionGroupOptions = computed(() => {
     }))
 })
 
-const batchGroupOptions = computed(() => [
-  { value: null, label: t('admin.redeem.clearGroup') },
-  ...subscriptionGroupOptions.value
-])
+const batchGroupOptions = computed(() => [{ value: null, label: t('admin.redeem.clearGroup') }, ...subscriptionGroupOptions.value])
 
-const generatedCodesText = computed(() => {
-  return generatedCodes.value.map((code) => code.code).join('\n')
-})
+const generatedCodesText = computed(() => generatedCodes.value.map((code) => code.code).join('\n'))
 
 const textareaHeight = computed(() => {
   const lineCount = generatedCodes.value.length
-  const lineHeight = 24 // approximate line height in px
-  const padding = 24 // top + bottom padding
-  const minHeight = 60
-  const maxHeight = 240
-  const calculatedHeight = Math.min(
-    Math.max(lineCount * lineHeight + padding, minHeight),
-    maxHeight
-  )
-  return `${calculatedHeight}px`
+  const lineHeight = 22
+  const padding = 20
+  return `${Math.min(Math.max(lineCount * lineHeight + padding, 64), 264)}px`
 })
 
 const copiedAll = ref(false)
@@ -757,16 +544,19 @@ const copyGeneratedCodes = async () => {
   }
 }
 
-const downloadGeneratedCodes = () => {
-  const blob = new Blob([generatedCodesText.value], { type: 'text/plain' })
+const downloadBlob = (blob: Blob, name: string) => {
   const url = window.URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `redeem-codes-${new Date().toISOString().split('T')[0]}.txt`
+  link.download = name
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
   window.URL.revokeObjectURL(url)
+}
+
+const downloadGeneratedCodes = () => {
+  downloadBlob(new Blob([generatedCodesText.value], { type: 'text/plain' }), `redeem-codes-${new Date().toISOString().split('T')[0]}.txt`)
 }
 
 const columns = computed<Column[]>(() => [
@@ -774,20 +564,20 @@ const columns = computed<Column[]>(() => [
   { key: 'select', label: '', class: '!w-[52px] !min-w-[52px] !max-w-[52px] !px-0' },
   { key: 'code', label: t('admin.redeem.columns.code') },
   { key: 'type', label: t('admin.redeem.columns.type'), sortable: true },
-  { key: 'value', label: t('admin.redeem.columns.value'), sortable: true },
+  { key: 'value', label: t('admin.redeem.columns.value'), sortable: true, class: 'text-right' },
   { key: 'status', label: t('admin.redeem.columns.status'), sortable: true },
-  { key: 'used_by', label: t('admin.redeem.columns.usedBy') },
-  { key: 'used_at', label: t('admin.redeem.columns.usedAt'), sortable: true },
+  { key: 'used_at', label: t('admin.redeem.columns.usedBy'), sortable: true },
   { key: 'expires_at', label: t('admin.redeem.columns.expiresAt'), sortable: true },
-  { key: 'actions', label: t('admin.redeem.columns.actions') }
+  { key: 'actions', label: t('admin.redeem.columns.actions'), class: 'text-right' }
 ])
 
-const typeOptions = computed(() => [
+const typeOptions = computed<SegmentedOption<RedeemCodeType>[]>(() => [
   { value: 'balance', label: t('admin.redeem.balance') },
   { value: 'concurrency', label: t('admin.redeem.concurrency') },
   { value: 'subscription', label: t('admin.redeem.subscription') },
   { value: 'invitation', label: t('admin.redeem.invitation') }
 ])
+const typeSegments = computed<SegmentedOption<string>[]>(() => [{ value: '', label: t('admin.redeemDesk.allTypes') }, ...typeOptions.value])
 
 const filterTypeOptions = computed(() => [
   { value: '', label: t('admin.redeem.allTypes') },
@@ -810,10 +600,24 @@ const batchStatusOptions = computed(() => [
   { value: 'disabled', label: t('admin.redeem.status.disabled') }
 ])
 
-const batchExpiryModeOptions = computed(() => [
+const batchExpiryModeOptions = computed<SegmentedOption<'clear' | 'custom'>[]>(() => [
   { value: 'clear', label: t('admin.redeem.neverExpires') },
   { value: 'custom', label: t('admin.redeem.customExpiry') }
 ])
+
+/**
+ * A balance code's amount in dollars, two decimals; an admin's balance adjustment (a ledger record, eight decimals
+ * kept) keeps the digits it has, at least two.
+ */
+const moneyText = (type: string, value: number) => {
+  if (type !== 'admin_balance') return `$${value.toFixed(2)}`
+  const [whole, fraction = ''] = Math.abs(value).toFixed(8).replace(/0+$/, '').split('.')
+  return `${value < 0 ? '−' : ''}$${whole}.${fraction.padEnd(2, '0')}`
+}
+
+/** Unused and used read quiet; expired takes the amber, disabled the hollow ring. */
+const statusTone = (status: string): StatusDotTone =>
+  status === 'unused' ? 'ok' : status === 'used' ? 'observe' : status === 'expired' ? 'back' : 'off'
 
 const codes = ref<RedeemCode[]>([])
 const loading = ref(false)
@@ -821,6 +625,7 @@ const generating = ref(false)
 const batchUpdating = ref(false)
 const searchQuery = ref('')
 const searchNeedsEmail = computed(() => !hasIssue.value && searchQuery.value.trim() !== '' && !searchQuery.value.includes('@'))
+const searchPlaceholder = computed(() => (hasIssue.value ? t('admin.redeemDesk.search') : t('admin.operatorAccess.searchByEmail')))
 const filters = reactive({
   type: '',
   status: ''
@@ -835,6 +640,7 @@ const sortState = reactive({
   sort_by: 'id',
   sort_order: 'desc' as 'asc' | 'desc'
 })
+const syncedAt = ref<number | null>(null)
 
 let abortController: AbortController | null = null
 
@@ -857,9 +663,7 @@ const {
   getId: (code) => code.id
 })
 /** Some but not all of this page's rows ticked: the header box shows half checked. */
-const someVisibleSelected = computed(
-  () => !allVisibleSelected.value && codes.value.some((code) => selectedCodeIds.value.has(code.id))
-)
+const someVisibleSelected = computed(() => !allVisibleSelected.value && codes.value.some((code) => selectedCodeIds.value.has(code.id)))
 
 const batchUpdateForm = reactive({
   update_status: false,
@@ -872,10 +676,11 @@ const batchUpdateForm = reactive({
   update_group_id: false,
   group_id: null as number | null
 })
+const batchMessage = ref('')
 
 type RedeemCodeExpiryOption = 'never' | '1' | '3' | '7' | 'custom'
 
-const redeemCodeExpiryOptions = computed<{ value: RedeemCodeExpiryOption; label: string }[]>(() => [
+const redeemCodeExpiryOptions = computed<SegmentedOption<RedeemCodeExpiryOption>[]>(() => [
   { value: 'never', label: t('admin.redeem.neverExpires') },
   { value: '1', label: t('admin.redeem.expiryPresetDays', { days: 1 }) },
   { value: '3', label: t('admin.redeem.expiryPresetDays', { days: 3 }) },
@@ -897,6 +702,7 @@ const generateForm = reactive({
 watch(
   () => generateForm.type,
   (newType) => {
+    issues.clear()
     if (newType === 'invitation') {
       generateForm.value = 0
     } else if (generateForm.value === 0) {
@@ -904,6 +710,16 @@ watch(
     }
   }
 )
+
+// ---- In-place checks of the two form dialogs ----
+const generateFormRef = ref<HTMLElement | null>(null)
+const batchFormRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({
+  root: () => (showBatchUpdateDialog.value ? batchFormRef.value : generateFormRef.value),
+  fallback: (message) => appStore.showError(message)
+})
+// A Select's list is outside the field, so choosing a group or the expiry option clears the field's message here.
+watch(() => [generateForm.group_id, generateForm.expiry_option], () => issues.clear())
 
 const buildRedeemQueryFilters = () => ({
   type: (filters.type || undefined) as RedeemCodeType | undefined,
@@ -921,26 +737,18 @@ const loadCodes = async () => {
   abortController = currentController
   loading.value = true
   try {
-    const response = await adminAPI.redeem.list(
-      pagination.page,
-      pagination.page_size,
-      buildRedeemQueryFilters(),
-      {
-        signal: currentController.signal
-      }
-    )
+    const response = await adminAPI.redeem.list(pagination.page, pagination.page_size, buildRedeemQueryFilters(), {
+      signal: currentController.signal
+    })
     if (currentController.signal.aborted) {
       return
     }
     codes.value = response.items
     pagination.total = response.total
     pagination.pages = response.pages
+    syncedAt.value = Date.now()
   } catch (error: any) {
-    if (
-      currentController.signal.aborted ||
-      error?.name === 'AbortError' ||
-      error?.code === 'ERR_CANCELED'
-    ) {
+    if (currentController.signal.aborted || error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
       return
     }
     appStore.showError(t('admin.redeem.failedToLoad'))
@@ -959,18 +767,25 @@ const handleSearch = () => {
   searchTimeout = setTimeout(() => {
     if (searchNeedsEmail.value) return
     pagination.page = 1
+    toList()
     loadCodes()
   }, 300)
+}
+const onSearchInput = (value: string) => {
+  searchQuery.value = value
+  handleSearch()
 }
 
 const handlePageChange = (page: number) => {
   pagination.page = page
+  toList()
   loadCodes()
 }
 
 const handlePageSizeChange = (pageSize: number) => {
   pagination.page_size = pageSize
   pagination.page = 1
+  toList()
   loadCodes()
 }
 
@@ -979,6 +794,92 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_order = order
   pagination.page = 1
   loadCodes()
+}
+
+// ---- Filters: the tool row's (or the phone sheet's) type and status, shown as chips in the bar ----
+const setFilter = (key: 'type' | 'status', value: unknown) => {
+  const next = String(value ?? '')
+  if (filters[key] === next) return
+  filters[key] = next
+  pagination.page = 1
+  toList()
+  loadCodes()
+}
+const clearFilters = () => {
+  filters.type = ''
+  filters.status = ''
+  pagination.page = 1
+  toList()
+  loadCodes()
+}
+const barChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (filters.type) chips.push({ key: 'type', label: t('admin.redeem.columns.type'), value: t('admin.redeem.types.' + filters.type) })
+  if (filters.status) chips.push({ key: 'status', label: t('admin.redeem.columns.status'), value: t('admin.redeem.status.' + filters.status) })
+  return chips
+})
+const removeChip = (key: string) => setFilter(key as 'type' | 'status', '')
+
+// ---- The bar: "updated at" and the bulk bar ----
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const bulkOn = computed(() => canIssue.value && selectedCount.value > 0)
+const pageRange = computed(() => {
+  const count = codes.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
+
+// ---- The tools ("more actions"): export, delete all unused (while the list shows the unused ones) ----
+const toolsRef = ref<HTMLElement | null>(null)
+const phoneToolsRef = ref<HTMLElement | null>(null)
+const toolsAnchor = ref<HTMLElement | null>(null)
+const toolsOpen = ref(false)
+const openTools = (anchor: HTMLElement | null) => {
+  toolsAnchor.value = anchor
+  toolsOpen.value = !toolsOpen.value
+}
+const toolItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = []
+  if (has('data.export') && hasIssue.value) items.push({ key: 'export', label: t('admin.redeem.exportCsv'), icon: 'download' })
+  if (canManage.value && filters.status === 'unused') items.push({ key: 'deleteUnused', label: t('admin.redeem.deleteAllUnused'), icon: 'trash', danger: true, separator: items.length > 0 })
+  return items
+})
+const onTool = (item: MenuItem) => {
+  if (item.key === 'export') void handleExportCodes()
+  else if (item.key === 'deleteUnused') void openDeleteUnused()
+}
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
+
+// ---- The drawer: a row opens it, the row stays marked; previous / next walk the page's rows ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: RedeemDrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerCode = computed(() => (drawer.id === null ? null : codes.value.find((code) => code.id === drawer.id) ?? null))
+const rowIds = computed(() => codes.value.map((code) => code.id))
+const rowClass = (row: RedeemCode) => ({ 'is-active': drawer.open && drawer.id === row.id })
+const openDrawer = (row: RedeemCode, tab: RedeemDrawerTab = 'overview') => {
+  drawer.id = row.id
+  drawer.tab = tab
+  drawer.open = true
+}
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+/** A click on a control in a row (a check box, a button) is that control's, not the row's. */
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop]')
+}
+const onRowClick = (row: RedeemCode) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  openDrawer(row)
 }
 
 const toggleSelectRow = (id: number, event: Event) => {
@@ -1000,10 +901,7 @@ const getRedeemCodeExpiresInDays = () => {
     return undefined
   }
   if (generateForm.expiry_option === 'custom') {
-    if (
-      !Number.isFinite(generateForm.custom_expiry_days) ||
-      generateForm.custom_expiry_days < 1
-    ) {
+    if (!Number.isFinite(generateForm.custom_expiry_days) || generateForm.custom_expiry_days < 1) {
       return null
     }
     return Math.floor(generateForm.custom_expiry_days)
@@ -1013,9 +911,7 @@ const getRedeemCodeExpiresInDays = () => {
 
 const toDatetimeLocalInputValue = (date: Date) => {
   const pad = (value: number) => String(value).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 const resetBatchUpdateForm = () => {
@@ -1023,13 +919,12 @@ const resetBatchUpdateForm = () => {
   batchUpdateForm.status = 'disabled'
   batchUpdateForm.update_expires_at = false
   batchUpdateForm.expires_mode = 'clear'
-  batchUpdateForm.expires_at_local = toDatetimeLocalInputValue(
-    new Date(Date.now() + 24 * 60 * 60 * 1000)
-  )
+  batchUpdateForm.expires_at_local = toDatetimeLocalInputValue(new Date(Date.now() + 24 * 60 * 60 * 1000))
   batchUpdateForm.update_notes = false
   batchUpdateForm.notes = ''
   batchUpdateForm.update_group_id = false
   batchUpdateForm.group_id = null
+  batchMessage.value = ''
 }
 
 const openBatchUpdateDialog = () => {
@@ -1038,12 +933,14 @@ const openBatchUpdateDialog = () => {
     return
   }
   resetBatchUpdateForm()
+  issues.clear()
   showBatchUpdateDialog.value = true
 }
 
 const closeBatchUpdateDialog = () => {
   showBatchUpdateDialog.value = false
 }
+watch(() => [batchUpdateForm.update_status, batchUpdateForm.update_expires_at, batchUpdateForm.update_notes, batchUpdateForm.update_group_id], () => (batchMessage.value = ''))
 
 const buildBatchUpdateFields = (): BatchUpdateRedeemCodeFields | null => {
   const fields: BatchUpdateRedeemCodeFields = {}
@@ -1057,7 +954,7 @@ const buildBatchUpdateFields = (): BatchUpdateRedeemCodeFields | null => {
     } else {
       const expiresAt = parseDateTimeLocalInput(batchUpdateForm.expires_at_local)
       if (expiresAt === null) {
-        appStore.showError(t('admin.redeem.expiryDateRequired'))
+        issues.fail('expires', t('admin.redeem.expiryDateRequired'))
         return null
       }
       fields.expires_at = new Date(expiresAt * 1000).toISOString()
@@ -1067,23 +964,44 @@ const buildBatchUpdateFields = (): BatchUpdateRedeemCodeFields | null => {
     fields.notes = batchUpdateForm.notes
   }
   if (batchUpdateForm.update_group_id) {
-    fields.group_id =
-      batchUpdateForm.group_id == null ? null : Number(batchUpdateForm.group_id)
+    fields.group_id = batchUpdateForm.group_id == null ? null : Number(batchUpdateForm.group_id)
   }
 
   return Object.keys(fields).length > 0 ? fields : null
 }
 
+const openGenerate = () => {
+  issues.clear()
+  showGenerateDialog.value = true
+}
+
 const handleGenerateCodes = async () => {
+  if (generateForm.type !== 'subscription' && generateForm.type !== 'invitation') {
+    const min = generateForm.type === 'balance' ? 0.01 : 1
+    if (!Number.isFinite(generateForm.value) || generateForm.value < min) {
+      issues.fail('value', t('admin.redeemDesk.valueRequired'))
+      return
+    }
+  }
   // 订阅类型必须选择分组
-  if (generateForm.type === 'subscription' && !generateForm.group_id) {
-    appStore.showError(t('admin.redeem.groupRequired'))
-    return
+  if (generateForm.type === 'subscription') {
+    if (!generateForm.group_id) {
+      issues.fail('group', t('admin.redeem.groupRequired'))
+      return
+    }
+    if (!Number.isFinite(generateForm.validity_days) || generateForm.validity_days < 1 || generateForm.validity_days > 36500) {
+      issues.fail('validity', t('admin.redeemDesk.validityRequired'))
+      return
+    }
   }
 
   const expiresInDays = getRedeemCodeExpiresInDays()
-  if (expiresInDays === null) {
-    appStore.showError(t('admin.redeem.expiryDaysRequired'))
+  if (expiresInDays === null || (expiresInDays !== undefined && expiresInDays > 3650)) {
+    issues.fail('expiry', t('admin.redeem.expiryDaysRequired'))
+    return
+  }
+  if (!Number.isInteger(generateForm.count) || generateForm.count < 1 || generateForm.count > 100) {
+    issues.fail('count', t('admin.redeemDesk.countRequired'))
     return
   }
 
@@ -1127,17 +1045,7 @@ const copyToClipboard = async (text: string) => {
 const handleExportCodes = async () => {
   try {
     const blob = await adminAPI.redeem.exportCodes(buildRedeemQueryFilters())
-
-    // Create download link
-    const url = window.URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `redeem-codes-${new Date().toISOString().split('T')[0]}.csv`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    window.URL.revokeObjectURL(url)
-
+    downloadBlob(blob, `redeem-codes-${new Date().toISOString().split('T')[0]}.csv`)
     appStore.showSuccess(t('admin.redeem.codesExported'))
   } catch (error: any) {
     appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToExport'))
@@ -1165,25 +1073,65 @@ const confirmDelete = async () => {
   }
 }
 
-const confirmDeleteUnused = async () => {
+// ---- Delete all unused: every page is listed before asking, and the codes are listed again by status when confirmed,
+// so only the ones still unused are sent (the server deletes by id alone). The answer tells deleted / skipped / left.
+const UNUSED_PAGE_SIZE = 1000
+const unusedSnapshot = ref<number[]>([])
+let deleteUnusedBusy = false
+const listAllUnusedIds = async (): Promise<number[]> => {
+  const ids = new Set<number>()
+  for (let page = 1; ; page++) {
+    const res = await adminAPI.redeem.list(page, UNUSED_PAGE_SIZE, { status: 'unused' })
+    const items = res.items ?? []
+    for (const code of items) ids.add(code.id)
+    if (!items.length || page >= (res.pages || Math.ceil(res.total / UNUSED_PAGE_SIZE))) break
+  }
+  return [...ids]
+}
+const openDeleteUnused = async () => {
+  if (deleteUnusedBusy) return
+  deleteUnusedBusy = true
   try {
-    // Get all unused codes and delete them
-    const unusedCodesResponse = await adminAPI.redeem.list(1, 1000, { status: 'unused' })
-    const unusedCodeIds = unusedCodesResponse.items.map((code) => code.id)
-
-    if (unusedCodeIds.length === 0) {
+    const ids = await listAllUnusedIds()
+    if (!ids.length) {
       appStore.showInfo(t('admin.redeem.noUnusedCodes'))
-      showDeleteUnusedDialog.value = false
       return
     }
-
-    const result = await adminAPI.redeem.batchDelete(unusedCodeIds)
-    appStore.showSuccess(t('admin.redeem.codesDeleted', { count: result.deleted }))
-    showDeleteUnusedDialog.value = false
-    loadCodes()
+    unusedSnapshot.value = ids
+    showDeleteUnusedDialog.value = true
+  } catch (error: any) {
+    appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToDeleteUnused'))
+    console.error('Error listing unused codes:', error)
+  } finally {
+    deleteUnusedBusy = false
+  }
+}
+const cancelDeleteUnused = () => {
+  showDeleteUnusedDialog.value = false
+  unusedSnapshot.value = []
+}
+const confirmDeleteUnused = async () => {
+  if (deleteUnusedBusy) return
+  deleteUnusedBusy = true
+  const listed = unusedSnapshot.value
+  try {
+    const stillUnused = new Set(await listAllUnusedIds())
+    const targets = listed.filter((id) => stillUnused.has(id))
+    let deleted = 0
+    for (let from = 0; from < targets.length; from += UNUSED_PAGE_SIZE) {
+      deleted += (await adminAPI.redeem.batchDelete(targets.slice(from, from + UNUSED_PAGE_SIZE))).deleted
+    }
+    const remaining = (await adminAPI.redeem.list(1, 1, { status: 'unused' })).total
+    const message = t('admin.redeem.unusedCleanupDone', { deleted, skipped: listed.length - deleted, remaining })
+    if (deleted) appStore.showSuccess(message)
+    else appStore.showInfo(message)
+    cancelDeleteUnused()
   } catch (error: any) {
     appStore.showError(error.response?.data?.detail || t('admin.redeem.failedToDeleteUnused'))
     console.error('Error deleting unused codes:', error)
+  } finally {
+    deleteUnusedBusy = false
+    loadCodes()
   }
 }
 
@@ -1195,12 +1143,10 @@ const handleBatchUpdate = async () => {
   }
 
   const hasSelectedFields =
-    batchUpdateForm.update_status ||
-    batchUpdateForm.update_expires_at ||
-    batchUpdateForm.update_notes ||
-    batchUpdateForm.update_group_id
+    batchUpdateForm.update_status || batchUpdateForm.update_expires_at || batchUpdateForm.update_notes || batchUpdateForm.update_group_id
   if (!hasSelectedFields) {
-    appStore.showError(t('admin.redeem.noBatchFieldsSelected'))
+    // Not one field's fault: told in the footer, beside the button.
+    batchMessage.value = t('admin.redeem.noBatchFieldsSelected')
     return
   }
 
@@ -1243,15 +1189,6 @@ onUnmounted(() => {
   clearTimeout(searchTimeout)
   abortController?.abort()
 })
-
-// Hand-built modals are layers of the overlay stack (design spec 0.2): drawn in opening order, the page inert
-// below, focus and Tab inside, Escape closes the top one, focus goes back when it closes.
-const generateRef = ref<HTMLElement | null>(null)
-const generateLayer = useOverlayLayer(() => !!showGenerateDialog.value, { root: generateRef, floor: 50, onEscape: () => { showGenerateDialog.value = false } })
-const batchUpdateRef = ref<HTMLElement | null>(null)
-const batchUpdateLayer = useOverlayLayer(() => !!showBatchUpdateDialog.value, { root: batchUpdateRef, floor: 50, onEscape: () => closeBatchUpdateDialog() })
-const resultRef = ref<HTMLElement | null>(null)
-const resultLayer = useOverlayLayer(() => !!showResultDialog.value, { root: resultRef, floor: 50, onEscape: () => closeResultDialog() })
 </script>
 
 <style scoped>
@@ -1269,5 +1206,16 @@ const resultLayer = useOverlayLayer(() => !!showResultDialog.value, { root: resu
     min-height: 40px;
     margin-block: -12px;
   }
+}
+.cd-filter {
+  width: 128px;
+}
+.redeem-result {
+  width: 100%;
+  min-height: 64px;
+  resize: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  line-height: 22px;
 }
 </style>

@@ -38,7 +38,7 @@
       </div>
       <button
         type="button"
-        class="self-start text-xs text-primary-600 hover:text-primary-700 sm:self-end sm:pb-2"
+        class="btn btn--ghost btn--sm self-start sm:self-end"
         data-testid="add-time-period"
         @click="addPeriod"
       >

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
 import type { BackendGroupPolicy, BackendPolicyPreview } from '@/api/admin/schedQualityTypes'
 import policyFixture from '@/__tests__/fixtures/schedQuality/policy.json'
@@ -54,6 +54,9 @@ beforeEach(() => {
   api.groupBoard.mockReset()
   toast.showInfo.mockReset()
 })
+// Each test's field goes away with it: a field left mounted keeps its real 400 ms preview timer, which can fire
+// inside the next test when the machine is slow.
+enableAutoUnmount(afterEach)
 afterEach(() => { vi.useRealTimers() })
 
 describe('GroupSchedPolicyField', () => {

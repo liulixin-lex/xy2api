@@ -142,18 +142,11 @@ describe('ChannelMonitorView check-mode badge', () => {
     // provider 徽章仍在（不因并列展示被顶掉）。
     expect(cell.text()).toContain('monitorCommon.providers.openai')
 
-    const badges = cell.findAll('span')
-    const modeBadge = badges.find(el => el.text() === label)
-    expect(modeBadge).toBeDefined()
-    // quota 系=蓝、probe=中性灰的配色区分。
-    const cls = modeBadge!.attributes('class')
-    if (mode === 'probe') {
-      expect(cls).toContain('bg-gray-100')
-      expect(cls).not.toContain('bg-blue-100')
-    } else {
-      expect(cls).toContain('bg-blue-100')
-      expect(cls).not.toContain('bg-gray-100')
-    }
+    // The mode reads as words under the provider (no colour chip): a quota mode in the body ink, a probe quiet.
+    const modeWord = cell.get('.cm-mode')
+    expect(modeWord.text()).toBe(label)
+    expect(modeWord.attributes('data-mode')).toBe(mode)
+    expect(modeWord.classes().includes('is-quota')).toBe(mode !== 'probe')
     wrapper.unmount()
   })
 })

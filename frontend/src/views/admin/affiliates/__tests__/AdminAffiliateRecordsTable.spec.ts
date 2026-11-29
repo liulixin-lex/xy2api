@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AdminAffiliateRecordsTable from '../AdminAffiliateRecordsTable.vue'
+import { PageBarStub } from '../../__tests__/accountsViewStubs'
 
 const { listInviteRecords, listRebateRecords, listTransferRecords, getUserOverview } = vi.hoisted(() => ({
   listInviteRecords: vi.fn(),
@@ -59,6 +60,7 @@ function mountTable(type: 'invites' | 'rebates' | 'transfers') {
     global: {
       stubs: {
         AppLayout: { template: '<main><slot /></main>' },
+        PageBar: PageBarStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
         Pagination: true,
@@ -175,5 +177,30 @@ describe('AdminAffiliateRecordsTable', () => {
     expect(wrapper.get('[data-test="withdraw-dialog"]').attributes('data-show')).toBe('false')
     expect(listTransferRecords).toHaveBeenCalledTimes(2)
     expect(listTransferRecords.mock.calls[1][0]).toMatchObject({ page: 1 })
+  })
+  it("opens the drawer with the clicked user's affiliate overview", async () => {
+    listInviteRecords.mockResolvedValue(page([
+      {
+        inviter_id: 1,
+        inviter_email: 'inviter@example.com',
+        inviter_username: 'inviter',
+        invitee_id: 2,
+        invitee_email: 'invitee@example.com',
+        invitee_username: 'invitee',
+        aff_code: 'ABC',
+        total_rebate: 3,
+        created_at: '2026-09-17T08:00:00Z',
+      },
+    ]))
+    getUserOverview.mockResolvedValue({ user_id: 2, email: 'invitee@example.com', username: 'invitee', aff_code: 'XYZ', rebate_rate_percent: 10, invited_count: 4, rebated_invitee_count: 1, available_quota: 2, history_quota: 5 })
+
+    const wrapper = mountTable('invites')
+    await flushPromises()
+    const users = wrapper.findAll('[data-test="affiliate-user"]')
+    expect(users.map((button) => button.text())).toEqual(['inviter@example.com', 'invitee@example.com'])
+    await users[1].trigger('click')
+    await flushPromises()
+    expect(getUserOverview).toHaveBeenCalledWith(2)
+    wrapper.unmount()
   })
 })

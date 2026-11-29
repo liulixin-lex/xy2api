@@ -2,7 +2,7 @@ import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { getActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import Toggle from '@/components/common/Toggle.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminFlagId, AdminLevel, MeAccess } from '@/types/adminAccess'
 import ChannelsView from '@/views/admin/ChannelsView.vue'
@@ -67,7 +67,7 @@ function mountView() {
 }
 
 const toggleOf = (wrapper: ReturnType<typeof mountView>, id: number) =>
-  wrapper.get(`[data-test="channel-${id}"]`).getComponent(Toggle)
+  wrapper.get(`[data-test="channel-${id}"]`).getComponent(UiSwitch)
 
 describe('ChannelsView status toggle for operators', () => {
   beforeEach(() => {
@@ -129,10 +129,10 @@ it.each([false, true, 'admin'] as const)('locks grouped account-stats pricing an
   listChannels.mockResolvedValue({ items: [{ id: 1, name: 'grouped', status: 'active', group_ids: [3], model_pricing: [], account_stats_pricing_rules: [], apply_pricing_to_account_stats: true }], total: 1 })
   const wrapper = mountView()
   await flushPromises()
-  await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+  await wrapper.get('[data-test="row-edit"]').trigger('click')
   await flushPromises()
   expect(wrapper.get('[data-testid="account-stats-pricing"]').attributes('disabled') !== undefined).toBe(!flag)
-  const pricingToggle = wrapper.findAllComponents(Toggle).find(toggle => toggle.props('modelValue') === true && toggle.attributes('disabled') !== undefined)
+  const pricingToggle = wrapper.findAllComponents(UiSwitch).find(toggle => toggle.props('modelValue') === true && toggle.attributes('disabled') !== undefined)
   if (!flag) expect(pricingToggle).toBeDefined()
   await wrapper.get('#channel-form').trigger('submit')
   await flushPromises()
@@ -155,7 +155,7 @@ it('round trips the independent OpenAI tier prices and sends the original revisi
   }], total: 1 })
   const wrapper = mountView()
   await flushPromises()
-  await wrapper.findAll('button').find(b => b.text() === 'common.edit')!.trigger('click')
+  await wrapper.get('[data-test="row-edit"]').trigger('click')
   await flushPromises()
   const ultra = wrapper.get<HTMLInputElement>('[data-testid="ultrafast_multiplier"]')
   expect(ultra.element.value).toBe('4.5')

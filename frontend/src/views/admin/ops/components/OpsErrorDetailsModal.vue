@@ -3,6 +3,8 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import Icon from '@/components/icons/Icon.vue'
+import '@/components/admin/listDesk/listDesk.css'
 import OpsErrorLogTable from './OpsErrorLogTable.vue'
 import { opsAPI, type OpsErrorLog } from '@/api/admin/ops'
 import { buildOpsErrorTimeParams } from '../utils/opsErrorParams'
@@ -49,7 +51,7 @@ const modalTitle = computed(() => {
 const statusCodeSelectOptions = computed(() => {
   const codes = [400, 401, 403, 404, 409, 422, 429, 500, 502, 503, 504, 529]
   return [
-    { value: null, label: t('common.all') },
+    { value: null, label: t('admin.opsDesk.errFilters.allCodes') },
     ...codes.map((c) => ({ value: c, label: String(c) })),
     { value: 'other', label: t('admin.ops.errorDetails.statusCodeOther') || 'Other' }
   ]
@@ -57,7 +59,7 @@ const statusCodeSelectOptions = computed(() => {
 
 const ownerSelectOptions = computed(() => {
   return [
-    { value: '', label: t('common.all') },
+    { value: '', label: t('admin.opsDesk.errFilters.allOwners') },
     { value: 'provider', label: t('admin.ops.errorDetails.owner.provider') || 'provider' },
     { value: 'client', label: t('admin.ops.errorDetails.owner.client') || 'client' },
     { value: 'platform', label: t('admin.ops.errorDetails.owner.platform') || 'platform' }
@@ -75,7 +77,7 @@ const viewModeSelectOptions = computed(() => {
 
 const phaseSelectOptions = computed(() => {
   const options = [
-    { value: '', label: t('common.all') },
+    { value: '', label: t('admin.opsDesk.errFilters.allPhases') },
     { value: 'request', label: t('admin.ops.errorDetails.phase.request') || 'request' },
     { value: 'auth', label: t('admin.ops.errorDetails.phase.auth') || 'auth' },
     { value: 'account_auth', label: t('admin.ops.errorDetails.phase.account_auth') || 'account_auth' },
@@ -86,6 +88,9 @@ const phaseSelectOptions = computed(() => {
   ]
   return options
 })
+
+/** Any filter away from the opening state (upstream errors open on the upstream phase). */
+const filtered = computed(() => !!q.value || statusCode.value !== null || phase.value !== (props.errorType === 'upstream' ? 'upstream' : '') || !!errorOwner.value || viewMode.value !== 'errors')
 
 function close() {
   emit('update:show', false)
@@ -235,91 +240,118 @@ watch(
 
 <template>
   <BaseDialog :show="show" :title="modalTitle" width="full" @close="close">
-    <div class="flex h-full min-h-0 flex-col">
-      <!-- Filters -->
-      <div class="mb-4 flex-shrink-0 border-b border-gray-200 pb-4 dark:border-dark-700">
-        <div class="grid grid-cols-2 gap-2 md:grid-cols-8">
-          <div class="col-span-2 compact-select md:col-span-3">
-            <div class="relative group">
-              <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                <svg
-                  class="h-3.5 w-3.5 text-gray-400 transition-colors group-focus-within:text-blue-500"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-              </div>
-              <input
-                v-model="q"
-                type="text"
-                class="w-full rounded-lg border-gray-200 bg-gray-50/50 py-1.5 pl-9 pr-3 text-xs font-medium text-gray-700 transition-all focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-500/10 dark:border-dark-700 dark:bg-dark-900 dark:text-gray-300 dark:focus:bg-dark-800 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:text-base"
-                :placeholder="t('admin.ops.errorDetails.searchPlaceholder')"
-              />
-            </div>
-          </div>
-
-          <div class="compact-select">
-            <Select :model-value="statusCode" :options="statusCodeSelectOptions" @update:model-value="statusCode = $event as any" />
-          </div>
-
-          <div class="compact-select">
-            <Select :model-value="phase" :options="phaseSelectOptions" @update:model-value="phase = String($event ?? '')" />
-          </div>
-
-          <div class="compact-select">
-            <Select :model-value="errorOwner" :options="ownerSelectOptions" @update:model-value="errorOwner = String($event ?? '')" />
-          </div>
-
-
-
-          <div class="compact-select">
-            <Select :model-value="viewMode" :options="viewModeSelectOptions" @update:model-value="viewMode = $event as any" />
-          </div>
-
-          <div class="flex items-center justify-end">
-            <button type="button" class="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600 [@media(pointer:coarse)]:min-h-10" @click="resetFilters">
-              {{ t('common.reset') }}
-            </button>
-          </div>
-        </div>
+    <!-- Batch 3: the list page's tool row inside the dialog — the search, the four filters as small selects, the count,
+         and "reset" while any filter differs from the opening state; then the error log table. -->
+    <div class="oed" data-test="ops-error-details">
+      <div class="oed__tools">
+        <label class="oed__search">
+          <span class="sr-only">{{ t('admin.ops.errorDetails.searchPlaceholder') }}</span>
+          <Icon name="search" size="sm" class="oed__search-i" />
+          <input v-model="q" type="search" class="oed__search-in" :placeholder="t('admin.ops.errorDetails.searchPlaceholder')" data-test="ops-error-search" />
+        </label>
+        <Select size="sm" class="oed__sel" :model-value="statusCode" :options="statusCodeSelectOptions" :aria-label="t('admin.opsDesk.errFilters.code')" @update:model-value="statusCode = $event as any" />
+        <Select size="sm" class="oed__sel" :model-value="phase" :options="phaseSelectOptions" :aria-label="t('admin.opsDesk.errFilters.phase')" @update:model-value="phase = String($event ?? '')" />
+        <Select size="sm" class="oed__sel" :model-value="errorOwner" :options="ownerSelectOptions" :aria-label="t('admin.opsDesk.errFilters.owner')" @update:model-value="errorOwner = String($event ?? '')" />
+        <Select size="sm" class="oed__sel" :model-value="viewMode" :options="viewModeSelectOptions" :aria-label="t('admin.opsDesk.errFilters.view')" @update:model-value="viewMode = $event as any" />
+        <button v-if="filtered" type="button" class="ld-filter__clear oed__reset" @click="resetFilters">{{ t('common.reset') }}</button>
+        <span class="oed__sp"></span>
+        <span class="oed__count ld-num">{{ t('admin.ops.errorDetails.total') }} {{ total.toLocaleString() }}</span>
       </div>
 
-      <!-- Body -->
-      <div class="flex min-h-0 flex-1 flex-col">
-        <div class="mb-2 flex-shrink-0 text-xs text-gray-500 dark:text-gray-400">
-          {{ t('admin.ops.errorDetails.total') }} {{ total }}
-        </div>
-
-          <OpsErrorLogTable
-            class="min-h-0 flex-1"
-            :scroll-label="modalTitle"
-            summary-first
-            :rows="rows"
-            :total="total"
-            :loading="loading"
-            :page="page"
-            :page-size="pageSize"
-            @openErrorDetail="emit('openErrorDetail', $event)"
-            @sort="onSort"
-
-            @update:page="page = $event"
-            @update:pageSize="pageSize = $event"
-          />
-
-      </div>
+      <OpsErrorLogTable
+        class="min-h-0 flex-1"
+        :scroll-label="modalTitle"
+        summary-first
+        :rows="rows"
+        :total="total"
+        :loading="loading"
+        :page="page"
+        :page-size="pageSize"
+        @openErrorDetail="emit('openErrorDetail', $event)"
+        @sort="onSort"
+        @update:page="page = $event"
+        @update:pageSize="pageSize = $event"
+      />
     </div>
   </BaseDialog>
 </template>
 
-<style>
-@reference "../../../../style.css";
-
-/* The compact filters are for a mouse; on touch the selects keep their own 40px size (mobile list plan). */
-@media (pointer: fine) {
-  .compact-select .select-trigger {
-    @apply py-1.5 px-3 text-xs rounded-lg;
+<style scoped>
+.oed {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.oed__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.oed__search {
+  position: relative;
+  display: inline-flex;
+  width: 280px;
+  max-width: 100%;
+  height: 32px;
+  align-items: center;
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.oed__search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+}
+.oed__search-i {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.oed__search-in {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px 0 32px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  outline: none;
+}
+.oed__search-in::placeholder {
+  color: var(--ink-3);
+}
+@media (pointer: coarse) {
+  .oed__search {
+    height: 40px;
+  }
+}
+.oed__sel {
+  width: 148px;
+}
+.oed__reset {
+  margin: 0;
+}
+.oed__sp {
+  flex: 1;
+}
+.oed__count {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .oed__search {
+    width: 100%;
+  }
+  .oed__sel {
+    width: calc(50% - 5px);
   }
 }
 </style>

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminGroup } from '@/types'
 import GroupsView from '@/views/admin/GroupsView.vue'
 import { adminAPI } from '@/api/admin'
+import { PageBarStub, clickRowAction, openRowMenuItem } from './groupsViewTestHelpers'
 
 const {
   listGroups,
@@ -161,6 +162,7 @@ function mountView() {
   return mount(GroupsView, {
     global: {
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
@@ -226,8 +228,7 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    await wrapper.get('[data-testid="group-duplicate"]').trigger('click')
-    await flushPromises()
+    await clickRowAction(wrapper, 'duplicate')
 
     expect(duplicateGroup).toHaveBeenCalledTimes(1)
     expect(duplicateGroup).toHaveBeenCalledWith(42)
@@ -243,10 +244,11 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="group-duplicate"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="group-composite-routes"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="group-rate-multipliers"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="group-rpm-overrides"]').exists()).toBe(false)
+    // The row's "⋯" menu keeps the edit and delete actions only.
+    expect(await openRowMenuItem(wrapper, 'edit')).not.toBeNull()
+    for (const action of ['duplicate', 'composite-routes', 'rate-multipliers', 'rpm-overrides', 'board']) {
+      expect(document.body.querySelector(`[data-test="menu-${action}"]`)).toBeNull()
+    }
     wrapper.unmount()
   })
 
@@ -258,18 +260,18 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const button = wrapper.get('[data-testid="group-duplicate"]')
-    void button.trigger('click')
-    void button.trigger('click')
-    await wrapper.vm.$nextTick()
-
+    await clickRowAction(wrapper, 'duplicate')
+    // Opened again while the copy is made: the item is disabled and says so; a click on it does nothing.
+    const busy = await openRowMenuItem(wrapper, 'duplicate')
+    expect(busy?.disabled).toBe(true)
+    expect(busy?.textContent?.trim()).toBe('admin.groups.duplicating')
+    busy?.click()
+    await flushPromises()
     expect(duplicateGroup).toHaveBeenCalledTimes(1)
-    expect(button.attributes('disabled')).toBeDefined()
-    expect(button.attributes('title')).toBe('admin.groups.duplicating')
 
     resolveDuplicate({ ...sourceGroup, id: 43, name: 'Primary (Copy)', status: 'inactive' })
     await flushPromises()
-    expect(wrapper.get('[data-testid="group-duplicate"]').attributes('disabled')).toBeUndefined()
+    expect(document.body.querySelector<HTMLButtonElement>('.menu__item[data-key="duplicate"]')?.disabled).toBe(false)
     wrapper.unmount()
   })
 
@@ -278,11 +280,10 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    await wrapper.get('[data-testid="group-duplicate"]').trigger('click')
-    await flushPromises()
+    await clickRowAction(wrapper, 'duplicate')
 
     expect(showError).toHaveBeenCalledWith('duplicate failed')
-    expect(wrapper.get('[data-testid="group-duplicate"]').attributes('disabled')).toBeUndefined()
+    expect((await openRowMenuItem(wrapper, 'duplicate'))?.disabled).toBe(false)
     wrapper.unmount()
   })
 
@@ -299,8 +300,7 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    await wrapper.get('[data-testid="group-duplicate"]').trigger('click')
-    await flushPromises()
+    await clickRowAction(wrapper, 'duplicate')
 
     expect(showSuccess).toHaveBeenCalledWith('admin.groups.duplicateSuccess')
     expect(showError).toHaveBeenCalledWith('admin.groups.failedToLoad')
@@ -318,7 +318,7 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    const editButton = wrapper.findAll('button').find((button) => button.text() === 'common.edit')
+    const editButton = wrapper.find('[data-test="group-row-edit"]')
     expect(editButton).toBeTruthy()
     await editButton!.trigger('click')
     await flushPromises()
@@ -348,6 +348,7 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mount(GroupsView, {
       global: {
         stubs: {
+          PageBar: PageBarStub,
           AppLayout: AppLayoutStub, TablePageLayout: TablePageLayoutStub, DataTable: DataTableStub, Pagination: true,
           BaseDialog: BaseDialogStub, ConfirmDialog: true, EmptyState: true, Select: SelectStub, PlatformIcon: true,
           Icon: true, GroupCapacityBadge: true, GroupRateMultipliersModal: true, GroupRPMOverridesModal: true, VueDraggable: true
@@ -355,7 +356,7 @@ describe('GroupsView duplicate action', () => {
       }
     })
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
 
     const field = wrapper.get('[data-testid="availability-fallback-field"]')
@@ -365,7 +366,7 @@ describe('GroupsView duplicate action', () => {
     await flushPromises()
     expect(updateGroup).toHaveBeenCalledWith(42, expect.objectContaining({ availability_fallback_group_id: 50 }))
 
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
     wrapper.get('[data-testid="availability-fallback-field"]').findComponent(SelectStub).vm.$emit('update:modelValue', null)
     await wrapper.get('#edit-group-form').trigger('submit')
@@ -374,7 +375,7 @@ describe('GroupsView duplicate action', () => {
 
     // Switching to a subscription group hides the field and clears it, so the
     // save is not rejected for a value the administrator can no longer see.
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
     const vm = wrapper.vm as unknown as { editForm: { subscription_type: string; availability_fallback_group_id: number | null } }
     expect(vm.editForm.availability_fallback_group_id).toBe(52)
@@ -400,7 +401,7 @@ describe('GroupsView duplicate action', () => {
     updateGroup.mockResolvedValue(group)
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
 
     expect(wrapper.get<HTMLInputElement>('[data-reasoning-effort="high"]').element.value).toBe('1.5')
@@ -428,7 +429,7 @@ describe('GroupsView duplicate action', () => {
     updateGroup.mockResolvedValue(group)
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
 
     await wrapper.get('[data-reasoning-effort="high"]').setValue('0')
@@ -448,7 +449,7 @@ describe('GroupsView duplicate action', () => {
   it('leaves a bad rate floor to the page check: no native step or min constraint blocks the save first', async () => {
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
     const floor = wrapper.get('[data-testid="edit-min-upstream-rate"]')
 
@@ -476,7 +477,7 @@ describe('GroupsView duplicate action', () => {
     })
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
     const floor = wrapper.get('[data-testid="edit-min-upstream-rate"]')
     const profitSwitch = floor.element.closest('.border-t')!.querySelector<HTMLInputElement>('input[type="checkbox"]')!
@@ -506,7 +507,7 @@ describe('GroupsView duplicate action', () => {
       listGroups.mockResolvedValue({ items: [group], total: 1, page: 1, page_size: 20, pages: 1 })
       const w = mountView()
       await flushPromises()
-      await w.findAll('button').find((button) => button.text() === 'common.edit')!.trigger('click')
+      await w.find('[data-test="group-row-edit"]').trigger('click')
       await flushPromises()
       return w
     }
@@ -713,7 +714,7 @@ describe('GroupsView duplicate action', () => {
     const wrapper = mountView()
     try {
       await flushPromises()
-      const editButton = wrapper.findAll('button').find((button) => button.text() === 'common.edit')!
+      const editButton = wrapper.find('[data-test="group-row-edit"]')
       await editButton.trigger('click')
       await flushPromises()
 

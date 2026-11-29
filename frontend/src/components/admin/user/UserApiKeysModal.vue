@@ -1,20 +1,17 @@
 <template>
   <BaseDialog :show="show" :title="t('admin.users.userApiKeys')" width="wide" @close="handleClose">
     <div v-if="user" class="space-y-4">
-      <div class="flex items-center gap-3 rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
-        <div class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30">
-          <span class="text-lg font-medium text-primary-700 dark:text-primary-300">{{ user.email.charAt(0).toUpperCase() }}</span>
-        </div>
-        <div><p class="font-medium text-gray-900 dark:text-white">{{ user.email }}</p><p class="text-sm text-gray-500 dark:text-dark-400">{{ user.username }}</p></div>
+      <div class="border-b border-[color:var(--line)] pb-3">
+        <div><p class="font-medium text-gray-900 wrap-anywhere dark:text-white">{{ user.email }}</p><p class="text-sm text-gray-500 dark:text-dark-400">{{ user.username }}</p></div>
       </div>
       <div v-if="loading" class="flex justify-center py-8"><svg class="h-8 w-8 animate-spin text-primary-500" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></div>
       <div v-else-if="apiKeys.length === 0" class="py-8 text-center"><p class="text-sm text-gray-500">{{ t('admin.users.noApiKeys') }}</p></div>
-      <div v-else class="max-h-96 space-y-3 overflow-y-auto" @scroll="closeGroupSelector">
-        <div v-for="key in apiKeys" :key="key.id" class="rounded-xl border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
+      <div v-else class="max-h-96 overflow-y-auto" @scroll="closeGroupSelector">
+        <div v-for="key in apiKeys" :key="key.id" class="border-b border-[color:var(--line)] px-1 py-3 last:border-b-0">
           <div class="flex items-start justify-between">
             <div class="min-w-0 flex-1">
               <div class="mb-1 flex items-center gap-2"><span class="font-medium text-gray-900 dark:text-white">{{ key.name }}</span><span :class="['badge text-xs', key.status === 'active' ? 'badge-success' : 'badge-danger']">{{ key.status }}</span></div>
-              <p class="truncate font-mono text-sm text-gray-500">{{ key.key.substring(0, 20) }}...{{ key.key.substring(key.key.length - 8) }}</p>
+              <p class="font-mono text-sm text-gray-500 wrap-anywhere">{{ key.key.substring(0, 20) }}••••{{ key.key.substring(key.key.length - 8) }}</p>
             </div>
           </div>
           <div class="mt-3 flex flex-wrap gap-4 text-xs text-gray-500">
@@ -46,6 +43,11 @@
           </div>
         </div>
       </div>
+      <div v-if="!loading && apiKeys.length < total" class="flex">
+        <button type="button" class="btn btn--secondary btn--sm" :disabled="loadingMore" data-test="api-keys-more" @click="loadMore">
+          {{ loadingMore ? t('common.loading') : t('admin.ops.board.loadMore') }}
+        </button>
+      </div>
     </div>
   </BaseDialog>
 
@@ -54,7 +56,7 @@
     <div
       v-if="groupSelectorKeyId !== null && dropdownPosition"
       ref="dropdownRef"
-      class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
+      class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 overflow-hidden rounded-[4px] bg-white shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
       :style="{ top: dropdownPosition.top + 'px', left: dropdownPosition.left + 'px', zIndex: groupSelectorLayer.zIndex.value }"
     >
       <div class="max-h-64 overflow-y-auto p-1.5">
@@ -122,9 +124,14 @@ const emit = defineEmits(['close'])
 const { t } = useI18n()
 const appStore = useAppStore()
 
+const PAGE_SIZE = 20
 const apiKeys = ref<ApiKey[]>([])
 const allGroups = ref<AdminGroup[]>([])
 const loading = ref(false)
+const loadingMore = ref(false)
+/** The server's total and the last page read: the list reads a page at a time ("加载更多"). */
+const total = ref(0)
+let page = 0
 let requestVersion = 0
 const updatingKeyIds = ref(new Set<number>())
 const groupSelectorKeyId = ref<number | null>(null)
@@ -158,16 +165,43 @@ const load = async () => {
   if (!props.user) return
   const version = ++requestVersion
   apiKeys.value = []
+  total.value = 0
+  page = 0
   loading.value = true
+  loadingMore.value = false
   groupButtonRefs.value.clear()
   try {
-    const res = await adminAPI.users.getUserApiKeys(props.user.id)
-    if (version === requestVersion) apiKeys.value = res.items || []
+    const res = await adminAPI.users.getUserApiKeys(props.user.id, { page: 1, page_size: PAGE_SIZE })
+    if (version === requestVersion) {
+      apiKeys.value = res.items || []
+      total.value = Math.max(res.total ?? 0, apiKeys.value.length)
+      page = 1
+    }
   } catch (error) {
     if (version !== requestVersion) return
     console.error('Failed to load API keys:', error)
   } finally {
     if (version === requestVersion) loading.value = false
+  }
+}
+
+const loadMore = async () => {
+  if (!props.user || loadingMore.value) return
+  const version = requestVersion
+  loadingMore.value = true
+  try {
+    const res = await adminAPI.users.getUserApiKeys(props.user.id, { page: page + 1, page_size: PAGE_SIZE })
+    if (version !== requestVersion) return
+    const seen = new Set(apiKeys.value.map((key) => key.id))
+    apiKeys.value = [...apiKeys.value, ...(res.items || []).filter((key) => !seen.has(key.id))]
+    total.value = Math.max(res.total ?? 0, apiKeys.value.length)
+    page += 1
+  } catch (error) {
+    if (version !== requestVersion) return
+    appStore.showError(t('admin.users.failedToLoadApiKeys'))
+    console.error('Failed to load API keys:', error)
+  } finally {
+    if (version === requestVersion) loadingMore.value = false
   }
 }
 

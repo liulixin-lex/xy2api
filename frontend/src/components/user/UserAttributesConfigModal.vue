@@ -6,7 +6,7 @@
         <p class="text-sm text-gray-500 dark:text-dark-400">
           {{ t('admin.users.attributes.description') }}
         </p>
-        <button @click="openCreateModal" class="btn btn-primary btn-sm">
+        <button @click="openCreateModal" class="btn btn--primary btn-sm">
           <Icon name="plus" size="sm" class="mr-1.5" :stroke-width="2" />
           {{ t('admin.users.attributes.addAttribute') }}
         </button>
@@ -62,7 +62,7 @@
             </div>
             <div class="mt-0.5 flex items-center gap-2 text-xs text-gray-500 dark:text-dark-400">
               <span class="badge badge-gray">{{ t(`admin.users.attributes.types.${attr.type}`) }}</span>
-              <span v-if="attr.description" class="truncate">{{ attr.description }}</span>
+              <span v-if="attr.description" class="wrap-anywhere">{{ attr.description }}</span>
             </div>
           </div>
 
@@ -89,7 +89,7 @@
 
     <template #footer>
       <div class="flex justify-end">
-        <button @click="emit('close')" class="btn btn-secondary">
+        <button @click="emit('close')" class="btn btn--secondary">
           {{ t('common.close') }}
         </button>
       </div>
@@ -166,7 +166,7 @@
             <Icon name="x" size="sm" :stroke-width="2" />
           </button>
         </div>
-        <button type="button" @click="addOption" class="btn btn-secondary btn-sm">
+        <button type="button" @click="addOption" class="btn btn--secondary btn-sm">
           <Icon name="plus" size="sm" class="mr-1" :stroke-width="2" />
           {{ t('admin.users.attributes.addOption') }}
         </button>
@@ -209,10 +209,10 @@
 
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button @click="closeEditModal" type="button" class="btn btn-secondary">
+        <button @click="closeEditModal" type="button" class="btn btn--secondary">
           {{ t('common.cancel') }}
         </button>
-        <button type="submit" form="attribute-form" :disabled="saving" class="btn btn-primary">
+        <button type="submit" form="attribute-form" :disabled="saving" class="btn btn--primary">
           <svg v-if="saving" class="-ml-1 mr-2 h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />

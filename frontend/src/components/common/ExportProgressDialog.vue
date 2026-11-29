@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog :show="show" :title="t('usage.exporting')" width="narrow" @close="handleCancel">
+  <BaseDialog :show="show" :title="t('usage.exporting')" width="narrow" content-height @close="handleCancel">
     <div class="space-y-4">
       <div class="text-sm text-gray-600 dark:text-gray-400">
         {{ t('usage.exportingProgress') }}

@@ -1,70 +1,58 @@
 <template>
-  <div class="card p-5" data-testid="ticket-user">
-    <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('supportTickets.admin.userInfo') }}</h3>
-    <p v-if="user?.deleted" class="mt-2 rounded-lg bg-gray-100 px-2 py-1 text-xs text-gray-600 dark:bg-dark-700 dark:text-gray-300">
-      {{ t('supportTickets.admin.deletedUser') }}
-    </p>
-    <dl class="mt-3 space-y-2 text-sm">
-      <div class="flex justify-between gap-3">
-        <dt class="text-gray-500 dark:text-gray-400">{{ t('supportTickets.admin.userId') }}</dt>
-        <dd class="text-gray-900 dark:text-gray-100">{{ userId }}</dd>
-      </div>
-      <div class="flex justify-between gap-3">
-        <dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('supportTickets.admin.email') }}</dt>
-        <dd class="flex min-w-0 items-center gap-1">
-          <span class="truncate text-gray-900 dark:text-gray-100" :title="user?.email">{{ user?.email || '—' }}</span>
-          <button
-            v-if="user?.email"
-            type="button"
-            class="shrink-0 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-            :title="t('supportTickets.admin.copyEmail')"
-            :aria-label="t('supportTickets.admin.copyEmail')"
-            @click="copyEmail"
-          >
-            <Icon name="copy" size="sm" />
-          </button>
-        </dd>
-      </div>
-      <div class="flex justify-between gap-3">
-        <dt class="text-gray-500 dark:text-gray-400">{{ t('supportTickets.admin.username') }}</dt>
-        <dd class="truncate text-gray-900 dark:text-gray-100">{{ user?.username || '—' }}</dd>
-      </div>
-      <div v-if="user?.balance !== undefined" class="flex justify-between gap-3">
-        <dt class="text-gray-500 dark:text-gray-400">{{ t('supportTickets.admin.balance') }}</dt>
-        <dd class="text-gray-900 dark:text-gray-100">${{ (user?.balance ?? 0).toFixed(2) }}</dd>
-      </div>
-      <div class="flex justify-between gap-3">
-        <dt class="text-gray-500 dark:text-gray-400">{{ t('supportTickets.admin.accountStatus') }}</dt>
-        <dd class="text-gray-900 dark:text-gray-100">{{ accountStatus }}</dd>
-      </div>
-      <div v-if="user?.created_at" class="flex justify-between gap-3">
-        <dt class="text-gray-500 dark:text-gray-400">{{ t('supportTickets.admin.registeredAt') }}</dt>
-        <dd class="text-gray-900 dark:text-gray-100">{{ user?.created_at ? formatDateTimeToMinute(user.created_at) : '—' }}</dd>
-      </div>
+  <section class="paper" data-testid="ticket-user"><div class="sup-user">
+    <header class="dsec__head sup-user__head">
+      <h3 class="dsec__title">{{ t('supportTickets.admin.userInfo') }}</h3>
+      <router-link v-if="usage.canView.value" :to="`/admin/usage?user_id=${userId}`" class="sup-user__go" data-testid="support-user-usage">
+        {{ t('supportTickets.admin.viewUsage') }}<Icon name="arrowRight" size="xs" />
+      </router-link>
+    </header>
+    <p v-if="user?.deleted" class="sup-user__flag">{{ t('supportTickets.admin.deletedUser') }}</p>
+    <dl class="ld-kv sup-user__kv">
+      <dt>{{ t('supportTickets.admin.userId') }}</dt>
+      <dd class="ld-num">{{ userId }}</dd>
+      <dt>{{ t('supportTickets.admin.email') }}</dt>
+      <dd class="sup-user__email">
+        <span>{{ user?.email || '—' }}</span>
+        <button
+          v-if="user?.email"
+          type="button"
+          class="sup-user__copy"
+          :title="t('supportTickets.admin.copyEmail')"
+          :aria-label="t('supportTickets.admin.copyEmail')"
+          @click="copyEmail"
+        >
+          <Icon name="copy" size="sm" />
+        </button>
+      </dd>
+      <dt>{{ t('supportTickets.admin.username') }}</dt>
+      <dd>{{ user?.username || '—' }}</dd>
+      <template v-if="user?.balance !== undefined">
+        <dt>{{ t('supportTickets.admin.balance') }}</dt>
+        <dd class="ld-num">${{ (user?.balance ?? 0).toFixed(2) }}</dd>
+      </template>
+      <dt>{{ t('supportTickets.admin.accountStatus') }}</dt>
+      <dd>{{ accountStatus }}</dd>
+      <template v-if="user?.created_at">
+        <dt>{{ t('supportTickets.admin.registeredAt') }}</dt>
+        <dd class="ld-num">{{ formatDateTimeToMinute(user.created_at) }}</dd>
+      </template>
     </dl>
-    <router-link
-      v-if="usage.canView.value"
-      :to="`/admin/usage?user_id=${userId}`"
-      class="mt-3 inline-flex items-center gap-1 text-sm text-primary-600 hover:underline dark:text-primary-400"
-      data-testid="support-user-usage"
-    >
-      {{ t('supportTickets.admin.viewUsage') }}
-      <span aria-hidden="true">→</span>
-    </router-link>
     <slot />
-  </div>
+  </div></section>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import '@/components/admin/listDesk/listDesk.css'
 import type { SupportTicketUser } from '@/api/supportTickets'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAppStore } from '@/stores/app'
 import { formatDateTimeToMinute } from '@/utils/format'
 
-// Shared by the ticket detail page and the chat inbox; balance and registration date are absent for operators.
+// Shared by the ticket detail page and the chat inbox (batch 3: a key-value section on the paper, the detail page's
+// rail); balance and registration date are absent for operators.
 const props = defineProps<{ user: SupportTicketUser | null | undefined; userId: number }>()
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -87,3 +75,66 @@ async function copyEmail() {
   }
 }
 </script>
+
+<style scoped>
+.sup-user {
+  padding: 14px var(--cell-pad-x, 20px) 10px;
+}
+.sup-user__head {
+  display: flex;
+  align-items: baseline;
+}
+.sup-user__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--accent-ink);
+  font-size: var(--fs-small);
+}
+.sup-user__go:hover {
+  text-decoration: underline;
+}
+.sup-user__go:focus-visible,
+.sup-user__copy:focus-visible {
+  border-radius: var(--r-ctl);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sup-user__flag {
+  margin: 0 0 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.sup-user__kv {
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+.sup-user__email {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.sup-user__email > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sup-user__copy {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.sup-user__copy::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+.sup-user__copy:hover {
+  color: var(--ink-1);
+}
+</style>
+

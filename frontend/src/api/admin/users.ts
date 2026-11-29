@@ -243,10 +243,11 @@ export async function toggleStatus(id: number, status: 'active' | 'disabled'): P
 /**
  * Get user's API keys
  * @param id - User ID
- * @returns List of user's API keys
+ * @param params - Optional page and page size (the server's defaults: page 1, 20 a page)
+ * @returns One page of the user's API keys, with the server's total
  */
-export async function getUserApiKeys(id: number): Promise<PaginatedResponse<ApiKey>> {
-  const { data } = await apiClient.get<PaginatedResponse<ApiKey>>(`/admin/users/${id}/api-keys`)
+export async function getUserApiKeys(id: number, params?: { page?: number; page_size?: number }): Promise<PaginatedResponse<ApiKey>> {
+  const { data } = await apiClient.get<PaginatedResponse<ApiKey>>(`/admin/users/${id}/api-keys`, params ? { params } : undefined)
   return data
 }
 

@@ -1,33 +1,26 @@
 <template>
-  <section class="card p-6" data-testid="gateway-resilience-settings" aria-labelledby="gateway-resilience-title">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h2 id="gateway-resilience-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.resilience.settings.title') }}</h2>
-        <p class="mt-1 max-w-prose text-sm text-gray-600 dark:text-dark-300">{{ t('admin.resilience.settings.hint') }}</p>
-      </div>
-      <RouterLink to="/admin/ops" class="btn btn-secondary">{{ t('admin.resilience.settings.openPanel') }}</RouterLink>
+  <SettingsSection
+    :title="t('admin.resilience.settings.title')"
+    :hint="t('admin.resilience.settings.hint')"
+    heading-id="gateway-resilience-title"
+    data-testid="gateway-resilience-settings"
+  >
+    <template #actions>
+      <RouterLink to="/admin/ops" class="set-link">{{ t('admin.resilience.settings.openPanel') }}</RouterLink>
+    </template>
+    <div v-if="loading && !loaded" class="set-loading-row" role="status" :aria-label="t('common.loading')"><span class="set-spin"></span></div>
+    <div v-if="loadFailed" class="set-note set-note--err set-inline-acts" role="alert">
+      <span>{{ t('admin.resilience.settings.loadFailed') }}</span>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || saving" @click="load">{{ t('admin.resilience.settings.reload') }}</button>
     </div>
-    <div v-if="loading && !loaded" class="mt-5 h-10 animate-pulse rounded-lg bg-gray-100 dark:bg-dark-700" role="status" :aria-label="t('common.loading')" />
-    <div v-if="loadFailed" class="mt-4 flex flex-wrap items-center gap-3" role="alert">
-      <p class="text-sm text-red-700 dark:text-red-300">{{ t('admin.resilience.settings.loadFailed') }}</p>
-      <button type="button" class="btn btn-secondary" :disabled="loading || saving" @click="load">{{ t('admin.resilience.settings.reload') }}</button>
-    </div>
-    <div v-if="loaded && draft" class="mt-5 space-y-5">
-      <div class="flex items-start justify-between gap-4">
-        <div>
-          <p class="font-medium text-gray-900 dark:text-white">{{ t('admin.resilience.settings.enabled') }}</p>
-          <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.enabledHint') }}</p>
-        </div>
+    <div v-if="loaded && draft" class="set-flow">
+      <SettingsRow :label="t('admin.resilience.settings.enabled')" :hint="t('admin.resilience.settings.enabledHint')" control="switch">
         <Toggle v-model="draft.enabled" :disabled="saving" :aria-label="t('admin.resilience.settings.enabled')" data-testid="resilience-enabled" />
-      </div>
+      </SettingsRow>
 
-      <div class="grid gap-3 border-t border-gray-100 pt-5 lg:grid-cols-2 dark:border-dark-700">
-        <div v-for="section in sections" :key="section.key" class="rounded-xl border border-gray-200 p-4 dark:border-dark-600" :data-testid="`resilience-card-${section.key}`">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="font-medium text-gray-900 dark:text-white">{{ t(`admin.resilience.settings.sections.${section.key}`) }}</p>
-              <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t(`admin.resilience.settings.sections.${section.key}Hint`) }}</p>
-            </div>
+      <div class="set-blocks">
+        <div v-for="section in sections" :key="section.key" class="set-block" :data-testid="`resilience-card-${section.key}`">
+          <SettingsRow :label="t(`admin.resilience.settings.sections.${section.key}`)" :hint="t(`admin.resilience.settings.sections.${section.key}Hint`)" control="switch">
             <Toggle
               v-if="section.get"
               :model-value="section.get(draft)"
@@ -36,10 +29,9 @@
               :data-testid="`resilience-section-${section.key}`"
               @update:model-value="(v: boolean) => draft && section.set?.(draft, v)"
             />
-          </div>
-          <div v-if="fieldsOf(section.key).length || section.key === 'keepalive'" class="mt-3 grid gap-3 sm:grid-cols-2">
-            <div v-for="field in fieldsOf(section.key)" :key="field.key">
-              <label :for="`resilience-${field.key}`" class="input-label">{{ t(`admin.resilience.settings.fields.${field.key}`) }}</label>
+          </SettingsRow>
+          <div v-if="fieldsOf(section.key).length || section.key === 'keepalive'" class="set-rows">
+            <SettingsRow v-for="field in fieldsOf(section.key)" :key="field.key" :label-for="`resilience-${field.key}`" :label="t(`admin.resilience.settings.fields.${field.key}`)" :hint='(field.hint) ? t(`admin.resilience.settings.fields.${field.key}Hint`) : ""'>
               <input
                 :id="`resilience-${field.key}`"
                 :value="field.get(draft)"
@@ -52,36 +44,31 @@
                 :data-testid="`resilience-field-${field.key}`"
                 @input="onNumber(field, ($event.target as HTMLInputElement).value)"
               >
-              <p v-if="field.hint" class="input-hint">{{ t(`admin.resilience.settings.fields.${field.key}Hint`) }}</p>
-            </div>
+            </SettingsRow>
             <template v-if="section.key === 'budget'">
-              <div>
-                <label for="resilience-budget-start" class="input-label">{{ t('admin.resilience.settings.fields.budgetStart') }}</label>
+              <SettingsRow label-for="resilience-budget-start" :label="t('admin.resilience.settings.fields.budgetStart')" :hint="t('admin.resilience.settings.fields.budgetStartHint')">
                 <select id="resilience-budget-start" v-model="draft.budget.budget_start" class="input" :disabled="saving" data-testid="resilience-field-budgetStart">
                   <option value="arrival">arrival</option><option value="body_eof">body_eof</option>
                 </select>
-                <p class="input-hint">{{ t('admin.resilience.settings.fields.budgetStartHint') }}</p>
-              </div>
-              <div>
-                <label for="resilience-budget-attribution" class="input-label">{{ t('admin.resilience.settings.fields.budgetAttribution') }}</label>
+              </SettingsRow>
+              <SettingsRow label-for="resilience-budget-attribution" :label="t('admin.resilience.settings.fields.budgetAttribution')" :hint="t('admin.resilience.settings.fields.budgetAttributionHint')">
                 <select id="resilience-budget-attribution" v-model="draft.budget.budget_cut_attribution" class="input" :disabled="saving" data-testid="resilience-field-budgetAttribution">
                   <option value="off">off</option><option value="observe">observe</option><option value="enforce">enforce</option>
                 </select>
-                <p class="input-hint">{{ t('admin.resilience.settings.fields.budgetAttributionHint') }}</p>
-              </div>
+              </SettingsRow>
             </template>
-            <div v-if="section.key === 'keepalive'" class="sm:col-span-2">
-              <label for="resilience-edges" class="input-label">{{ t('admin.resilience.settings.fields.edges') }}</label>
+            <SettingsRow v-if="section.key === 'keepalive'" label-for="resilience-edges" :label="t('admin.resilience.settings.fields.edges')" :hint="t('admin.resilience.settings.fields.edgesHint')">
               <input id="resilience-edges" v-model="edgesText" type="text" class="input" :disabled="saving" data-testid="resilience-field-edges">
-              <p class="input-hint">{{ t('admin.resilience.settings.fields.edgesHint') }}</p>
-            </div>
+            </SettingsRow>
           </div>
-          <ul v-if="switchesOf(section.key).length" class="mt-3 space-y-3">
-            <li v-for="sw in switchesOf(section.key)" :key="sw.key" class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <p class="text-sm text-gray-900 dark:text-white">{{ t(`admin.resilience.settings.switches.${sw.key}`) }}</p>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t(`admin.resilience.settings.switches.${sw.key}Hint`) }}</p>
-              </div>
+          <div v-if="switchesOf(section.key).length" class="set-rows">
+            <SettingsRow
+              v-for="sw in switchesOf(section.key)"
+              :key="sw.key"
+              :label="t(`admin.resilience.settings.switches.${sw.key}`)"
+              :hint="t(`admin.resilience.settings.switches.${sw.key}Hint`)"
+              control="switch"
+            >
               <Toggle
                 :model-value="sw.get(draft)"
                 :disabled="saving || !draft.enabled || (section.get ? !section.get(draft) : false)"
@@ -89,19 +76,12 @@
                 :data-testid="`resilience-switch-${sw.key}`"
                 @update:model-value="(v: boolean) => draft && sw.set(draft, v)"
               />
-            </li>
-          </ul>
+            </SettingsRow>
+          </div>
         </div>
 
-        <div class="rounded-xl border border-gray-200 p-4 lg:col-span-2 dark:border-dark-600" data-testid="resilience-card-collaborationPlaintext">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="font-medium text-gray-900 dark:text-white">{{ t('admin.resilience.settings.sections.collaborationPlaintext') }}</p>
-              <p class="mt-1 max-w-prose text-xs text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.sections.collaborationPlaintextHint') }}</p>
-              <p class="mt-1 max-w-prose text-xs text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.sections.collaborationPlaintextScope') }}</p>
-              <p class="mt-1 max-w-prose text-xs text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.sections.collaborationPlaintextOff') }}</p>
-              <CollaborationPlaintextConsent id="resilience-collaboration-consent" />
-            </div>
+        <div class="set-block" data-testid="resilience-card-collaborationPlaintext">
+          <SettingsRow :label="t('admin.resilience.settings.sections.collaborationPlaintext')" :hint="[t('admin.resilience.settings.sections.collaborationPlaintextHint'), t('admin.resilience.settings.sections.collaborationPlaintextScope'), t('admin.resilience.settings.sections.collaborationPlaintextOff')].filter(Boolean).join('\n')" control="switch">
             <Toggle
               v-model="draft.collaboration_plaintext.enabled"
               :disabled="saving || !draft.enabled"
@@ -109,16 +89,14 @@
               data-testid="resilience-section-collaborationPlaintext"
               aria-describedby="resilience-collaboration-consent"
             />
-          </div>
-          <div class="mt-3 max-w-xl">
-            <div class="flex items-baseline justify-between gap-3">
-              <label for="resilience-collaborationModels" class="input-label">{{ t('admin.resilience.settings.fields.collaborationModels') }}</label>
-              <span
-                class="text-xs tabular-nums"
-                :class="draft.collaboration_plaintext.models.length > COLLAB_MODELS_MAX ? 'text-red-700 dark:text-red-300' : 'text-gray-500 dark:text-dark-400'"
+            <CollaborationPlaintextConsent id="resilience-collaboration-consent" />
+          </SettingsRow>
+          <SettingsRow label-for="resilience-collaborationModels" :label="t('admin.resilience.settings.fields.collaborationModels')" :hint="t('admin.resilience.settings.fields.collaborationModelsHint')">
+            <span
+                class="set-count"
+                :class="draft.collaboration_plaintext.models.length > COLLAB_MODELS_MAX ? 'text-red-700 dark:text-red-300' : ''"
                 data-testid="resilience-collaborationModels-count"
               >{{ draft.collaboration_plaintext.models.length }}/{{ COLLAB_MODELS_MAX }}</span>
-            </div>
             <textarea
               id="resilience-collaborationModels"
               v-model="collabModelsText"
@@ -127,33 +105,28 @@
               :disabled="saving"
               spellcheck="false"
               autocomplete="off"
-              aria-describedby="resilience-collaborationModels-hint"
               data-testid="resilience-field-collaborationModels"
             />
-            <p id="resilience-collaborationModels-hint" class="input-hint">{{ t('admin.resilience.settings.fields.collaborationModelsHint') }}</p>
             <p
               v-if="draft.enabled && draft.collaboration_plaintext.enabled && !draft.collaboration_plaintext.models.length"
               class="mt-1 text-xs text-amber-700 dark:text-amber-300"
               data-testid="resilience-collaborationModels-empty"
             >{{ t('admin.resilience.settings.fields.collaborationModelsEmpty') }}</p>
-          </div>
+          </SettingsRow>
         </div>
 
         <CollaborationSettingsFields v-model="collab" :disabled="saving || !draft.enabled || collabUnsupported" :unsupported="collabUnsupported" />
 
-        <div class="rounded-xl border border-gray-200 p-4 lg:col-span-2 dark:border-dark-600" data-testid="resilience-card-fcoCompat">
-          <div class="min-w-0">
-            <p class="font-medium text-gray-900 dark:text-white">{{ t('admin.resilience.settings.sections.fcoCompat') }}</p>
-            <p class="mt-1 max-w-prose text-xs text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.sections.fcoCompatHint') }}</p>
-            <p class="mt-1 max-w-prose text-xs text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.sections.fcoCompatScope') }}</p>
+        <div class="set-block" data-testid="resilience-card-fcoCompat">
+          <div class="set-block__head">
+            <h3 class="set-sub__title">{{ t('admin.resilience.settings.sections.fcoCompat') }}<SettingsHint :text="[t('admin.resilience.settings.sections.fcoCompatHint'), t('admin.resilience.settings.sections.fcoCompatScope')].join('\n')" /></h3>
           </div>
-          <fieldset class="mt-3">
-            <legend class="input-label">{{ t('admin.resilience.settings.fields.fcoCompatMode') }}</legend>
-            <div class="grid gap-2 sm:grid-cols-3">
+          <SettingsRow :label="t('admin.resilience.settings.fields.fcoCompatMode')">
+            <div class="set-choices" role="radiogroup" :aria-label="t('admin.resilience.settings.fields.fcoCompatMode')">
               <label
                 v-for="mode in FCO_COMPAT_MODES"
                 :key="mode"
-                class="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 px-3 py-2 dark:border-dark-600"
+                class="set-choice"
                 :data-testid="`resilience-fcoCompat-mode-${mode}`"
               >
                 <input
@@ -161,23 +134,17 @@
                   type="radio"
                   name="resilience-fco-compat-mode"
                   :value="mode"
-                  class="mt-0.5 text-primary-600 focus:ring-primary-500"
                   :disabled="saving || !draft.enabled"
                   :data-testid="`resilience-field-fcoCompatMode-${mode}`"
                 >
-                <span class="min-w-0">
-                  <span class="block text-sm text-gray-900 dark:text-white">{{ t(`admin.resilience.settings.fcoCompatModes.${mode}`) }}</span>
-                  <span class="mt-0.5 block text-xs text-gray-500 dark:text-dark-400">{{ t(`admin.resilience.settings.fcoCompatModes.${mode}Hint`) }}</span>
-                </span>
+                <span class="set-choice__k">{{ t(`admin.resilience.settings.fcoCompatModes.${mode}`) }}</span>
+                <span class="set-choice__v">{{ t(`admin.resilience.settings.fcoCompatModes.${mode}Hint`) }}</span>
               </label>
             </div>
-          </fieldset>
-          <div class="mt-3 max-w-xl">
-            <div class="flex items-baseline justify-between gap-3">
-              <label for="resilience-fcoCompatName" class="input-label">{{ t('admin.resilience.settings.fields.fcoCompatNames') }}</label>
-              <span class="text-xs tabular-nums text-gray-500 dark:text-dark-400" data-testid="resilience-fcoCompatNames-count">{{ draft.fco_compat.admin_names.length }}/{{ FCO_COMPAT_MAX_ADMIN_NAMES }}</span>
-            </div>
-            <div class="flex gap-2">
+          </SettingsRow>
+          <SettingsRow label-for="resilience-fcoCompatName" :label="t('admin.resilience.settings.fields.fcoCompatNames')" :hint="t('admin.resilience.settings.fields.fcoCompatNamesHint', { max: FCO_COMPAT_MAX_ADMIN_NAMES })">
+            <span class="set-count" data-testid="resilience-fcoCompatNames-count">{{ draft.fco_compat.admin_names.length }}/{{ FCO_COMPAT_MAX_ADMIN_NAMES }}</span>
+            <div class="set-inline-acts set-inline-acts--field">
               <input
                 id="resilience-fcoCompatName"
                 v-model="fcoNameInput"
@@ -187,21 +154,19 @@
                 spellcheck="false"
                 autocomplete="off"
                 :aria-invalid="fcoNameError ? 'true' : undefined"
-                aria-describedby="resilience-fcoCompatName-hint"
                 data-testid="resilience-field-fcoCompatName"
                 @keydown.enter.prevent="addFCOName"
               >
-              <button type="button" class="btn btn-secondary shrink-0" :disabled="saving || !fcoNameInput" data-testid="resilience-fcoCompatName-add" @click="addFCOName">{{ t('admin.resilience.settings.fields.fcoCompatAdd') }}</button>
+              <button type="button" class="btn btn-secondary btn-sm shrink-0" :disabled="saving || !fcoNameInput" data-testid="resilience-fcoCompatName-add" @click="addFCOName">{{ t('admin.resilience.settings.fields.fcoCompatAdd') }}</button>
             </div>
             <p v-if="fcoNameError" role="alert" class="mt-1 text-xs text-red-700 dark:text-red-300" data-testid="resilience-fcoCompatName-error">{{ fcoNameError }}</p>
-            <p id="resilience-fcoCompatName-hint" class="input-hint">{{ t('admin.resilience.settings.fields.fcoCompatNamesHint', { max: FCO_COMPAT_MAX_ADMIN_NAMES }) }}</p>
             <div v-if="draft.fco_compat.admin_names.length" class="mt-2 flex flex-wrap gap-2" data-testid="resilience-fcoCompatNames">
               <span
                 v-for="name in draft.fco_compat.admin_names"
                 :key="name"
-                class="inline-flex max-w-full items-center gap-1.5 rounded-md bg-gray-100 px-2.5 py-1.5 text-xs text-gray-700 dark:bg-dark-600 dark:text-gray-200"
+                class="set-tag"
               >
-                <span class="break-all font-mono">{{ name }}</span>
+                <span class="font-mono">{{ name }}</span>
                 <button
                   type="button"
                   class="shrink-0 rounded text-gray-400 hover:text-red-600 dark:hover:text-red-400"
@@ -215,29 +180,28 @@
                 </button>
               </span>
             </div>
-            <p v-else class="mt-2 text-xs text-gray-500 dark:text-dark-400" data-testid="resilience-fcoCompatNames-empty">{{ t('admin.resilience.settings.fields.fcoCompatNamesEmpty') }}</p>
-          </div>
+            <p v-else class="set-meta" data-testid="resilience-fcoCompatNames-empty">{{ t('admin.resilience.settings.fields.fcoCompatNamesEmpty') }}</p>
+          </SettingsRow>
         </div>
       </div>
 
-      <details class="border-t border-gray-100 pt-5 dark:border-dark-700" @toggle="onAdvancedToggle">
-        <summary class="cursor-pointer font-medium text-gray-900 dark:text-white">{{ t('admin.resilience.settings.advanced') }}</summary>
-        <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">{{ t('admin.resilience.settings.advancedHint') }}</p>
+      <details class="set-advanced" @toggle="onAdvancedToggle">
+        <summary class="set-advanced__sum">{{ t('admin.resilience.settings.advanced') }}<SettingsHint :text="t('admin.resilience.settings.advancedHint')" /></summary>
         <label for="resilience-json" class="sr-only">{{ t('admin.resilience.settings.advanced') }}</label>
         <textarea id="resilience-json" v-model="advancedText" rows="14" class="input mt-3 font-mono text-xs" :disabled="saving" spellcheck="false" data-testid="resilience-json" />
-        <div class="mt-3 flex flex-wrap gap-3">
-          <button type="button" class="btn btn-secondary" :disabled="saving" data-testid="resilience-apply-json" @click="applyAdvanced">{{ t('admin.resilience.settings.applyAdvanced') }}</button>
-          <button type="button" class="btn btn-secondary" :disabled="saving || !defaults" @click="resetDefaults">{{ t('admin.resilience.settings.resetDefaults') }}</button>
+        <div class="set-inline-acts set-inline-acts--end">
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="saving" data-testid="resilience-apply-json" @click="applyAdvanced">{{ t('admin.resilience.settings.applyAdvanced') }}</button>
+          <button type="button" class="btn btn-ghost btn-sm" :disabled="saving || !defaults" @click="resetDefaults">{{ t('admin.resilience.settings.resetDefaults') }}</button>
         </div>
       </details>
 
-      <div class="flex flex-wrap items-center gap-3">
-        <button type="button" class="btn btn-primary" :disabled="saving || loading || !dirty" data-testid="resilience-save" @click="save">{{ saving ? t('common.saving') : t('admin.resilience.settings.save') }}</button>
+      <div class="set-actions">
+        <button type="button" class="btn btn-secondary btn-sm" :disabled="saving || loading || !dirty" data-testid="resilience-save" @click="save">{{ saving ? t('common.saving') : t('admin.resilience.settings.save') }}</button>
         <p v-if="error" role="alert" class="text-sm text-red-700 dark:text-red-300">{{ error }}</p>
         <p v-else-if="saved && !dirty" role="status" class="text-sm text-emerald-700 dark:text-emerald-300">{{ t('admin.resilience.settings.saved') }}</p>
       </div>
     </div>
-  </section>
+  </SettingsSection>
 </template>
 
 <script setup lang="ts">
@@ -247,6 +211,9 @@ import { RouterLink } from 'vue-router'
 import { adminAPI } from '@/api/admin'
 import type { GatewayResilienceSettingsDocument } from '@/api/admin/resilience'
 import Toggle from '@/components/common/Toggle.vue'
+import SettingsSection from './desk/SettingsSection.vue'
+import SettingsRow from './desk/SettingsRow.vue'
+import SettingsHint from './desk/SettingsHint.vue'
 import CollaborationPlaintextConsent from '@/components/common/CollaborationPlaintextConsent.vue'
 import CollaborationSettingsFields from './CollaborationSettingsFields.vue'
 import { readCollaborationSettings, collaborationDefaults, patchCollaborationSettings, validCollaborationEdit, mergeCollaborationEdit, sameValue } from '@/utils/collaborationSettings'

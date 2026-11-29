@@ -1,0 +1,989 @@
+/*
+ * Settings-type pages (系统设置、备份、插件): the blocks the sections hold besides label | control rows.
+ * Structure is square (panels, notes, tables); controls keep the 2px corner. Colours only through the theme tokens.
+ */
+
+.set-group,
+.set-rows {
+  display: block;
+}
+
+/* A heading over a group of rows inside a section */
+.set-sub {
+  position: relative;
+  padding-top: 20px;
+}
+.set-sub__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  line-height: 1.45;
+}
+.set-sub + .set-row,
+.set-sub + .set-sub {
+  margin-top: 6px;
+}
+
+/* Rows shown under a switch that turns them on: the label steps in behind a thin guide */
+.set-nest .set-row__k {
+  position: relative;
+  padding-left: 14px;
+}
+.set-nest .set-row__k::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+/* Control widths: text fields read best near 60 characters; numbers keep their own width classes */
+.set-row__v > input.input:not([class*='w-']),
+.set-row__v > select.input:not([class*='w-']),
+.set-row__v > .set-inputgroup {
+  max-width: 520px;
+}
+.set-row__v > textarea.input {
+  max-width: 720px;
+}
+.set-row__v > textarea.set-autogrow {
+  max-width: 520px;
+}
+.set-row__v > .select-wrapper,
+.set-row__v > [class*='select-trigger'] {
+  max-width: 520px;
+}
+
+/* A block of fields belonging to one item (an endpoint, a provider, a document) */
+.set-panel {
+  position: relative;
+  margin-top: 12px;
+  padding: 4px 16px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-struct);
+  background: color-mix(in oklab, var(--surface-base) 60%, transparent);
+}
+.set-panel--recessed {
+  background: var(--surface-recessed);
+}
+.set-panel--flush {
+  padding: 0;
+}
+.set-panel > .set-row:first-child::before,
+.set-panel > .set-rows:first-child > .set-row:first-child::before {
+  display: none;
+}
+
+/* A short status note (configured / not configured, a caution): a soft tint, square, no frame */
+.set-note {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--r-struct);
+  background: var(--surface-recessed);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+}
+.set-note--warn {
+  background: var(--warn-soft);
+  color: var(--ink-1);
+}
+.set-note--ok {
+  background: var(--ok-soft);
+  color: var(--ink-1);
+}
+.set-note--info {
+  color: var(--ink-1);
+}
+.set-note--err {
+  background: var(--err-soft);
+  color: var(--err-ink);
+}
+
+/* Nothing here yet */
+.set-empty {
+  padding: 18px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-struct);
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  text-align: center;
+}
+
+/* "+ add": a quiet full-width button at the end of a list */
+.set-add {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: var(--fs-ui);
+}
+.set-add:hover:not(:disabled) {
+  border-color: var(--ink-3);
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.set-add:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* A box of removable tags with its own input (an input's frame) */
+.set-tagbox {
+  max-width: 720px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+}
+.set-tagbox:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* An input with a fixed prefix */
+.set-inputgroup {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+}
+.set-inputgroup:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.set-inputgroup__affix {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 10px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-recessed);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+.set-inputgroup__input {
+  min-width: 0;
+  flex: 1;
+  padding: 7px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  outline: none;
+}
+
+/* A table inside a section: square, divided by hairlines */
+.set-table-wrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+/* A section that saves on its own: its button under the rows, on the right */
+.set-actions {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 14px 0 6px;
+}
+.set-actions::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
+}
+
+/* Loading */
+.set-loading {
+  display: grid;
+  min-height: 320px;
+  place-items: center;
+}
+.set-loading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+}
+.set-spin {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--ink-1);
+  border-radius: var(--r-round);
+  animation: set-spin 0.8s linear infinite;
+}
+.set-loading > .set-spin {
+  width: 22px;
+  height: 22px;
+}
+@keyframes set-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:root[data-motion='reduce'] .set-spin {
+  animation-duration: 2.4s;
+}
+
+
+/* A key, a hash, an id: mono on a recessed ground; wraps anywhere rather than overflow */
+.set-code {
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.set-code--block {
+  display: block;
+  padding: 8px 10px;
+  background: var(--surface-base);
+}
+
+/* A link out of a section (configure elsewhere, a guide): ink, no underline until hovered */
+.set-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.set-link::after {
+  content: '→';
+  color: var(--ink-3);
+  transition: transform var(--motion-fast);
+}
+.set-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.set-link:hover::after {
+  transform: translateX(2px);
+}
+.set-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* A destructive action: the error ink on a ghost button, no red block */
+.btn.set-danger-btn {
+  color: var(--err-ink);
+}
+.btn.set-danger-btn:hover:not(:disabled) {
+  background: var(--err-soft);
+  color: var(--err-ink);
+}
+
+/* An empty section: one line and where to go */
+.set-empty-state {
+  padding-inline: 0;
+}
+
+/* Small icon buttons in a panel's head (move, remove) */
+.set-desk .icon-btn--sm {
+  width: 28px;
+  height: 28px;
+}
+.set-desk .icon-btn--sm .ic,
+.set-desk .icon-btn--sm svg {
+  width: 16px;
+  height: 16px;
+}
+.set-desk .icon-btn--danger {
+  color: var(--err-ink);
+}
+.set-desk .icon-btn--danger:hover:not(:disabled) {
+  background: var(--err-soft);
+  color: var(--err-ink);
+}
+
+/* A panel's head: its name on the left, its own actions on the right */
+.set-panel__head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -4px 0 0;
+}
+.set-panel__title {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+
+
+/* A fieldset that is only a grouping (disabled state for its controls), no frame */
+.set-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The one sentence a section keeps in view */
+.set-lead {
+  margin: 0 0 12px;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  line-height: 1.55;
+}
+
+/* Several labelled switches in one row's control column */
+.set-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+}
+
+/* An item in a list (a key, a plugin, a backup): its name over its state in the label column */
+.set-key__name {
+  display: block;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+.set-key__state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.set-meta {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+}
+.set-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.set-meta__err {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
+.set-inline-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.set-inline-acts--end {
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+.set-secret {
+  display: grid;
+  gap: 8px;
+}
+
+/* An inline editor inside a section (access key) */
+.set-editor {
+  padding: 14px 18px 16px;
+}
+.set-editor > .set-sub__title {
+  margin-bottom: 8px;
+}
+.set-check-stack {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.set-check-group {
+  display: grid;
+  gap: 8px;
+  font-size: var(--fs-ui);
+}
+.set-check-group > legend {
+  margin-bottom: 4px;
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.set-rule {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+}
+.set-check-group input[type='checkbox'],
+.set-check-group input[type='radio'],
+.set-desk input[type='checkbox']:not(.sr-only),
+.set-desk input[type='radio']:not(.sr-only) {
+  accent-color: var(--ink-1);
+}
+
+
+/* Blocks of one section that each have their own heading row (gateway resilience): one column, divided by space */
+.set-flow,
+.set-blocks {
+  display: block;
+}
+.set-block {
+  position: relative;
+  padding-top: 10px;
+}
+.set-block + .set-block,
+.set-blocks > * + * {
+  margin-top: 10px;
+}
+/* A block's first row names the block: primary ink, the weight of a sub-heading */
+.set-block > .set-row:first-child .set-row__label,
+.set-block__head .set-sub__title {
+  color: var(--ink-1);
+  font-weight: var(--fw-strong);
+}
+.set-block__head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.set-block__head .set-sub__title {
+  margin: 0;
+}
+
+/* A counter beside a list's field (12/64) */
+.set-count {
+  align-self: flex-end;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Choices that each need a line of explanation: radio cards on the control column */
+.set-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.set-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  cursor: pointer;
+}
+.set-choice:hover {
+  background: var(--surface-hover);
+}
+.set-choice:has(input:checked) {
+  border-color: var(--ink-1);
+}
+.set-choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.set-choice > input {
+  margin-top: 3px;
+}
+.set-choice__k {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+}
+.set-choice__v {
+  grid-column: 2;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.set-inline-acts--field {
+  flex-wrap: nowrap;
+}
+.set-inline-acts--field > .input {
+  max-width: 420px;
+}
+
+/* A removable value in a list */
+.set-tag {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.set-tag button {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  color: var(--ink-3);
+}
+.set-tag button:hover {
+  color: var(--err-ink);
+}
+
+/* An advanced fold at the end of a section */
+.set-advanced {
+  position: relative;
+  margin-top: 12px;
+  padding: 14px 0 4px;
+}
+.set-advanced::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
+}
+.set-advanced__sum {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-1);
+  cursor: pointer;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+.set-advanced[open] > textarea {
+  margin-top: 10px;
+}
+
+
+/* A short list of removable values under a picker */
+.set-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A few exclusive choices with short labels (5 分钟 | 1 小时): a quiet segmented row */
+.set-seg {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-round);
+}
+.set-seg__opt {
+  all: unset;
+  box-sizing: border-box;
+  min-height: 28px;
+  padding: 0 14px;
+  border-radius: var(--r-round);
+  color: var(--ink-2);
+  cursor: pointer;
+  font-size: var(--fs-ui);
+  line-height: 28px;
+}
+.set-seg__opt:hover:not([aria-pressed='true']):not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.set-seg__opt[aria-pressed='true'] {
+  background: var(--ink-1);
+  color: var(--ink-inverse);
+}
+.set-seg__opt:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.set-seg__opt:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* A section's own save: its message on the left of the button */
+.set-actions__msg {
+  margin: 0 auto 0 0;
+  color: var(--ok-ink);
+  font-size: var(--fs-small);
+}
+.set-actions__msg.is-err {
+  color: var(--err-ink);
+}
+
+
+/* Radios on one line */
+.set-radio {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  cursor: pointer;
+}
+/* A note that stands on its own between rows */
+.set-meta--row {
+  padding: 10px 0;
+}
+
+/* Recharge bonus tiers: a compact two-column table */
+.set-tiers {
+  max-width: 560px;
+  border-top: 1px solid var(--line);
+}
+.set-tiers__head,
+.set-tiers__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+.set-tiers__head {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  border-bottom: 1px solid var(--line);
+}
+.set-tiers__row + .set-tiers__row {
+  border-top: 1px solid var(--line);
+}
+.set-tiers__msg {
+  grid-column: 1 / -1;
+  margin: -2px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.set-tiers__preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.set-tiers__preview-k {
+  color: var(--ink-2);
+}
+
+
+/* Key-value facts under a control (what the deployment configured) */
+.set-kv {
+  gap: 3px;
+}
+.set-kv > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.set-kv dt {
+  color: var(--ink-3);
+}
+.set-kv dd {
+  color: var(--ink-2);
+}
+.set-kv__state {
+  align-items: center;
+  color: var(--ink-1);
+}
+.set-kv p {
+  margin: 4px 0 0;
+}
+
+/* A code chip keeps its own width in a control column */
+.set-row__v > .set-code {
+  align-self: flex-start;
+}
+
+/* Older dividers inside a section give way to the rows' own hairlines */
+.set-sec :where(.border-t):has(.set-row) {
+  border-top-width: 0;
+  padding-top: 0;
+}
+.set-sec :is(.set-rows, .set-nest, .set-sub, .set-block, .set-panel, .set-flow) {
+  margin-bottom: 0;
+}
+
+
+/* Tables inside a section: no header fill, hairlines, small secondary-ink heads */
+.set-table-tools {
+  margin: 4px 0 10px;
+}
+.set-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.set-table-wrap :is(thead, tbody, tr) {
+  background: transparent;
+}
+.set-table-wrap th {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.set-table-wrap td {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  overflow-wrap: anywhere;
+}
+.set-table-wrap :is(thead, tbody, tr, td, th) {
+  border-color: var(--line);
+}
+
+
+/* A Select in a control column keeps a field's width */
+.set-row__v > .set-select {
+  width: 100%;
+  max-width: 320px;
+}
+
+
+/* A small labelled field in a section header (expire days) */
+.set-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.set-inline-field .input {
+  min-height: 28px;
+  padding-block: 3px;
+  text-align: right;
+}
+
+/* A checkbox with its text, where a switch would change what the tests and the store expect */
+.set-check {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  cursor: pointer;
+}
+.set-row__v > .set-select-native {
+  max-width: 320px;
+}
+.set-meta--strong {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+}
+
+/* A data table inside a section (backups): two-line cells, mono ids, numbers right-aligned */
+.set-table th,
+.set-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.set-table th:first-child,
+.set-table td:first-child {
+  padding-left: 0;
+}
+.set-table th.is-num,
+.set-table td.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.set-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.set-table__mono {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+}
+.set-table__name {
+  overflow-wrap: anywhere;
+}
+.set-table__sub {
+  margin-top: 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.set-table__time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.set-table__err {
+  margin-top: 4px;
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+}
+.set-table__err summary {
+  cursor: pointer;
+}
+.set-table__err p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.set-table td.set-table__empty {
+  padding: 24px 0;
+  color: var(--ink-3);
+  text-align: center;
+}
+.set-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.set-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+
+/* The monthly archive date picker: a glass popover under its field */
+.set-archive-dates {
+  max-width: 420px;
+}
+.set-archive-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-float);
+  background: var(--surface-elevated);
+  box-shadow: var(--pop-shadow);
+}
+
+
+/* Plugins: identity, version facts, rollout */
+.set-plugin-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+.set-kv--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 6px 24px;
+  margin-top: 4px;
+}
+.set-kv--grid > div {
+  display: block;
+}
+.set-kv--grid dd {
+  margin-top: 1px;
+  color: var(--ink-1);
+}
+.set-range {
+  display: flex;
+  max-width: 420px;
+  align-items: center;
+  gap: 12px;
+}
+.set-range input[type='range'] {
+  flex: 1;
+  accent-color: var(--ink-1);
+}
+.set-range__v {
+  min-width: 44px;
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.set-sec__foot .set-foot-start {
+  margin-right: auto;
+}
+
+
+/* A one-line field whose value can be longer than the field: it wraps and grows instead of scrolling out of view */
+textarea.set-autogrow {
+  min-height: 36px;
+  resize: none;
+  field-sizing: content;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------------
+   Token bridge: the older markup inside these pages still writes Tailwind's palette for state (red, amber, green,
+   sky). Inside a settings-type page those utilities resolve to the theme's state inks and soft fills, in both
+   themes, so no raw palette colour reaches the page. Specificity stays at one class (:where) plus the utility's.
+   --------------------------------------------------------------------- */
+:where(.set-desk) :is(.text-red-300, .dark\:text-red-300, .text-red-400, .dark\:text-red-400, .text-red-500, .dark\:text-red-500, .text-red-600, .dark\:text-red-600, .text-red-700, .dark\:text-red-700, .text-red-800, .dark\:text-red-800, .text-rose-300, .dark\:text-rose-300, .text-rose-400, .dark\:text-rose-400, .text-rose-500, .dark\:text-rose-500, .text-rose-600, .dark\:text-rose-600, .text-rose-700, .dark\:text-rose-700, .text-rose-800, .dark\:text-rose-800) {
+  color: var(--err-ink);
+}
+:where(.set-desk) :is(.text-amber-300, .dark\:text-amber-300, .text-amber-400, .dark\:text-amber-400, .text-amber-500, .dark\:text-amber-500, .text-amber-600, .dark\:text-amber-600, .text-amber-700, .dark\:text-amber-700, .text-amber-800, .dark\:text-amber-800, .text-yellow-300, .dark\:text-yellow-300, .text-yellow-400, .dark\:text-yellow-400, .text-yellow-500, .dark\:text-yellow-500, .text-yellow-600, .dark\:text-yellow-600, .text-yellow-700, .dark\:text-yellow-700, .text-yellow-800, .dark\:text-yellow-800, .text-orange-300, .dark\:text-orange-300, .text-orange-400, .dark\:text-orange-400, .text-orange-500, .dark\:text-orange-500, .text-orange-600, .dark\:text-orange-600, .text-orange-700, .dark\:text-orange-700, .text-orange-800, .dark\:text-orange-800) {
+  color: var(--warn-ink);
+}
+:where(.set-desk) :is(.text-green-300, .dark\:text-green-300, .text-green-400, .dark\:text-green-400, .text-green-500, .dark\:text-green-500, .text-green-600, .dark\:text-green-600, .text-green-700, .dark\:text-green-700, .text-green-800, .dark\:text-green-800, .text-emerald-300, .dark\:text-emerald-300, .text-emerald-400, .dark\:text-emerald-400, .text-emerald-500, .dark\:text-emerald-500, .text-emerald-600, .dark\:text-emerald-600, .text-emerald-700, .dark\:text-emerald-700, .text-emerald-800, .dark\:text-emerald-800, .text-teal-300, .dark\:text-teal-300, .text-teal-400, .dark\:text-teal-400, .text-teal-500, .dark\:text-teal-500, .text-teal-600, .dark\:text-teal-600, .text-teal-700, .dark\:text-teal-700, .text-teal-800, .dark\:text-teal-800) {
+  color: var(--ok-ink);
+}
+:where(.set-desk) :is(.text-sky-300, .dark\:text-sky-300, .text-sky-400, .dark\:text-sky-400, .text-sky-500, .dark\:text-sky-500, .text-sky-600, .dark\:text-sky-600, .text-sky-700, .dark\:text-sky-700, .text-sky-800, .dark\:text-sky-800, .text-blue-300, .dark\:text-blue-300, .text-blue-400, .dark\:text-blue-400, .text-blue-500, .dark\:text-blue-500, .text-blue-600, .dark\:text-blue-600, .text-blue-700, .dark\:text-blue-700, .text-blue-800, .dark\:text-blue-800, .text-indigo-300, .dark\:text-indigo-300, .text-indigo-400, .dark\:text-indigo-400, .text-indigo-500, .dark\:text-indigo-500, .text-indigo-600, .dark\:text-indigo-600, .text-indigo-700, .dark\:text-indigo-700, .text-indigo-800, .dark\:text-indigo-800) {
+  color: var(--ink-2);
+}
+:where(.set-desk) :is(.bg-red-50, .dark\:bg-red-50, .bg-red-100, .dark\:bg-red-100, .bg-red-900\/10, .dark\:bg-red-900\/10, .bg-red-900\/20, .dark\:bg-red-900\/20, .bg-red-900\/30, .dark\:bg-red-900\/30, .bg-red-900\/40, .dark\:bg-red-900\/40, .bg-red-950\/30, .dark\:bg-red-950\/30, .bg-red-950\/40, .dark\:bg-red-950\/40, .bg-rose-50, .dark\:bg-rose-50, .bg-rose-100, .dark\:bg-rose-100, .bg-rose-900\/10, .dark\:bg-rose-900\/10, .bg-rose-900\/20, .dark\:bg-rose-900\/20, .bg-rose-900\/30, .dark\:bg-rose-900\/30, .bg-rose-900\/40, .dark\:bg-rose-900\/40, .bg-rose-950\/30, .dark\:bg-rose-950\/30, .bg-rose-950\/40, .dark\:bg-rose-950\/40) {
+  background-color: var(--err-soft);
+}
+:where(.set-desk) :is(.bg-amber-50, .dark\:bg-amber-50, .bg-amber-100, .dark\:bg-amber-100, .bg-amber-900\/10, .dark\:bg-amber-900\/10, .bg-amber-900\/20, .dark\:bg-amber-900\/20, .bg-amber-900\/30, .dark\:bg-amber-900\/30, .bg-amber-900\/40, .dark\:bg-amber-900\/40, .bg-amber-950\/30, .dark\:bg-amber-950\/30, .bg-amber-950\/40, .dark\:bg-amber-950\/40, .bg-yellow-50, .dark\:bg-yellow-50, .bg-yellow-100, .dark\:bg-yellow-100, .bg-yellow-900\/10, .dark\:bg-yellow-900\/10, .bg-yellow-900\/20, .dark\:bg-yellow-900\/20, .bg-yellow-900\/30, .dark\:bg-yellow-900\/30, .bg-yellow-900\/40, .dark\:bg-yellow-900\/40, .bg-yellow-950\/30, .dark\:bg-yellow-950\/30, .bg-yellow-950\/40, .dark\:bg-yellow-950\/40, .bg-orange-50, .dark\:bg-orange-50, .bg-orange-100, .dark\:bg-orange-100, .bg-orange-900\/10, .dark\:bg-orange-900\/10, .bg-orange-900\/20, .dark\:bg-orange-900\/20, .bg-orange-900\/30, .dark\:bg-orange-900\/30, .bg-orange-900\/40, .dark\:bg-orange-900\/40, .bg-orange-950\/30, .dark\:bg-orange-950\/30, .bg-orange-950\/40, .dark\:bg-orange-950\/40) {
+  background-color: var(--warn-soft);
+}
+:where(.set-desk) :is(.bg-green-50, .dark\:bg-green-50, .bg-green-100, .dark\:bg-green-100, .bg-green-900\/10, .dark\:bg-green-900\/10, .bg-green-900\/20, .dark\:bg-green-900\/20, .bg-green-900\/30, .dark\:bg-green-900\/30, .bg-green-900\/40, .dark\:bg-green-900\/40, .bg-green-950\/30, .dark\:bg-green-950\/30, .bg-green-950\/40, .dark\:bg-green-950\/40, .bg-emerald-50, .dark\:bg-emerald-50, .bg-emerald-100, .dark\:bg-emerald-100, .bg-emerald-900\/10, .dark\:bg-emerald-900\/10, .bg-emerald-900\/20, .dark\:bg-emerald-900\/20, .bg-emerald-900\/30, .dark\:bg-emerald-900\/30, .bg-emerald-900\/40, .dark\:bg-emerald-900\/40, .bg-emerald-950\/30, .dark\:bg-emerald-950\/30, .bg-emerald-950\/40, .dark\:bg-emerald-950\/40, .bg-teal-50, .dark\:bg-teal-50, .bg-teal-100, .dark\:bg-teal-100, .bg-teal-900\/10, .dark\:bg-teal-900\/10, .bg-teal-900\/20, .dark\:bg-teal-900\/20, .bg-teal-900\/30, .dark\:bg-teal-900\/30, .bg-teal-900\/40, .dark\:bg-teal-900\/40, .bg-teal-950\/30, .dark\:bg-teal-950\/30, .bg-teal-950\/40, .dark\:bg-teal-950\/40) {
+  background-color: var(--ok-soft);
+}
+:where(.set-desk) :is(.bg-sky-50, .dark\:bg-sky-50, .bg-sky-100, .dark\:bg-sky-100, .bg-sky-900\/10, .dark\:bg-sky-900\/10, .bg-sky-900\/20, .dark\:bg-sky-900\/20, .bg-sky-900\/30, .dark\:bg-sky-900\/30, .bg-sky-900\/40, .dark\:bg-sky-900\/40, .bg-sky-950\/30, .dark\:bg-sky-950\/30, .bg-sky-950\/40, .dark\:bg-sky-950\/40, .bg-blue-50, .dark\:bg-blue-50, .bg-blue-100, .dark\:bg-blue-100, .bg-blue-900\/10, .dark\:bg-blue-900\/10, .bg-blue-900\/20, .dark\:bg-blue-900\/20, .bg-blue-900\/30, .dark\:bg-blue-900\/30, .bg-blue-900\/40, .dark\:bg-blue-900\/40, .bg-blue-950\/30, .dark\:bg-blue-950\/30, .bg-blue-950\/40, .dark\:bg-blue-950\/40, .bg-indigo-50, .dark\:bg-indigo-50, .bg-indigo-100, .dark\:bg-indigo-100, .bg-indigo-900\/10, .dark\:bg-indigo-900\/10, .bg-indigo-900\/20, .dark\:bg-indigo-900\/20, .bg-indigo-900\/30, .dark\:bg-indigo-900\/30, .bg-indigo-900\/40, .dark\:bg-indigo-900\/40, .bg-indigo-950\/30, .dark\:bg-indigo-950\/30, .bg-indigo-950\/40, .dark\:bg-indigo-950\/40) {
+  background-color: var(--surface-recessed);
+}
+:where(.set-desk) :is(.border-red-200, .dark\:border-red-200, .border-red-300, .dark\:border-red-300, .border-red-700, .dark\:border-red-700, .border-red-800, .dark\:border-red-800, .border-red-900, .dark\:border-red-900, .border-red-800\/60, .dark\:border-red-800\/60, .border-red-900\/40, .dark\:border-red-900\/40, .border-red-900\/60, .dark\:border-red-900\/60, .border-rose-200, .dark\:border-rose-200, .border-rose-300, .dark\:border-rose-300, .border-rose-700, .dark\:border-rose-700, .border-rose-800, .dark\:border-rose-800, .border-rose-900, .dark\:border-rose-900, .border-rose-800\/60, .dark\:border-rose-800\/60, .border-rose-900\/40, .dark\:border-rose-900\/40, .border-rose-900\/60, .dark\:border-rose-900\/60, .border-amber-200, .dark\:border-amber-200, .border-amber-300, .dark\:border-amber-300, .border-amber-700, .dark\:border-amber-700, .border-amber-800, .dark\:border-amber-800, .border-amber-900, .dark\:border-amber-900, .border-amber-800\/60, .dark\:border-amber-800\/60, .border-amber-900\/40, .dark\:border-amber-900\/40, .border-amber-900\/60, .dark\:border-amber-900\/60, .border-yellow-200, .dark\:border-yellow-200, .border-yellow-300, .dark\:border-yellow-300, .border-yellow-700, .dark\:border-yellow-700, .border-yellow-800, .dark\:border-yellow-800, .border-yellow-900, .dark\:border-yellow-900, .border-yellow-800\/60, .dark\:border-yellow-800\/60, .border-yellow-900\/40, .dark\:border-yellow-900\/40, .border-yellow-900\/60, .dark\:border-yellow-900\/60, .border-orange-200, .dark\:border-orange-200, .border-orange-300, .dark\:border-orange-300, .border-orange-700, .dark\:border-orange-700, .border-orange-800, .dark\:border-orange-800, .border-orange-900, .dark\:border-orange-900, .border-orange-800\/60, .dark\:border-orange-800\/60, .border-orange-900\/40, .dark\:border-orange-900\/40, .border-orange-900\/60, .dark\:border-orange-900\/60, .border-green-200, .dark\:border-green-200, .border-green-300, .dark\:border-green-300, .border-green-700, .dark\:border-green-700, .border-green-800, .dark\:border-green-800, .border-green-900, .dark\:border-green-900, .border-green-800\/60, .dark\:border-green-800\/60, .border-green-900\/40, .dark\:border-green-900\/40, .border-green-900\/60, .dark\:border-green-900\/60, .border-emerald-200, .dark\:border-emerald-200, .border-emerald-300, .dark\:border-emerald-300, .border-emerald-700, .dark\:border-emerald-700, .border-emerald-800, .dark\:border-emerald-800, .border-emerald-900, .dark\:border-emerald-900, .border-emerald-800\/60, .dark\:border-emerald-800\/60, .border-emerald-900\/40, .dark\:border-emerald-900\/40, .border-emerald-900\/60, .dark\:border-emerald-900\/60, .border-teal-200, .dark\:border-teal-200, .border-teal-300, .dark\:border-teal-300, .border-teal-700, .dark\:border-teal-700, .border-teal-800, .dark\:border-teal-800, .border-teal-900, .dark\:border-teal-900, .border-teal-800\/60, .dark\:border-teal-800\/60, .border-teal-900\/40, .dark\:border-teal-900\/40, .border-teal-900\/60, .dark\:border-teal-900\/60, .border-sky-200, .dark\:border-sky-200, .border-sky-300, .dark\:border-sky-300, .border-sky-700, .dark\:border-sky-700, .border-sky-800, .dark\:border-sky-800, .border-sky-900, .dark\:border-sky-900, .border-sky-800\/60, .dark\:border-sky-800\/60, .border-sky-900\/40, .dark\:border-sky-900\/40, .border-sky-900\/60, .dark\:border-sky-900\/60, .border-blue-200, .dark\:border-blue-200, .border-blue-300, .dark\:border-blue-300, .border-blue-700, .dark\:border-blue-700, .border-blue-800, .dark\:border-blue-800, .border-blue-900, .dark\:border-blue-900, .border-blue-800\/60, .dark\:border-blue-800\/60, .border-blue-900\/40, .dark\:border-blue-900\/40, .border-blue-900\/60, .dark\:border-blue-900\/60, .border-indigo-200, .dark\:border-indigo-200, .border-indigo-300, .dark\:border-indigo-300, .border-indigo-700, .dark\:border-indigo-700, .border-indigo-800, .dark\:border-indigo-800, .border-indigo-900, .dark\:border-indigo-900, .border-indigo-800\/60, .dark\:border-indigo-800\/60, .border-indigo-900\/40, .dark\:border-indigo-900\/40, .border-indigo-900\/60, .dark\:border-indigo-900\/60) {
+  border-color: var(--line);
+}
+:where(.set-desk) :is(.rounded, .rounded-md, .rounded-lg) {
+  border-radius: var(--r-ctl);
+}
+:where(.set-desk) :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: var(--r-float);
+}

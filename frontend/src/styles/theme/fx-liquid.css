@@ -389,3 +389,24 @@
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .drawer-host.is-open .drawer {
   transition: opacity var(--motion-drawer-in) var(--ease-out), transform var(--fx-dur-drawer, 260ms) var(--fx-ease-drawer, var(--ease-out));
 }
+
+/* 对话框（批 3 页型 §4 表单弹窗）：和抽屉同一种材质——内容密，保持实色；边不画线，上沿与左缘一片柔光过渡，外影带环境色；
+   遮罩与抽屉同一层带环境色的薄雾。不加 backdrop-filter，同屏玻璃块数不变 */
+:root[data-fx~="liquid"] .modal-content {
+  box-shadow:
+    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light) 70%, transparent),
+    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light) 70%, transparent),
+    var(--fx-drop-stuck), 0 30px 90px -40px color-mix(in oklab, var(--fx-shade-c) 24%, transparent);
+}
+:root[data-fx~="liquid"][data-theme="dark"] .modal-content {
+  box-shadow:
+    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light) 9%, transparent),
+    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light) 9%, transparent),
+    var(--fx-drop-stuck);
+}
+:root[data-fx~="liquid"] .modal-overlay {
+  background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 80%, var(--fx-amb)) 14%, transparent);
+}
+:root[data-fx~="liquid"][data-theme="dark"] .modal-overlay {
+  background: color-mix(in oklab, color-mix(in oklab, #020306 88%, var(--fx-amb)) 58%, transparent);
+}

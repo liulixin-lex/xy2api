@@ -6,58 +6,30 @@
     close-on-click-outside
     @close="handleClose"
   >
-    <form id="import-proxy-data-form" class="space-y-4" @submit.prevent="handleImport">
-      <div class="text-sm text-gray-600 dark:text-dark-300">
-        {{ t('admin.proxies.dataImportHint') }}
-      </div>
-      <div
-        class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-600 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-400"
-      >
-        {{ t('admin.proxies.dataImportWarning') }}
-      </div>
-
+    <form id="import-proxy-data-form" class="fd space-y-4" @submit.prevent="handleImport">
       <div>
-        <label class="input-label">{{ t('admin.proxies.dataImportFile') }}</label>
-        <div
-          class="flex items-center justify-between gap-3 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-3 dark:border-dark-600 dark:bg-dark-800"
-        >
-          <div class="min-w-0">
-            <div class="truncate text-sm text-gray-700 dark:text-dark-200">
-              {{ fileName || t('admin.proxies.dataImportSelectFile') }}
-            </div>
-            <div class="text-xs text-gray-500 dark:text-dark-400">JSON (.json)</div>
+        <label class="input-label">
+          {{ t('admin.proxies.dataImportFile') }}
+          <SettingsHint :text="`${t('admin.proxies.dataImportHint')}\n${t('admin.proxies.dataImportWarning')}`" />
+        </label>
+        <div class="pxi-file">
+          <div class="pxi-file__name">
+            <span :class="fileName ? 'pxi-file__v' : 'pxi-file__ph'">{{ fileName || t('admin.proxies.dataImportSelectFile') }}</span>
+            <span class="pxi-file__k">JSON (.json)</span>
           </div>
-          <button type="button" class="btn btn-secondary shrink-0" @click="openFilePicker">
+          <button type="button" class="btn btn--secondary btn--sm" @click="openFilePicker">
             {{ t('common.chooseFile') }}
           </button>
         </div>
-        <input
-          ref="fileInput"
-          type="file"
-          class="hidden"
-          accept="application/json,.json"
-          @change="handleFileChange"
-        />
+        <input ref="fileInput" type="file" class="hidden" accept="application/json,.json" @change="handleFileChange" />
       </div>
 
-      <div
-        v-if="result"
-        class="space-y-2 rounded-xl border border-gray-200 p-4 dark:border-dark-700"
-      >
-        <div class="text-sm font-medium text-gray-900 dark:text-white">
-          {{ t('admin.proxies.dataImportResult') }}
-        </div>
-        <div class="text-sm text-gray-700 dark:text-dark-300">
-          {{ t('admin.proxies.dataImportResultSummary', result) }}
-        </div>
-
-        <div v-if="errorItems.length" class="mt-2">
-          <div class="text-sm font-medium text-red-600 dark:text-red-400">
-            {{ t('admin.proxies.dataImportErrors') }}
-          </div>
-          <div
-            class="mt-2 max-h-48 overflow-auto rounded-lg bg-gray-50 p-3 font-mono text-xs dark:bg-dark-800"
-          >
+      <div v-if="result" class="pxi-result" role="status">
+        <p class="pxi-result__title">{{ t('admin.proxies.dataImportResult') }}</p>
+        <p class="pxi-result__sum">{{ t('admin.proxies.dataImportResultSummary', result) }}</p>
+        <div v-if="errorItems.length">
+          <p class="pxi-result__err">{{ t('admin.proxies.dataImportErrors') }}</p>
+          <div class="pxi-result__list">
             <div v-for="(item, idx) in errorItems" :key="idx" class="whitespace-pre-wrap">
               {{ item.kind }} {{ item.name || item.proxy_key || '-' }} — {{ item.message }}
             </div>
@@ -68,11 +40,11 @@
 
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button class="btn btn-secondary" type="button" :disabled="importing" @click="handleClose">
+        <button class="btn btn--secondary" type="button" :disabled="importing" @click="handleClose">
           {{ t('common.cancel') }}
         </button>
         <button
-          class="btn btn-primary"
+          class="btn btn--primary"
           type="submit"
           form="import-proxy-data-form"
           :disabled="importing"
@@ -88,6 +60,8 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import '@/components/admin/listDesk/formDialog.css'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import type { AdminDataImportResult } from '@/types'
@@ -207,3 +181,67 @@ const handleImport = async () => {
   }
 }
 </script>
+
+<style scoped>
+/* The chosen file: its name whole (it wraps), the format under it, the picker at the row's end. */
+.pxi-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-ctl);
+}
+.pxi-file__name {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.pxi-file__v {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.pxi-file__ph {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.pxi-file__k {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.pxi-result {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pxi-result p {
+  margin: 0;
+}
+.pxi-result__title {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.pxi-result__sum {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.pxi-result__err {
+  color: var(--err-ink);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.pxi-result__list {
+  max-height: 192px;
+  margin-top: 6px;
+  overflow: auto;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  line-height: 18px;
+}
+</style>

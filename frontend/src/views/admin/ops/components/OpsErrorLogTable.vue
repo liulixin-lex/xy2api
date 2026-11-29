@@ -24,9 +24,7 @@
         </template>
 
         <template #cell-type="{ row }">
-          <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getTypeBadge(row).className">
-            {{ getTypeBadge(row).label }}
-          </span>
+          <span class="oel-tag text-xs">{{ typeLabel(row) }}</span>
         </template>
 
         <template #cell-endpoint="{ row }">
@@ -58,7 +56,7 @@
         <template #cell-group="{ row }">
           <span
             v-if="row.group_id"
-            class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200"
+            class="oel-tag text-xs"
             :title="t('admin.ops.errorLog.id') + ' ' + row.group_id"
           >
             {{ row.group_name || '#' + row.group_id }}
@@ -88,10 +86,7 @@
         <template #cell-api_key="{ row }">
           <div v-if="row.api_key_id || row.api_key_name" class="text-sm">
             <span class="text-gray-900 dark:text-white">{{ row.api_key_name || '#' + row.api_key_id }}</span>
-            <span
-              v-if="row.api_key_deleted"
-              class="ml-1 inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30"
-            >{{ t('admin.ops.errorLog.keyDeletedBadge') }}</span>
+            <span v-if="row.api_key_deleted" class="oel-err ml-1 text-xs">{{ t('admin.ops.errorLog.keyDeletedBadge') }}</span>
           </div>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -112,18 +107,10 @@
         </template>
 
         <template #cell-status="{ row }">
-          <div class="flex items-center gap-1.5">
-            <span class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium" :class="getStatusClass(row.status_code)">
-              {{ row.status_code }}
-            </span>
-            <span
-              v-if="row.severity"
-              :class="['rounded px-1.5 py-0.5 text-xs font-medium', getSeverityClass(row.severity)]"
-            >{{ row.severity }}</span>
-            <span
-              v-if="row.request_type != null && row.request_type > 0"
-              class="inline-flex items-center rounded px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-800 dark:bg-dark-700 dark:text-gray-200"
-            >{{ formatRequestType(row.request_type) }}</span>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span v-if="row.severity" class="oel-state text-xs"><StatusDot :tone="severityTone(row.severity)" />{{ row.severity }}</span>
+            <span class="oel-code text-xs">{{ row.status_code }}</span>
+            <span v-if="row.request_type != null && row.request_type > 0" class="oel-tag text-xs">{{ formatRequestType(row.request_type) }}</span>
           </div>
         </template>
 
@@ -204,9 +191,10 @@ import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import IpGeoBatchToolbar from '@/components/common/IpGeoBatchToolbar.vue'
 import type { OpsErrorLog } from '@/api/admin/ops'
 import type { Column } from '@/components/common/types'
-import { getSeverityClass, formatDateTime } from '../utils/opsFormatters'
+import { formatDateTime } from '../utils/opsFormatters'
+import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import { mapErrorCategory } from '@/utils/errorCategory'
-import { mapErrorSortKey, statusCodeBadgeClass } from '@/utils/errorBadges'
+import { mapErrorSortKey } from '@/utils/errorBadges'
 
 const { t } = useI18n()
 
@@ -273,32 +261,38 @@ function formatRequestType(type: number | null | undefined): string {
   }
 }
 
-// 徽章配色对齐用量明细(UsageTable)的 bg-X-100/text-X-800 体系
-function getTypeBadge(log: OpsErrorLog): { label: string; className: string } {
+// Batch 3F: the type is a neutral tag, as on the usage and ops pages; colour is for status only (the level's dot).
+/** The level as a status dot: P0 and P1 want a person now (error), P2 the amber of a state that heals, P3 news. */
+function severityTone(severity: string): StatusDotTone {
+  if (severity === 'P0' || severity === 'P1') return 'error'
+  return severity === 'P2' ? 'back' : 'info'
+}
+
+function typeLabel(log: OpsErrorLog): string {
   const phase = String(log.phase || '').toLowerCase()
   const owner = String(log.error_owner || '').toLowerCase()
 
   if (isUpstreamRow(log)) {
-    return { label: t('admin.ops.errorLog.typeUpstream'), className: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' }
+    return t('admin.ops.errorLog.typeUpstream')
   }
   if (phase === 'request' && owner === 'client') {
-    return { label: t('admin.ops.errorLog.typeRequest'), className: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200' }
+    return t('admin.ops.errorLog.typeRequest')
   }
   if (phase === 'auth' && owner === 'client') {
-    return { label: t('admin.ops.errorLog.typeAuth'), className: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' }
+    return t('admin.ops.errorLog.typeAuth')
   }
   if (phase === 'account_auth') {
-    return { label: t('admin.ops.errorLog.typeAccountAuth'), className: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200' }
+    return t('admin.ops.errorLog.typeAccountAuth')
   }
   if (phase === 'routing' && owner === 'platform') {
-    return { label: t('admin.ops.errorLog.typeRouting'), className: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200' }
+    return t('admin.ops.errorLog.typeRouting')
   }
   if (phase === 'internal' && owner === 'platform') {
-    return { label: t('admin.ops.errorLog.typeInternal'), className: 'bg-gray-100 text-gray-800 dark:bg-dark-700 dark:text-gray-200' }
+    return t('admin.ops.errorLog.typeInternal')
   }
 
   const fallback = phase || owner || t('common.unknown')
-  return { label: fallback, className: 'bg-gray-100 text-gray-800 dark:bg-dark-700 dark:text-gray-200' }
+  return fallback
 }
 
 interface Props {
@@ -346,7 +340,6 @@ function onSort(key: string, order: 'asc' | 'desc') {
   emit('sort', mapErrorSortKey(key), order)
 }
 
-const getStatusClass = statusCodeBadgeClass
 
 function formatSmartMessage(msg: string): string {
   if (!msg) return ''
@@ -371,3 +364,31 @@ function formatSmartMessage(msg: string): string {
   return msg
 }
 </script>
+
+<style scoped>
+/* Batch 3F: no coloured badges. A type, a group, a request kind are neutral tags (the pressed fill, the secondary ink);
+   the level is a status dot and its word; a deleted key is a word in the error ink. 12px, as the usage table wants. */
+.oel-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-press);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.oel-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-1);
+  white-space: nowrap;
+}
+.oel-code {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+.oel-err {
+  color: var(--err-ink);
+}
+</style>

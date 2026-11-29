@@ -234,7 +234,7 @@
           <p class="break-words text-xs leading-relaxed text-gray-600 dark:text-gray-300">
             {{ t(providerWebhookHint) }}
           </p>
-          <code class="block break-all rounded bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-800 dark:bg-dark-800 dark:text-gray-200">
+          <code class="block wrap-anywhere rounded bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-800 dark:bg-dark-800 dark:text-gray-200">
             {{ providerWebhookUrl }}
           </code>
           <button v-if="form.provider_key === 'stripe_hosted'" type="button" class="inline-flex h-9 w-9 items-center justify-center rounded text-gray-600 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-300 dark:hover:bg-dark-700" :aria-label="t('common.copy')" :title="t('common.copy')" @click="copyWebhook">

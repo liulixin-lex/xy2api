@@ -2,14 +2,9 @@
   <BaseDialog :show="show" :title="t('admin.users.balanceHistoryTitle')" width="wide" :close-on-click-outside="true" :z-index="40" @close="$emit('close')">
     <div v-if="user" class="space-y-4">
       <!-- User header: two-row layout with full user info -->
-      <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-700">
+      <div class="border-b border-[color:var(--line)] pb-3">
         <!-- Row 1: avatar + email/username/created_at (left) + current balance (right) -->
         <div class="flex items-center gap-3">
-          <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/30">
-            <span class="text-lg font-medium text-primary-700 dark:text-primary-300">
-              {{ user.email.charAt(0).toUpperCase() }}
-            </span>
-          </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
               <p class="wrap-anywhere font-medium text-gray-900 dark:text-white">{{ user.email }}</p>
@@ -18,7 +13,7 @@
               </span>
               <span
                 v-if="user.username"
-                class="flex-shrink-0 rounded bg-primary-50 px-1.5 py-0.5 text-xs text-primary-600 dark:bg-primary-900/20 dark:text-primary-400"
+                class="flex-shrink-0 text-xs text-gray-500 dark:text-dark-400"
               >
                 {{ user.username }}
               </span>
@@ -30,7 +25,7 @@
           <!-- Current balance: prominent display on the right -->
           <div class="flex-shrink-0 text-right">
             <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.users.currentBalance') }}</p>
-            <p class="text-xl font-bold text-gray-900 dark:text-white">
+            <p class="text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
               ${{ user.balance?.toFixed(2) || '0.00' }}
             </p>
           </div>
@@ -55,22 +50,22 @@
           class="w-56"
           @change="loadHistory(1)"
         />
-        <!-- Deposit button - matches menu style -->
+        <!-- Deposit: the clear glass secondary -->
         <button
           v-if="!hideActions"
           @click="emit('deposit')"
-          class="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:bg-dark-700"
+          class="btn btn--secondary btn--sm"
         >
-          <Icon name="plus" size="sm" class="text-emerald-500" :stroke-width="2" />
+          <Icon name="plus" size="sm" />
           {{ t('admin.users.deposit') }}
         </button>
-        <!-- Withdraw button - matches menu style -->
+        <!-- Withdraw -->
         <button
           v-if="!hideActions"
           @click="emit('withdraw')"
-          class="flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:bg-dark-700"
+          class="btn btn--secondary btn--sm"
         >
-          <svg class="h-4 w-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
           </svg>
           {{ t('admin.users.withdraw') }}
@@ -91,22 +86,21 @@
       </div>
 
       <!-- History list -->
-      <div v-else class="max-h-[28rem] space-y-3 overflow-y-auto">
+      <div v-else class="max-h-[28rem] overflow-y-auto border-t border-[color:var(--line)]">
         <div
           v-for="item in history"
           :key="item.id"
-          class="rounded-xl border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800"
+          class="border-b border-[color:var(--line)] px-1 py-3"
         >
           <div class="flex items-start justify-between">
             <!-- Left: type icon + description -->
             <div class="flex items-start gap-3">
               <div
                 :class="[
-                  'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg',
-                  getIconBg(item)
+                  'flex h-9 w-5 flex-shrink-0 items-center justify-center text-gray-400 dark:text-dark-400'
                 ]"
               >
-                <Icon :name="getIconName(item)" size="sm" :class="getIconColor(item)" />
+                <Icon :name="getIconName(item)" size="sm" />
               </div>
               <div>
                 <p class="text-sm font-medium text-gray-900 dark:text-white">
@@ -115,10 +109,9 @@
                 <!-- Notes (admin adjustment reason) -->
                 <p
                   v-if="item.notes"
-                  class="mt-0.5 text-xs text-gray-500 dark:text-dark-400"
-                  :title="item.notes"
+                  class="mt-0.5 text-xs text-gray-500 wrap-anywhere dark:text-dark-400"
                 >
-                  {{ item.notes.length > 60 ? item.notes.substring(0, 55) + '...' : item.notes }}
+                  {{ item.notes }}
                 </p>
                 <p class="mt-0.5 text-xs text-gray-400 dark:text-dark-500">
                   {{ formatDateTime(item.used_at || item.created_at) }}
@@ -151,7 +144,7 @@
       <div v-if="totalPages > 1" class="flex items-center justify-center gap-2 pt-2">
         <button
           :disabled="currentPage <= 1"
-          class="btn btn-secondary px-3 py-1 text-sm"
+          class="btn btn--secondary px-3 py-1 text-sm"
           @click="loadHistory(currentPage - 1)"
         >
           {{ t('pagination.previous') }}
@@ -161,7 +154,7 @@
         </span>
         <button
           :disabled="currentPage >= totalPages"
-          class="btn btn-secondary px-3 py-1 text-sm"
+          class="btn btn--secondary px-3 py-1 text-sm"
           @click="loadHistory(currentPage + 1)"
         >
           {{ t('pagination.next') }}
@@ -258,31 +251,7 @@ const getIconName = (item: BalanceHistoryItem) => {
   return 'bolt' // concurrency
 }
 
-// Icon background color
-const getIconBg = (item: BalanceHistoryItem) => {
-  if (isBalanceType(item.type)) {
-    return item.value >= 0
-      ? 'bg-emerald-100 dark:bg-emerald-900/30'
-      : 'bg-red-100 dark:bg-red-900/30'
-  }
-  if (isSubscriptionType(item.type)) return 'bg-purple-100 dark:bg-purple-900/30'
-  return item.value >= 0
-    ? 'bg-blue-100 dark:bg-blue-900/30'
-    : 'bg-orange-100 dark:bg-orange-900/30'
-}
 
-// Icon text color
-const getIconColor = (item: BalanceHistoryItem) => {
-  if (isBalanceType(item.type)) {
-    return item.value >= 0
-      ? 'text-emerald-600 dark:text-emerald-400'
-      : 'text-red-600 dark:text-red-400'
-  }
-  if (isSubscriptionType(item.type)) return 'text-purple-600 dark:text-purple-400'
-  return item.value >= 0
-    ? 'text-blue-600 dark:text-blue-400'
-    : 'text-orange-600 dark:text-orange-400'
-}
 
 // Value text color
 const getValueColor = (item: BalanceHistoryItem) => {

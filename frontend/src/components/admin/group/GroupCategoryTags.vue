@@ -3,8 +3,7 @@
     <span
       v-for="name in names"
       :key="name"
-      class="inline-flex max-w-full truncate rounded-md bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-600 dark:bg-dark-600 dark:text-gray-300"
-      :title="name"
+      class="gct-tag"
     >
       {{ name }}
     </span>
@@ -28,3 +27,19 @@ onMounted(() => {
   void store.ensureLoaded()
 })
 </script>
+
+<style scoped>
+/* A category: a quiet square tag, its name whole (wrapping inside the 192px the tags share). */
+.gct-tag {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 1px 6px;
+  border-radius: var(--chip-radius, var(--r-ctl));
+  background: color-mix(in oklab, var(--surface-base) 92%, var(--ink-1));
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+</style>

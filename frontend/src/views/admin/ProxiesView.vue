@@ -1,876 +1,435 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <TableToolbar>
-          <template #search>
-            <div class="relative">
-              <Icon
-                name="search"
-                size="md"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
-              />
-              <input
-                v-model="searchQuery"
-                type="text"
-                :placeholder="t('admin.proxies.searchProxies')"
-                class="input pl-10"
-                @input="handleSearch"
-              />
-            </div>
-          </template>
-          <template #filters>
-            <Select
-              v-model="filters.protocol"
-              :options="protocolOptions"
-              :placeholder="t('admin.proxies.allProtocols')"
-              class="w-40"
-              @change="handleFilterChange"
-            />
-            <Select
-              v-model="filters.status"
-              :options="statusOptions"
-              :placeholder="t('admin.proxies.allStatus')"
-              class="w-36"
-              @change="handleFilterChange"
-            />
-          </template>
-          <!-- Below 1024 the row holds refresh, the two checks, a menu with delete, import and export, and create
-               (seven buttons do not fit 390px); from 1024 every action is its own button. -->
-          <template #actions>
-            <button
-              @click="loadProxies"
-              :disabled="loading"
-              class="btn btn-secondary table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button
-              v-if="canManage"
-              @click="handleBatchTest"
-              :disabled="batchTesting || loading"
-              class="btn btn-secondary"
-              :aria-label="t('admin.proxies.testConnection')"
-              v-tip="t('admin.proxies.testConnection')"
-            >
-              <Icon name="play" size="md" class="lg:mr-2" />
-              <span class="table-toolbar__label">{{ t('admin.proxies.testConnection') }}</span>
-            </button>
-            <button
-              v-if="canManage"
-              @click="handleBatchQualityCheck"
-              :disabled="batchQualityChecking || loading"
-              class="btn btn-secondary"
-              :aria-label="t('admin.proxies.batchQualityCheck')"
-              v-tip="t('admin.proxies.batchQualityCheck')"
-            >
-              <Icon name="shield" size="md" class="lg:mr-2" :class="batchQualityChecking ? 'animate-pulse' : ''" />
-              <span class="table-toolbar__label">{{ t('admin.proxies.batchQualityCheck') }}</span>
-            </button>
-            <button
-              v-if="canManage"
-              @click="openBatchDelete"
-              :disabled="selectedCount === 0"
-              class="btn btn-danger max-lg:hidden"
-            >
-              <Icon name="trash" size="md" class="mr-2" />
-              {{ t('admin.proxies.batchDeleteAction') }}
-            </button>
-            <template v-if="isSuperAdmin">
-              <button @click="showImportData = true" class="btn btn-secondary max-lg:hidden">
-                {{ t('admin.proxies.dataImport') }}
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, add; the chosen filters as chips from 768px; the
+         bulk bar in place of all that while proxies are ticked. -->
+    <PageBar :stamp="barStamp" :bulk="bulkOn" @clear-bulk="clearSelectedProxies">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeBarChip" />
+      </template>
+      <template #actions>
+        <UiButton icon-only icon="refresh" variant="ghost" :label="t('common.refresh')" :loading="loading" data-test="proxy-refresh" @click="loadProxies" />
+        <UiButton v-if="canCreateProxies" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.proxies.createProxy')" data-testid="proxy-create" @click="showCreateModal = true" />
+      </template>
+      <template v-if="bulkOn" #bulk>
+        <UiBulkBar :count="selectedCount" data-test="proxy-bulk-bar" @clear="clearSelectedProxies">
+          <div class="ld-bulk">
+            <template v-if="canManage">
+              <button type="button" class="btn btn--ghost btn--sm" :disabled="batchTesting || loading" data-test="bulk-test" @click="handleBatchTest()">
+                <Icon name="play" size="sm" />{{ t('admin.proxies.testConnection') }}
               </button>
-              <button @click="showExportDataDialog = true" class="btn btn-secondary max-lg:hidden">
-                {{ dataExportLabel }}
+              <button type="button" class="btn btn--ghost btn--sm" :disabled="batchQualityChecking || loading" data-test="bulk-quality" @click="handleBatchQualityCheck()">
+                <Icon name="shield" size="sm" />{{ t('admin.proxies.qualityCheck') }}
               </button>
             </template>
-            <div v-if="canManage || isSuperAdmin" class="relative lg:hidden">
-              <button
-                ref="moreButtonRef"
-                type="button"
-                class="btn btn-secondary table-toolbar__icon"
-                :aria-label="t('common.more')"
-                aria-haspopup="menu"
-                :aria-expanded="moreMenuOpen"
-                v-tip="t('common.more')"
-                data-test="proxy-more-actions"
-                @click.stop="moreMenuOpen = !moreMenuOpen"
-              >
-                <Icon name="more" size="md" />
-              </button>
-              <div
-                v-if="moreMenuOpen"
-                ref="moreMenuRef"
-                role="menu"
-                class="absolute right-0 top-full z-50 mt-1 w-44 rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
-              >
-                <button
-                  v-if="canManage"
-                  type="button"
-                  role="menuitem"
-                  :disabled="selectedCount === 0"
-                  class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-red-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 dark:hover:bg-dark-700"
-                  @click="openBatchDelete"
-                >
-                  <Icon name="trash" size="sm" />{{ t('admin.proxies.batchDeleteAction') }}
-                </button>
-                <template v-if="isSuperAdmin">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-                    @click="showImportData = true"
-                  >
-                    <Icon name="upload" size="sm" />{{ t('admin.proxies.dataImport') }}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    class="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
-                    @click="showExportDataDialog = true"
-                  >
-                    <Icon name="download" size="sm" />{{ dataExportLabel }}
-                  </button>
-                </template>
-              </div>
+            <span v-if="canManage && isSuperAdmin" class="ld-bulk__sep" aria-hidden="true"></span>
+            <button v-if="isSuperAdmin" type="button" class="btn btn--ghost btn--sm" data-test="bulk-export" @click="openExport(false)">
+              <Icon name="download" size="sm" />{{ t('admin.proxies.dataExportSelected') }}
+            </button>
+            <button v-if="canManage" type="button" class="btn btn--ghost btn--sm ld-bulk__danger" data-test="bulk-delete" @click="openBatchDelete">
+              <Icon name="trash" size="sm" />{{ t('common.delete') }}
+            </button>
+          </div>
+        </UiBulkBar>
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the narrow toolbar, the search on its own row and the filters scrolled sideways;
+           the tools that apply to every proxy in its "⋯". -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="clearSheetFilters">
+          <template #search>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.proxies.searchProxies') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.proxies.searchProxies')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.proxies.columns.protocol') }}</span>
+              <Select :model-value="filters.protocol" :options="protocolOptions" :aria-label="t('admin.proxies.columns.protocol')" @update:model-value="setFilter('protocol', String($event ?? ''))" />
             </div>
-            <button v-if="canCreateProxies" @click="showCreateModal = true" class="btn btn-primary" data-testid="proxy-create">
-              <Icon name="plus" size="md" class="mr-2" />
-              {{ t('admin.proxies.createProxy') }}
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.proxies.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.proxies.columns.status')" @update:model-value="setFilter('status', String($event ?? ''))" />
+            </div>
+          </template>
+          <template #tags>
+            <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
+          </template>
+          <template #actions>
+            <button
+              v-if="toolItems.length"
+              ref="moreButtonRef"
+              type="button"
+              class="table-toolbar__icon-btn table-toolbar__icon"
+              :aria-label="t('admin.listDesk.moreActions')"
+              aria-haspopup="menu"
+              :aria-expanded="moreMenuOpen ? 'true' : 'false'"
+              data-test="proxy-more-actions"
+              @click.stop="moreMenuOpen = !moreMenuOpen"
+            >
+              <Icon name="more" size="md" />
             </button>
           </template>
         </TableToolbar>
       </template>
 
       <template #table>
-        <div ref="proxyTableRef" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <!-- From 768px the paper's first block: the search, the protocol and the status, the range and the tools. -->
+        <ListToolRow
+          v-if="!phone"
+          :search="searchQuery"
+          :placeholder="t('admin.proxies.searchProxies')"
+          :range="pageRange"
+          :sort-hint="sortHint"
+          @update:search="onSearchInput"
+        >
+          <UiSegmented :model-value="filters.protocol" size="sm" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
+          <Select :model-value="filters.status" :options="statusOptions" :placeholder="t('admin.proxies.allStatus')" :aria-label="t('admin.proxies.columns.status')" size="sm" class="ld-select" data-test="proxy-status-filter" @update:model-value="setFilter('status', String($event ?? ''))" />
+          <template v-if="toolItems.length" #tools>
+            <button ref="moreButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="moreMenuOpen ? 'true' : 'false'" data-test="proxy-more-actions" @click.stop="moreMenuOpen = !moreMenuOpen">
+              {{ t('admin.listDesk.moreActions') }}<Icon name="chevronDown" size="xs" />
+            </button>
+          </template>
+        </ListToolRow>
+
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
+          ref="dataTableRef"
           :scroll-label="t('admin.proxies.title')"
           :columns="columns"
           :data="proxies"
           :loading="loading"
           row-key="id"
           selectable
+          clickable-rows
+          :row-class="proxyRowClass"
           :sticky-actions-column="desktop"
           :selected-keys="selectedIds"
           :selection-label="proxySelectionLabel"
           :server-side-sort="true"
+          :sort="tableSort"
           default-sort-key="id"
           default-sort-order="desc"
           @sort="handleSort"
+          @row-click="onRowClick"
           @update:selected-keys="handleSelectedKeysUpdate"
         >
-          <template #cell-name="{ value }">
-            <!-- The frozen identity column (with the check box): at most 240px, cut with "…" and whole on a tap. -->
-            <div class="max-lg:max-w-[240px]"><TableIdentityCell :primary="value" /></div>
+          <!-- From 768px the name whole (it wraps); a phone keeps the frozen identity, whole on a tap. -->
+          <template #cell-name="{ value, row }">
+            <div v-if="!phone" class="ld-c px-name">
+              <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+              <span class="ld-c__s ld-num">#{{ row.id }}</span>
+            </div>
+            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" /></div>
           </template>
 
           <template #cell-protocol="{ value }">
-            <span
-              v-if="value"
-              :class="['badge', value.startsWith('socks5') ? 'badge-primary' : 'badge-gray']"
-            >
-              {{ value.toUpperCase() }}
-            </span>
+            <span v-if="value" class="px-proto" :class="{ 'is-socks': value.startsWith('socks5') }">{{ value.toUpperCase() }}</span>
             <CellEmpty v-else />
           </template>
 
+          <!-- The address and its credentials: two lines; the copy button (a right click or a long press: the formats). -->
           <template #cell-address="{ row }">
-            <div class="flex items-center gap-1.5 [@media(pointer:coarse)]:gap-2">
-              <code class="code text-xs">{{ row.host }}:{{ row.port }}</code>
-              <!-- 右键（触屏长按）展开格式选择菜单；触屏可点 40px -->
-              <button
-                type="button"
-                class="relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-[''] rounded p-0.5 text-gray-400 hover:text-primary-600 dark:hover:text-primary-400"
-                :title="t('admin.proxies.copyProxyUrl')"
-                :aria-label="t('admin.proxies.copyProxyUrl')"
-                @click.stop="copyProxyUrl(row)"
-                @contextmenu.prevent="toggleCopyMenu(row, $event)"
-              >
-                <Icon name="copy" size="sm" />
-              </button>
+            <div class="ld-c">
+              <span class="px-addr">
+                <code class="ld-code px-addr__v">{{ row.host }}:{{ row.port }}</code>
+                <button
+                  type="button"
+                  class="ld-op ld-op--inline"
+                  :aria-label="t('admin.proxies.copyProxyUrl')"
+                  v-tip="t('admin.proxies.copyProxyUrl')"
+                  data-test="proxy-copy"
+                  @click.stop="copyProxyUrl(row)"
+                  @contextmenu.prevent="toggleCopyMenu(row, $event)"
+                >
+                  <Icon name="copy" size="sm" />
+                </button>
+              </span>
+              <span v-if="row.username || row.password" class="ld-c__s px-auth">
+                <span v-if="row.username">{{ row.username }}</span>
+                <span v-if="row.username && row.password" class="ld-sep">·</span>
+                <span v-if="row.password" class="ld-code">{{ visiblePasswordIds.has(row.id) ? row.password : '••••••' }}</span>
+                <button
+                  v-if="row.password"
+                  type="button"
+                  class="ld-op ld-op--inline"
+                  :aria-label="t(visiblePasswordIds.has(row.id) ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')"
+                  @click.stop="visiblePasswordIds.has(row.id) ? visiblePasswordIds.delete(row.id) : visiblePasswordIds.add(row.id)"
+                >
+                  <Icon :name="visiblePasswordIds.has(row.id) ? 'eyeOff' : 'eye'" size="sm" />
+                </button>
+              </span>
             </div>
-          </template>
-
-          <template #cell-auth="{ row }">
-            <div v-if="row.username || row.password" class="flex items-center gap-1.5">
-              <div class="flex flex-col text-xs">
-                <span v-if="row.username" class="text-gray-700 dark:text-gray-200">{{ row.username }}</span>
-                <span v-if="row.password" class="font-mono text-gray-500 dark:text-gray-400">
-                  {{ visiblePasswordIds.has(row.id) ? row.password : '••••••' }}
-                </span>
-              </div>
-              <button
-                v-if="row.password"
-                type="button"
-                class="relative [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-[''] ml-1 rounded p-0.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-                @click.stop="visiblePasswordIds.has(row.id) ? visiblePasswordIds.delete(row.id) : visiblePasswordIds.add(row.id)"
-              >
-                <Icon :name="visiblePasswordIds.has(row.id) ? 'eyeOff' : 'eye'" size="sm" />
-              </button>
-            </div>
-            <CellEmpty v-else />
           </template>
 
           <template #cell-location="{ row }">
-            <div class="flex items-center gap-2">
-              <img
-                v-if="row.country_code"
-                :src="flagUrl(row.country_code)"
-                :alt="row.country || row.country_code"
-                class="h-4 w-6 rounded-sm"
-              />
-              <span v-if="formatLocation(row)" class="text-sm text-gray-700 dark:text-gray-200">
-                {{ formatLocation(row) }}
+            <!-- The flag and the country, then the city on the second line (two short lines keep the table within 1440). -->
+            <div v-if="formatLocation(row)" class="px-loc">
+              <img v-if="row.country_code" :src="flagUrl(row.country_code)" :alt="row.country || row.country_code" class="px-loc__flag" width="18" height="13" />
+              <span class="ld-c">
+                <span class="ld-c__p">{{ locationParts(row)[0] }}</span>
+                <span v-if="locationParts(row)[1]" class="ld-c__s">{{ locationParts(row)[1] }}</span>
               </span>
-              <CellEmpty v-else />
             </div>
+            <CellEmpty v-else />
           </template>
 
           <template #cell-account_count="{ row, value }">
-            <button
-              v-if="(value || 0) > 0"
-              type="button"
-              class="relative inline-flex items-center rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-primary-700 hover:bg-gray-200 dark:bg-dark-600 dark:text-primary-300 dark:hover:bg-dark-500 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-y-3 [@media(pointer:coarse)]:before:inset-x-0 [@media(pointer:coarse)]:before:content-['']"
-              @click="openAccountsModal(row)"
-            >
-              {{ t('admin.groups.accountsCount', { count: value || 0 }) }}
-            </button>
-            <span
-              v-else
-              class="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800 dark:bg-dark-600 dark:text-gray-300"
-            >
-              {{ t('admin.groups.accountsCount', { count: 0 }) }}
-            </span>
+            <button v-if="(value || 0) > 0" type="button" class="ld-link ld-num" :aria-label="t('admin.groups.accountsCount', { count: value })" data-test="proxy-accounts" @click.stop="openAccountsModal(row)">{{ value }}</button>
+            <span v-else class="ld-num ld-muted">0</span>
           </template>
 
+          <!-- The latency (its dot: fast, slow or failed), then the quality grade and verdict. -->
           <template #cell-latency="{ row }">
-            <div class="flex flex-col gap-1">
-              <span
-                v-if="row.latency_status === 'failed'"
-                class="badge badge-danger"
-                :title="row.latency_message || undefined"
-              >
-                {{ t('admin.proxies.latencyFailed') }}
-              </span>
-              <span
-                v-else-if="typeof row.latency_ms === 'number'"
-                :class="['badge', row.latency_ms < 200 ? 'badge-success' : 'badge-warning']"
-              >
-                {{ row.latency_ms }}ms
-              </span>
+            <div class="ld-c">
+              <span v-if="row.latency_status === 'failed'" class="ld-state" v-tip="row.latency_message || undefined"><StatusDot tone="error" />{{ t('admin.proxies.latencyFailed') }}</span>
+              <span v-else-if="typeof row.latency_ms === 'number'" class="ld-state is-quiet ld-num"><StatusDot :tone="row.latency_ms < 200 ? 'ok' : 'back'" />{{ row.latency_ms }} ms</span>
               <CellEmpty v-else />
-              <div
-                v-if="typeof row.quality_checked === 'number'"
-                class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"
-                :title="row.quality_summary || undefined"
-              >
-                <span>{{ t('admin.proxies.qualityInline', { grade: row.quality_grade || '-', score: row.quality_score ?? '-' }) }}</span>
-                <span class="badge" :class="qualityOverallClass(row.quality_status)">
-                  {{ qualityOverallLabel(row.quality_status) }}
-                </span>
-              </div>
+              <span v-if="typeof row.quality_checked === 'number'" class="ld-c__s" v-tip="row.quality_summary || undefined">
+                {{ t('admin.proxies.qualityInline', { grade: row.quality_grade || '-', score: row.quality_score ?? '-' }) }}<span class="ld-sep">·</span><span :class="qualityTone(row.quality_status)">{{ qualityOverallLabel(row.quality_status) }}</span>
+              </span>
             </div>
           </template>
 
           <template #cell-expiry="{ row }">
-            <span v-if="!row.expires_at" class="text-sm text-gray-400">{{ t('admin.proxies.neverExpires') }}</span>
-            <div v-else class="flex flex-col text-xs">
-              <span class="text-gray-700 dark:text-gray-200">{{ formatListDateTime(row.expires_at) }}</span>
-              <span :class="expiryBadgeClass(row)">{{ expiryLabel(row) }}</span>
+            <span v-if="!row.expires_at" class="ld-muted">{{ t('admin.proxies.neverExpires') }}</span>
+            <div v-else class="ld-c">
+              <span class="ld-c__p ld-num">{{ formatListDateTime(row.expires_at, { seconds: false }) }}</span>
+              <span class="ld-c__s" :class="expiryTone(row)">{{ expiryLabel(row) }}</span>
             </div>
           </template>
 
-          <template #cell-created_at="{ row }">
-            <span class="text-xs text-gray-600 dark:text-gray-300">{{ formatListDateTime(row.created_at) }}</span>
-          </template>
 
           <template #cell-status="{ value }">
-            <span
-              :class="[
-                'badge',
-                value === 'active' ? 'badge-success' : value === 'expired' ? 'badge-danger' : 'badge-danger'
-              ]"
-            >
-              {{ t('admin.accounts.status.' + value) }}
-            </span>
+            <span class="ld-state" :class="{ 'is-quiet': value === 'active' }"><StatusDot :tone="value === 'active' ? 'ok' : value === 'expired' ? 'error' : 'off'" />{{ value === 'expired' ? t('admin.proxies.expired') : t('admin.accounts.status.' + value) }}</span>
           </template>
 
+          <!-- A phone: only "⋯" in a 44px frozen column (its first items test and edit). From 768px: test, edit, "⋯". -->
           <template #cell-actions="{ row }">
-            <!-- Touch: 40px buttons 8px apart. Below 1024px the column scrolls with the row (four buttons do not fit a phone's 44px, and on a tablet would take a third of the table). -->
-            <!-- A phone: the buttons wrap within the screen width less the check box, the name and 24px of cell padding, so
-                 with the table scrolled all the way none sits under the frozen columns. -->
-            <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2 max-md:flex-wrap max-md:max-w-[calc(100vw_-_70px_-_var(--table-identity-width))]">
-              <button
-                v-if="canManage"
-                @click="handleTestConnection(row)"
-                :disabled="testingProxyIds.has(row.id)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-emerald-900/20 dark:hover:text-emerald-400"
-              >
-                <svg
-                  v-if="testingProxyIds.has(row.id)"
-                  class="h-4 w-4 animate-spin"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    class="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="4"
-                  ></circle>
-                  <path
-                    class="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  ></path>
-                </svg>
-                <Icon v-else name="checkCircle" size="sm" />
-                <span class="text-xs">{{ t('admin.proxies.testConnection') }}</span>
+            <div v-if="phone" class="ld-more">
+              <button type="button" class="ld-more__btn" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+                <Icon name="more" size="sm" />
               </button>
-              <button
-                v-if="canManage"
-                @click="handleQualityCheck(row)"
-                :disabled="qualityCheckingProxyIds.has(row.id)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
-              >
-                <svg
-                  v-if="qualityCheckingProxyIds.has(row.id)"
-                  class="h-4 w-4 animate-spin"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    class="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    stroke-width="4"
-                  ></circle>
-                  <path
-                    class="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  ></path>
-                </svg>
-                <Icon v-else name="shield" size="sm" />
-                <span class="text-xs">{{ t('admin.proxies.qualityCheck') }}</span>
-              </button>
-              <button
-                v-if="canManage"
-                @click="handleEdit(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
+            </div>
+            <div v-else class="ld-ops">
+              <button v-if="canManage" type="button" class="ld-op" :aria-label="`${t('common.edit')} ${row.name}`" v-tip="t('common.edit')" data-test="row-edit" @click.stop="handleEdit(row)">
                 <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t('common.edit') }}</span>
               </button>
-              <button
-                v-if="canManage"
-                @click="handleDelete(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <Icon name="trash" size="sm" />
-                <span class="text-xs">{{ t('common.delete') }}</span>
+              <button type="button" class="ld-op" :class="{ 'is-open': rowMenu.row?.id === row.id }" :aria-label="`${t('common.more')} ${row.name}`" aria-haspopup="menu" v-tip="t('common.more')" data-test="row-more" @click.stop="openRowMenu(row, $event)">
+                <Icon name="more" size="sm" />
               </button>
             </div>
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.proxies.noProxiesYet')"
-              :description="t('admin.proxies.createFirstProxy')"
-              :action-text="canCreateProxies ? t('admin.proxies.createProxy') : undefined"
-              @action="showCreateModal = true"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.proxies.noProxiesYet') }}</p>
           </template>
         </DataTable>
         </div>
+        <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the sheet's foot. -->
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
-    <!-- The copy-format menu, placed like the row menu (AccountActionMenu): in the body, under its button or above it,
-         always whole on screen; a sub-layer, so Escape closes it (7r-4). -->
-    <Teleport to="body">
-      <div
-        v-if="copyMenu"
-        ref="copyMenuRef"
-        role="menu"
-        class="fixed min-w-[180px] overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-500 dark:bg-dark-700"
-        :style="copyMenuStyle"
-        data-test="proxy-copy-menu"
-        @click.stop
-      >
-        <button
-          v-for="fmt in getCopyFormats(copyMenu.row)"
-          :key="fmt.label"
-          type="button"
-          role="menuitem"
-          class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-gray-100 dark:hover:bg-dark-600"
-          @click="copyFormat(fmt.value)"
-        >
-          <span class="truncate font-mono text-gray-600 dark:text-gray-300">{{ fmt.label }}</span>
-        </button>
-      </div>
-    </Teleport>
+    <!-- The tools for every proxy (the tool row's "More actions", a phone's "⋯"). -->
+    <UiMenu v-model:open="moreMenuOpen" :anchor="moreButtonRef" :items="toolItems" :aria-label="t('admin.listDesk.moreActions')" @select="runTool" />
+    <!-- A row's "⋯". -->
+    <UiMenu :open="rowMenu.row !== null" :anchor="rowMenu.anchor" :items="rowMenuItems" :aria-label="t('common.more')" @update:open="!$event && closeRowMenu()" @select="runRowItem" />
 
-    <!-- Create Proxy Modal -->
-    <BaseDialog
-      :show="showCreateModal"
-      :title="t('admin.proxies.createProxy')"
-      width="normal"
-      @close="closeCreateModal"
-    >
-      <!-- Tab Switch -->
-      <div
-        class="mb-6 flex items-center justify-between gap-3 border-b border-gray-200 dark:border-dark-600"
-      >
-        <div class="flex min-w-0 shrink-0">
-          <button
-            type="button"
-            @click="createMode = 'standard'"
-            :class="[
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors',
-              createMode === 'standard'
-                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
-            ]"
-          >
-            <Icon name="plus" size="sm" class="mr-1.5 inline" />
-            {{ t('admin.proxies.standardAdd') }}
-          </button>
-          <button
-            type="button"
-            @click="createMode = 'batch'"
-            :class="[
-              '-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors',
-              createMode === 'batch'
-                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-                : 'border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'
-            ]"
-          >
-            <svg
-              class="mr-1.5 inline h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z"
-              />
-            </svg>
-            {{ t('admin.proxies.batchAdd') }}
-          </button>
-        </div>
-      </div>
+    <ProxyDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :proxy="drawerProxy"
+      :ids="rowIds"
+      :can-manage="canManage"
+      :backup-name="drawerBackupName"
+      :testing="!!drawerProxy && testingProxyIds.has(drawerProxy.id)"
+      :checking="!!drawerProxy && qualityCheckingProxyIds.has(drawerProxy.id)"
+      @navigate="(id: number) => (drawer.id = id)"
+      @test="handleTestConnection"
+      @quality="handleQualityCheck"
+      @copy="copyProxyUrl"
+      @full-edit="(proxy: Proxy) => closeDrawerThen(() => handleEdit(proxy))"
+      @saved="mergeProxy"
+    />
 
-      <!-- Standard Add Form -->
-      <form
-        v-if="createMode === 'standard'"
-        id="create-proxy-form"
-        @submit.prevent="handleCreateProxy"
-        class="space-y-5"
-      >
+    <!-- The copy-format menu (a right click or a long press on the copy button): the kit's UiMenu under its button, a
+         bottom sheet on a phone (batch 3F). -->
+    <UiMenu :open="copyMenu !== null" :anchor="copyMenu?.button ?? null" placement="bottom-start" :items="copyMenuItems" :aria-label="t('admin.proxies.copyProxyUrl')" data-test="proxy-copy-menu" @update:open="(open: boolean) => { if (!open) copyMenu = null }" @select="(item: MenuItem) => copyFormat(item.key)" />
+
+    <!-- Create: one proxy, or many from a pasted list. -->
+    <BaseDialog :show="showCreateModal" :title="t('admin.proxies.createProxy')" width="normal" @close="closeCreateModal">
+      <UiSegmented v-model="createMode" size="sm" class="px-mode" :options="createModeOptions" :aria-label="t('admin.proxies.createProxy')" data-test="proxy-create-mode" />
+
+      <form v-if="createMode === 'standard'" id="create-proxy-form" class="fd space-y-4" @submit.prevent="handleCreateProxy">
         <div>
-          <label class="input-label">{{ t('admin.proxies.name') }}</label>
-          <input
-            v-model="createForm.name"
-            type="text"
-            required
-            class="input"
-            :placeholder="t('admin.proxies.enterProxyName')"
-          />
+          <label class="input-label" for="px-create-name">{{ t('admin.proxies.name') }}</label>
+          <input id="px-create-name" v-model="createForm.name" type="text" required class="input" :placeholder="t('admin.proxies.enterProxyName')" />
         </div>
         <div>
           <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
-          <Select v-model="createForm.protocol" :options="protocolSelectOptions" />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="input-label">{{ t('admin.proxies.host') }}</label>
-            <input
-              v-model="createForm.host"
-              type="text"
-              required
-              :placeholder="t('admin.proxies.form.hostPlaceholder')"
-              class="input"
-            />
-          </div>
-          <div>
-            <label class="input-label">{{ t('admin.proxies.port') }}</label>
-            <input
-              v-model.number="createForm.port"
-              type="number"
-              required
-              min="1"
-              max="65535"
-              :placeholder="t('admin.proxies.form.portPlaceholder')"
-              class="input"
-            />
-          </div>
+          <Select v-model="createForm.protocol" :options="protocolSelectOptions" :aria-label="t('admin.proxies.protocol')" />
         </div>
         <div>
-          <label class="input-label">{{ t('admin.proxies.username') }}</label>
-          <input
-            v-model="createForm.username"
-            type="text"
-            class="input"
-            :placeholder="t('admin.proxies.optionalAuth')"
-          />
+          <label class="input-label" for="px-create-host">{{ t('admin.proxies.host') }}</label>
+          <input id="px-create-host" v-model="createForm.host" type="text" required :placeholder="t('admin.proxies.form.hostPlaceholder')" class="input" />
         </div>
         <div>
-          <label class="input-label">{{ t('admin.proxies.password') }}</label>
-          <div class="relative">
-            <input
-              v-model="createForm.password"
-              :type="createPasswordVisible ? 'text' : 'password'"
-              class="input pr-10"
-              :placeholder="t('admin.proxies.optionalAuth')"
-            />
-            <button
-              type="button"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-              @click="createPasswordVisible = !createPasswordVisible"
-            >
-              <Icon :name="createPasswordVisible ? 'eyeOff' : 'eye'" size="md" />
+          <label class="input-label" for="px-create-port">{{ t('admin.proxies.port') }}</label>
+          <input id="px-create-port" v-model.number="createForm.port" type="number" required min="1" max="65535" :placeholder="t('admin.proxies.form.portPlaceholder')" class="input px-port" />
+        </div>
+        <div>
+          <label class="input-label" for="px-create-user">{{ t('admin.proxies.username') }}</label>
+          <input id="px-create-user" v-model="createForm.username" type="text" class="input" :placeholder="t('admin.proxies.optionalAuth')" />
+        </div>
+        <div>
+          <label class="input-label" for="px-create-pass">{{ t('admin.proxies.password') }}</label>
+          <div class="px-secret">
+            <input id="px-create-pass" v-model="createForm.password" :type="createPasswordVisible ? 'text' : 'password'" class="input" :placeholder="t('admin.proxies.optionalAuth')" />
+            <button type="button" class="ld-op" :aria-label="t(createPasswordVisible ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')" @click="createPasswordVisible = !createPasswordVisible">
+              <Icon :name="createPasswordVisible ? 'eyeOff' : 'eye'" size="sm" />
             </button>
           </div>
         </div>
         <div>
           <label class="input-label">{{ t('admin.proxies.expiresAt') }}</label>
-          <div class="mb-2 flex flex-wrap gap-2">
-            <button
-              v-for="d in EXPIRY_PRESETS"
-              :key="d"
-              type="button"
-              class="btn btn-sm"
-              :class="createForm.expires_at === addDaysToBase('', d) ? 'btn-primary' : 'btn-secondary'"
-              @click="createExpiresDays = d"
-            >
-              {{ t('admin.proxies.nDays', { days: d }) }}
-            </button>
+          <div class="px-expiry">
+            <div class="px-presets" role="group" :aria-label="t('admin.proxies.expiresAt')">
+              <button v-for="d in EXPIRY_PRESETS" :key="d" type="button" class="px-preset" :aria-pressed="createForm.expires_at === addDaysToBase('', d) ? 'true' : 'false'" @click="createExpiresDays = d">
+                {{ t('admin.proxies.nDays', { days: d }) }}
+              </button>
+            </div>
+            <div class="px-expiry__inputs">
+              <input v-model.number="createExpiresDays" type="number" min="0" class="input px-days" :aria-label="t('admin.proxies.expiryDaysPlaceholder')" :placeholder="t('admin.proxies.expiryDaysPlaceholder')" />
+              <input v-model="createForm.expires_at" type="date" max="9999-12-31" class="input px-date" :aria-label="t('admin.proxies.expiresAt')" />
+            </div>
           </div>
-          <input
-            v-model.number="createExpiresDays"
-            type="number"
-            min="0"
-            class="input mb-2"
-            :placeholder="t('admin.proxies.expiryDaysPlaceholder')"
-          />
-          <input v-model="createForm.expires_at" type="date" max="9999-12-31" class="input" />
         </div>
         <div>
           <label class="input-label">{{ t('admin.proxies.fallbackMode') }}</label>
-          <Select v-model="createForm.fallback_mode" :options="[
-            { label: t('admin.proxies.fallbackNone'), value: 'none' },
-            { label: t('admin.proxies.fallbackProxy'), value: 'proxy' },
-            { label: t('admin.proxies.fallbackDirect'), value: 'direct' },
-          ]" />
+          <Select v-model="createForm.fallback_mode" :options="fallbackOptions" :aria-label="t('admin.proxies.fallbackMode')" />
         </div>
         <div v-if="createForm.fallback_mode === 'proxy'">
           <label class="input-label">{{ t('admin.proxies.backupProxy') }}</label>
-          <Select v-model="createForm.backup_proxy_id" :options="backupProxyOptions()" />
+          <Select v-model="createForm.backup_proxy_id" :options="backupProxyOptions()" :aria-label="t('admin.proxies.backupProxy')" />
         </div>
-
       </form>
 
-      <!-- Batch Add Form -->
-      <div v-else class="space-y-5">
+      <div v-else class="fd space-y-4">
         <div>
-          <label class="input-label">{{ t('admin.proxies.batchInput') }}</label>
-          <textarea
-            v-model="batchInput"
-            rows="10"
-            class="input font-mono text-sm"
-            :placeholder="t('admin.proxies.batchInputPlaceholder')"
-            @input="parseBatchInput"
-          ></textarea>
-          <p class="input-hint mt-2">
-            {{ t('admin.proxies.batchInputHint') }}
-          </p>
-        </div>
-
-        <!-- Parse Result -->
-        <div v-if="batchParseResult.total > 0" class="rounded-lg bg-gray-50 p-4 dark:bg-dark-700">
-            <div class="flex items-center gap-4 text-sm">
-              <div class="flex items-center gap-1.5">
-              <Icon name="checkCircle" size="sm" :stroke-width="2" class="text-primary-500" />
-              <span class="text-gray-700 dark:text-gray-300">
-                {{ t('admin.proxies.parsedCount', { count: batchParseResult.valid }) }}
-              </span>
-            </div>
-            <div v-if="batchParseResult.invalid > 0" class="flex items-center gap-1.5">
-              <Icon
-                name="exclamationCircle"
-                size="sm"
-                :stroke-width="2"
-                class="text-amber-500"
-              />
-              <span class="text-amber-600 dark:text-amber-400">
-                {{ t('admin.proxies.invalidCount', { count: batchParseResult.invalid }) }}
-              </span>
-            </div>
-            <div v-if="batchParseResult.duplicate > 0" class="flex items-center gap-1.5">
-              <svg
-                class="h-4 w-4 text-gray-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75"
-                />
-              </svg>
-              <span class="text-gray-500 dark:text-gray-400">
-                {{ t('admin.proxies.duplicateCount', { count: batchParseResult.duplicate }) }}
-              </span>
-            </div>
+          <label class="input-label" for="px-batch-input">{{ t('admin.proxies.batchInput') }}</label>
+          <div>
+            <textarea id="px-batch-input" v-model="batchInput" rows="10" class="input font-mono text-sm" :placeholder="t('admin.proxies.batchInputPlaceholder')" @input="parseBatchInput"></textarea>
+            <p class="input-hint mt-2">{{ t('admin.proxies.batchInputHint') }}</p>
+            <p v-if="batchParseResult.total > 0" class="px-parse" role="status" data-test="proxy-batch-parse">
+              <span class="ld-state is-quiet"><StatusDot tone="ok" />{{ t('admin.proxies.parsedCount', { count: batchParseResult.valid }) }}</span>
+              <span v-if="batchParseResult.invalid > 0" class="ld-state ld-warn"><StatusDot tone="back" />{{ t('admin.proxies.invalidCount', { count: batchParseResult.invalid }) }}</span>
+              <span v-if="batchParseResult.duplicate > 0" class="ld-state ld-muted"><StatusDot tone="off" />{{ t('admin.proxies.duplicateCount', { count: batchParseResult.duplicate }) }}</span>
+            </p>
           </div>
         </div>
-
       </div>
 
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="closeCreateModal" type="button" class="btn btn-secondary">
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            v-if="createMode === 'standard'"
-            type="submit"
-            form="create-proxy-form"
-            :disabled="submitting"
-            class="btn btn-primary"
-          >
-            <svg
-              v-if="submitting"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{ submitting ? t('admin.proxies.creating') : t('common.create') }}
-          </button>
-          <button
+          <UiButton variant="secondary" :label="t('common.cancel')" @click="closeCreateModal" />
+          <UiButton v-if="createMode === 'standard'" type="submit" form="create-proxy-form" variant="primary" :loading="submitting" :label="submitting ? t('admin.proxies.creating') : t('common.create')" />
+          <UiButton
             v-else
+            variant="primary"
+            :loading="submitting"
+            :disabled="batchParseResult.valid === 0"
+            :label="submitting ? t('admin.proxies.importing') : t('admin.proxies.importProxies', { count: batchParseResult.valid })"
             @click="handleBatchCreate"
-            type="button"
-            :disabled="submitting || batchParseResult.valid === 0"
-            class="btn btn-primary"
-          >
-            <svg
-              v-if="submitting"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{
-              submitting
-                ? t('admin.proxies.importing')
-                : t('admin.proxies.importProxies', { count: batchParseResult.valid })
-            }}
-          </button>
+          />
         </div>
       </template>
     </BaseDialog>
 
-    <!-- Edit Proxy Modal -->
-    <BaseDialog
-      :show="showEditModal"
-      :title="t('admin.proxies.editProxy')"
-      width="normal"
-      @close="closeEditModal"
-    >
-      <form
-        v-if="editingProxy"
-        id="edit-proxy-form"
-        @submit.prevent="handleUpdateProxy"
-        class="space-y-5"
-      >
+    <!-- Edit -->
+    <BaseDialog :show="showEditModal" :title="t('admin.proxies.editProxy')" width="normal" @close="closeEditModal">
+      <form v-if="editingProxy" id="edit-proxy-form" class="fd space-y-4" @submit.prevent="handleUpdateProxy">
         <div>
-          <label class="input-label">{{ t('admin.proxies.name') }}</label>
-          <input v-model="editForm.name" type="text" required class="input" />
+          <label class="input-label" for="px-edit-name">{{ t('admin.proxies.name') }}</label>
+          <input id="px-edit-name" v-model="editForm.name" type="text" required class="input" />
         </div>
-        <p v-if="!canEditNetwork" class="input-hint" data-testid="proxy-network-needs-flag">
-          {{ t('admin.operatorAccess.proxyNetworkNeedsFlag') }}
-        </p>
-        <fieldset :disabled="!canEditNetwork" class="contents [&>*]:mt-5" data-testid="proxy-network-fields">
-        <div>
-          <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
-          <Select v-model="editForm.protocol" :options="protocolSelectOptions" :disabled="!canEditNetwork" />
-        </div>
-        <div class="grid grid-cols-2 gap-4">
+        <p v-if="!canEditNetwork" class="input-hint" data-testid="proxy-network-needs-flag">{{ t('admin.operatorAccess.proxyNetworkNeedsFlag') }}</p>
+        <fieldset :disabled="!canEditNetwork" class="contents" data-testid="proxy-network-fields">
           <div>
-            <label class="input-label">{{ t('admin.proxies.host') }}</label>
-            <input v-model="editForm.host" type="text" required class="input" />
+            <label class="input-label">{{ t('admin.proxies.protocol') }}</label>
+            <Select v-model="editForm.protocol" :options="protocolSelectOptions" :disabled="!canEditNetwork" :aria-label="t('admin.proxies.protocol')" />
           </div>
           <div>
-            <label class="input-label">{{ t('admin.proxies.port') }}</label>
-            <input
-              v-model.number="editForm.port"
-              type="number"
-              required
-              min="1"
-              max="65535"
-              class="input"
-            />
+            <label class="input-label" for="px-edit-host">{{ t('admin.proxies.host') }}</label>
+            <input id="px-edit-host" v-model="editForm.host" type="text" required class="input" />
           </div>
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.proxies.username') }}</label>
-          <input v-model="editForm.username" type="text" class="input" />
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.proxies.password') }}</label>
-          <div class="relative">
-            <input
-              v-model="editForm.password"
-              :type="editPasswordVisible ? 'text' : 'password'"
-              :placeholder="t('admin.proxies.leaveEmptyToKeep')"
-              class="input pr-10"
-              @input="editPasswordDirty = true"
-            />
-            <button
-              type="button"
-              class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
-              @click="editPasswordVisible = !editPasswordVisible"
-            >
-              <Icon :name="editPasswordVisible ? 'eyeOff' : 'eye'" size="md" />
-            </button>
+          <div>
+            <label class="input-label" for="px-edit-port">{{ t('admin.proxies.port') }}</label>
+            <input id="px-edit-port" v-model.number="editForm.port" type="number" required min="1" max="65535" class="input px-port" />
           </div>
-        </div>
+          <div>
+            <label class="input-label" for="px-edit-user">{{ t('admin.proxies.username') }}</label>
+            <input id="px-edit-user" v-model="editForm.username" type="text" class="input" />
+          </div>
+          <div>
+            <label class="input-label" for="px-edit-pass">{{ t('admin.proxies.password') }}</label>
+            <div class="px-secret">
+              <input id="px-edit-pass" v-model="editForm.password" :type="editPasswordVisible ? 'text' : 'password'" :placeholder="t('admin.proxies.leaveEmptyToKeep')" class="input" @input="editPasswordDirty = true" />
+              <button type="button" class="ld-op" :aria-label="t(editPasswordVisible ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')" @click="editPasswordVisible = !editPasswordVisible">
+                <Icon :name="editPasswordVisible ? 'eyeOff' : 'eye'" size="sm" />
+              </button>
+            </div>
+          </div>
         </fieldset>
         <div>
           <label class="input-label">{{ t('admin.proxies.status') }}</label>
-          <Select v-model="editForm.status" :options="editStatusOptions" />
+          <Select v-model="editForm.status" :options="editStatusOptions" :aria-label="t('admin.proxies.status')" />
         </div>
         <div>
           <label class="input-label">{{ t('admin.proxies.expiresAt') }}</label>
-          <div class="mb-2 flex flex-wrap gap-2">
-            <button
-              v-for="d in EXPIRY_PRESETS"
-              :key="d"
-              type="button"
-              class="btn btn-sm"
-              :class="editForm.expires_at === addDaysToBase(editBaseDate, d) ? 'btn-primary' : 'btn-secondary'"
-              @click="editExpiresDays = d"
-            >
-              {{ t('admin.proxies.nDays', { days: d }) }}
-            </button>
+          <div class="px-expiry">
+            <div class="px-presets" role="group" :aria-label="t('admin.proxies.expiresAt')">
+              <button v-for="d in EXPIRY_PRESETS" :key="d" type="button" class="px-preset" :aria-pressed="editForm.expires_at === addDaysToBase(editBaseDate, d) ? 'true' : 'false'" @click="editExpiresDays = d">
+                {{ t('admin.proxies.nDays', { days: d }) }}
+              </button>
+            </div>
+            <div class="px-expiry__inputs">
+              <input v-model.number="editExpiresDays" type="number" min="0" class="input px-days" :aria-label="t('admin.proxies.expiryDaysPlaceholder')" :placeholder="t('admin.proxies.expiryDaysPlaceholder')" />
+              <input v-model="editForm.expires_at" type="date" max="9999-12-31" class="input px-date" :aria-label="t('admin.proxies.expiresAt')" />
+            </div>
           </div>
-          <input
-            v-model.number="editExpiresDays"
-            type="number"
-            min="0"
-            class="input mb-2"
-            :placeholder="t('admin.proxies.expiryDaysPlaceholder')"
-          />
-          <input v-model="editForm.expires_at" type="date" max="9999-12-31" class="input" />
         </div>
-        <fieldset :disabled="!canEditNetwork" class="contents [&>*]:mt-5" data-testid="proxy-fallback-fields">
-        <div>
-          <label class="input-label">{{ t('admin.proxies.fallbackMode') }}</label>
-          <Select v-model="editForm.fallback_mode" :disabled="!canEditNetwork" :options="[
-            { label: t('admin.proxies.fallbackNone'), value: 'none' },
-            { label: t('admin.proxies.fallbackProxy'), value: 'proxy' },
-            { label: t('admin.proxies.fallbackDirect'), value: 'direct' },
-          ]" />
-        </div>
-        <div v-if="editForm.fallback_mode === 'proxy'">
-          <label class="input-label">{{ t('admin.proxies.backupProxy') }}</label>
-          <Select v-model="editForm.backup_proxy_id" :options="backupProxyOptions(editingProxy?.id)" :disabled="!canEditNetwork" />
-        </div>
+        <fieldset :disabled="!canEditNetwork" class="contents" data-testid="proxy-fallback-fields">
+          <div>
+            <label class="input-label">{{ t('admin.proxies.fallbackMode') }}</label>
+            <Select v-model="editForm.fallback_mode" :disabled="!canEditNetwork" :options="fallbackOptions" :aria-label="t('admin.proxies.fallbackMode')" />
+          </div>
+          <div v-if="editForm.fallback_mode === 'proxy'">
+            <label class="input-label">{{ t('admin.proxies.backupProxy') }}</label>
+            <Select v-model="editForm.backup_proxy_id" :options="backupProxyOptions(editingProxy?.id)" :disabled="!canEditNetwork" :aria-label="t('admin.proxies.backupProxy')" />
+          </div>
         </fieldset>
-
       </form>
 
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="closeEditModal" type="button" class="btn btn-secondary">
-            {{ t('common.cancel') }}
-          </button>
-          <button
-            v-if="editingProxy"
-            type="submit"
-            form="edit-proxy-form"
-            :disabled="submitting"
-            class="btn btn-primary"
-          >
-            <svg
-              v-if="submitting"
-              class="-ml-1 mr-2 h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{ submitting ? t('admin.proxies.updating') : t('common.update') }}
-          </button>
+          <UiButton variant="secondary" :label="t('common.cancel')" @click="closeEditModal" />
+          <UiButton v-if="editingProxy" type="submit" form="edit-proxy-form" variant="primary" :loading="submitting" :label="submitting ? t('admin.proxies.updating') : t('common.update')" />
         </div>
       </template>
     </BaseDialog>
 
-    <!-- Delete Confirmation Dialog -->
     <ConfirmDialog
       :show="showDeleteDialog"
       :title="t('admin.proxies.deleteProxy')"
@@ -881,8 +440,6 @@
       @confirm="confirmDelete"
       @cancel="showDeleteDialog = false"
     />
-
-    <!-- Batch Delete Confirmation Dialog -->
     <ConfirmDialog
       :show="showBatchDeleteDialog"
       :title="t('admin.proxies.batchDelete')"
@@ -903,119 +460,46 @@
       @cancel="showExportDataDialog = false"
     />
 
-    <ImportDataModal
-      :show="showImportData"
-      @close="showImportData = false"
-      @imported="handleDataImported"
-    />
+    <ImportDataModal :show="showImportData" @close="showImportData = false" @imported="handleDataImported" />
 
-    <BaseDialog
-      :show="showQualityReportDialog"
-      :title="t('admin.proxies.qualityReportTitle')"
-      width="normal"
-      @close="closeQualityReportDialog"
-    >
-      <div v-if="qualityReport" class="space-y-4">
-        <div class="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-dark-600 dark:bg-dark-700">
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <div class="text-sm text-gray-500 dark:text-gray-400">
-                {{ qualityReportProxy?.name || '-' }}
-              </div>
-              <div class="mt-1 text-sm text-gray-700 dark:text-gray-200">
-                {{ qualityReport.summary }}
-              </div>
-            </div>
-            <div class="text-right">
-              <div class="text-2xl font-semibold text-gray-900 dark:text-white">
-                {{ qualityReport.score }}
-              </div>
-              <div class="text-xs text-gray-500 dark:text-gray-400">
-                {{ t('admin.proxies.qualityGrade', { grade: qualityReport.grade }) }}
-              </div>
-            </div>
+    <!-- A quality check's report: the verdict, then one row per target. -->
+    <BaseDialog :show="showQualityReportDialog" :title="t('admin.proxies.qualityReportTitle')" width="normal" @close="closeQualityReportDialog">
+      <div v-if="qualityReport" class="px-report" data-test="proxy-quality-report">
+        <div class="px-report__head">
+          <div class="px-report__verdict">
+            <span class="px-report__name">{{ qualityReportProxy?.name || '-' }}</span>
+            <span class="px-report__summary">{{ qualityReport.summary }}</span>
           </div>
-          <div class="mt-3 grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-gray-300">
-            <div>{{ t('admin.proxies.qualityExitIP') }}: {{ qualityReport.exit_ip || '-' }}</div>
-            <div>{{ t('admin.proxies.qualityCountry') }}: {{ qualityReport.country || '-' }}</div>
-            <div>
-              {{ t('admin.proxies.qualityBaseLatency') }}:
-              {{ typeof qualityReport.base_latency_ms === 'number' ? `${qualityReport.base_latency_ms}ms` : '-' }}
-            </div>
-            <div>{{ t('admin.proxies.qualityCheckedAt') }}: {{ new Date(qualityReport.checked_at * 1000).toLocaleString() }}</div>
+          <div class="px-report__score">
+            <span class="px-report__n ld-num">{{ qualityReport.score }}</span>
+            <span class="ld-muted">{{ t('admin.proxies.qualityGrade', { grade: qualityReport.grade }) }}</span>
           </div>
         </div>
-
-        <div class="max-h-80 overflow-auto rounded-lg border border-gray-200 dark:border-dark-600">
-          <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
-            <thead class="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-dark-800 dark:text-dark-400">
-              <tr>
-                <th class="whitespace-nowrap px-3 py-2 text-left">{{ t('admin.proxies.qualityTableTarget') }}</th>
-                <th class="whitespace-nowrap px-3 py-2 text-left">{{ t('admin.proxies.qualityTableStatus') }}</th>
-                <th class="whitespace-nowrap px-3 py-2 text-left">HTTP</th>
-                <th class="whitespace-nowrap px-3 py-2 text-left">{{ t('admin.proxies.qualityTableLatency') }}</th>
-                <th class="px-3 py-2 text-left">{{ t('admin.proxies.qualityTableMessage') }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
-              <tr v-for="item in qualityReport.items" :key="item.target">
-                <td class="whitespace-nowrap px-3 py-2 text-gray-900 dark:text-white">{{ qualityTargetLabel(item.target) }}</td>
-                <td class="whitespace-nowrap px-3 py-2">
-                  <span class="badge whitespace-nowrap" :class="qualityStatusClass(item.status)">{{ qualityStatusLabel(item.status) }}</span>
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-gray-600 dark:text-gray-300">{{ item.http_status ?? '-' }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-gray-600 dark:text-gray-300">
-                  {{ typeof item.latency_ms === 'number' ? `${item.latency_ms}ms` : '-' }}
-                </td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-300">
-                  <span>{{ item.message || '-' }}</span>
-                  <span v-if="item.cf_ray" class="ml-1 text-xs text-gray-400">(cf-ray: {{ item.cf_ray }})</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <template #footer>
-        <div class="flex justify-end">
-          <button @click="closeQualityReportDialog" class="btn btn-secondary">
-            {{ t('common.close') }}
-          </button>
-        </div>
-      </template>
-    </BaseDialog>
-
-    <!-- Proxy Accounts Dialog -->
-    <BaseDialog
-      :show="showAccountsModal"
-      :title="t('admin.proxies.accountsTitle', { name: accountsProxy?.name || '' })"
-      width="normal"
-      @close="closeAccountsModal"
-    >
-      <div v-if="accountsLoading" class="flex items-center justify-center py-8 text-sm text-gray-500">
-        <Icon name="refresh" size="md" class="mr-2 animate-spin" />
-        {{ t('common.loading') }}
-      </div>
-      <div v-else-if="proxyAccounts.length === 0" class="py-6 text-center text-sm text-gray-500">
-        {{ t('admin.proxies.accountsEmpty') }}
-      </div>
-      <div v-else class="max-h-80 overflow-auto">
-        <table class="min-w-full divide-y divide-gray-200 text-sm dark:divide-dark-700">
-          <thead class="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-dark-800 dark:text-dark-400">
+        <dl class="dkv px-report__kv" style="--dkv-cols: 4">
+          <div><dt>{{ t('admin.proxies.qualityExitIP') }}</dt><dd class="ld-code">{{ qualityReport.exit_ip || '-' }}</dd></div>
+          <div><dt>{{ t('admin.proxies.qualityCountry') }}</dt><dd>{{ qualityReport.country || '-' }}</dd></div>
+          <div><dt>{{ t('admin.proxies.qualityBaseLatency') }}</dt><dd class="ld-num">{{ typeof qualityReport.base_latency_ms === 'number' ? `${qualityReport.base_latency_ms} ms` : '-' }}</dd></div>
+          <div><dt>{{ t('admin.proxies.qualityCheckedAt') }}</dt><dd class="ld-num">{{ formatListDateTime(qualityReport.checked_at * 1000) }}</dd></div>
+        </dl>
+        <table class="px-report__table">
+          <thead>
             <tr>
-              <th class="px-4 py-2 text-left">{{ t('admin.proxies.accountName') }}</th>
-              <th class="px-4 py-2 text-left">{{ t('admin.accounts.columns.platformType') }}</th>
-              <th class="px-4 py-2 text-left">{{ t('admin.proxies.accountNotes') }}</th>
+              <th>{{ t('admin.proxies.qualityTableTarget') }}</th>
+              <th>{{ t('admin.proxies.qualityTableStatus') }}</th>
+              <th class="text-right">HTTP</th>
+              <th class="text-right">{{ t('admin.proxies.qualityTableLatency') }}</th>
+              <th>{{ t('admin.proxies.qualityTableMessage') }}</th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
-            <tr v-for="account in proxyAccounts" :key="account.id">
-              <td class="px-4 py-2 font-medium text-gray-900 dark:text-white">{{ account.name }}</td>
-              <td class="px-4 py-2">
-                <PlatformTypeBadge :platform="account.platform" :type="account.type" />
-              </td>
-              <td class="px-4 py-2 text-gray-600 dark:text-gray-300">
-                {{ account.notes || '-' }}
+          <tbody>
+            <tr v-for="item in qualityReport.items" :key="item.target">
+              <td>{{ qualityTargetLabel(item.target) }}</td>
+              <td><span class="ld-state" :class="{ 'is-quiet': item.status === 'pass' }"><StatusDot :tone="item.status === 'pass' ? 'ok' : item.status === 'warn' ? 'back' : 'error'" />{{ qualityStatusLabel(item.status) }}</span></td>
+              <td class="text-right ld-num">{{ item.http_status ?? '-' }}</td>
+              <td class="text-right ld-num">{{ typeof item.latency_ms === 'number' ? `${item.latency_ms} ms` : '-' }}</td>
+              <td class="px-report__msg">
+                <span>{{ item.message || '-' }}</span>
+                <span v-if="item.cf_ray" class="ld-muted"> (cf-ray: <span class="ld-code">{{ item.cf_ray }}</span>)</span>
               </td>
             </tr>
           </tbody>
@@ -1023,9 +507,7 @@
       </div>
       <template #footer>
         <div class="flex justify-end">
-          <button @click="closeAccountsModal" class="btn btn-secondary">
-            {{ t('common.close') }}
-          </button>
+          <UiButton variant="secondary" :label="t('common.close')" @click="closeQualityReportDialog" />
         </div>
       </template>
     </BaseDialog>
@@ -1034,42 +516,53 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useWindowSize } from '@vueuse/core'
-import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
-import type { Proxy, ProxyAccountSummary, ProxyProtocol, ProxyQualityCheckResult } from '@/types'
+import type { Proxy, ProxyProtocol, ProxyQualityCheckResult } from '@/types'
 import type { Column } from '@/components/common/types'
+import type { MenuItem } from '@/components/ui/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import ImportDataModal from '@/components/admin/proxy/ImportDataModal.vue'
+import ProxyDrawer, { type ProxyDrawerTab } from '@/components/admin/proxy/drawer/ProxyDrawer.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
 import Select from '@/components/common/Select.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
-import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import { useSwipeSelect } from '@/composables/useSwipeSelect'
 import { useTableSelection } from '@/composables/useTableSelection'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatListDateTime } from '@/utils/format'
-import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
+import { daysUntil, EXPIRY_DANGER_DAYS, EXPIRY_WARN_DAYS, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import { operatorAccountErrorMessage } from '@/components/account/operatorAccountRules'
 
 const { t } = useI18n()
 // The actions freeze from 1024px only: below, frozen, they would take a third of the table or more.
-const { desktop } = useTableViewport()
+const { desktop, phone } = useTableViewport()
 const appStore = useAppStore()
 const { copyToClipboard } = useClipboard()
 const { canManage, has, isSuperAdmin } = useAdminPermission('proxies')
@@ -1084,16 +577,16 @@ const editLoaded = reactive({ status: '', expires_at: '' })
 /** Fields of `PUT /proxies/:id` an operator without the upstream-address flag leaves out. */
 const PROXY_NETWORK_FIELDS = ['protocol', 'host', 'port', 'username', 'password', 'fallback_mode', 'backup_proxy_id'] as const
 
+// The address column carries the credentials on its second line (the old auth column); the creation time is in the
+// drawer's overview, so the table fits the paper from 1280px and the page scrolls whole (batch 3F).
 const columns = computed<Column[]>(() => [
   { key: 'name', label: t('admin.proxies.columns.name'), sortable: true },
   { key: 'protocol', label: t('admin.proxies.columns.protocol'), sortable: true },
   { key: 'address', label: t('admin.proxies.columns.address'), sortable: false },
-  { key: 'auth', label: t('admin.proxies.columns.auth'), sortable: false },
   { key: 'location', label: t('admin.proxies.columns.location'), sortable: false },
-  { key: 'account_count', label: t('admin.proxies.columns.accounts'), sortable: true },
+  { key: 'account_count', label: t('admin.proxies.columns.accounts'), sortable: true, class: 'text-right' },
   { key: 'latency', label: t('admin.proxies.columns.latency'), sortable: false },
   { key: 'expiry', label: t('admin.proxies.columns.expiry'), sortable: true },
-  { key: 'created_at', label: t('admin.proxies.columns.createdAt'), sortable: true },
   { key: 'status', label: t('admin.proxies.columns.status'), sortable: true },
   { key: 'actions', label: t('admin.proxies.columns.actions'), sortable: false }
 ])
@@ -1129,57 +622,13 @@ const editStatusOptions = computed(() => [
 
 const proxies = ref<Proxy[]>([])
 const visiblePasswordIds = reactive(new Set<number>())
-const copyMenu = ref<{ row: Proxy; button: HTMLElement; anchor: DOMRect } | null>(null)
-const copyMenuRef = ref<HTMLElement | null>(null)
-const copyMenuPosition = ref({ top: 0, left: 0 })
-const { width: viewportWidth, height: viewportHeight } = useWindowSize()
-const COPY_MENU_PADDING = 8
-const copyMenuLayer = useOverlayLayer(() => copyMenu.value !== null, {
-  root: copyMenuRef,
-  modal: false,
-  onEscape: () => {
-    const button = copyMenu.value?.button
-    copyMenu.value = null
-    button?.focus({ preventScroll: true })
-  },
-  onCovered: () => { copyMenu.value = null }
-})
-const copyMenuStyle = computed(() => ({
-  top: `${copyMenuPosition.value.top}px`,
-  left: `${copyMenuPosition.value.left}px`,
-  maxWidth: `${Math.max(0, viewportWidth.value - COPY_MENU_PADDING * 2)}px`,
-  maxHeight: `${Math.max(0, viewportHeight.value - COPY_MENU_PADDING * 2)}px`,
-  zIndex: copyMenuLayer.zIndex.value
-}))
-// Under the button, left edges aligned, or above it when it does not fit below; then kept 8px inside the screen.
-const placeCopyMenu = () => {
-  const menu = copyMenuRef.value
-  const anchor = copyMenu.value?.anchor
-  if (!menu || !anchor) return
-  const { width, height } = menu.getBoundingClientRect()
-  const gap = 4
-  const maxTop = viewportHeight.value - height - COPY_MENU_PADDING
-  const top = anchor.bottom + gap <= maxTop ? anchor.bottom + gap : anchor.top - height - gap
-  copyMenuPosition.value = {
-    top: Math.max(COPY_MENU_PADDING, Math.min(top, maxTop)),
-    left: Math.max(COPY_MENU_PADDING, Math.min(anchor.left, viewportWidth.value - width - COPY_MENU_PADDING))
-  }
-}
-watch([copyMenuRef, copyMenu, viewportWidth, viewportHeight], placeCopyMenu, { flush: 'post' })
+const copyMenu = ref<{ row: Proxy; button: HTMLElement } | null>(null)
+/** The row's URL in each format it has, one item each (the format is the item's key). */
+const copyMenuItems = computed<MenuItem[]>(() => (copyMenu.value ? getCopyFormats(copyMenu.value.row).map((fmt) => ({ key: fmt.value, label: fmt.label })) : []))
+// "More actions" (the tool row's, a phone's "⋯"): the tools for every proxy. A kit menu (UiMenu): Escape closes it
+// and focus goes back to its button; a dialog it opens closes it (7p-4).
 const moreMenuOpen = ref(false)
 const moreButtonRef = ref<HTMLElement | null>(null)
-const moreMenuRef = ref<HTMLElement | null>(null)
-// The narrow "more" menu is a sub-layer like the app's other menus: Escape closes it and focus goes back to its
-// button; a dialog it opens closes it (7p-4).
-useOverlayLayer(moreMenuOpen, {
-  root: moreMenuRef,
-  modal: false,
-  onEscape: () => {
-    moreMenuOpen.value = false
-    moreButtonRef.value?.focus({ preventScroll: true })
-  },
-  onCovered: () => { moreMenuOpen.value = false }
-})
 const loading = ref(false)
 const searchQuery = ref('')
 const filters = reactive({
@@ -1206,14 +655,14 @@ const showImportData = ref(false)
 const showDeleteDialog = ref(false)
 const showBatchDeleteDialog = ref(false)
 const showExportDataDialog = ref(false)
-const showAccountsModal = ref(false)
 const submitting = ref(false)
 const exportingData = ref(false)
 const testingProxyIds = ref<Set<number>>(new Set())
 const qualityCheckingProxyIds = ref<Set<number>>(new Set())
 const batchTesting = ref(false)
 const batchQualityChecking = ref(false)
-const proxyTableRef = ref<HTMLElement | null>(null)
+const tableAreaRef = ref<HTMLElement | null>(null)
+const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const {
   selectedSet: selectedProxyIds,
   selectedIds,
@@ -1229,15 +678,12 @@ const {
   rows: proxies,
   getId: (proxy) => proxy.id
 })
-useSwipeSelect(proxyTableRef, {
+useSwipeSelect(tableAreaRef, {
   isSelected,
   select,
   deselect,
   batchUpdate
 })
-const accountsProxy = ref<Proxy | null>(null)
-const proxyAccounts = ref<ProxyAccountSummary[]>([])
-const accountsLoading = ref(false)
 const editingProxy = ref<Proxy | null>(null)
 const deletingProxy = ref<Proxy | null>(null)
 const showQualityReportDialog = ref(false)
@@ -1311,9 +757,13 @@ const handleSelectedKeysUpdate = (keys: Array<string | number>) => {
 
 const proxySelectionLabel = (proxy: Proxy) => proxy.name
 
-const dataExportLabel = computed(() =>
-  selectedCount.value > 0 ? t('admin.proxies.dataExportSelected') : t('admin.proxies.dataExport')
-)
+// "More actions" works on the list (every proxy the filters find); the bulk bar on the ticked rows (batch 3F: one entry
+// for the selection, the bar's).
+const exportAll = ref(false)
+const openExport = (all: boolean) => {
+  exportAll.value = all
+  showExportDataDialog.value = true
+}
 
 const buildProxyQueryFilters = () => ({
   protocol: filters.protocol || undefined,
@@ -1343,6 +793,7 @@ const loadProxies = async () => {
     proxies.value = response.items
     pagination.total = response.total
     pagination.pages = response.pages
+    syncedAt.value = Date.now()
   } catch (error) {
     if (isAbortError(error)) {
       return
@@ -1359,6 +810,7 @@ const loadProxies = async () => {
 
 const handleFilterChange = () => {
   pagination.page = 1
+  scrollToList()
   loadProxies()
 }
 
@@ -1367,18 +819,21 @@ const handleSearch = () => {
   clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => {
     pagination.page = 1
+    scrollToList()
     loadProxies()
   }, 300)
 }
 
 const handlePageChange = (page: number) => {
   pagination.page = page
+  scrollToList()
   loadProxies()
 }
 
 const handlePageSizeChange = (pageSize: number) => {
   pagination.page_size = pageSize
   pagination.page = 1
+  scrollToList()
   loadProxies()
 }
 
@@ -1388,6 +843,75 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
   pagination.page = 1
   loadProxies()
 }
+
+// ---- The floating bar: "updated at" (each list read), the chosen filters as chips ----
+const syncedAt = ref<number | null>(null)
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const bulkOn = computed(() => selectedCount.value > 0 && (canManage.value || isSuperAdmin.value))
+const protocolLabel = (value: string) => protocolOptions.value.find((option) => option.value === value)?.label ?? value
+const statusLabel = (value: string) => statusOptions.value.find((option) => option.value === value)?.label ?? value
+const barChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (filters.protocol) chips.push({ key: 'protocol', label: t('admin.proxies.columns.protocol'), value: protocolLabel(filters.protocol) })
+  if (filters.status) chips.push({ key: 'status', label: t('admin.proxies.columns.status'), value: statusLabel(filters.status) })
+  if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
+  return chips
+})
+const removeBarChip = (key: string) => {
+  if (key === 'search') {
+    searchQuery.value = ''
+    handleFilterChange()
+    return
+  }
+  setFilter(key as 'protocol' | 'status', '')
+}
+/** A phone's chosen filters, under its toolbar (its search shows in the field itself). */
+const sheetChips = computed(() => barChips.value.filter((chip) => chip.key !== 'search'))
+const clearSheetFilters = () => {
+  filters.protocol = ''
+  filters.status = ''
+  handleFilterChange()
+}
+const setFilter = (key: 'protocol' | 'status', value: string) => {
+  if (filters[key] === value) return
+  filters[key] = value
+  handleFilterChange()
+}
+const onSearchInput = (value: string) => {
+  searchQuery.value = value
+  handleSearch()
+}
+/** The protocol as the tool row's segments: all, then each protocol. */
+const protocolSegments = computed(() => protocolOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+/** The page's rows on the tool row: "21–40 / 128". */
+const pageRange = computed(() => {
+  const count = proxies.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
+/** The sort while no shown column carries it; the page's own order (newest first) needs no word. */
+const sortHint = computed(() => {
+  if (sortState.sort_by === 'id' && sortState.sort_order === 'desc') return null
+  if (columns.value.some((column) => column.key === sortState.sort_by)) return null
+  const label = sortState.sort_by === 'id' ? 'ID' : sortState.sort_by === 'created_at' ? t('admin.proxies.columns.createdAt') : sortState.sort_by
+  return { label, order: sortState.sort_order }
+})
+/** The headers show the page's sort: one picked in "more actions" (creation time) has no column and lights none. */
+const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sort_order }))
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
+const scrollToList = () => paper.scrollToList(() => dataTableRef.value?.scrollToTop?.())
+
+const createModeOptions = computed(() => [
+  { value: 'standard' as const, label: t('admin.proxies.standardAdd') },
+  { value: 'batch' as const, label: t('admin.proxies.batchAdd') }
+])
+const fallbackOptions = computed(() => [
+  { label: t('admin.proxies.fallbackNone'), value: 'none' },
+  { label: t('admin.proxies.fallbackProxy'), value: 'proxy' },
+  { label: t('admin.proxies.fallbackDirect'), value: 'direct' }
+])
 
 const closeCreateModal = () => {
   showCreateModal.value = false
@@ -1685,10 +1209,13 @@ const applyQualityResult = (proxyId: number, result: ProxyQualityCheckResult) =>
   target.quality_checked = result.checked_at
 }
 
-const formatLocation = (proxy: Proxy) => {
+// A city-state's country and city are one name ("Singapore · Singapore"): written once.
+const locationParts = (proxy: Proxy): string[] => {
   const parts = [proxy.country, proxy.city].filter(Boolean) as string[]
-  return parts.join(' · ')
+  return parts.filter((part, i) => parts.indexOf(part) === i)
 }
+
+const formatLocation = (proxy: Proxy) => locationParts(proxy).join(' · ')
 
 const flagUrl = (code: string) =>
   `https://unpkg.com/flag-icons/flags/4x3/${code.toLowerCase()}.svg`
@@ -1845,13 +1372,6 @@ const closeQualityReportDialog = () => {
   qualityReport.value = null
 }
 
-const qualityStatusClass = (status: string) => {
-  if (status === 'pass') return 'badge-success'
-  if (status === 'warn') return 'badge-warning'
-  if (status === 'challenge') return 'badge-danger'
-  return 'badge-danger'
-}
-
 const qualityStatusLabel = (status: string) => {
   if (status === 'pass') return t('admin.proxies.qualityStatusPass')
   if (status === 'warn') return t('admin.proxies.qualityStatusWarn')
@@ -1909,15 +1429,15 @@ const expiryLabel = (row: Proxy): string => {
   return params ? t(key, params) : t(key)
 }
 
-const expiryBadgeClass = (row: Proxy): string =>
-  proxyExpiryBadgeClass(row.expires_at, row.status)
-
-const qualityOverallClass = (status?: string) => {
-  if (status === 'healthy') return 'badge-success'
-  if (status === 'warn') return 'badge-warning'
-  if (status === 'challenge') return 'badge-danger'
-  return 'badge-danger'
+/** The time left in the status ink: ≤3 days (or expired) red, ≤7 days amber, else quiet (utils/proxyExpiry). */
+const expiryTone = (row: Proxy): string => {
+  if (row.status === 'expired') return 'ld-err'
+  if (!row.expires_at) return 'ld-muted'
+  const days = daysUntil(row.expires_at)
+  return days <= EXPIRY_DANGER_DAYS ? 'ld-err' : days <= EXPIRY_WARN_DAYS ? 'ld-warn' : 'ld-muted'
 }
+
+const qualityTone = (status?: string) => (status === 'healthy' ? 'ld-ok' : status === 'warn' ? 'ld-warn' : 'ld-err')
 
 const qualityOverallLabel = (status?: string) => {
   if (status === 'healthy') return t('admin.proxies.qualityStatusHealthy')
@@ -1994,13 +1514,13 @@ const runBatchProxyTests = async (ids: number[]) => {
   await Promise.all(workers)
 }
 
-const handleBatchTest = async () => {
+const handleBatchTest = async (all = false) => {
   if (batchTesting.value) return
 
   batchTesting.value = true
   try {
     let ids: number[] = []
-    if (selectedCount.value > 0) {
+    if (!all && selectedCount.value > 0) {
       ids = Array.from(selectedProxyIds.value)
     } else {
       const allProxies = await fetchAllProxiesForBatch()
@@ -2023,13 +1543,13 @@ const handleBatchTest = async () => {
   }
 }
 
-const handleBatchQualityCheck = async () => {
+const handleBatchQualityCheck = async (all = false) => {
   if (batchQualityChecking.value) return
 
   batchQualityChecking.value = true
   try {
     let ids: number[] = []
-    if (selectedCount.value > 0) {
+    if (!all && selectedCount.value > 0) {
       ids = Array.from(selectedProxyIds.value)
     } else {
       const allProxies = await fetchAllProxiesForBatch()
@@ -2071,7 +1591,7 @@ const handleExportData = async () => {
   exportingData.value = true
   try {
     const dataPayload = await adminAPI.proxies.exportData(
-      selectedCount.value > 0
+      !exportAll.value && selectedCount.value > 0
         ? { ids: Array.from(selectedProxyIds.value) }
         : {
             filters: buildProxyQueryFilters()
@@ -2154,26 +1674,117 @@ const confirmBatchDelete = async () => {
   }
 }
 
-const openAccountsModal = async (proxy: Proxy) => {
-  accountsProxy.value = proxy
-  proxyAccounts.value = []
-  accountsLoading.value = true
-  showAccountsModal.value = true
+// ---- The drawer: a row opens it (the accounts count opens its accounts tab), the row stays marked ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: ProxyDrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerProxy = computed(() => (drawer.id === null ? null : proxies.value.find((proxy) => proxy.id === drawer.id) ?? null))
+const drawerBackupName = computed(() => {
+  const id = drawerProxy.value?.backup_proxy_id
+  return id ? allProxiesForBackup.value.find((proxy) => proxy.id === id)?.name ?? `#${id}` : ''
+})
+const rowIds = computed(() => proxies.value.map((proxy) => proxy.id))
+const openDrawer = (proxy: Proxy, tab: ProxyDrawerTab = 'overview') => {
+  drawer.id = proxy.id
+  drawer.tab = tab
+  drawer.open = true
+}
+const openAccountsModal = (proxy: Proxy) => openDrawer(proxy, 'accounts')
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+// The drawer closes when its proxy leaves the page (a filter, a delete).
+watch(drawerProxy, (proxy) => {
+  if (!proxy && drawer.open) drawer.open = false
+})
+/** A quick edit saved: the row takes the new values in place. */
+const mergeProxy = (next: Proxy) => {
+  const target = proxies.value.find((proxy) => proxy.id === next.id)
+  if (target) Object.assign(target, next)
+}
+/** A click on a control in a row (a button, a link, a check box) is that control's, not the row's. */
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop]')
+}
+const onRowClick = (row: Proxy) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  openDrawer(row)
+}
+const proxyRowClass = (row: Proxy) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
-  try {
-    proxyAccounts.value = await adminAPI.proxies.getProxyAccounts(proxy.id)
-  } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.proxies.accountsFailed'))
-    console.error('Error loading proxy accounts:', error)
-  } finally {
-    accountsLoading.value = false
+// ---- A row's "⋯" (a phone's first items: test and edit, the row's own buttons from 768px) ----
+// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+const rowMenu = reactive<{ row: Proxy | null; anchor: HTMLElement | null; picked: Proxy | null }>({ row: null, anchor: null, picked: null })
+const openRowMenu = (row: Proxy, event: MouseEvent) => {
+  if (rowMenu.row?.id === row.id) {
+    closeRowMenu()
+    return
   }
+  rowMenu.row = row
+  rowMenu.picked = row
+  rowMenu.anchor = event.currentTarget as HTMLElement
+}
+const closeRowMenu = () => {
+  rowMenu.row = null
+  rowMenu.anchor = null
+}
+const rowMenuItems = computed<MenuItem[]>(() => {
+  const row = rowMenu.row
+  if (!row) return []
+  const items: MenuItem[] = []
+  // The row keeps the pencil and "⋯" (as the accounts, users and groups pages); testing is the menu's first item.
+  if (canManage.value) items.push({ key: 'test', label: t('admin.proxies.testConnection'), icon: 'play', disabled: testingProxyIds.value.has(row.id) })
+  if (phone.value && canManage.value) items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
+  if (canManage.value) items.push({ key: 'quality', label: t('admin.proxies.qualityCheck'), icon: 'shield', disabled: qualityCheckingProxyIds.value.has(row.id) })
+  items.push({ key: 'copy', label: t('admin.proxies.copyProxyUrl'), icon: 'copy' })
+  items.push({ key: 'accounts', label: t('admin.proxiesDesk.drawer.tabs.accounts'), icon: 'users' })
+  if (canManage.value) items.push({ key: 'delete', label: t('common.delete'), icon: 'trash', danger: true, separator: true })
+  return items
+})
+const runRowItem = (item: MenuItem) => {
+  const row = rowMenu.picked
+  closeRowMenu()
+  if (!row) return
+  if (item.key === 'test') void handleTestConnection(row)
+  else if (item.key === 'edit') handleEdit(row)
+  else if (item.key === 'quality') void handleQualityCheck(row)
+  else if (item.key === 'copy') copyProxyUrl(row)
+  else if (item.key === 'accounts') openAccountsModal(row)
+  else if (item.key === 'delete') handleDelete(row)
 }
 
-const closeAccountsModal = () => {
-  showAccountsModal.value = false
-  accountsProxy.value = null
-  proxyAccounts.value = []
+// ---- "More actions": the checks over every proxy (the ticked ones, when some are), import and export; the order by
+// creation time, whose column moved into the drawer (same request parameters as that column's header) ----
+const toolItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = []
+  if (canManage.value) {
+    items.push({ key: 'test', label: t('admin.proxiesDesk.tools.testAll'), icon: 'play', disabled: batchTesting.value || loading.value })
+    items.push({ key: 'quality', label: t('admin.proxiesDesk.tools.qualityAll'), icon: 'shield', disabled: batchQualityChecking.value || loading.value })
+  }
+  if (isSuperAdmin.value) {
+    items.push({ key: 'import', label: t('admin.proxies.dataImport'), icon: 'upload', separator: items.length > 0 })
+    items.push({ key: 'export', label: t('admin.proxies.dataExport'), icon: 'download' })
+  }
+  ;(['asc', 'desc'] as const).forEach((order, index) => {
+    items.push({
+      key: `sort-created-${order}`,
+      label: `${t('admin.proxies.columns.createdAt')} · ${t(order === 'asc' ? 'common.table.ascending' : 'common.table.descending')}`,
+      icon: order === 'asc' ? 'arrowUp' : 'arrowDown',
+      checked: sortState.sort_by === 'created_at' && sortState.sort_order === order,
+      separator: index === 0 && items.length > 0
+    })
+  })
+  return items
+})
+const runTool = (item: MenuItem) => {
+  if (item.key === 'sort-created-asc' || item.key === 'sort-created-desc') handleSort('created_at', item.key === 'sort-created-asc' ? 'asc' : 'desc')
+  else if (item.key === 'test') void handleBatchTest(true)
+  else if (item.key === 'quality') void handleBatchQualityCheck(true)
+  else if (item.key === 'import') showImportData.value = true
+  else if (item.key === 'export') openExport(true)
 }
 
 // ── Proxy URL copy ──
@@ -2211,7 +1822,7 @@ function copyProxyUrl(row: any) {
 
 function toggleCopyMenu(row: Proxy, event: MouseEvent) {
   const button = event.currentTarget as HTMLElement
-  copyMenu.value = copyMenu.value?.row.id === row.id ? null : { row, button, anchor: button.getBoundingClientRect() }
+  copyMenu.value = copyMenu.value?.row.id === row.id ? null : { row, button }
 }
 
 function copyFormat(value: string) {
@@ -2221,7 +1832,6 @@ function copyFormat(value: string) {
 
 function closeMenus() {
   copyMenu.value = null
-  moreMenuOpen.value = false
 }
 
 onMounted(() => {
@@ -2236,3 +1846,208 @@ onUnmounted(() => {
   document.removeEventListener('click', closeMenus)
 })
 </script>
+
+<style scoped>
+/* ---- The cells ---- */
+/* A long name wraps (two lines at most for a usual name) rather than push the table past the page at 1440; the
+   table's cells keep to one line, so the name says it wraps. */
+.px-name {
+  max-width: 11em;
+  white-space: normal;
+}
+/* The protocol: its name in small caps of the secondary ink; SOCKS in the body ink. No coloured chip. */
+.px-proto {
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.px-proto.is-socks {
+  color: var(--ink-1);
+}
+.px-addr {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.px-addr__v {
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.px-auth {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 2px;
+}
+.px-loc {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 200px;
+}
+.px-loc__flag {
+  width: 18px;
+  height: 13px;
+  margin-top: 2.5px;
+  flex: none;
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* ---- The dialogs ---- */
+.px-mode {
+  margin-bottom: 18px;
+}
+.px-port {
+  max-width: 140px;
+}
+.px-secret {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.px-expiry {
+  display: grid;
+  gap: 8px;
+}
+.px-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* An expiry preset: a quiet 28px chip; the one matching the date reads chosen (the accent's soft fill and edge). */
+.px-preset {
+  position: relative;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.px-preset::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.px-preset:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.px-preset[aria-pressed='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, var(--line-strong));
+  color: var(--ink-1);
+}
+.px-preset:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .px-preset {
+    height: 40px;
+  }
+}
+.px-expiry__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* The days take the row when their hint needs it; the date keeps its 180px (it wraps under the days). */
+.px-days {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.px-date {
+  flex: 0 0 180px;
+}
+.px-parse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 10px 0 0;
+  font-size: var(--fs-small);
+}
+
+/* The quality report: the verdict and the score, the four readings, then one row per target. */
+.px-report__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+}
+.px-report__verdict {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.px-report__name {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.px-report__summary {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  overflow-wrap: anywhere;
+}
+.px-report__score {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 2px;
+  font-size: var(--fs-micro);
+}
+.px-report__n {
+  color: var(--ink-1);
+  font-size: 28px;
+  font-weight: var(--fw-medium);
+  line-height: 1.1;
+}
+.px-report__kv {
+  margin-bottom: 16px;
+}
+.px-report__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-small);
+}
+.px-report__table th {
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+.px-report__table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-1);
+  vertical-align: top;
+}
+.px-report__table tr:last-child td {
+  border-bottom: 0;
+}
+.px-report__table .text-right {
+  text-align: right;
+}
+.px-report__msg {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* The copy-format menu: the kit's menu material, kept on screen by its own placement. */
+.px-copy-menu {
+  overflow-y: auto;
+}
+</style>

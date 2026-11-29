@@ -1,18 +1,7 @@
 <template>
-  <div class="card">
-    <div
-      class="flex flex-col gap-3 border-b border-gray-100 px-6 py-4 dark:border-dark-700 lg:flex-row lg:items-start lg:justify-between"
-    >
-      <div>
-        <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-          {{ t("admin.settings.emailTemplates.title") }}
-        </h2>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-          {{ t("admin.settings.emailTemplates.description") }}
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button
+  <SettingsSection :title='t("admin.settings.emailTemplates.title")' :hint='t("admin.settings.emailTemplates.description")'>
+    <template #actions>
+      <button
           type="button"
           class="btn btn-secondary btn-sm"
           :disabled="loadingTemplate || previewing || !canPreview"
@@ -20,7 +9,7 @@
         >
           {{ previewing ? t("admin.settings.emailTemplates.previewing") : t("admin.settings.emailTemplates.preview") }}
         </button>
-        <button
+      <button
           type="button"
           class="btn btn-secondary btn-sm"
           :disabled="loadingTemplate || restoring || !selectedEvent || !selectedLocale"
@@ -28,34 +17,30 @@
         >
           {{ restoring ? t("admin.settings.emailTemplates.restoring") : t("admin.settings.emailTemplates.restoreOfficial") }}
         </button>
-        <button
+      <button
           type="button"
-          class="btn btn-primary btn-sm"
+          class="btn btn-secondary btn-sm"
           :disabled="loadingTemplate || saving || !canSave"
           @click="saveTemplate"
         >
           {{ saving ? t("admin.settings.emailTemplates.saving") : t("admin.settings.emailTemplates.save") }}
         </button>
-      </div>
-    </div>
+    </template>
 
-    <div class="space-y-6 p-6">
+    
       <div
         v-if="loadingList"
-        class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"
+        class="set-loading-row"
       >
         <span
-          class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+          class="set-spin"
         ></span>
         {{ t("common.loading") }}
       </div>
 
       <template v-else>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label class="input-label" for="email-template-event">
-              {{ t("admin.settings.emailTemplates.event") }}
-            </label>
+        <div class="set-rows">
+          <SettingsRow label-for="email-template-event" :label='t("admin.settings.emailTemplates.event")'>
             <select
               id="email-template-event"
               v-model="selectedEvent"
@@ -70,11 +55,8 @@
                 {{ formatEventOptionLabel(option) }}
               </option>
             </select>
-          </div>
-          <div>
-            <label class="input-label" for="email-template-locale">
-              {{ t("admin.settings.emailTemplates.locale") }}
-            </label>
+          </SettingsRow>
+          <SettingsRow label-for="email-template-locale" :label='t("admin.settings.emailTemplates.locale")'>
             <select
               id="email-template-locale"
               v-model="selectedLocale"
@@ -89,7 +71,7 @@
                 {{ formatLocale(localeOption) }}
               </option>
             </select>
-          </div>
+          </SettingsRow>
         </div>
 
         <div
@@ -136,10 +118,7 @@
 
         <div v-else class="grid grid-cols-1 gap-6 xl:grid-cols-2">
           <div class="space-y-4">
-            <div>
-              <label class="input-label" for="email-template-subject">
-                {{ t("admin.settings.emailTemplates.subject") }}
-              </label>
+            <SettingsRow stack label-for="email-template-subject" :label='t("admin.settings.emailTemplates.subject")'>
               <input
                 id="email-template-subject"
                 v-model="subject"
@@ -148,12 +127,9 @@
                 :disabled="loadingTemplate"
                 :placeholder="t('admin.settings.emailTemplates.subjectPlaceholder')"
               />
-            </div>
+            </SettingsRow>
 
-            <div>
-              <label class="input-label" for="email-template-html">
-                {{ t("admin.settings.emailTemplates.html") }}
-              </label>
+            <SettingsRow stack label-for="email-template-html" :label='t("admin.settings.emailTemplates.html")'>
               <textarea
                 id="email-template-html"
                 v-model="html"
@@ -162,7 +138,7 @@
                 :disabled="loadingTemplate"
                 :placeholder="t('admin.settings.emailTemplates.htmlPlaceholder')"
               ></textarea>
-            </div>
+            </SettingsRow>
 
             <div
               class="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/60"
@@ -191,24 +167,14 @@
             <div
               class="rounded-lg border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800"
             >
-              <div
-                class="flex items-center justify-between border-b border-gray-100 px-4 py-3 dark:border-dark-700"
-              >
-                <div>
-                  <div class="text-sm font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.emailTemplates.livePreview") }}
-                  </div>
-                  <div class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ previewSubject || t("admin.settings.emailTemplates.noPreview") }}
-                  </div>
-                </div>
+              <SettingsRow :label='t("admin.settings.emailTemplates.livePreview")' :hint='previewSubject || t("admin.settings.emailTemplates.noPreview")'>
                 <span
                   v-if="isCustomTemplate"
                   class="rounded-full bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
                 >
                   {{ t("admin.settings.emailTemplates.customized") }}
                 </span>
-              </div>
+              </SettingsRow>
               <div class="bg-gray-100 p-3 dark:bg-dark-900">
                 <iframe
                   class="h-[36rem] w-full rounded-md border border-gray-200 bg-white dark:border-dark-700"
@@ -225,8 +191,7 @@
           </div>
         </div>
       </template>
-    </div>
-  </div>
+  </SettingsSection>
 </template>
 
 <script setup lang="ts">
@@ -239,6 +204,8 @@ import type {
 } from "@/api/admin/settings";
 import { useAppStore } from "@/stores";
 import { extractApiErrorMessage } from "@/utils/apiError";
+import SettingsSection from "./desk/SettingsSection.vue";
+import SettingsRow from "./desk/SettingsRow.vue";
 
 const { t, locale } = useI18n();
 const appStore = useAppStore();

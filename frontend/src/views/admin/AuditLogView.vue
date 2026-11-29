@@ -1,376 +1,177 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <!-- Filters -->
-      <!-- From 1024px the page's own look (7p-1): the framed filter area, a label over each field, the fields flowing
-           beside the search. Below 1024px the shared narrow toolbar: labels hidden, the placeholders and accessible
-           names say what each field is. -->
-      <template #filters>
-        <div class="audit-filters lg:card lg:p-6">
-        <TableToolbar>
+    <!-- The floating bar (batch 3 page guide §1): the time window (from 1280px), the chosen filters as chips (from
+         768px), "updated at" and refresh. The log has no create action and no auto refresh. -->
+    <PageBar :stamp="barStamp">
+      <template v-if="wide" #scope>
+        <UiSegmented ref="barRangeRef" size="sm" :model-value="timeRange" :options="rangeOptions" :aria-label="t('admin.dashboard.timeRange')" data-test="audit-range-seg" @update:model-value="onRange" />
+      </template>
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeFilter" />
+      </template>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loading" :label="t('common.refresh')" data-test="audit-refresh" @click="fetchLogs" />
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the search, every filter in the bottom sheet, the chosen ones as tags. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="barChips.length + (timeRange && timeRange !== 'custom' ? 1 : 0)" @clear-filters="resetFilters">
           <template #search>
-            <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.q') }}</label>
-            <div class="relative">
-              <Icon
-                name="search"
-                size="md"
-                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                v-model.trim="filters.q"
-                type="text"
-                class="input pl-10"
-                :placeholder="t('admin.audit.filters.qPlaceholder')"
-                :aria-label="t('admin.audit.filters.q')"
-                @keyup.enter="search"
-              />
-            </div>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.audit.filters.q') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="filters.q" type="search" :placeholder="t('admin.audit.filters.qPlaceholder')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
           </template>
-          <template #filters>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.actorEmail') }}</label>
-              <input
-                v-model.trim="filters.actor_email"
-                type="text"
-                class="input w-[200px]"
-                :placeholder="t('admin.audit.filters.actorEmail')"
-                :aria-label="t('admin.audit.filters.actorEmail')"
-                @keyup.enter="search"
-              />
+          <template #sheet>
+            <div ref="sheetRangeRef" class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.dashboard.timeRange') }}</span>
+              <Select :model-value="timeRange" :options="rangeSelectOptions" :aria-label="t('admin.dashboard.timeRange')" @update:model-value="onRange(String($event ?? '') as AuditRange)" />
             </div>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.action') }}</label>
-              <input
-                v-model.trim="filters.action"
-                type="text"
-                class="input w-[180px]"
-                :placeholder="t('admin.audit.filters.action')"
-                :aria-label="t('admin.audit.filters.action')"
-                @keyup.enter="search"
-              />
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.audit.filters.result') }}</span>
+              <Select :model-value="filters.success" :options="resultOptions" :aria-label="t('admin.audit.filters.result')" @update:model-value="setFilter('success', $event)" />
             </div>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.clientIp') }}</label>
-              <input
-                v-model.trim="filters.client_ip"
-                type="text"
-                class="input w-[160px]"
-                :placeholder="t('admin.audit.filters.clientIp')"
-                :aria-label="t('admin.audit.filters.clientIp')"
-                @keyup.enter="search"
-              />
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.audit.filters.method') }}</span>
+              <Select :model-value="filters.method" :options="methodOptions" :aria-label="t('admin.audit.filters.method')" @update:model-value="setFilter('method', $event)" />
             </div>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.method') }}</label>
-              <Select
-                v-model="filters.method"
-                :options="methodOptions"
-                :aria-label="t('admin.audit.filters.method')"
-                class="min-w-[140px]"
-                @change="search"
-              />
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.audit.filters.authMethod') }}</span>
+              <Select :model-value="filters.auth_method" :options="authMethodOptions" :aria-label="t('admin.audit.filters.authMethod')" @update:model-value="setFilter('auth_method', $event)" />
             </div>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.authMethod') }}</label>
-              <Select
-                v-model="filters.auth_method"
-                :options="authMethodOptions"
-                :aria-label="t('admin.audit.filters.authMethod')"
-                class="min-w-[170px]"
-                @change="search"
-              />
-            </div>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.audit.filters.result') }}</label>
-              <Select
-                v-model="filters.success"
-                :options="resultOptions"
-                :aria-label="t('admin.audit.filters.result')"
-                class="min-w-[140px]"
-                @change="search"
-              />
-            </div>
-            <div>
-              <label class="input-label max-lg:hidden">{{ t('admin.dashboard.timeRange') }}</label>
-              <Select
-                :model-value="timeRange"
-                :options="timeRangeOptions"
-                :aria-label="t('admin.dashboard.timeRange')"
-                class="min-w-[170px]"
-                @update:model-value="handleTimeRangeChange"
-              />
-            </div>
+            <label v-for="f in textFilters" :key="f.key" class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ f.label }}</span>
+              <input :value="filters[f.key]" type="text" class="input" :inputmode="f.key === 'client_ip' ? 'decimal' : undefined" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
+            </label>
           </template>
-          <template #actions>
-            <button type="button" class="btn btn-primary" :disabled="loading" @click="search">
-              {{ t('common.search') }}
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              :disabled="loading"
-              :aria-label="t('common.reset')"
-              v-tip="t('common.reset')"
-              @click="resetFilters"
-            >
-              <Icon name="x" size="sm" class="lg:mr-1.5" />
-              <span class="table-toolbar__label">{{ t('common.reset') }}</span>
-            </button>
-            <button
-              v-if="isSuperAdmin"
-              type="button"
-              class="btn btn-danger"
-              :aria-label="t('admin.audit.clearAll')"
-              v-tip="t('admin.audit.clearAll')"
-              @click="openClearDialog"
-            >
-              <Icon name="trash" size="sm" class="lg:mr-1.5" />
-              <span class="table-toolbar__label">{{ t('admin.audit.clearAll') }}</span>
+          <template #tags>
+            <UiChip v-for="chip in phoneChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeFilter(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: total.toLocaleString() }) }}</span>
+          </template>
+          <template v-if="isSuperAdmin" #actions>
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" data-test="audit-more" @click="openMore">
+              <Icon name="more" size="sm" />
             </button>
           </template>
         </TableToolbar>
-        </div>
       </template>
 
-      <!-- Table -->
       <template #table>
-        <DataTable
-          :scroll-label="t('admin.audit.title')"
-          :columns="columns"
-          :data="logs"
-          :loading="loading"
-          row-key="id"
+        <!-- From 768px the paper's first block: the search, the window (below 1280px, where the bar has no room), the
+             result and the method; "Filters" for the actor, the action, the address and the sign-in method. -->
+        <ListToolRow
+          v-if="!phone"
+          :search="filters.q"
+          :placeholder="t('admin.audit.filters.qPlaceholder')"
+          :label="t('admin.audit.filters.q')"
+          :range="pageRange"
+          :more-count="moreCount"
+          @update:search="onSearchInput"
+          @clear="clearMore"
         >
-          <!-- The frozen identity column: the time, the year left out within this year (the detail keeps it whole). -->
-          <template #cell-created_at="{ value }">
-            <span class="whitespace-nowrap tabular-nums text-gray-600 dark:text-gray-300">{{ formatListDateTime(value) }}</span>
+          <UiSegmented v-if="!wide" ref="rowRangeRef" size="sm" :model-value="timeRange" :options="rangeOptions" :aria-label="t('admin.dashboard.timeRange')" data-test="audit-range-seg" @update:model-value="onRange" />
+          <UiSegmented size="sm" :model-value="filters.success" :options="resultSegments" :aria-label="t('admin.audit.filters.result')" data-test="audit-result-seg" @update:model-value="setFilter('success', $event)" />
+          <Select size="sm" class="audit-method" :model-value="filters.method" :options="methodOptions" :aria-label="t('admin.audit.filters.method')" data-test="audit-method" @update:model-value="setFilter('method', $event)" />
+          <template #more>
+            <label v-for="f in textFilters" :key="f.key" class="ld-filter__row" :data-filter="f.key">
+              <span class="ld-filter__k">{{ f.label }}</span>
+              <input :value="filters[f.key]" type="text" class="input ld-filter__in" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
+            </label>
+            <div class="ld-filter__row" data-filter="auth_method">
+              <span class="ld-filter__k">{{ t('admin.audit.filters.authMethod') }}</span>
+              <Select size="sm" :model-value="filters.auth_method" :options="authMethodOptions" :aria-label="t('admin.audit.filters.authMethod')" @update:model-value="setFilter('auth_method', $event)" />
+            </div>
           </template>
+          <template v-if="isSuperAdmin" #tools>
+            <button type="button" class="ld-tool-icon" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="moreOpen ? 'true' : 'false'" v-tip="t('admin.listDesk.moreActions')" data-test="audit-more" @click="openMore">
+              <Icon name="more" size="sm" />
+            </button>
+          </template>
+        </ListToolRow>
 
-          <template #cell-actor="{ row }">
-            <div class="min-w-0 max-w-[220px]">
-              <div class="truncate font-medium text-gray-900 dark:text-white" :title="row.actor_email">
-                <template v-if="row.actor_email">{{ row.actor_email }}</template>
+        <div ref="tableAreaRef" class="ld-table audit-table relative flex min-h-0 flex-1 flex-col">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t('admin.audit.title')"
+            :columns="columns"
+            :data="logs"
+            :loading="loading"
+            row-key="id"
+            :row-class="rowClass"
+            clickable-rows
+            @row-click="openDrawer"
+          >
+            <template #cell-created_at="{ value }">
+              <span class="ld-num audit-time">{{ formatListDateTime(value) }}</span>
+            </template>
+
+            <template #cell-actor="{ row }">
+              <div class="ld-c">
+                <span v-if="row.actor_email" class="ld-c__p">{{ row.actor_email }}</span>
                 <CellEmpty v-else />
+                <span class="ld-c__s">{{ row.actor_role }}<template v-if="row.auth_method"><span class="ld-sep">·</span>{{ authLabel(row.auth_method) }}</template></span>
               </div>
-              <div class="mt-0.5 truncate text-xs text-gray-400">
-                {{ row.actor_role }}<span v-if="row.auth_method"> · {{ authMethodLabel(row.auth_method) }}</span>
+            </template>
+
+            <template #cell-action="{ row }">
+              <div class="ld-c audit-action">
+                <span class="ld-c__p audit-code"><template v-for="(piece, i) in breakPoints(row.action)" :key="i">{{ piece }}<wbr /></template></span>
+                <span class="ld-c__s audit-code">{{ row.method }} <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #cell-action="{ row }">
-            <div class="min-w-0 max-w-xs">
-              <div class="truncate font-mono text-sm text-gray-800 dark:text-gray-200" :title="row.action">
-                {{ row.action }}
+            <template #cell-status_code="{ row }">
+              <div class="ld-c">
+                <span class="ld-state" :class="{ 'is-quiet': row.status_code < 400 }"><StatusDot :tone="statusTone(row.status_code)" />{{ resultText(row.status_code) }}</span>
+                <span class="ld-c__s ld-num">{{ row.status_code }}</span>
               </div>
-              <div class="mt-0.5 truncate font-mono text-xs text-gray-400" :title="`${row.method} ${row.path}`">
-                {{ row.method }} {{ row.path }}
+            </template>
+
+            <template #cell-latency_ms="{ value }">
+              <span class="ld-num">{{ value }} ms</span>
+            </template>
+
+            <template #cell-client_ip="{ value }">
+              <span v-if="value" class="audit-code">{{ value }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <template #header-actions>
+              <span class="sr-only">{{ t('common.actions') }}</span>
+            </template>
+            <template #cell-actions="{ row }">
+              <div class="ld-ops">
+                <button type="button" class="ld-op" :aria-label="t('admin.auditDesk.open')" v-tip="t('admin.auditDesk.open')" data-test="audit-open" @click.stop="openDrawer(row)">
+                  <Icon name="chevronRight" size="sm" />
+                </button>
               </div>
-            </div>
-          </template>
+            </template>
 
-          <template #cell-status_code="{ row }">
-            <span :class="statusBadgeClass(row.status_code)">
-              <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(row.status_code)"></span>
-              {{ row.status_code }}
-            </span>
-          </template>
+            <template #empty>
 
-          <template #cell-latency_ms="{ value }">
-            <span class="whitespace-nowrap text-gray-500 dark:text-gray-400">{{ value }} ms</span>
-          </template>
-
-          <template #cell-client_ip="{ value }">
-            <span v-if="value" class="whitespace-nowrap font-mono text-gray-600 dark:text-gray-300">{{ value }}</span>
-            <CellEmpty v-else />
-          </template>
-
-          <!-- One button, frozen at the right. On a phone the 44px column holds its icon alone in a 40px square (named by
-               aria-label), the header its icon; from 768px icon and text as before. Touch: 40px high either way. -->
-          <template #header-actions>
-            <span v-if="phone" role="img" class="inline-flex w-full justify-center text-gray-400 dark:text-gray-500" :aria-label="t('common.actions')">
-              <Icon name="eye" size="sm" aria-hidden="true" />
-            </span>
-            <span v-else>{{ t('common.actions') }}</span>
-          </template>
-          <template #cell-actions="{ row }">
-            <div :class="phone ? 'flex justify-center' : ''">
-              <button
-                type="button"
-                class="inline-flex items-center justify-center gap-1 font-medium text-primary-600 transition-colors hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:min-h-10"
-                :class="{ 'h-10 w-10 rounded-lg': phone }"
-                :aria-label="phone ? t('admin.audit.columns.detail') : undefined"
-                @click="openDetail(row.id)"
-              >
-                <Icon name="eye" size="sm" />
-                <span v-if="!phone">{{ t('admin.audit.columns.detail') }}</span>
-              </button>
-            </div>
-          </template>
-
-          <template #empty>
-            <div class="flex flex-col items-center py-8">
-              <Icon name="shield" size="xl" class="mb-4 text-gray-300 dark:text-dark-600" />
-              <p class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ t('admin.audit.empty') }}</p>
-            </div>
-          </template>
-        </DataTable>
+              <p class="tbl-empty" data-test="table-empty">{{ t('admin.audit.empty') }}</p>
+            </template>
+          </DataTable>
+        </div>
+        <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
+        <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
-      <!-- Pagination -->
-      <template #pagination>
-        <Pagination
-          v-if="total > 0"
-          :total="total"
-          :page="page"
-          :page-size="pageSize"
-          @update:page="onPageChange"
-          @update:pageSize="onPageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && total > 0" #pagination>
+        <Pagination :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
     </TablePageLayout>
 
-    <!-- Detail dialog -->
-    <BaseDialog
-      :show="detailVisible"
-      :title="t('admin.audit.detail.title')"
-      width="wide"
-      :close-on-click-outside="true"
-      @close="detailVisible = false"
-    >
-      <div v-if="detailLoading" class="flex items-center justify-center py-16">
-        <div class="flex flex-col items-center gap-3">
-          <div class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600"></div>
-          <div class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ t('common.loading') }}</div>
-        </div>
-      </div>
+    <AuditLogDrawer v-model:open="drawer.open" :log="drawerLog" :ids="rowIds" @navigate="(id: number) => (drawer.id = id)" />
 
-      <div v-else-if="detail" class="space-y-5 py-2">
-        <!-- Hero: action + result at a glance -->
-        <div class="rounded-2xl border border-gray-200 bg-gray-50/60 p-5 dark:border-dark-700 dark:bg-dark-900/60">
-          <div class="flex flex-wrap items-center gap-3">
-            <span :class="statusBadgeClass(detail.status_code)">
-              <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(detail.status_code)"></span>
-              {{ detail.status_code }} {{ statusText(detail.status_code) }}
-            </span>
-            <span class="break-all font-mono text-base font-semibold text-gray-900 dark:text-white">
-              {{ detail.action }}
-            </span>
-          </div>
+    <AuditRangePopover v-model:open="customOpen" :anchor="customAnchor" :start="customStartTime" :end="customEndTime" @apply="onCustomApply" />
 
-          <div class="mt-3 flex items-center gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-gray-200 dark:bg-dark-800 dark:ring-dark-600">
-            <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs font-bold text-gray-700 dark:bg-dark-700 dark:text-gray-200">
-              {{ detail.method }}
-            </span>
-            <span class="break-all font-mono text-xs text-gray-600 dark:text-gray-300">{{ detail.path }}</span>
-          </div>
-
-          <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <span class="inline-flex items-center gap-1.5">
-              <Icon name="clock" size="xs" />
-              {{ formatTime(detail.created_at) }}
-            </span>
-            <span>{{ t('admin.audit.detail.latency') }} {{ detail.latency_ms }} ms</span>
-            <span v-if="detail.request_id" class="inline-flex items-center gap-1">
-              {{ t('admin.audit.detail.requestId') }}
-              <span class="break-all font-mono">{{ detail.request_id }}</span>
-            </span>
-          </div>
-        </div>
-
-        <!-- Actor / auth / source -->
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-900">
-            <div class="text-xs font-bold uppercase tracking-wider text-gray-400">
-              {{ t('admin.audit.columns.actor') }}
-            </div>
-            <div class="mt-1 break-all text-sm font-medium text-gray-900 dark:text-white">
-              {{ detail.actor_email || '—' }}
-            </div>
-            <div class="mt-0.5 text-xs text-gray-400">{{ detail.actor_role }}</div>
-          </div>
-
-          <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-900">
-            <div class="text-xs font-bold uppercase tracking-wider text-gray-400">
-              {{ t('admin.audit.filters.authMethod') }}
-            </div>
-            <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">
-              {{ authMethodLabel(detail.auth_method) || '—' }}
-            </div>
-            <div v-if="detail.credential_masked" class="mt-0.5 break-all font-mono text-xs text-gray-400">
-              {{ detail.credential_masked }}
-            </div>
-          </div>
-
-          <div class="rounded-xl bg-gray-50 p-4 dark:bg-dark-900">
-            <div class="text-xs font-bold uppercase tracking-wider text-gray-400">
-              {{ t('admin.audit.columns.clientIp') }}
-            </div>
-            <div class="mt-1 break-all font-mono text-sm font-medium text-gray-900 dark:text-white">
-              {{ detail.client_ip || '—' }}
-            </div>
-          </div>
-        </div>
-
-        <!-- User-Agent -->
-        <section>
-          <h4 class="mb-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
-            {{ t('admin.audit.detail.userAgent') }}
-          </h4>
-          <div class="break-all rounded-xl bg-gray-50 p-3 font-mono text-xs leading-relaxed text-gray-600 dark:bg-dark-900 dark:text-gray-400">
-            {{ detail.user_agent || '—' }}
-          </div>
-        </section>
-
-        <!-- Request body (redacted) -->
-        <section v-if="detail.request_body">
-          <h4 class="mb-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
-            {{ t('admin.audit.detail.requestBody') }}
-          </h4>
-          <pre class="max-h-72 overflow-auto rounded-xl bg-gray-50 p-4 font-mono text-xs leading-relaxed text-gray-600 dark:bg-dark-900 dark:text-gray-400">{{ prettyBody(detail.request_body) }}</pre>
-        </section>
-
-        <!-- Extra -->
-        <section v-if="detail.extra && Object.keys(detail.extra).length">
-          <h4 class="mb-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
-            {{ t('admin.audit.detail.extra') }}
-          </h4>
-          <pre class="max-h-48 overflow-auto rounded-xl bg-gray-50 p-4 font-mono text-xs leading-relaxed text-gray-600 dark:bg-dark-900 dark:text-gray-400">{{ JSON.stringify(detail.extra, null, 2) }}</pre>
-        </section>
-      </div>
-    </BaseDialog>
-
-    <!-- Custom time range dialog (与 /admin/ops 时间下拉一致的自定义范围，支持时分) -->
-    <BaseDialog
-      :show="showCustomTimeRangeDialog"
-      :title="t('admin.ops.timeRange.custom')"
-      width="narrow"
-      @close="handleCustomTimeRangeCancel"
-    >
-      <div class="space-y-4 py-2">
-        <div>
-          <label class="input-label">{{ t('admin.ops.customTimeRange.startTime') }}</label>
-          <input v-model="customStartTimeInput" type="datetime-local" class="input" />
-        </div>
-        <div>
-          <label class="input-label">{{ t('admin.ops.customTimeRange.endTime') }}</label>
-          <input v-model="customEndTimeInput" type="datetime-local" class="input" />
-        </div>
-      </div>
-      <template #footer>
-        <button type="button" class="btn btn-secondary" @click="handleCustomTimeRangeCancel">
-          {{ t('common.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-primary"
-          :disabled="!customStartTimeInput || !customEndTimeInput"
-          @click="handleCustomTimeRangeConfirm"
-        >
-          {{ t('common.confirm') }}
-        </button>
-      </template>
-    </BaseDialog>
+    <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" :aria-label="t('admin.listDesk.moreActions')" @select="onMore" />
 
     <!-- Clear confirmation → step-up TOTP -->
     <ConfirmDialog
@@ -384,50 +185,46 @@
       @cancel="clearConfirmVisible = false"
     />
 
-    <!-- TOTP prompt for the clear operation -->
-    <BaseDialog
-      :show="clearTotpVisible"
-      :title="t('admin.audit.clearConfirm.totpTitle')"
-      width="narrow"
-      :z-index="60"
-      @close="cancelClearTotp"
-    >
-      <div class="py-2">
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('admin.audit.clearConfirm.totpHint') }}</p>
+    <BaseDialog :show="clearTotpVisible" :title="t('admin.audit.clearConfirm.totpTitle')" width="narrow" :z-index="60" @close="cancelClearTotp">
+      <div class="audit-totp">
+        <p class="audit-totp__hint">{{ t('admin.audit.clearConfirm.totpHint') }}</p>
         <input
           v-model.trim="clearTotpCode"
           type="text"
           inputmode="numeric"
           maxlength="6"
           autocomplete="one-time-code"
-          class="input mt-4 text-center text-lg tracking-[0.5em]"
+          class="input input--num audit-totp__in"
           placeholder="••••••"
+          :aria-label="t('admin.audit.clearConfirm.totpTitle')"
+          data-test="audit-totp"
           @keyup.enter="submitClear"
         />
       </div>
       <template #footer>
-        <button type="button" class="btn btn-secondary" :disabled="clearing" @click="cancelClearTotp">
-          {{ t('common.cancel') }}
-        </button>
-        <button
-          type="button"
-          class="btn btn-danger"
-          :disabled="clearing || clearTotpCode.length !== 6"
-          @click="submitClear"
-        >
-          {{ clearing ? t('common.loading') : t('admin.audit.clearAll') }}
-        </button>
+        <UiButton variant="secondary" :disabled="clearing" :label="t('common.cancel')" @click="cancelClearTotp" />
+        <UiButton variant="danger" :loading="clearing" :disabled="clearTotpCode.length !== 6" :label="t('admin.audit.clearAll')" data-test="audit-clear-submit" @click="submitClear" />
       </template>
     </BaseDialog>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+/**
+ * The audit log (batch 3 page guide §1, the list page after the accounts page): one paper holding the tool row, the
+ * table and the pager; from 1024px the page scrolls and the header sticks under the bar. Every filter of the old page
+ * is kept: the keyword, the window (presets back from now or a custom start and end), the result, the method, the
+ * actor's address, the action, the client address and the sign-in method. A row opens its record in the drawer; the
+ * super admin's "clear all" (confirm, then a TOTP code) is in the tool row's "more" menu.
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMediaQuery } from '@vueuse/core'
 import { adminAPI, type AuditLog } from '@/api/admin'
 import { totpAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -436,16 +233,34 @@ import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import StatusDot from '@/components/common/StatusDot.vue'
+import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import type { MenuItem } from '@/components/ui/types'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import AuditLogDrawer from '@/components/admin/audit/AuditLogDrawer.vue'
+import AuditRangePopover from '@/components/admin/audit/AuditRangePopover.vue'
+import { rangeQuery, shortLocal, type AuditRange } from '@/components/admin/audit/auditRange'
+import { auditAuthLabel, auditResultText, auditStatusTone, breakPoints } from '@/components/admin/audit/auditRows'
+import { useTableViewport } from '@/composables/useTableViewport'
+import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatListDateTime } from '@/utils/format'
+import { extractApiErrorMessage } from '@/utils/apiError'
 import { vTip } from '@/utils/tip'
 import { useAppStore } from '@/stores'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
+/** From 1280px the bar has room for the window beside the title (as the ops page). */
+const wide = useMediaQuery('(min-width: 1280px)')
 const appStore = useAppStore()
 const { isSuperAdmin } = useAdminPermission('audit_logs')
 
@@ -453,8 +268,12 @@ const loading = ref(false)
 const logs = ref<AuditLog[]>([])
 const total = ref(0)
 const page = ref(1)
-const pageSize = ref(20)
+const pageSize = ref(getPersistedPageSize())
+const updatedAt = ref<Date | null>(null)
+const barStamp = computed(() => (updatedAt.value ? stampTime(updatedAt.value) : null))
 
+type TextKey = 'actor_email' | 'action' | 'client_ip'
+type SelectKey = 'method' | 'auth_method' | 'success'
 const filters = reactive({
   q: '',
   actor_email: '',
@@ -465,232 +284,244 @@ const filters = reactive({
   success: ''
 })
 
-// 时间范围：预设窗口（同 /admin/ops 时间下拉）+ 自定义起止（datetime-local，支持时分）
-const timeRange = ref('')
+/* ---- the window ---- */
+const timeRange = ref<AuditRange>('')
 const customStartTime = ref('')
 const customEndTime = ref('')
-const showCustomTimeRangeDialog = ref(false)
-const customStartTimeInput = ref('')
-const customEndTimeInput = ref('')
+const customOpen = ref(false)
+const customAnchor = ref<HTMLElement | null>(null)
+const barRangeRef = ref<{ $el: HTMLElement } | null>(null)
+const rowRangeRef = ref<{ $el: HTMLElement } | null>(null)
+const sheetRangeRef = ref<HTMLElement | null>(null)
 
-const TIME_RANGE_MINUTES: Record<string, number> = {
-  '30m': 30,
-  '1h': 60,
-  '6h': 6 * 60,
-  '24h': 24 * 60,
-  '7d': 7 * 24 * 60,
-  '30d': 30 * 24 * 60
-}
+/** The segmented control writes the presets short, as the ops bar does (30m, 24h, 7d); menus and tags in words. */
+const presetLabel = (value: AuditRange) => (value ? t(`admin.ops.timeRange.${value}`) : t('admin.audit.filters.allTime'))
+const rangeOptions = computed(() =>
+  (['', '30m', '1h', '6h', '24h', '7d', '30d', 'custom'] as AuditRange[]).map((value) => ({
+    value,
+    label: !value ? t('admin.auditDesk.rangeAll') : value === 'custom' ? t('admin.ops.timeRange.custom') : value
+  }))
+)
+const rangeSelectOptions = computed(() => rangeOptions.value.map((o) => ({ value: o.value, label: presetLabel(o.value) })))
 
-const timeRangeOptions = computed(() => [
-  { value: '', label: t('admin.audit.filters.allTime') },
-  { value: '30m', label: t('admin.ops.timeRange.30m') },
-  { value: '1h', label: t('admin.ops.timeRange.1h') },
-  { value: '6h', label: t('admin.ops.timeRange.6h') },
-  { value: '24h', label: t('admin.ops.timeRange.24h') },
-  { value: '7d', label: t('admin.ops.timeRange.7d') },
-  { value: '30d', label: t('admin.ops.timeRange.30d') },
-  {
-    value: 'custom',
-    label:
-      timeRange.value === 'custom' && customStartTime.value && customEndTime.value
-        ? `${t('admin.ops.timeRange.custom')} (${formatCustomTimeRangeLabel(customStartTime.value, customEndTime.value)})`
-        : t('admin.ops.timeRange.custom')
-  }
-])
-
-function formatCustomTimeRangeLabel(startTime: string, endTime: string): string {
-  const fmt = (raw: string) => {
-    const d = new Date(raw)
-    if (Number.isNaN(d.getTime())) return raw
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  }
-  return `${fmt(startTime)} ~ ${fmt(endTime)}`
-}
-
-function toDatetimeLocal(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-function handleTimeRangeChange(val: string | number | boolean | null) {
-  const value = String(val ?? '')
+function onRange(value: AuditRange) {
   if (value === 'custom') {
-    // 预填：已有自定义值沿用，否则默认最近1小时（本地时区）
-    const now = new Date()
-    customStartTimeInput.value = customStartTime.value || toDatetimeLocal(new Date(now.getTime() - 60 * 60 * 1000))
-    customEndTimeInput.value = customEndTime.value || toDatetimeLocal(now)
-    showCustomTimeRangeDialog.value = true
+    const seg = (wide.value ? barRangeRef.value : rowRangeRef.value)?.$el
+    customAnchor.value = seg?.querySelector<HTMLElement>('.seg__opt[data-value="custom"]') ?? seg ?? sheetRangeRef.value
+    customOpen.value = true
     return
   }
   timeRange.value = value
+  customStartTime.value = ''
+  customEndTime.value = ''
   search()
 }
 
-function handleCustomTimeRangeConfirm() {
-  if (!customStartTimeInput.value || !customEndTimeInput.value) return
-  customStartTime.value = customStartTimeInput.value
-  customEndTime.value = customEndTimeInput.value
+function onCustomApply(start: string, end: string) {
+  customStartTime.value = start
+  customEndTime.value = end
   timeRange.value = 'custom'
-  showCustomTimeRangeDialog.value = false
   search()
 }
 
-function handleCustomTimeRangeCancel() {
-  // 未确认不改变当前时间范围；Select 是受控组件，展示值保持不变。
-  showCustomTimeRangeDialog.value = false
-}
-
-const columns = computed<Column[]>(() => [
-  { key: 'created_at', label: t('admin.audit.columns.time') },
-  { key: 'actor', label: t('admin.audit.columns.actor') },
-  { key: 'action', label: t('admin.audit.columns.action') },
-  { key: 'status_code', label: t('admin.audit.columns.result') },
-  { key: 'latency_ms', label: t('admin.audit.detail.latency') },
-  { key: 'client_ip', label: t('admin.audit.columns.clientIp') },
-  { key: 'actions', label: t('common.actions') }
-])
-
+/* ---- the filters ---- */
 const methodOptions = computed(() => [
   { value: '', label: t('admin.audit.filters.allMethods') },
-  { value: 'POST', label: 'POST' },
-  { value: 'PUT', label: 'PUT' },
-  { value: 'PATCH', label: 'PATCH' },
-  { value: 'DELETE', label: 'DELETE' },
-  { value: 'GET', label: 'GET' }
+  ...['POST', 'PUT', 'PATCH', 'DELETE', 'GET'].map((m) => ({ value: m, label: m }))
 ])
-
 const authMethodOptions = computed(() => [
   { value: '', label: t('admin.audit.filters.allAuthMethods') },
   { value: 'jwt', label: 'JWT' },
   { value: 'admin_api_key', label: 'Admin API Key' }
 ])
-
 const resultOptions = computed(() => [
   { value: '', label: t('admin.audit.filters.allResults') },
   { value: 'true', label: t('admin.audit.filters.resultSuccess') },
   { value: 'false', label: t('admin.audit.filters.resultFailure') }
 ])
+const resultSegments = computed(() => resultOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.auditDesk.rangeAll') })))
+const textFilters = computed<Array<{ key: TextKey; label: string }>>(() => [
+  { key: 'actor_email', label: t('admin.audit.filters.actorEmail') },
+  { key: 'action', label: t('admin.audit.filters.action') },
+  { key: 'client_ip', label: t('admin.audit.filters.clientIp') }
+])
+const moreCount = computed(() => [filters.actor_email, filters.action, filters.client_ip, filters.auth_method].filter(Boolean).length)
 
-function authMethodLabel(method: string): string {
-  const found = authMethodOptions.value.find((o) => o.value === method)
-  return found && found.value ? found.label : method
+function setFilter(key: SelectKey, value: unknown) {
+  const next = String(value ?? '')
+  if (filters[key] === next) return
+  filters[key] = next
+  search()
 }
 
-function toRFC3339(local: string): string | undefined {
-  if (!local) return undefined
-  const d = new Date(local)
-  if (Number.isNaN(d.getTime())) return undefined
-  return d.toISOString()
+function setText(key: TextKey, event: Event) {
+  const next = (event.target as HTMLInputElement).value.trim()
+  if (filters[key] === next) return
+  filters[key] = next
+  search()
 }
 
-function buildTimeRangeQuery(): { start_time?: string; end_time?: string } {
-  if (timeRange.value === 'custom') {
-    return {
-      start_time: toRFC3339(customStartTime.value),
-      end_time: toRFC3339(customEndTime.value)
-    }
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+function onSearchInput(value: string) {
+  filters.q = value
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(search, 300)
+}
+
+const optionLabel = (options: Array<{ value: string; label: string }>, value: string) => options.find((o) => o.value === value)?.label ?? value
+
+/** The chosen filters, as the bar's chips (the window only when custom: a preset is on its segmented control). */
+const barChips = computed<BarChip[]>(() => {
+  const out: BarChip[] = []
+  if (timeRange.value === 'custom' && customStartTime.value && customEndTime.value) {
+    out.push({ key: 'range', label: t('admin.auditDesk.rangeChip'), value: `${shortLocal(customStartTime.value)}–${shortLocal(customEndTime.value)}` })
   }
-  const minutes = TIME_RANGE_MINUTES[timeRange.value]
-  if (!minutes) return {}
-  return { start_time: new Date(Date.now() - minutes * 60 * 1000).toISOString() }
-}
+  if (filters.success) out.push({ key: 'success', label: t('admin.audit.filters.result'), value: optionLabel(resultOptions.value, filters.success) })
+  if (filters.method) out.push({ key: 'method', label: t('admin.audit.filters.method'), value: filters.method })
+  if (filters.auth_method) out.push({ key: 'auth_method', label: t('admin.audit.filters.authMethod'), value: optionLabel(authMethodOptions.value, filters.auth_method) })
+  for (const f of textFilters.value) if (filters[f.key]) out.push({ key: f.key, label: f.label, value: filters[f.key] })
+  return out
+})
+/** A phone has no window control in view: a preset window is a tag too. */
+const phoneChips = computed<BarChip[]>(() =>
+  timeRange.value && timeRange.value !== 'custom' ? [{ key: 'range', label: t('admin.auditDesk.rangeChip'), value: presetLabel(timeRange.value) }, ...barChips.value] : barChips.value
+)
 
-function buildQuery() {
-  return {
-    page: page.value,
-    page_size: pageSize.value,
-    q: filters.q || undefined,
-    actor_email: filters.actor_email || undefined,
-    action: filters.action || undefined,
-    client_ip: filters.client_ip || undefined,
-    method: filters.method || undefined,
-    auth_method: filters.auth_method || undefined,
-    success: filters.success || undefined,
-    ...buildTimeRangeQuery()
+function removeFilter(key: string) {
+  if (key === 'range') {
+    timeRange.value = ''
+    customStartTime.value = ''
+    customEndTime.value = ''
+  } else if (key in filters) {
+    filters[key as keyof typeof filters] = ''
   }
+  search()
 }
 
-async function fetchLogs() {
-  loading.value = true
-  try {
-    const res = await adminAPI.audit.list(buildQuery())
-    logs.value = res.items
-    total.value = res.total
-  } catch (err: any) {
-    appStore.showError(err?.message || t('admin.audit.loadFailed'))
-  } finally {
-    loading.value = false
-  }
-}
-
-function search() {
-  page.value = 1
-  fetchLogs()
-}
-
-function resetFilters() {
-  filters.q = ''
+function clearMore() {
   filters.actor_email = ''
   filters.action = ''
   filters.client_ip = ''
-  filters.method = ''
   filters.auth_method = ''
-  filters.success = ''
+  search()
+}
+
+function resetFilters() {
+  ;(Object.keys(filters) as Array<keyof typeof filters>).forEach((k) => (filters[k] = ''))
   timeRange.value = ''
   customStartTime.value = ''
   customEndTime.value = ''
   search()
 }
 
+/* ---- the list ---- */
+const columns = computed<Column[]>(() => [
+  { key: 'created_at', label: t('admin.audit.columns.time') },
+  { key: 'actor', label: t('admin.audit.columns.actor') },
+  { key: 'action', label: t('admin.audit.columns.action') },
+  { key: 'status_code', label: t('admin.audit.columns.result') },
+  { key: 'latency_ms', label: t('admin.audit.detail.latency'), class: 'text-right', headerClass: 'text-right' },
+  { key: 'client_ip', label: t('admin.audit.columns.clientIp') },
+  { key: 'actions', label: t('common.actions') }
+])
+
+const statusTone = auditStatusTone
+const resultText = (code: number) => auditResultText(code, t)
+const authLabel = auditAuthLabel
+
+function buildQuery() {
+  return {
+    page: page.value,
+    page_size: pageSize.value,
+    q: filters.q.trim() || undefined,
+    actor_email: filters.actor_email || undefined,
+    action: filters.action || undefined,
+    client_ip: filters.client_ip || undefined,
+    method: filters.method || undefined,
+    auth_method: filters.auth_method || undefined,
+    success: filters.success || undefined,
+    ...rangeQuery(timeRange.value, customStartTime.value, customEndTime.value)
+  }
+}
+
+let seq = 0
+async function fetchLogs() {
+  const mine = ++seq
+  loading.value = true
+  try {
+    const res = await adminAPI.audit.list(buildQuery())
+    if (mine !== seq) return
+    logs.value = res.items
+    total.value = res.total
+    updatedAt.value = new Date()
+  } catch (err) {
+    if (mine === seq) appStore.showError(extractApiErrorMessage(err, t('admin.audit.loadFailed')))
+  } finally {
+    if (mine === seq) loading.value = false
+  }
+}
+
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
+const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
+
+function search() {
+  clearTimeout(searchTimer)
+  page.value = 1
+  backToList()
+  void fetchLogs()
+}
+
 function onPageChange(p: number) {
   page.value = p
-  fetchLogs()
+  backToList()
+  void fetchLogs()
 }
 
-function onPageSizeChange(ps: number) {
-  pageSize.value = ps
+function onPageSizeChange(size: number) {
+  pageSize.value = size
   page.value = 1
-  fetchLogs()
+  backToList()
+  void fetchLogs()
 }
 
-// Detail dialog
-const detailVisible = ref(false)
-const detailLoading = ref(false)
-const detail = ref<AuditLog | null>(null)
+const pageRange = computed(() => ({
+  from: total.value ? (page.value - 1) * pageSize.value + 1 : 0,
+  to: Math.min(page.value * pageSize.value, total.value),
+  total: total.value
+}))
 
-async function openDetail(id: number) {
-  detailVisible.value = true
-  detailLoading.value = true
-  detail.value = null
-  try {
-    detail.value = await adminAPI.audit.get(id)
-  } catch (err: any) {
-    appStore.showError(err?.message || t('admin.audit.loadFailed'))
-    detailVisible.value = false
-  } finally {
-    detailLoading.value = false
-  }
+/* ---- the drawer ---- */
+const drawer = reactive({ open: false, id: 0 })
+const rowIds = computed(() => logs.value.map((l) => l.id))
+const drawerLog = computed(() => logs.value.find((l) => l.id === drawer.id) ?? null)
+function openDrawer(row: AuditLog) {
+  drawer.id = row.id
+  drawer.open = true
+}
+const rowClass = (row: AuditLog) => (drawer.open && drawer.id === row.id ? 'is-active' : '')
+
+/* ---- "more": clear all, confirm → TOTP → clear ---- */
+const moreOpen = ref(false)
+const moreAnchor = ref<HTMLElement | null>(null)
+const moreItems = computed<MenuItem[]>(() => [{ key: 'clear', label: t('admin.audit.clearAll'), icon: 'trash', danger: true }])
+function openMore(event: MouseEvent) {
+  moreAnchor.value = event.currentTarget as HTMLElement
+  moreOpen.value = !moreOpen.value
+}
+function onMore(item: MenuItem) {
+  if (item.key === 'clear') void openClearDialog()
 }
 
-function prettyBody(body: string): string {
-  try {
-    return JSON.stringify(JSON.parse(body), null, 2)
-  } catch {
-    return body
-  }
-}
-
-// Clear-all flow: confirm → TOTP → clear
 const clearConfirmVisible = ref(false)
 const clearTotpVisible = ref(false)
 const clearTotpCode = ref('')
 const clearing = ref(false)
 const checkingTotpStatus = ref(false)
 
-// 与其他敏感操作一致：未启用 2FA 时直接提示去个人资料启用 TOTP，
-// 而不是弹出一个无法完成的验证码输入框（后端会以 TOTP_NOT_SETUP 拒绝）。
+// As every sensitive action: without 2FA say so (the backend would refuse with TOTP_NOT_SETUP) instead of asking for
+// a code that cannot be given.
 async function openClearDialog() {
   if (checkingTotpStatus.value) return
   checkingTotpStatus.value = true
@@ -700,8 +531,8 @@ async function openClearDialog() {
       appStore.showError(t('stepUp.notEnabled'))
       return
     }
-  } catch (err: any) {
-    appStore.showError(err?.message || t('admin.audit.loadFailed'))
+  } catch (err) {
+    appStore.showError(extractApiErrorMessage(err, t('admin.audit.loadFailed')))
     return
   } finally {
     checkingTotpStatus.value = false
@@ -728,51 +559,52 @@ async function submitClear() {
     clearTotpVisible.value = false
     appStore.showSuccess(t('admin.audit.clearConfirm.success', { count: res.deleted }))
     search()
-  } catch (err: any) {
-    appStore.showError(err?.message || t('admin.audit.clearConfirm.failed'))
+  } catch (err) {
+    appStore.showError(extractApiErrorMessage(err, t('admin.audit.clearConfirm.failed')))
     clearTotpCode.value = ''
   } finally {
     clearing.value = false
   }
 }
 
-// Helpers
-function formatTime(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString()
-}
-
-function statusText(status: number): string {
-  return status < 400 ? t('admin.audit.filters.resultSuccess') : t('admin.audit.filters.resultFailure')
-}
-
-function statusBadgeClass(status: number): string {
-  const base = 'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold '
-  if (status >= 500) return base + 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-  if (status >= 400) return base + 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
-  return base + 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
-}
-
-function statusDotClass(status: number): string {
-  if (status >= 500) return 'bg-red-500'
-  if (status >= 400) return 'bg-amber-500'
-  return 'bg-green-500'
-}
-
 onMounted(fetchLogs)
+onBeforeUnmount(() => clearTimeout(searchTimer))
+
 </script>
 
 <style scoped>
-/* From 1024px the fields flow beside the search in one wrapping group, everything aligned on the inputs' bottom edge,
-   as the page had before the shared toolbar (7p-1). */
-@media (min-width: 1024px) {
-  .audit-filters :deep(.table-toolbar),
-  .audit-filters :deep(.table-toolbar__main) {
-    align-items: flex-end;
-  }
-  .audit-filters :deep(.table-toolbar__filters) {
-    display: contents;
-  }
+.audit-code {
+  font-family: var(--tp-code, var(--font-mono));
+  overflow-wrap: anywhere;
+}
+.audit-time {
+  color: var(--ink-2);
+}
+.audit-action {
+  min-width: 240px;
+  max-width: 440px;
+  white-space: normal;
+}
+.audit-method {
+  width: 136px;
+}
+.audit-table :deep(td:nth-child(2)) {
+  min-width: 180px;
+}
+.audit-totp {
+  display: grid;
+  gap: 14px;
+  padding: 4px 0;
+}
+.audit-totp__hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.audit-totp__in {
+  height: 44px;
+  font-size: 18px;
+  letter-spacing: 0.5em;
+  text-align: center;
 }
 </style>

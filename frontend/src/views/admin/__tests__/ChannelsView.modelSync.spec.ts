@@ -7,6 +7,7 @@ import {
   setPlatformCatalog
 } from '@/constants/platformCatalog'
 import ChannelsView from '@/views/admin/ChannelsView.vue'
+import { PageBarStub } from './paperDeskStubs'
 
 const { listChannels, getGroups, syncPricingModels, showSuccess, showError } = vi.hoisted(() => ({
   listChannels: vi.fn(),
@@ -43,6 +44,7 @@ function mountView() {
           props: ['show'],
           template: '<section v-if="show"><slot /><slot name="footer" /></section>'
         }),
+        PageBar: PageBarStub,
         PricingEntryCard: defineComponent({
           props: ['entry'],
           template: '<div class="pricing-entry">{{ entry.models.join(", ") }}</div>'
@@ -70,7 +72,7 @@ async function enablePlatform(wrapper: ReturnType<typeof mountView>, platform: s
   const label = wrapper.findAll('label').find(label => label.text() === `admin.groups.platforms.${platform}`)
   expect(label).toBeDefined()
   await label!.get('input[type="checkbox"]').setValue(true)
-  await wrapper.findAll('button.channel-tab').find(button => button.text() === `admin.groups.platforms.${platform}`)!.trigger('click')
+  await wrapper.findAll('button.cv-tab').find(button => button.text() === `admin.groups.platforms.${platform}`)!.trigger('click')
 }
 
 function visibleSyncButtons(wrapper: ReturnType<typeof mountView>) {

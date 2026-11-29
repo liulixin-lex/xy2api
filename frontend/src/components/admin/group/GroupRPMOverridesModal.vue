@@ -61,7 +61,7 @@
           </div>
           <button
             type="button"
-            class="btn btn-primary shrink-0"
+            class="btn btn--primary shrink-0"
             :disabled="!selectedUser || newRpm == null || !Number.isInteger(newRpm) || newRpm < 0"
             @click="handleAddLocal"
           >
@@ -124,7 +124,7 @@
                     <td class="px-3 py-2 text-gray-600 dark:text-gray-400">{{ entry.user_email }}</td>
                     <td class="whitespace-nowrap px-3 py-2 text-gray-400 dark:text-gray-500">{{ entry.user_id }}</td>
                     <td class="whitespace-nowrap px-3 py-2 text-gray-900 dark:text-white">{{ entry.user_name || '-' }}</td>
-                    <td class="max-w-[160px] truncate px-3 py-2 text-gray-500 dark:text-gray-400" :title="entry.user_notes">{{ entry.user_notes || '-' }}</td>
+                    <td class="max-w-[200px] wrap-anywhere px-3 py-2 text-gray-500 dark:text-gray-400">{{ entry.user_notes || '-' }}</td>
                     <td class="whitespace-nowrap px-3 py-2">
                       <span
                         :class="[
@@ -192,7 +192,7 @@
           <button
             v-if="isDirty"
             type="button"
-            class="btn btn-primary btn-sm px-4 py-1.5"
+            class="btn btn--primary btn-sm px-4 py-1.5"
             :disabled="saving"
             @click="handleSave"
           >

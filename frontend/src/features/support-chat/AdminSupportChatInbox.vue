@@ -1,20 +1,18 @@
 <template>
-  <div class="flex flex-col gap-4 lg:h-[calc(100vh-64px-4rem)]" data-testid="chat-inbox">
+  <div class="flex flex-col gap-4 sci-root" data-testid="chat-inbox">
     <slot name="header" />
 
-    <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[20rem_minmax(0,1fr)_18rem]">
+    <div class="grid min-h-0 flex-1 gap-3 lg:grid-cols-[20rem_minmax(0,1fr)_18rem]">
       <!-- List -->
-      <section v-show="wide || !selectedId" class="card flex min-h-[24rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-list">
-        <div class="space-y-3 border-b border-gray-100 p-3 dark:border-dark-700">
+      <section v-show="wide || !selectedId" class="paper sci-paper flex min-h-[24rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-list">
+        <div class="sci-head space-y-3 p-3">
           <div class="flex flex-wrap gap-1" role="group" :aria-label="t('supportChat.admin.filterLabel')">
             <button
               v-for="option in filterOptions"
               :key="option.value"
               type="button"
-              class="rounded-lg px-2.5 py-1 text-xs font-medium transition-colors"
-              :class="filter === option.value
-                ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
-                : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-white'"
+              class="sci-filter"
+              :class="{ 'is-on': filter === option.value }"
               :aria-pressed="filter === option.value"
               data-testid="chat-filter"
               :data-value="option.value"
@@ -33,39 +31,39 @@
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto">
           <div v-if="listLoading && !chats.length" class="space-y-2 p-3" aria-busy="true">
-            <div v-for="index in 4" :key="index" class="h-14 animate-pulse rounded-xl bg-gray-100 dark:bg-dark-800"></div>
+            <div v-for="index in 4" :key="index" class="sci-skel h-14 animate-pulse"></div>
           </div>
-          <p v-else-if="!chats.length" class="p-6 text-center text-sm text-gray-500 dark:text-gray-400" data-testid="chat-inbox-empty">
+          <p v-else-if="!chats.length" class="sci-muted p-6 text-center text-sm" data-testid="chat-inbox-empty">
             {{ t('supportChat.admin.empty') }}
           </p>
           <ul v-else>
             <li v-for="chat in chats" :key="chat.id">
               <button
                 type="button"
-                class="block w-full border-b border-gray-50 px-3 py-2.5 text-left transition-colors hover:bg-gray-50 dark:border-dark-800 dark:hover:bg-dark-800"
-                :class="chat.id === selectedId ? 'bg-primary-50/60 dark:bg-primary-900/20' : ''"
+                class="sci-row block w-full px-3 py-2.5 text-left"
+                :class="{ 'is-active': chat.id === selectedId }"
                 data-testid="chat-row"
                 :data-id="chat.id"
                 @click="select(chat.id)"
               >
                 <div class="flex items-center gap-2">
-                  <span v-if="chat.unread" class="h-2 w-2 shrink-0 rounded-full bg-red-500" :title="t('supportChat.admin.unread')" data-testid="chat-row-unread"></span>
-                  <span class="min-w-0 flex-1 truncate text-sm font-medium" :class="chat.user.deleted ? 'text-gray-400 line-through' : 'text-gray-900 dark:text-white'">
+                  <span v-if="chat.unread" class="sci-unread shrink-0" :title="t('supportChat.admin.unread')" data-testid="chat-row-unread"></span>
+                  <span class="sci-who min-w-0 flex-1 text-sm font-medium" :class="{ 'is-deleted': chat.user.deleted }">
                     {{ chat.user.email || chat.user.username || `#${chat.user_id}` }}
                   </span>
-                  <Icon v-if="chat.blocked" name="ban" size="xs" class="shrink-0 text-red-500" :title="t('supportChat.admin.blockedBadge')" />
-                  <span class="shrink-0 text-[11px] text-gray-400">{{ formatRelativeTime(chat.last_message_at) }}</span>
+                  <Icon v-if="chat.blocked" name="ban" size="xs" class="sci-err shrink-0" :title="t('supportChat.admin.blockedBadge')" />
+                  <span class="sci-muted sci-time shrink-0">{{ formatRelativeTime(chat.last_message_at) }}</span>
                 </div>
-                <p class="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{{ previewText(chat) }}</p>
-                <p v-if="chat.status === 'open' && chat.waiting_since" class="mt-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400" data-testid="chat-row-waiting">
+                <p class="sci-preview mt-0.5 text-xs">{{ previewText(chat) }}</p>
+                <p v-if="chat.status === 'open' && chat.waiting_since" class="sci-warn sci-time mt-0.5 font-medium" data-testid="chat-row-waiting">
                   {{ t('supportChat.admin.waitingFor', { minutes: minutesSince(chat.waiting_since, now) }) }}
                 </p>
-                <p v-else-if="chat.status === 'resolved'" class="mt-0.5 text-[11px] text-gray-400">{{ t('supportChat.status.resolved') }}</p>
+                <p v-else-if="chat.status === 'resolved'" class="sci-muted sci-time mt-0.5">{{ t('supportChat.status.resolved') }}</p>
               </button>
             </li>
           </ul>
         </div>
-        <div v-if="total > pageSize" class="flex items-center justify-between border-t border-gray-100 px-3 py-2 text-xs text-gray-500 dark:border-dark-700">
+        <div v-if="total > pageSize" class="sci-foot flex items-center justify-between px-3 py-2 text-xs">
           <button type="button" class="btn btn-secondary btn-sm" :disabled="page <= 1" @click="changePage(page - 1)">{{ t('supportChat.admin.prev') }}</button>
           <span>{{ page }} / {{ Math.ceil(total / pageSize) }}</span>
           <button type="button" class="btn btn-secondary btn-sm" :disabled="page * pageSize >= total" @click="changePage(page + 1)">{{ t('supportChat.admin.next') }}</button>
@@ -73,13 +71,13 @@
       </section>
 
       <!-- Thread -->
-      <section v-show="wide || selectedId" class="card flex min-h-[32rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-thread">
+      <section v-show="wide || selectedId" class="paper sci-paper flex min-h-[32rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-thread">
         <template v-if="selectedId">
-          <header class="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-dark-700">
+          <header class="sci-head flex flex-wrap items-center gap-2 px-4 py-3">
             <button
               v-if="!wide"
               type="button"
-              class="-ml-1 rounded-lg p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:hover:bg-dark-700 dark:hover:text-white"
+              class="icon-btn -ml-1"
               :aria-label="t('supportChat.admin.back')"
               data-testid="chat-back"
               @click="select(0)"
@@ -87,8 +85,8 @@
               <Icon name="arrowLeft" size="md" />
             </button>
             <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-semibold text-gray-900 dark:text-white">{{ detail?.user.email || detail?.user.username || `#${selectedId}` }}</p>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
+              <p class="sci-who text-sm font-semibold">{{ detail?.user.email || detail?.user.username || `#${selectedId}` }}</p>
+              <p class="sci-muted text-xs">
                 {{ detail ? t(`supportChat.status.${detail.status}`) : '' }}<template v-if="detail?.blocked"> · {{ t('supportChat.admin.blockedBadge') }}</template>
               </p>
             </div>
@@ -127,7 +125,7 @@
           />
           <SupportChatComposer v-if="canManage" :placeholder="t('supportChat.admin.replyPlaceholder')" @send="onSend" />
         </template>
-        <div v-else class="flex flex-1 items-center justify-center p-6 text-sm text-gray-500 dark:text-gray-400" data-testid="chat-inbox-placeholder">
+        <div v-else class="sci-muted flex flex-1 items-center justify-center p-6 text-sm" data-testid="chat-inbox-placeholder">
           {{ t('supportChat.admin.pick') }}
         </div>
       </section>
@@ -135,7 +133,7 @@
       <!-- User card -->
       <aside v-if="detail && (wide || selectedId)" class="space-y-4 lg:min-h-0 lg:overflow-y-auto">
         <AdminSupportUserCard :user="detail.user" :user-id="detail.user_id">
-          <p v-if="detail.blocked && detail.blocked_reason" class="mt-3 rounded-lg bg-red-50 px-2 py-1 text-xs text-red-700 dark:bg-red-900/30 dark:text-red-300">
+          <p v-if="detail.blocked && detail.blocked_reason" class="sci-err sci-reason text-xs">
             {{ detail.blocked_reason }}
           </p>
         </AdminSupportUserCard>
@@ -471,3 +469,99 @@ onBeforeUnmount(() => {
   thread.reset()
 })
 </script>
+
+<style scoped>
+/* The chat inbox on the redesign's paper (batch 3): square papers, the rows between hairlines, the chosen chat in the
+   accent tint with its 2px edge, every name and preview written whole (wrapping), colours from the status tokens. */
+@media (min-width: 1024px) {
+  .sci-root {
+    height: calc(100vh - var(--bar-stick-top, 12px) - var(--bar-h, 48px) - 40px);
+  }
+}
+.sci-paper {
+  border-radius: 0;
+}
+.sci-head {
+  border-bottom: 1px solid var(--line);
+}
+.sci-foot {
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.sci-filter {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.sci-filter:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.sci-filter.is-on {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.sci-filter:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.sci-skel {
+  background: var(--surface-raised);
+}
+.sci-row {
+  border-bottom: 1px solid var(--line);
+}
+.sci-row:hover {
+  background: var(--surface-hover);
+}
+.sci-row.is-active {
+  background: color-mix(in oklab, var(--surface-base) 91%, var(--accent));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.sci-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sci-unread {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--err);
+}
+.sci-who {
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+}
+.sci-who.is-deleted {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.sci-preview {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.sci-time {
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+}
+.sci-muted {
+  color: var(--ink-3);
+}
+.sci-warn {
+  color: var(--warn-ink);
+}
+.sci-err {
+  color: var(--err-ink);
+}
+.sci-reason {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+</style>
+

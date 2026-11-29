@@ -1,198 +1,294 @@
 <template>
   <AppLayout>
-    <div class="space-y-4">
-      <!-- Filters -->
-      <div class="card p-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex-1 sm:max-w-64">
-            <input v-model="orderSearch" type="text" :placeholder="t('payment.admin.searchOrders')" class="input" @input="debounceLoadOrders" />
-          </div>
-          <Select v-model="orderFilters.status" :options="statusFilterOptions" class="w-36" @change="loadOrders" />
-          <Select v-model="orderFilters.payment_type" :options="paymentTypeFilterOptions" class="w-40" @change="loadOrders" />
-          <Select v-model="orderFilters.order_type" :options="orderTypeFilterOptions" class="w-36" @change="loadOrders" />
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
-            <button @click="loadOrders" :disabled="ordersLoading" class="btn btn-secondary" :title="t('common.refresh')" :aria-label="t('common.refresh')">
-              <Icon name="refresh" size="md" :class="ordersLoading ? 'animate-spin' : ''" />
-            </button>
-          </div>
-        </div>
-      </div>
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh; the chosen filters as chips. -->
+    <PageBar :stamp="barStamp" :refreshing="ordersLoading">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeChip" />
+      </template>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="ordersLoading" data-test="orders-refresh" @click="loadOrders" />
+      </template>
+    </PageBar>
 
-      <!-- Table -->
-      <OrderTable :orders="orders" :loading="ordersLoading" show-user show-checkout-mode :scroll-label="t('nav.orderManagement')">
-        <template #actions="{ row }">
-          <!-- A phone: the buttons wrap within the screen width less the ID, the page's 16px margins and 24px of cell padding, so
-               with the table scrolled all the way none sits under the frozen columns. -->
-          <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2 max-md:flex-wrap max-md:max-w-[calc(100vw_-_58px_-_var(--table-identity-width))]">
-            <button @click="showOrderDetail(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-dark-600">
-              <Icon name="eye" size="sm" />
-              {{ t('common.view') }}
-            </button>
-            <button v-if="canManage && row.status === 'PENDING'" @click="handleCancelOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-900/20">
-              <Icon name="x" size="sm" />
-              {{ t('payment.orders.cancel') }}
-            </button>
-            <button v-if="canRefund && row.status === 'FAILED'" @click="handleRetryOrder(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-900/20">
-              <Icon name="refresh" size="sm" />
-              {{ t('payment.admin.retry') }}
-            </button>
-            <template v-if="row.status === 'REFUND_REQUESTED'">
-              <span v-if="row.refund_amount" class="rounded-full bg-purple-100 px-1.5 py-0.5 text-xs font-medium text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">{{ creditedAmountSymbol }}{{ row.refund_amount.toFixed(2) }}</span>
-              <button v-if="canRefund" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
-                <Icon name="check" size="sm" />
-                {{ t('payment.admin.approveRefund') }}
-              </button>
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the search, the three filters in the bottom sheet. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="barChips.length" @clear-filters="clearFilters">
+          <template #search>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.ordersDesk.search') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="orderSearch" type="text" :placeholder="t('admin.ordersDesk.search')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('payment.orders.status') }}</span>
+              <Select :model-value="orderFilters.status" :options="statusFilterOptions" :aria-label="t('payment.orders.status')" @update:model-value="setFilter('status', $event)" />
+            </div>
+            <div class="ld-sheet__field" data-filter="payment_type">
+              <span class="ld-sheet__k">{{ t('payment.orders.paymentMethod') }}</span>
+              <Select :model-value="orderFilters.payment_type" :options="paymentTypeFilterOptions" :aria-label="t('payment.orders.paymentMethod')" @update:model-value="setFilter('payment_type', $event)" />
+            </div>
+            <div class="ld-sheet__field" data-filter="order_type">
+              <span class="ld-sheet__k">{{ t('payment.admin.orderType') }}</span>
+              <Select :model-value="orderFilters.order_type" :options="orderTypeFilterOptions" :aria-label="t('payment.admin.orderType')" @update:model-value="setFilter('order_type', $event)" />
+            </div>
+          </template>
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: orderPagination.total.toLocaleString() }) }}</span>
+          </template>
+        </TableToolbar>
+      </template>
+
+      <template #table>
+        <!-- From 768px the paper's first block: the search, the type, the status, the method. -->
+        <ListToolRow v-if="!phone" :search="orderSearch" :placeholder="t('admin.ordersDesk.search')" :range="pageRange" :sort-hint="null" @update:search="onSearchInput">
+          <UiSegmented size="sm" :model-value="orderFilters.order_type" :options="orderTypeSegments" :aria-label="t('payment.admin.orderType')" data-test="orders-type-seg" @update:model-value="setFilter('order_type', $event)" />
+          <Select size="sm" class="orders-filter" :model-value="orderFilters.status" :options="statusFilterOptions" :aria-label="t('payment.orders.status')" data-filter="status" @update:model-value="setFilter('status', $event)" />
+          <Select size="sm" class="orders-filter" :model-value="orderFilters.payment_type" :options="paymentTypeFilterOptions" :aria-label="t('payment.orders.paymentMethod')" data-filter="payment_type" @update:model-value="setFilter('payment_type', $event)" />
+        </ListToolRow>
+
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t('nav.orderManagement')"
+            :columns="columns"
+            :data="orders"
+            :loading="ordersLoading"
+            row-key="id"
+            :row-class="rowClass"
+            clickable-rows
+            :sticky-actions-column="!phone"
+            @row-click="onRowClick"
+          >
+            <!-- The order: its number and type, then the merchant's trade number. -->
+            <template #cell-id="{ row }">
+              <TableIdentityCell v-if="phone" :secondary="row.out_trade_no">
+                <template #primary><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</template>
+              </TableIdentityCell>
+              <div v-else class="ld-c">
+                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
+                <span class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
+              </div>
             </template>
-            <button v-else-if="canRefund && row.status === 'REFUND_FAILED'" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-purple-600 hover:bg-purple-50 dark:text-purple-400 dark:hover:bg-purple-900/20">
-              <Icon name="refresh" size="sm" />
-              {{ t('payment.admin.retryRefund') }}
-            </button>
-            <button v-else-if="canRefund && row.status === 'REFUND_PENDING'" :disabled="refundQueryingIds.has(row.id)" @click="handleQueryRefund(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-orange-600 hover:bg-orange-50 disabled:opacity-60 dark:text-orange-400 dark:hover:bg-orange-900/20">
-              <Icon name="refresh" size="sm" :class="refundQueryingIds.has(row.id) ? 'animate-spin' : ''" />
-              {{ t('payment.admin.queryRefundStatus') }}
-            </button>
-            <button v-else-if="canRefund && (row.status === 'COMPLETED' || row.status === 'PARTIALLY_REFUNDED')" @click="openRefundDialog(row)" class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium [@media(pointer:coarse)]:min-h-10 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20">
-              <Icon name="dollar" size="sm" />
-              {{ t('payment.admin.refund') }}
-            </button>
-          </div>
-        </template>
-      </OrderTable>
-      <Pagination v-if="orderPagination.total > 0" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
-    </div>
-
-    <!-- Order Detail Dialog -->
-    <BaseDialog :show="showDetailDialog" :title="t('payment.admin.orderDetail')" width="wide" @close="showDetailDialog = false">
-      <div v-if="selectedOrder" class="space-y-4">
-        <div class="grid grid-cols-2 gap-4">
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderId') }}</p><p class="font-mono text-sm font-medium text-gray-900 dark:text-white">#{{ selectedOrder.id }}</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderNo') }}</p><p class="text-sm font-medium text-gray-900 dark:text-white">{{ selectedOrder.out_trade_no }}</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.status') }}</p><OrderStatusBadge :status="selectedOrder.status" /></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.amount') }}</p><p class="text-sm font-medium text-gray-900 dark:text-white">{{ creditedAmountSymbol }}{{ selectedOrder.amount.toFixed(2) }}</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</p><p class="text-sm font-medium text-gray-900 dark:text-white">{{ paymentAmountSymbol(selectedOrder) }}{{ selectedOrder.pay_amount.toFixed(2) }}</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.paymentMethod') }}</p><p class="text-sm text-gray-700 dark:text-gray-300">{{ t(paymentMethodLabelKey(selectedOrder.payment_type, true), selectedOrder.payment_type) }}</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.feeRate') }}</p><p class="text-sm text-gray-700 dark:text-gray-300">{{ selectedOrder.fee_rate }}%</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.orders.createdAt') }}</p><p class="text-sm text-gray-700 dark:text-gray-300">{{ formatDateTime(selectedOrder.created_at) }}</p></div>
-          <div><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.expiresAt') }}</p><p class="text-sm text-gray-700 dark:text-gray-300">{{ formatDateTime(selectedOrder.expires_at) }}</p></div>
-          <div v-if="selectedOrder.paid_at"><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.paidAt') }}</p><p class="text-sm text-gray-700 dark:text-gray-300">{{ formatDateTime(selectedOrder.paid_at) }}</p></div>
-          <div v-if="selectedOrder.refund_amount"><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.refundAmount') }}</p><p class="text-sm font-medium text-red-600 dark:text-red-400">{{ creditedAmountSymbol }}{{ selectedOrder.refund_amount.toFixed(2) }}</p></div>
-          <div v-if="selectedOrder.refund_reason" class="col-span-2"><p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.refundReason') }}</p><p class="text-sm text-gray-700 dark:text-gray-300">{{ selectedOrder.refund_reason }}</p></div>
-          <!-- Refund request info -->
-          <div v-if="selectedOrder.refund_requested_at" class="col-span-2 border-t border-gray-200 pt-3 dark:border-dark-600">
-            <p class="mb-2 text-xs font-medium text-purple-600 dark:text-purple-400">{{ t('payment.admin.refundRequestInfo') }}</p>
-            <div class="grid grid-cols-2 gap-4">
-              <div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.refundRequestedAt') }}</p>
-                <p class="text-sm text-gray-700 dark:text-gray-300">{{ formatDateTime(selectedOrder.refund_requested_at) }}</p>
+            <template #cell-user_email="{ row }">
+              <div class="ld-c">
+                <span class="ld-c__p">{{ row.user_email || row.user_name || '#' + row.user_id }}</span>
+                <span v-if="row.user_notes" class="ld-c__s">{{ row.user_notes }}</span>
               </div>
-              <div>
-                <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.refundRequestedBy') }}</p>
-                <p class="text-sm text-gray-700 dark:text-gray-300">#{{ selectedOrder.refund_requested_by }}</p>
+            </template>
+            <!-- Paid, then what was credited (with its bonus) and the fee when they differ. -->
+            <template #cell-pay_amount="{ row }">
+              <div class="ld-c ld-c--end">
+                <span class="ld-c__p ld-num">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
+                <span v-if="paidSub(row)" class="ld-c__s ld-num">{{ paidSub(row) }}</span>
               </div>
-              <div class="col-span-2">
-                <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.refundRequestReason') }}</p>
-                <p class="text-sm text-gray-700 dark:text-gray-300">{{ selectedOrder.refund_request_reason }}</p>
+            </template>
+            <template #cell-payment_type="{ row }">
+              <span>{{ t(paymentMethodLabelKey(row.payment_type, true), row.payment_type) }}</span>
+            </template>
+            <template #cell-status="{ row }">
+              <div class="ld-c">
+                <OrderStatusText :status="row.status" />
+                <span v-if="row.status === 'REFUND_REQUESTED' && row.refund_amount" class="ld-c__s ld-num" data-test="order-refund-requested">{{ t('admin.ordersDesk.refundRequested', { amount: creditedAmountSymbol + row.refund_amount.toFixed(2) }) }}</span>
               </div>
-            </div>
-          </div>
+            </template>
+            <template #cell-created_at="{ value }">
+              <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+            </template>
+            <!-- The one action the order's state offers; the order's number (or the row) opens its drawer. -->
+            <template #cell-actions="{ row }">
+              <div class="ld-ops">
+                <button
+                  v-if="rowAction(row)"
+                  type="button"
+                  class="ld-op cd-op--text"
+                  :class="{ 'cd-op--danger': rowAction(row)?.key === 'refund' }"
+                  :disabled="actingIds.has(row.id)"
+                  :data-test="`order-${rowAction(row)?.key}`"
+                  @click="act(rowAction(row)!.key, row)"
+                >
+                  <Icon :name="rowAction(row)!.icon" size="sm" :class="{ 'animate-spin': rowAction(row)?.key === 'queryRefund' && actingIds.has(row.id) }" />
+                  {{ t(rowAction(row)!.label) }}
+                </button>
+                <CellEmpty v-else />
+              </div>
+            </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('payment.orders.empty') }}</p></template>
+          </DataTable>
         </div>
-        <!-- Audit Logs -->
-        <div v-if="orderAuditLogs.length > 0" class="border-t border-gray-200 pt-4 dark:border-dark-600">
-          <p class="mb-2 text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('payment.admin.auditLogs') }}</p>
-          <div class="max-h-48 space-y-2 overflow-y-auto">
-            <div v-for="log in orderAuditLogs" :key="log.id" class="rounded-lg border border-gray-100 bg-gray-50 p-2.5 dark:border-dark-600 dark:bg-dark-800">
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-medium text-gray-700 dark:text-gray-300">{{ log.action }}</span>
-                <span class="text-xs text-gray-400">{{ formatDateTime(log.created_at) }}</span>
-              </div>
-              <div v-if="log.detail" class="mt-1 break-all text-xs text-gray-500 dark:text-gray-400">{{ log.detail }}</div>
-              <div v-if="log.operator" class="mt-1 text-xs text-gray-400">{{ t('payment.admin.operator') }}: {{ log.operator }}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </BaseDialog>
+        <Pagination v-if="paper.pageScroll.value && orderPagination.total > 0" class="ld-pager" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+      </template>
 
-    <AdminRefundDialog :show="showRefundDialog" :order="selectedOrder" :submitting="refundSubmitting" :require-force="refundRequireForce" :warning="refundWarning" @confirm="handleRefund" @cancel="closeRefundDialog" />
+      <template v-if="!paper.pageScroll.value && (orderPagination.total > 0 || ordersLoading)" #pagination>
+        <Pagination :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+      </template>
+    </TablePageLayout>
+
+    <OrderDrawer
+      :open="drawer.open"
+      :order="drawerOrder"
+      :ids="rowIds"
+      :logs="orderAuditLogs"
+      :loading-logs="detailLoading"
+      :action="drawerOrder ? rowAction(drawerOrder) : null"
+      :busy="!!drawerOrder && actingIds.has(drawerOrder.id)"
+      @update:open="onDrawerOpen"
+      @navigate="(id: number) => showOrderDetail(orders.find((o) => o.id === id)!)"
+      @act="(key: OrderActionKey, order: AdminOrderRow) => act(key, order)"
+    />
+
+    <AdminRefundDialog :show="showRefundDialog" :order="refundTarget" :submitting="refundSubmitting" :require-force="refundRequireForce" :warning="refundWarning" @confirm="handleRefund" @cancel="closeRefundDialog" />
   </AppLayout>
 </template>
 
 <script setup lang="ts">
+/**
+ * Orders (batch 3 page guide §1): the list on paper with the search, the type, the status and the method, two-line
+ * order, user and amount cells, the status as a dot and its word, and per row the one action the order's state offers
+ * (cancel, retry, refund, approve or retry a refund, query a pending refund). A row opens the drawer with the order's
+ * facts and its audit log (in place of the detail dialog); refunds keep their dialog.
+ */
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
-import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
-import type { PaymentOrder } from '@/types/payment'
+import { formatListDateTime } from '@/utils/format'
+import type { Column } from '@/components/common/types'
+import type { SegmentedOption } from '@/components/ui/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
+import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
+import CellEmpty from '@/components/common/CellEmpty.vue'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
+import OrderStatusText from '@/components/admin/commerceDesk/OrderStatusText.vue'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
-import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
-import OrderTable from '@/components/payment/OrderTable.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import { useAdminPermission } from '@/composables/useAdminPermission'
-
-interface AuditLog {
-  id: number
-  action: string
-  detail: string | null
-  operator: string | null
-  created_at: string
-}
+import { useTableViewport } from '@/composables/useTableViewport'
+import OrderDrawer, { type AdminOrderRow, type OrderAuditLog } from './OrderDrawer.vue'
+import { orderAction, type OrderActionKey } from './orderActions'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const { phone, desktop } = useTableViewport()
 // 退款、查询退款和重新履约需要“退款”权限；取消订单只需管理权限
 const { canManage, has } = useAdminPermission('orders')
 const canRefund = computed(() => canManage.value && has('orders.refund'))
 
 const ordersLoading = ref(false)
-const orders = ref<PaymentOrder[]>([])
+const orders = ref<AdminOrderRow[]>([])
 const orderSearch = ref('')
 const orderFilters = reactive({ status: '', payment_type: '', order_type: '' })
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
-const selectedOrder = ref<PaymentOrder | null>(null)
-const showDetailDialog = ref(false)
+/** The drawer's order as its detail request read it (only for the order the drawer is on). */
+const detailOrder = ref<AdminOrderRow | null>(null)
+/** The order the refund dialog was opened for, fixed when it opened: the drawer's detail answers never change it. */
+const refundTarget = ref<AdminOrderRow | null>(null)
 const showRefundDialog = ref(false)
 const refundSubmitting = ref(false)
 const refundRequireForce = ref(false)
 const refundWarning = ref('')
-const refundQueryingIds = ref(new Set<number>())
-const orderAuditLogs = ref<AuditLog[]>([])
+/** Orders with a write in flight (and the reads that follow it): their action is disabled until the new state is in. */
+const actingIds = ref(new Set<number>())
+const orderAuditLogs = ref<OrderAuditLog[]>([])
+const detailLoading = ref(false)
 const creditedAmountSymbol = currencySymbol('USD')
+const syncedAt = ref<number | null>(null)
 
-function paymentAmountSymbol(order: PaymentOrder | null | undefined): string {
+function paymentAmountSymbol(order: AdminOrderRow | null | undefined): string {
   return currencySymbol(order?.currency)
 }
+/** Under the paid amount: what was credited when it differs (with the bonus), and the fee. */
+function paidSub(row: AdminOrderRow): string {
+  const parts: string[] = []
+  if (row.amount !== row.pay_amount || (row.bonus_amount ?? 0) > 0) parts.push(t('admin.ordersDesk.credited', { amount: creditedAmountSymbol + row.amount.toFixed(2) }))
+  if ((row.bonus_amount ?? 0) > 0) parts.push(t('admin.ordersDesk.bonus', { amount: creditedAmountSymbol + (row.bonus_amount ?? 0).toFixed(2) }))
+  if (row.fee_rate > 0) parts.push(t('admin.ordersDesk.fee', { rate: row.fee_rate }))
+  return parts.join(' · ')
+}
+
+const columns = computed<Column[]>(() => [
+  { key: 'id', label: t('payment.orders.orderId') },
+  { key: 'user_email', label: t('payment.admin.colUser') },
+  { key: 'pay_amount', label: t('payment.orders.payAmount'), class: 'text-right' },
+  { key: 'payment_type', label: t('payment.orders.paymentMethod') },
+  { key: 'status', label: t('payment.orders.status') },
+  { key: 'created_at', label: t('payment.orders.createdAt') },
+  { key: 'actions', label: t('common.actions'), class: 'text-right' }
+])
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 function debounceLoadOrders() {
   if (debounceTimer) clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => loadOrders(), 300)
+  debounceTimer = setTimeout(() => {
+    orderPagination.page = 1
+    toList()
+    void loadOrders()
+  }, 300)
+}
+function onSearchInput(value: string) {
+  orderSearch.value = value
+  debounceLoadOrders()
 }
 
+// Only the latest query writes the rows, the total and the loading state: an earlier one coming back late is dropped.
+let listSeq = 0
 async function loadOrders() {
+  const mine = ++listSeq
   ordersLoading.value = true
   try {
     const res = await adminPaymentAPI.getOrders({
-      page: orderPagination.page, page_size: orderPagination.page_size,
-      keyword: orderSearch.value || undefined, status: orderFilters.status || undefined,
-      payment_type: orderFilters.payment_type || undefined, order_type: orderFilters.order_type || undefined,
+      page: orderPagination.page,
+      page_size: orderPagination.page_size,
+      keyword: orderSearch.value || undefined,
+      status: orderFilters.status || undefined,
+      payment_type: orderFilters.payment_type || undefined,
+      order_type: orderFilters.order_type || undefined
     })
-    orders.value = res.data.items || []
+    if (mine !== listSeq) return
+    orders.value = (res.data.items || []) as AdminOrderRow[]
     orderPagination.total = res.data.total || 0
+    syncedAt.value = Date.now()
   } catch (err: unknown) {
+    if (mine !== listSeq) return
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
-  } finally { ordersLoading.value = false }
+  } finally {
+    if (mine === listSeq) ordersLoading.value = false
+  }
 }
 
-function handleOrderPageChange(page: number) { orderPagination.page = page; loadOrders() }
-function handleOrderPageSizeChange(size: number) { orderPagination.page_size = size; orderPagination.page = 1; loadOrders() }
+function handleOrderPageChange(page: number) {
+  orderPagination.page = page
+  toList()
+  void loadOrders()
+}
+function handleOrderPageSizeChange(size: number) {
+  orderPagination.page_size = size
+  orderPagination.page = 1
+  toList()
+  void loadOrders()
+}
 
 const statusFilterOptions = computed(() => [
   { value: '', label: t('payment.admin.allStatuses') },
@@ -206,7 +302,7 @@ const statusFilterOptions = computed(() => [
   { value: 'REFUNDED', label: t('payment.status.refunded') },
   { value: 'REFUND_REQUESTED', label: t('payment.status.refund_requested') },
   { value: 'REFUND_PENDING', label: t('payment.status.refund_pending') },
-  { value: 'REFUND_FAILED', label: t('payment.status.refund_failed') },
+  { value: 'REFUND_FAILED', label: t('payment.status.refund_failed') }
 ])
 
 const paymentTypeFilterOptions = computed(() => [
@@ -215,39 +311,175 @@ const paymentTypeFilterOptions = computed(() => [
   { value: 'wxpay', label: t('payment.methods.wxpay') },
   { value: 'stripe', label: t(paymentMethodLabelKey('stripe', true)) },
   { value: 'stripe_hosted', label: t(paymentMethodLabelKey('stripe_hosted', true)) },
-  { value: 'airwallex', label: t('payment.methods.airwallex') },
+  { value: 'airwallex', label: t('payment.methods.airwallex') }
 ])
 
 const orderTypeFilterOptions = computed(() => [
   { value: '', label: t('payment.admin.allOrderTypes') },
   { value: 'balance', label: t('payment.admin.balanceOrder') },
-  { value: 'subscription', label: t('payment.admin.subscriptionOrder') },
+  { value: 'subscription', label: t('payment.admin.subscriptionOrder') }
+])
+const orderTypeSegments = computed<SegmentedOption<string>[]>(() => [
+  { value: '', label: t('admin.listDesk.all') },
+  { value: 'balance', label: t('payment.admin.balanceOrder') },
+  { value: 'subscription', label: t('payment.admin.subscriptionOrder') }
 ])
 
-async function showOrderDetail(order: PaymentOrder) {
-  selectedOrder.value = order
+// ---- Filters, shown as chips in the bar ----
+type FilterKey = 'status' | 'payment_type' | 'order_type'
+const setFilter = (key: FilterKey, value: unknown) => {
+  const next = String(value ?? '')
+  if (orderFilters[key] === next) return
+  orderFilters[key] = next
+  orderPagination.page = 1
+  toList()
+  void loadOrders()
+}
+const clearFilters = () => {
+  orderFilters.status = ''
+  orderFilters.payment_type = ''
+  orderFilters.order_type = ''
+  orderPagination.page = 1
+  toList()
+  void loadOrders()
+}
+const optionLabel = (options: { value: string; label: string }[], value: string) => options.find((o) => o.value === value)?.label ?? value
+const barChips = computed<BarChip[]>(() => {
+  const chips: BarChip[] = []
+  if (orderFilters.order_type) chips.push({ key: 'order_type', label: t('payment.admin.orderType'), value: optionLabel(orderTypeFilterOptions.value, orderFilters.order_type) })
+  if (orderFilters.status) chips.push({ key: 'status', label: t('payment.orders.status'), value: optionLabel(statusFilterOptions.value, orderFilters.status) })
+  if (orderFilters.payment_type) chips.push({ key: 'payment_type', label: t('payment.orders.paymentMethod'), value: optionLabel(paymentTypeFilterOptions.value, orderFilters.payment_type) })
+  return chips
+})
+const removeChip = (key: string) => setFilter(key as FilterKey, '')
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const pageRange = computed(() => {
+  const count = orders.value.length
+  const from = count ? (orderPagination.page - 1) * orderPagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: orderPagination.total }
+})
+
+// ---- The paper ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
+
+// ---- The row's action and the drawer ----
+const rowAction = (row: AdminOrderRow) => orderAction(row.status, { canManage: canManage.value, canRefund: canRefund.value })
+const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
+const drawerOrder = computed(() => (drawer.id === null ? null : detailOrder.value?.id === drawer.id ? detailOrder.value : orders.value.find((o) => o.id === drawer.id) ?? null))
+const rowIds = computed(() => orders.value.map((o) => o.id))
+const rowClass = (row: AdminOrderRow) => ({ 'is-active': drawer.open && drawer.id === row.id })
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop]')
+}
+const onRowClick = (row: AdminOrderRow) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  void showOrderDetail(row)
+}
+
+// A detail answer is written only while the drawer is still open on the order it asked for: opening another order,
+// closing the drawer and a write's re-read all move the sequence on.
+let detailSeq = 0
+function showOrderDetail(order: AdminOrderRow) {
+  if (!order) return
+  detailOrder.value = null
   orderAuditLogs.value = []
-  showDetailDialog.value = true
+  drawer.id = order.id
+  drawer.open = true
+  void loadDetail(order)
+}
+async function loadDetail(base: AdminOrderRow) {
+  const mine = ++detailSeq
+  detailLoading.value = true
   try {
-    const res = await adminPaymentAPI.getOrder(order.id)
+    const res = await adminPaymentAPI.getOrder(base.id)
+    if (mine !== detailSeq || !drawer.open || drawer.id !== base.id) return
     const data = res.data as unknown as Record<string, unknown>
-    if (data.order) selectedOrder.value = data.order as PaymentOrder
-    orderAuditLogs.value = ((data.auditLogs || data.audit_logs || []) as unknown) as AuditLog[]
-  } catch (_err: unknown) { /* keep cached order data */ }
+    if (data.order) detailOrder.value = { ...base, ...(data.order as AdminOrderRow) }
+    orderAuditLogs.value = (data.auditLogs || data.audit_logs || []) as unknown as OrderAuditLog[]
+  } catch (_err: unknown) {
+    /* keep the list's order data */
+  } finally {
+    if (mine === detailSeq) detailLoading.value = false
+  }
+}
+function onDrawerOpen(open: boolean) {
+  drawer.open = open
+  if (open) return
+  detailSeq++
+  detailLoading.value = false
+  detailOrder.value = null
 }
 
-async function handleCancelOrder(order: PaymentOrder) {
-  try { await adminPaymentAPI.cancelOrder(order.id); appStore.showSuccess(t('payment.admin.orderCancelled')); loadOrders() }
-  catch (err: unknown) { appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))) }
+/**
+ * After a write on an order: its cached detail is dropped (the drawer reads the re-read list row meanwhile), then the
+ * list and, when the drawer is on it, the order's detail are read again.
+ */
+async function afterWrite(id: number) {
+  if (detailOrder.value?.id === id) detailOrder.value = null
+  const rereads: Promise<void>[] = [loadOrders()]
+  if (drawer.open && drawer.id === id) {
+    const row = orders.value.find((o) => o.id === id)
+    if (row) rereads.push(loadDetail(row))
+  }
+  await Promise.all(rereads)
+}
+/** One write at a time per order: its action stays disabled from the click until the order's new state is read. */
+async function withActing(id: number, run: () => Promise<void>) {
+  if (actingIds.value.has(id)) return
+  actingIds.value = new Set(actingIds.value).add(id)
+  try {
+    await run()
+  } finally {
+    const next = new Set(actingIds.value)
+    next.delete(id)
+    actingIds.value = next
+  }
 }
 
-async function handleRetryOrder(order: PaymentOrder) {
-  try { await adminPaymentAPI.retryRecharge(order.id); appStore.showSuccess(t('payment.admin.retrySuccess')); loadOrders() }
-  catch (err: unknown) { appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))) }
+function act(key: OrderActionKey, order: AdminOrderRow) {
+  if (key === 'cancel') void handleCancelOrder(order)
+  else if (key === 'retry') void handleRetryOrder(order)
+  else if (key === 'queryRefund') void handleQueryRefund(order)
+  else openRefundDialog(order)
 }
 
-function openRefundDialog(order: PaymentOrder) {
-  selectedOrder.value = order
+function handleCancelOrder(order: AdminOrderRow) {
+  const id = order.id
+  return withActing(id, async () => {
+    try {
+      await adminPaymentAPI.cancelOrder(id)
+      appStore.showSuccess(t('payment.admin.orderCancelled'))
+    } catch (err: unknown) {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+      return
+    }
+    await afterWrite(id)
+  })
+}
+
+function handleRetryOrder(order: AdminOrderRow) {
+  const id = order.id
+  return withActing(id, async () => {
+    try {
+      await adminPaymentAPI.retryRecharge(id)
+      appStore.showSuccess(t('payment.admin.retrySuccess'))
+    } catch (err: unknown) {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+      return
+    }
+    await afterWrite(id)
+  })
+}
+
+function openRefundDialog(order: AdminOrderRow) {
+  refundTarget.value = { ...order }
   refundRequireForce.value = false
   refundWarning.value = ''
   showRefundDialog.value = true
@@ -264,20 +496,23 @@ function isRefundPendingWarning(warning: string | undefined): boolean {
 }
 
 async function handleRefund(data: { amount: number; reason: string; deduct_balance: boolean; force: boolean }) {
-  if (!selectedOrder.value) return
+  const target = refundTarget.value
+  if (!target || refundSubmitting.value) return
+  const id = target.id
+  const params = { amount: data.amount, reason: data.reason, deduct_balance: data.deduct_balance, force: data.force }
   refundSubmitting.value = true
   try {
-    const res = await adminPaymentAPI.refundOrder(selectedOrder.value.id, { amount: data.amount, reason: data.reason, deduct_balance: data.deduct_balance, force: data.force })
+    const res = await adminPaymentAPI.refundOrder(id, params)
     if (res.data.success) {
       appStore.showSuccess(t('payment.admin.refundSuccess'))
       closeRefundDialog()
-      loadOrders()
+      void afterWrite(id)
       return
     }
     if (isRefundPendingWarning(res.data.warning)) {
       appStore.showSuccess(t('payment.admin.refundPending'))
       closeRefundDialog()
-      loadOrders()
+      void afterWrite(id)
       return
     }
     if (res.data.require_force) {
@@ -289,32 +524,38 @@ async function handleRefund(data: { amount: number; reason: string; deduct_balan
       return
     }
     appStore.showError(res.data.warning || t('common.error'))
-  } catch (err: unknown) { appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))) }
-  finally { refundSubmitting.value = false }
-}
-
-async function handleQueryRefund(order: PaymentOrder) {
-  refundQueryingIds.value = new Set(refundQueryingIds.value).add(order.id)
-  try {
-    const res = await adminPaymentAPI.queryRefund(order.id)
-    if (res.data.success) {
-      appStore.showSuccess(t('payment.admin.refundSuccess'))
-    } else if (isRefundPendingWarning(res.data.warning)) {
-      appStore.showSuccess(t('payment.admin.refundPending'))
-    } else {
-      appStore.showError(res.data.warning || t('common.error'))
-    }
-    loadOrders()
   } catch (err: unknown) {
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
-    const next = new Set(refundQueryingIds.value)
-    next.delete(order.id)
-    refundQueryingIds.value = next
+    refundSubmitting.value = false
   }
 }
 
-function formatDateTime(dateStr: string): string { return formatOrderDateTime(dateStr) }
+function handleQueryRefund(order: AdminOrderRow) {
+  const id = order.id
+  return withActing(id, async () => {
+    try {
+      const res = await adminPaymentAPI.queryRefund(id)
+      if (res.data.success) {
+        appStore.showSuccess(t('payment.admin.refundSuccess'))
+      } else if (isRefundPendingWarning(res.data.warning)) {
+        appStore.showSuccess(t('payment.admin.refundPending'))
+      } else {
+        appStore.showError(res.data.warning || t('common.error'))
+      }
+    } catch (err: unknown) {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+      return
+    }
+    await afterWrite(id)
+  })
+}
 
-onMounted(() => loadOrders())
+onMounted(() => void loadOrders())
 </script>
+
+<style scoped>
+.orders-filter {
+  width: 136px;
+}
+</style>

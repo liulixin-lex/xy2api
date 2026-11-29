@@ -1,33 +1,29 @@
 <template>
-  <section class="border-t border-gray-100 pt-4 dark:border-dark-700" data-sq-ttft-rule>
-    <div class="mb-3">
-      <div class="font-medium text-gray-900 dark:text-white">{{ t('admin.schedQuality.ttftRule.title') }}</div>
-      <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.schedQuality.ttftRule.hint') }}</p>
-    </div>
-    <div v-if="conflict || saveFailed" class="mb-3 flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 dark:border-red-500/30 dark:bg-red-500/10" role="status" data-sq-ttft-failed>
+  <section class="set-sub" data-sq-ttft-rule>
+    <h3 class="set-sub__title">{{ t('admin.schedQuality.ttftRule.title') }}<SettingsHint :text="t('admin.schedQuality.ttftRule.hint')" /></h3>
+    <div v-if="conflict || saveFailed" class="set-note set-note--err set-inline-acts" role="status" data-sq-ttft-failed>
       <span class="sq-fail-word text-sm">{{ t('admin.schedQuality.result.failed') }}</span>
       <span v-if="saveMessage" class="text-sm text-gray-700 dark:text-gray-300">{{ saveMessage }}</span>
       <button v-if="conflict" type="button" class="btn btn-secondary btn-sm" data-sq-ttft-reload @click="reload">{{ t('admin.schedQuality.action.reload') }}</button>
     </div>
     <!-- A relaxation the confirm dialog declined: the values stay as typed and are marked until saved or put back. -->
-    <div v-if="unsaved" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300" role="status" data-sq-ttft-unsaved>
+    <div v-if="unsaved" class="set-note set-note--warn" role="status" data-sq-ttft-unsaved>
       {{ t('admin.schedQuality.ttftRule.unsaved') }}
     </div>
-    <div v-if="loadFailed" class="flex items-center gap-3">
+    <div v-if="loadFailed" class="set-inline-acts">
       <span class="sq-fail-word text-sm">{{ t('admin.schedQuality.result.failed') }}</span>
-      <button type="button" class="btn btn-secondary btn-sm" @click="reload">{{ t('admin.schedQuality.action.retry') }}</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-sq-ttft-retry @click="reload">{{ t('admin.schedQuality.action.retry') }}</button>
     </div>
-    <div v-else-if="record" class="grid gap-3">
-      <div v-for="field in FIELDS" :key="field" class="flex min-h-[40px] flex-wrap items-center justify-between gap-x-3 gap-y-1" :data-sq-ttft-field="field">
-        <label :for="ids[field]" class="text-sm text-gray-700 dark:text-gray-300">
-          {{ t(`admin.schedQuality.ttftRule.${field}`) }}
-          <span class="block text-xs text-gray-500 dark:text-gray-400">{{ t(`admin.schedQuality.ttftRule.${field}Hint`) }}</span>
-        </label>
-        <span class="flex items-center gap-2">
-          <span v-if="!valid[field]" :id="`${ids[field]}-note`" class="sq-fail-word text-xs" data-sq-ttft-invalid>{{ t(`admin.schedQuality.ttftRule.legal.${field}`) }}</span>
-          <span v-else-if="outside[field]" :id="`${ids[field]}-note`" class="text-xs text-amber-700 dark:text-amber-400" data-sq-ttft-outside>
-            {{ outsideNote(field) }}
-          </span>
+    <div v-else-if="record">
+      <SettingsRow
+        v-for="field in FIELDS"
+        :key="field"
+        :label-for="ids[field]"
+        :label="t(`admin.schedQuality.ttftRule.${field}`)"
+        :hint="t(`admin.schedQuality.ttftRule.${field}Hint`)"
+        :data-sq-ttft-field="field"
+      >
+        <span class="set-inline-acts">
           <input
             :id="ids[field]"
             v-model="form[field]"
@@ -42,10 +38,14 @@
             :data-sq-ttft-unsaved-input="valid[field] && unsaved && changed(field) ? '' : undefined"
             @input="edited[field] = true"
           />
-          <span class="w-16 text-sm sq-text-3">{{ t('admin.schedQuality.ttftRule.unit.percent') }}</span>
+          <span class="text-sm sq-text-3">{{ t('admin.schedQuality.ttftRule.unit.percent') }}</span>
+          <span v-if="!valid[field]" :id="`${ids[field]}-note`" class="sq-fail-word text-xs" data-sq-ttft-invalid>{{ t(`admin.schedQuality.ttftRule.legal.${field}`) }}</span>
+          <span v-else-if="outside[field]" :id="`${ids[field]}-note`" class="text-xs text-amber-700 dark:text-amber-400" data-sq-ttft-outside>
+            {{ outsideNote(field) }}
+          </span>
         </span>
-      </div>
-      <p v-if="record.defaults" class="text-xs text-gray-500 dark:text-gray-400" data-sq-ttft-defaults>
+      </SettingsRow>
+      <p v-if="record.defaults" class="set-meta set-meta--row" data-sq-ttft-defaults>
         {{ t('admin.schedQuality.ttftRule.defaults', {
           confidence: display(record.defaults.confidence),
           tolerance: display(record.defaults.tolerance)
@@ -83,6 +83,8 @@
 import { computed, reactive, ref, shallowRef, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import schedQualityAPI from '@/api/admin/schedQuality'
 import type { BackendTTFTRule, SchedTTFTRuleUpdateValues } from '@/api/admin/schedQualityTypes'
 import { useAppStore } from '@/stores/app'

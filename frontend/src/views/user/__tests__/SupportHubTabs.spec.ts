@@ -29,6 +29,8 @@ const stubs = {
   AdminTicketList: { template: '<div data-testid="admin-ticket-list"><slot name="actions" /></div>' },
   AdminSupportChatInbox: { template: '<div data-testid="chat-inbox"><slot name="header" /></div>' },
   SupportAlertToggles: { template: '<div data-testid="alert-toggles" />' },
+  // The admin hub's switch and alerts live in the floating bar: render its slots in place.
+  PageBar: { template: '<div><slot name="scope" /><slot name="actions" /></div>' },
 }
 
 beforeEach(() => {
@@ -73,13 +75,13 @@ describe('客户服务 page tabs (admin)', () => {
   it('opens the inbox by default with the alert toggles, and the tickets with ?tab=tickets', async () => {
     const wrapper = mount(AdminSupportView, { global: { stubs } })
     expect(wrapper.find('[data-testid="chat-inbox"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="alert-toggles"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="support-tab-tickets"]').trigger('click')
+    expect(wrapper.find('[data-testid="support-alert-sound"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="support-hub-tabs"] [data-value="tickets"]').trigger('click')
     expect(mocks.replace).toHaveBeenCalledWith({ query: { tab: 'tickets' } })
     mocks.route!.query = { tab: 'tickets' }
     await wrapper.vm.$nextTick()
     expect(wrapper.find('[data-testid="admin-ticket-list"]').exists()).toBe(true)
-    expect(wrapper.get('[data-testid="support-tab-tickets"]').attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-testid="support-hub-tabs"] [data-value="tickets"]').attributes('aria-checked')).toBe('true')
   })
 
   it('keeps the plain ticket table without the chat switch', () => {
@@ -87,6 +89,6 @@ describe('客户服务 page tabs (admin)', () => {
     const wrapper = mount(AdminSupportView, { global: { stubs } })
     expect(wrapper.find('[data-testid="chat-inbox"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="admin-ticket-list"]').exists()).toBe(true)
-    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="support-hub-tabs"]').exists()).toBe(false)
   })
 })

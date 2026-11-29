@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import GatewayResilienceSettings from '../GatewayResilienceSettings.vue'
+import SettingsHint from '../desk/SettingsHint.vue'
 import type { GatewayResilienceSettings as Settings } from '@/api/admin/resilience'
 import { collaborationDefaults, COLLAB_BOOLEAN_FIELDS } from '@/utils/collaborationSettings'
 
@@ -54,6 +55,12 @@ function mountSettings() {
     GroupSelector: { props: { modelValue: Array, groups: Array, preserveUnavailable: Boolean }, emits: ['update:modelValue'], template: '<button type="button" @click="$emit(\'update:modelValue\', [7, 9])">Groups</button>' },
     Toggle: { props: ['modelValue', 'disabled'], emits: ['update:modelValue'], template: '<button type="button" :disabled="disabled" @click="$emit(\'update:modelValue\', !modelValue)">Toggle</button>' }
   } } })
+}
+
+/** What a card says, visible text and the descriptions folded into its ⓘ tips. */
+function readable(w: { findAllComponents: (c: typeof SettingsHint) => Array<{ element: Element; props: (k: 'text') => string }> }, el: { element: Element; text: () => string }) {
+  const tips = w.findAllComponents(SettingsHint).filter((h) => el.element.contains(h.element)).map((h) => h.props('text'))
+  return [el.text(), ...tips].join('\n')
 }
 
 describe('gateway resilience settings', () => {
@@ -132,7 +139,7 @@ describe('gateway resilience settings', () => {
     const toggle = w.get('[data-testid="resilience-collab-lossless_first"]')
     expect(toggle.attributes('disabled')).toBeDefined()
     expect(w.getComponent('[data-testid="resilience-collab-lossless_first"]').props('modelValue')).toBe(false)
-    expect(w.text()).toContain('admin.resilience.settings.collab.lossless_firstHint')
+    expect(readable(w, w)).toContain('admin.resilience.settings.collab.lossless_firstHint')
     await w.get('[data-testid="resilience-collab-ladder"]').trigger('click')
     await toggle.trigger('click')
     await w.get('[data-testid="resilience-collab-ladder"]').trigger('click')
@@ -344,7 +351,7 @@ describe('gateway resilience settings', () => {
     expect(pause.attributes('min')).toBe('30')
     expect(pause.attributes('max')).toBe('3600')
     expect(card.get('label[for="resilience-balancePause"]').text()).toBe('admin.resilience.settings.fields.balancePause')
-    expect(card.get('.input-hint').text()).toBe('admin.resilience.settings.fields.balancePauseHint')
+    expect(readable(w, card)).toContain('admin.resilience.settings.fields.balancePauseHint')
     await w.get('[data-testid="resilience-field-balancePause"]').setValue('600')
     await w.get('[data-testid="resilience-save"]').trigger('click'); await flushPromises()
     const expected = settings()
@@ -360,7 +367,7 @@ describe('gateway resilience settings', () => {
   it('saves the Claude latency hold switch from its own card', async () => {
     const w = mountSettings(); await flushPromises()
     const card = w.get('[data-testid="resilience-card-anthropicLatencyHold"]')
-    expect(card.text()).toContain('admin.resilience.settings.sections.anthropicLatencyHoldHint')
+    expect(readable(w, card)).toContain('admin.resilience.settings.sections.anthropicLatencyHoldHint')
     await card.get('[data-testid="resilience-section-anthropicLatencyHold"]').trigger('click')
     await w.get('[data-testid="resilience-save"]').trigger('click'); await flushPromises()
     const expected = settings()
@@ -371,7 +378,7 @@ describe('gateway resilience settings', () => {
   it('saves the same-site hold switch from its own card', async () => {
     const w = mountSettings(); await flushPromises()
     const card = w.get('[data-testid="resilience-card-sameSiteHold"]')
-    expect(card.text()).toContain('admin.resilience.settings.sections.sameSiteHoldHint')
+    expect(readable(w, card)).toContain('admin.resilience.settings.sections.sameSiteHoldHint')
     await card.get('[data-testid="resilience-section-sameSiteHold"]').trigger('click')
     await w.get('[data-testid="resilience-save"]').trigger('click'); await flushPromises()
     const expected = settings()
@@ -382,7 +389,7 @@ describe('gateway resilience settings', () => {
   it('keeps the post-output rebind switch in the session card and greys it out with session handling', async () => {
     const w = mountSettings(); await flushPromises()
     const card = w.get('[data-testid="resilience-card-session"]')
-    expect(card.text()).toContain('admin.resilience.settings.switches.postOutputRebindHint')
+    expect(readable(w, card)).toContain('admin.resilience.settings.switches.postOutputRebindHint')
     const rebind = card.get('[data-testid="resilience-switch-postOutputRebind"]')
     expect(rebind.attributes('disabled')).toBeUndefined()
     await rebind.trigger('click')
@@ -398,7 +405,7 @@ describe('gateway resilience settings', () => {
   it('saves collaboration plaintext with a trimmed, de-duplicated model list and reloads it', async () => {
     const w = mountSettings(); await flushPromises()
     const card = w.get('[data-testid="resilience-card-collaborationPlaintext"]')
-    for (const key of ['Hint', 'Scope', 'Off']) expect(card.text()).toContain(`admin.resilience.settings.sections.collaborationPlaintext${key}`)
+    for (const key of ['Hint', 'Scope', 'Off']) expect(readable(w, card)).toContain(`admin.resilience.settings.sections.collaborationPlaintext${key}`)
     await card.get('[data-testid="resilience-section-collaborationPlaintext"]').trigger('click')
     expect(card.find('[data-testid="resilience-collaborationModels-empty"]').exists()).toBe(true)
     const models = card.get<HTMLTextAreaElement>('[data-testid="resilience-field-collaborationModels"]')
@@ -505,14 +512,14 @@ describe('gateway resilience settings', () => {
       const el = w.get(`[data-testid="resilience-card-${card}"]`)
       for (const key of keys) {
         expect(el.find(`[data-testid="resilience-switch-${key}"]`).exists()).toBe(true)
-        expect(el.text()).toContain(`admin.resilience.settings.switches.${key}Hint`)
+        expect(readable(w, el)).toContain(`admin.resilience.settings.switches.${key}Hint`)
       }
     }
     expect(w.get('[data-testid="resilience-card-errors"]').find('[data-testid="resilience-field-codexRetryAfterCap"]').exists()).toBe(true)
     expect(w.get('[data-testid="resilience-card-capability"]').find('[data-testid="resilience-field-learnTtl"]').exists()).toBe(true)
-    expect(w.get('[data-testid="resilience-card-errors"]').text()).toContain('admin.resilience.settings.fields.codexRetryAfterCapHint')
-    expect(w.get('[data-testid="resilience-card-capability"]').text()).toContain('admin.resilience.settings.fields.learnTtlHint')
-    expect(w.get('[data-testid="resilience-card-failure"]').text()).toContain('admin.resilience.settings.sections.failureHint')
+    expect(readable(w, w.get('[data-testid="resilience-card-errors"]'))).toContain('admin.resilience.settings.fields.codexRetryAfterCapHint')
+    expect(readable(w, w.get('[data-testid="resilience-card-capability"]'))).toContain('admin.resilience.settings.fields.learnTtlHint')
+    expect(readable(w, w.get('[data-testid="resilience-card-failure"]'))).toContain('admin.resilience.settings.sections.failureHint')
     // The stream card has no switch of its own; the master switch still disables its switches.
     expect(w.find('[data-testid="resilience-section-stream"]').exists()).toBe(false)
     await w.get('[data-testid="resilience-enabled"]').trigger('click')
@@ -554,7 +561,7 @@ describe('gateway resilience settings', () => {
   it('renders the fco compat defaults: reactive mode, an empty name list and one hint per mode', async () => {
     const w = mountSettings(); await flushPromises()
     const card = w.get('[data-testid="resilience-card-fcoCompat"]')
-    for (const key of ['Hint', 'Scope']) expect(card.text()).toContain(`admin.resilience.settings.sections.fcoCompat${key}`)
+    for (const key of ['Hint', 'Scope']) expect(readable(w, card)).toContain(`admin.resilience.settings.sections.fcoCompat${key}`)
     for (const mode of ['off', 'reactive', 'proactive']) {
       expect(card.text()).toContain(`admin.resilience.settings.fcoCompatModes.${mode}Hint`)
     }

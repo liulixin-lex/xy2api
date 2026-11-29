@@ -11,14 +11,23 @@ enableAutoUnmount(afterEach)
 import OpsAlertRulesCard from '../OpsAlertRulesCard.vue'
 import { ref } from 'vue'
 const { createAlertRule } = vi.hoisted(() => ({ createAlertRule: vi.fn() }))
-vi.mock('@vueuse/core', () => ({ useMediaQuery: () => ref(true) }))
+vi.mock('@vueuse/core', async (importOriginal) => ({ ...(await importOriginal<typeof import('@vueuse/core')>()), useMediaQuery: () => ref(true) }))
 vi.mock('@/api', () => ({ adminAPI: { groups: { getAll: vi.fn().mockResolvedValue([]) } } }))
 vi.mock('@/api/admin/ops', () => ({ opsAPI: { listAlertRules: vi.fn().mockResolvedValue([]), createAlertRule } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))
 
 async function openRule() {
   const wrapper = shallowMount(OpsAlertRulesCard, {
-    global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' } } },
+    global: {
+      stubs: {
+        BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
+        // The rules sit in a settings-desk section; its actions and the editor's buttons render as plain buttons.
+        SettingsSection: { template: '<section><slot name="actions" /><slot /></section>' },
+        UiButton: { props: ['label', 'disabled', 'loading'], template: '<button type="button" :disabled="disabled">{{ label }}</button>' },
+        // A field's message is the shared FormIssueText: rendered, so the test reads it.
+        FormIssueText: false
+      }
+    },
   })
   await flushPromises()
   await wrapper.findAll('button').find(b => b.text().includes('admin.ops.alertRules.create'))!.trigger('click')

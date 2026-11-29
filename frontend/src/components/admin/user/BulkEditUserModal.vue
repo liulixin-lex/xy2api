@@ -5,7 +5,7 @@
     width="normal"
     @close="emit('close')"
   >
-    <form id="bulk-edit-user-limits-form" class="space-y-5" @submit.prevent="handleSubmit">
+    <form id="bulk-edit-user-limits-form" class="fd space-y-5" @submit.prevent="handleSubmit">
       <p class="text-sm font-medium text-gray-700 dark:text-gray-300">
         {{ t('admin.users.bulkLimits.selectedCount', { count: selectedIds.length }) }}
       </p>
@@ -72,13 +72,13 @@
 
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button type="button" class="btn btn-secondary" @click="emit('close')">
+        <button type="button" class="btn btn--secondary" @click="emit('close')">
           {{ t('common.cancel') }}
         </button>
         <button
           type="submit"
           form="bulk-edit-user-limits-form"
-          class="btn btn-primary"
+          class="btn btn--primary"
           :disabled="!canSubmit"
           data-test="submit"
         >

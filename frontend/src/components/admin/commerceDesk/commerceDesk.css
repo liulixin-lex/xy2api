@@ -1,0 +1,134 @@
+/*
+ * Batch 3E's list pages on paper (redeem codes, promo codes, affiliate records, orders, plans), on top of listDesk.css
+ * (the tool row, two-line cells, row buttons, the drawer's key-value list, status inks) and formDialog.css (the form
+ * dialogs' grid, sections and footer): the code cells with their copy button, the row's text and danger buttons, the
+ * tool row's note and date fields, the phone's filter sheet and frozen identity column. Class names start with cd-
+ * (global sheet, imported by the pages).
+ */
+
+/* A code (redeem, promo): mono, whole, wrapping at any character; the copy button follows it on the same line. */
+.cd-code {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+}
+.cd-code__t {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+.cd-copy {
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.cd-copy::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+.cd-copy svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .cd-copy:hover {
+    background: var(--surface-hover);
+    color: var(--ink-1);
+  }
+}
+.cd-copy.is-done {
+  color: var(--ok-ink);
+}
+.cd-copy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .cd-copy {
+    width: 40px;
+    height: 40px;
+    margin: -8px -8px -8px 0;
+  }
+}
+
+/* The row's delete: quiet until the pointer is on it, then the error ink on its tint. */
+@media (hover: hover) {
+  .ld-op.cd-op--danger:hover:not(:disabled) {
+    background: var(--err-soft);
+    color: var(--err-ink);
+  }
+}
+/* A row action with its word (an order's refund, cancel, retry): the icon and the word on one line. */
+.ld-op.cd-op--text {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .ld-op.cd-op--text:hover:not(:disabled) {
+    color: var(--ink-1);
+  }
+}
+
+/* A tool row's note beside the search (the search only by email). */
+.cd-note {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+/* The tool row's date fields (affiliate records): 32px, the row's type. */
+.cd-date.input {
+  width: 148px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--fs-small);
+  line-height: 30px;
+}
+@media (pointer: coarse) {
+  .cd-date.input {
+    height: 40px;
+    min-height: 40px;
+  }
+}
+
+/* A danger button that stays quiet until used (the drawer's delete). */
+.cd-btn-danger {
+  color: var(--err-ink);
+}
+@media (hover: hover) {
+  .cd-btn-danger:hover:not(:disabled) {
+    background: var(--err-soft);
+    color: var(--err-ink);
+  }
+}
+
+/* A phone's frozen identity column with the code's copy button beside it. */
+.cd-ident {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.cd-ident > :first-child {
+  min-width: 0;
+  flex: 1;
+}

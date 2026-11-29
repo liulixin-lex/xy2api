@@ -1,62 +1,40 @@
 <template>
-  <div class="flex flex-col gap-0.5">
-    <div class="flex items-center gap-2">
-      <!-- 纯配额模式主模型是占位符 "quota"（数据源是账号不是模型），展示层替换为本地化标签 -->
-      <span class="text-sm text-gray-900 dark:text-gray-100">{{ formatMonitorModel(row.primary_model) }}</span>
+  <div class="ld-c">
+    <!-- The model and its last state; the extra models' states in the tip (a hover, focus or tap). A pure-quota monitor's
+         "quota" placeholder reads as the mode's name. -->
+    <span class="mpm">
+      <span class="ld-c__p ld-code mpm__model">{{ formatMonitorModel(row.primary_model) }}</span>
       <HelpTooltip>
-      <template #trigger>
-        <span
-          class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-          :class="statusBadgeClass(row.primary_status)"
-        >
-          {{ statusLabel(row.primary_status) }}
-        </span>
-      </template>
-      <div class="space-y-2">
-        <div class="text-xs font-semibold text-gray-100">
-          {{ formatMonitorModel(row.primary_model) }}
-          <span
-            class="ml-1 inline-flex items-center rounded-full px-1.5 py-0.5 text-xs font-medium"
-            :class="statusBadgeClass(row.primary_status)"
-          >
-            {{ statusLabel(row.primary_status) }}
+        <template #trigger>
+          <span class="ld-state mpm__state" :class="{ 'is-quiet': row.primary_status === 'operational' }">
+            <StatusDot :tone="monitorStatusTone(row.primary_status)" />{{ statusLabel(row.primary_status) }}
           </span>
-        </div>
-        <div v-if="(row.extra_models?.length ?? 0) === 0" class="text-xs text-gray-300">
-          {{ t('monitorCommon.extraModelsEmpty') }}
-        </div>
-        <div v-else class="space-y-1">
-          <div class="text-xs font-semibold uppercase tracking-wide text-gray-400">
-            {{ t('monitorCommon.extraModelsHeader') }}
+        </template>
+        <div class="mpm-tip">
+          <div class="mpm-tip__head">
+            <span>{{ formatMonitorModel(row.primary_model) }}</span>
+            <span>{{ statusLabel(row.primary_status) }}</span>
           </div>
-          <table class="w-full text-left text-xs">
-            <thead>
-              <tr class="text-gray-400">
-                <th class="py-0.5 pr-2 font-medium">{{ t('admin.channelMonitor.columns.primaryModel') }}</th>
-                <th class="py-0.5 pr-2 font-medium">{{ t('admin.channelMonitor.columns.actions') }}</th>
-                <th class="py-0.5 font-medium">{{ t('admin.channelMonitor.columns.latency') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in (row.extra_models_status || [])" :key="m.model">
-                <td class="py-0.5 pr-2 text-gray-100">{{ m.model }}</td>
-                <td class="py-0.5 pr-2">
-                  <span
-                    class="inline-flex items-center rounded-full px-1.5 py-0.5 text-xs"
-                    :class="statusBadgeClass(m.status)"
-                  >
-                    {{ statusLabel(m.status) }}
-                  </span>
-                </td>
-                <td class="py-0.5 text-gray-100">{{ formatLatency(m.latency_ms) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-if="(row.extra_models?.length ?? 0) === 0" class="mpm-tip__note">
+            {{ t('monitorCommon.extraModelsEmpty') }}
+          </div>
+          <template v-else>
+            <div class="mpm-tip__k">{{ t('monitorCommon.extraModelsHeader') }}</div>
+            <table class="mpm-tip__table">
+              <tbody>
+                <tr v-for="m in (row.extra_models_status || [])" :key="m.model">
+                  <td>{{ m.model }}</td>
+                  <td>{{ statusLabel(m.status) }}</td>
+                  <td class="mpm-tip__num">{{ formatLatency(m.latency_ms) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </template>
         </div>
-      </div>
       </HelpTooltip>
-    </div>
-    <!-- 配额模式监控：主模型行内联展示最新用量/余额快照（管理端不受用户端开关限制） -->
+    </span>
+    <span v-if="(row.extra_models?.length ?? 0) > 0" class="ld-c__s">{{ t('admin.monitorDesk.extraModels', { n: row.extra_models.length }) }}</span>
+    <!-- A quota monitor: its latest use / balance snapshot under the model (the admin sees it whatever the user switch). -->
     <MonitorQuotaView :snapshot="row.latest_quota" />
   </div>
 </template>
@@ -66,12 +44,50 @@ import { useI18n } from 'vue-i18n'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
+import { monitorStatusTone } from './monitorStatus'
 
 defineProps<{
   row: ChannelMonitor
 }>()
 
 const { t } = useI18n()
-const { statusLabel, statusBadgeClass, formatLatency, formatMonitorModel } = useChannelMonitorFormat()
+const { statusLabel, formatLatency, formatMonitorModel } = useChannelMonitorFormat()
 </script>
+
+<style scoped>
+.mpm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.mpm__model {
+  font-size: var(--fs-small);
+}
+.mpm__state {
+  font-size: var(--fs-small);
+  cursor: help;
+}
+.mpm-tip {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.mpm-tip__head {
+  display: flex;
+  gap: 8px;
+  font-weight: 600;
+}
+.mpm-tip__k,
+.mpm-tip__note {
+  color: var(--color-tooltip-muted);
+}
+.mpm-tip__table td {
+  padding: 1px 10px 1px 0;
+}
+.mpm-tip__num {
+  font-variant-numeric: tabular-nums;
+}
+</style>

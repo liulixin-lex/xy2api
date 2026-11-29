@@ -5,7 +5,7 @@
     </div>
     <div v-else-if="!perf" class="flex items-center gap-3" data-sq-perf-failed>
       <span class="sq-fail-word text-sm">{{ t('admin.schedQuality.result.failed') }}</span>
-      <button type="button" class="btn btn-secondary btn-sm" @click="retry(SCHED_BOARD_PERF_TASK)">{{ t('admin.schedQuality.action.retry') }}</button>
+      <button type="button" class="btn btn--secondary btn-sm" @click="retry(SCHED_BOARD_PERF_TASK)">{{ t('admin.schedQuality.action.retry') }}</button>
     </div>
     <template v-else>
       <p class="gperf__line sq-text-3" data-sq-perf-window>
@@ -502,7 +502,7 @@ function whyOf(view: PerfView): string {
   align-items: flex-start;
   gap: 4px;
 }
-/* A long account or model name is cut (its title has it whole), so the held column stays narrow; never narrower than
+/* A long account or model name wraps whole (at most 200px), so the held column stays narrow; never narrower than
    120px, or a table wider than the dialog would squeeze it to nothing. */
 .gperf__id {
   display: grid;
@@ -510,14 +510,10 @@ function whyOf(view: PerfView): string {
   max-width: 200px;
 }
 .gperf__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .gperf__model {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .gperf__toggle {
   display: grid;

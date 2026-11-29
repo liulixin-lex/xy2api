@@ -178,13 +178,15 @@ describe('OpsErrorLogTable details column', () => {
 
 // Acceptance recheck: the status column is a phone default now, so its priority badge is on the first screen: 12px.
 describe('OpsErrorLogTable badges', () => {
-  it('draws the priority and the deleted key at 12px', () => {
+  it('draws the priority (a status dot and its word) and the deleted key at 12px, with no coloured badge', () => {
     const wrapper = mount(OpsErrorLogTable, {
       props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', severity: 'P1', status_code: 502, api_key_id: 3, api_key_deleted: true } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20 },
       global: { stubs: { 'el-tooltip': TooltipStub, Pagination: PaginationStub, Icon: true } },
     })
     const badge = wrapper.findAll('span').find((el) => el.text() === 'P1')!
     expect(badge.classes()).toContain('text-xs')
+    expect(badge.find('.status-dot, [class*="dot"]').exists()).toBe(true)
+    expect(wrapper.html()).not.toMatch(/bg-(red|orange|amber|indigo|rose|blue|purple)-100/)
     const deleted = wrapper.findAll('span').find((el) => el.text() === 'admin.ops.errorLog.keyDeletedBadge')!
     expect(deleted.classes()).toContain('text-xs')
   })

@@ -19,6 +19,8 @@ const mountView = () => shallowMount(ProxiesView, {
     AppLayout: { template: '<div><slot /></div>' },
     TablePageLayout: { template: '<div><slot name="table" /></div>' },
     DataTable: { props: ['data'], template: '<div v-for="row in data" :key="row.id" data-test="address"><slot name="cell-address" :row="row" /></div>' },
+    UiMenu: false,
+    UiPopover: false,
     Teleport: false
   } }
 })
@@ -51,25 +53,21 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+// 3F: the copy-format menu is the kit's UiMenu (a popover under the copy button kept on screen, a bottom sheet on a
+// phone); its placement is UiPopover's. Here: it opens on a right click with one item per format and closes on a
+// pick.
 describe('ProxiesView copy-format menu', () => {
-  it('opens in the body and stays whole on a 390px screen beside a button at its right edge (7r-4)', async () => {
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const rect = this.matches('[data-test="proxy-copy-menu"]')
-        ? { left: 0, top: 0, right: 0, bottom: 0, width: 220, height: 90 }
-        : { left: 350, top: 280, right: 366, bottom: 296, width: 16, height: 16 }
-      return { ...rect, x: rect.left, y: rect.top, toJSON: () => rect } as DOMRect
-    })
+  it('opens on a right click with one item per format and closes on a pick', async () => {
     wrapper = mountView()
     await flushPromises()
 
     await wrapper.get('[data-test="address"] button').trigger('contextmenu')
     await flushPromises()
 
-    const menu = document.querySelector<HTMLElement>('[data-test="proxy-copy-menu"]')!
-    expect(menu.parentElement).toBe(document.body)
-    expect(menu.querySelectorAll('[role="menuitem"]')).toHaveLength(3)
-    // 390 - 220 - 8: the menu's right edge 8px inside the screen, under the button (296 + 4).
-    expect(menu.style.left).toBe('162px')
-    expect(menu.style.top).toBe('300px')
+    const items = [...document.querySelectorAll<HTMLButtonElement>('.menu__item')]
+    expect(items).toHaveLength(3)
+    items[2].click()
+    await flushPromises()
+    expect(document.querySelector('.menu__item')).toBeNull()
   })
 })

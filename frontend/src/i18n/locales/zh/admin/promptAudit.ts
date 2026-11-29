@@ -68,6 +68,7 @@ export default {
       filterTimeRange: '删除时间范围', filterTimeRangeHint: '将删除所选截止时间之前产生的事件；预览后新产生的事件不受影响。',
       timePresets: { '1d': '1 天前', '7d': '7 天前', '30d': '30 天前', '90d': '90 天前', all: '全部时间', custom: '自定义范围' },
       customRangeInvalid: '自定义范围需要有效的开始与结束时间，且开始早于结束。',
+      idInvalid: '{field} 需为正整数', filterDeleteConfirmInvalidId: '请先修正标出的编号，编号需为正整数。',
       moreConditions: '更多条件（入口 / 关键词 / 分组 / 用户）',
       filterDeletePreviewAction: '获取删除预览', filterDeletePreviewing: '正在生成预览…', filterDeleteNeedPreview: '可直接确认删除；如需提前查看匹配数量，可先获取删除预览。',
       filterDeleteConfirmInvalidRange: '请先选择有效的删除时间范围（自定义范围需开始早于结束）。', filterDeleteConfirmNoMatches: '当前筛选匹配 0 条事件，没有可删除的内容。',

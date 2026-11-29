@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { PromptAuditConfig, PromptAuditRuntime } from '../types'
 import { SCANNER_CATALOG } from '../viewModel'
 import PromptAuditView from '../PromptAuditView.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 
 const mocks = vi.hoisted(() => ({
   getConfig: vi.fn(), updateConfig: vi.fn(), probeEndpoint: vi.fn(), getRuntime: vi.fn(), listEvents: vi.fn(),
@@ -33,6 +34,8 @@ const runtime = (): PromptAuditRuntime => ({
 })
 
 const AppLayoutStub = { template: '<div><slot /></div>' }
+// The tabs and the save live in the floating bar (batch 3): render its slots in place.
+const PageBarStub = { props: ['bulk'], template: '<div><slot name="scope" /><slot name="filters" /><slot name="actions" /><slot v-if="bulk" name="bulk" /></div>' }
 const RuntimeStub = defineComponent({ props: ['runtime', 'loading', 'error'], emits: ['refresh'], template: '<div data-test="runtime">{{ error }}</div>' })
 const EndpointStub = defineComponent({
   props: ['endpoints', 'probeResults', 'probingIds'], emits: ['update:endpoints', 'probe'],
@@ -40,11 +43,11 @@ const EndpointStub = defineComponent({
 })
 const PolicyStub = defineComponent({ props: ['draft', 'groups'], emits: ['update:draft'], template: '<div data-test="policy" />' })
 const EventsStub = defineComponent({
-  props: ['events', 'filters', 'selectedIds', 'loading', 'error', 'total', 'page', 'pageSize'],
-  emits: ['filters-change', 'search', 'selection', 'page', 'page-size', 'view', 'delete', 'batch-delete', 'preview-delete'],
-  template: '<div data-test="events"><button data-test="preview" @click="$emit(\'preview-delete\')">preview</button><button data-test="change-filter" @click="$emit(\'filters-change\', { ...filters, keyword: \'changed\' })">change</button><button data-test="delete-one" @click="$emit(\'delete\', 5)">delete</button><button data-test="select-batch" @click="$emit(\'selection\', [5, 6])">select</button><button data-test="delete-batch" @click="$emit(\'batch-delete\')">batch</button></div>',
+  props: ['events', 'filters', 'selectedIds', 'loading', 'error', 'total', 'page', 'pageSize', 'canDelete', 'activeId'],
+  emits: ['filters-change', 'search', 'selection', 'page', 'page-size', 'view', 'delete', 'preview-delete'],
+  template: '<div data-test="events"><button data-test="preview" @click="$emit(\'preview-delete\')">preview</button><button data-test="change-filter" @click="$emit(\'filters-change\', { ...filters, keyword: \'changed\' })">change</button><button data-test="apply-filter" @click="$emit(\'search\', { ...filters, decision: \'critical\', user_id: \'7\' })">apply</button><button data-test="delete-one" @click="$emit(\'delete\', 5)">delete</button><button data-test="select-batch" @click="$emit(\'selection\', [5, 6])">select</button><button data-test="view-one" @click="$emit(\'view\', 5)">view</button></div>',
 })
-const DetailStub = defineComponent({ props: ['show', 'event', 'loading'], emits: ['close'], template: '<div data-test="detail" />' })
+const DetailStub = defineComponent({ props: ['open', 'event', 'loading', 'ids', 'currentId'], emits: ['update:open', 'navigate'], template: '<div v-if="open" data-test="detail">{{ event ? event.id : \'loading\' }}<button data-test="detail-next" @click="$emit(\'navigate\', 6)">next</button></div>' })
 const ConfirmStub = defineComponent({ props: ['show', 'title', 'message'], emits: ['confirm', 'cancel'], template: '<div v-if="show" data-test="confirm"><button data-test="confirm-action" @click="$emit(\'confirm\')">confirm</button></div>' })
 const FilterDeleteStub = defineComponent({
   props: ['show', 'initialFilters', 'preview', 'previewing', 'deleting'],
@@ -54,7 +57,7 @@ const FilterDeleteStub = defineComponent({
 
 function mountView() {
   return mount(PromptAuditView, {
-    global: { stubs: { AppLayout: AppLayoutStub, RuntimeOverview: RuntimeStub, EndpointPool: EndpointStub, PolicyPanel: PolicyStub, EventWorkspace: EventsStub, EventDetailDialog: DetailStub, FilterDeleteDialog: FilterDeleteStub, ConfirmDialog: ConfirmStub } },
+    global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, RuntimeOverview: RuntimeStub, EndpointPool: EndpointStub, PolicyPanel: PolicyStub, EventWorkspace: EventsStub, EventDetailDrawer: DetailStub, FilterDeleteDialog: FilterDeleteStub, ConfirmDialog: ConfirmStub } },
   })
 }
 
@@ -173,15 +176,60 @@ describe('PromptAuditView', () => {
     expect(wrapper.get('[data-test="dialog-preview-state"]').text()).toBe('none')
   })
 
-  it('uses native labeled switches and a responsive fixed save surface', async () => {
+  it('uses labeled switches in a settings section and saves from the floating bar', async () => {
     const wrapper = mountView()
     await flushPromises()
     await wrapper.get('[data-test="tab-config"]').trigger('click')
     const switches = wrapper.findAll('[role="switch"]')
     expect(switches).toHaveLength(4)
     expect(switches.every((item) => Boolean(item.attributes('aria-label')))).toBe(true)
-    expect(wrapper.html()).toContain('fixed inset-x-0 bottom-0')
-    expect(wrapper.html()).toContain('flex-wrap')
+    // No fixed bottom bar any more: the save sits in the bar's actions, beside the unsaved capsule.
+    expect(wrapper.html()).not.toContain('fixed inset-x-0 bottom-0')
+    expect(wrapper.find('[data-test="save-config"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="pa-phone-actions"]').exists()).toBe(false)
+  })
+
+  // 3F: the phone shell's bar opens (theme/phone.css), so the configuration's actions stay in it as on the settings
+  // page: the save as an icon in the closed bar, the capsule, reset and save in the opened one. No foot bar.
+  it('keeps the configuration actions in the floating bar on a phone, with nothing stuck to the panel foot', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+      matches: !query.includes('min-width: 768px'), media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }) as unknown as MediaQueryList)
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="tab-config"]').trigger('click')
+    expect(wrapper.find('[data-test="pa-phone-actions"]').exists()).toBe(false)
+    const save = wrapper.findAll('[data-test="save-config"]')
+    expect(save).toHaveLength(1)
+    expect(save[0].attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-test="store-pass-toggle"]').trigger('click')
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-test="save-config"]').attributes('disabled')).toBeUndefined()
+    media.mockRestore()
+  })
+
+  it('opens a row in the drawer, walks to the next event, and shows the applied filters as removable bar chips', async () => {
+    mocks.getEvent.mockImplementation(async (id: number) => ({ id }))
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.get('[data-test="view-one"]').trigger('click')
+    await flushPromises()
+    expect(mocks.getEvent).toHaveBeenCalledWith(5)
+    expect(wrapper.get('[data-test="detail"]').text()).toContain('5')
+    expect(wrapper.getComponent(EventsStub).props('activeId')).toBe(5)
+    await wrapper.get('[data-test="detail-next"]').trigger('click')
+    await flushPromises()
+    expect(mocks.getEvent).toHaveBeenLastCalledWith(6)
+
+    await wrapper.get('[data-test="apply-filter"]').trigger('click')
+    await flushPromises()
+    expect(mocks.listEvents).toHaveBeenLastCalledWith(expect.objectContaining({ decision: 'critical', user_id: '7' }), 1, 20)
+    const chips = wrapper.findAll('[data-test="bar-chips"] .chip[data-key]')
+    expect(chips.map((chip) => chip.attributes('data-key'))).toEqual(['decision', 'user_id'])
+    await wrapper.get('[data-test="bar-chips"] .chip[data-key="decision"] button').trigger('click')
+    await flushPromises()
+    expect(mocks.listEvents).toHaveBeenLastCalledWith(expect.objectContaining({ decision: '', user_id: '7' }), 1, 20)
   })
 
   it('executes single, selected-batch, and preview-confirmed filter deletion flows', async () => {
@@ -193,7 +241,10 @@ describe('PromptAuditView', () => {
     await flushPromises()
     expect(mocks.deleteEvent).toHaveBeenCalledWith(5)
 
+    // Checked events turn the bar into the bulk bar; its delete asks first.
+    expect(wrapper.find('[data-test="events-bulk-bar"]').exists()).toBe(false)
     await wrapper.get('[data-test="select-batch"]').trigger('click')
+    expect(wrapper.getComponent(UiBulkBar).props('count')).toBe(2)
     await wrapper.get('[data-test="delete-batch"]').trigger('click')
     await wrapper.get('[data-test="confirm-action"]').trigger('click')
     await flushPromises()

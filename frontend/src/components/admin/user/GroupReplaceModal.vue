@@ -58,11 +58,11 @@
 
     <template #footer>
       <div class="flex justify-end gap-3">
-        <button @click="$emit('close')" class="btn btn-secondary px-5">{{ t('common.cancel') }}</button>
+        <button @click="$emit('close')" class="btn btn--secondary px-5">{{ t('common.cancel') }}</button>
         <button
           @click="handleReplace"
           :disabled="!selectedGroupId || submitting"
-          class="btn btn-primary px-6"
+          class="btn btn--primary px-6"
         >
           <svg v-if="submitting" class="-ml-1 mr-2 h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

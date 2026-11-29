@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import ProxiesView from '../ProxiesView.vue'
+import { PageBarStub, SegmentedStub, SelectStub } from './paperDeskStubs'
 
 const { listProxies, getAllWithCount } = vi.hoisted(() => ({
   listProxies: vi.fn(),
@@ -20,7 +21,9 @@ const mountView = () => shallowMount(ProxiesView, {
   global: {
     stubs: {
       AppLayout: { template: '<div><slot /></div>' },
-      TableToolbar: false,
+      PageBar: PageBarStub,
+      UiButton: false,
+      ListToolRow: false,
       TablePageLayout: {
         template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
       },
@@ -33,17 +36,17 @@ const mountView = () => shallowMount(ProxiesView, {
         emits: ['update:page'],
         template: '<button data-test="page" @click="$emit(\'update:page\', 2)">{{ page }}</button>'
       },
-      Select: {
-        props: ['modelValue', 'options', 'placeholder'],
-        emits: ['update:modelValue', 'change'],
-        template: `<select :data-filter="placeholder" :value="modelValue"
-          @change="$emit('update:modelValue', $event.target.value); $emit('change', $event.target.value)">
-          <option v-for="option in options" :key="option.value" :value="option.value">{{ option.label }}</option>
-        </select>`
-      }
+      UiSegmented: SegmentedStub,
+      Select: SelectStub
     }
   }
 })
+
+/** The tool row's filters: the protocol segments, the status select. */
+const FILTER = {
+  protocol: '[data-test="proxy-protocol-filter"]',
+  status: '[data-test="proxy-status-filter"]'
+} as const
 
 let wrapper: ReturnType<typeof mountView>
 
@@ -57,14 +60,14 @@ afterEach(() => wrapper?.unmount())
 
 describe('proxy list filter pagination', () => {
   it.each([
-    ['protocol', 'admin.proxies.allProtocols', 'socks5', ''],
-    ['protocol', 'admin.proxies.allProtocols', '', 'http'],
-    ['status', 'admin.proxies.allStatus', 'expired', ''],
-    ['status', 'admin.proxies.allStatus', '', 'active']
-  ])('starts at page one when changing %s through %s to "%s"', async (field, placeholder, value, initial) => {
+    ['protocol', 'socks5', ''],
+    ['protocol', '', 'http'],
+    ['status', 'expired', ''],
+    ['status', '', 'active']
+  ] as const)('starts at page one when changing %s to "%s"', async (field, value, initial) => {
     wrapper = mountView()
     await flushPromises()
-    const filter = wrapper.get(`select[data-filter="${placeholder}"]`)
+    const filter = wrapper.get(FILTER[field])
     if (initial) {
       await filter.setValue(initial)
       await flushPromises()
@@ -96,7 +99,7 @@ describe('proxy list filter pagination', () => {
     await wrapper.get('[data-test="page"]').trigger('click')
     await flushPromises()
 
-    await wrapper.get('button[aria-label="common.refresh"]').trigger('click')
+    await wrapper.get('[data-test="proxy-refresh"]').trigger('click')
     await flushPromises()
 
     expect(listProxies.mock.lastCall?.[0]).toBe(2)

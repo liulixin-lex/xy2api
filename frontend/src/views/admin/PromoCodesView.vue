@@ -1,384 +1,259 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <TableToolbar>
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, "create"; the status filter as a chip. -->
+    <PageBar :stamp="barStamp" :refreshing="loading">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeChip" />
+      </template>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="loading" data-test="promo-refresh" @click="loadCodes" />
+        <UiButton v-if="canIssue" variant="primary" icon="plus" class="btn--foldable" :label="t('admin.promo.createCode')" data-test="promo-create" @click="openCreate" />
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the toolbar's phone form, the status in its bottom sheet. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="barChips.length" @clear-filters="setStatus('')">
           <template v-if="hasIssue" #search>
-            <input
-              v-model="searchQuery"
-              type="text"
-              :placeholder="t('admin.promo.searchCodes')"
-              class="input"
-              @input="handleSearch"
-            />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.promoDesk.search') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.promoDesk.search')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
           </template>
-          <template #filters>
-            <Select
-              v-model="filters.status"
-              :options="filterStatusOptions"
-              class="w-36"
-              @change="loadCodes"
-            />
+          <template #sheet>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.promo.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.promo.columns.status')" @update:model-value="setStatus($event)" />
+            </div>
           </template>
-          <template #actions>
-            <button
-              @click="loadCodes"
-              :disabled="loading"
-              class="btn btn-secondary table-toolbar__icon"
-              :aria-label="t('common.refresh')"
-              v-tip="t('common.refresh')"
-            >
-              <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-            </button>
-            <button v-if="canIssue" @click="showCreateDialog = true" class="btn btn-primary">
-              <Icon name="plus" size="md" class="mr-1" />
-              {{ t('admin.promo.createCode') }}
-            </button>
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip()" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
         </TableToolbar>
       </template>
 
       <template #table>
-        <DataTable
-          :scroll-label="t('admin.promo.title')"
-          :columns="columns"
-          :data="codes"
-          :loading="loading"
-          :server-side-sort="true"
-          :sticky-actions-column="!phone"
-          default-sort-key="created_at"
-          default-sort-order="desc"
-          @sort="handleSort"
+        <!-- From 768px the paper's first block: the search (for those who may issue codes) and the status. -->
+        <ListToolRow
+          v-if="!phone"
+          :class="{ 'cd-no-search': !hasIssue }"
+          :search="searchQuery"
+          :placeholder="t('admin.promoDesk.search')"
+          :range="pageRange"
+          :sort-hint="null"
+          @update:search="onSearchInput"
         >
-          <template #cell-code="{ value }">
-            <!-- The frozen identity column: at most 240px below 1024px, the code cut with "…" and whole on a tap; the copy button stays,
-                 on touch a 40px square of its own, 8px from the code (it reaches into the cell's right padding). -->
-            <div class="flex max-lg:max-w-[240px] items-center gap-2">
-              <TableIdentityCell class="font-mono" :primary="value" />
-              <button
-                type="button"
-                @click="copyToClipboard(value)"
-                class="flex flex-none items-center justify-center rounded-lg transition-colors [@media(pointer:coarse)]:-my-3 [@media(pointer:coarse)]:-mr-3 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
-                :class="[
-                  copiedCode === value
-                    ? 'text-green-500'
-                    : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-                ]"
-                :title="copiedCode === value ? t('admin.promo.copied') : t('keys.copyToClipboard')"
-                :aria-label="copiedCode === value ? t('admin.promo.copied') : t('keys.copyToClipboard')"
-              >
-                <Icon v-if="copiedCode !== value" name="copy" size="sm" :stroke-width="2" />
-                <svg v-else class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-              </button>
-            </div>
-          </template>
+          <UiSegmented size="sm" :model-value="filters.status" :options="statusSegments" :aria-label="t('admin.promo.columns.status')" data-test="promo-status-seg" @update:model-value="setStatus($event)" />
+        </ListToolRow>
 
-          <template #cell-bonus_amount="{ value }">
-            <span class="text-sm font-medium text-gray-900 dark:text-white">
-              ${{ value.toFixed(2) }}
-            </span>
-          </template>
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t('admin.promo.title')"
+            :columns="columns"
+            :data="codes"
+            :loading="loading"
+            row-key="id"
+            :row-class="rowClass"
+            clickable-rows
+            :server-side-sort="true"
+            :sticky-actions-column="!phone"
+            default-sort-key="created_at"
+            default-sort-order="desc"
+            @sort="handleSort"
+            @row-click="onRowClick"
+          >
+            <!-- Two lines: the code (whole, mono) with its copy button, then the id and the notes. -->
+            <template #cell-code="{ row }">
+              <div v-if="phone" class="cd-ident">
+                <TableIdentityCell class="font-mono" :primary="row.code" :secondary="row.notes ? `#${row.id} · ${row.notes}` : `#${row.id}`" />
+                <button type="button" class="cd-copy" :class="{ 'is-done': copiedCode === row.code }" :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')" @click="copyToClipboard(row.code)">
+                  <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
+                </button>
+              </div>
+              <div v-else class="ld-c">
+                <span class="cd-code">
+                  <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
+                  <button
+                    type="button"
+                    class="cd-copy"
+                    :class="{ 'is-done': copiedCode === row.code }"
+                    :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')"
+                    v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
+                    data-test="promo-copy"
+                    @click="copyToClipboard(row.code)"
+                  >
+                    <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
+                  </button>
+                </span>
+                <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.notes"><span class="ld-sep">·</span>{{ row.notes }}</template></span>
+              </div>
+            </template>
 
-          <template #cell-usage="{ row }">
-            <span class="text-sm text-gray-600 dark:text-gray-300">
-              {{ row.used_count }} / {{ row.max_uses === 0 ? '∞' : row.max_uses }}
-            </span>
-          </template>
+            <template #cell-bonus_amount="{ value }">
+              <span class="ld-c__p ld-num">${{ value.toFixed(2) }}</span>
+            </template>
 
-          <template #cell-status="{ value, row }">
-            <span
-              :class="[
-                'badge',
-                getStatusClass(value, row)
-              ]"
-            >
-              {{ getStatusLabel(value, row) }}
-            </span>
-          </template>
+            <!-- Uses: "used / limit", then what is left (or "unlimited"). -->
+            <template #cell-usage="{ row }">
+              <div class="ld-c ld-c--end">
+                <span class="ld-c__p ld-num">{{ row.used_count }} / {{ row.max_uses === 0 ? '∞' : row.max_uses }}</span>
+                <span class="ld-c__s ld-num">{{ row.max_uses === 0 ? t('admin.promoDesk.unlimited') : t('admin.promoDesk.remaining', { n: Math.max(row.max_uses - row.used_count, 0) }) }}</span>
+              </div>
+            </template>
 
-          <template #cell-expires_at="{ value }">
-            <span class="text-sm text-gray-500 dark:text-dark-400">
-              {{ value ? formatListDateTime(value) : t('admin.promo.neverExpires') }}
-            </span>
-          </template>
+            <template #cell-status="{ row }">
+              <span class="ld-state" :class="{ 'is-quiet': promoState(row, t).tone === 'ok' }">
+                <StatusDot :tone="promoState(row, t).tone" />{{ promoState(row, t).label }}
+              </span>
+            </template>
 
-          <template #cell-created_at="{ value }">
-            <span class="text-sm text-gray-500 dark:text-dark-400">
-              {{ formatListDateTime(value) }}
-            </span>
-          </template>
+            <template #cell-expires_at="{ value, row }">
+              <span v-if="value" class="ld-num" :class="promoState(row, t).tone === 'back' ? 'ld-warn' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <span v-else class="ld-muted">{{ t('admin.promo.neverExpires') }}</span>
+            </template>
 
-          <template #cell-actions="{ row }">
-            <!-- Touch: 40px buttons 8px apart. On a phone the column scrolls with the row (four buttons do not fit its 44px). -->
-            <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2">
-              <button
-                @click="copyRegisterLink(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400"
-                :title="t('admin.promo.copyRegisterLink')"
-                :aria-label="t('admin.promo.copyRegisterLink')"
-              >
-                <Icon name="link" size="sm" />
-              </button>
-              <button
-                @click="handleViewUsages(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
-                :title="t('admin.promo.viewUsages')"
-                :aria-label="t('admin.promo.viewUsages')"
-              >
-                <Icon name="eye" size="sm" />
-              </button>
-              <button
-                v-if="canIssue"
-                @click="handleEdit(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-dark-600 dark:hover:text-gray-300"
-                :title="t('common.edit')"
-                :aria-label="t('common.edit')"
-              >
-                <Icon name="edit" size="sm" />
-              </button>
-              <button
-                v-if="canManage"
-                @click="handleDelete(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-                :title="t('common.delete')"
-                :aria-label="t('common.delete')"
-              >
-                <Icon name="trash" size="sm" />
-              </button>
-            </div>
-          </template>
-        </DataTable>
+            <template #cell-created_at="{ value }">
+              <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+            </template>
+
+            <template #cell-actions="{ row }">
+              <div class="ld-ops">
+                <button v-if="canIssue && !phone" type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.code}`" data-test="row-edit" @click="handleEdit(row)">
+                  <Icon name="edit" size="sm" />
+                </button>
+                <button
+                  type="button"
+                  class="ld-op"
+                  :class="{ 'is-open': rowMenu.open && rowMenu.row?.id === row.id }"
+                  v-tip="t('common.more')"
+                  :aria-label="`${t('common.more')} ${row.code}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="rowMenu.open && rowMenu.row?.id === row.id ? 'true' : 'false'"
+                  data-test="row-more"
+                  @click="openRowMenu(row, $event)"
+                >
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+            </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.promo.noCodesYet') }}</p></template>
+          </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
-    <!-- Create Dialog -->
-    <BaseDialog
-      :show="showCreateDialog"
-      :title="t('admin.promo.createCode')"
-      width="normal"
-      @close="showCreateDialog = false"
-    >
-      <form id="create-promo-form" @submit.prevent="handleCreate" class="space-y-4">
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.code') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('admin.promo.autoGenerate') }})</span>
-          </label>
-          <input
-            v-model="createForm.code"
-            type="text"
-            class="input font-mono uppercase"
-            :placeholder="t('admin.promo.codePlaceholder')"
-          />
+    <UiMenu
+      :open="rowMenu.open"
+      :anchor="rowMenu.anchor"
+      :items="rowMenuItems"
+      :aria-label="rowMenu.row?.code"
+      @update:open="(open: boolean) => (rowMenu.open = open)"
+      @select="onRowMenu"
+    />
+
+    <PromoDrawer
+      v-model:open="drawer.open"
+      v-model:tab="drawer.tab"
+      :promo="drawerCode"
+      :ids="rowIds"
+      :can-edit="canIssue"
+      :can-delete="canManage"
+      @navigate="(id: number) => (drawer.id = id)"
+      @copy-link="copyRegisterLink"
+      @edit="(code: PromoCode) => closeDrawerThen(() => handleEdit(code))"
+      @delete="(code: PromoCode) => closeDrawerThen(() => handleDelete(code))"
+      @error="(message: string) => appStore.showError(message)"
+    />
+
+    <!-- Create -->
+    <BaseDialog :show="showCreateDialog" :title="t('admin.promo.createCode')" width="normal" @close="showCreateDialog = false">
+      <form id="create-promo-form" ref="createFormRef" class="fd space-y-5" novalidate data-test="promo-create-form" @submit.prevent="handleCreate">
+        <div data-field="code">
+          <label class="input-label" for="promo-create-code">{{ t('admin.promo.code') }}</label>
+          <div>
+            <input id="promo-create-code" v-model="createForm.code" type="text" class="input font-mono uppercase" :placeholder="t('admin.promoDesk.codeHint')" />
+          </div>
         </div>
-        <div>
-          <label class="input-label">{{ t('admin.promo.bonusAmount') }}</label>
-          <input
-            v-model.number="createForm.bonus_amount"
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            class="input"
-          />
+        <div data-field="bonus">
+          <label class="input-label" for="promo-create-bonus">{{ t('admin.promo.bonusAmount') }}</label>
+          <input id="promo-create-bonus" v-model.number="createForm.bonus_amount" type="number" step="0.01" min="0" class="input fd-num" data-test="promo-create-bonus" />
+          <FormIssueText :issues="issues" field="bonus" />
         </div>
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.maxUses') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('admin.promo.zeroUnlimited') }})</span>
-          </label>
-          <input
-            v-model.number="createForm.max_uses"
-            type="number"
-            min="0"
-            class="input"
-          />
+        <div data-field="max">
+          <label class="input-label" for="promo-create-max">{{ t('admin.promo.maxUses') }}</label>
+          <input id="promo-create-max" v-model.number="createForm.max_uses" type="number" min="0" class="input fd-num" />
+          <FormIssueText v-if="issues.text('max')" :issues="issues" field="max" />
+          <p v-else class="input-hint">{{ t('admin.promoDesk.zeroUnlimited') }}</p>
         </div>
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.expiresAt') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('common.optional') }})</span>
-          </label>
-          <input
-            v-model="createForm.expires_at_str"
-            type="datetime-local"
-            class="input"
-          />
+        <div data-field="expires">
+          <label class="input-label" for="promo-create-expires">{{ t('admin.promo.expiresAt') }}</label>
+          <input id="promo-create-expires" v-model="createForm.expires_at_str" type="datetime-local" class="input fd-date" />
         </div>
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.notes') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('common.optional') }})</span>
-          </label>
-          <textarea
-            v-model="createForm.notes"
-            rows="2"
-            class="input"
-            :placeholder="t('admin.promo.notesPlaceholder')"
-          ></textarea>
+        <div data-field="notes">
+          <label class="input-label" for="promo-create-notes">{{ t('admin.promo.notes') }}</label>
+          <textarea id="promo-create-notes" v-model="createForm.notes" rows="2" class="input" :placeholder="t('admin.promo.notesPlaceholder')"></textarea>
         </div>
       </form>
       <template #footer>
-        <div class="flex justify-end gap-3">
-          <button type="button" @click="showCreateDialog = false" class="btn btn-secondary">
-            {{ t('common.cancel') }}
-          </button>
-          <button type="submit" form="create-promo-form" :disabled="creating" class="btn btn-primary">
+        <div class="fd-foot">
+          <button type="button" class="btn btn--secondary" @click="showCreateDialog = false">{{ t('common.cancel') }}</button>
+          <button type="submit" form="create-promo-form" :disabled="creating" class="btn btn--primary" data-test="promo-create-submit">
             {{ creating ? t('common.creating') : t('common.create') }}
           </button>
         </div>
       </template>
     </BaseDialog>
 
-    <!-- Edit Dialog -->
-    <BaseDialog
-      :show="showEditDialog"
-      :title="t('admin.promo.editCode')"
-      width="normal"
-      @close="closeEditDialog"
-    >
-      <form id="edit-promo-form" @submit.prevent="handleUpdate" class="space-y-4">
-        <div>
-          <label class="input-label">{{ t('admin.promo.code') }}</label>
-          <input
-            v-model="editForm.code"
-            type="text"
-            class="input font-mono uppercase"
-          />
+    <!-- Edit -->
+    <BaseDialog :show="showEditDialog" :title="t('admin.promo.editCode')" width="normal" @close="closeEditDialog">
+      <form id="edit-promo-form" ref="editFormRef" class="fd space-y-5" novalidate data-test="promo-edit-form" @submit.prevent="handleUpdate">
+        <div data-field="code">
+          <label class="input-label" for="promo-edit-code">{{ t('admin.promo.code') }}</label>
+          <input id="promo-edit-code" v-model="editForm.code" type="text" class="input font-mono uppercase" />
+          <FormIssueText :issues="issues" field="code" />
         </div>
-        <div>
-          <label class="input-label">{{ t('admin.promo.bonusAmount') }}</label>
-          <input
-            v-model.number="editForm.bonus_amount"
-            type="number"
-            step="0.01"
-            min="0"
-            required
-            class="input"
-          />
+        <div data-field="bonus">
+          <label class="input-label" for="promo-edit-bonus">{{ t('admin.promo.bonusAmount') }}</label>
+          <input id="promo-edit-bonus" v-model.number="editForm.bonus_amount" type="number" step="0.01" min="0" class="input fd-num" />
+          <FormIssueText :issues="issues" field="bonus" />
         </div>
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.maxUses') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('admin.promo.zeroUnlimited') }})</span>
-          </label>
-          <input
-            v-model.number="editForm.max_uses"
-            type="number"
-            min="0"
-            class="input"
-          />
+        <div data-field="max">
+          <label class="input-label" for="promo-edit-max">{{ t('admin.promo.maxUses') }}</label>
+          <input id="promo-edit-max" v-model.number="editForm.max_uses" type="number" min="0" class="input fd-num" />
+          <FormIssueText v-if="issues.text('max')" :issues="issues" field="max" />
+          <p v-else class="input-hint">{{ t('admin.promoDesk.zeroUnlimited') }}</p>
         </div>
-        <div>
+        <div data-field="status">
           <label class="input-label">{{ t('admin.promo.status') }}</label>
-          <Select v-model="editForm.status" :options="statusOptions" />
+          <div>
+            <UiSegmented :model-value="editForm.status" :options="statusOptions" :aria-label="t('admin.promo.status')" @update:model-value="editForm.status = $event as 'active' | 'disabled'" />
+          </div>
         </div>
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.expiresAt') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('common.optional') }})</span>
-          </label>
-          <input
-            v-model="editForm.expires_at_str"
-            type="datetime-local"
-            class="input"
-          />
+        <div data-field="expires">
+          <label class="input-label" for="promo-edit-expires">{{ t('admin.promo.expiresAt') }}</label>
+          <input id="promo-edit-expires" v-model="editForm.expires_at_str" type="datetime-local" class="input fd-date" />
         </div>
-        <div>
-          <label class="input-label">
-            {{ t('admin.promo.notes') }}
-            <span class="ml-1 text-xs font-normal text-gray-400">({{ t('common.optional') }})</span>
-          </label>
-          <textarea
-            v-model="editForm.notes"
-            rows="2"
-            class="input"
-          ></textarea>
+        <div data-field="notes">
+          <label class="input-label" for="promo-edit-notes">{{ t('admin.promo.notes') }}</label>
+          <textarea id="promo-edit-notes" v-model="editForm.notes" rows="2" class="input"></textarea>
         </div>
       </form>
       <template #footer>
-        <div class="flex justify-end gap-3">
-          <button type="button" @click="closeEditDialog" class="btn btn-secondary">
-            {{ t('common.cancel') }}
-          </button>
-          <button type="submit" form="edit-promo-form" :disabled="updating" class="btn btn-primary">
+        <div class="fd-foot">
+          <button type="button" class="btn btn--secondary" @click="closeEditDialog">{{ t('common.cancel') }}</button>
+          <button type="submit" form="edit-promo-form" :disabled="updating" class="btn btn--primary">
             {{ updating ? t('common.saving') : t('common.save') }}
-          </button>
-        </div>
-      </template>
-    </BaseDialog>
-
-    <!-- Usages Dialog -->
-    <BaseDialog
-      :show="showUsagesDialog"
-      :title="t('admin.promo.usageRecords')"
-      width="wide"
-      @close="showUsagesDialog = false"
-    >
-      <div v-if="usagesLoading" class="flex items-center justify-center py-8">
-        <Icon name="refresh" size="lg" class="animate-spin text-gray-400" />
-      </div>
-      <div v-else-if="usages.length === 0" class="py-8 text-center text-gray-500 dark:text-gray-400">
-        {{ t('admin.promo.noUsages') }}
-      </div>
-      <div v-else class="space-y-3">
-        <div
-          v-for="usage in usages"
-          :key="usage.id"
-          class="flex items-center justify-between rounded-lg border border-gray-200 p-3 dark:border-dark-600"
-        >
-          <div class="flex items-center gap-3">
-            <div class="flex h-8 w-8 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-              <Icon name="user" size="sm" class="text-green-600 dark:text-green-400" />
-            </div>
-            <div>
-              <p class="text-sm font-medium text-gray-900 dark:text-white">
-                {{ usage.user?.email || t('admin.promo.userPrefix', { id: usage.user_id }) }}
-              </p>
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                {{ formatDateTime(usage.used_at) }}
-              </p>
-            </div>
-          </div>
-          <div class="text-right">
-            <span class="text-sm font-medium text-green-600 dark:text-green-400">
-              +${{ usage.bonus_amount.toFixed(2) }}
-            </span>
-          </div>
-        </div>
-        <!-- Usages Pagination -->
-        <div v-if="usagesTotal > usagesPageSize" class="mt-4">
-          <Pagination
-            :page="usagesPage"
-            :total="usagesTotal"
-            :page-size="usagesPageSize"
-            @update:page="handleUsagesPageChange"
-            @update:page-size="(size: number) => { usagesPageSize = size; usagesPage = 1; loadUsages() }"
-          />
-        </div>
-      </div>
-      <template #footer>
-        <div class="flex justify-end">
-          <button type="button" @click="showUsagesDialog = false" class="btn btn-secondary">
-            {{ t('common.close') }}
           </button>
         </div>
       </template>
@@ -399,16 +274,27 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * Promo codes (batch 3 page guide §1): the list on paper with the search (for those who may issue codes) and the
+ * status, two-line cells, a row's edit and "⋯" (sign-up link, usage records, delete), a drawer per code (its facts and
+ * its usage records, page by page), and the create and edit form dialogs with in-place checks.
+ */
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useClipboard } from '@/composables/useClipboard'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { useTableViewport } from '@/composables/useTableViewport'
+import { useFormIssues } from '@/composables/useFormIssues'
+import FormIssueText from '@/components/admin/listDesk/FormIssueText.vue'
 import { adminAPI } from '@/api/admin'
-import { formatDateTime, formatDateTimeLocalInput, formatListDateTime } from '@/utils/format'
-import type { PromoCode, PromoCodeUsage } from '@/types'
+import { formatDateTimeLocalInput, formatListDateTime } from '@/utils/format'
+import type { PromoCode } from '@/types'
 import type { Column } from '@/components/common/types'
+import type { MenuItem, SegmentedOption } from '@/components/ui/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -416,14 +302,26 @@ import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
-import Icon from '@/components/icons/Icon.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
+import PromoDrawer from '@/components/admin/promo/PromoDrawer.vue'
+import { promoRegisterLink, promoState, type PromoDrawerTab } from '@/components/admin/promo/promoState'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
 const appStore = useAppStore()
 const { canManage, has } = useAdminPermission('promo_codes')
 // 新建、编辑优惠码和按优惠码搜索需要“生成兑换码”权限
@@ -438,6 +336,7 @@ const creating = ref(false)
 const updating = ref(false)
 const searchQuery = ref('')
 const copiedCode = ref<string | null>(null)
+const syncedAt = ref<number | null>(null)
 
 const filters = reactive({
   status: ''
@@ -457,18 +356,9 @@ const sortState = reactive({
 const showCreateDialog = ref(false)
 const showEditDialog = ref(false)
 const showDeleteDialog = ref(false)
-const showUsagesDialog = ref(false)
 
 const editingCode = ref<PromoCode | null>(null)
 const deletingCode = ref<PromoCode | null>(null)
-
-// Usages
-const usages = ref<PromoCodeUsage[]>([])
-const usagesLoading = ref(false)
-const currentViewingCode = ref<PromoCode | null>(null)
-const usagesPage = ref(1)
-const usagesPageSize = ref(20)
-const usagesTotal = ref(0)
 
 // Forms
 const createForm = reactive({
@@ -494,42 +384,26 @@ const filterStatusOptions = computed(() => [
   { value: 'active', label: t('admin.promo.statusActive') },
   { value: 'disabled', label: t('admin.promo.statusDisabled') }
 ])
+const statusSegments = computed<SegmentedOption<string>[]>(() => [
+  { value: '', label: t('admin.listDesk.all') },
+  { value: 'active', label: t('admin.promo.statusActive') },
+  { value: 'disabled', label: t('admin.promo.statusDisabled') }
+])
 
-const statusOptions = computed(() => [
+const statusOptions = computed<SegmentedOption<'active' | 'disabled'>[]>(() => [
   { value: 'active', label: t('admin.promo.statusActive') },
   { value: 'disabled', label: t('admin.promo.statusDisabled') }
 ])
 
 const columns = computed<Column[]>(() => [
   { key: 'code', label: t('admin.promo.columns.code') },
-  { key: 'bonus_amount', label: t('admin.promo.columns.bonusAmount'), sortable: true },
-  { key: 'usage', label: t('admin.promo.columns.usage') },
+  { key: 'bonus_amount', label: t('admin.promo.columns.bonusAmount'), sortable: true, class: 'text-right' },
+  { key: 'usage', label: t('admin.promo.columns.usage'), class: 'text-right' },
   { key: 'status', label: t('admin.promo.columns.status'), sortable: true },
   { key: 'expires_at', label: t('admin.promo.columns.expiresAt'), sortable: true },
   { key: 'created_at', label: t('admin.promo.columns.createdAt'), sortable: true },
-  { key: 'actions', label: t('admin.promo.columns.actions') }
+  { key: 'actions', label: t('admin.promo.columns.actions'), class: 'text-right' }
 ])
-
-// Helpers
-const getStatusClass = (status: string, row: PromoCode) => {
-  if (row.expires_at && new Date(row.expires_at) < new Date()) {
-    return 'badge-danger'
-  }
-  if (row.max_uses > 0 && row.used_count >= row.max_uses) {
-    return 'badge-gray'
-  }
-  return status === 'active' ? 'badge-success' : 'badge-gray'
-}
-
-const getStatusLabel = (status: string, row: PromoCode) => {
-  if (row.expires_at && new Date(row.expires_at) < new Date()) {
-    return t('admin.promo.statusExpired')
-  }
-  if (row.max_uses > 0 && row.used_count >= row.max_uses) {
-    return t('admin.promo.statusMaxUsed')
-  }
-  return status === 'active' ? t('admin.promo.statusActive') : t('admin.promo.statusDisabled')
-}
 
 // API calls
 let abortController: AbortController | null = null
@@ -558,13 +432,9 @@ const loadCodes = async () => {
 
     codes.value = response.items
     pagination.total = response.total
+    syncedAt.value = Date.now()
   } catch (error: any) {
-    if (
-      currentController.signal.aborted ||
-      abortController !== currentController ||
-      error?.name === 'AbortError' ||
-      error?.code === 'ERR_CANCELED'
-    ) {
+    if (currentController.signal.aborted || abortController !== currentController || error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') {
       return
     }
     appStore.showError(t('admin.promo.failedToLoad'))
@@ -582,18 +452,25 @@ const handleSearch = () => {
   clearTimeout(searchTimeout)
   searchTimeout = setTimeout(() => {
     pagination.page = 1
+    toList()
     loadCodes()
   }, 300)
+}
+const onSearchInput = (value: string) => {
+  searchQuery.value = value
+  handleSearch()
 }
 
 const handlePageChange = (page: number) => {
   pagination.page = page
+  toList()
   loadCodes()
 }
 
 const handlePageSizeChange = (pageSize: number) => {
   pagination.page_size = pageSize
   pagination.page = 1
+  toList()
   loadCodes()
 }
 
@@ -602,6 +479,84 @@ const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_order = order
   pagination.page = 1
   loadCodes()
+}
+
+const setStatus = (value: unknown) => {
+  const next = String(value ?? '')
+  if (filters.status === next) return
+  filters.status = next
+  pagination.page = 1
+  toList()
+  loadCodes()
+}
+const barChips = computed<BarChip[]>(() =>
+  filters.status ? [{ key: 'status', label: t('admin.promo.columns.status'), value: filters.status === 'active' ? t('admin.promo.statusActive') : t('admin.promo.statusDisabled') }] : []
+)
+const removeChip = () => setStatus('')
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const pageRange = computed(() => {
+  const count = codes.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
+
+// ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
+
+// ---- The drawer ----
+const drawer = reactive<{ open: boolean; id: number | null; tab: PromoDrawerTab }>({ open: false, id: null, tab: 'overview' })
+const drawerCode = computed(() => (drawer.id === null ? null : codes.value.find((code) => code.id === drawer.id) ?? null))
+const rowIds = computed(() => codes.value.map((code) => code.id))
+const rowClass = (row: PromoCode) => ({ 'is-active': drawer.open && drawer.id === row.id })
+const openDrawer = (row: PromoCode, tab: PromoDrawerTab = 'overview') => {
+  drawer.id = row.id
+  drawer.tab = tab
+  drawer.open = true
+}
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop]')
+}
+const onRowClick = (row: PromoCode) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  openDrawer(row)
+}
+
+// ---- A row's "⋯": edit (a phone, where the pencil goes), the sign-up link, usage records, delete ----
+const rowMenu = reactive<{ open: boolean; row: PromoCode | null; anchor: HTMLElement | null }>({ open: false, row: null, anchor: null })
+const openRowMenu = (row: PromoCode, event: MouseEvent) => {
+  const anchor = event.currentTarget as HTMLElement
+  const same = rowMenu.open && rowMenu.row?.id === row.id
+  rowMenu.row = row
+  rowMenu.anchor = anchor
+  rowMenu.open = !same
+}
+const rowMenuItems = computed<MenuItem[]>(() => {
+  const items: MenuItem[] = []
+  if (phone.value && canIssue.value) items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
+  items.push({ key: 'link', label: t('admin.promo.copyRegisterLink'), icon: 'link' })
+  items.push({ key: 'usages', label: t('admin.promo.viewUsages'), icon: 'eye' })
+  if (canManage.value) items.push({ key: 'delete', label: t('common.delete'), icon: 'trash', danger: true, separator: true })
+  return items
+})
+const onRowMenu = (item: MenuItem) => {
+  const row = rowMenu.row
+  rowMenu.open = false
+  if (!row) return
+  if (item.key === 'edit') handleEdit(row)
+  else if (item.key === 'link') void copyRegisterLink(row)
+  else if (item.key === 'usages') handleViewUsages(row)
+  else if (item.key === 'delete') handleDelete(row)
 }
 
 const copyToClipboard = async (text: string) => {
@@ -614,8 +569,27 @@ const copyToClipboard = async (text: string) => {
   }
 }
 
+// ---- In-place checks of the form dialogs ----
+const createFormRef = ref<HTMLElement | null>(null)
+const editFormRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({
+  root: () => (showEditDialog.value ? editFormRef.value : createFormRef.value),
+  fallback: (message) => appStore.showError(message)
+})
+/** The bonus is a number of at least 0, the uses a whole number of at least 0 (the fields' own min). */
+const checkAmounts = (form: { bonus_amount: number; max_uses: number }) => {
+  if (!Number.isFinite(form.bonus_amount) || form.bonus_amount < 0) return issues.fail('bonus', t('admin.promoDesk.bonusInvalid'))
+  if (!Number.isInteger(form.max_uses) || form.max_uses < 0) return issues.fail('max', t('admin.promoDesk.maxInvalid'))
+  return true
+}
+
 // Create
+const openCreate = () => {
+  issues.clear()
+  showCreateDialog.value = true
+}
 const handleCreate = async () => {
+  if (!checkAmounts(createForm)) return
   creating.value = true
   try {
     await adminAPI.promo.create({
@@ -646,14 +620,13 @@ const resetCreateForm = () => {
 
 // Edit
 const handleEdit = (code: PromoCode) => {
+  issues.clear()
   editingCode.value = code
   editForm.code = code.code
   editForm.bonus_amount = code.bonus_amount
   editForm.max_uses = code.max_uses
   editForm.status = code.status
-  editForm.expires_at_str = code.expires_at
-    ? formatDateTimeLocalInput(Math.floor(new Date(code.expires_at).getTime() / 1000))
-    : ''
+  editForm.expires_at_str = code.expires_at ? formatDateTimeLocalInput(Math.floor(new Date(code.expires_at).getTime() / 1000)) : ''
   editForm.notes = code.notes || ''
   showEditDialog.value = true
 }
@@ -665,6 +638,11 @@ const closeEditDialog = () => {
 
 const handleUpdate = async () => {
   if (!editingCode.value) return
+  if (!editForm.code.trim()) {
+    issues.fail('code', t('admin.promoDesk.codeRequired'))
+    return
+  }
+  if (!checkAmounts(editForm)) return
 
   updating.value = true
   try {
@@ -688,8 +666,7 @@ const handleUpdate = async () => {
 
 // Copy Register Link
 const copyRegisterLink = async (code: PromoCode) => {
-  const baseUrl = window.location.origin
-  const registerLink = `${baseUrl}/register?promo=${encodeURIComponent(code.code)}`
+  const registerLink = promoRegisterLink(code.code)
 
   try {
     await navigator.clipboard.writeText(registerLink)
@@ -726,38 +703,8 @@ const confirmDelete = async () => {
   }
 }
 
-// View Usages
-const handleViewUsages = async (code: PromoCode) => {
-  currentViewingCode.value = code
-  showUsagesDialog.value = true
-  usagesPage.value = 1
-  await loadUsages()
-}
-
-const loadUsages = async () => {
-  if (!currentViewingCode.value) return
-  usagesLoading.value = true
-  usages.value = []
-
-  try {
-    const response = await adminAPI.promo.getUsages(
-      currentViewingCode.value.id,
-      usagesPage.value,
-      usagesPageSize.value
-    )
-    usages.value = response.items
-    usagesTotal.value = response.total
-  } catch (error: any) {
-    appStore.showError(error.response?.data?.detail || t('admin.promo.failedToLoadUsages'))
-  } finally {
-    usagesLoading.value = false
-  }
-}
-
-const handleUsagesPageChange = (page: number) => {
-  usagesPage.value = page
-  loadUsages()
-}
+// View Usages: the drawer's usage records
+const handleViewUsages = (code: PromoCode) => openDrawer(code, 'usages')
 
 onMounted(() => {
   loadCodes()
@@ -768,3 +715,13 @@ onUnmounted(() => {
   abortController?.abort()
 })
 </script>
+
+<style scoped>
+/* Without the right to issue codes there is no search (as before): the tool row starts with the status. */
+.cd-no-search :deep(.ld-search) {
+  display: none;
+}
+.fd .fd-date {
+  max-width: 240px;
+}
+</style>

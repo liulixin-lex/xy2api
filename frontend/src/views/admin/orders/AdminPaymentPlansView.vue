@@ -1,88 +1,87 @@
 <template>
   <AppLayout>
-    <div class="space-y-4">
-      <!-- Actions -->
-      <div class="flex items-center justify-end gap-2">
-        <button @click="loadPlans" :disabled="plansLoading" class="btn btn-secondary" :title="t('common.refresh')" :aria-label="t('common.refresh')">
-          <Icon name="refresh" size="md" :class="plansLoading ? 'animate-spin' : ''" />
-        </button>
-        <button v-if="canEditPlans" @click="openPlanEdit(null)" class="btn btn-primary">{{ t('payment.admin.createPlan') }}</button>
-      </div>
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh, "create plan". -->
+    <PageBar :stamp="barStamp" :refreshing="plansLoading">
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="plansLoading" data-test="plans-refresh" @click="loadPlans" />
+        <UiButton v-if="canEditPlans" variant="primary" icon="plus" class="btn--foldable" :label="t('payment.admin.createPlan')" data-test="plans-create" @click="openPlanEdit(null)" />
+      </template>
+    </PageBar>
 
-      <!-- Plans Table -->
-      <!-- The table at every width (mobile list plan): the ID freezes as the identity; edit and delete scroll with the row
-           on a phone, where two do not fit its 44px frozen column. -->
-      <DataTable
-        :scroll-label="t('nav.paymentPlans')"
-        :columns="planColumns"
-        :data="plans"
-        :loading="plansLoading"
-        :sticky-actions-column="!phone"
-      >
-        <template #cell-id="{ value }">
-          <span class="whitespace-nowrap">{{ value }}</span>
-        </template>
-        <template #cell-name="{ value, row }">
-          <span class="text-sm font-medium" :class="getPlanNameClass(row.group_id)">{{ value }}</span>
-        </template>
-        <template #cell-group_id="{ value }">
-          <span v-if="isGroupMissing(value)" class="text-sm">
-            <span class="text-gray-400">#{{ value }}</span>
-            <span class="ml-1 badge badge-danger">{{ t('payment.admin.groupMissing') }}</span>
-          </span>
-          <GroupBadge
-            v-else-if="getGroup(value)"
-            :name="getGroup(value)!.name"
-            :platform="getGroup(value)!.platform"
-            :rate-multiplier="getGroup(value)!.rate_multiplier"
-          />
-          <CellEmpty v-else />
-        </template>
-        <template #cell-price="{ value, row }">
-          <div class="text-sm">
-            <span class="font-medium text-gray-900 dark:text-white">{{ planCurrencySymbol(row.currency) }}{{ (value ?? 0).toFixed(2) }}</span>
-            <span v-if="row.currency" class="ml-1 text-xs text-gray-400">{{ row.currency }}</span>
-            <span v-if="row.original_price" class="ml-1 text-xs text-gray-400 line-through">{{ planCurrencySymbol(row.currency) }}{{ row.original_price.toFixed(2) }}</span>
-          </div>
-        </template>
-        <template #cell-validity_days="{ value, row }">
-          <span class="text-sm">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
-        </template>
-        <template #cell-for_sale="{ value, row }">
-          <!-- A 36×20 switch; on touch its hit area is 40px each way. -->
-          <button
-            type="button"
-            role="switch"
-            :aria-checked="value ? 'true' : 'false'"
-            :aria-label="t('payment.admin.forSale')"
-            class="[@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-x-0.5 [@media(pointer:coarse)]:before:-inset-y-2.5 [@media(pointer:coarse)]:before:content-['']"
-            :class="[
-              'relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              value ? 'bg-primary-500' : 'bg-gray-300 dark:bg-dark-600'
-            ]"
-            :disabled="!canEditPlans"
-            @click="toggleForSale(row)"
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <template #table>
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t('nav.paymentPlans')"
+            :columns="planColumns"
+            :data="plans"
+            :loading="plansLoading"
+            row-key="id"
+            :row-class="rowClass"
+            clickable-rows
+            :sticky-actions-column="!phone"
+            @row-click="onRowClick"
           >
-            <span :class="[
-              'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-              value ? 'translate-x-4' : 'translate-x-0'
-            ]" />
-          </button>
-        </template>
-        <template #cell-actions="{ row }">
-          <div class="flex items-center gap-2 [@media(pointer:coarse)]:-my-1.5">
-            <button v-if="canEditPlans" @click="openPlanEdit(row)" class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400">
-              <Icon name="edit" size="sm" />
-              <span class="text-xs">{{ t('common.edit') }}</span>
-            </button>
-            <button v-if="canEditPlans" @click="confirmDeletePlan(row)" class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400">
-              <Icon name="trash" size="sm" />
-              <span class="text-xs">{{ t('common.delete') }}</span>
-            </button>
-          </div>
-        </template>
-      </DataTable>
-    </div>
+            <!-- The plan: its name, then the id and how many features it lists. -->
+            <template #cell-name="{ value, row }">
+              <TableIdentityCell v-if="phone" :primary="value" :secondary="row.features?.length ? `#${row.id} · ${t('admin.plansDesk.features', { n: row.features.length })}` : `#${row.id}`" />
+              <div v-else class="ld-c">
+                <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
+                <span class="ld-c__s"><span class="ld-num">#{{ row.id }}</span><template v-if="row.features?.length"><span class="ld-sep">·</span>{{ t('admin.plansDesk.features', { n: row.features.length }) }}</template></span>
+              </div>
+            </template>
+            <template #cell-group_id="{ value }">
+              <span v-if="isGroupMissing(value)" class="ld-c">
+                <span class="ld-num ld-muted">#{{ value }}</span>
+                <span class="ld-state"><StatusDot tone="error" />{{ t('payment.admin.groupMissing') }}</span>
+              </span>
+              <GroupBadge v-else-if="getGroup(value)" :name="getGroup(value)!.name" :platform="getGroup(value)!.platform" :rate-multiplier="getGroup(value)!.rate_multiplier" />
+              <CellEmpty v-else />
+            </template>
+            <!-- The price, then its currency label and the struck original price. -->
+            <template #cell-price="{ value, row }">
+              <div class="ld-c ld-c--end">
+                <span class="ld-c__p ld-num">{{ planCurrencySymbol(row.currency) }}{{ (value ?? 0).toFixed(2) }}</span>
+                <span v-if="row.currency || row.original_price" class="ld-c__s ld-num"><template v-if="row.currency">{{ row.currency }}</template><span v-if="row.currency && row.original_price" class="ld-sep">·</span><s v-if="row.original_price">{{ planCurrencySymbol(row.currency) }}{{ row.original_price.toFixed(2) }}</s></span>
+              </div>
+            </template>
+            <template #cell-validity_days="{ value, row }">
+              <span class="ld-num">{{ value }} {{ t('payment.admin.' + (row.validity_unit || 'days')) }}</span>
+            </template>
+            <template #cell-for_sale="{ value, row }">
+              <UiSwitch :model-value="!!value" size="sm" :disabled="!canEditPlans" :aria-label="`${t('payment.admin.forSale')} ${row.name}`" data-test="plan-for-sale" @update:model-value="toggleForSale(row)" />
+            </template>
+            <template #cell-sort_order="{ value }">
+              <span class="ld-num ld-muted">{{ value }}</span>
+            </template>
+            <template #cell-actions="{ row }">
+              <div v-if="canEditPlans" class="ld-ops">
+                <button type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click="openPlanEdit(row)">
+                  <Icon name="edit" size="sm" />
+                </button>
+                <button type="button" class="ld-op cd-op--danger" v-tip="t('common.delete')" :aria-label="`${t('common.delete')} ${row.name}`" data-test="row-delete" @click="confirmDeletePlan(row)">
+                  <Icon name="trash" size="sm" />
+                </button>
+              </div>
+              <CellEmpty v-else />
+            </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
+          </DataTable>
+        </div>
+      </template>
+    </TablePageLayout>
+
+    <PlanDrawer
+      v-model:open="drawer.open"
+      :plan="drawerPlan"
+      :ids="rowIds"
+      :groups="groups"
+      :can-edit="canEditPlans"
+      @navigate="(id: number) => (drawer.id = id)"
+      @edit="(plan: SubscriptionPlan) => closeDrawerThen(() => openPlanEdit(plan))"
+      @delete="(plan: SubscriptionPlan) => closeDrawerThen(() => confirmDeletePlan(plan))"
+    />
 
     <!-- Plan Edit Dialog -->
     <PlanEditDialog :show="showPlanDialog" :plan="editingPlan" :groups="groups" :payment-config="paymentConfig" @close="showPlanDialog = false" @saved="loadPlans" />
@@ -92,7 +91,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+/**
+ * Subscription plans (batch 3 page guide §1): the list on paper (all plans, one request), two-line plan and price
+ * cells, the group's badge (or "missing"), the sale switch in the row, edit and delete; a row opens the plan's drawer
+ * (description, group limits, features). Create and edit are the plan form dialog.
+ */
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
@@ -103,25 +107,37 @@ import type { SubscriptionPlan } from '@/types/payment'
 import type { AdminGroup } from '@/types'
 import type { Column } from '@/components/common/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
-import { usePhoneViewport } from '@/composables/useTableViewport'
+import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import { useTableViewport } from '@/composables/useTableViewport'
 import GroupBadge from '@/components/common/GroupBadge.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import PlanEditDialog from './PlanEditDialog.vue'
+import PlanDrawer from './PlanDrawer.vue'
 import { currencySymbol } from '@/components/payment/currency'
-import { platformTextClass } from '@/utils/platformColors'
+import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 
 const { t } = useI18n()
-const phone = usePhoneViewport()
+const { phone, desktop } = useTableViewport()
 const appStore = useAppStore()
 // 新建、编辑、删除和上下架套餐需要“加减余额”权限
 const { canManage, has } = useAdminPermission('orders')
 const canEditPlans = computed(() => canManage.value && has('users.balance_adjust'))
 const adminAccess = useAdminAccessStore()
+const syncedAt = ref<number | null>(null)
 
 function planCurrencySymbol(currency?: string): string {
   return currencySymbol(currency || 'USD')
@@ -135,7 +151,9 @@ const paymentConfig = ref<AdminPaymentConfig | null>(null)
 async function loadGroups() {
   try {
     groups.value = await adminAPI.groups.getAll()
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 async function loadPaymentConfig() {
@@ -154,22 +172,18 @@ async function loadPaymentConfig() {
   try {
     const res = await adminPaymentAPI.getConfig()
     paymentConfig.value = res.data
-  } catch { /* preview only */ }
+  } catch {
+    /* preview only */
+  }
 }
 
 function getGroup(id: number): AdminGroup | undefined {
-  return groups.value.find(g => g.id === id)
+  return groups.value.find((g) => g.id === id)
 }
 
 function isGroupMissing(id: number): boolean {
-  return id > 0 && !groups.value.find(g => g.id === id)
+  return id > 0 && !groups.value.find((g) => g.id === id)
 }
-
-function getPlanNameClass(groupId: number): string {
-  const group = getGroup(groupId)
-  return group ? platformTextClass(group.platform) : 'text-gray-900 dark:text-white'
-}
-
 
 // ==================== Plans ====================
 
@@ -181,14 +195,13 @@ const editingPlan = ref<SubscriptionPlan | null>(null)
 const deletingPlanId = ref<number | null>(null)
 
 const planColumns = computed((): Column[] => [
-  { key: 'id', label: 'ID' },
   { key: 'name', label: t('payment.admin.planName') },
   { key: 'group_id', label: t('payment.admin.group') },
-  { key: 'price', label: t('payment.admin.price') },
+  { key: 'price', label: t('payment.admin.price'), class: 'text-right' },
   { key: 'validity_days', label: t('payment.admin.validity') },
   { key: 'for_sale', label: t('payment.admin.forSale') },
-  { key: 'sort_order', label: t('payment.admin.sortOrder') },
-  { key: 'actions', label: t('common.actions') },
+  { key: 'sort_order', label: t('payment.admin.sortOrder'), class: 'text-right' },
+  { key: 'actions', label: t('common.actions'), class: 'text-right' }
 ])
 
 async function loadPlans() {
@@ -198,20 +211,20 @@ async function loadPlans() {
     // Backend returns features as newline-separated string; parse to array
     plans.value = (res.data || []).map((p: Omit<SubscriptionPlan, 'features'> & { features: string | string[] }) => ({
       ...p,
-      features: typeof p.features === 'string'
-        ? p.features.split('\n').map((f: string) => f.trim()).filter(Boolean)
-        : (p.features || []),
+      features: typeof p.features === 'string' ? p.features.split('\n').map((f: string) => f.trim()).filter(Boolean) : p.features || []
     }))
+    syncedAt.value = Date.now()
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  } finally {
+    plansLoading.value = false
   }
-  catch (err: unknown) { appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))) }
-  finally { plansLoading.value = false }
 }
 
 function openPlanEdit(plan: SubscriptionPlan | null) {
   editingPlan.value = plan
   showPlanDialog.value = true
 }
-
 
 /** Quick toggle for_sale from the list */
 async function toggleForSale(plan: SubscriptionPlan) {
@@ -223,11 +236,46 @@ async function toggleForSale(plan: SubscriptionPlan) {
   }
 }
 
-function confirmDeletePlan(plan: SubscriptionPlan) { deletingPlanId.value = plan.id; showDeletePlanDialog.value = true }
+function confirmDeletePlan(plan: SubscriptionPlan) {
+  deletingPlanId.value = plan.id
+  showDeletePlanDialog.value = true
+}
 async function handleDeletePlan() {
   if (!deletingPlanId.value) return
-  try { await adminPaymentAPI.deletePlan(deletingPlanId.value); appStore.showSuccess(t('common.deleted')); showDeletePlanDialog.value = false; loadPlans() }
-  catch (err: unknown) { appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error'))) }
+  try {
+    await adminPaymentAPI.deletePlan(deletingPlanId.value)
+    appStore.showSuccess(t('common.deleted'))
+    showDeletePlanDialog.value = false
+    loadPlans()
+  } catch (err: unknown) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+  }
+}
+
+// ---- The bar, the paper and the drawer ----
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
+const drawerPlan = computed(() => (drawer.id === null ? null : plans.value.find((p) => p.id === drawer.id) ?? null))
+const rowIds = computed(() => plans.value.map((p) => p.id))
+const rowClass = (row: SubscriptionPlan) => ({ 'is-active': drawer.open && drawer.id === row.id })
+const closeDrawerThen = (next: () => void) => {
+  drawer.open = false
+  next()
+}
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [role="switch"], [data-stop]')
+}
+const onRowClick = (row: SubscriptionPlan) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  drawer.id = row.id
+  drawer.open = true
 }
 
 // ==================== Lifecycle ====================

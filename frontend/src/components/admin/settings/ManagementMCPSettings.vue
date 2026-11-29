@@ -1,48 +1,59 @@
 <template>
-  <section class="card space-y-4 p-6" aria-labelledby="management-mcp-title" :aria-busy="loading || saving">
-    <div>
-      <h2 id="management-mcp-title" class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('managementMcp.adminTitle') }}</h2>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.adminDescription') }}</p>
-    </div>
-    <p v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
-    <p v-if="loading" role="status">{{ t('common.loading') }}</p>
-    <fieldset v-else :disabled="!loaded || saving" class="space-y-4">
-      <label class="flex items-center gap-2">
-        <input v-model="draft.enabled" data-test="enabled" type="checkbox" />
-        {{ t('managementMcp.adminEnabled') }}
-      </label>
-      <label class="block text-sm font-medium">
-        {{ t('managementMcp.endpoint') }}
-        <input v-model="draft.public_url" data-test="public-url" class="input mt-1 font-mono" type="url" placeholder="https://api.example.com/api/v1/mcp" aria-describedby="management-mcp-url-hint" />
-      </label>
-      <p id="management-mcp-url-hint" class="text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.adminURLHint') }}</p>
-      <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.adminDisableHint') }}</p>
-      <div class="space-y-3 border-t border-gray-100 pt-4 dark:border-dark-700">
-        <h3 class="font-medium">{{ t('managementMcp.roleAccessTitle') }}</h3>
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('managementMcp.roleAccessHint') }}</p>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <div class="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-dark-600">
-            <h4 class="font-medium">{{ t('managementMcp.operators') }}</h4>
-            <label class="flex items-center gap-2"><input v-model="draft.allow_operators" data-test="allow-operators" type="checkbox" />{{ t('managementMcp.allowAccess') }}</label>
-            <label class="flex items-center gap-2"><input v-model="draft.show_operator_menu" data-test="operator-menu" type="checkbox" />{{ t('managementMcp.showMenu') }}</label>
-            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('managementMcp.operatorAccessHint') }}</p>
-          </div>
-          <div class="space-y-2 rounded-lg border border-gray-200 p-4 dark:border-dark-600">
-            <h4 class="font-medium">{{ t('managementMcp.users') }}</h4>
-            <label class="flex items-center gap-2"><input v-model="draft.allow_users" data-test="allow-users" type="checkbox" />{{ t('managementMcp.allowAccess') }}</label>
-            <label class="flex items-center gap-2"><input v-model="draft.show_user_menu" data-test="user-menu" type="checkbox" />{{ t('managementMcp.showMenu') }}</label>
-          </div>
-        </div>
+  <SettingsSection
+    :title="t('managementMcp.adminTitle')"
+    :hint="[t('managementMcp.adminDescription'), t('managementMcp.adminAnalysis')].join('\n')"
+    heading-id="management-mcp-title"
+    :aria-busy="loading || saving"
+  >
+    <template #actions>
+      <RouterLink class="set-link" to="/settings/mcp">{{ t('managementMcp.backToConnections') }}</RouterLink>
+    </template>
+    <p v-if="error" role="alert" class="set-note set-note--err">{{ error }}</p>
+    <p v-if="loading" role="status" class="set-loading-row"><span class="set-spin"></span>{{ t('common.loading') }}</p>
+    <fieldset v-else :disabled="!loaded || saving" class="set-fieldset">
+      <SettingsRow :label="t('managementMcp.adminEnabled')" :hint="t('managementMcp.adminDisableHint')" control="switch">
+        <UiSwitch v-model="draft.enabled" :aria-label="t('managementMcp.adminEnabled')" data-test="enabled" />
+      </SettingsRow>
+      <SettingsRow :label="t('managementMcp.endpoint')" label-for="management-mcp-url" :hint="t('managementMcp.adminURLHint')">
+        <input
+          id="management-mcp-url"
+          v-model="draft.public_url"
+          data-test="public-url"
+          class="input font-mono"
+          type="url"
+          placeholder="https://api.example.com/api/v1/mcp"
+        />
+      </SettingsRow>
+      <div class="set-sub">
+        <h3 class="set-sub__title">{{ t('managementMcp.roleAccessTitle') }}<SettingsHint :text="t('managementMcp.roleAccessHint')" /></h3>
       </div>
-      <button data-test="save" type="button" class="btn btn-primary" :disabled="!loaded || saving || (draft.enabled && !draft.public_url.trim())" @click="save">{{ saving ? t('common.processing') : t('common.save') }}</button>
+      <SettingsRow :label="t('managementMcp.operators')" :hint="t('managementMcp.operatorAccessHint')">
+        <div class="set-switches">
+          <UiSwitch v-model="draft.allow_operators" :label="t('managementMcp.allowAccess')" data-test="allow-operators" />
+          <UiSwitch v-model="draft.show_operator_menu" :label="t('managementMcp.showMenu')" data-test="operator-menu" />
+        </div>
+      </SettingsRow>
+      <SettingsRow :label="t('managementMcp.users')">
+        <div class="set-switches">
+          <UiSwitch v-model="draft.allow_users" :label="t('managementMcp.allowAccess')" data-test="allow-users" />
+          <UiSwitch v-model="draft.show_user_menu" :label="t('managementMcp.showMenu')" data-test="user-menu" />
+        </div>
+      </SettingsRow>
     </fieldset>
-    <button v-if="!loaded && !loading" type="button" class="btn btn-secondary" @click="load">{{ t('common.refresh') }}</button>
-    <div class="space-y-2 border-t border-gray-100 pt-4 text-sm dark:border-dark-700">
-      <p class="text-gray-600 dark:text-gray-300">{{ t('managementMcp.adminAnalysis') }}</p>
-      <RouterLink class="text-primary-600 hover:underline dark:text-primary-400" to="/settings/mcp">{{ t('managementMcp.backToConnections') }}</RouterLink>
-    </div>
+    <template #foot>
+      <button v-if="!loaded && !loading" type="button" class="btn btn-ghost btn-sm" data-test="reload" @click="load">{{ t('common.refresh') }}</button>
+      <button
+        data-test="save"
+        type="button"
+        class="btn btn-secondary btn-sm"
+        :disabled="!loaded || saving || (draft.enabled && !draft.public_url.trim())"
+        @click="save"
+      >
+        {{ saving ? t('common.processing') : t('common.save') }}
+      </button>
+    </template>
     <TotpStepUpDialog :controller="stepUp" />
-  </section>
+  </SettingsSection>
 </template>
 
 <script setup lang="ts">
@@ -51,6 +62,10 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { getManagementMCPSettings, updateManagementMCPSettings, type ManagementMCPSettings } from '@/api/admin/managementMcp'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import { isStepUpCancelled, useStepUp } from '@/composables/useStepUp'
 import { useAppStore } from '@/stores/app'
 

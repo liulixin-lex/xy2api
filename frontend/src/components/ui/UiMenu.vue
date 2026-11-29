@@ -61,9 +61,11 @@ const list = ref<HTMLElement | null>(null)
 
 const buttons = () => Array.from(list.value?.querySelectorAll<HTMLButtonElement>('.menu__item:not(:disabled)') ?? [])
 
+// The pick first, then the close: a parent that forgets its row (or its anchor's owner) when the menu closes still has it
+// while it handles the pick. Both run before Vue's next flush, so the close and whatever the pick opens land together.
 function run(item: MenuItem) {
-  emit('update:open', false)
   emit('select', item)
+  emit('update:open', false)
 }
 
 function onKeydown(e: KeyboardEvent) {

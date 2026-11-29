@@ -7,6 +7,7 @@ import enSettings from "@/i18n/locales/en/admin/settings";
 import zhCommon from "@/i18n/locales/zh/common";
 import zhSettings from "@/i18n/locales/zh/admin/settings";
 import SettingsView from "../SettingsView.vue";
+import SettingsHint from "../settings/desk/SettingsHint.vue";
 
 // This card owns its API and router dependencies and has a dedicated test suite.
 vi.mock("@/components/admin/settings/ManagementMCPSettings.vue", () => ({
@@ -692,6 +693,48 @@ describe("admin SettingsView payment visible method controls", () => {
     adminSettingsFetch.mockResolvedValue(undefined);
   });
 
+  it("keeps an edit made while the caches refresh after a save as unsaved (3H-10)", async () => {
+    let refreshed!: () => void;
+    fetchPublicSettings.mockImplementationOnce(() => new Promise<void>((resolve) => (refreshed = resolve)));
+    const wrapper = mountView({ PageBar: { template: "<div><slot name=\"actions\" /></div>" } });
+    await flushPromises();
+    const siteName = wrapper.get<HTMLInputElement>('input[placeholder="admin.settings.site.siteNamePlaceholder"]');
+    await siteName.setValue("A");
+    await wrapper.get("form#settings-form").trigger("submit");
+    await flushPromises();
+    expect(fetchPublicSettings).toHaveBeenCalled();
+    await siteName.setValue("B");
+    refreshed();
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0].site_name).toBe("A");
+    expect(siteName.element.value).toBe("B");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(true);
+    // Back to what was saved: nothing left to save.
+    await siteName.setValue("A");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps an edit made while the save request runs, over the answer, and as unsaved (3H-10)", async () => {
+    let answer!: (value: unknown) => void;
+    updateSettings.mockImplementationOnce((payload) => new Promise((resolve) => (answer = () => resolve({ ...baseSettingsResponse, ...payload }))));
+    const wrapper = mountView({ PageBar: { template: "<div><slot name=\"actions\" /></div>" } });
+    await flushPromises();
+    const siteName = wrapper.get<HTMLInputElement>('input[placeholder="admin.settings.site.siteNamePlaceholder"]');
+    await siteName.setValue("A");
+    await wrapper.get("form#settings-form").trigger("submit");
+    await flushPromises();
+    await siteName.setValue("B");
+    answer(undefined);
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0].site_name).toBe("A");
+    expect(siteName.element.value).toBe("B");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(true);
+    await siteName.setValue("A");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it.each([[true, true], [true, false], [false, true], [false, false]])("loads and saves admin usage metric switches %s / %s", async (cache, speed) => {
     getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, admin_usage_cache_hit_rate_enabled: cache, admin_usage_token_speed_enabled: speed });
     const wrapper = mountView();
@@ -843,7 +886,12 @@ describe("admin SettingsView payment visible method controls", () => {
 
     expect(getPanelRateLimitSettings).toHaveBeenCalled();
     expect(wrapper.text()).toContain("admin.settings.panelRateLimit.title");
-    expect(wrapper.text()).toContain("admin.settings.panelRateLimit.proxySafeNote");
+    // The counting note moved into the section's info tip
+    expect(
+      wrapper
+        .findAllComponents(SettingsHint)
+        .some((hint) => hint.props("text").includes("admin.settings.panelRateLimit.proxySafeNote")),
+    ).toBe(true);
 
     const userRpmInput = wrapper.find('[data-testid="panel-rate-limit-user-rpm"]');
     expect(userRpmInput.exists()).toBe(true);
@@ -910,7 +958,7 @@ describe("admin SettingsView payment visible method controls", () => {
     await flushPromises();
 
     const card = wrapper
-      .findAll(".card")
+      .findAll("[data-settings-section]")
       .find((node) => node.text().includes("admin.settings.captcha.title"));
     expect(card).toBeDefined();
     expect(card!.text()).not.toContain("admin.settings.turnstile.siteKey");
@@ -952,7 +1000,7 @@ describe("admin SettingsView payment visible method controls", () => {
     await wrapper.get('[data-testid="tencent-captcha-region-intl"]').trigger("click");
 
     const card = wrapper
-      .findAll(".card")
+      .findAll("[data-settings-section]")
       .find((node) => node.text().includes("admin.settings.captcha.title"));
     expect(card).toBeDefined();
     expect(card!.get('a[href="https://console.tencentcloud.com/captcha/graphical"]').exists()).toBe(
@@ -983,7 +1031,7 @@ describe("admin SettingsView payment visible method controls", () => {
     await flushPromises();
 
     const card = wrapper
-      .findAll(".card")
+      .findAll("[data-settings-section]")
       .find((node) => node.text().includes("admin.settings.captcha.title"));
     expect(card).toBeDefined();
     expect(card!.text()).toContain("admin.settings.aliyunCaptcha.region");
@@ -1079,7 +1127,7 @@ describe("admin SettingsView payment visible method controls", () => {
     await openSecurityTab(wrapper);
 
     const card = wrapper
-      .findAll(".card")
+      .findAll("[data-settings-section]")
       .find((node) => node.text().includes("admin.settings.apiKeyAcl.title"));
     expect(card).toBeDefined();
     const toggle = card!.get('input[type="checkbox"]');

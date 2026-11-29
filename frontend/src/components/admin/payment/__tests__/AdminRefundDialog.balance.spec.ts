@@ -50,4 +50,12 @@ describe('refund balance warning', () => {
     await wrapper.get('#deduct-balance').setValue(false)
     expect(wrapper.text()).not.toContain(warning)
   })
+  it('asks for the reason in place before confirming', async () => {
+    const wrapper = await openRefund()
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    await wrapper.get('textarea').setValue('duplicate payment')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({ amount: 100, reason: 'duplicate payment', deduct_balance: true })
+  })
 })

@@ -1,216 +1,63 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-6xl space-y-6">
+    <div class="set-page">
+      <PageBar>
+        <template #actions>
+          <SettingsSaveBar
+            v-if="activeTab !== 'backup'"
+            form="settings-form"
+            :dirty="settingsDirty"
+            :saving="saving"
+            :disabled="loading || loadFailed"
+          />
+        </template>
+      </PageBar>
+
+      <SettingsDesk
+        v-model:group="activeTab"
+        :groups="settingsGroups"
+        :aria-label="t('admin.settingsDesk.directory')"
+      >
       <!-- Loading State -->
-      <div v-if="loading" class="flex items-center justify-center py-12">
-        <div
-          class="h-8 w-8 animate-spin rounded-full border-b-2 border-primary-600"
-        ></div>
+      <div v-if="loading" class="paper set-loading" role="status" :aria-label="t('common.loading')">
+        <span class="set-spin"></span>
       </div>
 
       <!-- Settings Form -->
-      <form v-else @submit.prevent="saveSettings" class="space-y-6" novalidate>
-        <!-- Tab Navigation -->
-        <div class="settings-tabs-shell">
-          <nav
-            class="settings-tabs-scroll"
-            role="tablist"
-            :aria-label="t('admin.settings.title')"
-          >
-            <div class="settings-tabs">
-              <button
-                v-for="tab in settingsTabs"
-                :key="tab.key"
-                :id="`settings-tab-${tab.key}`"
-                type="button"
-                role="tab"
-                :aria-selected="activeTab === tab.key"
-                :tabindex="activeTab === tab.key ? 0 : -1"
-                :class="[
-                  'settings-tab',
-                  activeTab === tab.key && 'settings-tab-active',
-                ]"
-                @click="selectSettingsTab(tab.key)"
-                @keydown="handleSettingsTabKeydown($event, tab.key)"
-              >
-                <span class="settings-tab-icon">
-                  <Icon :name="tab.icon" size="sm" />
-                </span>
-                <span class="settings-tab-label">{{
-                  t(`admin.settings.tabs.${tab.key}`)
-                }}</span>
-              </button>
-            </div>
-          </nav>
-        </div>
-
+      <form v-else id="settings-form" @submit.prevent="saveSettings" novalidate>
         <!-- Tab: Security — Admin API Key -->
-        <div v-show="activeTab === 'security'" class="space-y-6">
+        <div v-show="activeTab === 'security'" class="set-group" data-settings-group="security">
           <ManagementMCPSettings />
           <AdminAccessKeysSettings />
-          <!-- 已有全权密钥只提供轮换和删除入口。 -->
-          <details v-if="adminApiKeyExists" class="card">
-            <summary class="cursor-pointer px-6 py-4 font-medium">{{ t("adminAccessKeys.legacy") }}</summary>
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.adminApiKey.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.adminApiKey.description") }}
-              </p>
-            </div>
-            <div class="space-y-4 p-6">
-              <!-- Security Warning -->
-              <div
-                class="rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20"
-              >
-                <div class="flex items-start">
-                  <Icon
-                    name="exclamationTriangle"
-                    size="md"
-                    class="mt-0.5 flex-shrink-0 text-amber-500"
-                  />
-                  <p class="ml-3 text-sm text-amber-700 dark:text-amber-300">
-                    {{ t("admin.settings.adminApiKey.securityWarning") }}
-                  </p>
-                </div>
-              </div>
-
-              <!-- Loading State -->
-              <div
-                v-if="adminApiKeyLoading"
-                class="flex items-center gap-2 text-gray-500"
-              >
-                <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
-                ></div>
-                {{ t("common.loading") }}
-              </div>
-
-              <!-- Key Exists -->
-              <div v-else class="space-y-4">
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label
-                      class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.adminApiKey.currentKey") }}
-                    </label>
-                    <code
-                      class="rounded bg-gray-100 px-2 py-1 font-mono text-sm text-gray-900 dark:bg-dark-700 dark:text-gray-100"
-                    >
-                      {{ adminApiKeyMasked }}
-                    </code>
-                  </div>
-                  <div class="flex gap-2">
-                    <button
-                      type="button"
-                      @click="regenerateAdminApiKey"
-                      :disabled="adminApiKeyOperating"
-                      class="btn btn-secondary btn-sm"
-                    >
-                      {{
-                        adminApiKeyOperating
-                          ? t("admin.settings.adminApiKey.regenerating")
-                          : t("admin.settings.adminApiKey.regenerate")
-                      }}
-                    </button>
-                    <button
-                      type="button"
-                      @click="deleteAdminApiKey"
-                      :disabled="adminApiKeyOperating"
-                      class="btn btn-secondary btn-sm text-red-600 hover:text-red-700 dark:text-red-400"
-                    >
-                      {{ t("admin.settings.adminApiKey.delete") }}
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Newly Generated Key Display -->
-                <div
-                  v-if="newAdminApiKey"
-                  class="space-y-3 rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-900/20"
-                >
-                  <p
-                    class="text-sm font-medium text-green-700 dark:text-green-300"
-                  >
-                    {{ t("admin.settings.adminApiKey.keyWarning") }}
-                  </p>
-                  <div class="flex items-center gap-2">
-                    <code
-                      class="flex-1 select-all break-all rounded border border-green-300 bg-white px-3 py-2 font-mono text-sm dark:border-green-700 dark:bg-dark-800"
-                    >
-                      {{ newAdminApiKey }}
-                    </code>
-                    <button
-                      type="button"
-                      @click="copyNewKey"
-                      class="btn btn-primary btn-sm flex-shrink-0"
-                    >
-                      {{ t("admin.settings.adminApiKey.copyKey") }}
-                    </button>
-                  </div>
-                  <p class="text-xs text-green-600 dark:text-green-400">
-                    {{ t("admin.settings.adminApiKey.usage") }}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </details>
         </div>
         <!-- /Tab: Security — Admin API Key -->
 
         <!-- Tab: Gateway -->
-        <div v-show="activeTab === 'gateway'" class="space-y-6">
+        <div v-show="activeTab === 'gateway'" class="set-group" data-settings-group="gateway">
           <GatewayResilienceSettings v-if="activeTab === 'gateway' && !loading && !loadFailed" />
           <!-- Overload Cooldown (529) Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.overloadCooldown.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.overloadCooldown.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.overloadCooldown.title")' :hint='t("admin.settings.overloadCooldown.description")'>
+            
               <div
                 v-if="overloadCooldownLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
 
               <template v-else>
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{
-                      t("admin.settings.overloadCooldown.enabled")
-                    }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.overloadCooldown.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.overloadCooldown.enabled")' :hint='t("admin.settings.overloadCooldown.enabledHint")' control="switch">
                   <Toggle v-model="overloadCooldownForm.enabled" />
-                </div>
+                </SettingsRow>
 
                 <div
                   v-if="overloadCooldownForm.enabled"
-                  class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-nest"
                 >
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.overloadCooldown.cooldownMinutes") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.overloadCooldown.cooldownMinutes")' :hint='t("admin.settings.overloadCooldown.cooldownMinutesHint")'>
                     <input
                       v-model.number="overloadCooldownForm.cooldown_minutes"
                       type="number"
@@ -218,22 +65,17 @@
                       max="120"
                       class="input w-32"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        t("admin.settings.overloadCooldown.cooldownMinutesHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
                     @click="saveOverloadCooldownSettings"
                     :disabled="overloadCooldownSaving"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                   >
                     <svg
                       v-if="overloadCooldownSaving"
@@ -263,59 +105,31 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Rate Limit Cooldown (429) Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.rateLimit429Cooldown.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.rateLimit429Cooldown.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.rateLimit429Cooldown.title")' :hint='t("admin.settings.rateLimit429Cooldown.description")'>
+            
               <div
                 v-if="rateLimit429CooldownLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
 
               <template v-else>
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{
-                      t("admin.settings.rateLimit429Cooldown.enabled")
-                    }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.rateLimit429Cooldown.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.rateLimit429Cooldown.enabled")' :hint='t("admin.settings.rateLimit429Cooldown.enabledHint")' control="switch">
                   <Toggle v-model="rateLimit429CooldownForm.enabled" />
-                </div>
+                </SettingsRow>
 
                 <div
                   v-if="rateLimit429CooldownForm.enabled"
-                  class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-nest"
                 >
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{
-                        t(
-                          "admin.settings.rateLimit429Cooldown.cooldownSeconds",
-                        )
-                      }}
-                    </label>
+                  <SettingsRow :label='t( "admin.settings.rateLimit429Cooldown.cooldownSeconds", )' :hint='t( "admin.settings.rateLimit429Cooldown.cooldownSecondsHint", )'>
                     <input
                       v-model.number="rateLimit429CooldownForm.cooldown_seconds"
                       type="number"
@@ -323,24 +137,17 @@
                       max="7200"
                       class="input w-32"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        t(
-                          "admin.settings.rateLimit429Cooldown.cooldownSecondsHint",
-                        )
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
                     @click="saveRateLimit429CooldownSettings"
                     :disabled="rateLimit429CooldownSaving"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                   >
                     <svg
                       v-if="rateLimit429CooldownSaving"
@@ -370,59 +177,35 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Stream Timeout Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.streamTimeout.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.streamTimeout.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.streamTimeout.title")' :hint='t("admin.settings.streamTimeout.description")'>
+            
               <!-- Loading State -->
               <div
                 v-if="streamTimeoutLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
 
               <template v-else>
                 <!-- Enable Stream Timeout -->
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{
-                      t("admin.settings.streamTimeout.enabled")
-                    }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.streamTimeout.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.streamTimeout.enabled")' :hint='t("admin.settings.streamTimeout.enabledHint")' control="switch">
                   <Toggle v-model="streamTimeoutForm.enabled" />
-                </div>
+                </SettingsRow>
 
                 <!-- Settings - Only show when enabled -->
                 <div
                   v-if="streamTimeoutForm.enabled"
-                  class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-nest"
                 >
                   <!-- Action -->
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.streamTimeout.action") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.streamTimeout.action")' :hint='t("admin.settings.streamTimeout.actionHint")'>
                     <select
                       v-model="streamTimeoutForm.action"
                       class="input w-64"
@@ -439,18 +222,10 @@
                         {{ t("admin.settings.streamTimeout.actionNone") }}
                       </option>
                     </select>
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.streamTimeout.actionHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
                   <!-- Temp Unsched Minutes (only show when action is temp_unsched) -->
-                  <div v-if="streamTimeoutForm.action === 'temp_unsched'">
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.streamTimeout.tempUnschedMinutes") }}
-                    </label>
+                  <SettingsRow v-if="streamTimeoutForm.action === 'temp_unsched'" :label='t("admin.settings.streamTimeout.tempUnschedMinutes")' :hint='t("admin.settings.streamTimeout.tempUnschedMinutesHint")'>
                     <input
                       v-model.number="streamTimeoutForm.temp_unsched_minutes"
                       type="number"
@@ -458,20 +233,10 @@
                       max="60"
                       class="input w-32"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        t("admin.settings.streamTimeout.tempUnschedMinutesHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
                   <!-- Threshold Count -->
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.streamTimeout.thresholdCount") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.streamTimeout.thresholdCount")' :hint='t("admin.settings.streamTimeout.thresholdCountHint")'>
                     <input
                       v-model.number="streamTimeoutForm.threshold_count"
                       type="number"
@@ -479,20 +244,10 @@
                       max="10"
                       class="input w-32"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.streamTimeout.thresholdCountHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
                   <!-- Threshold Window Minutes -->
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{
-                        t("admin.settings.streamTimeout.thresholdWindowMinutes")
-                      }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.streamTimeout.thresholdWindowMinutes")' :hint='t( "admin.settings.streamTimeout.thresholdWindowMinutesHint", )'>
                     <input
                       v-model.number="
                         streamTimeoutForm.threshold_window_minutes
@@ -502,25 +257,18 @@
                       max="60"
                       class="input w-32"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        t(
-                          "admin.settings.streamTimeout.thresholdWindowMinutesHint",
-                        )
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <!-- Save Button -->
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
                     @click="saveStreamTimeoutSettings"
                     :disabled="streamTimeoutSaving"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                   >
                     <svg
                       v-if="streamTimeoutSaving"
@@ -550,46 +298,27 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Request Rectifier Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.rectifier.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.rectifier.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.rectifier.title")' :hint='t("admin.settings.rectifier.description")'>
+            
               <!-- Loading State -->
               <div
                 v-if="rectifierLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
 
               <template v-else>
                 <!-- Master Toggle -->
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{
-                      t("admin.settings.rectifier.enabled")
-                    }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.rectifier.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.rectifier.enabled")' :hint='t("admin.settings.rectifier.enabledHint")' control="switch">
                   <Toggle v-model="rectifierForm.enabled" />
-                </div>
+                </SettingsRow>
 
                 <!-- Sub-toggles (only show when master is enabled) -->
                 <div
@@ -597,56 +326,21 @@
                   class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700"
                 >
                   <!-- Thinking Signature Rectifier -->
-                  <div class="flex items-center justify-between">
-                    <div>
-                      <label
-                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >{{
-                          t("admin.settings.rectifier.thinkingSignature")
-                        }}</label
-                      >
-                      <p class="text-xs text-gray-500 dark:text-gray-400">
-                        {{
-                          t("admin.settings.rectifier.thinkingSignatureHint")
-                        }}
-                      </p>
-                    </div>
+                  <SettingsRow :label='t("admin.settings.rectifier.thinkingSignature")' :hint='t("admin.settings.rectifier.thinkingSignatureHint")' control="switch">
                     <Toggle
                       v-model="rectifierForm.thinking_signature_enabled"
                     />
-                  </div>
+                  </SettingsRow>
 
                   <!-- Thinking Budget Rectifier -->
-                  <div class="flex items-center justify-between">
-                    <div>
-                      <label
-                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >{{
-                          t("admin.settings.rectifier.thinkingBudget")
-                        }}</label
-                      >
-                      <p class="text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.rectifier.thinkingBudgetHint") }}
-                      </p>
-                    </div>
+                  <SettingsRow :label='t("admin.settings.rectifier.thinkingBudget")' :hint='t("admin.settings.rectifier.thinkingBudgetHint")' control="switch">
                     <Toggle v-model="rectifierForm.thinking_budget_enabled" />
-                  </div>
+                  </SettingsRow>
 
                   <!-- API Key Signature Rectifier -->
-                  <div class="flex items-center justify-between">
-                    <div>
-                      <label
-                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >{{
-                          t("admin.settings.rectifier.apikeySignature")
-                        }}</label
-                      >
-                      <p class="text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.rectifier.apikeySignatureHint") }}
-                      </p>
-                    </div>
+                  <SettingsRow :label='t("admin.settings.rectifier.apikeySignature")' :hint='t("admin.settings.rectifier.apikeySignatureHint")' control="switch">
                     <Toggle v-model="rectifierForm.apikey_signature_enabled" />
-                  </div>
+                  </SettingsRow>
 
                   <!-- Custom Patterns (only when apikey_signature_enabled) -->
                   <div
@@ -716,13 +410,13 @@
 
                 <!-- Save Button -->
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
                     @click="saveRectifierSettings"
                     :disabled="rectifierSaving"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                   >
                     <svg
                       v-if="rectifierSaving"
@@ -750,28 +444,17 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
           <!-- Beta Policy Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.betaPolicy.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.betaPolicy.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.betaPolicy.title")' :hint='t("admin.settings.betaPolicy.description")'>
+            
               <!-- Loading State -->
               <div
                 v-if="betaPolicyLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
@@ -781,7 +464,7 @@
                 <div
                   v-for="rule in betaPolicyForm.rules"
                   :key="rule.beta_token"
-                  class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
+                  class="set-panel"
                 >
                   <div class="mb-3 flex items-center gap-2">
                     <span
@@ -796,43 +479,28 @@
                     </span>
                   </div>
 
-                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div class="set-rows">
                     <!-- Action -->
-                    <div>
-                      <label
-                        class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                      >
-                        {{ t("admin.settings.betaPolicy.action") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.betaPolicy.action")'>
                       <Select
                         :modelValue="rule.action"
                         @update:modelValue="rule.action = $event as any"
                         :options="betaPolicyActionOptions"
                       />
-                    </div>
+                    </SettingsRow>
 
                     <!-- Scope -->
-                    <div>
-                      <label
-                        class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                      >
-                        {{ t("admin.settings.betaPolicy.scope") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.betaPolicy.scope")'>
                       <Select
                         :modelValue="rule.scope"
                         @update:modelValue="rule.scope = $event as any"
                         :options="betaPolicyScopeOptions"
                       />
-                    </div>
+                    </SettingsRow>
                   </div>
 
                   <!-- Error Message (only when action=block) -->
-                  <div v-if="rule.action === 'block'" class="mt-3">
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.betaPolicy.errorMessage") }}
-                    </label>
+                  <SettingsRow v-if="rule.action === 'block'" :label='t("admin.settings.betaPolicy.errorMessage")' :hint='t("admin.settings.betaPolicy.errorMessageHint")'>
                     <input
                       v-model="rule.error_message"
                       type="text"
@@ -841,18 +509,10 @@
                         t('admin.settings.betaPolicy.errorMessagePlaceholder')
                       "
                     />
-                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                      {{ t("admin.settings.betaPolicy.errorMessageHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
                   <!-- Quick Presets (only for tokens with presets) -->
-                  <div v-if="betaPresets[rule.beta_token]?.length" class="mt-3">
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.betaPolicy.quickPresets") }}
-                    </label>
+                  <SettingsRow v-if="betaPresets[rule.beta_token]?.length" :label='t("admin.settings.betaPolicy.quickPresets")'>
                     <div class="flex flex-wrap gap-2">
                       <button
                         v-for="preset in betaPresets[rule.beta_token]"
@@ -865,18 +525,11 @@
                         {{ preset.label }}
                       </button>
                     </div>
-                  </div>
+                  </SettingsRow>
 
                   <!-- Model Whitelist -->
-                  <div class="mt-3">
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.betaPolicy.modelWhitelist") }}
-                    </label>
-                    <p class="mb-2 text-xs text-gray-400 dark:text-gray-500">
-                      {{ t("admin.settings.betaPolicy.modelWhitelistHint") }}
-                    </p>
+                  <SettingsRow :label='t("admin.settings.betaPolicy.modelWhitelist")' :hint='t("admin.settings.betaPolicy.modelWhitelistHint")'>
+                    
                     <!-- Existing patterns -->
                     <div
                       v-for="(_, index) in rule.model_whitelist || []"
@@ -894,7 +547,7 @@
                       <button
                         type="button"
                         @click="rule.model_whitelist!.splice(index, 1)"
-                        class="shrink-0 rounded p-1 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                        class="icon-btn icon-btn--sm icon-btn--danger"
                       >
                         <svg
                           class="h-4 w-4"
@@ -952,28 +605,18 @@
                         {{ pattern }}
                       </button>
                     </div>
-                  </div>
+                  </SettingsRow>
 
                   <!-- Fallback Action (only when model_whitelist is non-empty) -->
-                  <div
-                    v-if="
+                  <SettingsRow v-if="
                       rule.model_whitelist && rule.model_whitelist.length > 0
-                    "
-                    class="mt-3"
-                  >
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.betaPolicy.fallbackAction") }}
-                    </label>
+                    " :label='t("admin.settings.betaPolicy.fallbackAction")' :hint='t("admin.settings.betaPolicy.fallbackActionHint")'>
                     <Select
                       :modelValue="rule.fallback_action || 'pass'"
                       @update:modelValue="rule.fallback_action = $event as any"
                       :options="betaPolicyActionOptions"
                     />
-                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                      {{ t("admin.settings.betaPolicy.fallbackActionHint") }}
-                    </p>
+                    
                     <!-- Fallback Error Message (only when fallback_action=block) -->
                     <div v-if="rule.fallback_action === 'block'" class="mt-2">
                       <input
@@ -990,18 +633,18 @@
                         {{ t("admin.settings.betaPolicy.errorMessageHint") }}
                       </p>
                     </div>
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <!-- Save Button -->
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
                     @click="saveBetaPolicySettings"
                     :disabled="betaPolicySaving"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                   >
                     <svg
                       v-if="betaPolicySaving"
@@ -1029,25 +672,14 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
           <!-- OpenAI Fast/Flex Policy Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.openaiFastPolicy.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.openaiFastPolicy.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.openaiFastPolicy.title")' :hint='t("admin.settings.openaiFastPolicy.description")'>
+            
               <!-- Empty state -->
               <div
                 v-if="openaiFastPolicyForm.rules.length === 0"
-                class="rounded-lg border border-dashed border-gray-200 p-6 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-gray-400"
+                class="set-empty"
               >
                 {{ t("admin.settings.openaiFastPolicy.empty") }}
               </div>
@@ -1056,9 +688,9 @@
               <div
                 v-for="(rule, ruleIndex) in openaiFastPolicyForm.rules"
                 :key="ruleIndex"
-                class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
+                class="set-panel"
               >
-                <div class="mb-3 flex items-center justify-between">
+                <div class="set-panel__head">
                   <span
                     class="text-sm font-medium text-gray-900 dark:text-white"
                   >
@@ -1071,7 +703,7 @@
                   <button
                     type="button"
                     @click="removeOpenAIFastPolicyRule(ruleIndex)"
-                    class="rounded p-1 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                    class="icon-btn icon-btn--sm icon-btn--danger"
                     :title="t('admin.settings.openaiFastPolicy.removeRule')"
                   >
                     <svg
@@ -1103,7 +735,7 @@
                       )
                     }}
                   </span>
-                  <span aria-hidden="true">→</span>
+                  
                   <span
                     class="inline-flex items-center rounded bg-primary-50 px-2 py-0.5 font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
                   >
@@ -1118,7 +750,7 @@
                         )
                       }}
                     </span>
-                    <span aria-hidden="true">→</span>
+                    
                     <span
                       class="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 font-medium text-gray-700 dark:bg-dark-600 dark:text-gray-300"
                     >
@@ -1131,14 +763,9 @@
                   </template>
                 </div>
 
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div class="set-rows">
                   <!-- Service Tier -->
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.openaiFastPolicy.serviceTier") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.openaiFastPolicy.serviceTier")'>
                     <Select
                       :modelValue="rule.service_tier"
                       @update:modelValue="
@@ -1150,15 +777,10 @@
                       "
                       :options="openaiFastPolicyTierOptions"
                     />
-                  </div>
+                  </SettingsRow>
 
                   <!-- Action -->
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.openaiFastPolicy.action") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.openaiFastPolicy.action")'>
                     <Select
                       :modelValue="rule.action"
                       @update:modelValue="
@@ -1170,15 +792,10 @@
                       "
                       :options="openaiFastPolicyActionOptions"
                     />
-                  </div>
+                  </SettingsRow>
 
                   <!-- Scope -->
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.openaiFastPolicy.scope") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.openaiFastPolicy.scope")'>
                     <Select
                       :modelValue="rule.scope"
                       @update:modelValue="
@@ -1190,32 +807,20 @@
                       "
                       :options="openaiFastPolicyScopeOptions"
                     />
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <!-- User Scope -->
-                <div class="mt-3">
-                  <label
-                    class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                  >
-                    {{ t("admin.settings.openaiFastPolicy.userIds") }}
-                  </label>
-                  <p class="mb-2 text-xs text-gray-400 dark:text-gray-500">
-                    {{ t("admin.settings.openaiFastPolicy.userIdsHint") }}
-                  </p>
+                <SettingsRow :label='t("admin.settings.openaiFastPolicy.userIds")' :hint='t("admin.settings.openaiFastPolicy.userIdsHint")'>
+                  
                   <OpenAIFastPolicyUserSelector
                     :model-value="rule.user_ids || []"
                     @update:model-value="rule.user_ids = $event"
                   />
-                </div>
+                </SettingsRow>
 
                 <!-- Error Message (only when action=block) -->
-                <div v-if="rule.action === 'block'" class="mt-3">
-                  <label
-                    class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                  >
-                    {{ t("admin.settings.openaiFastPolicy.errorMessage") }}
-                  </label>
+                <SettingsRow v-if="rule.action === 'block'" :label='t("admin.settings.openaiFastPolicy.errorMessage")' :hint='t("admin.settings.openaiFastPolicy.errorMessageHint")'>
                   <input
                     v-model="rule.error_message"
                     type="text"
@@ -1226,10 +831,7 @@
                       )
                     "
                   />
-                  <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                    {{ t("admin.settings.openaiFastPolicy.errorMessageHint") }}
-                  </p>
-                </div>
+                </SettingsRow>
 
                 <!-- Target Models -->
                 <div
@@ -1272,7 +874,7 @@
                       @click="
                         removeOpenAIFastPolicyModelPattern(rule, patternIdx)
                       "
-                      class="shrink-0 rounded p-1 text-red-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                      class="icon-btn icon-btn--sm icon-btn--danger"
                     >
                       <svg
                         class="h-4 w-4"
@@ -1312,15 +914,7 @@
                 </div>
 
                 <!-- Other Models Action (only when target models are non-empty) -->
-                <div
-                  v-if="hasOpenAIFastPolicyTargetModels(rule)"
-                  class="mt-3"
-                >
-                  <label
-                    class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                  >
-                    {{ t("admin.settings.openaiFastPolicy.fallbackAction") }}
-                  </label>
+                <SettingsRow v-if="hasOpenAIFastPolicyTargetModels(rule)" :label='t("admin.settings.openaiFastPolicy.fallbackAction")' :hint='t("admin.settings.openaiFastPolicy.fallbackActionHint")'>
                   <Select
                     :modelValue="rule.fallback_action || 'pass'"
                     @update:modelValue="
@@ -1332,11 +926,7 @@
                     "
                     :options="openaiFastPolicyActionOptions"
                   />
-                  <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                    {{
-                      t("admin.settings.openaiFastPolicy.fallbackActionHint")
-                    }}
-                  </p>
+                  
                   <div v-if="rule.fallback_action === 'block'" class="mt-2">
                     <input
                       v-model="rule.fallback_error_message"
@@ -1349,7 +939,7 @@
                       "
                     />
                   </div>
-                </div>
+                </SettingsRow>
               </div>
 
               <!-- Add Rule Button -->
@@ -1378,68 +968,30 @@
                   {{ t("admin.settings.openaiFastPolicy.saveHint") }}
                 </p>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
         </div>
         <!-- /Tab: Gateway -->
 
         <!-- Tab: Security — Registration, Turnstile, LinuxDo -->
-        <div v-show="activeTab === 'security'" class="space-y-6">
+        <div v-show="activeTab === 'security'" class="set-group" data-settings-group="security">
           <!-- Registration Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.registration.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.registration.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.registration.title")' :hint='t("admin.settings.registration.description")'>
+            
               <!-- Enable Registration -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.enableRegistration")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{
-                      t("admin.settings.registration.enableRegistrationHint")
-                    }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.registration.enableRegistration")' :hint='t("admin.settings.registration.enableRegistrationHint")' control="switch">
                 <Toggle v-model="form.registration_enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- Email Verification -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.emailVerification")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.emailVerificationHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.registration.emailVerification")' :hint='t("admin.settings.registration.emailVerificationHint")' control="switch">
                 <Toggle v-model="form.email_verify_enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- Email Suffix Whitelist -->
-              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
-                <label class="font-medium text-gray-900 dark:text-white">{{
-                  t("admin.settings.registration.emailSuffixWhitelist")
-                }}</label>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{
-                    t("admin.settings.registration.emailSuffixWhitelistHint")
-                  }}
-                </p>
+              <SettingsRow :label='t("admin.settings.registration.emailSuffixWhitelist")' :hint="[t('admin.settings.registration.emailSuffixWhitelistHint'), t( 'admin.settings.registration.emailSuffixWhitelistInputHint', )].filter(Boolean).join('\n')">
+                
                 <div
-                  class="mt-3 rounded-lg border border-gray-300 bg-white p-2 dark:border-dark-500 dark:bg-dark-700"
+                  class="set-tagbox"
                 >
                   <div class="flex flex-wrap items-center gap-2">
                     <span
@@ -1488,275 +1040,125 @@
                     </div>
                   </div>
                 </div>
-                <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.registration.emailSuffixWhitelistInputHint",
-                    )
-                  }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- Email Domain Quota -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.emailDomainQuota")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.emailDomainQuotaHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.registration.emailDomainQuota")' :hint='t("admin.settings.registration.emailDomainQuotaHint")' control="switch">
                 <Toggle
                   v-model="form.registration_email_domain_quota_enabled"
                 />
-              </div>
+              </SettingsRow>
 
               <!-- Promo Code -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.promoCode")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.promoCodeHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.registration.promoCode")' :hint='t("admin.settings.registration.promoCodeHint")' control="switch">
                 <Toggle v-model="form.promo_code_enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- Invitation Code -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.invitationCode")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.invitationCodeHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.registration.invitationCode")' :hint='t("admin.settings.registration.invitationCodeHint")' control="switch">
                 <Toggle v-model="form.invitation_code_enabled" />
-              </div>
+              </SettingsRow>
               <!-- Password Reset - Only show when email verification is enabled -->
-              <div
-                v-if="form.email_verify_enabled"
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.passwordReset")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.passwordResetHint") }}
-                  </p>
-                </div>
+              <SettingsRow v-if="form.email_verify_enabled" :label='t("admin.settings.registration.passwordReset")' :hint='t("admin.settings.registration.passwordResetHint")' control="switch">
                 <Toggle v-model="form.password_reset_enabled" />
-              </div>
+              </SettingsRow>
               <!-- Frontend URL - Only show when password reset is enabled -->
-              <div
-                v-if="form.email_verify_enabled && form.password_reset_enabled"
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.registration.frontendUrl") }}
-                </label>
-                <input
+              <SettingsRow v-if="form.email_verify_enabled && form.password_reset_enabled" :label='t("admin.settings.registration.frontendUrl")' :hint='t("admin.settings.registration.frontendUrlHint")'>
+                <textarea
                   v-model="form.frontend_url"
-                  type="url"
-                  class="input"
+                  class="input set-autogrow"
                   :placeholder="
                     t('admin.settings.registration.frontendUrlPlaceholder')
-                  "
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.registration.frontendUrlHint") }}
-                </p>
-              </div>
+                  " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+              </SettingsRow>
 
               <!-- TOTP 2FA -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.registration.totp")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.registration.totpHint") }}
-                  </p>
-                  <!-- Warning when encryption key not configured -->
-                  <p
+              <SettingsRow :label='t("admin.settings.registration.totp")' :hint='t("admin.settings.registration.totpHint")' control="switch">
+                <Toggle
+                  v-model="form.totp_enabled"
+                  :disabled="!form.totp_encryption_key_configured"
+                />
+                <p
                     v-if="!form.totp_encryption_key_configured"
                     class="mt-2 text-sm text-amber-600 dark:text-amber-400"
                   >
                     {{ t("admin.settings.registration.totpKeyNotConfigured") }}
                   </p>
-                </div>
-                <Toggle
-                  v-model="form.totp_enabled"
-                  :disabled="!form.totp_encryption_key_configured"
-                />
-              </div>
+              </SettingsRow>
 
-              <!-- Passkey sign-in -->
-              <div
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
+              <!-- Passkey sign-in: the switch, and under it what the deployment has configured -->
+              <SettingsRow
+                :label='t("admin.settings.security.passkey")'
+                :hint='t("admin.settings.security.passkeyHint")'
+                control="switch"
                 data-testid="passkey-settings"
               >
-                <div class="flex items-start justify-between gap-4">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{
-                      t("admin.settings.security.passkey")
-                    }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.security.passkeyHint") }}
-                    </p>
-                  </div>
-                  <Toggle
-                    v-model="form.passkey_enabled"
-                    data-testid="passkey-toggle"
-                    :disabled="!form.passkey_configured"
-                  />
-                </div>
-                <div
-                  class="mt-3 rounded-lg border px-3 py-2 text-sm"
-                  :class="
-                    form.passkey_configured
-                      ? 'border-green-200 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
-                  "
-                  data-testid="passkey-config-status"
-                >
-                  <p class="font-medium">
+                <Toggle
+                  v-model="form.passkey_enabled"
+                  data-testid="passkey-toggle"
+                  :disabled="!form.passkey_configured"
+                />
+                <dl class="set-meta set-kv" data-testid="passkey-config-status">
+                  <div class="set-kv__state">
+                    <StatusDot :tone="form.passkey_configured ? 'ok' : 'back'" />
                     {{
                       form.passkey_configured
                         ? t("admin.settings.security.passkeyConfigured")
                         : t("admin.settings.security.passkeyNotConfigured")
                     }}
-                  </p>
-                  <p class="mt-1 break-all">
-                    {{ t("admin.settings.security.passkeyRPID") }}:
-                    {{
-                      form.passkey_rp_id ||
-                      t("admin.settings.security.passkeyValueNotConfigured")
-                    }}
-                  </p>
-                  <p class="mt-1 break-all">
-                    {{ t("admin.settings.security.passkeyOrigins") }}:
-                    {{
-                      form.passkey_rp_origins.length > 0
-                        ? form.passkey_rp_origins.join(", ")
-                        : t(
-                            "admin.settings.security.passkeyValueNotConfigured",
-                          )
-                    }}
-                  </p>
-                  <p v-if="!form.passkey_configured" class="mt-2">
+                  </div>
+                  <div>
+                    <dt>{{ t("admin.settings.security.passkeyRPID") }}</dt>
+                    <dd>{{ form.passkey_rp_id || t("admin.settings.security.passkeyValueNotConfigured") }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t("admin.settings.security.passkeyOrigins") }}</dt>
+                    <dd>
+                      {{
+                        form.passkey_rp_origins.length > 0
+                          ? form.passkey_rp_origins.join(", ")
+                          : t("admin.settings.security.passkeyValueNotConfigured")
+                      }}
+                    </dd>
+                  </div>
+                  <p v-if="!form.passkey_configured">
                     {{ t("admin.settings.security.passkeyDeploymentHint") }}
                   </p>
-                </div>
-              </div>
+                </dl>
+              </SettingsRow>
 
               <!-- 敏感操作 step-up 2FA -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.security.stepUp")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.stepUpHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.security.stepUp")' :hint='t("admin.settings.security.stepUpHint")' control="switch">
                 <Toggle v-model="form.step_up_enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- 会话 IP/UA 绑定 -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.security.sessionBinding")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.sessionBindingHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.security.sessionBinding")' :hint='t("admin.settings.security.sessionBindingHint")' control="switch">
                 <Toggle v-model="form.session_binding_enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- 审计日志保留天数 -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.security.auditRetention")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.security.auditRetentionHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.security.auditRetention")' :hint='t("admin.settings.security.auditRetentionHint")'>
                 <input
                   v-model.number="form.audit_log_retention_days"
                   type="number"
                   min="0"
                   class="input w-28 text-right"
                 />
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- API Key IP ACL Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.apiKeyAcl.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.apiKeyAcl.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="flex items-center justify-between gap-4">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.apiKeyAcl.trustForwardedIp") }}
-                  </label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.apiKeyAcl.trustForwardedIpHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.apiKeyAcl.title")' :hint='t("admin.settings.apiKeyAcl.description")'>
+            
+              <SettingsRow :label='t("admin.settings.apiKeyAcl.trustForwardedIp")' :hint='t("admin.settings.apiKeyAcl.trustForwardedIpHint")' control="switch">
                 <Toggle v-model="form.api_key_acl_trust_forwarded_ip" />
-              </div>
+              </SettingsRow>
 
-              <div
-                v-if="form.api_key_acl_trust_forwarded_ip"
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <label
-                  for="forwarded-client-ip-headers"
-                  class="font-medium text-gray-900 dark:text-white"
-                >
-                  {{ t("admin.settings.apiKeyAcl.forwardedClientIpHeaders") }}
-                </label>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.apiKeyAcl.forwardedClientIpHeadersHint") }}
-                </p>
+              <SettingsRow v-if="form.api_key_acl_trust_forwarded_ip" label-for="forwarded-client-ip-headers" :label='t("admin.settings.apiKeyAcl.forwardedClientIpHeaders")' :hint="[t('admin.settings.apiKeyAcl.forwardedClientIpHeadersHint'), t('admin.settings.apiKeyAcl.forwardedClientIpHeadersRiskHint')].filter(Boolean).join('\n')">
+                
                 <div
-                  class="mt-3 rounded-lg border border-gray-300 bg-white p-2 dark:border-dark-500 dark:bg-dark-700"
+                  class="set-tagbox"
                 >
                   <div class="flex flex-wrap items-center gap-2">
                     <span
@@ -1797,83 +1199,33 @@
                     </div>
                   </div>
                 </div>
-                <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.apiKeyAcl.forwardedClientIpHeadersRiskHint") }}
-                </p>
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- Panel API Rate Limit Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <div class="flex items-center gap-2">
-                <Icon
-                  name="shield"
-                  size="md"
-                  class="text-primary-500"
-                />
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ t("admin.settings.panelRateLimit.title") }}
-                </h2>
-              </div>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.panelRateLimit.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.panelRateLimit.title")' :hint='[t("admin.settings.panelRateLimit.description"), t("admin.settings.panelRateLimit.proxySafeNote")].join("\n")'>
+            
               <div
                 v-if="panelRateLimitLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
 
               <template v-else>
-                <!-- 计数维度说明：按账号计数，反代部署无误伤 -->
-                <div
-                  class="rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-800 dark:bg-sky-900/20"
-                >
-                  <div class="flex items-start">
-                    <Icon
-                      name="infoCircle"
-                      size="md"
-                      class="mt-0.5 flex-shrink-0 text-sky-500"
-                    />
-                    <p class="ml-3 text-sm text-sky-700 dark:text-sky-300">
-                      {{ t("admin.settings.panelRateLimit.proxySafeNote") }}
-                    </p>
-                  </div>
-                </div>
-
-                <div class="flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">{{
-                      t("admin.settings.panelRateLimit.enabled")
-                    }}</label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.panelRateLimit.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.panelRateLimit.enabled")' :hint='t("admin.settings.panelRateLimit.enabledHint")' control="switch">
                   <Toggle v-model="panelRateLimitForm.enabled" />
-                </div>
+                </SettingsRow>
 
                 <div
                   v-if="panelRateLimitForm.enabled"
-                  class="space-y-5 border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-nest"
                 >
-                  <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.panelRateLimit.userRpm") }}
-                      </label>
+                  <div class="set-rows">
+                    <SettingsRow :label='t("admin.settings.panelRateLimit.userRpm")' :hint='t("admin.settings.panelRateLimit.userRpmHint")'>
                       <div class="flex items-center gap-2">
                         <input
                           v-model.number="panelRateLimitForm.user_rpm"
@@ -1887,17 +1239,9 @@
                           {{ t("admin.settings.panelRateLimit.perMinute") }}
                         </span>
                       </div>
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.panelRateLimit.userRpmHint") }}
-                      </p>
-                    </div>
+                    </SettingsRow>
 
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.panelRateLimit.heavyRpm") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.panelRateLimit.heavyRpm")' :hint='t("admin.settings.panelRateLimit.heavyRpmHint")'>
                       <div class="flex items-center gap-2">
                         <input
                           v-model.number="panelRateLimitForm.heavy_rpm"
@@ -1910,17 +1254,9 @@
                           {{ t("admin.settings.panelRateLimit.perMinute") }}
                         </span>
                       </div>
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.panelRateLimit.heavyRpmHint") }}
-                      </p>
-                    </div>
+                    </SettingsRow>
 
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.panelRateLimit.publicIpRpm") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.panelRateLimit.publicIpRpm")' :hint='t("admin.settings.panelRateLimit.publicIpRpmHint")'>
                       <div class="flex items-center gap-2">
                         <input
                           v-model.number="panelRateLimitForm.public_ip_rpm"
@@ -1933,36 +1269,23 @@
                           {{ t("admin.settings.panelRateLimit.perMinute") }}
                         </span>
                       </div>
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.panelRateLimit.publicIpRpmHint") }}
-                      </p>
-                    </div>
+                    </SettingsRow>
                   </div>
 
-                  <div
-                    class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-                  >
-                    <div>
-                      <label class="font-medium text-gray-900 dark:text-white">{{
-                        t("admin.settings.panelRateLimit.exemptAdmin")
-                      }}</label>
-                      <p class="text-sm text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.panelRateLimit.exemptAdminHint") }}
-                      </p>
-                    </div>
+                  <SettingsRow :label='t("admin.settings.panelRateLimit.exemptAdmin")' :hint='t("admin.settings.panelRateLimit.exemptAdminHint")' control="switch">
                     <Toggle v-model="panelRateLimitForm.exempt_admin" />
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
                     data-testid="panel-rate-limit-save"
                     @click="savePanelRateLimitSettings"
                     :disabled="panelRateLimitSaving"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                   >
                     <svg
                       v-if="panelRateLimitSaving"
@@ -1992,37 +1315,18 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- 人机验证 Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.captcha.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.captcha.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.captcha.title")' :hint='t("admin.settings.captcha.description")'>
+            
               <!-- Enable Captcha -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.captcha.enable")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.captcha.enableHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.captcha.enable")' :hint='t("admin.settings.captcha.enableHint")' control="switch">
                 <Toggle
                   v-model="captchaMasterEnabled"
                   data-testid="captcha-enabled-toggle"
                 />
-              </div>
+              </SettingsRow>
 
               <!-- Provider fields - Only show when enabled -->
               <div
@@ -2030,12 +1334,7 @@
                 class="border-t border-gray-100 pt-4 dark:border-dark-700"
               >
                 <!-- Provider Selector -->
-                <div class="mb-6">
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.captcha.provider") }}
-                  </label>
+                <SettingsRow :label='t("admin.settings.captcha.provider")'>
                   <div
                     class="grid grid-cols-3 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700"
                   >
@@ -2079,19 +1378,14 @@
                       {{ t("admin.settings.captcha.providerAliyun") }}
                     </button>
                   </div>
-                </div>
+                </SettingsRow>
 
                 <!-- Cloudflare Turnstile fields -->
                 <div
                   v-if="captchaProviderSelection === 'turnstile'"
-                  class="grid grid-cols-1 gap-6"
+                  class="set-rows"
                 >
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.turnstile.siteKey") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.turnstile.siteKey")'>
                     <input
                       v-model="form.turnstile_site_key"
                       type="text"
@@ -2109,29 +1403,15 @@
                         }}</a
                       >
                     </p>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.turnstile.secretKey") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.turnstile.secretKey")' :hint='form.turnstile_secret_key_configured ? t( "admin.settings.turnstile.secretKeyConfiguredHint", ) : t("admin.settings.turnstile.secretKeyHint")'>
                     <input
                       v-model="form.turnstile_secret_key"
                       type="password"
                       class="input font-mono text-sm"
                       placeholder="0x4AAAAAAA..."
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        form.turnstile_secret_key_configured
-                          ? t(
-                              "admin.settings.turnstile.secretKeyConfiguredHint",
-                            )
-                          : t("admin.settings.turnstile.secretKeyHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
 
                 <!-- Tencent Captcha fields -->
@@ -2181,10 +1461,7 @@
                         {{ t("admin.settings.tencentCaptcha.appCredentialsHint") }}
                       </p>
                     </div>
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.appId") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.tencentCaptcha.appId")'>
                       <input
                         v-model="form.tencent_captcha_app_id"
                         type="text"
@@ -2192,11 +1469,8 @@
                         class="input font-mono text-sm"
                         placeholder="123456789"
                       />
-                    </div>
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.appSecretKey") }}
-                      </label>
+                    </SettingsRow>
+                    <SettingsRow :label='t("admin.settings.tencentCaptcha.appSecretKey")' :hint='form.tencent_captcha_app_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required")'>
                       <input
                         v-model="form.tencent_captcha_app_secret_key"
                         type="password"
@@ -2204,10 +1478,7 @@
                         class="input font-mono text-sm"
                         :placeholder="t('admin.settings.tencentCaptcha.keepExisting')"
                       />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ form.tencent_captcha_app_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}
-                      </p>
-                    </div>
+                    </SettingsRow>
                     <div class="border-t border-gray-100 pt-5 md:col-span-2 dark:border-dark-700">
                       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
                         {{ t("admin.settings.tencentCaptcha.cloudCredentialsTitle") }}
@@ -2216,10 +1487,7 @@
                         {{ t("admin.settings.tencentCaptcha.cloudCredentialsHint") }}
                       </p>
                     </div>
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.cloudSecretId") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.tencentCaptcha.cloudSecretId")' :hint='form.tencent_captcha_cloud_secret_id_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required")'>
                       <input
                         v-model="form.tencent_captcha_cloud_secret_id"
                         type="password"
@@ -2227,14 +1495,8 @@
                         class="input font-mono text-sm"
                         :placeholder="t('admin.settings.tencentCaptcha.keepExisting')"
                       />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ form.tencent_captcha_cloud_secret_id_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}
-                      </p>
-                    </div>
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ t("admin.settings.tencentCaptcha.cloudSecretKey") }}
-                      </label>
+                    </SettingsRow>
+                    <SettingsRow :label='t("admin.settings.tencentCaptcha.cloudSecretKey")' :hint='form.tencent_captcha_cloud_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required")'>
                       <input
                         v-model="form.tencent_captcha_cloud_secret_key"
                         type="password"
@@ -2242,10 +1504,7 @@
                         class="input font-mono text-sm"
                         :placeholder="t('admin.settings.tencentCaptcha.keepExisting')"
                       />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ form.tencent_captcha_cloud_secret_key_configured ? t("admin.settings.tencentCaptcha.configured") : t("admin.settings.tencentCaptcha.required") }}
-                      </p>
-                    </div>
+                    </SettingsRow>
                   </div>
                   <p class="mt-5 text-xs text-gray-500 dark:text-gray-400">
                     {{ t("admin.settings.tencentCaptcha.camPermissionHint") }}
@@ -2282,14 +1541,9 @@
                 </div>
 
                 <!-- Aliyun Captcha 2.0 fields -->
-                <div v-else class="grid grid-cols-1 gap-6">
-                  <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.aliyunCaptcha.region") }}
-                      </label>
+                <div v-else class="set-rows">
+                  <div class="set-rows">
+                    <SettingsRow :label='t("admin.settings.aliyunCaptcha.region")' :hint='t("admin.settings.aliyunCaptcha.regionHint")'>
                       <div
                         class="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700"
                       >
@@ -2318,65 +1572,33 @@
                           {{ t("admin.settings.aliyunCaptcha.regionSgp") }}
                         </button>
                       </div>
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.aliyunCaptcha.regionHint") }}
-                      </p>
-                    </div>
-                    <div>
-                      <label
-                        class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                      >
-                        {{ t("admin.settings.aliyunCaptcha.prefix") }}
-                      </label>
+                    </SettingsRow>
+                    <SettingsRow :label='t("admin.settings.aliyunCaptcha.prefix")' :hint='t("admin.settings.aliyunCaptcha.prefixHint")'>
                       <input
                         v-model="form.aliyun_captcha_prefix"
                         type="text"
                         class="input font-mono text-sm"
                         placeholder="14xxxxx"
                       />
-                      <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.aliyunCaptcha.prefixHint") }}
-                      </p>
-                    </div>
+                    </SettingsRow>
                   </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.aliyunCaptcha.sceneId") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.aliyunCaptcha.sceneId")' :hint='t("admin.settings.aliyunCaptcha.sceneIdHint")'>
                     <input
                       v-model="form.aliyun_captcha_scene_id"
                       type="text"
                       class="input font-mono text-sm"
                       placeholder="1cxxxxxx"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.aliyunCaptcha.sceneIdHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.aliyunCaptcha.accessKeyId") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.aliyunCaptcha.accessKeyId")' :hint='t("admin.settings.aliyunCaptcha.accessKeyIdHint")'>
                     <input
                       v-model="form.aliyun_captcha_access_key_id"
                       type="text"
                       class="input font-mono text-sm"
                       placeholder="LTAI..."
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.aliyunCaptcha.accessKeyIdHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.aliyunCaptcha.accessKeySecret") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.aliyunCaptcha.accessKeySecret")' :hint='form.aliyun_captcha_access_key_secret_configured ? t( "admin.settings.aliyunCaptcha.accessKeySecretConfiguredHint", ) : t("admin.settings.aliyunCaptcha.accessKeySecretHint")'>
                     <input
                       v-model="form.aliyun_captcha_access_key_secret"
                       type="password"
@@ -2384,57 +1606,24 @@
                       class="input font-mono text-sm"
                       placeholder="••••••••"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        form.aliyun_captcha_access_key_secret_configured
-                          ? t(
-                              "admin.settings.aliyunCaptcha.accessKeySecretConfiguredHint",
-                            )
-                          : t("admin.settings.aliyunCaptcha.accessKeySecretHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- LinuxDo Connect OAuth 登录 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.linuxdo.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.linuxdo.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.linuxdo.enable")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.linuxdo.enableHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.linuxdo.title")' :hint='t("admin.settings.linuxdo.description")'>
+            
+              <SettingsRow :label='t("admin.settings.linuxdo.enable")' :hint='t("admin.settings.linuxdo.enableHint")' control="switch">
                 <Toggle v-model="form.linuxdo_connect_enabled" />
-              </div>
+              </SettingsRow>
 
               <div
                 v-if="form.linuxdo_connect_enabled"
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
+                class="set-nest"
               >
-                <div class="grid grid-cols-1 gap-6">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.linuxdo.clientId") }}
-                    </label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.linuxdo.clientId")' :hint='t("admin.settings.linuxdo.clientIdHint")'>
                     <input
                       v-model="form.linuxdo_connect_client_id"
                       type="text"
@@ -2443,17 +1632,9 @@
                         t('admin.settings.linuxdo.clientIdPlaceholder')
                       "
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.linuxdo.clientIdHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.linuxdo.clientSecret") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.linuxdo.clientSecret")' :hint='form.linuxdo_connect_client_secret_configured ? t( "admin.settings.linuxdo.clientSecretConfiguredHint", ) : t("admin.settings.linuxdo.clientSecretHint")'>
                     <input
                       v-model="form.linuxdo_connect_client_secret"
                       type="password"
@@ -2466,31 +1647,15 @@
                           : t('admin.settings.linuxdo.clientSecretPlaceholder')
                       "
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        form.linuxdo_connect_client_secret_configured
-                          ? t(
-                              "admin.settings.linuxdo.clientSecretConfiguredHint",
-                            )
-                          : t("admin.settings.linuxdo.clientSecretHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.linuxdo.redirectUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.linuxdo.redirectUrl")' :hint='t("admin.settings.linuxdo.redirectUrlHint")'>
+                    <textarea
                       v-model="form.linuxdo_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.linuxdo.redirectUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     <div
                       class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
@@ -2503,56 +1668,25 @@
                       </button>
                       <code
                         v-if="linuxdoRedirectUrlSuggestion"
-                        class="select-all break-all rounded bg-gray-50 px-2 py-1 font-mono text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300"
+                        class="set-code select-all"
                       >
                         {{ linuxdoRedirectUrlSuggestion }}
                       </code>
                     </div>
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.linuxdo.redirectUrlHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- GitHub / Google 邮箱快捷登录 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ localText("邮箱快捷登录", "Email OAuth Sign-in") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{
-                  localText(
-                    "开启 GitHub 或 Google 邮箱授权登录后，系统会读取已验证邮箱，存在则直接登录，不存在则自动注册。",
-                    "After GitHub or Google email OAuth is enabled, the system reads a verified email, signs in matching users, and auto-registers missing users.",
-                  )
-                }}
-              </p>
-            </div>
-            <div class="space-y-6 p-6">
-              <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-                <div class="rounded-lg border border-gray-200 p-4 dark:border-dark-700">
-                  <div class="flex items-start justify-between gap-4">
-                    <div>
-                      <h3 class="font-medium text-gray-900 dark:text-white">
-                        GitHub
-                      </h3>
-                      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        {{
-                          localText(
-                            "GitHub OAuth App 需要 read:user user:email 权限，回调地址填写下方后端地址。",
-                            "GitHub OAuth App needs read:user user:email scopes. Use the backend callback URL below.",
-                          )
-                        }}
-                      </p>
-                    </div>
+          <SettingsSection :title='localText("邮箱快捷登录", "Email OAuth Sign-in")' :hint='localText( "开启 GitHub 或 Google 邮箱授权登录后，系统会读取已验证邮箱，存在则直接登录，不存在则自动注册。", "After GitHub or Google email OAuth is enabled, the system reads a verified email, signs in matching users, and auto-registers missing users.", )'>
+            
+              <div class="set-rows">
+                <div class="set-panel">
+                  <SettingsRow :hint='localText( "GitHub OAuth App 需要 read:user user:email 权限，回调地址填写下方后端地址。", "GitHub OAuth App needs read:user user:email scopes. Use the backend callback URL below.", )' control="switch">
+                    <template #label>GitHub</template>
                     <Toggle v-model="form.github_oauth_enabled" />
-                  </div>
+                  </SettingsRow>
 
                   <div v-if="form.github_oauth_enabled" class="mt-4 space-y-4">
                     <div class="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300">
@@ -2580,18 +1714,18 @@
                       </template>
                     </div>
 
-                    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                      <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client ID</label>
+                    <div class="set-rows">
+                      <SettingsRow >
+                        <template #label>Client ID</template>
                         <input
                           v-model="form.github_oauth_client_id"
                           type="text"
                           class="input font-mono text-sm"
                           placeholder="GitHub OAuth Client ID"
                         />
-                      </div>
-                      <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client Secret</label>
+                      </SettingsRow>
+                      <SettingsRow >
+                        <template #label>Client Secret</template>
                         <input
                           v-model="form.github_oauth_client_secret"
                           type="password"
@@ -2602,19 +1736,14 @@
                               : 'GitHub OAuth Client Secret'
                           "
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
 
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ localText("后端回调地址", "Backend Callback URL") }}
-                      </label>
-                      <input
+                    <SettingsRow :label='localText("后端回调地址", "Backend Callback URL")'>
+                      <textarea
                         v-model="form.github_oauth_redirect_url"
-                        type="url"
-                        class="input font-mono text-sm"
-                        placeholder="https://your-domain.com/api/v1/auth/oauth/github/callback"
-                      />
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="https://your-domain.com/api/v1/auth/oauth/github/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                       <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                         <button
                           type="button"
@@ -2625,44 +1754,27 @@
                         </button>
                         <code
                           v-if="githubOAuthRedirectUrlSuggestion"
-                          class="select-all break-all rounded bg-gray-50 px-2 py-1 font-mono text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300"
+                          class="set-code select-all"
                         >
                           {{ githubOAuthRedirectUrlSuggestion }}
                         </code>
                       </div>
-                    </div>
+                    </SettingsRow>
 
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ localText("前端回跳地址", "Frontend Callback URL") }}
-                      </label>
-                      <input
+                    <SettingsRow :label='localText("前端回跳地址", "Frontend Callback URL")'>
+                      <textarea
                         v-model="form.github_oauth_frontend_redirect_url"
-                        type="text"
-                        class="input font-mono text-sm"
-                        placeholder="/auth/oauth/callback"
-                      />
-                    </div>
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="/auth/oauth/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                    </SettingsRow>
                   </div>
                 </div>
 
-                <div class="rounded-lg border border-gray-200 p-4 dark:border-dark-700">
-                  <div class="flex items-start justify-between gap-4">
-                    <div>
-                      <h3 class="font-medium text-gray-900 dark:text-white">
-                        Google
-                      </h3>
-                      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        {{
-                          localText(
-                            "Google OAuth 客户端需要 openid email profile 范围，并在凭据里登记后端回调地址。",
-                            "Google OAuth client needs openid email profile scopes and the backend callback URL registered in credentials.",
-                          )
-                        }}
-                      </p>
-                    </div>
+                <div class="set-panel">
+                  <SettingsRow :hint='localText( "Google OAuth 客户端需要 openid email profile 范围，并在凭据里登记后端回调地址。", "Google OAuth client needs openid email profile scopes and the backend callback URL registered in credentials.", )' control="switch">
+                    <template #label>Google</template>
                     <Toggle v-model="form.google_oauth_enabled" />
-                  </div>
+                  </SettingsRow>
 
                   <div v-if="form.google_oauth_enabled" class="mt-4 space-y-4">
                     <div class="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300">
@@ -2674,18 +1786,18 @@
                       }}
                     </div>
 
-                    <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                      <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client ID</label>
+                    <div class="set-rows">
+                      <SettingsRow >
+                        <template #label>Client ID</template>
                         <input
                           v-model="form.google_oauth_client_id"
                           type="text"
                           class="input font-mono text-sm"
                           placeholder="Google OAuth Client ID"
                         />
-                      </div>
-                      <div>
-                        <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Client Secret</label>
+                      </SettingsRow>
+                      <SettingsRow >
+                        <template #label>Client Secret</template>
                         <input
                           v-model="form.google_oauth_client_secret"
                           type="password"
@@ -2696,19 +1808,14 @@
                               : 'Google OAuth Client Secret'
                           "
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
 
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ localText("后端回调地址", "Backend Callback URL") }}
-                      </label>
-                      <input
+                    <SettingsRow :label='localText("后端回调地址", "Backend Callback URL")'>
+                      <textarea
                         v-model="form.google_oauth_redirect_url"
-                        type="url"
-                        class="input font-mono text-sm"
-                        placeholder="https://your-domain.com/api/v1/auth/oauth/google/callback"
-                      />
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="https://your-domain.com/api/v1/auth/oauth/google/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                       <div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
                         <button
                           type="button"
@@ -2719,57 +1826,33 @@
                         </button>
                         <code
                           v-if="googleOAuthRedirectUrlSuggestion"
-                          class="select-all break-all rounded bg-gray-50 px-2 py-1 font-mono text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300"
+                          class="set-code select-all"
                         >
                           {{ googleOAuthRedirectUrlSuggestion }}
                         </code>
                       </div>
-                    </div>
+                    </SettingsRow>
 
-                    <div>
-                      <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {{ localText("前端回跳地址", "Frontend Callback URL") }}
-                      </label>
-                      <input
+                    <SettingsRow :label='localText("前端回跳地址", "Frontend Callback URL")'>
+                      <textarea
                         v-model="form.google_oauth_frontend_redirect_url"
-                        type="text"
-                        class="input font-mono text-sm"
-                        placeholder="/auth/oauth/callback"
-                      />
-                    </div>
+                        class="input set-autogrow font-mono text-sm"
+                        placeholder="/auth/oauth/callback" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                    </SettingsRow>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- WeChat Connect OAuth 登录 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.wechatConnect.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.wechatConnect.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.wechatConnect.enabledLabel")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.wechatConnect.enabledHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.wechatConnect.title")' :hint='t("admin.settings.wechatConnect.description")'>
+            
+              <SettingsRow :label='t("admin.settings.wechatConnect.enabledLabel")' :hint='t("admin.settings.wechatConnect.enabledHint")' control="switch">
                 <Toggle
                   v-model="form.wechat_connect_enabled"
                   data-testid="wechat-connect-enabled"
                 />
-              </div>
+              </SettingsRow>
 
               <div
                 v-if="form.wechat_connect_enabled"
@@ -2777,38 +1860,20 @@
               >
                 <div class="space-y-4">
                   <div
-                    class="rounded-lg border border-gray-200 p-4 dark:border-dark-700"
+                    class="set-panel"
                   >
-                    <div class="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 class="font-medium text-gray-900 dark:text-white">
-                          {{ localText("PC 应用", "PC App") }}
-                        </h3>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                          {{
-                            localText(
-                              "桌面浏览器通过微信开放平台扫码登录。可与公众号或移动应用同时存在。",
-                              "Desktop browsers sign in through WeChat Open Platform QR login. This can coexist with Official Account or Mobile App.",
-                            )
-                          }}
-                        </p>
-                      </div>
+                    <SettingsRow :label='localText("PC 应用", "PC App")' :hint='localText( "桌面浏览器通过微信开放平台扫码登录。可与公众号或移动应用同时存在。", "Desktop browsers sign in through WeChat Open Platform QR login. This can coexist with Official Account or Mobile App.", )' control="switch">
                       <Toggle
                         :model-value="form.wechat_connect_open_enabled"
                         data-testid="wechat-connect-open-enabled"
                         @update:model-value="handleWeChatOpenEnabledChange"
                       />
-                    </div>
+                    </SettingsRow>
                     <div
                       v-if="form.wechat_connect_open_enabled"
-                      class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2"
+                      class="set-rows"
                     >
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ localText("PC AppID", "PC App ID") }}
-                        </label>
+                      <SettingsRow :label='localText("PC AppID", "PC App ID")'>
                         <input
                           v-model="form.wechat_connect_open_app_id"
                           data-testid="wechat-connect-open-app-id"
@@ -2821,13 +1886,8 @@
                             )
                           "
                         />
-                      </div>
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ localText("PC AppSecret", "PC App Secret") }}
-                        </label>
+                      </SettingsRow>
+                      <SettingsRow :label='localText("PC AppSecret", "PC App Secret")'>
                         <input
                           v-model="form.wechat_connect_open_app_secret"
                           data-testid="wechat-connect-open-app-secret"
@@ -2845,43 +1905,25 @@
                                 )
                           "
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
                   </div>
 
                   <div
-                    class="rounded-lg border border-gray-200 p-4 dark:border-dark-700"
+                    class="set-panel"
                   >
-                    <div class="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 class="font-medium text-gray-900 dark:text-white">
-                          {{ localText("公众号", "Official Account") }}
-                        </h3>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                          {{
-                            localText(
-                              "仅在微信内浏览器可用；非微信环境下会显示不可用。",
-                              "Only available inside the WeChat browser. It is shown as unavailable outside WeChat.",
-                            )
-                          }}
-                        </p>
-                      </div>
+                    <SettingsRow :label='localText("公众号", "Official Account")' :hint='localText( "仅在微信内浏览器可用；非微信环境下会显示不可用。", "Only available inside the WeChat browser. It is shown as unavailable outside WeChat.", )' control="switch">
                       <Toggle
                         :model-value="form.wechat_connect_mp_enabled"
                         data-testid="wechat-connect-mp-enabled"
                         @update:model-value="handleWeChatMPEnabledChange"
                       />
-                    </div>
+                    </SettingsRow>
                     <div
                       v-if="form.wechat_connect_mp_enabled"
-                      class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2"
+                      class="set-rows"
                     >
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ localText("公众号 AppID", "Official Account App ID") }}
-                        </label>
+                      <SettingsRow :label='localText("公众号 AppID", "Official Account App ID")'>
                         <input
                           v-model="form.wechat_connect_mp_app_id"
                           data-testid="wechat-connect-mp-app-id"
@@ -2894,18 +1936,8 @@
                             )
                           "
                         />
-                      </div>
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{
-                            localText(
-                              "公众号 AppSecret",
-                              "Official Account App Secret",
-                            )
-                          }}
-                        </label>
+                      </SettingsRow>
+                      <SettingsRow :label='localText( "公众号 AppSecret", "Official Account App Secret", )'>
                         <input
                           v-model="form.wechat_connect_mp_app_secret"
                           data-testid="wechat-connect-mp-app-secret"
@@ -2923,43 +1955,25 @@
                                 )
                           "
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
                   </div>
 
                   <div
-                    class="rounded-lg border border-gray-200 p-4 dark:border-dark-700"
+                    class="set-panel"
                   >
-                    <div class="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 class="font-medium text-gray-900 dark:text-white">
-                          {{ localText("移动应用", "Mobile App") }}
-                        </h3>
-                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                          {{
-                            localText(
-                              "原生移动端通过微信 SDK 唤起授权，网页端不会直接发起该流程。",
-                              "Native mobile clients start authorization through the WeChat SDK. The web UI does not launch this flow directly.",
-                            )
-                          }}
-                        </p>
-                      </div>
+                    <SettingsRow :label='localText("移动应用", "Mobile App")' :hint='localText( "原生移动端通过微信 SDK 唤起授权，网页端不会直接发起该流程。", "Native mobile clients start authorization through the WeChat SDK. The web UI does not launch this flow directly.", )' control="switch">
                       <Toggle
                         :model-value="form.wechat_connect_mobile_enabled"
                         data-testid="wechat-connect-mobile-enabled"
                         @update:model-value="handleWeChatMobileEnabledChange"
                       />
-                    </div>
+                    </SettingsRow>
                     <div
                       v-if="form.wechat_connect_mobile_enabled"
-                      class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2"
+                      class="set-rows"
                     >
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ localText("移动应用 AppID", "Mobile App ID") }}
-                        </label>
+                      <SettingsRow :label='localText("移动应用 AppID", "Mobile App ID")'>
                         <input
                           v-model="form.wechat_connect_mobile_app_id"
                           data-testid="wechat-connect-mobile-app-id"
@@ -2972,13 +1986,8 @@
                             )
                           "
                         />
-                      </div>
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ localText("移动应用 AppSecret", "Mobile App Secret") }}
-                        </label>
+                      </SettingsRow>
+                      <SettingsRow :label='localText("移动应用 AppSecret", "Mobile App Secret")'>
                         <input
                           v-model="form.wechat_connect_mobile_app_secret"
                           data-testid="wechat-connect-mobile-app-secret"
@@ -2996,7 +2005,7 @@
                                 )
                           "
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
                   </div>
                 </div>
@@ -3007,7 +2016,7 @@
                     (form.wechat_connect_mp_enabled ||
                       form.wechat_connect_mobile_enabled)
                   "
-                  class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/10 dark:text-amber-300"
+                  class="set-note set-note--warn"
                 >
                   {{
                     localText(
@@ -3017,33 +2026,14 @@
                   }}
                 </div>
 
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{
-                        localText(
-                          "浏览器回调地址",
-                          "Browser Redirect URL",
-                        )
-                      }}
-                    </label>
-                    <input
+                <div class="set-rows">
+                  <SettingsRow :label='localText( "浏览器回调地址", "Browser Redirect URL", )' :hint='localText( "用于 PC 应用和公众号的网页回调。移动应用走原生 SDK 时不直接使用这个浏览器回调。", "Used by PC App and Official Account browser callbacks. Native mobile SDK flows do not start from this browser callback directly.", )'>
+                    <textarea
                       data-testid="wechat-connect-redirect-url"
                       v-model="form.wechat_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
-                      :placeholder="t('admin.settings.wechatConnect.redirectUrlPlaceholder')"
-                    />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        localText(
-                          "用于 PC 应用和公众号的网页回调。移动应用走原生 SDK 时不直接使用这个浏览器回调。",
-                          "Used by PC App and Official Account browser callbacks. Native mobile SDK flows do not start from this browser callback directly.",
-                        )
-                      }}
-                    </p>
+                      class="input set-autogrow font-mono text-sm"
+                      :placeholder="t('admin.settings.wechatConnect.redirectUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                    
                     <div
                       class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
@@ -3056,71 +2046,37 @@
                       </button>
                       <code
                         v-if="wechatRedirectUrlSuggestion"
-                        class="select-all break-all rounded bg-gray-50 px-2 py-1 font-mono text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300"
+                        class="set-code select-all"
                       >
                         {{ wechatRedirectUrlSuggestion }}
                       </code>
                     </div>
-                  </div>
+                  </SettingsRow>
                 </div>
 
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.wechatConnect.frontendRedirectUrlLabel") }}
-                  </label>
-                  <input
+                <SettingsRow :label='t("admin.settings.wechatConnect.frontendRedirectUrlLabel")' :hint='t("admin.settings.wechatConnect.frontendRedirectUrlHint")'>
+                  <textarea
                     data-testid="wechat-connect-frontend-redirect-url"
                     v-model="form.wechat_connect_frontend_redirect_url"
-                    type="text"
-                    class="input font-mono text-sm"
-                    :placeholder="t('admin.settings.wechatConnect.frontendRedirectUrlPlaceholder')"
-                  />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.wechatConnect.frontendRedirectUrlHint") }}
-                  </p>
-                </div>
+                    class="input set-autogrow font-mono text-sm"
+                    :placeholder="t('admin.settings.wechatConnect.frontendRedirectUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                </SettingsRow>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- DingTalk Connect OAuth 登录 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.dingtalk.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.dingtalk.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.dingtalk.enable")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.dingtalk.enableHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.dingtalk.title")' :hint='t("admin.settings.dingtalk.description")'>
+            
+              <SettingsRow :label='t("admin.settings.dingtalk.enable")' :hint='t("admin.settings.dingtalk.enableHint")' control="switch">
                 <Toggle v-model="form.dingtalk_connect_enabled" />
-              </div>
+              </SettingsRow>
 
               <div
                 v-if="form.dingtalk_connect_enabled"
                 class="border-t border-gray-100 pt-4 dark:border-dark-700"
               >
                 <div class="grid grid-cols-1 gap-6">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.dingtalk.clientId") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.dingtalk.clientId")' :hint='t("admin.settings.dingtalk.clientIdHint")'>
                     <input
                       v-model="form.dingtalk_connect_client_id"
                       type="text"
@@ -3129,17 +2085,9 @@
                         t('admin.settings.dingtalk.clientIdPlaceholder')
                       "
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.dingtalk.clientIdHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.dingtalk.clientSecret") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.dingtalk.clientSecret")' :hint='form.dingtalk_connect_client_secret_configured ? t( "admin.settings.dingtalk.clientSecretConfiguredHint", ) : t("admin.settings.dingtalk.clientSecretHint")'>
                     <input
                       v-model="form.dingtalk_connect_client_secret"
                       type="password"
@@ -3152,44 +2100,20 @@
                           : t('admin.settings.dingtalk.clientSecretPlaceholder')
                       "
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        form.dingtalk_connect_client_secret_configured
-                          ? t(
-                              "admin.settings.dingtalk.clientSecretConfiguredHint",
-                            )
-                          : t("admin.settings.dingtalk.clientSecretHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.dingtalk.redirectUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.dingtalk.redirectUrl")' :hint='t("admin.settings.dingtalk.redirectUrlHint")'>
+                    <textarea
                       v-model="form.dingtalk_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.dingtalk.redirectUrlPlaceholder')
-                      "
-                    />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.dingtalk.redirectUrlHint") }}
-                    </p>
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
                   <!-- Corp Restriction Policy -->
-                  <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
-                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.dingtalk.corpPolicy.label") }}
-                    </label>
-                    <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.dingtalk.corpPolicy.hint") }}
-                    </p>
+                  <SettingsRow :label='t("admin.settings.dingtalk.corpPolicy.label")' :hint='t("admin.settings.dingtalk.corpPolicy.hint")'>
+                    
                     <div class="space-y-2">
                       <label class="flex cursor-pointer items-center gap-3">
                         <input
@@ -3214,40 +2138,21 @@
                         </span>
                       </label>
                     </div>
-                  </div>
+                  </SettingsRow>
 
                   <!-- bypass_registration toggle（仅 internal_only 模式下可见可用） -->
-                  <div
-                    v-if="form.dingtalk_connect_corp_restriction_policy === 'internal_only'"
-                    class="flex items-center justify-between pt-4 border-t border-gray-100 dark:border-dark-700"
-                  >
-                    <div>
-                      <label class="font-medium text-gray-900 dark:text-white">{{
-                        t("admin.settings.dingtalk.bypassRegistration")
-                      }}</label>
-                      <p class="text-sm text-gray-500 dark:text-gray-400">
-                        {{ t("admin.settings.dingtalk.bypassRegistrationHint") }}
-                      </p>
-                    </div>
+                  <SettingsRow v-if="form.dingtalk_connect_corp_restriction_policy === 'internal_only'" :label='t("admin.settings.dingtalk.bypassRegistration")' :hint='t("admin.settings.dingtalk.bypassRegistrationHint")' control="switch">
                     <Toggle v-model="form.dingtalk_connect_bypass_registration" />
-                  </div>
+                  </SettingsRow>
 
                   <!-- 身份同步开关（仅 internal_only 模式下可见） -->
                   <div
                     v-if="form.dingtalk_connect_corp_restriction_policy === 'internal_only'"
                     class="pt-4 border-t border-gray-100 dark:border-dark-700 space-y-2"
                   >
-                    <div class="flex items-center justify-between">
-                      <div>
-                        <label class="font-medium text-gray-900 dark:text-white">{{
-                          t("admin.settings.dingtalk.syncDisplayName")
-                        }}</label>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
-                          {{ t("admin.settings.dingtalk.syncDisplayNameHint") }}
-                        </p>
-                      </div>
+                    <SettingsRow :label='t("admin.settings.dingtalk.syncDisplayName")' :hint='t("admin.settings.dingtalk.syncDisplayNameHint")' control="switch">
                       <Toggle v-model="form.dingtalk_connect_sync_display_name" />
-                    </div>
+                    </SettingsRow>
                     <div v-if="form.dingtalk_connect_sync_display_name" class="space-y-2">
                       <div class="flex items-center gap-2">
                         <label class="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap min-w-[5rem]">
@@ -3280,20 +2185,12 @@
                     v-if="form.dingtalk_connect_corp_restriction_policy === 'internal_only'"
                     class="pt-4 border-t border-gray-100 dark:border-dark-700 space-y-2"
                   >
-                    <div class="flex items-center justify-between">
-                      <div>
-                        <label class="font-medium text-gray-900 dark:text-white">{{
-                          t("admin.settings.dingtalk.syncCorpEmail")
-                        }}</label>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
-                          {{ t("admin.settings.dingtalk.syncCorpEmailHint") }}
-                        </p>
-                        <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                    <SettingsRow :label='t("admin.settings.dingtalk.syncCorpEmail")' :hint='t("admin.settings.dingtalk.syncCorpEmailHint")' control="switch">
+                      <Toggle v-model="form.dingtalk_connect_sync_corp_email" />
+                      <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
                           {{ t("admin.settings.dingtalk.syncCorpEmailPermissionHint") }}
                         </p>
-                      </div>
-                      <Toggle v-model="form.dingtalk_connect_sync_corp_email" />
-                    </div>
+                    </SettingsRow>
                     <div v-if="form.dingtalk_connect_sync_corp_email" class="space-y-2">
                       <div class="flex items-center gap-2">
                         <label class="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap min-w-[5rem]">
@@ -3326,20 +2223,12 @@
                     v-if="form.dingtalk_connect_corp_restriction_policy === 'internal_only'"
                     class="pt-4 border-t border-gray-100 dark:border-dark-700 space-y-2"
                   >
-                    <div class="flex items-center justify-between">
-                      <div>
-                        <label class="font-medium text-gray-900 dark:text-white">{{
-                          t("admin.settings.dingtalk.syncDept")
-                        }}</label>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
-                          {{ t("admin.settings.dingtalk.syncDeptHint") }}
-                        </p>
-                        <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                    <SettingsRow :label='t("admin.settings.dingtalk.syncDept")' :hint='t("admin.settings.dingtalk.syncDeptHint")' control="switch">
+                      <Toggle v-model="form.dingtalk_connect_sync_dept" />
+                      <p class="text-xs text-amber-600 dark:text-amber-400 mt-1">
                           {{ t("admin.settings.dingtalk.syncDeptPermissionHint") }}
                         </p>
-                      </div>
-                      <Toggle v-model="form.dingtalk_connect_sync_dept" />
-                    </div>
+                    </SettingsRow>
                     <div v-if="form.dingtalk_connect_sync_dept" class="space-y-2">
                       <div class="flex items-center gap-2">
                         <label class="text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap min-w-[5rem]">
@@ -3370,45 +2259,21 @@
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Generic OIDC OAuth 登录 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.oidc.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.oidc.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.oidc.enable")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.oidc.enableHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.oidc.title")' :hint='t("admin.settings.oidc.description")'>
+            
+              <SettingsRow :label='t("admin.settings.oidc.enable")' :hint='t("admin.settings.oidc.enableHint")' control="switch">
                 <Toggle v-model="form.oidc_connect_enabled" />
-              </div>
+              </SettingsRow>
 
               <div
                 v-if="form.oidc_connect_enabled"
-                class="space-y-6 border-t border-gray-100 pt-4 dark:border-dark-700"
+                class="set-nest"
               >
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.providerName") }}
-                    </label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.oidc.providerName")'>
                     <input
                       v-model="form.oidc_connect_provider_name"
                       type="text"
@@ -3417,14 +2282,9 @@
                         t('admin.settings.oidc.providerNamePlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.clientId") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.oidc.clientId")'>
                     <input
                       v-model="form.oidc_connect_client_id"
                       type="text"
@@ -3433,14 +2293,9 @@
                         t('admin.settings.oidc.clientIdPlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.clientSecret") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.oidc.clientSecret")' :hint='form.oidc_connect_client_secret_configured ? t("admin.settings.oidc.clientSecretConfiguredHint") : t("admin.settings.oidc.clientSecretHint")'>
                     <input
                       v-model="form.oidc_connect_client_secret"
                       type="password"
@@ -3453,144 +2308,80 @@
                           : t('admin.settings.oidc.clientSecretPlaceholder')
                       "
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        form.oidc_connect_client_secret_configured
-                          ? t("admin.settings.oidc.clientSecretConfiguredHint")
-                          : t("admin.settings.oidc.clientSecretHint")
-                      }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
 
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.issuerUrl") }}
-                    </label>
-                    <input
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.oidc.issuerUrl")'>
+                    <textarea
                       v-model="form.oidc_connect_issuer_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.issuerUrlPlaceholder')
-                      "
-                    />
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.discoveryUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.discoveryUrl")'>
+                    <textarea
                       v-model="form.oidc_connect_discovery_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.discoveryUrlPlaceholder')
-                      "
-                    />
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.authorizeUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.authorizeUrl")'>
+                    <textarea
                       v-model="form.oidc_connect_authorize_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.authorizeUrlPlaceholder')
-                      "
-                    />
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.tokenUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.tokenUrl")'>
+                    <textarea
                       v-model="form.oidc_connect_token_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.tokenUrlPlaceholder')
-                      "
-                    />
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.userinfoUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.userinfoUrl")'>
+                    <textarea
                       v-model="form.oidc_connect_userinfo_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.userinfoUrlPlaceholder')
-                      "
-                    />
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.jwksUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.jwksUrl")'>
+                    <textarea
                       v-model="form.oidc_connect_jwks_url"
-                      type="url"
-                      class="input font-mono text-sm"
-                      :placeholder="t('admin.settings.oidc.jwksUrlPlaceholder')"
-                    />
-                  </div>
+                      class="input set-autogrow font-mono text-sm"
+                      :placeholder="t('admin.settings.oidc.jwksUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
                 </div>
 
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.scopes") }}
-                    </label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.oidc.scopes")' :hint='t("admin.settings.oidc.scopesHint")'>
                     <input
                       v-model="form.oidc_connect_scopes"
                       type="text"
                       class="input font-mono text-sm"
                       :placeholder="t('admin.settings.oidc.scopesPlaceholder')"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.oidc.scopesHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.redirectUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.redirectUrl")' :hint='t("admin.settings.oidc.redirectUrlHint")'>
+                    <textarea
                       v-model="form.oidc_connect_redirect_url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.redirectUrlPlaceholder')
-                      "
-                    />
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
                     <div
                       class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3"
                     >
@@ -3603,43 +2394,25 @@
                       </button>
                       <code
                         v-if="oidcRedirectUrlSuggestion"
-                        class="select-all break-all rounded bg-gray-50 px-2 py-1 font-mono text-xs text-gray-600 dark:bg-dark-800 dark:text-gray-300"
+                        class="set-code select-all"
                       >
                         {{ oidcRedirectUrlSuggestion }}
                       </code>
                     </div>
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.oidc.redirectUrlHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
 
-                  <div class="lg:col-span-2">
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.frontendRedirectUrl") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.oidc.frontendRedirectUrl")' :hint='t("admin.settings.oidc.frontendRedirectUrlHint")'>
+                    <textarea
                       v-model="form.oidc_connect_frontend_redirect_url"
-                      type="text"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.oidc.frontendRedirectUrlPlaceholder')
-                      "
-                    />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.oidc.frontendRedirectUrlHint") }}
-                    </p>
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
                 </div>
 
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.tokenAuthMethod") }}
-                    </label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.oidc.tokenAuthMethod")'>
                     <select
                       v-model="form.oidc_connect_token_auth_method"
                       class="input font-mono text-sm"
@@ -3652,14 +2425,9 @@
                       </option>
                       <option value="none">none</option>
                     </select>
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.clockSkewSeconds") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.oidc.clockSkewSeconds")'>
                     <input
                       v-model.number="form.oidc_connect_clock_skew_seconds"
                       type="number"
@@ -3667,14 +2435,9 @@
                       max="600"
                       class="input"
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.allowedSigningAlgs") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.oidc.allowedSigningAlgs")'>
                     <input
                       v-model="form.oidc_connect_allowed_signing_algs"
                       type="text"
@@ -3683,59 +2446,33 @@
                         t('admin.settings.oidc.allowedSigningAlgsPlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
                 </div>
 
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                  <div
-                    class="flex items-center justify-between rounded border border-gray-200 px-4 py-3 dark:border-dark-700"
-                  >
-                    <div>
-                      <label class="font-medium text-gray-900 dark:text-white">
-                        {{ t("admin.settings.oidc.usePkce") }}
-                      </label>
-                    </div>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.oidc.usePkce")' control="switch">
                     <Toggle
                       v-model="form.oidc_connect_use_pkce"
                       data-testid="oidc-connect-use-pkce"
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div
-                    class="flex items-center justify-between rounded border border-gray-200 px-4 py-3 dark:border-dark-700"
-                  >
-                    <div>
-                      <label class="font-medium text-gray-900 dark:text-white">
-                        {{ t("admin.settings.oidc.validateIdToken") }}
-                      </label>
-                    </div>
+                  <SettingsRow :label='t("admin.settings.oidc.validateIdToken")' control="switch">
                     <Toggle
                       v-model="form.oidc_connect_validate_id_token"
                       data-testid="oidc-connect-validate-id-token"
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div
-                    class="flex items-center justify-between rounded border border-gray-200 px-4 py-3 dark:border-dark-700"
-                  >
-                    <div>
-                      <label class="font-medium text-gray-900 dark:text-white">
-                        {{ t("admin.settings.oidc.requireEmailVerified") }}
-                      </label>
-                    </div>
+                  <SettingsRow :label='t("admin.settings.oidc.requireEmailVerified")' control="switch">
                     <Toggle
                       v-model="form.oidc_connect_require_email_verified"
                     />
-                  </div>
+                  </SettingsRow>
                 </div>
 
-                <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.userinfoEmailPath") }}
-                    </label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.oidc.userinfoEmailPath")'>
                     <input
                       v-model="form.oidc_connect_userinfo_email_path"
                       type="text"
@@ -3744,14 +2481,9 @@
                         t('admin.settings.oidc.userinfoEmailPathPlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.userinfoIdPath") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.oidc.userinfoIdPath")'>
                     <input
                       v-model="form.oidc_connect_userinfo_id_path"
                       type="text"
@@ -3760,14 +2492,9 @@
                         t('admin.settings.oidc.userinfoIdPathPlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
 
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.oidc.userinfoUsernamePath") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.oidc.userinfoUsernamePath")'>
                     <input
                       v-model="form.oidc_connect_userinfo_username_path"
                       type="text"
@@ -3776,36 +2503,70 @@
                         t('admin.settings.oidc.userinfoUsernamePathPlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
                 </div>
               </div>
+          </SettingsSection>
+          <!-- 已有全权密钥只提供轮换和删除入口：危险操作，放在本组最后。 -->
+          <SettingsSection
+            v-if="adminApiKeyExists"
+            danger
+            :title="t('admin.settings.adminApiKey.title')"
+            :hint="[t('adminAccessKeys.legacy'), t('admin.settings.adminApiKey.description'), t('admin.settings.adminApiKey.securityWarning')].join('\n')"
+          >
+            <div v-if="adminApiKeyLoading" class="set-loading-row">
+              <span class="set-spin"></span>
+              {{ t("common.loading") }}
             </div>
-          </div>
+            <template v-else>
+              <SettingsRow :label="t('admin.settings.adminApiKey.currentKey')">
+                <code class="set-code">{{ adminApiKeyMasked }}</code>
+              </SettingsRow>
+              <!-- Newly Generated Key Display -->
+              <div v-if="newAdminApiKey" class="set-note set-note--ok space-y-3">
+                <p class="font-medium">{{ t("admin.settings.adminApiKey.keyWarning") }}</p>
+                <div class="flex items-center gap-2">
+                  <code class="set-code set-code--block flex-1 select-all">{{ newAdminApiKey }}</code>
+                  <button type="button" class="btn btn-secondary btn-sm flex-shrink-0" @click="copyNewKey">
+                    {{ t("admin.settings.adminApiKey.copyKey") }}
+                  </button>
+                </div>
+                <p>{{ t("admin.settings.adminApiKey.usage") }}</p>
+              </div>
+            </template>
+            <template #foot>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="adminApiKeyOperating || adminApiKeyLoading"
+                @click="regenerateAdminApiKey"
+              >
+                {{
+                  adminApiKeyOperating
+                    ? t("admin.settings.adminApiKey.regenerating")
+                    : t("admin.settings.adminApiKey.regenerate")
+                }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm set-danger-btn"
+                :disabled="adminApiKeyOperating || adminApiKeyLoading"
+                @click="deleteAdminApiKey"
+              >
+                {{ t("admin.settings.adminApiKey.delete") }}
+              </button>
+            </template>
+          </SettingsSection>
         </div>
         <!-- /Tab: Security — Registration, Turnstile, LinuxDo, OIDC -->
 
         <!-- Tab: Users -->
-        <div v-show="activeTab === 'users'" class="space-y-6">
+        <div v-show="activeTab === 'users'" class="set-group" data-settings-group="users">
           <!-- Default Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.defaults.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.defaults.description") }}
-              </p>
-            </div>
-            <div class="space-y-6 p-6">
-              <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.defaults.defaultBalance") }}
-                  </label>
+          <SettingsSection :title='t("admin.settings.defaults.title")' :hint='t("admin.settings.defaults.description")'>
+            
+              <div class="set-rows">
+                <SettingsRow :label='t("admin.settings.defaults.defaultBalance")' :hint='t("admin.settings.defaults.defaultBalanceHint")'>
                   <input
                     v-model.number="form.default_balance"
                     type="number"
@@ -3814,16 +2575,8 @@
                     class="input"
                     placeholder="0.00"
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.defaults.defaultBalanceHint") }}
-                  </p>
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.defaults.defaultConcurrency") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.defaults.defaultConcurrency")' :hint='t("admin.settings.defaults.defaultConcurrencyHint")'>
                   <input
                     v-model.number="form.default_concurrency"
                     type="number"
@@ -3831,16 +2584,8 @@
                     class="input"
                     placeholder="1"
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.defaults.defaultConcurrencyHint") }}
-                  </p>
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.defaults.defaultUserRpmLimit") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.defaults.defaultUserRpmLimit")' :hint='t("admin.settings.defaults.defaultUserRpmLimitHint")'>
                   <input
                     v-model.number="form.default_user_rpm_limit"
                     type="number"
@@ -3849,24 +2594,11 @@
                     class="input"
                     placeholder="0"
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.defaults.defaultUserRpmLimitHint") }}
-                  </p>
-                </div>
+                </SettingsRow>
               </div>
 
               <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
-                <div class="mb-3 flex items-center justify-between">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">
-                      {{ t("admin.settings.defaults.defaultSubscriptions") }}
-                    </label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{
-                        t("admin.settings.defaults.defaultSubscriptionsHint")
-                      }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.defaults.defaultSubscriptions")' :hint='t("admin.settings.defaults.defaultSubscriptionsHint")'>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm"
@@ -3875,7 +2607,7 @@
                   >
                     {{ t("admin.settings.defaults.addDefaultSubscription") }}
                   </button>
-                </div>
+                </SettingsRow>
 
                 <div
                   v-if="form.default_subscriptions.length === 0"
@@ -3890,12 +2622,7 @@
                     :key="`default-sub-${index}`"
                     class="grid grid-cols-1 gap-3 rounded border border-gray-200 p-3 md:grid-cols-[1fr_160px_auto] dark:border-dark-600"
                   >
-                    <div>
-                      <label
-                        class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                      >
-                        {{ t("admin.settings.defaults.subscriptionGroup") }}
-                      </label>
+                    <SettingsRow :label='t("admin.settings.defaults.subscriptionGroup")'>
                       <Select
                         v-model="item.group_id"
                         class="default-sub-group-select"
@@ -3963,15 +2690,8 @@
                           />
                         </template>
                       </Select>
-                    </div>
-                    <div>
-                      <label
-                        class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                      >
-                        {{
-                          t("admin.settings.defaults.subscriptionValidityDays")
-                        }}
-                      </label>
+                    </SettingsRow>
+                    <SettingsRow :label='t("admin.settings.defaults.subscriptionValidityDays")'>
                       <input
                         v-model.number="item.validity_days"
                         type="number"
@@ -3979,7 +2699,7 @@
                         max="36500"
                         class="input h-[42px]"
                       />
-                    </div>
+                    </SettingsRow>
                     <div class="flex items-end">
                       <button
                         type="button"
@@ -3995,17 +2715,12 @@
 
               <!-- ★ 新增：系统全局默认平台限额矩阵 -->
               <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
-                <div class="mb-3">
-                  <label class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.defaults.defaultPlatformQuotas") }}
-                  </label>
-                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.defaults.defaultPlatformQuotasHint") }}
-                  </p>
+                <SettingsRow :label='t("admin.settings.defaults.defaultPlatformQuotas")' :hint='t("admin.settings.defaults.defaultPlatformQuotasHint")'>
+                  
                   <p class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                     {{ t("admin.settings.defaults.platformQuotaNotice") }}
                   </p>
-                </div>
+                </SettingsRow>
                 <div class="overflow-x-auto">
                   <table class="min-w-full text-sm">
                     <thead>
@@ -4057,34 +2772,13 @@
                 </div>
               </div>
               <!-- /全局平台限额矩阵 -->
-            </div>
-          </div>
+          </SettingsSection>
 
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.authSourceDefaults.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.authSourceDefaults.description") }}
-              </p>
-            </div>
-            <div class="space-y-6 p-6">
-              <div
-                class="flex items-center justify-between rounded border border-gray-200 px-4 py-3 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.authSourceDefaults.requireEmailLabel") }}
-                  </label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.authSourceDefaults.requireEmailHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.authSourceDefaults.title")' :hint='t("admin.settings.authSourceDefaults.description")'>
+            
+              <SettingsRow :label='t("admin.settings.authSourceDefaults.requireEmailLabel")' :hint='t("admin.settings.authSourceDefaults.requireEmailHint")' control="switch">
                 <Toggle v-model="form.force_email_on_third_party_signup" />
-              </div>
+              </SettingsRow>
 
               <div class="space-y-4">
                 <div
@@ -4092,22 +2786,14 @@
                   :key="authSource.source"
                   class="rounded-xl border border-gray-200 p-4 dark:border-dark-700"
                 >
-                  <div class="flex items-center justify-between gap-4">
-                    <div>
-                      <div class="font-medium text-gray-900 dark:text-white">
-                        {{ authSource.title }}
-                      </div>
-                      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        {{ authSource.description }}
-                      </p>
-                    </div>
+                  <SettingsRow :label="authSource.title" :hint="authSource.description" control="switch">
                     <Toggle
                       v-model="
                         authSourceDefaults[authSource.source].grant_on_signup
                       "
                       :data-testid="`auth-source-${authSource.source}-enabled`"
                     />
-                  </div>
+                  </SettingsRow>
 
                   <div
                     v-if="authSourceDefaults[authSource.source].grant_on_signup"
@@ -4118,13 +2804,8 @@
                       {{ t("admin.settings.authSourceDefaults.enabledHint") }}
                     </p>
 
-                    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ t("admin.settings.defaults.defaultBalance") }}
-                        </label>
+                    <div class="set-rows">
+                      <SettingsRow :label='t("admin.settings.defaults.defaultBalance")'>
                         <input
                           v-model.number="
                             authSourceDefaults[authSource.source].balance
@@ -4135,13 +2816,8 @@
                           class="input"
                           placeholder="0.00"
                         />
-                      </div>
-                      <div>
-                        <label
-                          class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        >
-                          {{ t("admin.settings.defaults.defaultConcurrency") }}
-                        </label>
+                      </SettingsRow>
+                      <SettingsRow :label='t("admin.settings.defaults.defaultConcurrency")'>
                         <input
                           v-model.number="
                             authSourceDefaults[authSource.source].concurrency
@@ -4151,43 +2827,19 @@
                           class="input"
                           placeholder="5"
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
 
-                    <div
-                      class="flex items-center justify-between rounded border border-gray-200 px-4 py-3 dark:border-dark-700"
-                    >
-                      <div>
-                        <label
-                          class="font-medium text-gray-900 dark:text-white"
-                        >
-                          {{ t("admin.settings.authSourceDefaults.grantOnFirstBindLabel") }}
-                        </label>
-                        <p
-                          class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
-                        >
-                          {{ t("admin.settings.authSourceDefaults.grantOnFirstBindHint") }}
-                        </p>
-                      </div>
+                    <SettingsRow :label='t("admin.settings.authSourceDefaults.grantOnFirstBindLabel")' :hint='t("admin.settings.authSourceDefaults.grantOnFirstBindHint")' control="switch">
                       <Toggle
                         v-model="
                           authSourceDefaults[authSource.source]
                             .grant_on_first_bind
                         "
                       />
-                    </div>
+                    </SettingsRow>
 
-                    <div class="mb-3 flex items-center justify-between">
-                      <div>
-                        <label
-                          class="font-medium text-gray-900 dark:text-white"
-                        >
-                          {{ t("admin.settings.authSourceDefaults.defaultSubscriptionsLabel") }}
-                        </label>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
-                          {{ t("admin.settings.authSourceDefaults.defaultSubscriptionsHint") }}
-                        </p>
-                      </div>
+                    <SettingsRow :label='t("admin.settings.authSourceDefaults.defaultSubscriptionsLabel")' :hint='t("admin.settings.authSourceDefaults.defaultSubscriptionsHint")'>
                       <button
                         type="button"
                         class="btn btn-secondary btn-sm"
@@ -4200,7 +2852,7 @@
                           t("admin.settings.defaults.addDefaultSubscription")
                         }}
                       </button>
-                    </div>
+                    </SettingsRow>
 
                     <div
                       v-if="
@@ -4220,12 +2872,7 @@
                         :key="`${authSource.source}-sub-${index}`"
                         class="grid grid-cols-1 gap-3 rounded border border-gray-200 p-3 md:grid-cols-[1fr_160px_auto] dark:border-dark-600"
                       >
-                        <div>
-                          <label
-                            class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                          >
-                            {{ t("admin.settings.defaults.subscriptionGroup") }}
-                          </label>
+                        <SettingsRow :label='t("admin.settings.defaults.subscriptionGroup")'>
                           <Select
                             v-model="item.group_id"
                             class="default-sub-group-select"
@@ -4295,17 +2942,8 @@
                               />
                             </template>
                           </Select>
-                        </div>
-                        <div>
-                          <label
-                            class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                          >
-                            {{
-                              t(
-                                "admin.settings.defaults.subscriptionValidityDays",
-                              )
-                            }}
-                          </label>
+                        </SettingsRow>
+                        <SettingsRow :label='t( "admin.settings.defaults.subscriptionValidityDays", )'>
                           <input
                             v-model.number="item.validity_days"
                             type="number"
@@ -4313,7 +2951,7 @@
                             max="36500"
                             class="input h-[42px]"
                           />
-                        </div>
+                        </SettingsRow>
                         <div class="flex items-end">
                           <button
                             type="button"
@@ -4395,32 +3033,16 @@
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
         </div>
         <!-- /Tab: Users -->
 
         <!-- Tab: Gateway — Claude Code, Scheduling -->
-        <div v-show="activeTab === 'gateway'" class="space-y-6">
+        <div v-show="activeTab === 'gateway'" class="set-group" data-settings-group="gateway">
           <!-- Claude Code Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.claudeCode.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.claudeCode.description") }}
-              </p>
-            </div>
-            <div class="p-6">
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.claudeCode.minVersion") }}
-                </label>
+          <SettingsSection :title='t("admin.settings.claudeCode.title")' :hint='t("admin.settings.claudeCode.description")'>
+            
+              <SettingsRow :label='t("admin.settings.claudeCode.minVersion")' :hint='t("admin.settings.claudeCode.minVersionHint")'>
                 <input
                   v-model="form.min_claude_code_version"
                   type="text"
@@ -4429,16 +3051,8 @@
                     t('admin.settings.claudeCode.minVersionPlaceholder')
                   "
                 />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.claudeCode.minVersionHint") }}
-                </p>
-              </div>
-              <div class="mt-4">
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.claudeCode.maxVersion") }}
-                </label>
+              </SettingsRow>
+              <SettingsRow :label='t("admin.settings.claudeCode.maxVersion")' :hint='t("admin.settings.claudeCode.maxVersionHint")'>
                 <input
                   v-model="form.max_claude_code_version"
                   type="text"
@@ -4447,37 +3061,18 @@
                     t('admin.settings.claudeCode.maxVersionPlaceholder')
                   "
                 />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.claudeCode.maxVersionHint") }}
-                </p>
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- Codex Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.gatewayForwarding.codexHardeningTitle") }}
-              </h2>
-            </div>
-            <div class="p-6 space-y-4">
-                <div class="flex items-center justify-between gap-4">
-                  <div class="min-w-0">
-                    <h3 class="text-base font-semibold text-gray-900 dark:text-white">
-                      {{ t("admin.settings.gatewayForwarding.codexTicketEnabled") }}
-                    </h3>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.gatewayForwarding.codexTicketEnabledDesc") }}
-                    </p>
-                  </div>
+          <SettingsSection :title='t("admin.settings.gatewayForwarding.codexHardeningTitle")'>
+            
+                <SettingsRow :label='t("admin.settings.gatewayForwarding.codexTicketEnabled")' :hint='t("admin.settings.gatewayForwarding.codexTicketEnabledDesc")' control="switch">
                   <Toggle
                     id="codex-ticket-enabled"
                     v-model="form.openai_codex_ticket_enabled"
                   />
-                </div>
+                </SettingsRow>
                 <CodexTicketProxyPool />
                 <p class="text-sm text-gray-500 dark:text-gray-400">
                   {{ t("admin.settings.gatewayForwarding.codexTicketAccountHint") }}
@@ -4491,13 +3086,8 @@
                     {{ t("admin.settings.gatewayForwarding.codexHardeningDesc") }}
                   </p>
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.gatewayForwarding.minCodexVersion") }}
-                    </label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.gatewayForwarding.minCodexVersion")'>
                     <input
                       v-model="form.min_codex_version"
                       type="text"
@@ -4508,13 +3098,8 @@
                         )
                       "
                     />
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.gatewayForwarding.maxCodexVersion") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.gatewayForwarding.maxCodexVersion")'>
                     <input
                       v-model="form.max_codex_version"
                       type="text"
@@ -4525,19 +3110,14 @@
                         )
                       "
                     />
-                  </div>
+                  </SettingsRow>
                 </div>
                 <p class="text-xs text-gray-500 dark:text-gray-400">
                   {{ t("admin.settings.gatewayForwarding.codexVersionHint") }}
                 </p>
 
-                <div>
-                  <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ t("admin.settings.gatewayForwarding.codexFingerprintSignals") }}
-                  </label>
-                  <p class="mb-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.codexFingerprintSignalsDesc") }}
-                  </p>
+                <SettingsRow stack :label='t("admin.settings.gatewayForwarding.codexFingerprintSignals")' :hint='t("admin.settings.gatewayForwarding.codexFingerprintSignalsDesc")'>
+                  
                   <div
                     v-for="(row, i) in codexFingerprintRows"
                     :key="`codex-fp-${i}`"
@@ -4548,19 +3128,20 @@
                       <option value="header_prefix">{{ t("admin.settings.gatewayForwarding.codexFpTypeHeaderPrefix") }}</option>
                       <option value="body_path">{{ t("admin.settings.gatewayForwarding.codexFpTypeBodyPath") }}</option>
                     </select>
-                    <input
+                    <textarea
                       v-model="row.match"
-                      type="text"
-                      class="input flex-1 font-mono text-sm"
+                      rows="1"
+                      class="input set-autogrow flex-1 font-mono text-sm"
                       :placeholder="t('admin.settings.gatewayForwarding.codexFpMatchPlaceholder')"
-                    />
+                      @keydown.enter.prevent
+                    ></textarea>
                     <label class="flex shrink-0 items-center gap-1 text-xs text-gray-600 dark:text-gray-400">
                       <input v-model="row.required" type="checkbox" />
                       {{ t("admin.settings.gatewayForwarding.codexFpRequired") }}
                     </label>
                     <button
                       type="button"
-                      class="btn btn-secondary btn-sm shrink-0 text-red-600 hover:text-red-700 dark:text-red-400"
+                      class="btn btn-ghost btn-sm shrink-0 set-danger-btn"
                       @click="removeCodexFingerprintRow(i)"
                     >
                       {{ t("admin.settings.gatewayForwarding.codexRemoveRow") }}
@@ -4575,39 +3156,16 @@
                   >
                     {{ t("admin.settings.gatewayForwarding.codexFingerprintNoRequiredWarn") }}
                   </p>
-                </div>
+                </SettingsRow>
 
-                <div class="flex items-center justify-between">
-                  <div class="pr-4">
-                    <label
-                      class="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{
-                        t("admin.settings.gatewayForwarding.codexAllowAppServer")
-                      }}
-                    </label>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{
-                        t(
-                          "admin.settings.gatewayForwarding.codexAllowAppServerDesc",
-                        )
-                      }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.gatewayForwarding.codexAllowAppServer")' :hint='t( "admin.settings.gatewayForwarding.codexAllowAppServerDesc", )' control="switch">
                   <Toggle
                     v-model="form.codex_cli_only_allow_app_server_clients"
                   />
-                </div>
+                </SettingsRow>
 
-                <div>
-                  <label
-                    class="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.gatewayForwarding.codexBlacklist") }}
-                  </label>
-                  <p class="mb-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.codexBlacklistDesc") }}
-                  </p>
+                <SettingsRow stack :label='t("admin.settings.gatewayForwarding.codexBlacklist")' :hint='t("admin.settings.gatewayForwarding.codexBlacklistDesc")'>
+                  
                   <div
                     v-for="(row, i) in codexBlacklistRows"
                     :key="`codex-bl-${i}`"
@@ -4635,7 +3193,7 @@
                     />
                     <button
                       type="button"
-                      class="btn btn-secondary btn-sm shrink-0 text-red-600 hover:text-red-700 dark:text-red-400"
+                      class="btn btn-ghost btn-sm shrink-0 set-danger-btn"
                       @click="removeCodexBlacklistRow(i)"
                     >
                       {{ t("admin.settings.gatewayForwarding.codexRemoveRow") }}
@@ -4648,17 +3206,10 @@
                   >
                     {{ t("admin.settings.gatewayForwarding.codexAddRow") }}
                   </button>
-                </div>
+                </SettingsRow>
 
-                <div>
-                  <label
-                    class="block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.gatewayForwarding.codexWhitelist") }}
-                  </label>
-                  <p class="mb-2 mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.codexWhitelistDesc") }}
-                  </p>
+                <SettingsRow stack :label='t("admin.settings.gatewayForwarding.codexWhitelist")' :hint='t("admin.settings.gatewayForwarding.codexWhitelistDesc")'>
+                  
                   <div
                     v-for="(row, i) in codexWhitelistRows"
                     :key="`codex-wl-${i}`"
@@ -4704,7 +3255,7 @@
                     </label>
                     <button
                       type="button"
-                      class="btn btn-secondary btn-sm shrink-0 text-red-600 hover:text-red-700 dark:text-red-400"
+                      class="btn btn-ghost btn-sm shrink-0 set-danger-btn"
                       @click="removeCodexWhitelistRow(i)"
                     >
                       {{ t("admin.settings.gatewayForwarding.codexRemoveRow") }}
@@ -4717,60 +3268,32 @@
                   >
                     {{ t("admin.settings.gatewayForwarding.codexAddRow") }}
                   </button>
-                </div>
-            </div>
-          </div>
+                </SettingsRow>
+          </SettingsSection>
 
           <!-- Upstream Billing Probe Settings -->
-          <div class="card" data-testid="upstream-billing-probe-settings">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.upstreamBillingProbe.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.upstreamBillingProbe.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection data-testid="upstream-billing-probe-settings" :title='t("admin.settings.upstreamBillingProbe.title")' :hint='t("admin.settings.upstreamBillingProbe.description")'>
+            
               <div
                 v-if="upstreamBillingProbeLoading"
-                class="flex items-center gap-2 text-gray-500"
+                class="set-loading-row"
               >
                 <div
-                  class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+                  class="set-spin"
                 ></div>
                 {{ t("common.loading") }}
               </div>
 
               <template v-else>
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">
-                      {{ t("admin.settings.upstreamBillingProbe.enabled") }}
-                    </label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.upstreamBillingProbe.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.upstreamBillingProbe.enabled")' :hint='t("admin.settings.upstreamBillingProbe.enabledHint")' control="switch">
                   <Toggle
                     v-model="upstreamBillingProbeForm.enabled"
                     :aria-label="t('admin.settings.upstreamBillingProbe.enabled')"
                     data-testid="upstream-billing-probe-enabled"
                   />
-                </div>
+                </SettingsRow>
 
-                <div
-                  v-if="upstreamBillingProbeForm.enabled"
-                  class="border-t border-gray-100 pt-4 dark:border-dark-700"
-                >
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    for="upstream-billing-probe-interval"
-                  >
-                    {{ t("admin.settings.upstreamBillingProbe.intervalMinutes") }}
-                  </label>
+                <SettingsRow v-if="upstreamBillingProbeForm.enabled" label-for="upstream-billing-probe-interval" :label='t("admin.settings.upstreamBillingProbe.intervalMinutes")' :hint='t("admin.settings.upstreamBillingProbe.intervalHint")'>
                   <input
                     id="upstream-billing-probe-interval"
                     v-model.number="upstreamBillingProbeForm.interval_minutes"
@@ -4781,17 +3304,14 @@
                     data-testid="upstream-billing-probe-interval"
                     @keydown.enter.prevent="saveUpstreamBillingProbeSettings"
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.upstreamBillingProbe.intervalHint") }}
-                  </p>
-                </div>
+                </SettingsRow>
 
                 <div
-                  class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-actions"
                 >
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                     :disabled="upstreamBillingProbeSaving"
                     data-testid="upstream-billing-probe-save"
                     @click="saveUpstreamBillingProbeSettings"
@@ -4804,45 +3324,25 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Ollama Cloud Usage Settings -->
-          <div class="card" data-testid="ollama-cloud-usage-global-settings">
-            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.ollamaCloudUsage.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.ollamaCloudUsage.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div v-if="ollamaCloudUsageLoading" class="flex items-center gap-2 text-gray-500">
-                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"></div>
+          <SettingsSection data-testid="ollama-cloud-usage-global-settings" :title='t("admin.settings.ollamaCloudUsage.title")' :hint='t("admin.settings.ollamaCloudUsage.description")'>
+            
+              <div v-if="ollamaCloudUsageLoading" class="set-loading-row">
+                <div class="set-spin"></div>
                 {{ t("common.loading") }}
               </div>
               <template v-else>
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">
-                      {{ t("admin.settings.ollamaCloudUsage.enabled") }}
-                    </label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.ollamaCloudUsage.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.ollamaCloudUsage.enabled")' :hint='t("admin.settings.ollamaCloudUsage.enabledHint")' control="switch">
                   <Toggle
                     v-model="ollamaCloudUsageForm.enabled"
                     :aria-label="t('admin.settings.ollamaCloudUsage.enabled')"
                     data-testid="ollama-cloud-usage-global-enabled"
                   />
-                </div>
-                <div v-if="ollamaCloudUsageForm.enabled" class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700">
-                  <div>
-                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300" for="ollama-cloud-usage-debounce">
-                      {{ t("admin.settings.ollamaCloudUsage.debounceMinutes") }}
-                    </label>
+                </SettingsRow>
+                <div v-if="ollamaCloudUsageForm.enabled" class="set-nest">
+                  <SettingsRow label-for="ollama-cloud-usage-debounce" :label='t("admin.settings.ollamaCloudUsage.debounceMinutes")' :hint='t("admin.settings.ollamaCloudUsage.debounceHint")'>
                     <input
                       id="ollama-cloud-usage-debounce"
                       v-model.number="ollamaCloudUsageForm.debounce_minutes"
@@ -4853,14 +3353,8 @@
                       data-testid="ollama-cloud-usage-global-debounce"
                       @keydown.enter.prevent="saveOllamaCloudUsageSettings"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.ollamaCloudUsage.debounceHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300" for="ollama-cloud-usage-interval">
-                      {{ t("admin.settings.ollamaCloudUsage.intervalMinutes") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow label-for="ollama-cloud-usage-interval" :label='t("admin.settings.ollamaCloudUsage.intervalMinutes")' :hint='t("admin.settings.ollamaCloudUsage.intervalHint")'>
                     <input
                       id="ollama-cloud-usage-interval"
                       v-model.number="ollamaCloudUsageForm.interval_minutes"
@@ -4871,15 +3365,12 @@
                       data-testid="ollama-cloud-usage-global-interval"
                       @keydown.enter.prevent="saveOllamaCloudUsageSettings"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.ollamaCloudUsage.intervalHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
-                <div class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700">
+                <div class="set-actions">
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                     :disabled="ollamaCloudUsageSaving"
                     data-testid="ollama-cloud-usage-global-save"
                     @click="saveOllamaCloudUsageSettings"
@@ -4888,45 +3379,25 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- OpenCode Go Usage Settings -->
-          <div class="card" data-testid="opencode-go-usage-global-settings">
-            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.opencodeGoUsage.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.opencodeGoUsage.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div v-if="opencodeGoUsageLoading" class="flex items-center gap-2 text-gray-500">
-                <div class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"></div>
+          <SettingsSection data-testid="opencode-go-usage-global-settings" :title='t("admin.settings.opencodeGoUsage.title")' :hint='t("admin.settings.opencodeGoUsage.description")'>
+            
+              <div v-if="opencodeGoUsageLoading" class="set-loading-row">
+                <div class="set-spin"></div>
                 {{ t("common.loading") }}
               </div>
               <template v-else>
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <label class="font-medium text-gray-900 dark:text-white">
-                      {{ t("admin.settings.opencodeGoUsage.enabled") }}
-                    </label>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.opencodeGoUsage.enabledHint") }}
-                    </p>
-                  </div>
+                <SettingsRow :label='t("admin.settings.opencodeGoUsage.enabled")' :hint='t("admin.settings.opencodeGoUsage.enabledHint")' control="switch">
                   <Toggle
                     v-model="opencodeGoUsageForm.enabled"
                     :aria-label="t('admin.settings.opencodeGoUsage.enabled')"
                     data-testid="opencode-go-usage-global-enabled"
                   />
-                </div>
-                <div v-if="opencodeGoUsageForm.enabled" class="space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700">
-                  <div>
-                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300" for="opencode-go-usage-debounce">
-                      {{ t("admin.settings.opencodeGoUsage.debounceMinutes") }}
-                    </label>
+                </SettingsRow>
+                <div v-if="opencodeGoUsageForm.enabled" class="set-nest">
+                  <SettingsRow label-for="opencode-go-usage-debounce" :label='t("admin.settings.opencodeGoUsage.debounceMinutes")' :hint='t("admin.settings.opencodeGoUsage.debounceHint")'>
                     <input
                       id="opencode-go-usage-debounce"
                       v-model.number="opencodeGoUsageForm.debounce_minutes"
@@ -4937,14 +3408,8 @@
                       data-testid="opencode-go-usage-global-debounce"
                       @keydown.enter.prevent="saveOpenCodeGoUsageSettings"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.opencodeGoUsage.debounceHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300" for="opencode-go-usage-interval">
-                      {{ t("admin.settings.opencodeGoUsage.intervalMinutes") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow label-for="opencode-go-usage-interval" :label='t("admin.settings.opencodeGoUsage.intervalMinutes")' :hint='t("admin.settings.opencodeGoUsage.intervalHint")'>
                     <input
                       id="opencode-go-usage-interval"
                       v-model.number="opencodeGoUsageForm.interval_minutes"
@@ -4955,15 +3420,12 @@
                       data-testid="opencode-go-usage-global-interval"
                       @keydown.enter.prevent="saveOpenCodeGoUsageSettings"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.opencodeGoUsage.intervalHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
-                <div class="flex justify-end border-t border-gray-100 pt-4 dark:border-dark-700">
+                <div class="set-actions">
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                     :disabled="opencodeGoUsageSaving"
                     data-testid="opencode-go-usage-global-save"
                     @click="saveOpenCodeGoUsageSettings"
@@ -4972,59 +3434,19 @@
                   </button>
                 </div>
               </template>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Gateway Scheduling Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.scheduling.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.scheduling.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.scheduling.allowUngroupedKey") }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.scheduling.allowUngroupedKeyHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.scheduling.title")' :hint='t("admin.settings.scheduling.description")'>
+            
+              <SettingsRow :label='t("admin.settings.scheduling.allowUngroupedKey")' :hint='t("admin.settings.scheduling.allowUngroupedKeyHint")' control="switch">
                 <Toggle v-model="form.allow_ungrouped_key_scheduling" />
-              </div>
+              </SettingsRow>
 
               <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
-                <div class="mb-3">
-                  <label class="font-medium text-gray-900 dark:text-white">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsTitle",
-                      )
-                    }}
-                  </label>
-                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsDescription",
-                      )
-                    }}
-                  </p>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.scheduling.accountSchedulingThresholdsGlobalHint",
-                      )
-                    }}
-                  </p>
+                <SettingsRow :label='t( "admin.settings.scheduling.accountSchedulingThresholdsTitle", )' :hint="[t( 'admin.settings.scheduling.accountSchedulingThresholdsDescription', ), t( 'admin.settings.scheduling.accountSchedulingThresholdsGlobalHint', )].filter(Boolean).join('\n')">
+                  
+                  
                   <p class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
                     {{
                       t(
@@ -5032,34 +3454,20 @@
                       )
                     }}
                   </p>
-                </div>
+                </SettingsRow>
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   <div
                     v-for="platform in schedulingThresholdPlatforms"
                     :key="platform"
-                    class="rounded-lg border border-gray-200 p-4 dark:border-dark-700"
+                    class="set-panel"
                   >
-                    <div class="flex items-start justify-between gap-3">
-                      <div>
-                        <label
-                          class="font-mono text-sm font-medium text-gray-900 dark:text-white"
-                        >
-                          {{ platform }}
-                        </label>
-                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                          {{
-                            t(
-                              "admin.settings.scheduling.accountSchedulingThresholdsRangeHint",
-                            )
-                          }}
-                        </p>
-                      </div>
+                    <SettingsRow :label="platform" :hint='t( "admin.settings.scheduling.accountSchedulingThresholdsRangeHint", )'>
                       <span
                         class="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300"
                       >
                         %
                       </span>
-                    </div>
+                    </SettingsRow>
                     <input
                       v-model.number="form.account_scheduling_thresholds[platform]"
                       type="number"
@@ -5075,12 +3483,10 @@
               </div>
 
               <!-- 质量调度（设计 D.4）：名称在左、控件在右，与「允许未分组 Key 调度」同样的行样式 -->
-              <div class="flex min-h-[52px] items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300" for="sched-quality-enabled">{{ t("admin.schedQuality.settings.enabled") }}</label>
+              <SettingsRow label-for="sched-quality-enabled" :label='t("admin.schedQuality.settings.enabled")' control="switch">
                 <Toggle id="sched-quality-enabled" v-model="form.sched_quality_enabled" data-testid="sched-quality-enabled" />
-              </div>
-              <div class="flex min-h-[52px] items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-dark-700">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300" for="openai-oauth-scheduling-rate-multiplier">{{ t("admin.schedQuality.settings.oauthRate") }}</label>
+              </SettingsRow>
+              <SettingsRow label-for="openai-oauth-scheduling-rate-multiplier" :label='t("admin.schedQuality.settings.oauthRate")'>
                 <div class="flex items-center gap-2">
                   <span v-if="!oauthRateValid" id="openai-oauth-rate-invalid" class="sq-fail-word" data-testid="openai-oauth-rate-invalid">{{ t("admin.schedQuality.state.invalid") }}</span>
                   <input
@@ -5096,33 +3502,16 @@
                     type="number"
                   />
                 </div>
-              </div>
+              </SettingsRow>
               <!-- 首字线判定的三个全局数：单独的请求，页面保存后再保存（蓝图第 4 节） -->
               <SchedTTFTRuleField ref="ttftRuleRef" />
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Gateway Forwarding Behavior -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.gatewayForwarding.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.gatewayForwarding.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
-              <div class="grid gap-5 border-b border-gray-100 pb-5 dark:border-dark-700 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-                <div>
-                  <label
-                    for="grok-default-text-model"
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.gatewayForwarding.grokDefaultTextModel") }}
-                  </label>
+          <SettingsSection :title='t("admin.settings.gatewayForwarding.title")' :hint='t("admin.settings.gatewayForwarding.description")'>
+            
+              <div class="set-rows">
+                <SettingsRow label-for="grok-default-text-model" :label='t("admin.settings.gatewayForwarding.grokDefaultTextModel")' :hint='t("admin.settings.gatewayForwarding.grokDefaultTextModelHint")'>
                   <input
                     id="grok-default-text-model"
                     v-model.trim="form.grok_default_text_model"
@@ -5137,32 +3526,15 @@
                     <option value="grok-4.1-fast" />
                     <option value="grok-4" />
                   </datalist>
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.grokDefaultTextModelHint") }}
-                  </p>
-                </div>
-                <div class="flex items-center justify-between gap-5 md:min-w-72">
-                  <div>
-                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.gatewayForwarding.grokCrossClientMap") }}
-                    </label>
-                    <p class="mt-0.5 max-w-sm text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.gatewayForwarding.grokCrossClientMapHint") }}
-                    </p>
-                  </div>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.gatewayForwarding.grokCrossClientMap")' :hint='t("admin.settings.gatewayForwarding.grokCrossClientMapHint")' control="switch">
                   <Toggle
                     v-model="form.grok_cross_client_model_map_enabled"
                     data-testid="grok-cross-client-model-map-toggle"
                   />
+                </SettingsRow>
                 </div>
-                </div>
-                <div class="md:col-span-2">
-                  <label
-                    for="grok-default-base-url-mode"
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.gatewayForwarding.grokDefaultBaseURLMode") }}
-                  </label>
+                <SettingsRow label-for="grok-default-base-url-mode" :label='t("admin.settings.gatewayForwarding.grokDefaultBaseURLMode")' :hint='t("admin.settings.gatewayForwarding.grokDefaultBaseURLModeHint")'>
                   <select
                     id="grok-default-base-url-mode"
                     v-model="form.grok_default_base_url_mode"
@@ -5175,19 +3547,10 @@
                     <option value="us-west-2">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeUSWest2") }}</option>
                     <option value="eu-west-1">{{ t("admin.settings.gatewayForwarding.grokBaseURLModeEUWest1") }}</option>
                   </select>
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.grokDefaultBaseURLModeHint") }}
-                  </p>
-                </div>
+                </SettingsRow>
 
               <!-- OpenAI Responses 首 token 统计 -->
-              <div class="border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2">
-                <label
-                  for="openai-ttft-mode"
-                  class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.gatewayForwarding.openaiTTFTMode") }}
-                </label>
+              <SettingsRow label-for="openai-ttft-mode" :label='t("admin.settings.gatewayForwarding.openaiTTFTMode")' :hint='t("admin.settings.gatewayForwarding.openaiTTFTModeHint")'>
                 <select
                   id="openai-ttft-mode"
                   v-model="form.openai_ttft_mode"
@@ -5201,110 +3564,41 @@
                     {{ t("admin.settings.gatewayForwarding.openaiTTFTModeVisible") }}
                   </option>
                 </select>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.gatewayForwarding.openaiTTFTModeHint") }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- Fingerprint Unification -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.fingerprintUnification",
-                      )
-                    }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.fingerprintUnificationHint",
-                      )
-                    }}
-                  </p>
-                </div>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.fingerprintUnification", )' :hint='t( "admin.settings.gatewayForwarding.fingerprintUnificationHint", )' control="switch">
                 <Toggle v-model="form.enable_fingerprint_unification" />
-              </div>
+              </SettingsRow>
 
               <!-- Metadata Passthrough -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t("admin.settings.gatewayForwarding.metadataPassthrough")
-                    }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.metadataPassthroughHint",
-                      )
-                    }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.gatewayForwarding.metadataPassthrough")' :hint='t( "admin.settings.gatewayForwarding.metadataPassthroughHint", )' control="switch">
                 <Toggle v-model="form.enable_metadata_passthrough" />
-              </div>
+              </SettingsRow>
 
               <!-- CCH Signing -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.gatewayForwarding.cchSigning") }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.cchSigningHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.gatewayForwarding.cchSigning")' :hint='t("admin.settings.gatewayForwarding.cchSigningHint")' control="switch">
                 <Toggle v-model="form.enable_cch_signing" />
-              </div>
+              </SettingsRow>
 
               <!-- Claude OAuth System Prompt Injection -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.claudeOAuthSystemPromptInjection",
-                      )
-                    }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.claudeOAuthSystemPromptInjectionHint",
-                      )
-                    }}
-                  </p>
-                </div>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.claudeOAuthSystemPromptInjection", )' :hint='t( "admin.settings.gatewayForwarding.claudeOAuthSystemPromptInjectionHint", )' control="switch">
                 <Toggle
                   v-model="form.enable_claude_oauth_system_prompt_injection"
                 />
-              </div>
+              </SettingsRow>
 
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{
+              <div class="set-sub">
+                <h3 class="set-sub__title">{{
                     t(
                       "admin.settings.gatewayForwarding.claudeOAuthSystemPromptBlocks",
                     )
-                  }}
-                </label>
+                  }}<SettingsHint :text='t( "admin.settings.gatewayForwarding.claudeOAuthSystemPromptBlocksHint", )' /></h3>
                 <div class="space-y-3">
                   <div
                     v-for="(block, index) in claudeOAuthSystemPromptBlocks"
                     :key="block.id"
-                    class="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/60"
+                    class="set-panel set-panel--recessed"
                   >
                     <div
                       :class="[
@@ -5388,17 +3682,8 @@
                     </div>
 
                     <div v-show="block.expanded">
-                      <div class="grid gap-3 md:grid-cols-2">
-                        <div>
-                          <label
-                            class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300"
-                          >
-                            {{
-                              t(
-                                "admin.settings.gatewayForwarding.systemBlockPreset",
-                              )
-                            }}
-                          </label>
+                      <div class="set-rows">
+                        <SettingsRow :label='t( "admin.settings.gatewayForwarding.systemBlockPreset", )'>
                           <Select
                             v-model="block.preset"
                             :options="claudeOAuthSystemPromptPresetOptions"
@@ -5407,55 +3692,30 @@
                                 applyClaudeOAuthSystemPromptPreset(index, value)
                             "
                           />
-                        </div>
-                        <div>
-                          <label
-                            class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300"
-                          >
-                            {{
-                              t(
-                                "admin.settings.gatewayForwarding.systemBlockType",
-                              )
-                            }}
-                          </label>
+                        </SettingsRow>
+                        <SettingsRow :label='t( "admin.settings.gatewayForwarding.systemBlockType", )'>
                           <Select
                             v-model="block.type"
                             :options="claudeOAuthSystemPromptBlockTypeOptions"
                           />
-                        </div>
+                        </SettingsRow>
                       </div>
 
-                      <div class="mt-3">
-                        <label
-                          class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300"
-                        >
-                          {{ t("admin.settings.gatewayForwarding.systemBlockText") }}
-                        </label>
+                      <SettingsRow :label='t("admin.settings.gatewayForwarding.systemBlockText")'>
                         <textarea
                           v-model="block.text"
                           rows="6"
                           class="input w-full resize-y font-mono text-xs leading-5"
                           @input="markClaudeOAuthSystemPromptBlockCustom(block)"
                         />
-                      </div>
+                      </SettingsRow>
 
                       <div
                         class="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_160px]"
                       >
-                        <div class="flex items-center justify-between gap-4">
-                          <div>
-                            <label
-                              class="text-xs font-medium text-gray-600 dark:text-gray-300"
-                            >
-                              {{
-                                t(
-                                  "admin.settings.gatewayForwarding.systemBlockCacheControl",
-                                )
-                              }}
-                            </label>
-                          </div>
+                        <SettingsRow :label='t( "admin.settings.gatewayForwarding.systemBlockCacheControl", )' control="switch">
                           <Toggle v-model="block.cacheControlEnabled" />
-                        </div>
+                        </SettingsRow>
                         <div v-if="block.cacheControlEnabled">
                           <Select
                             v-model="block.cacheControlTTL"
@@ -5487,66 +3747,24 @@
                     }}
                   </button>
                 </div>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.claudeOAuthSystemPromptBlocksHint",
-                    )
-                  }}
-                </p>
               </div>
 
               <!-- 客户端 dateline 归一化（仅 Anthropic OAuth/SetupToken） -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.clientDatelineNormalization",
-                      )
-                    }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.clientDatelineNormalizationHint",
-                      )
-                    }}
-                  </p>
-                </div>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.clientDatelineNormalization", )' :hint='t( "admin.settings.gatewayForwarding.clientDatelineNormalizationHint", )' control="switch">
                 <Toggle
                   v-model="form.enable_client_dateline_normalization"
                 />
-              </div>
+              </SettingsRow>
 
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ t("admin.settings.gatewayForwarding.openAISessionUUID") }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.gatewayForwarding.openAISessionUUIDHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.gatewayForwarding.openAISessionUUID")' :hint='t("admin.settings.gatewayForwarding.openAISessionUUIDHint")' control="switch">
                 <Toggle
                   v-model="form.enable_openai_session_uuid"
                   data-testid="openai-session-uuid-toggle"
                 />
-              </div>
+              </SettingsRow>
 
               <!-- Antigravity UA 版本 -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.antigravityUserAgentVersion",
-                    )
-                  }}
-                </label>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.antigravityUserAgentVersion", )' :hint='t( "admin.settings.gatewayForwarding.antigravityUserAgentVersionHint", )'>
                 <input
                   v-model="form.antigravity_user_agent_version"
                   type="text"
@@ -5557,56 +3775,25 @@
                     )
                   "
                 />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.antigravityUserAgentVersionHint",
-                    )
-                  }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- OpenAI Codex UA -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.openaiCodexUserAgent",
-                    )
-                  }}
-                </label>
-                <input
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.openaiCodexUserAgent", )' :hint='t( "admin.settings.gatewayForwarding.openaiCodexUserAgentHint", )'>
+                <textarea
                   v-model="form.openai_codex_user_agent"
-                  type="text"
-                  class="input w-full font-mono text-sm"
+                  rows="1"
+                  class="input set-autogrow w-full font-mono text-sm"
+                  @keydown.enter.prevent
                   :placeholder="
                     t(
                       'admin.settings.gatewayForwarding.openaiCodexUserAgentPlaceholder',
                     )
                   "
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.openaiCodexUserAgentHint",
-                    )
-                  }}
-                </p>
-              </div>
+                ></textarea>
+              </SettingsRow>
 
               <!-- Codex 客户端版本号 -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.openaiCodexClientVersion",
-                    )
-                  }}
-                </label>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.openaiCodexClientVersion", )' :hint='t( "admin.settings.gatewayForwarding.openaiCodexClientVersionHint", )'>
                 <input
                   v-model="form.openai_codex_client_version"
                   type="text"
@@ -5617,138 +3804,40 @@
                     )
                   "
                 />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.openaiCodexClientVersionHint",
-                    )
-                  }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- Codex 版本号自动同步 -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.openaiCodexVersionAutoSync",
-                      )
-                    }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.openaiCodexVersionAutoSyncHint",
-                      )
-                    }}
-                  </p>
-                  <p
-                    v-if="codexSyncedVersionLabel"
-                    class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
-                  >
-                    {{ codexSyncedVersionLabel }}
-                  </p>
-                </div>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.openaiCodexVersionAutoSync", )' :hint="[t( 'admin.settings.gatewayForwarding.openaiCodexVersionAutoSyncHint', ), (codexSyncedVersionLabel) ? codexSyncedVersionLabel : ''].filter(Boolean).join('\n')" control="switch">
                 <Toggle v-model="form.openai_codex_version_auto_sync_enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- Claude Code 客户端版本号 -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.claudeCodeClientVersion",
-                    )
-                  }}
-                </label>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.claudeCodeClientVersion", )' :hint='t( "admin.settings.gatewayForwarding.claudeCodeClientVersionHint", )'>
                 <input
                   v-model="form.claude_code_client_version"
                   type="text"
                   class="input w-full font-mono text-sm"
                   placeholder="2.1.280"
                 />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    t(
-                      "admin.settings.gatewayForwarding.claudeCodeClientVersionHint",
-                    )
-                  }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- Claude Code 版本号自动同步 -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.claudeCodeVersionAutoSync",
-                      )
-                    }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      t(
-                        "admin.settings.gatewayForwarding.claudeCodeVersionAutoSyncHint",
-                      )
-                    }}
-                  </p>
-                  <p
-                    v-if="claudeSyncedVersionLabel"
-                    class="mt-0.5 text-xs text-gray-500 dark:text-gray-400"
-                  >
-                    {{ claudeSyncedVersionLabel }}
-                  </p>
-                </div>
+              <SettingsRow :label='t( "admin.settings.gatewayForwarding.claudeCodeVersionAutoSync", )' :hint="[t( 'admin.settings.gatewayForwarding.claudeCodeVersionAutoSyncHint', ), (claudeSyncedVersionLabel) ? claudeSyncedVersionLabel : ''].filter(Boolean).join('\n')" control="switch">
                 <Toggle v-model="form.claude_code_version_auto_sync_enabled" />
-              </div>
-
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- Web Search Emulation -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.webSearchEmulation.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.webSearchEmulation.description") }}
-              </p>
-            </div>
-            <div class="space-y-5 p-6">
+          <SettingsSection :title='t("admin.settings.webSearchEmulation.title")' :hint='t("admin.settings.webSearchEmulation.description")'>
+            
               <!-- Global Toggle -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.webSearchEmulation.enabled") }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.webSearchEmulation.enabledHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.webSearchEmulation.enabled")' :hint='t("admin.settings.webSearchEmulation.enabledHint")' control="switch">
                 <Toggle v-model="webSearchConfig.enabled" />
-              </div>
+              </SettingsRow>
 
               <!-- Providers -->
               <div v-if="webSearchConfig.enabled" class="space-y-4">
-                <div class="flex items-center justify-between">
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.webSearchEmulation.providers") }}
-                  </label>
+                <SettingsRow :label='t("admin.settings.webSearchEmulation.providers")'>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm"
@@ -5756,11 +3845,11 @@
                   >
                     {{ t("admin.settings.webSearchEmulation.addProvider") }}
                   </button>
-                </div>
+                </SettingsRow>
 
                 <div
                   v-if="webSearchConfig.providers.length === 0"
-                  class="rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-400 dark:border-dark-600"
+                  class="set-empty"
                 >
                   {{ t("admin.settings.webSearchEmulation.noProviders") }}
                 </div>
@@ -5768,7 +3857,7 @@
                 <div
                   v-for="(provider, pIdx) in webSearchConfig.providers"
                   :key="pIdx"
-                  class="rounded-lg border border-gray-200 dark:border-dark-600"
+                  class="set-panel set-panel--flush"
                 >
                   <!-- Collapsible header -->
                   <div
@@ -5840,10 +3929,7 @@
                     class="space-y-3 border-t border-gray-100 px-4 pb-4 pt-3 dark:border-dark-700"
                   >
                     <!-- API Key with inline show/copy -->
-                    <div>
-                      <label class="text-xs text-gray-500">{{
-                        t("admin.settings.webSearchEmulation.apiKey")
-                      }}</label>
+                    <SettingsRow :label='t("admin.settings.webSearchEmulation.apiKey")'>
                       <div class="relative">
                         <input
                           v-model="provider.api_key"
@@ -5944,14 +4030,11 @@
                           </button>
                         </div>
                       </div>
-                    </div>
+                    </SettingsRow>
 
                     <!-- Quota + Subscription in compact row -->
-                    <div class="grid grid-cols-2 gap-3">
-                      <div>
-                        <label class="text-xs text-gray-500">{{
-                          t("admin.settings.webSearchEmulation.quotaLimit")
-                        }}</label>
+                    <div class="set-rows">
+                      <SettingsRow :label='t("admin.settings.webSearchEmulation.quotaLimit")' :hint='t( "admin.settings.webSearchEmulation.quotaLimitHint", )'>
                         <input
                           v-model="provider.quota_limit"
                           type="number"
@@ -5959,18 +4042,8 @@
                           class="input text-sm"
                           :placeholder="'∞'"
                         />
-                        <p class="mt-0.5 text-xs text-gray-400">
-                          {{
-                            t(
-                              "admin.settings.webSearchEmulation.quotaLimitHint",
-                            )
-                          }}
-                        </p>
-                      </div>
-                      <div>
-                        <label class="text-xs text-gray-500">{{
-                          t("admin.settings.webSearchEmulation.subscribedAt")
-                        }}</label>
+                      </SettingsRow>
+                      <SettingsRow :label='t("admin.settings.webSearchEmulation.subscribedAt")' :hint='t( "admin.settings.webSearchEmulation.subscribedAtHint", )'>
                         <input
                           :value="formatSubscribedAt(provider.subscribed_at)"
                           type="date"
@@ -5981,14 +4054,7 @@
                             )
                           "
                         />
-                        <p class="mt-0.5 text-xs text-gray-400">
-                          {{
-                            t(
-                              "admin.settings.webSearchEmulation.subscribedAtHint",
-                            )
-                          }}
-                        </p>
-                      </div>
+                      </SettingsRow>
                     </div>
 
                     <!-- Usage display -->
@@ -6063,187 +4129,106 @@
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- Web Search Test Dialog -->
-          <Teleport to="body">
-            <div
-              v-if="wsTestDialogOpen"
-              class="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
-              @click.self="wsTestDialogOpen = false"
-              ref="wsTestRef"
-              :style="{ zIndex: wsTestLayer.zIndex.value, outline: 'none' }"
-              tabindex="-1"
-              @keydown.tab="wsTestLayer.trapTab"
-              role="dialog"
-              aria-modal="true"
-              :aria-labelledby="wsTestTitleId"
-            >
+          <BaseDialog ref="wsTestDialogRef" :show="wsTestDialogOpen" :title="t('admin.settings.webSearchEmulation.testResultTitle')" close-on-click-outside @close="wsTestDialogOpen = false">
+            <div class="set-desk set-dlg">
+              <div class="flex items-center gap-2">
+                <input
+                  v-model="wsTestQuery"
+                  type="text"
+                  class="input flex-1 text-sm"
+                  :placeholder="
+                    t('admin.settings.webSearchEmulation.testDefaultQuery')
+                  "
+                  @keyup.enter="testWebSearchProvider()"
+                />
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  :disabled="wsTestLoading"
+                  @click="testWebSearchProvider()"
+                >
+                  {{
+                    wsTestLoading
+                      ? t("admin.settings.webSearchEmulation.testing")
+                      : t("admin.settings.webSearchEmulation.test")
+                  }}
+                </button>
+              </div>
+              <!-- Test results -->
               <div
-                class="mx-4 w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-dark-800"
+                v-if="wsTestResult"
+                class="mt-4 max-h-80 overflow-y-auto rounded-lg bg-gray-50 p-4 dark:bg-dark-700"
               >
-                <h3
-                  :id="wsTestTitleId"
-                  class="mb-4 text-lg font-semibold text-gray-900 dark:text-white"
+                <p
+                  class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300"
                 >
-                  {{ t("admin.settings.webSearchEmulation.testResultTitle") }}
-                </h3>
-                <div class="flex items-center gap-2">
-                  <input
-                    v-model="wsTestQuery"
-                    type="text"
-                    class="input flex-1 text-sm"
-                    :placeholder="
-                      t('admin.settings.webSearchEmulation.testDefaultQuery')
-                    "
-                    @keyup.enter="testWebSearchProvider()"
-                  />
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-sm"
-                    :disabled="wsTestLoading"
-                    @click="testWebSearchProvider()"
-                  >
-                    {{
-                      wsTestLoading
-                        ? t("admin.settings.webSearchEmulation.testing")
-                        : t("admin.settings.webSearchEmulation.test")
-                    }}
-                  </button>
-                </div>
-                <!-- Test results -->
+                  {{
+                    t("admin.settings.webSearchEmulation.testResultProvider")
+                  }}: {{ wsTestResult.provider }}
+                </p>
                 <div
-                  v-if="wsTestResult"
-                  class="mt-4 max-h-80 overflow-y-auto rounded-lg bg-gray-50 p-4 dark:bg-dark-700"
+                  v-if="wsTestResult.results.length === 0"
+                  class="text-sm text-gray-400"
                 >
-                  <p
-                    class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{
-                      t("admin.settings.webSearchEmulation.testResultProvider")
-                    }}: {{ wsTestResult.provider }}
-                  </p>
-                  <div
-                    v-if="wsTestResult.results.length === 0"
-                    class="text-sm text-gray-400"
-                  >
-                    {{ t("admin.settings.webSearchEmulation.testNoResults") }}
-                  </div>
-                  <div
-                    v-for="(r, rIdx) in wsTestResult.results"
-                    :key="rIdx"
-                    class="mt-2 border-t border-gray-200 pt-2 first:mt-0 first:border-0 first:pt-0 dark:border-dark-600"
-                  >
-                    <a
-                      :href="r.url"
-                      target="_blank"
-                      class="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
-                      >{{ r.title }}</a
-                    >
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ r.snippet }}
-                    </p>
-                  </div>
+                  {{ t("admin.settings.webSearchEmulation.testNoResults") }}
                 </div>
-                <div class="mt-4 flex justify-end">
-                  <button
-                    type="button"
-                    class="btn btn-secondary btn-sm"
-                    @click="wsTestDialogOpen = false"
+                <div
+                  v-for="(r, rIdx) in wsTestResult.results"
+                  :key="rIdx"
+                  class="mt-2 border-t border-gray-200 pt-2 first:mt-0 first:border-0 first:pt-0 dark:border-dark-600"
+                >
+                  <a
+                    :href="r.url"
+                    target="_blank"
+                    class="text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+                    >{{ r.title }}</a
                   >
-                    {{ t("common.close") }}
-                  </button>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ r.snippet }}
+                  </p>
                 </div>
               </div>
             </div>
-          </Teleport>
+            <template #footer>
+              <button type="button" class="btn btn-secondary btn-sm" @click="wsTestDialogOpen = false">{{ t("common.close") }}</button>
+            </template>
+          </BaseDialog>
 
         <!-- Usage Records Settings -->
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.usageRecords.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.usageRecords.description') }}
-            </p>
-          </div>
-          <div class="space-y-4 p-6">
+        <SettingsSection :title="t('admin.settings.usageRecords.title')" :hint="t('admin.settings.usageRecords.description')">
+          
             <!-- User error requests visibility -->
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.user_error_view.label') }}
-                </label>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.user_error_view.description') }}
-                </p>
-              </div>
-              <label class="toggle">
-                <input v-model="form.allow_user_view_error_requests" type="checkbox" />
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-          </div>
-        </div>
+            <SettingsRow :label="t('admin.settings.user_error_view.label')" :hint="t('admin.settings.user_error_view.description')" control="switch">
+              <Toggle v-model="form.allow_user_view_error_requests" />
+            </SettingsRow>
+        </SettingsSection>
+        <ClaudeCacheFallbackSettings v-if="activeTab === 'gateway' && !loading && !loadFailed" />
         </div>
         <!-- /Tab: Gateway — Claude Code, Scheduling -->
-        <ClaudeCacheFallbackSettings v-if="activeTab === 'gateway' && !loading && !loadFailed" />
 
         <!-- Tab: General -->
-        <div v-show="activeTab === 'general'" class="space-y-6">
+        <div v-show="activeTab === 'general'" class="set-group" data-settings-group="general">
           <!-- Site Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.site.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.site.description") }}
-              </p>
-            </div>
-            <div class="space-y-6 p-6">
+          <SettingsSection :title='t("admin.settings.site.title")' :hint='t("admin.settings.site.description")'>
+            
               <!-- Backend Mode -->
-              <div
-                class="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/20"
-              >
-                <div>
-                  <h3 class="text-sm font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.site.backendMode") }}
-                  </h3>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.site.backendModeDescription") }}
-                  </p>
-	                </div>
-	                <Toggle v-model="form.backend_mode_enabled" />
-	              </div>
+              <SettingsRow :label='t("admin.settings.site.backendMode")' :hint='t("admin.settings.site.backendModeDescription")' control="switch">
+                <Toggle v-model="form.backend_mode_enabled" />
+              </SettingsRow>
 
-	              <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.site.siteName") }}
-                  </label>
+	              <div class="set-rows">
+                <SettingsRow :label='t("admin.settings.site.siteName")' :hint='t("admin.settings.site.siteNameHint")'>
                   <input
                     v-model="form.site_name"
                     type="text"
                     class="input"
                     :placeholder="t('admin.settings.site.siteNamePlaceholder')"
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.site.siteNameHint") }}
-                  </p>
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.site.siteSubtitle") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.site.siteSubtitle")' :hint='t("admin.settings.site.siteSubtitleHint")'>
                   <input
                     v-model="form.site_subtitle"
                     type="text"
@@ -6252,45 +4237,23 @@
                       t('admin.settings.site.siteSubtitlePlaceholder')
                     "
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.site.siteSubtitleHint") }}
-                  </p>
-                </div>
+                </SettingsRow>
               </div>
 
               <!-- API Base URL -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.apiBaseUrl") }}
-                </label>
-                <input
+              <SettingsRow :label='t("admin.settings.site.apiBaseUrl")' :hint='t("admin.settings.site.apiBaseUrlHint")'>
+                <textarea
                   v-model="form.api_base_url"
-                  type="text"
-                  class="input font-mono text-sm"
-                  :placeholder="t('admin.settings.site.apiBaseUrlPlaceholder')"
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.apiBaseUrlHint") }}
-                </p>
-              </div>
+                  class="input set-autogrow font-mono text-sm"
+                  :placeholder="t('admin.settings.site.apiBaseUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+              </SettingsRow>
 
               <!-- Global Table Preferences -->
-              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
-                <h3 class="text-sm font-medium text-gray-900 dark:text-white">
-                  {{ t("admin.settings.site.tablePreferencesTitle") }}
-                </h3>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.tablePreferencesDescription") }}
-                </p>
-                <div class="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.site.tableDefaultPageSize") }}
-                    </label>
+              <div class="set-sub">
+                <h3 class="set-sub__title">{{ t("admin.settings.site.tablePreferencesTitle") }}<SettingsHint :text='t("admin.settings.site.tablePreferencesDescription")' /></h3>
+                
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.site.tableDefaultPageSize")' :hint='t("admin.settings.site.tableDefaultPageSizeHint")'>
                     <input
                       v-model.number="form.table_default_page_size"
                       type="number"
@@ -6299,16 +4262,8 @@
                       step="1"
                       class="input w-40"
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.site.tableDefaultPageSizeHint") }}
-                    </p>
-                  </div>
-                  <div>
-                    <label
-                      class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                    >
-                      {{ t("admin.settings.site.tablePageSizeOptions") }}
-                    </label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.site.tablePageSizeOptions")' :hint='t("admin.settings.site.tablePageSizeOptionsHint")'>
                     <input
                       v-model="tablePageSizeOptionsInput"
                       type="text"
@@ -6317,33 +4272,24 @@
                         t('admin.settings.site.tablePageSizeOptionsPlaceholder')
                       "
                     />
-                    <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.site.tablePageSizeOptionsHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
               </div>
 
               <!-- Custom Endpoints -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.customEndpoints.title") }}
-                </label>
-                <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.customEndpoints.description") }}
-                </p>
+              <div class="set-sub">
+                <h3 class="set-sub__title">{{ t("admin.settings.site.customEndpoints.title") }}<SettingsHint :text='t("admin.settings.site.customEndpoints.description")' /></h3>
+                
 
                 <div class="space-y-3">
                   <div
                     v-for="(ep, index) in form.custom_endpoints"
                     :key="index"
-                    class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
+                    class="set-panel"
                   >
-                    <div class="mb-3 flex items-center justify-between">
+                    <div class="set-panel__head">
                       <span
-                        class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                        class="set-panel__title"
                       >
                         {{
                           t("admin.settings.site.customEndpoints.itemLabel", {
@@ -6353,7 +4299,7 @@
                       </span>
                       <button
                         type="button"
-                        class="rounded p-1 text-red-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                        class="icon-btn icon-btn--sm icon-btn--danger"
                         @click="removeEndpoint(index)"
                       >
                         <svg
@@ -6371,13 +4317,8 @@
                         </svg>
                       </button>
                     </div>
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                        >
-                          {{ t("admin.settings.site.customEndpoints.name") }}
-                        </label>
+                    <div class="set-rows">
+                      <SettingsRow :label='t("admin.settings.site.customEndpoints.name")'>
                         <input
                           v-model="ep.name"
                           type="text"
@@ -6388,36 +4329,18 @@
                             )
                           "
                         />
-                      </div>
-                      <div>
-                        <label
-                          class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                        >
-                          {{
-                            t("admin.settings.site.customEndpoints.endpointUrl")
-                          }}
-                        </label>
-                        <input
+                      </SettingsRow>
+                      <SettingsRow :label='t("admin.settings.site.customEndpoints.endpointUrl")'>
+                        <textarea
                           v-model="ep.endpoint"
-                          type="url"
-                          class="input font-mono text-sm"
+                          class="input set-autogrow font-mono text-sm"
                           :placeholder="
                             t(
                               'admin.settings.site.customEndpoints.endpointUrlPlaceholder',
                             )
-                          "
-                        />
-                      </div>
-                      <div class="sm:col-span-2">
-                        <label
-                          class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                        >
-                          {{
-                            t(
-                              "admin.settings.site.customEndpoints.descriptionLabel",
-                            )
-                          }}
-                        </label>
+                          " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                      </SettingsRow>
+                      <SettingsRow :label='t( "admin.settings.site.customEndpoints.descriptionLabel", )'>
                         <input
                           v-model="ep.description"
                           type="text"
@@ -6428,14 +4351,14 @@
                             )
                           "
                         />
-                      </div>
+                      </SettingsRow>
                     </div>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  class="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 px-4 py-2.5 text-sm text-gray-500 transition-colors hover:border-primary-400 hover:text-primary-600 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
+                  class="set-add"
                   @click="addEndpoint"
                 >
                   <svg
@@ -6456,48 +4379,25 @@
               </div>
 
               <!-- Contact Info -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.contactInfo") }}
-                </label>
+              <SettingsRow :label='t("admin.settings.site.contactInfo")' :hint='t("admin.settings.site.contactInfoHint")'>
                 <input
                   v-model="form.contact_info"
                   type="text"
                   class="input"
                   :placeholder="t('admin.settings.site.contactInfoPlaceholder')"
                 />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.contactInfoHint") }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- Doc URL -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.docUrl") }}
-                </label>
-                <input
+              <SettingsRow :label='t("admin.settings.site.docUrl")' :hint='t("admin.settings.site.docUrlHint")'>
+                <textarea
                   v-model="form.doc_url"
-                  type="url"
-                  class="input font-mono text-sm"
-                  :placeholder="t('admin.settings.site.docUrlPlaceholder')"
-                />
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.docUrlHint") }}
-                </p>
-              </div>
+                  class="input set-autogrow font-mono text-sm"
+                  :placeholder="t('admin.settings.site.docUrlPlaceholder')" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+              </SettingsRow>
 
               <!-- Site Logo Upload -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.siteLogo") }}
-                </label>
+              <SettingsRow :label='t("admin.settings.site.siteLogo")'>
                 <ImageUpload
                   v-model="form.site_logo"
                   mode="image"
@@ -6506,82 +4406,46 @@
                   :hint="t('admin.settings.site.logoHint')"
                   :max-size="300 * 1024"
                 />
-              </div>
+              </SettingsRow>
 
               <!-- Home Content -->
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  {{ t("admin.settings.site.homeContent") }}
-                </label>
+              <SettingsRow :label='t("admin.settings.site.homeContent")' :hint='t("admin.settings.site.homeContentHint")'>
                 <textarea
                   v-model="form.home_content"
                   rows="6"
                   class="input font-mono text-sm"
                   :placeholder="t('admin.settings.site.homeContentPlaceholder')"
                 ></textarea>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.site.homeContentHint") }}
-                </p>
+                
                 <!-- iframe CSP Warning -->
-                <p class="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                <p class="set-note set-note--warn">
                   {{ t("admin.settings.site.homeContentIframeWarning") }}
                 </p>
-              </div>
+              </SettingsRow>
 
               <!-- Compact Home Page -->
-              <div class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.site.compactHome")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.site.compactHomeHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.site.compactHome")' :hint='t("admin.settings.site.compactHomeHint")' control="switch">
                 <Toggle v-model="form.compact_home_enabled" data-testid="compact-home-toggle" />
-              </div>
+              </SettingsRow>
 
               <!-- Hide CCS Import Button -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.site.hideCcsImportButton")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.site.hideCcsImportButtonHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.site.hideCcsImportButton")' :hint='t("admin.settings.site.hideCcsImportButtonHint")' control="switch">
                 <Toggle v-model="form.hide_ccs_import_button" />
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- Custom Menu Items -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.customMenu.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.customMenu.description") }}
-              </p>
-            </div>
-            <div class="space-y-4 p-6">
+          <SettingsSection :title='t("admin.settings.customMenu.title")' :hint='t("admin.settings.customMenu.description")'>
+            
               <!-- Existing menu items -->
               <div
                 v-for="(item, index) in form.custom_menu_items"
                 :key="item.id || index"
-                class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
+                class="set-panel"
               >
-                <div class="mb-3 flex items-center justify-between">
+                <div class="set-panel__head">
                   <span
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                    class="set-panel__title"
                   >
                     {{
                       t("admin.settings.customMenu.itemLabel", { n: index + 1 })
@@ -6592,7 +4456,7 @@
                     <button
                       v-if="index > 0"
                       type="button"
-                      class="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700"
+                      class="icon-btn icon-btn--sm"
                       :title="t('admin.settings.customMenu.moveUp')"
                       @click="moveMenuItem(index, -1)"
                     >
@@ -6614,7 +4478,7 @@
                     <button
                       v-if="index < form.custom_menu_items.length - 1"
                       type="button"
-                      class="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700"
+                      class="icon-btn icon-btn--sm"
                       :title="t('admin.settings.customMenu.moveDown')"
                       @click="moveMenuItem(index, 1)"
                     >
@@ -6635,7 +4499,7 @@
                     <!-- Delete -->
                     <button
                       type="button"
-                      class="rounded p-1 text-red-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                      class="icon-btn icon-btn--sm icon-btn--danger"
                       :title="t('admin.settings.customMenu.remove')"
                       @click="removeMenuItem(index)"
                     >
@@ -6656,14 +4520,9 @@
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="set-rows">
                   <!-- Label -->
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.customMenu.name") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.customMenu.name")'>
                     <input
                       v-model="item.label"
                       type="text"
@@ -6672,15 +4531,10 @@
                         t('admin.settings.customMenu.namePlaceholder')
                       "
                     />
-                  </div>
+                  </SettingsRow>
 
                   <!-- Visibility -->
-                  <div>
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.customMenu.visibility") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.customMenu.visibility")'>
                     <select v-model="item.visibility" class="input text-sm">
                       <option value="user">
                         {{ t("admin.settings.customMenu.visibilityUser") }}
@@ -6689,43 +4543,24 @@
                         {{ t("admin.settings.customMenu.visibilityAdmin") }}
                       </option>
                     </select>
-                  </div>
+                  </SettingsRow>
 
                   <!-- URL (full width) -->
-                  <div class="sm:col-span-2">
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.customMenu.url") }}
-                    </label>
-                    <input
+                  <SettingsRow :label='t("admin.settings.customMenu.url")'>
+                    <textarea
                       v-model="item.url"
-                      type="url"
-                      class="input font-mono text-sm"
+                      class="input set-autogrow font-mono text-sm"
                       :placeholder="
                         t('admin.settings.customMenu.urlPlaceholder')
-                      "
-                    />
-                  </div>
+                      " rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+                  </SettingsRow>
 
-                  <label class="flex items-center gap-2 sm:col-span-2">
-                    <input
-                      v-model="item.hide_open_button"
-                      type="checkbox"
-                      data-testid="custom-menu-hide-open-button"
-                    />
-                    <span class="text-sm text-gray-700 dark:text-gray-300">
-                      {{ t("admin.settings.customMenu.hideOpenButton") }}
-                    </span>
-                  </label>
+                  <SettingsRow :label='t("admin.settings.customMenu.hideOpenButton")' control="switch">
+                    <Toggle :model-value="Boolean(item.hide_open_button)" data-testid="custom-menu-hide-open-button" @update:model-value="(v: boolean) => (item.hide_open_button = v)" />
+                  </SettingsRow>
 
                   <!-- SVG Icon (full width) -->
-                  <div class="sm:col-span-2">
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.customMenu.iconSvg") }}
-                    </label>
+                  <SettingsRow :label='t("admin.settings.customMenu.iconSvg")'>
                     <ImageUpload
                       :model-value="item.icon_svg"
                       mode="svg"
@@ -6734,14 +4569,14 @@
                       :remove-label="t('admin.settings.customMenu.removeSvg')"
                       @update:model-value="(v: string) => (item.icon_svg = v)"
                     />
-                  </div>
+                  </SettingsRow>
                 </div>
               </div>
 
               <!-- Add button -->
               <button
                 type="button"
-                class="flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-gray-300 py-3 text-sm text-gray-500 transition-colors hover:border-primary-400 hover:text-primary-600 dark:border-dark-600 dark:text-gray-400 dark:hover:border-primary-500 dark:hover:text-primary-400"
+                class="set-add"
                 @click="addMenuItem"
               >
                 <svg
@@ -6759,44 +4594,20 @@
                 </svg>
                 {{ t("admin.settings.customMenu.add") }}
               </button>
-            </div>
-          </div>
+          </SettingsSection>
 	        </div>
 	        <!-- /Tab: General -->
 
 	        <!-- Tab: Login Agreement -->
-	        <div v-show="activeTab === 'agreement'" class="space-y-6">
-	          <div class="card">
-	            <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-	              <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-	                <div>
-	                  <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-	                    {{ localText("登录条款确认", "Login agreement") }}
-	                  </h2>
-	                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-	                    {{
-	                      localText(
-	                        "控制登录页是否要求用户先阅读并同意服务条款、隐私政策或其他 Markdown 文档。",
-	                        "Control whether the login page requires users to accept Markdown policy documents first.",
-	                      )
-	                    }}
-	                  </p>
-	                </div>
-	                <div class="flex items-center gap-3">
-	                  <span class="text-sm text-gray-600 dark:text-gray-300">
-	                    {{ form.login_agreement_enabled ? localText("已启用", "Enabled") : localText("未启用", "Disabled") }}
-	                  </span>
-	                  <Toggle v-model="form.login_agreement_enabled" />
-	                </div>
-	              </div>
-	            </div>
+	        <div v-show="activeTab === 'agreement'" class="set-group" data-settings-group="agreement">
+	          <SettingsSection :title='localText("登录条款确认", "Login agreement")' :hint='localText( "控制登录页是否要求用户先阅读并同意服务条款、隐私政策或其他 Markdown 文档。", "Control whether the login page requires users to accept Markdown policy documents first.", )'>
+	            <template #actions>
+	              <Toggle v-model="form.login_agreement_enabled" :aria-label='localText("登录条款确认", "Login agreement")' />
+	            </template>
 
-	            <div class="space-y-6 p-6">
-	              <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_220px]">
-	                <div>
-	                  <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-	                    {{ localText("展示形式", "Display mode") }}
-	                  </label>
+	            
+	              <div class="set-rows">
+	                <SettingsRow :label='localText("展示形式", "Display mode")' :hint='form.login_agreement_mode === "checkbox" ? localText("复选框会显示在登录按钮下方，未勾选前所有登录入口禁用。", "The checkbox appears below the login button and gates all login actions.") : localText("弹窗会在登录页打开，用户拒绝后所有登录入口保持禁用。", "The modal opens on the login page and gates all login actions until accepted.")'>
 	                  <div class="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700">
                     <button
                       type="button"
@@ -6825,28 +4636,15 @@
                       {{ localText("复选框", "Checkbox") }}
                     </button>
                   </div>
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      form.login_agreement_mode === "checkbox"
-                        ? localText("复选框会显示在登录按钮下方，未勾选前所有登录入口禁用。", "The checkbox appears below the login button and gates all login actions.")
-                        : localText("弹窗会在登录页打开，用户拒绝后所有登录入口保持禁用。", "The modal opens on the login page and gates all login actions until accepted.")
-                    }}
-                  </p>
-                </div>
+	                </SettingsRow>
 
-                <div>
-                  <label class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ localText("条款更新日期", "Updated date") }}
-                  </label>
+                <SettingsRow :label='localText("条款更新日期", "Updated date")' :hint='localText("日期或文档内容变化后，用户需要重新同意。", "Changing the date or content requires fresh consent.")'>
                   <input
                     v-model="form.login_agreement_updated_at"
                     type="date"
                     class="input"
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ localText("日期或文档内容变化后，用户需要重新同意。", "Changing the date or content requires fresh consent.") }}
-                  </p>
-                </div>
+                </SettingsRow>
               </div>
 
               <div>
@@ -6866,7 +4664,7 @@
                   </div>
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm inline-flex items-center gap-1.5"
+                    class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
                     @click="addLoginAgreementDocument"
                   >
                     <Icon name="plus" size="sm" />
@@ -6878,7 +4676,7 @@
                   <div
                     v-for="(doc, index) in form.login_agreement_documents"
                     :key="doc.id || index"
-                    class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-700 dark:bg-dark-800/60"
+                    class="set-panel"
                   >
                     <div class="mb-3 flex items-center justify-between gap-3">
                       <div class="flex min-w-0 items-center gap-3">
@@ -6897,10 +4695,10 @@
                           />
                         </span>
                         <div class="min-w-0">
-                          <p class="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                          <p class="wrap-anywhere text-sm font-semibold text-gray-900 dark:text-white">
                             {{ doc.title || localText("未命名文档", "Untitled document") }}
                           </p>
-                          <p class="truncate text-xs text-gray-500 dark:text-gray-400">
+                          <p class="wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
                             {{ loginAgreementRoutePath(doc, index) }}
                           </p>
                         </div>
@@ -6918,67 +4716,49 @@
                       </button>
                     </div>
 
-                    <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                      <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
-                          {{ localText("文档名称", "Document title") }}
-                        </label>
+                    <div class="set-rows">
+                      <SettingsRow :label='localText("文档名称", "Document title")'>
                         <input
                           v-model="doc.title"
                           type="text"
                           class="input text-sm"
                           :placeholder="localText('例如：服务条款', 'Example: Terms of Service')"
                         />
-                      </div>
-                      <div>
-                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
-                          {{ localText("路由标识", "Route slug") }}
-                        </label>
-                        <div class="flex overflow-hidden rounded-lg border border-gray-300 bg-white focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-dark-600 dark:bg-dark-900">
-                          <span class="inline-flex flex-shrink-0 items-center border-r border-gray-200 bg-gray-50 px-3 text-sm text-gray-500 dark:border-dark-700 dark:bg-dark-800 dark:text-dark-400">
+                      </SettingsRow>
+                      <SettingsRow :label='localText("路由标识", "Route slug")'>
+                        <div class="set-inputgroup">
+                          <span class="set-inputgroup__affix">
                             /legal/
                           </span>
                           <input
                             v-model="doc.id"
                             type="text"
-                            class="min-w-0 flex-1 border-0 bg-transparent px-3 py-2 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:ring-0 dark:text-white dark:placeholder:text-dark-500"
+                            class="set-inputgroup__input"
                             placeholder="usage-policy"
                           />
                         </div>
-                      </div>
+                      </SettingsRow>
                     </div>
-                    <div class="mt-3">
-                      <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400">
-                        {{ localText("Markdown 内容", "Markdown content") }}
-                      </label>
+                    <SettingsRow :label='localText("Markdown 内容", "Markdown content")'>
                         <textarea
                           v-model="doc.content_md"
                           rows="8"
                           class="input font-mono text-sm"
                           :placeholder="localText('在这里填写正式 Markdown 内容。', 'Write the final Markdown content here.')"
                         ></textarea>
-                    </div>
+                    </SettingsRow>
                   </div>
                 </div>
               </div>
-            </div>
-          </div>
+	          </SettingsSection>
         </div>
         <!-- /Tab: Login Agreement -->
 
 	        <!-- Tab: Features (功能开关) -->
-        <div v-show="activeTab === 'features'" class="space-y-6">
-        <div class="card" data-testid="admin-usage-metrics-settings">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.features.usageMetrics.title') }}</h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.usageMetrics.description') }}</p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between gap-4">
-              <div>
-                <label id="usage-cache-hit-rate-label" class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.settings.features.usageMetrics.cacheHitRate') }}</label>
-                <p id="usage-cache-hit-rate-hint" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.usageMetrics.cacheHitRateHint') }}</p>
-              </div>
+        <div v-show="activeTab === 'features'" class="set-group" data-settings-group="features">
+        <SettingsSection data-testid="admin-usage-metrics-settings" :title="t('admin.settings.features.usageMetrics.title')" :hint="t('admin.settings.features.usageMetrics.description')">
+          
+            <SettingsRow :label="t('admin.settings.features.usageMetrics.cacheHitRate')">
               <div class="flex shrink-0 items-center gap-3">
                 <button
                   type="button"
@@ -6994,12 +4774,9 @@
                 </button>
                 <Toggle v-model="form.admin_usage_cache_hit_rate_enabled" aria-labelledby="usage-cache-hit-rate-label" aria-describedby="usage-cache-hit-rate-hint" />
               </div>
-            </div>
-            <div class="flex items-center justify-between gap-4">
-              <div>
-                <label id="usage-token-speed-label" class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.settings.features.usageMetrics.tokenSpeed') }}</label>
-                <p id="usage-token-speed-hint" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.usageMetrics.tokenSpeedHint') }}</p>
-              </div>
+              <p id="usage-cache-hit-rate-hint" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.usageMetrics.cacheHitRateHint') }}</p>
+            </SettingsRow>
+            <SettingsRow :label="t('admin.settings.features.usageMetrics.tokenSpeed')">
               <div class="flex shrink-0 items-center gap-3">
                 <button
                   type="button"
@@ -7015,322 +4792,145 @@
                 </button>
                 <Toggle v-model="form.admin_usage_token_speed_enabled" aria-labelledby="usage-token-speed-label" aria-describedby="usage-token-speed-hint" />
               </div>
-            </div>
-          </div>
-        </div>
+              <p id="usage-token-speed-hint" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.settings.features.usageMetrics.tokenSpeedHint') }}</p>
+            </SettingsRow>
+        </SettingsSection>
 
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.channelMonitor.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.channelMonitor.description') }}
-            </p>
-            <p class="mt-1.5 text-xs">
-              <router-link
+        <SettingsSection :title="t('admin.settings.features.channelMonitor.title')" :hint="t('admin.settings.features.channelMonitor.description')">
+          <template #actions>
+            <router-link
                 to="/admin/channels/monitor"
-                class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
+                class="set-link"
               >
                 {{ t('admin.settings.features.channelMonitor.configureLink') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.channelMonitor.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.channelMonitor.enabledHint') }}
-                </p>
-              </div>
+          </template>
+          
+            <SettingsRow :label="t('admin.settings.features.channelMonitor.enabled')" :hint="t('admin.settings.features.channelMonitor.enabledHint')" control="switch">
               <Toggle v-model="form.channel_monitor_enabled" />
-            </div>
+            </SettingsRow>
 
-            <div v-if="form.channel_monitor_enabled" class="space-y-5">
-              <div>
-                <label class="input-label">
-                  {{ t('admin.settings.features.channelMonitor.mode') }}
-                </label>
-                <div class="mt-1.5 inline-flex w-full max-w-md rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-dark-600 dark:bg-dark-900/40">
+            <div v-if="form.channel_monitor_enabled" class="set-nest">
+              <SettingsRow :label="t('admin.settings.features.channelMonitor.mode')" :hint="[form.channel_monitor_mode === 'v1' ? t('admin.settings.features.channelMonitor.modeV1Hint') : t('admin.settings.features.channelMonitor.modeV2Hint'), t('admin.settings.features.channelMonitor.modeHint')].filter(Boolean).join('\n')">
+                <div class="set-seg" role="group" :aria-label="t('admin.settings.features.channelMonitor.mode')">
                   <button
+                    v-for="mode in (['v2', 'v1'] as const)"
+                    :key="mode"
                     type="button"
-                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                    :class="
-                      form.channel_monitor_mode === 'v2'
-                        ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                        : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                    "
-                    @click="form.channel_monitor_mode = 'v2'"
+                    class="set-seg__opt"
+                    :aria-pressed="form.channel_monitor_mode === mode"
+                    @click="form.channel_monitor_mode = mode"
                   >
-                    {{ t('admin.settings.features.channelMonitor.modeV2') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                    :class="
-                      form.channel_monitor_mode === 'v1'
-                        ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                        : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                    "
-                    @click="form.channel_monitor_mode = 'v1'"
-                  >
-                    {{ t('admin.settings.features.channelMonitor.modeV1') }}
+                    {{ mode === 'v2' ? t('admin.settings.features.channelMonitor.modeV2') : t('admin.settings.features.channelMonitor.modeV1') }}
                   </button>
                 </div>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{
-                    form.channel_monitor_mode === 'v1'
-                      ? t('admin.settings.features.channelMonitor.modeV1Hint')
-                      : t('admin.settings.features.channelMonitor.modeV2Hint')
-                  }}
-                </p>
-                <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                  {{ t('admin.settings.features.channelMonitor.modeHint') }}
-                </p>
-              </div>
+              </SettingsRow>
 
-              <div v-if="form.channel_monitor_mode === 'v1'">
-                <label class="input-label">
-                  {{ t('admin.settings.features.channelMonitor.defaultInterval') }}
-                  <span class="text-red-500">*</span>
-                </label>
+              <SettingsRow v-if="form.channel_monitor_mode === 'v1'" :hint="t('admin.settings.features.channelMonitor.defaultIntervalHint')">
+                <template #label>{{ t('admin.settings.features.channelMonitor.defaultInterval') }}
+                  <span class="text-red-500">*</span></template>
                 <input
                   v-model.number="form.channel_monitor_default_interval_seconds"
                   type="number"
                   min="15"
                   max="3600"
-                  class="input"
+                  class="input w-32"
                 />
-                <p class="mt-1 text-xs text-gray-400">
-                  {{ t('admin.settings.features.channelMonitor.defaultIntervalHint') }}
-                </p>
-              </div>
+              </SettingsRow>
 
-              <div v-if="form.channel_monitor_mode === 'v2'" class="space-y-4">
-                <div class="flex items-start justify-between gap-4">
-                  <div class="min-w-0">
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">
-                      {{ t('admin.settings.features.channelMonitor.hideThroughput') }}
-                    </p>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t('admin.settings.features.channelMonitor.hideThroughputHint') }}
-                    </p>
-                  </div>
+              <div v-if="form.channel_monitor_mode === 'v2'" class="set-rows">
+                <SettingsRow :label="t('admin.settings.features.channelMonitor.hideThroughput')" :hint="t('admin.settings.features.channelMonitor.hideThroughputHint')" control="switch">
                   <Toggle v-model="form.channel_monitor_hide_throughput" />
-                </div>
-                <div class="flex items-start justify-between gap-4">
-                  <div class="min-w-0">
-                    <p class="text-sm font-medium text-gray-900 dark:text-white">
-                      {{ t('admin.settings.features.channelMonitor.hideUserRanking') }}
-                    </p>
-                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t('admin.settings.features.channelMonitor.hideUserRankingHint') }}
-                    </p>
-                  </div>
+                </SettingsRow>
+                <SettingsRow :label="t('admin.settings.features.channelMonitor.hideUserRanking')" :hint="t('admin.settings.features.channelMonitor.hideUserRankingHint')" control="switch">
                   <Toggle v-model="form.channel_monitor_hide_user_ranking" />
-                </div>
+                </SettingsRow>
               </div>
 
-              <div v-if="form.channel_monitor_mode === 'v1'" class="flex items-start justify-between gap-4">
-                <div class="min-w-0">
-                  <p class="text-sm font-medium text-gray-900 dark:text-white">
-                    {{ t('admin.settings.features.channelMonitor.showQuota') }}
-                  </p>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('admin.settings.features.channelMonitor.showQuotaHint') }}
-                  </p>
-                </div>
+              <SettingsRow v-if="form.channel_monitor_mode === 'v1'" :label="t('admin.settings.features.channelMonitor.showQuota')" :hint="t('admin.settings.features.channelMonitor.showQuotaHint')" control="switch">
                 <Toggle v-model="form.channel_monitor_show_quota" />
-              </div>
+              </SettingsRow>
             </div>
-          </div>
-        </div>
+        </SettingsSection>
 
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.availableChannels.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.availableChannels.description') }}
-            </p>
-            <p class="mt-1.5 text-xs">
-              <router-link
+        <SettingsSection :title="t('admin.settings.features.availableChannels.title')" :hint="t('admin.settings.features.availableChannels.description')">
+          <template #actions>
+            <router-link
                 to="/admin/channels/pricing"
-                class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
+                class="set-link"
               >
                 {{ t('admin.settings.features.availableChannels.configureLink') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.availableChannels.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.availableChannels.enabledHint') }}
-                </p>
-              </div>
+          </template>
+          <div class="set-rows">
+            <SettingsRow :label="t('admin.settings.features.availableChannels.enabled')" :hint="t('admin.settings.features.availableChannels.enabledHint')" control="switch">
               <Toggle v-model="form.available_channels_enabled" />
-            </div>
+            </SettingsRow>
           </div>
-        </div>
+        </SettingsSection>
 
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.modelPlaza.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.modelPlaza.description') }}
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.modelPlaza.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.modelPlaza.enabledHint') }}
-                </p>
-              </div>
+        <SettingsSection :title="t('admin.settings.features.modelPlaza.title')" :hint="t('admin.settings.features.modelPlaza.description')">
+          
+            <SettingsRow :label="t('admin.settings.features.modelPlaza.enabled')" :hint="t('admin.settings.features.modelPlaza.enabledHint')" control="switch">
               <Toggle v-model="form.model_plaza_enabled" />
-            </div>
+            </SettingsRow>
 
-            <div v-if="form.model_plaza_enabled" class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.modelPlaza.requireAuth') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.modelPlaza.requireAuthHint') }}
-                </p>
-              </div>
+            <SettingsRow v-if="form.model_plaza_enabled" :label="t('admin.settings.features.modelPlaza.requireAuth')" :hint="t('admin.settings.features.modelPlaza.requireAuthHint')" control="switch">
               <Toggle v-model="form.model_plaza_require_auth" />
-            </div>
+            </SettingsRow>
 
-            <div v-if="form.model_plaza_enabled">
-              <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {{ t('admin.settings.features.modelPlaza.priceDescription') }}
-              </label>
-              <p class="mb-2 mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                {{ t('admin.settings.features.modelPlaza.priceDescriptionHint') }}
-              </p>
+            <SettingsRow v-if="form.model_plaza_enabled" :label="t('admin.settings.features.modelPlaza.priceDescription')" :hint="t('admin.settings.features.modelPlaza.priceDescriptionHint')">
+              
               <textarea
                 v-model="form.model_plaza_description"
                 rows="6"
                 class="input font-mono text-sm"
               ></textarea>
-            </div>
-          </div>
-        </div>
+            </SettingsRow>
+        </SettingsSection>
 
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.siteBillingMode.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.siteBillingMode.description') }}
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.siteBillingMode.label') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ siteBillingModeHint }}
-                </p>
-              </div>
-              <div class="w-full shrink-0 sm:w-56">
-                <Select
-                  :modelValue="siteBillingMode"
-                  :options="siteBillingModeOptions"
-                  @update:modelValue="siteBillingMode = $event as SiteBillingMode"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <SettingsSection :title="t('admin.settings.features.siteBillingMode.title')" :hint="t('admin.settings.features.siteBillingMode.description')">
+          
+            <SettingsRow :label="t('admin.settings.features.siteBillingMode.label')">
+              <Select
+                class="set-select"
+                :modelValue="siteBillingMode"
+                :options="siteBillingModeOptions"
+                :aria-label="t('admin.settings.features.siteBillingMode.label')"
+                @update:modelValue="siteBillingMode = $event as SiteBillingMode"
+              />
+              <p class="set-meta">{{ siteBillingModeHint }}</p>
+            </SettingsRow>
+        </SettingsSection>
 
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.pluginManagement.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.pluginManagement.description') }}
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between gap-4">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.pluginManagement.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.pluginManagement.enabledHint') }}
-                </p>
-              </div>
+        <SettingsSection :title="t('admin.settings.features.pluginManagement.title')" :hint="t('admin.settings.features.pluginManagement.description')">
+          
+            <SettingsRow :label="t('admin.settings.features.pluginManagement.enabled')" :hint="t('admin.settings.features.pluginManagement.enabledHint')" control="switch">
               <Toggle v-model="form.plugin_management_enabled" />
-            </div>
-          </div>
-        </div>
+            </SettingsRow>
+        </SettingsSection>
 
-        <div class="card" data-testid="support-ticket-settings">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-support-tickets" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.supportTickets.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.supportTickets.description') }}
-            </p>
-            <p v-if="form.support_ticket_enabled" class="mt-1.5 text-xs">
-              <router-link
+        <SettingsSection data-testid="support-ticket-settings" :title="t('admin.settings.features.supportTickets.title')" :hint="t('admin.settings.features.supportTickets.description')" heading-id="settings-section-features-support-tickets">
+          <template #actions>
+            <router-link v-if="form.support_ticket_enabled"
                 to="/admin/support-tickets"
-                class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
+                class="set-link"
               >
                 {{ t('admin.settings.features.supportTickets.openPage') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between gap-4">
-              <div>
-                <label for="support-ticket-enabled" class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.supportTickets.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.enabledHint') }}
-                </p>
-              </div>
+          </template>
+          <div class="set-rows">
+            <SettingsRow label-for="support-ticket-enabled" :label="t('admin.settings.features.supportTickets.enabled')" :hint="t('admin.settings.features.supportTickets.enabledHint')" control="switch">
               <Toggle id="support-ticket-enabled" v-model="form.support_ticket_enabled" />
-            </div>
-            <div class="flex items-center justify-between gap-4">
-              <div>
-                <label for="support-chat-enabled" class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.supportTickets.chatEnabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.chatEnabledHint') }}
-                </p>
-              </div>
+            </SettingsRow>
+            <SettingsRow label-for="support-chat-enabled" :label="t('admin.settings.features.supportTickets.chatEnabled')" :hint="t('admin.settings.features.supportTickets.chatEnabledHint')" control="switch">
               <Toggle id="support-chat-enabled" v-model="form.support_chat_enabled" data-testid="support-chat-enabled" />
-            </div>
+            </SettingsRow>
             <template v-if="form.support_ticket_enabled">
-              <div class="space-y-1">
-                <label for="support-chat-welcome" class="input-label">{{ t('admin.settings.features.supportTickets.chatWelcome') }}</label>
+              <SettingsRow label-for="support-chat-welcome" :label="t('admin.settings.features.supportTickets.chatWelcome')" :hint="t('admin.settings.features.supportTickets.chatWelcomeHint', { max: SUPPORT_CHAT_WELCOME_MAX })">
                 <textarea
                   id="support-chat-welcome"
                   v-model="form.support_ticket_config.chat_welcome"
@@ -7340,12 +4940,8 @@
                   :placeholder="t('admin.settings.features.supportTickets.chatWelcomePlaceholder')"
                   data-testid="support-chat-welcome"
                 ></textarea>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.chatWelcomeHint', { max: SUPPORT_CHAT_WELCOME_MAX }) }}
-                </p>
-              </div>
-              <div class="space-y-1">
-                <label for="support-chat-retention" class="input-label">{{ t('admin.settings.features.supportTickets.chatRetention') }}</label>
+              </SettingsRow>
+              <SettingsRow label-for="support-chat-retention" :label="t('admin.settings.features.supportTickets.chatRetention')" :hint="t('admin.settings.features.supportTickets.chatRetentionHint', { min: SUPPORT_CHAT_RETENTION_MIN_DAYS, max: SUPPORT_CHAT_RETENTION_MAX_DAYS, default: SUPPORT_CHAT_RETENTION_DEFAULT_DAYS })">
                 <input
                   id="support-chat-retention"
                   v-model.number="form.support_ticket_config.chat_image_retention_days"
@@ -7356,12 +4952,8 @@
                   step="1"
                   data-testid="support-chat-retention"
                 />
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.chatRetentionHint', { min: SUPPORT_CHAT_RETENTION_MIN_DAYS, max: SUPPORT_CHAT_RETENTION_MAX_DAYS, default: SUPPORT_CHAT_RETENTION_DEFAULT_DAYS }) }}
-                </p>
-              </div>
-              <div>
-                <span class="input-label">{{ t('admin.settings.features.supportTickets.categories') }}</span>
+              </SettingsRow>
+              <SettingsRow :label="t('admin.settings.features.supportTickets.categories')" :hint="t('admin.settings.features.supportTickets.categoriesHint', { max: SUPPORT_TICKET_MAX_CATEGORIES, length: SUPPORT_TICKET_CATEGORY_MAX })">
                 <div class="space-y-2" data-testid="support-ticket-categories">
                   <div class="grid gap-2 sm:grid-cols-2">
                     <div
@@ -7396,12 +4988,8 @@
                     + {{ t('admin.settings.features.supportTickets.addCategory') }}
                   </button>
                 </div>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.categoriesHint', { max: SUPPORT_TICKET_MAX_CATEGORIES, length: SUPPORT_TICKET_CATEGORY_MAX }) }}
-                </p>
-              </div>
-              <div class="space-y-1">
-                <label for="support-ticket-max-open" class="input-label">{{ t('admin.settings.features.supportTickets.maxOpen') }}</label>
+              </SettingsRow>
+              <SettingsRow label-for="support-ticket-max-open" :label="t('admin.settings.features.supportTickets.maxOpen')" :hint="t('admin.settings.features.supportTickets.maxOpenHint', { max: SUPPORT_TICKET_MAX_OPEN_LIMIT })">
                 <input
                   id="support-ticket-max-open"
                   v-model.number="form.support_ticket_config.max_open_per_user"
@@ -7412,12 +5000,8 @@
                   step="1"
                   required
                 />
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.maxOpenHint', { max: SUPPORT_TICKET_MAX_OPEN_LIMIT }) }}
-                </p>
-              </div>
-              <div class="space-y-1">
-                <label for="support-ticket-notice" class="input-label">{{ t('admin.settings.features.supportTickets.notice') }}</label>
+              </SettingsRow>
+              <SettingsRow label-for="support-ticket-notice" :label="t('admin.settings.features.supportTickets.notice')" :hint="t('admin.settings.features.supportTickets.noticeHint', { max: SUPPORT_TICKET_NOTICE_MAX })">
                 <textarea
                   id="support-ticket-notice"
                   v-model="form.support_ticket_config.notice"
@@ -7426,124 +5010,62 @@
                   :maxlength="SUPPORT_TICKET_NOTICE_MAX"
                   :placeholder="t('admin.settings.features.supportTickets.noticePlaceholder')"
                 ></textarea>
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.supportTickets.noticeHint', { max: SUPPORT_TICKET_NOTICE_MAX }) }}
-                </p>
-              </div>
+              </SettingsRow>
             </template>
           </div>
-        </div>
+        </SettingsSection>
 
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.riskControl.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.riskControl.description') }}
-            </p>
-            <p class="mt-1.5 text-xs">
-              <router-link
+        <SettingsSection :title="t('admin.settings.features.riskControl.title')" :hint="t('admin.settings.features.riskControl.description')">
+          <template #actions>
+            <router-link
                 to="/admin/risk-control"
-                class="inline-flex items-center gap-1 text-primary-600 hover:underline dark:text-primary-400"
+                class="set-link"
               >
                 {{ t('admin.settings.features.riskControl.configureLink') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.riskControl.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.riskControl.enabledHint') }}
-                </p>
-              </div>
+          </template>
+          <div class="set-rows">
+            <SettingsRow :label="t('admin.settings.features.riskControl.enabled')" :hint="t('admin.settings.features.riskControl.enabledHint')" control="switch">
               <Toggle v-model="form.risk_control_enabled" />
-            </div>
+            </SettingsRow>
 
-            <div>
-              <label class="input-label">
-                {{ t('admin.settings.features.riskControl.riskControlUserAllowlist') }}
-              </label>
+            <SettingsRow :label="t('admin.settings.features.riskControl.riskControlUserAllowlist')" :hint="t('admin.settings.features.riskControl.riskControlUserAllowlistHint')">
               <OpenAIFastPolicyUserSelector
                 v-model="riskControlAllowlistedUserIds"
               />
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {{ t('admin.settings.features.riskControl.riskControlUserAllowlistHint') }}
-              </p>
-            </div>
+            </SettingsRow>
 
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.riskControl.cyberSessionBlock') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.riskControl.cyberSessionBlockHint') }}
-                </p>
-              </div>
+            <SettingsRow :label="t('admin.settings.features.riskControl.cyberSessionBlock')" :hint="t('admin.settings.features.riskControl.cyberSessionBlockHint')" control="switch">
               <Toggle v-model="form.cyber_session_block_enabled" />
-            </div>
+            </SettingsRow>
 
-            <div v-if="form.cyber_session_block_enabled">
-              <label class="input-label">
-                {{ t('admin.settings.features.riskControl.cyberSessionBlockTTL') }}
-                <span class="text-red-500">*</span>
-              </label>
+            <SettingsRow v-if="form.cyber_session_block_enabled">
+              <template #label>{{ t('admin.settings.features.riskControl.cyberSessionBlockTTL') }}
+                <span class="text-red-500">*</span></template>
               <input
                 v-model.number="form.cyber_session_block_ttl_seconds"
                 type="number"
                 min="1"
                 class="input"
               />
-            </div>
+            </SettingsRow>
           </div>
-        </div>
+        </SettingsSection>
 
         <!-- Affiliate (邀请返利) feature card -->
-        <div class="card">
-          <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.settings.features.affiliate.title') }}
-            </h2>
-            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {{ t('admin.settings.features.affiliate.description') }}
-            </p>
-          </div>
-          <div class="space-y-5 p-6">
-            <div class="flex items-center justify-between">
-              <div>
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.affiliate.enabled') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.settings.features.affiliate.enabledHint') }}
-                </p>
-              </div>
+        <SettingsSection :title="t('admin.settings.features.affiliate.title')" :hint="t('admin.settings.features.affiliate.description')">
+          
+            <SettingsRow :label="t('admin.settings.features.affiliate.enabled')" :hint="t('admin.settings.features.affiliate.enabledHint')" control="switch">
               <Toggle v-model="form.affiliate_enabled" />
-            </div>
+            </SettingsRow>
 
             <div v-if="form.affiliate_enabled" class="space-y-6">
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    {{ t('admin.settings.features.affiliate.adminRechargeRebate') }}
-                  </label>
-                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t('admin.settings.features.affiliate.adminRechargeRebateHint') }}
-                  </p>
-                </div>
+              <SettingsRow :label="t('admin.settings.features.affiliate.adminRechargeRebate')" :hint="t('admin.settings.features.affiliate.adminRechargeRebateHint')" control="switch">
                 <Toggle v-model="form.affiliate_admin_recharge_enabled" />
-              </div>
+              </SettingsRow>
 
-              <div>
-                <label class="input-label">
-                  {{ t('admin.settings.features.affiliate.rebateRate') }}
-                </label>
+              <SettingsRow :label="t('admin.settings.features.affiliate.rebateRate')" :hint="t('admin.settings.features.affiliate.rebateRateHint')">
                 <div class="relative">
                   <input
                     v-model.number="form.affiliate_rebate_rate"
@@ -7556,15 +5078,9 @@
                   />
                   <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span>
                 </div>
-                <p class="mt-1 text-xs text-gray-400">
-                  {{ t('admin.settings.features.affiliate.rebateRateHint') }}
-                </p>
-              </div>
+              </SettingsRow>
 
-              <div>
-                <label class="input-label">
-                  {{ t('admin.settings.features.affiliate.freezeHours') }}
-                </label>
+              <SettingsRow :label="t('admin.settings.features.affiliate.freezeHours')" :hint="t('admin.settings.features.affiliate.freezeHoursDesc')">
                 <input
                   v-model.number="form.affiliate_rebate_freeze_hours"
                   type="number"
@@ -7573,15 +5089,9 @@
                   max="720"
                   class="input"
                 />
-                <p class="mt-1 text-xs text-gray-400">
-                  {{ t('admin.settings.features.affiliate.freezeHoursDesc') }}
-                </p>
-              </div>
+              </SettingsRow>
 
-              <div>
-                <label class="input-label">
-                  {{ t('admin.settings.features.affiliate.durationDays') }}
-                </label>
+              <SettingsRow :label="t('admin.settings.features.affiliate.durationDays')" :hint="t('admin.settings.features.affiliate.durationDaysDesc')">
                 <input
                   v-model.number="form.affiliate_rebate_duration_days"
                   type="number"
@@ -7590,15 +5100,9 @@
                   max="3650"
                   class="input"
                 />
-                <p class="mt-1 text-xs text-gray-400">
-                  {{ t('admin.settings.features.affiliate.durationDaysDesc') }}
-                </p>
-              </div>
+              </SettingsRow>
 
-              <div>
-                <label class="input-label">
-                  {{ t('admin.settings.features.affiliate.perInviteeCap') }}
-                </label>
+              <SettingsRow :label="t('admin.settings.features.affiliate.perInviteeCap')" :hint="t('admin.settings.features.affiliate.perInviteeCapDesc')">
                 <input
                   v-model.number="form.affiliate_rebate_per_invitee_cap"
                   type="number"
@@ -7606,32 +5110,23 @@
                   min="0"
                   class="input"
                 />
-                <p class="mt-1 text-xs text-gray-400">
-                  {{ t('admin.settings.features.affiliate.perInviteeCapDesc') }}
-                </p>
-              </div>
+              </SettingsRow>
 
               <!-- 专属用户管理 -->
-              <div class="border-t border-gray-100 pt-6 dark:border-dark-700">
-                <div class="mb-3 flex items-center justify-between">
-                  <div>
-                    <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
-                      {{ t('admin.settings.features.affiliate.customUsers.title') }}
-                    </h3>
-                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                      {{ t('admin.settings.features.affiliate.customUsers.description') }}
-                    </p>
-                  </div>
+              <div class="set-sub">
+                <div class="set-block__head">
+                  <h3 class="set-sub__title">{{ t('admin.settings.features.affiliate.customUsers.title') }}<SettingsHint :text="t('admin.settings.features.affiliate.customUsers.description')" /></h3>
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                     @click="openAffiliateModal(null)"
                   >
-                    + {{ t('admin.settings.features.affiliate.customUsers.addButton') }}
+                    <Icon name="plus" size="sm" />
+                    {{ t('admin.settings.features.affiliate.customUsers.addButton') }}
                   </button>
                 </div>
 
-                <div class="mb-3 flex items-center gap-2">
+                <div class="set-inline-acts set-inline-acts--field set-table-tools">
                   <input
                     v-model="affiliateState.search"
                     type="text"
@@ -7649,7 +5144,7 @@
                   </button>
                 </div>
 
-                <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-dark-700">
+                <div class="set-table-wrap">
                   <table class="min-w-full divide-y divide-gray-200 dark:divide-dark-700">
                     <thead class="bg-gray-50 dark:bg-dark-800">
                       <tr>
@@ -7660,11 +5155,11 @@
                             @change="toggleAffiliateSelectAll"
                           />
                         </th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.email') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.username') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.code') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.email') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.username') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.code') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
@@ -7701,12 +5196,12 @@
                         </td>
                         <td class="px-3 py-2 text-sm">
                           <div class="flex items-center gap-2">
-                            <button type="button" class="text-primary-600 hover:underline" @click="openAffiliateModal(entry)">
+                            <button type="button" class="btn btn-ghost btn-sm" @click="openAffiliateModal(entry)">
                               {{ t('common.edit') }}
                             </button>
                             <button
                               type="button"
-                              class="text-red-600 hover:underline"
+                              class="btn btn-ghost btn-sm set-danger-btn"
                               @click="askResetAffiliateUser(entry)"
                             >
                               {{ t('common.delete') }}
@@ -7744,278 +5239,170 @@
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+        </SettingsSection>
 
         <!-- Affiliate add/edit modal -->
-        <Teleport to="body">
-          <div
-            v-if="affiliateModal.open"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            @click.self="closeAffiliateModal"
-            ref="affiliateEditRef"
-            :style="{ zIndex: affiliateEditLayer.zIndex.value, outline: 'none' }"
-            tabindex="-1"
-            @keydown.tab="affiliateEditLayer.trapTab"
-            role="dialog"
-            aria-modal="true"
-            :aria-labelledby="affiliateEditTitleId"
-          >
-            <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl dark:bg-dark-900">
-              <h3 :id="affiliateEditTitleId" class="mb-4 text-lg font-semibold">
-                {{ affiliateModal.mode === 'add' ? t('admin.settings.features.affiliate.modal.addTitle') : t('admin.settings.features.affiliate.modal.editTitle') }}
-              </h3>
-              <div class="space-y-4">
-                <div v-if="affiliateModal.mode === 'add'">
-                  <label class="input-label">{{ t('admin.settings.features.affiliate.modal.userLabel') }}</label>
-                  <!-- Chip showing the picked user; clicking it re-opens the search -->
-                  <div
-                    v-if="affiliateModal.selectedUser"
-                    class="flex items-center justify-between rounded-md border border-primary-200 bg-primary-50 px-3 py-2 dark:border-primary-700/50 dark:bg-primary-900/20"
-                  >
-                    <div class="text-sm">
-                      <span class="font-medium text-gray-900 dark:text-white">{{ affiliateModal.selectedUser.email }}</span>
-                      <span class="ml-1 text-xs text-gray-500">({{ affiliateModal.selectedUser.username }})</span>
-                    </div>
-                    <button
-                      type="button"
-                      class="text-lg leading-none text-gray-400 hover:text-red-600"
-                      :title="t('admin.settings.features.affiliate.modal.changeUser')"
-                      @click="clearSelectedAffiliateUser"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <!-- Search input + result dropdown — hidden once a selection is made -->
-                  <template v-else>
-                    <input
-                      v-model="affiliateModal.userQuery"
-                      type="text"
-                      class="input"
-                      :placeholder="t('admin.settings.features.affiliate.modal.userPlaceholder')"
-                      @input="onAffiliateUserSearchInput"
-                    />
-                    <div
-                      v-if="affiliateModal.userResults.length > 0"
-                      class="mt-1 max-h-40 overflow-y-auto rounded border border-gray-200 dark:border-dark-700"
-                    >
-                      <button
-                        v-for="u in affiliateModal.userResults"
-                        :key="u.id"
-                        type="button"
-                        class="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-800"
-                        @click="selectAffiliateUser(u)"
-                      >
-                        {{ u.email }} <span class="text-xs text-gray-500">({{ u.username }})</span>
-                      </button>
-                    </div>
-                  </template>
-                </div>
-                <div v-else>
-                  <label class="input-label">{{ t('admin.settings.features.affiliate.modal.userLabel') }}</label>
-                  <input
-                    type="text"
-                    class="input"
-                    :value="affiliateModal.editingEntry ? affiliateModal.editingEntry.email : ''"
-                    disabled
-                  />
-                </div>
-
-                <div>
-                  <label class="input-label">{{ t('admin.settings.features.affiliate.modal.codeLabel') }}</label>
-                  <input
-                    v-model="affiliateModal.code"
-                    type="text"
-                    class="input font-mono"
-                    :placeholder="t('admin.settings.features.affiliate.modal.codePlaceholder')"
-                    maxlength="32"
-                  />
-                  <p class="mt-1 text-xs text-gray-400">
-                    {{ t('admin.settings.features.affiliate.modal.codeHint') }}
-                  </p>
-                </div>
-
-                <div>
-                  <label class="input-label">{{ t('admin.settings.features.affiliate.modal.rateLabel') }}</label>
-                  <div class="relative">
-                    <input
-                      v-model="affiliateModal.rate"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max="100"
-                      class="input pr-8"
-                      :placeholder="t('admin.settings.features.affiliate.modal.ratePlaceholder')"
-                    />
-                    <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span>
-                  </div>
-                  <p class="mt-1 text-xs text-gray-400">
-                    {{ t('admin.settings.features.affiliate.modal.rateHint') }}
-                  </p>
-                </div>
-              </div>
-
-              <div class="mt-6 flex items-center justify-between gap-3">
-                <p
-                  v-if="!affiliateModalCanSubmit"
-                  class="text-xs text-gray-500 dark:text-gray-400"
-                >
-                  {{ t('admin.settings.features.affiliate.modal.errorEmpty') }}
-                </p>
-                <span v-else></span>
-                <div class="flex gap-2">
-                  <button type="button" class="btn btn-secondary" @click="closeAffiliateModal">
-                    {{ t('common.cancel') }}
-                  </button>
+        <BaseDialog :show="affiliateModal.open" :title="affiliateModal.mode === 'add' ? t('admin.settings.features.affiliate.modal.addTitle') : t('admin.settings.features.affiliate.modal.editTitle')" close-on-click-outside @close="closeAffiliateModal">
+          <div class="set-desk set-dlg">
+            <div class="set-rows">
+              <div class="set-sub" v-if="affiliateModal.mode === 'add'">
+                <h3 class="set-sub__title">{{ t('admin.settings.features.affiliate.modal.userLabel') }}</h3>
+                <!-- Chip showing the picked user; clicking it re-opens the search -->
+                <SettingsRow v-if="affiliateModal.selectedUser" :label="affiliateModal.selectedUser.email">
                   <button
                     type="button"
-                    class="btn btn-primary"
-                    :disabled="affiliateModal.saving || !affiliateModalCanSubmit"
-                    @click="submitAffiliateModal"
+                    class="text-lg leading-none text-gray-400 hover:text-red-600"
+                    :title="t('admin.settings.features.affiliate.modal.changeUser')"
+                    @click="clearSelectedAffiliateUser"
                   >
-                    {{ affiliateModal.saving ? t('common.saving') : t('common.save') }}
+                    ×
                   </button>
-                </div>
+                  <span class="ml-1 text-xs text-gray-500">({{ affiliateModal.selectedUser.username }})</span>
+                </SettingsRow>
+                <!-- Search input + result dropdown — hidden once a selection is made -->
+                <template v-else>
+                  <input
+                    v-model="affiliateModal.userQuery"
+                    type="text"
+                    class="input"
+                    :placeholder="t('admin.settings.features.affiliate.modal.userPlaceholder')"
+                    @input="onAffiliateUserSearchInput"
+                  />
+                  <div
+                    v-if="affiliateModal.userResults.length > 0"
+                    class="mt-1 max-h-40 overflow-y-auto rounded border border-gray-200 dark:border-dark-700"
+                  >
+                    <button
+                      v-for="u in affiliateModal.userResults"
+                      :key="u.id"
+                      type="button"
+                      class="w-full px-3 py-1.5 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-800"
+                      @click="selectAffiliateUser(u)"
+                    >
+                      {{ u.email }} <span class="text-xs text-gray-500">({{ u.username }})</span>
+                    </button>
+                  </div>
+                </template>
               </div>
+              <SettingsRow v-else :label="t('admin.settings.features.affiliate.modal.userLabel')">
+                <input
+                  type="text"
+                  class="input"
+                  :value="affiliateModal.editingEntry ? affiliateModal.editingEntry.email : ''"
+                  disabled
+                />
+              </SettingsRow>
+
+              <SettingsRow :label="t('admin.settings.features.affiliate.modal.codeLabel')" :hint="t('admin.settings.features.affiliate.modal.codeHint')">
+                <input
+                  v-model="affiliateModal.code"
+                  type="text"
+                  class="input font-mono"
+                  :placeholder="t('admin.settings.features.affiliate.modal.codePlaceholder')"
+                  maxlength="32"
+                />
+              </SettingsRow>
+
+              <SettingsRow :label="t('admin.settings.features.affiliate.modal.rateLabel')" :hint="t('admin.settings.features.affiliate.modal.rateHint')">
+                <div class="relative">
+                  <input
+                    v-model="affiliateModal.rate"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    max="100"
+                    class="input pr-8"
+                    :placeholder="t('admin.settings.features.affiliate.modal.ratePlaceholder')"
+                  />
+                  <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span>
+                </div>
+              </SettingsRow>
             </div>
           </div>
-        </Teleport>
+          <template #footer>
+            <div class="fd-foot">
+              <p v-if="!affiliateModalCanSubmit" class="fd-foot__msg">{{ t('admin.settings.features.affiliate.modal.errorEmpty') }}</p>
+              <button type="button" class="btn btn-secondary" @click="closeAffiliateModal">{{ t('common.cancel') }}</button>
+              <button type="button" class="btn btn-primary" :disabled="affiliateModal.saving || !affiliateModalCanSubmit" @click="submitAffiliateModal">
+                {{ affiliateModal.saving ? t('common.saving') : t('common.save') }}
+              </button>
+            </div>
+          </template>
+        </BaseDialog>
 
         <!-- Affiliate batch rate modal -->
-        <Teleport to="body">
-          <div
-            v-if="affiliateBatchModal.open"
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-            @click.self="affiliateBatchModal.open = false"
-            ref="affiliateBatchRef"
-            :style="{ zIndex: affiliateBatchLayer.zIndex.value, outline: 'none' }"
-            tabindex="-1"
-            @keydown.tab="affiliateBatchLayer.trapTab"
-            role="dialog"
-            aria-modal="true"
-            :aria-labelledby="affiliateBatchTitleId"
-          >
-            <div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl dark:bg-dark-900">
-              <h3 :id="affiliateBatchTitleId" class="mb-4 text-lg font-semibold">
-                {{ t('admin.settings.features.affiliate.batchModal.title', { count: affiliateState.selected.length }) }}
-              </h3>
-              <p class="mb-4 text-sm text-gray-500">
-                {{ t('admin.settings.features.affiliate.batchModal.hint') }}
-              </p>
-              <div class="relative">
-                <input
-                  v-model="affiliateBatchModal.rate"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  max="100"
-                  class="input pr-8"
-                  :placeholder="t('admin.settings.features.affiliate.batchModal.placeholder')"
-                />
-                <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span>
-              </div>
-              <p class="mt-2 text-xs text-gray-400">
-                {{ t('admin.settings.features.affiliate.batchModal.clearHint') }}
-              </p>
-              <div class="mt-6 flex justify-end gap-2">
-                <button type="button" class="btn btn-secondary" @click="affiliateBatchModal.open = false">
-                  {{ t('common.cancel') }}
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  :disabled="affiliateBatchModal.saving"
-                  @click="submitAffiliateBatchModal"
-                >
-                  {{ affiliateBatchModal.saving ? t('common.saving') : t('common.save') }}
-                </button>
-              </div>
+        <BaseDialog :show="affiliateBatchModal.open" :title="t('admin.settings.features.affiliate.batchModal.title', { count: affiliateState.selected.length })" close-on-click-outside @close="affiliateBatchModal.open = false">
+          <div class="set-desk set-dlg">
+            <p class="mb-4 text-sm text-gray-500">
+              {{ t('admin.settings.features.affiliate.batchModal.hint') }}
+            </p>
+            <div class="relative">
+              <input
+                v-model="affiliateBatchModal.rate"
+                type="number"
+                step="0.01"
+                min="0"
+                max="100"
+                class="input pr-8"
+                :placeholder="t('admin.settings.features.affiliate.batchModal.placeholder')"
+              />
+              <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">%</span>
             </div>
+            <p class="mt-2 text-xs text-gray-400">
+              {{ t('admin.settings.features.affiliate.batchModal.clearHint') }}
+            </p>
           </div>
-        </Teleport>
+          <template #footer>
+            <button type="button" class="btn btn-secondary" @click="affiliateBatchModal.open = false">{{ t('common.cancel') }}</button>
+            <button type="button" class="btn btn-primary" :disabled="affiliateBatchModal.saving" @click="submitAffiliateBatchModal">
+              {{ affiliateBatchModal.saving ? t('common.saving') : t('common.save') }}
+            </button>
+          </template>
+        </BaseDialog>
 
         </div><!-- /Tab: Features -->
 
         <!-- Tab: Email -->
         <!-- Tab: Payment -->
-        <div v-show="activeTab === 'payment'" class="space-y-6">
+        <div v-show="activeTab === 'payment'" class="set-group" data-settings-group="payment">
           <!-- Payment System Settings -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.payment.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.payment.description") }}
-                <a
+          <SettingsSection :title='t("admin.settings.payment.title")' :hint='t("admin.settings.payment.description")'>
+            <template #actions>
+              <a
                   :href="paymentGuideHref"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="ml-2 inline-flex items-center text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+                  class="set-link"
                 >
-                  <svg
-                    class="mr-0.5 h-3.5 w-3.5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                    />
-                  </svg>
+                  
                   {{ t("admin.settings.payment.configGuide") }}
                 </a>
-              </p>
-            </div>
-            <div class="space-y-4 p-6">
+            </template>
+            <div class="set-rows">
               <!-- Enable toggle -->
-              <div class="flex items-center justify-between">
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.payment.enabled")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.payment.enabledHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.payment.enabled")' :hint='t("admin.settings.payment.enabledHint")' control="switch">
                 <Toggle v-model="form.payment_enabled" />
-              </div>
+              </SettingsRow>
               <template v-if="form.payment_enabled">
                 <!-- Row 1: Product name -->
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.productNamePrefix")
-                    }}</label
-                    ><input
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.payment.productNamePrefix")'><input
                       v-model="form.payment_product_name_prefix"
                       type="text"
                       class="input"
                       placeholder="XY2API"
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.productNameSuffix")
-                    }}</label
-                    ><input
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.productNameSuffix")'><input
                       v-model="form.payment_product_name_suffix"
                       type="text"
                       class="input"
                       placeholder="CNY"
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.preview")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.preview")'>
                     <div
-                      class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300"
+                      class="set-note"
                     >
                       {{
                         (form.payment_product_name_prefix || "XY2API") +
@@ -8023,15 +5410,11 @@
                         (form.payment_product_name_suffix || "CNY")
                       }}
                     </div>
-                  </div>
+                  </SettingsRow>
                 </div>
                 <!-- Row 2: Balance toggle + amounts -->
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.minAmount")
-                    }}</label
-                    ><input
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.payment.minAmount")'><input
                       :value="form.payment_min_amount || ''"
                       @input="
                         form.payment_min_amount =
@@ -8045,12 +5428,8 @@
                       class="input"
                       :placeholder="t('admin.settings.payment.noLimit')"
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.maxAmount")
-                    }}</label
-                    ><input
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.maxAmount")'><input
                       :value="form.payment_max_amount || ''"
                       @input="
                         form.payment_max_amount =
@@ -8064,12 +5443,8 @@
                       class="input"
                       :placeholder="t('admin.settings.payment.noLimit')"
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.dailyLimit")
-                    }}</label
-                    ><input
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.dailyLimit")'><input
                       :value="form.payment_daily_limit || ''"
                       @input="
                         form.payment_daily_limit =
@@ -8083,11 +5458,8 @@
                       class="input"
                       :placeholder="t('admin.settings.payment.noLimit')"
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.balanceRechargeMultiplier")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.balanceRechargeMultiplier")' :hint='t( "admin.settings.payment.balanceRechargeMultiplierHint", )'>
                     <input
                       :value="form.payment_balance_recharge_multiplier || ''"
                       @input="
@@ -8101,13 +5473,7 @@
                       min="0.01"
                       class="input"
                     />
-                    <p class="mt-0.5 text-xs text-gray-400">
-                      {{
-                        t(
-                          "admin.settings.payment.balanceRechargeMultiplierHint",
-                        )
-                      }}
-                    </p>
+                    
                     <p
                       class="mt-1 text-xs font-medium text-primary-600 dark:text-primary-400"
                     >
@@ -8120,11 +5486,8 @@
                         })
                       }}
                     </p>
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.subscriptionUsdToCnyRate")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.subscriptionUsdToCnyRate")' :hint='t("admin.settings.payment.subscriptionUsdToCnyRateHint")'>
                     <input
                       :value="form.payment_subscription_usd_to_cny_rate || ''"
                       @input="
@@ -8143,16 +5506,8 @@
                         )
                       "
                     />
-                    <p class="mt-0.5 text-xs text-gray-400">
-                      {{
-                        t("admin.settings.payment.subscriptionUsdToCnyRateHint")
-                      }}
-                    </p>
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.rechargeFeeRate")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.rechargeFeeRate")' :hint='t("admin.settings.payment.rechargeFeeRateHint")'>
                     <div class="relative">
                       <input
                         :value="form.payment_recharge_fee_rate ?? ''"
@@ -8181,9 +5536,7 @@
                         >%</span
                       >
                     </div>
-                    <p class="mt-0.5 text-xs text-gray-400">
-                      {{ t("admin.settings.payment.rechargeFeeRateHint") }}
-                    </p>
+                    
                     <p
                       v-if="(Number(form.payment_recharge_fee_rate) || 0) > 0"
                       class="mt-1 text-xs font-medium text-primary-600 dark:text-primary-400"
@@ -8196,22 +5549,17 @@
                         })
                       }}
                     </p>
-                  </div>
-                  <div>
-                    <label class="input-label"
-                      >{{ t("admin.settings.payment.orderTimeout") }}
-                      <span class="text-red-500">*</span></label
-                    ><input
+                  </SettingsRow>
+                  <SettingsRow :hint='t("admin.settings.payment.orderTimeoutHint")'>
+                    <template #label>{{ t("admin.settings.payment.orderTimeout") }}
+                      <span class="text-red-500">*</span></template><input
                       v-model.number="form.payment_order_timeout_minutes"
                       type="number"
                       min="1"
                       class="input"
                       required
                     />
-                    <p class="mt-0.5 text-xs text-gray-400">
-                      {{ t("admin.settings.payment.orderTimeoutHint") }}
-                    </p>
-                  </div>
+                  </SettingsRow>
                 </div>
                 <!-- Row 3: Pending orders + load balance + cancel rate limit (all in one row) -->
                 <div class="flex flex-wrap items-end gap-4">
@@ -8226,20 +5574,14 @@
                       class="input"
                     />
                   </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.loadBalanceStrategy")
-                    }}</label>
+                  <SettingsRow :label='t("admin.settings.payment.loadBalanceStrategy")'>
                     <Select
                       v-model="form.payment_load_balance_strategy"
                       :options="loadBalanceOptions"
                       class="w-40"
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.cancelRateLimit")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.cancelRateLimit")'>
                     <div class="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -8285,7 +5627,7 @@
                         type="number"
                         min="1"
                         required
-                        class="input w-14 text-center"
+                        class="input w-24 text-center"
                         :disabled="!form.payment_cancel_rate_limit_enabled"
                       />
                       <Select
@@ -8310,7 +5652,7 @@
                         type="number"
                         min="1"
                         required
-                        class="input w-14 text-center"
+                        class="input w-24 text-center"
                         :disabled="!form.payment_cancel_rate_limit_enabled"
                       />
                       <span
@@ -8325,11 +5667,8 @@
                         }}</span
                       >
                     </div>
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.alipayForceQRCode")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.alipayForceQRCode")'>
                     <div class="flex items-center gap-2">
                       <button
                         type="button"
@@ -8357,11 +5696,8 @@
                         t("admin.settings.payment.alipayForceQRCodeHint")
                       }}</span>
                     </div>
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.alipayMobilePrecreateDeepLink")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.alipayMobilePrecreateDeepLink")'>
                     <div class="flex items-center gap-2">
                       <button
                         type="button"
@@ -8389,13 +5725,10 @@
                         t("admin.settings.payment.alipayMobilePrecreateDeepLinkHint")
                       }}</span>
                     </div>
-                  </div>
+                  </SettingsRow>
                 </div>
                 <!-- Row 4: Enabled payment types (provider badges like sub2apipay) -->
-                <div>
-                  <label class="input-label">{{
-                    t("admin.settings.payment.enabledPaymentTypes")
-                  }}</label>
+                <SettingsRow :label='t("admin.settings.payment.enabledPaymentTypes")'>
                   <div class="mt-1.5 flex flex-wrap gap-2">
                     <button
                       v-for="pt in allPaymentTypes.filter(pt => pt.value !== 'stripe' && pt.value !== 'stripe_hosted')"
@@ -8437,13 +5770,10 @@
                       </svg>
                     </a>
                   </p>
-                </div>
+                </SettingsRow>
                 <!-- Row 5: Help image + text -->
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.helpImage")
-                    }}</label>
+                <div class="set-rows">
+                  <SettingsRow :label='t("admin.settings.payment.helpImage")'>
                     <ImageUpload
                       v-model="form.payment_help_image_url"
                       :upload-label="t('admin.settings.site.uploadImage')"
@@ -8452,11 +5782,8 @@
                         t('admin.settings.payment.helpImagePlaceholder')
                       "
                     />
-                  </div>
-                  <div>
-                    <label class="input-label">{{
-                      t("admin.settings.payment.helpText")
-                    }}</label>
+                  </SettingsRow>
+                  <SettingsRow :label='t("admin.settings.payment.helpText")'>
                     <textarea
                       v-model="form.payment_help_text"
                       rows="3"
@@ -8465,11 +5792,11 @@
                         t('admin.settings.payment.helpTextPlaceholder')
                       "
                     ></textarea>
-                  </div>
+                  </SettingsRow>
                 </div>
               </template>
             </div>
-          </div>
+          </SettingsSection>
 
           <!-- 充值优惠阶梯（独立卡片，与服务商管理同级） -->
           <RechargeBonusTierEditor
@@ -8498,41 +5825,23 @@
           />
         </div>
 
-        <div v-show="activeTab === 'email'" class="space-y-6">
+        <div v-show="activeTab === 'email'" class="set-group" data-settings-group="email">
           <!-- Email disabled hint - show when email_verify_enabled is off -->
-          <div v-if="!form.email_verify_enabled" class="card">
-            <div class="p-6">
-              <div class="flex items-start gap-3">
-                <Icon
-                  name="mail"
-                  size="md"
-                  class="mt-0.5 flex-shrink-0 text-gray-400 dark:text-gray-500"
-                />
-                <div>
-                  <h3 class="font-medium text-gray-900 dark:text-white">
-                    {{ t("admin.settings.emailTabDisabledTitle") }}
-                  </h3>
-                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.emailTabDisabledHint") }}
-                  </p>
-                </div>
-              </div>
+          <SettingsSection
+            v-if="!form.email_verify_enabled"
+            :title="t('admin.settings.emailTabDisabledTitle')"
+          >
+            <div class="empty set-empty-state">
+              <p class="empty__t">{{ t("admin.settings.emailTabDisabledHint") }}</p>
+              <button type="button" class="btn btn-secondary btn-sm" @click="activeTab = 'security'">
+                {{ t("admin.settings.tabs.security") }}
+              </button>
             </div>
-          </div>
+          </SettingsSection>
 
           <!-- SMTP Settings - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
-            <div
-              class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <div>
-                <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                  {{ t("admin.settings.smtp.title") }}
-                </h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.smtp.description") }}
-                </p>
-              </div>
+          <SettingsSection v-if="form.email_verify_enabled" :title='t("admin.settings.smtp.title")' :hint='t("admin.settings.smtp.description")'>
+            <template #actions>
               <button
                 type="button"
                 @click="testSmtpConnection"
@@ -8565,28 +5874,18 @@
                     : t("admin.settings.smtp.testConnection")
                 }}
               </button>
-            </div>
-            <div class="space-y-6 p-6">
-              <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.smtp.host") }}
-                  </label>
+            </template>
+            
+              <div class="set-rows">
+                <SettingsRow :label='t("admin.settings.smtp.host")'>
                   <input
                     v-model="form.smtp_host"
                     type="text"
                     class="input"
                     :placeholder="t('admin.settings.smtp.hostPlaceholder')"
                   />
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.smtp.port") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.smtp.port")'>
                   <input
                     v-model.number="form.smtp_port"
                     type="number"
@@ -8595,26 +5894,16 @@
                     class="input"
                     :placeholder="t('admin.settings.smtp.portPlaceholder')"
                   />
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.smtp.username") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.smtp.username")'>
                   <input
                     v-model="form.smtp_username"
                     type="text"
                     class="input"
                     :placeholder="t('admin.settings.smtp.usernamePlaceholder')"
                   />
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.smtp.password") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.smtp.password")' :hint='form.smtp_password_configured ? t("admin.settings.smtp.passwordConfiguredHint") : t("admin.settings.smtp.passwordHint")'>
                   <input
                     v-model="form.smtp_password"
                     type="password"
@@ -8630,72 +5919,34 @@
                         : t('admin.settings.smtp.passwordPlaceholder')
                     "
                   />
-                  <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                    {{
-                      form.smtp_password_configured
-                        ? t("admin.settings.smtp.passwordConfiguredHint")
-                        : t("admin.settings.smtp.passwordHint")
-                    }}
-                  </p>
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.smtp.fromEmail") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.smtp.fromEmail")'>
                   <input
                     v-model="form.smtp_from_email"
                     type="email"
                     class="input"
                     :placeholder="t('admin.settings.smtp.fromEmailPlaceholder')"
                   />
-                </div>
-                <div>
-                  <label
-                    class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.smtp.fromName") }}
-                  </label>
+                </SettingsRow>
+                <SettingsRow :label='t("admin.settings.smtp.fromName")'>
                   <input
                     v-model="form.smtp_from_name"
                     type="text"
                     class="input"
                     :placeholder="t('admin.settings.smtp.fromNamePlaceholder')"
                   />
-                </div>
+                </SettingsRow>
               </div>
 
               <!-- Use TLS Toggle -->
-              <div
-                class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
-              >
-                <div>
-                  <label class="font-medium text-gray-900 dark:text-white">{{
-                    t("admin.settings.smtp.useTls")
-                  }}</label>
-                  <p class="text-sm text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.smtp.useTlsHint") }}
-                  </p>
-                </div>
+              <SettingsRow :label='t("admin.settings.smtp.useTls")' :hint='t("admin.settings.smtp.useTlsHint")' control="switch">
                 <Toggle v-model="form.smtp_use_tls" />
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- Send Test Email - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.testEmail.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.testEmail.description") }}
-              </p>
-            </div>
-            <div class="p-6">
+          <SettingsSection v-if="form.email_verify_enabled" :title='t("admin.settings.testEmail.title")' :hint='t("admin.settings.testEmail.description")'>
+            
               <div class="flex items-end gap-4">
                 <div class="flex-1">
                   <label
@@ -8747,65 +5998,25 @@
                   }}
                 </button>
               </div>
-            </div>
-          </div>
+          </SettingsSection>
 
           <!-- 订阅到期提醒 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h3 class="text-base font-medium text-gray-900 dark:text-white">
-                {{ t("admin.settings.subscriptionExpiryNotify.title") }}
-              </h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.subscriptionExpiryNotify.description") }}
-              </p>
-            </div>
-            <div class="px-6 py-6">
-              <div class="flex items-center justify-between gap-4">
-                <div>
-                  <label
-                    class="mb-0 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.subscriptionExpiryNotify.enabled") }}
-                  </label>
-                  <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                    {{ t("admin.settings.subscriptionExpiryNotify.enabledHint") }}
-                  </p>
-                </div>
+          <SettingsSection :title='t("admin.settings.subscriptionExpiryNotify.title")' :hint='t("admin.settings.subscriptionExpiryNotify.description")'>
+            
+              <SettingsRow :label='t("admin.settings.subscriptionExpiryNotify.enabled")' :hint='t("admin.settings.subscriptionExpiryNotify.enabledHint")' control="switch">
                 <Toggle v-model="form.subscription_expiry_notify_enabled" />
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
 
           <EmailTemplateEditor />
 
           <!-- Balance Low Notification -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h3 class="text-base font-medium text-gray-900 dark:text-white">
-                {{ t("admin.settings.balanceNotify.title") }}
-              </h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.balanceNotify.description") }}
-              </p>
-            </div>
-            <div class="px-6 py-6 space-y-4">
-              <div class="flex items-center justify-between">
-                <label
-                  class="mb-0 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.balanceNotify.enabled") }}</label
-                >
+          <SettingsSection :title='t("admin.settings.balanceNotify.title")' :hint='t("admin.settings.balanceNotify.description")'>
+            
+              <SettingsRow :label='t("admin.settings.balanceNotify.enabled")' control="switch">
                 <Toggle v-model="form.balance_low_notify_enabled" />
-              </div>
-              <div v-if="form.balance_low_notify_enabled">
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.balanceNotify.threshold") }}</label
-                >
+              </SettingsRow>
+              <SettingsRow v-if="form.balance_low_notify_enabled" :label='t("admin.settings.balanceNotify.threshold")' :hint='t("admin.settings.balanceNotify.thresholdHint")'>
                 <div class="relative">
                   <span
                     class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -8819,53 +6030,22 @@
                     class="input pl-7"
                   />
                 </div>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.balanceNotify.thresholdHint") }}
-                </p>
-              </div>
-              <div>
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.balanceNotify.rechargeUrl") }}</label
-                >
-                <input
+              </SettingsRow>
+              <SettingsRow :label='t("admin.settings.balanceNotify.rechargeUrl")' :hint='t("admin.settings.balanceNotify.rechargeUrlHint")'>
+                <textarea
                   v-model="form.balance_low_notify_recharge_url"
-                  type="url"
-                  class="input"
-                  :placeholder="currentOrigin"
-                />
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.balanceNotify.rechargeUrlHint") }}
-                </p>
-              </div>
-            </div>
-          </div>
+                  class="input set-autogrow"
+                  :placeholder="currentOrigin" rows="1" spellcheck="false" @keydown.enter.prevent></textarea>
+              </SettingsRow>
+          </SettingsSection>
 
           <!-- Account Quota Notification -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h3 class="text-base font-medium text-gray-900 dark:text-white">
-                {{ t("admin.settings.quotaNotify.title") }}
-              </h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.quotaNotify.description") }}
-              </p>
-            </div>
-            <div class="px-6 py-6 space-y-4">
-              <div class="flex items-center justify-between">
-                <label
-                  class="mb-0 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.quotaNotify.enabled") }}</label
-                >
+          <SettingsSection :title='t("admin.settings.quotaNotify.title")' :hint='t("admin.settings.quotaNotify.description")'>
+            
+              <SettingsRow :label='t("admin.settings.quotaNotify.enabled")' control="switch">
                 <Toggle v-model="form.account_quota_notify_enabled" />
-              </div>
-              <div v-if="form.account_quota_notify_enabled">
-                <label
-                  class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.quotaNotify.emails") }}</label
-                >
+              </SettingsRow>
+              <SettingsRow v-if="form.account_quota_notify_enabled" :label='t("admin.settings.quotaNotify.emails")' :hint='t("admin.settings.quotaNotify.emailsHint")'>
                 <div class="space-y-2">
                   <div
                     v-for="(entry, index) in form.account_quota_notify_emails ||
@@ -8910,55 +6090,18 @@
                     + {{ t("admin.settings.quotaNotify.addEmail") }}
                   </button>
                 </div>
-                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.quotaNotify.emailsHint") }}
-                </p>
-              </div>
-            </div>
-          </div>
+              </SettingsRow>
+          </SettingsSection>
         </div>
         <!-- /Tab: Email -->
 
         <!-- Tab: Backup -->
-        <div v-show="activeTab === 'backup'">
+        <div v-show="activeTab === 'backup'" class="set-group" data-settings-group="backup">
           <BackupSettings />
         </div>
 
-        <!-- Save Button -->
-        <div v-show="activeTab !== 'backup'" class="flex justify-end">
-          <button
-            type="submit"
-            :disabled="saving || loadFailed"
-            class="btn btn-primary"
-          >
-            <svg
-              v-if="saving"
-              class="h-4 w-4 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle
-                class="opacity-25"
-                cx="12"
-                cy="12"
-                r="10"
-                stroke="currentColor"
-                stroke-width="4"
-              ></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            {{
-              saving
-                ? t("admin.settings.saving")
-                : t("admin.settings.saveSettings")
-            }}
-          </button>
-        </div>
       </form>
+      </SettingsDesk>
 
       <!-- Provider dialogs placed outside the settings form to prevent form submission bubbling -->
       <PaymentProviderDialog
@@ -8999,8 +6142,7 @@
 
 <script setup lang="ts">
 import CodexTicketProxyPool from '@/components/account/CodexTicketProxyPool.vue'
-import { ref, reactive, computed, nextTick, onMounted, useId, watch } from "vue";
-import { useOverlayLayer } from "@/composables/useOverlayLayer";
+import { ref, reactive, computed, nextTick, onMounted, watch } from "vue";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import { useI18n } from "vue-i18n";
 import { adminAPI } from "@/api";
@@ -9038,6 +6180,15 @@ import type {
 } from "@/types";
 import type { ProviderInstance } from "@/types/payment";
 import AppLayout from "@/components/layout/AppLayout.vue";
+import PageBar from "@/components/layout/PageBar.vue";
+import BaseDialog from "@/components/common/BaseDialog.vue";
+import "@/components/admin/listDesk/formDialog.css";
+import SettingsDesk from "@/views/admin/settings/desk/SettingsDesk.vue";
+import SettingsSection from "@/views/admin/settings/desk/SettingsSection.vue";
+import SettingsRow from "@/views/admin/settings/desk/SettingsRow.vue";
+import SettingsHint from "@/views/admin/settings/desk/SettingsHint.vue";
+import SettingsSaveBar from "@/views/admin/settings/desk/SettingsSaveBar.vue";
+import { useSettingsDirty } from "@/views/admin/settings/desk/useSettingsDirty";
 import Icon from "@/components/icons/Icon.vue";
 import {
   SUPPORT_TICKET_CATEGORY_MAX,
@@ -9066,6 +6217,7 @@ import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vu
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
 import Toggle from "@/components/common/Toggle.vue";
+import StatusDot from "@/components/common/StatusDot.vue";
 import ProxySelector from "@/components/common/ProxySelector.vue";
 import ImageUpload from "@/components/common/ImageUpload.vue";
 import BackupSettings from "@/views/admin/BackupView.vue";
@@ -9144,67 +6296,20 @@ type SettingsTab =
   | "email"
   | "backup";
 const activeTab = ref<SettingsTab>(new URLSearchParams(window.location.search).get("tab") === "gateway" ? "gateway" : "general");
-const settingsTabs = [
-  { key: "general" as SettingsTab, icon: "home" as const },
-  { key: "agreement" as SettingsTab, icon: "document" as const },
-  { key: "features" as SettingsTab, icon: "bolt" as const },
-  { key: "security" as SettingsTab, icon: "shield" as const },
-  { key: "users" as SettingsTab, icon: "user" as const },
-  { key: "gateway" as SettingsTab, icon: "server" as const },
-  { key: "payment" as SettingsTab, icon: "creditCard" as const },
-  { key: "email" as SettingsTab, icon: "mail" as const },
-  { key: "backup" as SettingsTab, icon: "database" as const },
+const settingsTabs: SettingsTab[] = [
+  "general",
+  "agreement",
+  "features",
+  "security",
+  "users",
+  "gateway",
+  "payment",
+  "email",
+  "backup",
 ];
-
-const settingsTabKeyboardActions = {
-  ArrowLeft: -1,
-  ArrowUp: -1,
-  ArrowRight: 1,
-  ArrowDown: 1,
-  Home: "first",
-  End: "last",
-} as const;
-
-function selectSettingsTab(tab: SettingsTab): void {
-  activeTab.value = tab;
-}
-
-function focusSettingsTab(tab: SettingsTab): void {
-  window.requestAnimationFrame(() => {
-    document.getElementById(`settings-tab-${tab}`)?.focus();
-  });
-}
-
-function handleSettingsTabKeydown(event: KeyboardEvent, tab: SettingsTab): void {
-  const action =
-    settingsTabKeyboardActions[
-      event.key as keyof typeof settingsTabKeyboardActions
-    ];
-  if (action === undefined) {
-    return;
-  }
-
-  event.preventDefault();
-  const currentIndex = settingsTabs.findIndex((item) => item.key === tab);
-  let nextIndex = currentIndex < 0 ? 0 : currentIndex;
-
-  if (action === "first") {
-    nextIndex = 0;
-  } else if (action === "last") {
-    nextIndex = settingsTabs.length - 1;
-  } else {
-    nextIndex =
-      (nextIndex + action + settingsTabs.length) % settingsTabs.length;
-  }
-
-  const nextTab = settingsTabs[nextIndex]?.key;
-  if (!nextTab) {
-    return;
-  }
-
-  selectSettingsTab(nextTab);
-  focusSettingsTab(nextTab);
-}
+const settingsGroups = computed(() =>
+  settingsTabs.map((key) => ({ key, label: t(`admin.settings.tabs.${key}`) })),
+);
 
 const { copyToClipboard } = useClipboard();
 
@@ -10243,7 +7348,8 @@ const wsTestQuery = ref("");
 const wsTestLoading = ref(false);
 const wsTestResult = ref<WebSearchTestResult | null>(null);
 const wsTestDialogOpen = ref(false);
-const wsTestRef = ref<HTMLElement | null>(null);
+// The web search test is a BaseDialog: its focus is held through the dialog while the test runs.
+const wsTestDialogRef = ref<InstanceType<typeof BaseDialog> | null>(null);
 
 function openTestDialog() {
   wsTestResult.value = null;
@@ -10344,7 +7450,7 @@ async function copyApiKey(idx: number) {
 async function testWebSearchProvider() {
   // The test button is disabled while the request runs: keep focus in the dialog (the button again, or the query
   // input when Enter started it) unless another layer opened above meanwhile.
-  const restoreFocus = wsTestLayer.holdFocus();
+  const restoreFocus = wsTestDialogRef.value?.holdFocus() ?? (() => {});
   wsTestLoading.value = true;
   wsTestResult.value = null;
   try {
@@ -10900,6 +8006,57 @@ interface CodexClientRow {
 const codexBlacklistRows = ref<CodexClientRow[]>([]);
 const codexWhitelistRows = ref<CodexClientRow[]>([]);
 const codexFingerprintRows = ref<FingerprintSignalRow[]>([]);
+
+// "有未保存修改" in the floating bar: everything the bar's save sends, against what was last loaded or saved
+const {
+  dirty: settingsFormDirty,
+  snapshot: settingsSnapshot,
+  markClean: markSettingsClean,
+  reset: resetSettingsDirty,
+} = useSettingsDirty(() => ({
+  form,
+  authSourceDefaults,
+  emailSuffixes: registrationEmailSuffixWhitelistTags.value,
+  pageSizes: tablePageSizeOptionsInput.value,
+  openaiFastPolicy: openaiFastPolicyForm,
+  codexBlacklist: codexBlacklistRows.value,
+  codexWhitelist: codexWhitelistRows.value,
+  codexFingerprints: codexFingerprintRows.value,
+  claudeOAuthSystemPromptBlocks: claudeOAuthSystemPromptBlocks.value,
+  webSearch: webSearchConfig,
+}));
+/**
+ * A save takes the server's answer into the page; edits made while its request ran (between the snapshots `sent` and
+ * `atAnswer`) are put back over it afterwards, field by field, so they stay on screen and read as unsaved.
+ */
+function restoreSettingsEditsSince(sent: string, atAnswer: string) {
+  const before = JSON.parse(sent) as Record<string, unknown>;
+  const after = JSON.parse(atAnswer) as Record<string, unknown>;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const objects: Record<string, Record<string, unknown>> = {
+    form: form as unknown as Record<string, unknown>,
+    authSourceDefaults: authSourceDefaults as unknown as Record<string, unknown>,
+    openaiFastPolicy: openaiFastPolicyForm as unknown as Record<string, unknown>,
+    webSearch: webSearchConfig as unknown as Record<string, unknown>,
+  };
+  for (const [part, target] of Object.entries(objects)) {
+    const was = (before[part] ?? {}) as Record<string, unknown>;
+    const is = (after[part] ?? {}) as Record<string, unknown>;
+    for (const key of Object.keys(is)) if (!same(was[key], is[key])) target[key] = is[key];
+  }
+  const lists: Record<string, { value: unknown }> = {
+    emailSuffixes: registrationEmailSuffixWhitelistTags,
+    pageSizes: tablePageSizeOptionsInput,
+    codexBlacklist: codexBlacklistRows,
+    codexWhitelist: codexWhitelistRows,
+    codexFingerprints: codexFingerprintRows,
+    claudeOAuthSystemPromptBlocks,
+  };
+  for (const [part, target] of Object.entries(lists)) if (!same(before[part], after[part])) target.value = after[part];
+}
+const settingsDirty = computed(
+  () => settingsFormDirty.value || Boolean(ttftRuleRef.value?.unsaved),
+);
 const codexFingerprintNoRequired = computed(
   () => !codexFingerprintRows.value.some((r) => r.required),
 );
@@ -11177,6 +8334,10 @@ async function loadSettings() {
   } finally {
     loading.value = false;
   }
+  // What was loaded is the "saved" state; the form's own watchers settle on the next tick
+  await nextTick();
+  if (loadFailed.value) resetSettingsDirty();
+  else markSettingsClean();
 }
 
 async function loadGroupOptions() {
@@ -11783,9 +8944,12 @@ async function saveSettings() {
     );
     appendAuthSourceDefaultsToUpdateRequest(payload, authSourceDefaults);
 
+    // What this save sends; the saved state becomes this (as the server answers it), not the page when it finishes.
+    const sentSnapshot = settingsSnapshot();
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );
+    const answerSnapshot = settingsSnapshot();
     adminSettingsStore.setUsageMetricsLocal(updated);
     for (const [key, value] of Object.entries(updated)) {
       if (key === "openai_fast_policy_settings") continue;
@@ -11863,6 +9027,12 @@ async function saveSettings() {
         }));
       openaiFastPolicyLoaded.value = true;
     }
+    // The answer taken in (the form's own watchers settle on the next tick) is what was saved; edits made meanwhile
+    // go back over it. The web search part is sent next, as it reads then.
+    await nextTick();
+    const savedSnapshot = JSON.parse(settingsSnapshot()) as Record<string, unknown>;
+    if (answerSnapshot !== sentSnapshot) restoreSettingsEditsSince(sentSnapshot, answerSnapshot);
+    savedSnapshot.webSearch = JSON.parse(JSON.stringify(webSearchConfig));
     // Save web search emulation config separately (errors handled internally)
     const wsOk = await saveWebSearchConfig();
     // 首字线三个数单独保存；放宽时先确认，失败或冲突显示在它自己的位置。
@@ -11881,6 +9051,7 @@ async function saveSettings() {
     await appStore.fetchPublicSettings(true);
     await adminSettingsStore.fetch(true);
     if (wsOk && ttftRuleOk) {
+      markSettingsClean(JSON.stringify(savedSnapshot));
       appStore.showSuccess(t("admin.settings.settingsSaved"));
     }
   } catch (error: unknown) {
@@ -13262,14 +10433,7 @@ watch(
 
 // The hand-built dialogs of this page are modal layers of the overlay stack, teleported out of #app (design spec
 // 0.2): the page is inert below them, Tab stays inside, Escape closes the top one, focus goes back to its opener.
-const wsTestTitleId = `ws-test-title-${useId()}`;
-const affiliateEditTitleId = `affiliate-edit-title-${useId()}`;
-const affiliateBatchTitleId = `affiliate-batch-title-${useId()}`;
-const wsTestLayer = useOverlayLayer(() => wsTestDialogOpen.value, { root: wsTestRef, floor: 50, onEscape: () => { wsTestDialogOpen.value = false; } });
-const affiliateEditRef = ref<HTMLElement | null>(null);
-const affiliateEditLayer = useOverlayLayer(() => affiliateModal.open, { root: affiliateEditRef, floor: 50, onEscape: () => closeAffiliateModal() });
-const affiliateBatchRef = ref<HTMLElement | null>(null);
-const affiliateBatchLayer = useOverlayLayer(() => affiliateBatchModal.open, { root: affiliateBatchRef, floor: 50, onEscape: () => { affiliateBatchModal.open = false; } });
+
 </script>
 
 <style scoped>
@@ -13281,123 +10445,5 @@ const affiliateBatchLayer = useOverlayLayer(() => affiliateBatchModal.open, { ro
 
 .default-sub-delete-btn {
   @apply h-[42px];
-}
-
-/* ============ 系统设置 Tab 导航 ============ */
-.settings-tabs-shell {
-  @apply sticky z-20 -mx-1 rounded-2xl border border-white/80 bg-white/95 p-1.5;
-  top: 4.75rem;
-  box-shadow:
-    0 12px 28px rgb(15 23 42 / 0.07),
-    0 1px 0 rgb(255 255 255 / 0.9) inset;
-}
-
-.settings-tabs-scroll {
-  @apply overflow-x-auto;
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-.settings-tabs-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.settings-tabs {
-  @apply flex min-w-max items-center gap-1;
-}
-
-.settings-tab {
-  @apply relative isolate flex h-10 min-w-[6.75rem] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-transparent px-3 text-sm font-medium text-gray-600 outline-hidden transition-colors duration-200 ease-out dark:text-gray-300;
-}
-
-@media (min-width: 768px) {
-  .settings-tabs {
-    @apply min-w-full;
-  }
-
-  .settings-tab {
-    @apply min-w-0 flex-1 basis-0 overflow-hidden px-2 text-[13px];
-  }
-
-  .settings-tab-icon {
-    @apply h-6 w-6;
-  }
-}
-
-.settings-tab::before {
-  @apply absolute inset-0 -z-10 rounded-xl opacity-0 transition-opacity duration-200;
-  content: "";
-  background: linear-gradient(135deg, rgb(248 250 252 / 0.95), rgb(241 245 249 / 0.8));
-}
-
-.settings-tab:hover::before,
-.settings-tab:focus-visible::before {
-  opacity: 1;
-}
-
-.settings-tab:focus-visible {
-  @apply ring-2 ring-primary-500/40 ring-offset-2 ring-offset-white dark:ring-offset-dark-900;
-}
-
-.settings-tab-active {
-  @apply border-primary-200/80 bg-white text-primary-700 shadow-sm dark:border-primary-400/30 dark:bg-dark-700/95 dark:text-primary-200;
-  box-shadow:
-    0 8px 18px rgb(15 23 42 / 0.08),
-    0 1px 0 rgb(255 255 255 / 0.92) inset;
-}
-
-.settings-tab-active::before {
-  opacity: 0;
-}
-
-.settings-tab-active::after {
-  position: absolute;
-  right: 0.75rem;
-  bottom: 0.25rem;
-  left: 0.75rem;
-  height: 2px;
-  border-radius: 9999px;
-  content: "";
-  background: linear-gradient(90deg, #14b8a6, #0ea5e9);
-}
-
-.settings-tab-icon {
-  @apply flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors duration-200 dark:text-gray-400;
-}
-
-.settings-tab:hover .settings-tab-icon,
-.settings-tab:focus-visible .settings-tab-icon {
-  @apply text-gray-700 dark:text-gray-200;
-}
-
-.settings-tab-active .settings-tab-icon {
-  @apply bg-primary-50 text-primary-600 dark:bg-primary-400/10 dark:text-primary-300;
-}
-
-.settings-tab-label {
-  @apply min-w-0 overflow-hidden text-ellipsis whitespace-nowrap leading-none;
-}
-</style>
-
-<style>
-/* Dark-mode overrides for the settings tabs shell. Kept in an UNSCOPED block
-   because Vue's scoped-CSS compiler was dropping the `:global(.dark) ...`
-   rules in the production build, leaving inactive tabs unreadable on dark. */
-.dark .settings-tabs-shell {
-  border-color: rgb(51 65 85 / 0.65);
-  background: rgb(15 23 42 / 0.95);
-  box-shadow:
-    0 16px 36px rgb(0 0 0 / 0.28),
-    0 1px 0 rgb(255 255 255 / 0.06) inset;
-}
-
-.dark .settings-tab::before {
-  background: linear-gradient(135deg, rgb(30 41 59 / 0.9), rgb(51 65 85 / 0.62));
-}
-
-.dark .settings-tab-active {
-  box-shadow:
-    0 12px 26px rgb(0 0 0 / 0.22),
-    0 1px 0 rgb(255 255 255 / 0.08) inset;
 }
 </style>
