@@ -70,6 +70,11 @@ export default {
     history: '累计'
   },
   ordersDesk: {
+    amountRange: '退款金额在 0.01 到 {max} 之间',
+    reasonRequired: '请填写退款原因',
+    forceRequired: '需要勾选强制退款才能继续',
+    paid: '支付 {amount}',
+    refunded: '已退 {amount}',
     search: '搜索订单号、用户',
     orderNo: '商户单号',
     credited: '入账 {amount}',

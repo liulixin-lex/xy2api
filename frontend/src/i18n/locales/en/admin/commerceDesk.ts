@@ -70,6 +70,11 @@ export default {
     history: 'Lifetime'
   },
   ordersDesk: {
+    amountRange: 'Refund between 0.01 and {max}',
+    reasonRequired: 'Enter the refund reason',
+    forceRequired: 'Tick the forced refund to go on',
+    paid: 'Paid {amount}',
+    refunded: 'Refunded {amount}',
     search: 'Search order numbers or users',
     orderNo: 'Trade no.',
     credited: 'Credited {amount}',
