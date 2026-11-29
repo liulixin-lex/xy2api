@@ -71,9 +71,10 @@
               <div v-if="enabledMethods.length >= 1" class="pd-sec">
                 <PaymentMethodSelector :methods="methodOptions" :selected="selectedMethod" @select="selectedMethod = $event" />
               </div>
-              <!-- Amount details: unfold when there is an amount and fold away when it is cleared, so nothing below jumps -->
+              <!-- Amount details: there with an amount, gone when it is cleared. The room opens and closes at once (layout
+                   never animates); only the figures fade in. -->
               <div
-                :class="['grid transition-[grid-template-rows,opacity] duration-200 ease-out', amountPayable ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0']"
+                :class="['grid transition-opacity duration-200 ease-out', amountPayable ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0']"
                 :inert="!amountPayable || undefined"
                 data-testid="recharge-summary"
               >
