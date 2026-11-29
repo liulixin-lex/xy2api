@@ -157,7 +157,7 @@
               <!-- The column is 76/84px wide with a sort arrow: a short label where the name does not fit it (English),
                    the full name in the tip and for screen readers. -->
               <span v-if="schedulableHead === column.label" data-test="schedulable-head">{{ column.label }}</span>
-              <span v-else v-tip="column.label" data-test="schedulable-head"><span aria-hidden="true">{{ schedulableHead }}</span><span class="sr-only">{{ column.label }}</span></span>
+              <span v-else v-tip="column.label" class="acol-head" data-test="schedulable-head"><span aria-hidden="true">{{ schedulableHead }}</span><span class="sr-only">{{ column.label }}</span></span>
             </template>
             <template #cell-schedulable="{ row }">
               <div class="acell">
@@ -1756,9 +1756,13 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(thead th > .dt-sort) {
   min-width: 0;
 }
-/* A two-word label wider than its column goes onto two lines in the 40px header ("Upstream / rate" in the 88/96px rate
-   column with its sort arrow, 74/82px inside the padding); the words are whole. */
+/* A header label with a tip: it sits above the sort button's cell-wide ::after (DataTable), which would otherwise take
+   its hover, so the tip shows (a click still reaches the button). A two-word label wider than its column goes onto two
+   lines in the 40px header ("Upstream / rate" in the 88/96px rate column with its sort arrow, 74/82px inside the
+   padding); the words are whole. */
 .account-table :deep(thead th .acol-head) {
+  position: relative;
+  z-index: 1;
   white-space: normal;
 }
 .account-table :deep(tbody td) {
