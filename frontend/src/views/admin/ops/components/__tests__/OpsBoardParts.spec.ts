@@ -100,6 +100,27 @@ describe('ops band', () => {
     w.unmount()
   })
 
+  it('animates the sparks when the rows change, not when the shared cursor moves', async () => {
+    const w = mountBand({ mode: 'grow' })
+    await flushPromises()
+    const spark = () => w.findAllComponents({ name: 'Spark' })[0]
+    const values = spark().props('data').values
+    expect(spark().props('mode')).toBe('grow')
+    expect(spark().props('data').cursor).toBe(1)
+    const g = crosshairGroup('ops')
+    g.publish(T0 + 1e3, 'test')
+    await new Promise((r) => setTimeout(r, 40))
+    await flushPromises()
+    expect(spark().props('data').cursor).toBe(0)
+    expect(spark().props('data').values).toBe(values)
+    expect(spark().props('mode')).toBe('none')
+    g.clear()
+    await w.setProps({ rows: rows.map((r) => ({ ...r })) })
+    await flushPromises()
+    expect(spark().props('mode')).toBe('grow')
+    w.unmount()
+  })
+
   it('keeps the realtime window inside the bar\'s range and asks for the one picked', async () => {
     const w = mountBand()
     await flushPromises()

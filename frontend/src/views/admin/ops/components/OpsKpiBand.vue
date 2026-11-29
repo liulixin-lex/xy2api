@@ -86,7 +86,7 @@
     </template>
 
     <template v-for="k in SPARK_IDS" :key="`spark-${k}`" #[`spark-${k}`]>
-      <Spark :data="sparkData(k)" :mode="sparkMode" />
+      <Spark :data="sparks.data[k]" :mode="sparks.mode[k]" />
     </template>
 
     <template #cell-health>
@@ -313,11 +313,32 @@ const cells = computed<KpiCellDef[]>(() => [
 ])
 
 const SPARK_COLOR: Record<SparkId, string> = { sla: 'var(--ink-2)', err: 'var(--ink-2)', qps: 'var(--m-request)', tps: 'var(--m-token)' }
-const sparkMode = computed<MorphMode>(() => props.mode)
-function sparkData(k: SparkId): SparkData {
+/*
+ * Spark replays its mode whenever its data object is a new one. So each spark keeps its object while its values and
+ * cursor stay, and a cursor-only change hands a new object with mode 'none': the sparks animate when the rows change,
+ * not on every move of the shared cursor (which also kept re-reading the motion tokens from computed style).
+ */
+let lastSparks: Partial<Record<SparkId, SparkData>> = {}
+const sparks = computed(() => {
   const n = props.rows.length
-  return { values: series.value[k], color: SPARK_COLOR[k], slots: Math.max(n, 2), cursor: reading.value ? hover.value : n ? n - 1 : null }
-}
+  const slots = Math.max(n, 2)
+  const cursor = reading.value ? hover.value : n ? n - 1 : null
+  const data = {} as Record<SparkId, SparkData>
+  const mode = {} as Record<SparkId, MorphMode>
+  for (const k of SPARK_IDS) {
+    const values = series.value[k]
+    const prev = lastSparks[k]
+    if (prev && prev.values === values && prev.slots === slots) {
+      data[k] = prev.cursor === cursor ? prev : { ...prev, cursor }
+      mode[k] = 'none'
+    } else {
+      data[k] = { values, color: SPARK_COLOR[k], slots, cursor }
+      mode[k] = props.mode
+    }
+  }
+  lastSparks = data
+  return { data, mode }
+})
 
 /* ---------- health ---------- */
 const score = computed<number | null>(() => {
