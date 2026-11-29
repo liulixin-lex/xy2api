@@ -59,7 +59,6 @@ export default {
     },
     promptPopover: {
       title: 'Full prompt',
-      copied: 'Prompt copied',
     },
     detail: {
       aggregatedResult: 'Combined results',

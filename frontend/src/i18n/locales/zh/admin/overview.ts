@@ -324,7 +324,6 @@ export default {
       enterPassword: '请输入密码',
       enterUsername: '请输入用户名（选填）',
       enterNewPassword: '请输入新密码（选填）',
-      passwordCopied: '密码已复制',
       creating: '创建中...',
       updating: '更新中...',
       columns: {

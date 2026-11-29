@@ -59,7 +59,6 @@ export default {
     },
     promptPopover: {
       title: '完整 Prompt',
-      copied: 'Prompt 已复制',
     },
     detail: {
       aggregatedResult: '汇总结果',

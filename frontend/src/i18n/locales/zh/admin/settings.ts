@@ -381,7 +381,6 @@ export default {
         redirectUrlPlaceholder: 'https://your-domain.com/api/v1/auth/oauth/linuxdo/callback',
         redirectUrlHint: '需与 Connect.Linux.Do 中配置的回调地址一致（必须是 http(s) 完整 URL）',
         quickSetCopy: '使用当前站点生成并复制',
-        redirectUrlSetAndCopied: '已使用当前站点生成回调地址并复制到剪贴板'
       },
       dingtalk: {
         title: '钉钉登录',
@@ -456,7 +455,6 @@ export default {
         redirectUrlPlaceholder: 'https://your-domain.com/api/v1/auth/oauth/oidc/callback',
         redirectUrlHint: '必须与 OIDC Provider 中配置的回调地址一致',
         quickSetCopy: '使用当前站点生成并复制',
-        redirectUrlSetAndCopied: '已使用当前站点生成回调地址并复制到剪贴板',
         frontendRedirectUrl: '前端回调路径',
         frontendRedirectUrlPlaceholder: '/auth/oidc/callback',
         frontendRedirectUrlHint: '后端回调完成后重定向到此前端路径',
@@ -675,7 +673,6 @@ export default {
         showApiKey: '显示',
         hideApiKey: '隐藏',
         copyApiKey: '复制',
-        copied: '已复制',
         quotaLimit: '配额上限',
         quotaLimitHint: '留空表示无限制；填写时必须大于 0',
         quotaLimitMustBePositive: '配额上限必须大于 0',
@@ -1051,7 +1048,6 @@ export default {
         restoreConfirm: '确定恢复此事件和语言的官方模板吗？当前自定义版本将被替换。',
         restoreSuccess: '已恢复官方模板',
         saveSuccess: '邮件模板已保存',
-        placeholderCopied: '占位符已复制',
         validationRequired: '主题和 HTML 模板不能为空',
         empty: '暂无可用的邮件模板事件或语言。',
         noPreview: '刷新预览后查看渲染后的邮件主题。',
@@ -1069,7 +1065,6 @@ export default {
         keyGenerated: '新的管理员 API Key 已生成',
         keyDeleted: '管理员 API Key 已删除',
         copyKey: '复制密钥',
-        keyCopied: '密钥已复制到剪贴板',
         keyWarning: '此密钥仅显示一次，请立即复制保存。',
         securityWarning: '警告：此密钥拥有完整的管理员权限，请妥善保管。',
         usage: '使用方法：在请求头中添加 x-api-key: <your-admin-api-key>'

@@ -54,7 +54,6 @@ export default {
   "revoked": "Key permanently revoked",
   "removed": "Key removed from the list. Historical operation records are retained.",
   "copied": "Key copied",
-  "copyFailed": "Copy failed. Please copy the key manually.",
   "statusRevoked": "Revoked",
   "statusDisabled": "Disabled",
   "statusExpired": "Expired",

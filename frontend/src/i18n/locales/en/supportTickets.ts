@@ -100,7 +100,6 @@ export default {
       registeredAt: 'Registered',
       deletedUser: 'Deleted user',
       copyEmail: 'Copy email',
-      emailCopied: 'Email copied',
       viewUsage: 'View usage',
     },
     errors: {

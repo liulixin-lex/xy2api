@@ -717,8 +717,6 @@ export default {
     inviteLink: '邀请链接',
     copyCode: '复制邀请码',
     copyLink: '复制链接',
-    codeCopied: '邀请码已复制',
-    linkCopied: '邀请链接已复制',
     loadFailed: '加载邀请返利数据失败',
     transferFailed: '转入余额失败',
     stats: {

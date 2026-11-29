@@ -324,7 +324,6 @@ export default {
       enterPassword: 'Enter password',
       enterUsername: 'Enter username (optional)',
       enterNewPassword: 'Enter new password (optional)',
-      passwordCopied: 'Password copied',
       creating: 'Creating...',
       updating: 'Updating...',
       form: {

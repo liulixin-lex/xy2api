@@ -100,7 +100,6 @@ export default {
       registeredAt: '注册时间',
       deletedUser: '已删除的用户',
       copyEmail: '复制邮箱',
-      emailCopied: '邮箱已复制',
       viewUsage: '查看用量',
     },
     errors: {

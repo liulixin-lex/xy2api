@@ -714,8 +714,6 @@ export default {
     inviteLink: 'Invite Link',
     copyCode: 'Copy Code',
     copyLink: 'Copy Link',
-    codeCopied: 'Affiliate code copied',
-    linkCopied: 'Invite link copied',
     loadFailed: 'Failed to load affiliate data',
     transferFailed: 'Failed to transfer affiliate quota',
     stats: {

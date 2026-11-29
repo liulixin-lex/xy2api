@@ -383,7 +383,6 @@ export default {
         redirectUrlHint:
           'Must match the redirect URL configured in Connect.Linux.Do (must be an absolute http(s) URL)',
         quickSetCopy: 'Generate & Copy (current site)',
-        redirectUrlSetAndCopied: 'Redirect URL generated and copied to clipboard'
       },
       dingtalk: {
         title: 'DingTalk Login',
@@ -459,7 +458,6 @@ export default {
         redirectUrlPlaceholder: 'https://your-domain.com/api/v1/auth/oauth/oidc/callback',
         redirectUrlHint: 'Must match the callback URL configured in the OIDC provider',
         quickSetCopy: 'Generate & Copy (current site)',
-        redirectUrlSetAndCopied: 'Redirect URL generated and copied to clipboard',
         frontendRedirectUrl: 'Frontend Callback Path',
         frontendRedirectUrlPlaceholder: '/auth/oidc/callback',
         frontendRedirectUrlHint: 'Frontend route used after backend callback',
@@ -681,7 +679,6 @@ export default {
         showApiKey: 'Show',
         hideApiKey: 'Hide',
         copyApiKey: 'Copy',
-        copied: 'Copied',
         quotaLimit: 'Quota Limit',
         quotaLimitHint: 'Leave empty for unlimited; must be > 0 if set',
         quotaLimitMustBePositive: 'Quota limit must be greater than 0',
@@ -1055,7 +1052,6 @@ export default {
         restoreConfirm: 'Restore the official template for this event and locale? Your custom version will be replaced.',
         restoreSuccess: 'Official template restored',
         saveSuccess: 'Email template saved',
-        placeholderCopied: 'Placeholder copied',
         validationRequired: 'Subject and HTML template are required',
         empty: 'No email template events or locales are available yet.',
         noPreview: 'Refresh the preview to see the rendered email subject.',
@@ -1074,7 +1070,6 @@ export default {
         keyGenerated: 'New admin API key generated',
         keyDeleted: 'Admin API key deleted',
         copyKey: 'Copy Key',
-        keyCopied: 'Key copied to clipboard',
         keyWarning: 'This key will only be shown once. Please copy it now.',
         securityWarning: 'Warning: This key provides full admin access. Keep it secure.',
         usage: 'Usage: Add to request header - x-api-key: <your-admin-api-key>'
