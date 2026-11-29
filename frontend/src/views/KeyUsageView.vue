@@ -353,13 +353,9 @@ function getDateParams(): string {
       params.set('end_date', customEndDate.value)
     }
   } else {
+    // Both ends are whole days (the gateway counts the end date in full): the last 7 days are today and the 6 before.
     const end = formatDateLocalInput(d)
-    let start: string
-    switch (currentRange.value) {
-      case 'today': start = end; break
-      case '7d': start = formatDateLocalInput(new Date(d.getTime() - 7 * 86400000)); break
-      default: start = formatDateLocalInput(new Date(d.getTime() - 30 * 86400000))
-    }
+    const start = currentRange.value === 'today' ? end : addDays(end, currentRange.value === '7d' ? -6 : -29)
     params.set('start_date', start)
     params.set('end_date', end)
   }
@@ -378,28 +374,33 @@ async function fetchUsage(key: string) {
   return await res.json()
 }
 
+/** Each query reads the key and range as clicked; only the newest answer is shown, so the last choice always wins. */
+let querySeq = 0
 async function queryKey() {
-  if (isQuerying.value) return
   const key = apiKey.value.trim()
   if (!key) {
     error.value = t('keyUsage.enterApiKey')
     return
   }
+  const seq = ++querySeq
   error.value = ''
   isQuerying.value = true
   showResults.value = true
   showLoading.value = !resultData.value
   try {
-    resultData.value = await fetchUsage(key)
+    const data = await fetchUsage(key)
+    if (seq !== querySeq) return
+    resultData.value = data
     showLoading.value = false
     readIdx.value = -1
   } catch (err) {
+    if (seq !== querySeq) return
     showLoading.value = false
     resultData.value = null
     showResults.value = false
     error.value = (err as Error).message || t('keyUsage.queryFailedRetry')
   } finally {
-    isQuerying.value = false
+    if (seq === querySeq) isQuerying.value = false
   }
 }
 
