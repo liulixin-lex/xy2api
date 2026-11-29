@@ -75,7 +75,7 @@
               v-if="row.user?.email"
               type="button"
               data-testid="usage-user-email"
-              class="relative min-w-0 break-all text-left font-medium text-primary-600 transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
+              class="relative min-w-0 wrap-anywhere text-left font-medium text-primary-600 transition-colors before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
               @click="$emit('userClick', row.user_id, row.user?.email)"
               :title="`${row.user.email}\n${t('admin.usage.clickToViewBalance')}`"
             >
@@ -500,7 +500,7 @@
 
         <template #cell-request_id="{ row }">
           <div v-if="row.request_id" class="flex max-w-[200px] items-center gap-1.5">
-            <span class="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
+            <span class="wrap-anywhere font-mono text-xs text-gray-500 dark:text-gray-400">
               {{ row.request_id }}
             </span>
             <button
@@ -518,7 +518,7 @@
 
         <template #cell-upstream_request_id="{ row }">
           <div v-if="row.upstream_request_id" class="flex max-w-[200px] items-center gap-1.5">
-            <span class="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
+            <span class="wrap-anywhere font-mono text-xs text-gray-500 dark:text-gray-400">
               {{ row.upstream_request_id }}
             </span>
             <button
@@ -535,7 +535,7 @@
         </template>
 
         <template #cell-user_agent="{ row }">
-          <span v-if="row.user_agent" class="block max-w-[320px] break-all text-xs text-gray-600 dark:text-gray-400">{{ row.user_agent }}</span>
+          <span v-if="row.user_agent" class="block max-w-[320px] wrap-anywhere text-xs text-gray-600 dark:text-gray-400">{{ row.user_agent }}</span>
           <CellEmpty v-else />
         </template>
 

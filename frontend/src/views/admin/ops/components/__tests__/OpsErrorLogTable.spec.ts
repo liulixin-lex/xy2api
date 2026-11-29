@@ -143,7 +143,7 @@ describe('OpsErrorLogTable user cell width', () => {
     const cell = wrapper.get('[data-testid="error-user-cell"]')
     expect(cell.classes()).toContain('max-lg:max-w-[240px]')
     const button = cell.get('button')
-    expect(button.get('span').classes()).toContain('break-all')
+    expect(button.get('span').classes()).toContain('wrap-anywhere')
     expect(button.get('span').classes()).not.toContain('truncate')
     expect(button.attributes('title')).toContain(email)
     await button.trigger('click')

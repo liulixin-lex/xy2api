@@ -254,7 +254,7 @@ const kindBadgeClass = (kind: string) => {
                     <span>{{ row.status_code ?? '-' }}</span>
                   </div>
                   <div v-if="row.request_id" class="flex items-center gap-2">
-                    <span class="min-w-0 flex-1 break-all font-mono text-[11px] text-gray-700 dark:text-gray-200">
+                    <span class="min-w-0 flex-1 wrap-anywhere font-mono text-[11px] text-gray-700 dark:text-gray-200">
                       {{ row.request_id }}
                     </span>
                     <button
@@ -326,7 +326,7 @@ const kindBadgeClass = (kind: string) => {
                   </td>
                   <td class="px-4 py-3">
                     <div v-if="row.request_id" class="flex items-center gap-2">
-                      <span class="max-w-[220px] break-all font-mono text-[11px] text-gray-700 dark:text-gray-200">
+                      <span class="max-w-[220px] wrap-anywhere font-mono text-[11px] text-gray-700 dark:text-gray-200">
                         {{ row.request_id }}
                       </span>
                       <button
