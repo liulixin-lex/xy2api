@@ -5,7 +5,7 @@
       <div
         v-if="show"
         ref="rootRef"
-        :class="['modal-overlay', { 'modal-overlay--sheet': placement === 'sheet' }]"
+        :class="['modal-overlay', { 'modal-overlay--sheet': asSheet }]"
         :style="{ zIndex: stackZ }"
         :aria-labelledby="dialogId"
         role="dialog"
@@ -15,9 +15,11 @@
         @click.self="handleClose"
       >
         <!-- Modal panel -->
-        <div ref="dialogRef" :class="['modal-content', placement === 'sheet' ? 'modal-content--sheet' : widthClasses]" tabindex="-1" @click.stop>
+        <div ref="dialogRef" :class="['modal-content', asSheet ? 'modal-content--sheet' : widthClasses]" tabindex="-1" @click.stop>
+          <!-- A phone: the dialog is a bottom sheet; its grab closes it, or pull it down (from the grab or the head) -->
+          <UiSheetGrab v-if="phone && closable" :sheet="dialogRef" :handles="[headerRef]" :enabled="show" @close="emit('close')" />
           <!-- Header -->
-          <div class="modal-header">
+          <div ref="headerRef" class="modal-header">
             <h3 :id="dialogId" class="modal-title flex min-w-0 items-center gap-1.5">
               <slot name="title">{{ title }}</slot>
             </h3>
@@ -56,6 +58,8 @@ let dialogIdCounter = 0
 <script setup lang="ts">
 import { computed, watch, onMounted, onUnmounted, ref, nextTick, useId, getCurrentInstance } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
+import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 import { closeOverlay, holdFocus, isTopOverlay, openOverlay, syncOverlays, trapTab } from '@/utils/overlayStack'
 
 // 生成唯一ID以避免多个对话框时ID冲突
@@ -67,6 +71,7 @@ const dialogToken = Symbol('dialog')
 const rootRef = ref<HTMLElement | null>(null)
 const dialogRef = ref<HTMLElement | null>(null)
 const modalBodyRef = ref<HTMLElement | null>(null)
+const headerRef = ref<HTMLElement | null>(null)
 
 type DialogWidth = 'narrow' | 'normal' | 'wide' | 'extra-wide' | 'full'
 
@@ -103,6 +108,12 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const emit = defineEmits<Emits>()
+
+/** A phone (≤820px): every dialog rises from the bottom edge as a sheet (theme/phone.css) */
+const phone = usePhoneShell()
+const asSheet = computed(() => props.placement === 'sheet' || phone.value)
+/** The grab and a pull close it only where the dialog can be closed (its close button or Esc) */
+const closable = computed(() => props.showCloseButton || props.closeOnEscape)
 
 // The close button's name in the page language, from the app's i18n when it is installed (unit tests often mount
 // without it).

@@ -3,19 +3,19 @@
     <PageBar
       :title="t('nav.usage')"
       :stamp="stamp"
-      :auto-refresh="isPhone ? undefined : liveOn"
+      :auto-refresh="liveOn"
       :refresh-interval="30000"
       :refreshing="usageLoading"
       @update:auto-refresh="setLive"
       @refresh="refreshData"
     >
-      <template v-if="!isPhone" #scope>
+      <template #scope>
         <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
       <template v-if="desktopView && barChips.length" #filters>
         <UiChip v-for="c in barChips" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeChip(c.key)" />
       </template>
-      <template v-if="!isPhone" #actions>
+      <template #actions>
         <UiButton
           v-if="desktopView"
           ref="filterBtn"
@@ -30,14 +30,6 @@
         <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
       </template>
     </PageBar>
-    <InsightPhoneTools v-if="isPhone" :stamp="stamp?.time" :auto="liveOn" :interval="30000" :refreshing="usageLoading" @update:auto="setLive" @refresh="refreshData">
-      <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
-      <span v-if="rangeId === 'custom'" class="insight-mtools__stamp num">{{ rangeText }}</span>
-      <template #end>
-        <UiButton ref="moreBtn" variant="ghost" icon="more" icon-only :label="t('admin.insight.usage.actions.more')" data-testid="usage-more-open" aria-haspopup="menu" @click="moreOpen = !moreOpen" />
-        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
-      </template>
-    </InsightPhoneTools>
 
     <UsageInsightPaper
       :stats="usageStats"
@@ -250,8 +242,6 @@ import { useLiveTable } from '@/composables/useLiveTable'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/components/common/Pagination.vue'
 import PageBar from '@/components/layout/PageBar.vue'
-import InsightPhoneTools from '@/components/admin/insight/InsightPhoneTools.vue'
-import { usePhone } from '@/components/admin/insight/usePhone'
 import { isMotionReduced } from '@/composables/useAppearance'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -1031,7 +1021,6 @@ const loadYesterday = async () => {
 }
 
 /* The chosen filters as chips on the bar (the filter component knows the names of the chosen user, key, account). */
-const isPhone = usePhone()
 const barChips = computed(() => usageFiltersRef.value?.tags ?? [])
 const removeChip = (key: string) => usageFiltersRef.value?.removeFilter(key)
 const filterBtn = ref<InstanceType<typeof UiButton> | null>(null)

@@ -1,13 +1,19 @@
 <template>
   <aside
+    ref="asideRef"
     class="sidebar"
     :class="{ 'is-mobile-open': mobileOpen }"
     :aria-label="t('nav.mainNavigation')"
     :inert="drawerClosed || undefined"
+    :role="sheetOpen ? 'dialog' : undefined"
+    :aria-modal="sheetOpen ? 'true' : undefined"
+    @keydown.tab="onSheetTab"
   >
     <!-- The sidebar's background on the desktop: a layer of its own, so a fold can scale it (AppLayout / sidebarSlide). -->
     <span class="sidebar__panel" aria-hidden="true"></span>
-    <div class="sidebar__head sidebar-header">
+    <!-- A phone: the sidebar is the "all" sheet; its grab closes it, or pull it down (from the grab or the head) -->
+    <UiSheetGrab v-if="phone" :sheet="asideRef" :handles="[headRef]" :enabled="sheetOpen" @close="closeMobile" />
+    <div ref="headRef" class="sidebar__head sidebar-header">
       <router-link :to="homePath" class="sidebar-logo logo-mark" :aria-label="siteName" @click="handleMenuItemClick(homePath)">
         <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="" class="sidebar-logo__img" />
       </router-link>
@@ -18,6 +24,7 @@
         <VersionBadge :version="siteVersion" />
       </div>
     </div>
+    <PhoneNavTools v-if="phone" @navigate="closeMobile" />
 
     <nav ref="sidebarNavRef" class="sidebar__nav sidebar-nav">
       <!-- Admin View: Admin menu first, then personal menu -->
@@ -148,8 +155,11 @@
 
   <!-- Below 1024px the sidebar is a drawer: a light scrim closes it -->
   <transition name="fade">
-    <div v-if="mobileOpen" class="sidebar-scrim" @click="closeMobile"></div>
+    <div v-if="mobileOpen" class="sidebar-scrim" @click="closeMobile" @wheel.prevent @touchmove.prevent></div>
   </transition>
+
+  <!-- A phone: the four main pages and "all" along the bottom edge -->
+  <PhoneTabBar v-if="phone && phoneTabs.length" :items="phoneTabs" :all-open="mobileOpen" :dot="unreadNotice" @all="toggleAll" @navigate="closeMobile" />
 </template>
 
 <script setup lang="ts">
@@ -158,7 +168,7 @@
  * rule on its edge. The current entry is ink with a 2px accent bar on its left. 248px, 72px folded; below 1024px a
  * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
  */
-import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
@@ -169,6 +179,13 @@ import { useSupportBadges } from '@/features/support-chat/useSupportBadges'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminModuleId } from '@/types/adminAccess'
 import VersionBadge from '@/components/common/VersionBadge.vue'
+import UiSheetGrab from '@/components/ui/UiSheetGrab.vue'
+import PhoneTabBar, { type PhoneTab } from './PhoneTabBar.vue'
+// Loaded only on a phone (the tools it holds pull in the language and announcement modules)
+const PhoneNavTools = defineAsyncComponent(() => import('./PhoneNavTools.vue'))
+import { usePhoneShell, useUnreadNotice } from './phoneShell'
+import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { trapTab } from '@/utils/overlayStack'
 import Icon from '@/components/icons/Icon.vue'
 import IsolatedSvg from '@/components/common/IsolatedSvg.vue'
 import { sanitizeUrl } from '@/utils/url'
@@ -254,6 +271,12 @@ const mobileOpen = computed(() => appStore.mobileOpen)
 /** Below 1024px the sidebar is a drawer; closed, it is out of reach (inert, and hidden by the styles). */
 const desktop = useMediaQuery('(min-width: 1024px)')
 const drawerClosed = computed(() => !desktop.value && !mobileOpen.value)
+/** A phone (≤820px): the sidebar is the "all" sheet over a bottom tab bar */
+const phone = usePhoneShell()
+const sheetOpen = computed(() => phone.value && mobileOpen.value)
+const asideRef = ref<HTMLElement | null>(null)
+const headRef = ref<HTMLElement | null>(null)
+const unreadNotice = useUnreadNotice(phone)
 const canAccessAdmin = computed(() => authStore.canAccessAdmin)
 const isSuperAdmin = computed(() => authStore.isAdmin)
 const sidebarNavRef = ref<HTMLElement | null>(null)
@@ -905,6 +928,52 @@ registerCommandEntries(() => {
 function toggleSidebar() {
   appStore.toggleSidebar()
 }
+
+/* ---- A phone: the bottom tab bar and the "all" sheet ---- */
+/** The four pages on the tab bar, in order of preference: an admin's core pages, a user's everyday ones. Entries the
+ *  menu does not show (a permission, a flag) are skipped and the next one in the menu takes the place. */
+const PHONE_ADMIN_TABS = ['/admin/dashboard', '/admin/ops', '/admin/accounts', '/admin/usage']
+const PHONE_USER_TABS = ['/dashboard', '/keys', '/usage', '/purchase', '/subscriptions', '/redeem', '/profile']
+const leaves = (items: NavItem[]) => items.flatMap((it) => (it.children?.length ? it.children : it.expandOnly ? [] : [it]))
+const phoneTabs = computed<PhoneTab[]>(() => {
+  const all = canAccessAdmin.value ? leaves(adminNavItems.value) : appStore.backendModeEnabled ? [] : leaves(userNavItems.value)
+  const preferred = canAccessAdmin.value ? PHONE_ADMIN_TABS : PHONE_USER_TABS
+  const picked = preferred.map((p) => all.find((it) => it.path === p)).filter((it): it is NavItem => !!it)
+  for (const it of all) {
+    if (picked.length >= 4) break
+    if (!picked.includes(it)) picked.push(it)
+  }
+  return picked.slice(0, 4).map((it) => ({ path: it.path, label: it.label, icon: (it.icon || GlobeIcon) as PhoneTab['icon'], iconSvg: it.iconSvg }))
+})
+
+function toggleAll() {
+  appStore.setMobileOpen(!mobileOpen.value)
+}
+
+// The sheet is a layer of its own: Esc closes it (after a popover opened from it), so does a dialog opening over it.
+useOverlayLayer(sheetOpen, { root: asideRef, modal: false, onEscape: closeMobile, onCovered: closeMobile })
+function onSheetTab(e: KeyboardEvent) {
+  if (sheetOpen.value) trapTab(e, asideRef.value)
+}
+// Opened: focus on the current page's entry (so Tab starts there); a route change closes it.
+watch(sheetOpen, (open) => {
+  if (!open) return
+  void nextTick(() => {
+    const el = asideRef.value
+    const cur = el?.querySelector<HTMLElement>('.nav-link.is-active') ?? el?.querySelector<HTMLElement>('.nav-link')
+    cur?.focus({ preventScroll: true })
+  })
+})
+watch(
+  () => route.path,
+  () => {
+    if (phone.value && mobileOpen.value) appStore.setMobileOpen(false)
+  }
+)
+// Back to the desktop with the sheet open: the drawer is not left open.
+watch(phone, (p, was) => {
+  if (was && !p && mobileOpen.value) appStore.setMobileOpen(false)
+})
 
 function closeMobile() {
   appStore.setMobileOpen(false)

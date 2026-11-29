@@ -3,19 +3,19 @@
     <PageBar
       :title="t('nav.dashboard')"
       :stamp="stamp"
-      :auto-refresh="isPhone ? undefined : auto"
+      :auto-refresh="auto"
       :refresh-interval="REFRESH_MS"
       :refreshing="d.loading.snapshot"
       @update:auto-refresh="auto = $event"
       @refresh="manualRefresh"
     >
-      <template v-if="!isPhone" #scope>
+      <template #scope>
         <InsightRange :model-value="d.S.range" :custom="d.S.custom" :max="today" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
-      <template v-if="!isPhone && d.S.range === 'custom' && d.S.custom" #filters>
+      <template v-if="d.S.range === 'custom' && d.S.custom" #filters>
         <UiChip :label="t('admin.insight.range.custom')" :value="customText" tone="accent" @remove="setRange('today')" />
       </template>
-      <template v-if="!isPhone" #actions>
+      <template #actions>
         <UiButton variant="secondary" icon="grid" :label="t('admin.insight.dash.actions.pricing')" data-testid="dash-pricing" @click="router.push('/admin/groups')" />
         <template v-if="canUseBatchImage">
           <UiButton
@@ -32,31 +32,6 @@
         </template>
       </template>
     </PageBar>
-    <InsightPhoneTools
-      v-if="isPhone"
-      :stamp="stamp?.time"
-      :auto="auto"
-      :interval="REFRESH_MS"
-      :refreshing="d.loading.snapshot"
-      @update:auto="auto = $event"
-      @refresh="manualRefresh"
-    >
-      <InsightRange :model-value="d.S.range" :custom="d.S.custom" :max="today" @update:model-value="setRange" @apply-custom="applyCustom" />
-      <span v-if="d.S.range === 'custom' && d.S.custom" class="insight-mtools__stamp num">{{ customText }}</span>
-      <template #end>
-        <UiButton
-          ref="moreBtn"
-          variant="ghost"
-          icon="more"
-          icon-only
-          :label="t('admin.insight.dash.actions.more')"
-          data-testid="dash-more"
-          aria-haspopup="menu"
-          @click="moreOpen = !moreOpen"
-        />
-        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
-      </template>
-    </InsightPhoneTools>
 
     <UiPaper class="dash" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="dash-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
@@ -292,7 +267,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
-import InsightPhoneTools from '@/components/admin/insight/InsightPhoneTools.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import UiPaper from '@/components/ui/UiPaper.vue'
 import KpiBand from '@/components/ui/KpiBand.vue'
@@ -460,14 +434,12 @@ function manualRefresh() {
 const moreBtn = ref<InstanceType<typeof UiButton> | null>(null)
 const moreAnchor = computed(() => (moreBtn.value?.$el as HTMLElement | undefined) ?? null)
 const moreOpen = ref(false)
-/** Batch images (behind its permission); on a phone the tool row also folds group pricing in here. */
-const moreItems = computed<MenuItem[]>(() => [
-  ...(isPhone.value ? [{ key: 'pricing', label: t('admin.insight.dash.actions.pricing'), icon: 'grid' as const }] : []),
-  ...(canUseBatchImage.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : [])
-])
+/** Batch images (behind its permission) */
+const moreItems = computed<MenuItem[]>(() =>
+  canUseBatchImage.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : []
+)
 function onMore(item: MenuItem) {
   if (item.key === 'batch') void router.push('/batch-image')
-  else if (item.key === 'pricing') void router.push('/admin/groups')
 }
 
 /* ---------------- KPI band ---------------- */

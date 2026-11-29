@@ -115,6 +115,21 @@
   mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 10px), transparent 100%);
 }
 .cbar__title[tabindex]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-ctl); }
+/* A narrow desktop (821–1279px) with more page controls than one line holds, once the fold steps are spent
+   (AppHeader's fit-wrap): the bar takes a second row of the same glass — the title, "updated at" and refresh above, the
+   range, filters and actions below, labels whole. Nothing is cut and nothing hides behind a menu. */
+.bars.is-wrapped { align-items: flex-start; }
+.cbar.fit-wrap { height: auto; min-height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
+.cbar.fit-wrap .cbar__main { position: relative; inset: auto; flex-wrap: wrap; row-gap: 2px; padding-bottom: 8px; }
+.cbar.fit-wrap .cbar__main::after { content: ""; order: 4; flex: 1 0 100%; height: 0; }
+.cbar.fit-wrap .cbar__menu { order: -1; }
+.cbar.fit-wrap .cbar__title { order: 0; display: flex; align-items: center; min-height: calc(var(--bar-h) - 2px); }
+.cbar.fit-wrap .cbar__spacer { order: 1; }
+.cbar.fit-wrap .cbar__stamp { order: 2; }
+.cbar.fit-wrap .cbar__refresh { order: 3; }
+.cbar.fit-wrap .cbar__scope { order: 5; }
+.cbar.fit-wrap .cbar__filters { order: 6; flex-wrap: wrap; row-gap: 6px; }
+.cbar.fit-wrap .cbar__actions { order: 7; margin-left: auto; flex-wrap: wrap; row-gap: 6px; }
 .cbar__menu { margin-right: -4px; }
 .cbar__scope:empty, .cbar__filters:empty, .cbar__actions:empty { display: none; }
 .cbar__bulk > .ui-bulkbar { flex: 1; }

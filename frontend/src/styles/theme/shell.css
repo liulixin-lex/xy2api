@@ -177,10 +177,10 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 
 /* 刷新钮：自动刷新开启时外圈是倒计时细环 */
 .refresh-btn { position: relative; }
-.refresh-btn .ring { position: absolute; inset: 3px; width: 26px; height: 26px; pointer-events: none; opacity: 0; transform: rotate(-90deg); transition: opacity var(--motion-fast); }
-.refresh-btn .ring circle { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 75.4; stroke-dashoffset: 75.4; }
-.refresh-btn.is-auto .ring { opacity: 1; }
-.refresh-btn.is-auto .ring circle { animation: ring-count var(--ring-dur, 30s) linear infinite; }
+.refresh-btn .refresh-ring { position: absolute; inset: 3px; width: 26px; height: 26px; pointer-events: none; opacity: 0; transform: rotate(-90deg); transition: opacity var(--motion-fast); }
+.refresh-btn .refresh-ring circle { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 75.4; stroke-dashoffset: 75.4; }
+.refresh-btn.is-auto .refresh-ring { opacity: 1; }
+.refresh-btn.is-auto .refresh-ring circle { animation: ring-count var(--ring-dur, 30s) linear infinite; }
 @keyframes ring-count { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 75.4; } }
 .refresh-btn.is-spin .ic { animation: spin-once 520ms var(--ease-out); }
 @keyframes spin-once { to { transform: rotate(360deg); } }
@@ -205,7 +205,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 .cbar__chiplist { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .cbar__bulk.is-tight .btn--foldable { width: 32px; padding: 0; }
 .cbar__bulk.is-tight .btn--foldable .btn__label { display: none; }
-.refresh-btn.no-ring .ring { display: none; }
+.refresh-btn.no-ring .refresh-ring { display: none; }
 
 /* 批量结果：「开启调度 · 成功 18 · 失败 2」，失败数可点 */
 .cbar__result { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; flex: none; }

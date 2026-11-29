@@ -1,0 +1,395 @@
+/* The phone shell (设计规划/原型/第八轮/visual/mobile.css, VISUAL-API §9), at 820px and below; a 768px tablet uses it too
+   with a wider content area (the last block). The desktop's language as it is — far light, frosted paper, liquid glass,
+   type, curves — on a different frame: the controls move to where a thumb reaches. Only layout here: colours are the
+   tokens. The components that render the nodes: PhoneTabBar, PhoneNavTools, AppSidebar ("all" sheet), AppHeader (the
+   bar folds and opens, the bulk dock), UiSheetGrab with UiDrawer / UiPopover / BaseDialog (bottom sheets). */
+
+@media (max-width: 820px) {
+
+/* ---------------------------------------------------------------------
+   0. Tokens
+   --------------------------------------------------------------------- */
+:root {
+  --m-safe-t: env(safe-area-inset-top, 0px);
+  --m-safe-b: env(safe-area-inset-bottom, 0px);
+  --gutter: 12px;
+  --bar-stick-top: calc(var(--m-safe-t) + 8px);
+  --m-tab-h: 64px;
+  --m-tab-gap: 10px;
+  --m-dock-b: calc(var(--m-safe-b) + var(--m-tab-gap));
+  --m-page-b: calc(var(--m-dock-b) + var(--m-tab-h) + 20px);
+  --shell-bottom: var(--m-page-b);
+  --m-sheet-r: 14px;
+  --m-hit: 44px;
+  --m-well: color-mix(in oklab, rgb(var(--shade)) 6%, transparent);
+  --m-glass-tint: var(--surface-base);
+  --m-glass-a: 58%;
+  --m-glass-a-edge: 40%;
+  --m-glass-sheet: 84%;
+  --m-glass-filter: blur(20px) saturate(1.7) brightness(1.04);
+  --m-sheen: color-mix(in oklab, var(--surface-base) 70%, transparent);
+  --m-amb: var(--fx-amb, var(--halo-day, var(--halo-request)));
+  --m-shade-c: color-mix(in oklab, rgb(var(--shade)) 72%, var(--m-amb));
+  --m-drop:
+    0 1px 2px -1px color-mix(in oklab, var(--m-shade-c) 10%, transparent),
+    0 12px 28px -14px color-mix(in oklab, var(--m-shade-c) 24%, transparent),
+    0 30px 70px -30px color-mix(in oklab, var(--m-shade-c) 30%, transparent);
+  --m-sheet-drop: 0 -18px 60px -24px color-mix(in oklab, var(--m-shade-c) 34%, transparent);
+  --m-scrim: color-mix(in oklab, rgb(var(--shade)) 22%, color-mix(in oklab, var(--m-amb) 14%, transparent));
+}
+:root[data-theme="dark"] {
+  --m-glass-tint: var(--surface-elevated);
+  --m-glass-a: 62%;
+  --m-glass-a-edge: 46%;
+  --m-glass-sheet: 88%;
+  --m-glass-filter: blur(20px) saturate(1.55) brightness(1);
+  --m-sheen: color-mix(in oklab, var(--ink-1) 8%, transparent);
+  --m-drop: 0 14px 40px -18px rgba(0, 0, 0, .6), 0 36px 90px -40px color-mix(in oklab, var(--m-amb) 12%, rgba(0, 0, 0, .5));
+  --m-sheet-drop: 0 -20px 70px -24px rgba(0, 0, 0, .7);
+  --m-well: color-mix(in oklab, var(--ink-1) 8%, transparent);
+  --m-scrim: color-mix(in oklab, #000 52%, color-mix(in oklab, var(--m-amb) 10%, transparent));
+}
+
+/* ---------------------------------------------------------------------
+   1. The frame: no sidebar column, the column takes the width; room for the status bar above, the tab bar below
+   --------------------------------------------------------------------- */
+html { scrollbar-gutter: auto; -webkit-text-size-adjust: 100%; }
+body { overflow-x: hidden; }
+.main-col, :root.sidebar-collapsed .main-col {
+  margin-left: 0;
+  padding: var(--bar-stick-top) var(--gutter) var(--m-page-b);
+}
+.bars { gap: 8px; height: var(--bar-h); align-items: flex-start; }
+.bars.has-title-row { height: auto; }
+/* The sticky fog covers the whole bar on a phone (nothing half-read in the gap between the capsules) and fades 16px
+   below it. */
+:root:root .bars:not(.has-title-row)::before {
+  top: calc(-1 * var(--bar-stick-top)); height: calc(var(--bar-stick-top) + var(--bar-h) + 16px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 22px), rgba(0, 0, 0, .5) calc(100% - 10px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 22px), rgba(0, 0, 0, .5) calc(100% - 10px), transparent 100%);
+}
+/* The drawer's menu button: the tab bar's "all" is the way in on a phone */
+.cbar__menu { display: none; }
+
+/* ---------- 1a. The tool bar keeps the avatar (a dot while an announcement is unread) ---------- */
+.tbar { width: var(--bar-h); padding: 0; justify-content: center; flex: none; }
+.tool--avatar { width: var(--bar-h); height: var(--bar-h); padding: 0; justify-content: center; border-radius: var(--r-round); }
+.tool--avatar .avatar { width: 30px; height: 30px; font-size: 13px; }
+.tool--avatar.m-unread::before {
+  content: ""; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: var(--r-round);
+  background: var(--accent); box-shadow: 0 0 0 2px color-mix(in oklab, var(--surface-base) 80%, transparent); z-index: 1;
+}
+
+/* ---------- 1b. The control bar: one line folded (title · the range it is on · a kept action · refresh · open);
+   open, the same glass grows in place into a block that holds everything ---------- */
+.cbar { align-self: flex-start; min-height: var(--bar-h); height: var(--bar-h); }
+.cbar__main { gap: 6px; padding: 0 52px 0 16px; }
+.cbar__title { font-size: 17px; }
+.cbar__spacer { flex: 1 1 0; }
+/* (.btn and the page's own controls are styled in a later layer: what folds away here is !important) */
+.cbar:not(.m-open) :is(.cbar__filters, .cbar__stamp, .cbar__divider) { display: none !important; }
+.cbar:not(.m-open) .cbar__refresh .tgl { display: none !important; }
+.cbar:not(.m-open) .cbar__actions > :not(.btn--primary):not([data-bar-keep]) { display: none !important; }
+.cbar:not(.m-open) .cbar__actions .btn { width: 40px !important; min-width: 40px; height: 40px; padding: 0 !important; justify-content: center; }
+.cbar:not(.m-open) .cbar__actions .btn .btn__label { display: none !important; }
+.cbar:not(.m-open) .cbar__scope .seg__opt:not([aria-checked="true"]) { display: none !important; }
+.cbar:not(.m-open) .cbar__scope .seg { cursor: pointer; }
+.cbar.m-fit-1:not(.m-open) .cbar__scope { display: none !important; }
+.cbar.m-fit-2:not(.m-open) .cbar__actions { display: none !important; }
+.cbar__actions { padding-left: 0; gap: 4px; }
+.cbar__refresh .refresh-btn { width: 40px; height: 40px; }
+.m-more { position: absolute; top: 2px; right: 2px; z-index: 3; width: 44px; height: 44px; border-radius: var(--r-round); }
+.m-more .ic { width: 18px; height: 18px; transition: transform var(--motion-base) var(--ease-move); }
+.cbar.m-open .m-more .ic { transform: rotate(180deg); }
+/* Open: the bar grows, its slot in the bars does not (nothing below is pushed); the radius stays the capsule's half
+   height, so it reads as the same object growing. It covers the avatar too. */
+.cbar.m-open {
+  height: auto; border-radius: calc(var(--bar-h) / 2); z-index: 2; margin-right: calc(-1 * (var(--bar-h) + 8px));
+  --fx-a: 88% !important; --fx-a-edge: 80% !important; --fx-drop: var(--m-drop) !important;
+}
+:root[data-transparency="reduce"] .cbar.m-open { background: var(--glass-solid, var(--surface-elevated)); }
+/* The bulk bar is in the dock on a phone: the bar keeps its own content */
+.cbar.is-bulk .cbar__main { opacity: 1; transform: none; pointer-events: auto; }
+.bars.is-m:has(.cbar.m-open) { z-index: calc(var(--z-bar) + 3); }
+.cbar.m-open .cbar__main {
+  position: relative; inset: auto; flex-wrap: wrap; align-items: center; row-gap: 12px; column-gap: 8px;
+  padding: 0 16px 16px; border-radius: inherit;
+}
+.cbar.m-open .cbar__title { order: 0; height: var(--bar-h); display: flex; align-items: center; }
+.cbar.m-open .cbar__spacer { order: 1; }
+.cbar.m-open .cbar__scope { order: 2; flex: 1 0 100%; margin-top: -2px; }
+.cbar.m-open .cbar__scope .seg { display: flex; width: 100%; }
+.cbar.m-open .cbar__scope .seg__opt { flex: 1 1 auto; justify-content: center; }
+.cbar.m-open .cbar__filters { order: 3; flex: 1 0 100%; flex-wrap: wrap; overflow: visible; }
+.cbar.m-open .cbar__filters .chip { min-height: 36px; }
+.cbar.m-open .cbar__stamp { order: 5; flex: 1 1 auto; height: 40px; font-size: var(--fs-ui); }
+.cbar.m-open .cbar__stamp .lbl { display: inline; }
+.cbar.m-open .cbar__refresh { order: 6; gap: 8px; }
+.cbar.m-open .cbar__refresh .tgl { min-height: 40px; padding: 0 4px; }
+.cbar.m-open .cbar__refresh .tgl__label { display: inline; font-size: var(--fs-ui); }
+.cbar.m-open .cbar__actions { order: 7; flex: 1 0 100%; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.cbar.m-open .cbar__actions .btn { height: 40px; padding: 0 14px !important; flex: 1 1 0; justify-content: center; white-space: nowrap; }
+.cbar.m-open .cbar__actions .btn.btn--icon { width: auto !important; }
+.cbar.m-open .cbar__actions .btn--icon::after { content: attr(aria-label); margin-left: 6px; font-size: var(--fs-small); }
+/* The desktop's step-by-step giving way is for a narrow desktop; on a phone folding and opening do that work */
+.cbar[class*="fit-"] .cbar__actions .btn--foldable .btn__label { display: inline; }
+.cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable .btn__label { display: none; }
+.cbar[class*="fit-"]:not(.m-open) .cbar__actions .btn--foldable { width: 40px; padding: 0; }
+/* The mist behind the open bar: the ambient light's tint, not a grey screen */
+.m-bar-scrim {
+  position: fixed; inset: 0; z-index: -2; background: var(--m-scrim); opacity: 0; pointer-events: none;
+  transition: opacity var(--motion-exit) var(--ease-in);
+}
+.m-bar-scrim.is-on { opacity: 1; pointer-events: auto; transition: opacity var(--motion-base) var(--ease-out); }
+
+/* ---------------------------------------------------------------------
+   2. The tab bar: four pages and "all", a glass capsule floating over the content; the chosen tab an ink drop (the
+      segmented control's thumb)
+   --------------------------------------------------------------------- */
+.m-tabbar {
+  position: fixed; left: var(--gutter); right: var(--gutter); bottom: var(--m-dock-b); z-index: var(--z-bar);
+  height: var(--m-tab-h); padding: 6px; border-radius: calc(var(--m-tab-h) / 2);
+  display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr));
+  transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
+}
+.m-tabbar__drop {
+  position: absolute; left: 6px; top: 6px; bottom: 6px; width: calc((100% - 12px) / var(--n, 5)); border-radius: var(--r-round);
+  background: var(--seg-thumb-bg, var(--ink-1));
+  box-shadow: 0 6px 14px -6px color-mix(in oklab, var(--seg-thumb-bg, var(--ink-1)) 48%, transparent);
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform var(--motion-switch, 260ms) var(--ease-move);
+}
+.m-tabbar__drop::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background:
+    radial-gradient(70% 60% at 30% 0%, color-mix(in oklab, #fff 26%, transparent) 0%, transparent 70%),
+    radial-gradient(60% 50% at 70% 100%, color-mix(in oklab, #fff 12%, transparent) 0%, transparent 70%);
+}
+:root[data-theme="dark"] .m-tabbar__drop::after {
+  background:
+    radial-gradient(70% 60% at 30% 0%, color-mix(in oklab, var(--m-amb) 22%, transparent) 0%, transparent 70%),
+    radial-gradient(60% 50% at 70% 100%, color-mix(in oklab, #fff 40%, transparent) 0%, transparent 70%);
+}
+.m-tab {
+  all: unset; box-sizing: border-box; position: relative; z-index: 1; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0;
+  min-height: var(--m-hit); border-radius: var(--r-round); text-decoration: none;
+  color: var(--ink-2); font-size: 11px; font-weight: var(--fw-medium); letter-spacing: .02em; line-height: 14px;
+  transition: color var(--motion-base) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.m-tab__label { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.m-tab .ic { width: 20px; height: 20px; flex: none; }
+.m-tab[aria-current="page"] { color: var(--seg-thumb-ink, var(--ink-inverse)); }
+.m-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
+.m-tab__dot { position: absolute; top: 7px; left: calc(50% + 8px); width: 6px; height: 6px; border-radius: var(--r-round); background: var(--accent); }
+
+/* ---------- 2a. The bulk bar on the bottom edge, in the tab bar's place (the thumb zone); every action keeps its word ---------- */
+.m-dock {
+  position: fixed; left: var(--gutter); right: var(--gutter); bottom: var(--m-dock-b); z-index: calc(var(--z-bar) + 1);
+  min-height: var(--m-tab-h); border-radius: calc(var(--m-tab-h) / 2);
+  transform: translateY(calc(100% + var(--m-dock-b) + 12px)); opacity: 0; pointer-events: none;
+  transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-exit) var(--ease-out);
+}
+.m-dock.is-on { transform: none; opacity: 1; pointer-events: auto; }
+:root:has(.m-dock.is-on) .m-tabbar { transform: translateY(calc(100% + var(--m-dock-b) + 12px)); opacity: 0; pointer-events: none; }
+.m-dock .cbar__bulk { position: relative; inset: auto; opacity: 1; transform: none; pointer-events: auto; padding: 0; }
+/* Two rows: "selected N" (and the page's note or "select all results") with ✕ on the right; under it the actions, each
+   an icon over its word. Whatever the page puts in the bar, a line break (::after) keeps the head on its own row. */
+.m-dock .ui-bulkbar { min-height: var(--m-tab-h); height: auto; padding: 2px 4px 6px 16px; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.m-dock .ui-bulkbar > * { order: 5; }
+.m-dock .ui-bulkbar > .cbar__bulk-count { order: 0; font-size: var(--fs-small); }
+.m-dock .ui-bulkbar > :not(.btn, div, .cbar__bulk-count, .cbar__spacer, .cbar__divider, .icon-btn) { order: 1; font-size: var(--fs-small); }
+.m-dock .ui-bulkbar > .cbar__spacer { order: 2; display: block; flex: 1 1 0; }
+.m-dock .ui-bulkbar > .icon-btn { order: 3; flex: none; width: 44px; height: 44px; }
+.m-dock .ui-bulkbar::after { content: ""; order: 4; flex: 1 0 100%; height: 0; }
+.m-dock .ui-bulkbar > .cbar__divider { display: none; }
+.m-dock .ui-bulkbar > div { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: 0; min-width: 0; }
+.m-dock .ui-bulkbar [class*="__sep"] { display: none; }
+.m-dock .ui-bulkbar .btn {
+  flex: 1 1 0; min-width: 48px; width: auto; height: 52px; min-height: 52px; padding: 0 2px !important; flex-direction: column; justify-content: center; gap: 3px;
+  border-radius: 18px; background: transparent !important; box-shadow: none !important; font-size: 11px !important; letter-spacing: 0; color: var(--ink-1); white-space: nowrap;
+}
+.m-dock .ui-bulkbar .btn svg { width: 19px; height: 19px; flex: none; }
+.m-dock .ui-bulkbar .btn .btn__label { display: block; white-space: nowrap; line-height: 13px; }
+.m-dock .ui-bulkbar .btn--danger { color: var(--err-ink); }
+.m-dock .cbar__result { flex-wrap: wrap; row-gap: 2px; }
+/* While the dock is up the page's end clears it too */
+:root:has(.m-dock.is-on) .main-col { padding-bottom: calc(var(--m-page-b) + 56px); }
+
+/* ---------------------------------------------------------------------
+   3. Glass: the tab bar, the dock and every bottom sheet ("all", drawers, popovers, dialogs)
+   --------------------------------------------------------------------- */
+.m-tabbar, .m-dock {
+  background:
+    radial-gradient(90% 140% at 6% -50%, var(--m-sheen) 0%, transparent 60%),
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--m-glass-tint) var(--m-glass-a-edge), transparent) 0%,
+      color-mix(in oklab, var(--m-glass-tint) var(--m-glass-a), transparent) 38%,
+      color-mix(in oklab, var(--m-glass-tint) var(--m-glass-a), transparent) 100%);
+  -webkit-backdrop-filter: var(--m-glass-filter); backdrop-filter: var(--m-glass-filter);
+  border: 0; box-shadow: var(--m-drop);
+}
+/* The sheets: the same glass, denser (their content is). The space and liquid layers give the sidebar, drawers,
+   popovers and dialogs their desktop material with stronger selectors (and dialogs sit in a later layer): a phone's
+   material is set here and nothing else may change it. */
+.sidebar, .drawer, .pop, .modal-content {
+  --m-glass-a: var(--m-glass-sheet); --m-glass-a-edge: calc(var(--m-glass-sheet) - 10%);
+}
+:root .sidebar, :root .drawer, :root .pop, :root .modal-content {
+  background:
+    radial-gradient(90% 140% at 6% -50%, var(--m-sheen) 0%, transparent 60%),
+    linear-gradient(180deg,
+      color-mix(in oklab, var(--m-glass-tint) var(--m-glass-a-edge), transparent) 0%,
+      color-mix(in oklab, var(--m-glass-tint) var(--m-glass-a), transparent) 38%,
+      color-mix(in oklab, var(--m-glass-tint) var(--m-glass-a), transparent) 100%) !important;
+  -webkit-backdrop-filter: var(--m-glass-filter) !important; backdrop-filter: var(--m-glass-filter) !important;
+  border: 0 !important; box-shadow: var(--m-sheet-drop) !important;
+}
+/* A sheet is open: the tab bar and the dock step aside and drop their frost (on screen at most four backdrop-filters:
+   the two bars, the fog band and the sheet). */
+:root:has(.sidebar.is-mobile-open, body > .drawer-host, body > .pop, body > [data-base-dialog]) :is(.m-tabbar, .m-dock) {
+  -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 0; transform: translateY(24px); pointer-events: none;
+}
+/* Reduced transparency: solid, the sheen and the shadow stay */
+:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock, .sidebar, .drawer, .pop, .modal-content) {
+  --m-glass-a: 100%; --m-glass-a-edge: 100%; --m-glass-tint: var(--glass-solid, var(--surface-elevated));
+}
+:root[data-transparency="reduce"] :is(.m-tabbar, .m-dock) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-transparency="reduce"] :is(.sidebar, .drawer, .pop, .modal-content) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* The bottom sheet's shape: on the bottom edge, 14px corners on top, the grab on top, the home indicator's room below */
+:root:root .sidebar, :root:root .drawer {
+  position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto;
+  max-height: calc(100dvh - var(--m-safe-t) - 28px);
+  border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0;
+  padding-bottom: var(--m-safe-b);
+  display: flex; flex-direction: column;
+}
+.m-grab {
+  all: unset; box-sizing: border-box; flex: none; position: relative; width: 100%; height: 24px; display: grid; place-items: center;
+  cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.m-grab::before { content: ""; width: 36px; height: 4px; border-radius: var(--r-round); background: color-mix(in oklab, var(--ink-3) 55%, transparent); }
+.m-grab::after { content: ""; position: absolute; left: 0; right: 0; top: -6px; bottom: -16px; }
+.m-grab:focus-visible::before { outline: 2px solid var(--focus-ring); outline-offset: 4px; }
+.is-dragging { transition: none !important; }
+
+/* ---------------------------------------------------------------------
+   4. "All": the sidebar turns into a bottom sheet in place (the same navigation, the same current entry); the tools
+      in its head
+   --------------------------------------------------------------------- */
+:root:root .sidebar, :root.sidebar-collapsed:root .sidebar {
+  z-index: calc(var(--z-drawer) - 2); overflow: hidden; visibility: hidden;
+  transform: translateY(calc(100% + 24px));
+  transition: transform var(--motion-drawer-in, 260ms) var(--ease-out), visibility 0s linear var(--motion-drawer-in, 260ms);
+}
+:root:root .sidebar.is-mobile-open { transform: none; visibility: visible; transition: transform var(--motion-drawer-in, 260ms) var(--ease-out), visibility 0s; }
+.sidebar__panel { display: none; }
+.sidebar-scrim { z-index: calc(var(--z-drawer) - 3); background: var(--m-scrim); }
+.sidebar__head { min-height: 0; height: auto; padding: 0 20px 4px; }
+:root.sidebar-collapsed .sidebar__head { padding: 0 20px 4px; }
+:root.sidebar-collapsed .sidebar .brand, :root.sidebar-collapsed .nav-link__label, :root.sidebar-collapsed .nav-link__caret { opacity: 1; pointer-events: auto; }
+:root.sidebar-collapsed .nav__sub { display: block; }
+:root.sidebar-collapsed .nav__section-text { opacity: 1; }
+:root.sidebar-collapsed .nav__section::after { opacity: 0; }
+.m-navtools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; padding: 8px 14px 10px; }
+.m-navtools .tool { height: var(--m-hit); padding: 0 9px; font-size: var(--fs-ui); color: var(--ink-1); }
+.m-navtools :is(.m-navtools__icon, .bell-btn) { width: var(--m-hit); padding: 0; justify-content: center; }
+.m-navtools .tool::after { inset: 0; }
+.m-navtools .tool .ic, .m-navtools .tool svg { width: 18px; height: 18px; color: var(--ink-2); }
+.m-navtools .tool__text { display: inline; }
+/* (the bar's width rules fold some tools away below 768 / 640px: in the sheet they all stay) */
+.m-navtools :is(.tool--balance, .tool-sub, .tool--docs) { display: inline-flex; }
+.m-navtools .m-navtools__search {
+  flex: 1 0 100%; justify-content: flex-start; gap: 10px; padding: 0 14px;
+  border-radius: var(--r-round); background: var(--m-well); color: var(--ink-3);
+  box-shadow: var(--fx-well, inset 0 1px 2px rgba(var(--shade), .08));
+}
+.m-navtools__hint { font-size: var(--fs-ui); color: var(--ink-3); }
+.m-navtools .tool__badge { top: 9px; right: 6px; }
+.sidebar__nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 8px 8px; }
+.sidebar .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; }
+.sidebar .nav > li:has(> .nav__sub) { grid-column: 1 / -1; }
+.sidebar .nav__sub { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 4px; padding: 0 0 6px; }
+.sidebar .nav-link, :root.sidebar-collapsed .sidebar .nav-link {
+  height: auto; min-height: 48px; padding: 6px 12px 6px 16px; border-radius: 12px; font-size: 15px; gap: 12px; white-space: normal;
+}
+.sidebar .nav-link::after { inset: 0; }
+.sidebar .nav-link--sub, :root.sidebar-collapsed .sidebar .nav-link--sub { min-height: 44px; padding-left: 46px; font-size: var(--fs-ui); }
+.sidebar .nav-link .ic { width: 19px; height: 19px; }
+.sidebar .nav-link.is-active { background: color-mix(in oklab, var(--accent) 7%, transparent); }
+.sidebar .nav-link.is-active::before { left: 6px; top: 14px; bottom: 14px; border-radius: 1px; }
+.sidebar .nav__section { padding: 0 16px; }
+.sidebar__foot { flex: none; display: flex; padding: 6px 8px 8px; }
+.sidebar__foot .sidebar-collapse { display: none; }
+.sidebar__foot .nav-link { min-height: 48px; border-radius: 12px; padding: 0 16px; }
+
+/* ---------------------------------------------------------------------
+   5. Drawers: a bottom sheet (the same drawer: title, previous / next, tabs, body)
+   --------------------------------------------------------------------- */
+:root:root .drawer {
+  height: calc(100dvh - var(--m-safe-t) - 20px); max-height: calc(100dvh - var(--m-safe-t) - 20px);
+  transform: translateY(calc(100% + 24px)); opacity: 1;
+}
+:root:root .drawer-host.is-open .drawer { transform: none; }
+.drawer__head { padding: 0 8px 10px var(--cell-pad-x); }
+.drawer__titles { padding-top: 6px; }
+.drawer__sub { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.drawer__nav .icon-btn { width: 44px; height: 44px; }
+.drawer__sep { margin: 0 2px; }
+.drawer__tabs .seg { display: flex; width: 100%; }
+.drawer__tabs .seg__opt { flex: 1 1 auto; justify-content: center; }
+.drawer__body { padding-bottom: 24px; }
+:root:root .drawer-scrim { background: var(--m-scrim); }
+
+/* ---------------------------------------------------------------------
+   6. Popovers and menus: a sheet 8px from the screen's edges (UiPopover renders a mist behind it on a phone)
+   --------------------------------------------------------------------- */
+:root:root .pop {
+  left: 8px !important; right: 8px !important; top: auto !important; bottom: calc(var(--m-safe-b) + 8px) !important;
+  min-width: 0 !important; max-width: none; width: auto; max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain;
+  border-radius: var(--m-sheet-r); padding: 0 10px 12px;
+  transform: translateY(16px);
+}
+:root:root .pop.is-open { transform: none; }
+:root:root .pop.pop--pad { padding: 0 18px 16px; }
+.pop .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
+.pop.pop--pad .m-grab { margin: 0 -18px 6px; width: calc(100% + 36px); }
+.pop .menu__item { min-height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
+.pop .menu__icon { width: 18px; height: 18px; }
+.pop .menu__sep { margin: 6px 8px; }
+.m-pop-scrim {
+  position: fixed; inset: 0; background: var(--m-scrim); opacity: 0; pointer-events: auto;
+  transition: opacity var(--motion-exit) var(--ease-in);
+}
+.m-pop-scrim.is-on { opacity: 1; transition: opacity var(--motion-base) var(--ease-out); }
+.palette-host { padding-top: calc(var(--m-safe-t) + 8px); }
+.palette { width: calc(100vw - 16px); border-radius: var(--m-sheet-r); }
+.palette__list { max-height: 56dvh; }
+.palette__item { height: 48px; font-size: 15px; }
+
+/* ---------------------------------------------------------------------
+   7. Dialogs (BaseDialog, BottomSheet): on a phone every dialog takes the sheet placement (BaseDialog); here its glass,
+      its corners and room under the status bar. Dialog styles sit in a later layer than this file: !important.
+   --------------------------------------------------------------------- */
+:root .modal-overlay { background: var(--m-scrim) !important; }
+:root .modal-content {
+  border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0 !important;
+  max-height: calc(100dvh - var(--m-safe-t) - 20px) !important;
+}
+.modal-content .m-grab { margin-bottom: -4px; }
+.modal-content > .modal-header { padding-top: 4px !important; border-bottom-color: transparent !important; }
+
+} /* /@media (max-width: 820px) */
+
+/* Tablet (601–820, 768 included): the phone's shell; the tab bar, dock and sheets keep a width and centre */
+@media (min-width: 601px) and (max-width: 820px) {
+  :root { --gutter: 20px; }
+  .m-tabbar { left: 50%; right: auto; width: 480px; margin-left: -240px; }
+  .m-dock { left: 50%; right: auto; width: 600px; margin-left: -300px; }
+  :root:root .sidebar, :root:root .drawer { left: 50%; right: auto; width: 620px; margin-left: -310px; }
+  :root:root .pop { left: 50% !important; right: auto !important; width: 520px; margin-left: -260px; }
+  :root .modal-content { width: 620px !important; max-width: 620px !important; }
+  :root .modal-overlay { justify-content: center !important; }
+}

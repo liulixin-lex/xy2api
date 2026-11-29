@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import InsightRange from '../InsightRange.vue'
-import InsightPhoneTools from '../InsightPhoneTools.vue'
 
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
@@ -30,7 +29,7 @@ afterEach(() => {
 })
 
 describe('InsightRange', () => {
-  it('on a desktop offers the ranges as a segmented control; custom changes the range only on apply', async () => {
+  it('offers the ranges as a segmented control; custom changes the range only on apply', async () => {
     viewport(1440)
     const w = mountRange()
     await flushPromises()
@@ -50,46 +49,5 @@ describe('InsightRange', () => {
     await flushPromises()
     expect(w.emitted('apply-custom')?.[0]).toEqual([{ start: '2026-11-10', end: '2026-11-20' }])
     expect(w.emitted('update:modelValue')).toHaveLength(1)
-  })
-
-  it('on a phone is one pill naming the range, with the ranges in a menu', async () => {
-    viewport(390)
-    const w = mountRange({ modelValue: 'd30', ranges: ['today', 'd7', 'd30', 'custom'] })
-    await flushPromises()
-    expect(w.find('.seg').exists()).toBe(false)
-    const pill = w.get('[data-testid="insight-range-pill"]')
-    expect(pill.text()).toBe('admin.insight.range.d30')
-    await pill.trigger('click')
-    await flushPromises()
-    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'))
-    expect(items.map((i) => i.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true', 'false'])
-    items[1].click()
-    expect(w.emitted('update:modelValue')?.[0]).toEqual(['d7'])
-    await pill.trigger('click')
-    await flushPromises()
-    Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'))[3].click()
-    await flushPromises()
-    expect($('[data-testid="insight-custom-range"]')).not.toBeNull()
-  })
-})
-
-describe('InsightPhoneTools', () => {
-  it('draws the range slot, the stamp, auto-refresh, refresh and the end slot, and reports the switch and refresh', async () => {
-    const w = mount(InsightPhoneTools, {
-      props: { stamp: '06:52', auto: false, interval: 30000 },
-      slots: { default: '<button class="the-range">today</button>', end: '<button class="the-more">⋯</button>' }
-    })
-    wrappers.push(w)
-    const kids = w.get('[data-testid="insight-phone-tools"]').element.children
-    expect(kids[0].className).toBe('the-range')
-    expect(kids[kids.length - 1].className).toBe('the-more')
-    expect(w.get('[data-testid="insight-phone-stamp"]').text()).toBe('06:52')
-    await w.get('[role="switch"]').trigger('click')
-    expect(w.emitted('update:auto')?.[0]).toEqual([true])
-    await w.get('[data-testid="insight-phone-refresh"]').trigger('click')
-    expect(w.emitted('refresh')).toHaveLength(1)
-    await w.setProps({ refreshing: true, stamp: null })
-    expect(w.get('[data-testid="insight-phone-refresh"]').classes()).toContain('is-busy')
-    expect(w.find('[data-testid="insight-phone-stamp"]').exists()).toBe(false)
   })
 })
