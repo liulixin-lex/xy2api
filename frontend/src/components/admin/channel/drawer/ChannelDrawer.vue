@@ -93,7 +93,7 @@
           </label>
           <label class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.channels.form.description') }}</span>
-            <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="2" name="description"></textarea>
+            <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="2" name="description" data-test="channel-edit-description"></textarea>
           </label>
           <div class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.channels.form.status') }}</span>
@@ -226,16 +226,21 @@ const priceLine = (entry: ChannelModelPricing) => {
 // ---- Quick edit: the name, the description, the status ----
 const form = reactive({ name: '', description: '', status: 'active' as string })
 const loaded = ref({ name: '', description: '', status: 'active' })
+const message = ref('')
+const msgTone = ref<'ok' | 'err' | ''>('')
+/** Counts the forms loaded: a save's answer fills only the form it was sent from (not the next channel's). */
+let formEpoch = 0
 const reset = () => {
   const channel = props.channel
+  formEpoch++
   loaded.value = { name: channel?.name ?? '', description: channel?.description ?? '', status: channel?.status ?? 'active' }
   Object.assign(form, loaded.value)
+  message.value = ''
+  msgTone.value = ''
 }
 watch(() => props.channel?.id, reset, { immediate: true })
 const changed = computed(() => form.name !== loaded.value.name || form.description !== loaded.value.description || form.status !== loaded.value.status)
 const saving = ref(false)
-const message = ref('')
-const msgTone = ref<'ok' | 'err' | ''>('')
 const formRef = ref<HTMLFormElement | null>(null)
 // A field told wrong on its row; were the row not on screen, on the actions' line.
 const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
@@ -244,21 +249,28 @@ const save = async () => {
   if (!channel) return
   if (!form.name.trim()) return issues.fail('name', t('admin.channels.nameRequired'))
   if (!changed.value) return
+  // What this save sends, and from which form: the answer goes to this channel's row, the form only if still the same.
+  const sent = { ...form }
+  const epoch = formEpoch
   const payload: UpdateChannelRequest = {}
-  if (form.name !== loaded.value.name) payload.name = form.name.trim()
-  if (form.description !== loaded.value.description) payload.description = form.description
-  if (form.status !== loaded.value.status && props.canToggleStatus) payload.status = form.status as Channel['status']
+  if (sent.name !== loaded.value.name) payload.name = sent.name.trim()
+  if (sent.description !== loaded.value.description) payload.description = sent.description
+  if (sent.status !== loaded.value.status && props.canToggleStatus) payload.status = sent.status as Channel['status']
   saving.value = true
   message.value = ''
   try {
     await adminAPI.channels.update(channel.id, payload)
     const next = { ...channel, ...payload } as Channel
-    loaded.value = { name: next.name, description: next.description, status: next.status }
-    Object.assign(form, loaded.value)
+    emit('saved', next)
+    if (epoch !== formEpoch) return
+    const saved = { name: next.name, description: next.description, status: next.status }
+    // A field typed again while saving keeps what was typed (and reads as unsaved).
+    for (const key of Object.keys(saved) as (keyof typeof saved)[]) if (form[key] === sent[key]) form[key] = saved[key]
+    loaded.value = saved
     msgTone.value = 'ok'
     message.value = t('admin.channelsDesk.saved', { time: stampTime(new Date()) })
-    emit('saved', next)
   } catch (error) {
+    if (epoch !== formEpoch) return
     msgTone.value = 'err'
     message.value = extractApiErrorMessage(error, t('admin.channels.updateError'))
   } finally {

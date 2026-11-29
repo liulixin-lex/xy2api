@@ -55,4 +55,26 @@ describe('ChannelDrawer', () => {
     await flushPromises()
     expect(update).toHaveBeenCalledWith(2, { name: 'Renamed' })
   })
+
+  it("leaves channel B's form alone when channel A's save answers after moving to B (3H-9)", async () => {
+    const beta = { ...channel, id: 3, name: 'Beta', description: 'B desc' } as Channel
+    let answer!: (value: unknown) => void
+    update.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve))).mockResolvedValue({})
+    const wrapper = mountDrawer({ tab: 'edit', ids: [2, 3] })
+    const name = () => wrapper.get<HTMLInputElement>('[data-test="channel-edit-name"]').element
+    await wrapper.get('[data-test="channel-edit-name"]').setValue('A-new')
+    await wrapper.get('form').trigger('submit')
+    await wrapper.setProps({ channel: beta })
+    expect(name().value).toBe('Beta')
+    answer({ ...channel, name: 'A-new' })
+    await flushPromises()
+    expect(name().value).toBe('Beta')
+    expect(wrapper.get<HTMLTextAreaElement>('[data-test="channel-edit-description"]').element.value).toBe('B desc')
+    // A's answer still goes to A's row.
+    expect(wrapper.emitted('saved')![0][0]).toMatchObject({ id: 2, name: 'A-new' })
+    await wrapper.get('[data-test="channel-edit-name"]').setValue('Beta 2')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenLastCalledWith(3, { name: 'Beta 2' })
+  })
 })
