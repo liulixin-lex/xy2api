@@ -66,6 +66,7 @@
               </div>
               <CellEmpty v-else />
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
           </DataTable>
         </div>
       </template>

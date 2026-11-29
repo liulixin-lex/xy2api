@@ -142,6 +142,7 @@
                 </button>
               </div>
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.promo.noCodesYet') }}</p></template>
           </DataTable>
         </div>
         <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />

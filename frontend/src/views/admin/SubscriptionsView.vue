@@ -201,12 +201,8 @@
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.subscriptions.noSubscriptionsYet')"
-              :description="t('admin.subscriptions.assignFirstSubscription')"
-              :action-text="canAdjustBalance ? t('admin.subscriptions.assignSubscription') : undefined"
-              @action="showAssignModal = true"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.subscriptions.noSubscriptionsYet') }}</p>
           </template>
         </DataTable>
         </div>
@@ -530,7 +526,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'

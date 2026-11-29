@@ -131,12 +131,8 @@
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.channelMonitor.noMonitorsYet')"
-              :description="t('admin.channelMonitor.createFirstMonitor')"
-              :action-text="canManage ? t('admin.channelMonitor.createButton') : undefined"
-              @action="openCreateDialog"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.channelMonitor.noMonitorsYet') }}</p>
           </template>
         </DataTable>
         </div>
@@ -240,7 +236,6 @@ import {
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import { useTableViewport } from '@/composables/useTableViewport'

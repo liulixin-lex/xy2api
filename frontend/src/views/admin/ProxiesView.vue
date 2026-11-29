@@ -220,12 +220,8 @@
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.proxies.noProxiesYet')"
-              :description="t('admin.proxies.createFirstProxy')"
-              :action-text="canCreateProxies ? t('admin.proxies.createProxy') : undefined"
-              @action="showCreateModal = true"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.proxies.noProxiesYet') }}</p>
           </template>
         </DataTable>
         </div>
@@ -552,7 +548,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import ImportDataModal from '@/components/admin/proxy/ImportDataModal.vue'
 import ProxyDrawer, { type ProxyDrawerTab } from '@/components/admin/proxy/drawer/ProxyDrawer.vue'
 import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'

@@ -115,12 +115,8 @@
           </template>
 
           <template #empty>
-            <EmptyState
-              :title="t('admin.channels.noChannelsYet')"
-              :description="t('admin.channels.createFirstChannel')"
-              :action-text="canManage ? t('admin.channels.createChannel') : undefined"
-              @action="openCreateDialog"
-            />
+
+            <p class="tbl-empty" data-test="table-empty">{{ t('admin.channels.noChannelsYet') }}</p>
           </template>
         </DataTable>
         </div>
@@ -636,7 +632,6 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'

@@ -54,7 +54,7 @@
             </div>
           </template>
           <template #empty>
-            <EmptyState :title="t('supportTickets.adminEmpty')" />
+            <p class="tbl-empty" data-test="table-empty">{{ t('supportTickets.adminEmpty') }}</p>
           </template>
         </DataTable>
       </div>
@@ -79,7 +79,6 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import DataTable from '@/components/common/DataTable.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'

@@ -153,10 +153,8 @@
             </template>
 
             <template #empty>
-              <div class="flex flex-col items-center">
-                <Icon name="inbox" size="xl" class="mb-4 text-fg-muted" />
-                <p class="text-lg font-medium text-fg-primary">{{ t('admin.audit.empty') }}</p>
-              </div>
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('admin.audit.empty') }}</p>
             </template>
           </DataTable>
         </div>

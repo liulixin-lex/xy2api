@@ -138,6 +138,7 @@
               <span v-if="row.created_at" class="ld-num ld-muted">{{ formatListDateTime(row.created_at) }}</span>
               <CellEmpty v-else />
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
           </DataTable>
         </div>
         <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />

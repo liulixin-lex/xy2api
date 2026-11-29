@@ -276,7 +276,8 @@
             </template>
 
             <template #empty>
-              <EmptyState :title="t('admin.groups.noGroupsYet')" :action-text="canManage ? t('admin.groups.createGroup') : undefined" @action="openCreateModal" />
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('admin.groups.noGroupsYet') }}</p>
             </template>
           </DataTable>
         </div>
@@ -4281,7 +4282,6 @@ import Pagination from "@/components/common/Pagination.vue";
 import Toggle from "@/components/common/Toggle.vue";
 import BaseDialog from "@/components/common/BaseDialog.vue";
 import ConfirmDialog from "@/components/common/ConfirmDialog.vue";
-import EmptyState from "@/components/common/EmptyState.vue";
 import Select from "@/components/common/Select.vue";
 import PlatformIcon from "@/components/common/PlatformIcon.vue";
 import { platformLabel } from "@/utils/platformColors";

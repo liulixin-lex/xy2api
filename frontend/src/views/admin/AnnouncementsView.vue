@@ -111,12 +111,8 @@
             </template>
 
             <template #empty>
-              <EmptyState
-                :title="t('empty.noData')"
-                :description="t('admin.announcements.createFirstAnnouncement')"
-                :action-text="canManage ? t('admin.announcements.createAnnouncement') : undefined"
-                @action="openCreateDialog"
-              />
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('announcements.empty') }}</p>
             </template>
           </DataTable>
         </div>
@@ -253,7 +249,6 @@ import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'

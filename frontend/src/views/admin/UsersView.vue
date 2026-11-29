@@ -474,7 +474,8 @@
             </template>
 
             <template #empty>
-              <EmptyState :title="t('admin.users.noUsersYet')" :action-text="canManage ? t('admin.users.createUser') : undefined" @action="showCreateModal = true" />
+
+              <p class="tbl-empty" data-test="table-empty">{{ t('admin.users.noUsersYet') }}</p>
             </template>
           </DataTable>
         </div>
@@ -689,7 +690,6 @@ import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import Select from '@/components/common/Select.vue'
 import BottomSheet from '@/components/common/BottomSheet.vue'

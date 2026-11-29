@@ -197,6 +197,7 @@
                 <CellEmpty v-if="!canIssue && !(canManage && row.status === 'unused')" />
               </div>
             </template>
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.redeem.noCodes') }}</p></template>
           </DataTable>
         </div>
         <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
