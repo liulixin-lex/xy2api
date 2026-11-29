@@ -44,7 +44,6 @@ vi.mock('vue-i18n', async () => {
   return { ...actual, useI18n: () => ({ t: (key: string) => key, locale: ref('zh') }) }
 })
 
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const stats = (): UserDashboardStats => ({
   total_api_keys: 4, active_api_keys: 3, total_requests: 3418, total_input_tokens: 1, total_output_tokens: 1, total_cache_creation_tokens: 0,
   total_cache_read_tokens: 0, total_tokens: 25_000_000, total_cost: 38.6459, total_actual_cost: 38.6459, today_requests: 348,
