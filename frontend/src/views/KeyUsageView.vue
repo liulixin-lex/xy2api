@@ -251,6 +251,7 @@
  * it; the key's terms and today / all time by kind; by day and by model. The key never leaves the page except as the
  * request's Authorization header.
  */
+import { vTip } from '@/utils/tip'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
