@@ -950,7 +950,6 @@ async function handleSubmit() {
   font-weight: var(--fw-medium);
   text-align: left;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
 }
 .mfd-opt:hover:not(:disabled) {
   background: var(--surface-hover);

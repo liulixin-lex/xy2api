@@ -25,6 +25,13 @@ describe('transitions (3H review fixes)', () => {
     ['features/prompt-audit/components/FilterDeleteDialog.vue'],
     ['features/prompt-audit/components/CopyValue.vue'],
     ['components/admin/subscription/SubscriptionUserFilter.vue'],
+    // The same rule for the batch's other new transitions the review listed outside its three examples.
+    ['components/account/form/accountForm.css'],
+    ['components/admin/listDesk/ListToolRow.vue'],
+    ['components/admin/listDesk/listDesk.css'],
+    ['components/admin/monitor/MonitorFormDialog.vue'],
+    ['components/admin/user/UserAllowedGroupsModal.vue'],
+    ['features/support-chat/AdminSupportChatInbox.vue'],
   ])('3H-1 #22 %s animates only transform and opacity', (path: string) => {
     const text = source(path)
     expect(text.length).toBeGreaterThan(0)

@@ -125,5 +125,15 @@ onBeforeUnmount(() => unregister?.())
   .set-sec__foot {
     --set-pad-x: 16px;
   }
+  /* A narrow paper: the section's own actions take the next line instead of squeezing the title a character a line. */
+  .set-sec__head {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .set-sec__acts {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
 }
 </style>

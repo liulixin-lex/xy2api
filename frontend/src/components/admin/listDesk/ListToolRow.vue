@@ -142,7 +142,6 @@ defineExpose({ focusSearch: () => searchRef.value?.focus(), closeMore: () => (mo
   border-radius: var(--r-ctl);
   background: var(--surface-base);
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  transition: box-shadow var(--motion-fast) var(--ease-out);
 }
 .ld-search:focus-within {
   box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
@@ -184,7 +183,6 @@ defineExpose({ focusSearch: () => searchRef.value?.focus(), closeMore: () => (mo
   font-size: var(--fs-small);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-out);
 }
 .ld-tool-btn::after {
   content: '';
