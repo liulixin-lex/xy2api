@@ -23,13 +23,13 @@
             </label>
           </template>
           <template #sheet>
-            <div class="cd-sheet__field" data-filter="status">
-              <span class="cd-sheet__k">{{ t('admin.promo.columns.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.promo.columns.status') }}</span>
               <Select :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.promo.columns.status')" @update:model-value="setStatus($event)" />
             </div>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="removeChip()" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip()" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>

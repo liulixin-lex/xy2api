@@ -13,15 +13,25 @@
 
     <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <template v-if="phone" #filters>
-        <TableToolbar>
+        <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="removeBarChip('status')">
           <template #search>
-            <div class="relative">
-              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" :aria-label="t('admin.channels.searchChannels')" class="input pl-10" @input="handleSearch" />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.channels.searchChannels') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.channels.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.channels.columns.status')" @update:model-value="setStatusFilter(String($event ?? ''))" />
             </div>
           </template>
-          <template #filters>
-            <Select v-model="filters.status" :options="statusFilterOptions" :placeholder="t('admin.channels.allStatus')" class="w-32" @change="applyFilters" />
+          <template #tags>
+            <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
         </TableToolbar>
       </template>
@@ -626,6 +636,7 @@ import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import type { MenuItem } from '@/components/ui/types'
 import { vTip } from '@/utils/tip'
 import DataTable from '@/components/common/DataTable.vue'
@@ -1365,6 +1376,8 @@ const barChips = computed<BarChip[]>(() => {
   if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
   return chips
 })
+/** A phone's chosen filters, under its toolbar (its search shows in the field itself). */
+const sheetChips = computed(() => barChips.value.filter((chip) => chip.key !== 'search'))
 const applyFilters = () => {
   pagination.page = 1
   scrollToList()

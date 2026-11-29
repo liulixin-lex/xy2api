@@ -31,19 +31,32 @@
 
     <TablePageLayout v-else class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
       <template v-if="phone" #filters>
-        <TableToolbar>
+        <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="clearSheetFilters">
           <template #search>
-            <div class="relative">
-              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" :aria-label="t('admin.channelMonitor.searchPlaceholder')" class="input pl-10" @input="handleSearch" />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.channelMonitor.searchPlaceholder') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.channelMonitor.columns.provider') }}</span>
+              <Select :model-value="providerFilter" :options="providerFilterOptions" :aria-label="t('admin.channelMonitor.columns.provider')" @update:model-value="setFilter('provider', String($event ?? ''))" />
+            </div>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.channelMonitor.columns.enabled') }}</span>
+              <Select :model-value="enabledFilter" :options="enabledFilterOptions" :aria-label="t('admin.channelMonitor.columns.enabled')" @update:model-value="setFilter('enabled', String($event ?? ''))" />
             </div>
           </template>
-          <template #filters>
-            <Select v-model="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" class="w-36" @change="applyFilters" />
-            <Select v-model="enabledFilter" :options="enabledFilterOptions" :placeholder="t('admin.channelMonitor.allStatus')" class="w-32" @change="applyFilters" />
+          <template #tags>
+            <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
-            <button type="button" class="btn btn-secondary table-toolbar__icon" :aria-label="t('admin.channelMonitor.template.manageButton')" data-test="monitor-templates" @click="showTemplateManager = true">
+            <button type="button" class="table-toolbar__icon-btn table-toolbar__icon" :aria-label="t('admin.channelMonitor.template.manageButton')" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="md" />
             </button>
           </template>
@@ -220,6 +233,7 @@ import type { MonitorSettingsState } from '@/features/channel-monitor-v2/Monitor
 import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import {
   PROVIDER_OPENAI,
@@ -373,6 +387,13 @@ const barChips = computed<BarChip[]>(() => {
   if (searchQuery.value.trim()) chips.push({ key: 'search', label: t('admin.proxiesDesk.searchChip'), value: searchQuery.value.trim() })
   return chips
 })
+/** A phone's chosen filters, under its toolbar (its search shows in the field itself). */
+const sheetChips = computed(() => barChips.value.filter((chip) => chip.key !== 'search'))
+function clearSheetFilters() {
+  providerFilter.value = ''
+  enabledFilter.value = ''
+  applyFilters()
+}
 function applyFilters() {
   pagination.page = 1
   scrollToList()

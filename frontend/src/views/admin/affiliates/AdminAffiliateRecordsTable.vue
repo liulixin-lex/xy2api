@@ -31,17 +31,17 @@
             </label>
           </template>
           <template #sheet>
-            <label class="cd-sheet__field" data-filter="start">
-              <span class="cd-sheet__k">{{ t('admin.affDesk.from') }}</span>
+            <label class="ld-sheet__field" data-filter="start">
+              <span class="ld-sheet__k">{{ t('admin.affDesk.from') }}</span>
               <input v-model="filters.start_at" type="date" class="input" @change="reloadFromFirstPage" />
             </label>
-            <label class="cd-sheet__field" data-filter="end">
-              <span class="cd-sheet__k">{{ t('admin.affDesk.to') }}</span>
+            <label class="ld-sheet__field" data-filter="end">
+              <span class="ld-sheet__k">{{ t('admin.affDesk.to') }}</span>
               <input v-model="filters.end_at" type="date" class="input" @change="reloadFromFirstPage" />
             </label>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="clearDates" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="clearDates" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>

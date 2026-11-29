@@ -53,16 +53,16 @@
             </label>
           </template>
           <template #sheet>
-            <div class="users-sheet__field" data-filter="role">
-              <span class="users-sheet__k">{{ t('admin.users.columns.role') }}</span>
+            <div class="ld-sheet__field" data-filter="role">
+              <span class="ld-sheet__k">{{ t('admin.users.columns.role') }}</span>
               <Select :model-value="filters.role" :options="roleFilterOptions" :aria-label="t('admin.users.columns.role')" @update:model-value="setSheetFilter('role', $event)" />
             </div>
-            <div class="users-sheet__field" data-filter="status">
-              <span class="users-sheet__k">{{ t('admin.users.columns.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.users.columns.status') }}</span>
               <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.users.columns.status')" @update:model-value="setSheetFilter('status', $event)" />
             </div>
-            <div class="users-sheet__field" data-filter="group">
-              <span class="users-sheet__k">{{ t('admin.users.authorizedGroupFilter') }}</span>
+            <div class="ld-sheet__field" data-filter="group">
+              <span class="ld-sheet__k">{{ t('admin.users.authorizedGroupFilter') }}</span>
               <Select
                 :model-value="filters.group"
                 :options="groupFilterOptions"
@@ -74,8 +74,8 @@
                 @update:model-value="setSheetFilter('group', $event)"
               />
             </div>
-            <div class="users-sheet__field" data-filter="apiKeyGroup">
-              <span class="users-sheet__k">{{ t('admin.users.apiKeyGroupFilter') }}</span>
+            <div class="ld-sheet__field" data-filter="apiKeyGroup">
+              <span class="ld-sheet__k">{{ t('admin.users.apiKeyGroupFilter') }}</span>
               <Select
                 :model-value="filters.apiKeyGroup"
                 :options="apiKeyGroupFilterOptions"
@@ -85,8 +85,8 @@
                 @update:model-value="setSheetFilter('apiKeyGroup', $event)"
               />
             </div>
-            <label v-for="attr in filterableAttributes" :key="attr.id" class="users-sheet__field" :data-filter="`attr_${attr.id}`">
-              <span class="users-sheet__k">{{ attr.name }}</span>
+            <label v-for="attr in filterableAttributes" :key="attr.id" class="ld-sheet__field" :data-filter="`attr_${attr.id}`">
+              <span class="ld-sheet__k">{{ attr.name }}</span>
               <Select
                 v-if="attr.type === 'select' || attr.type === 'multi_select'"
                 :model-value="activeAttributeFilters[attr.id] ?? ''"
@@ -106,13 +106,7 @@
             </label>
           </template>
           <template #tags>
-            <span v-for="tag in filterTags" :key="tag.key" class="users-tag" :data-key="tag.key">
-              <span class="users-tag__k">{{ tag.label }}：</span>
-              <span class="users-tag__v">{{ tag.text }}</span>
-              <button type="button" class="users-tag__x" :aria-label="t('common.table.removeFilter', { label: tag.label })" @click="removeFilterTag(tag.key)">
-                <Icon name="x" size="xs" />
-              </button>
-            </span>
+            <UiChip v-for="tag in filterTags" :key="tag.key" :label="tag.label" :value="tag.text" tone="accent" :data-key="tag.key" @remove="removeFilterTag(tag.key)" />
           </template>
           <template #info>
             <span data-test="users-count">{{ t('common.table.count', { n: usersTotal.toLocaleString() }) }}</span>
@@ -670,6 +664,7 @@ import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import TableToolbar from '@/components/layout/TableToolbar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
@@ -1973,56 +1968,6 @@ onUnmounted(() => {
     min-width: 40px;
     min-height: 40px;
     justify-content: center;
-  }
-}
-/* A phone's filter sheet: one field per filter, its name above it. */
-.users-sheet__field {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-.users-sheet__k {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-}
-/* The chosen filters as tags on a phone, removed with their "x". */
-.users-tag {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 32px;
-  align-items: center;
-  gap: 2px;
-  padding-left: 10px;
-  border: 1px solid var(--color-line-control);
-  border-radius: var(--radius-full);
-  background: var(--color-bg-control);
-  color: var(--color-text-primary);
-  font-size: var(--font-size-small);
-}
-.users-tag__k {
-  color: var(--color-text-secondary);
-}
-.users-tag__v {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.users-tag__x {
-  display: inline-grid;
-  width: 32px;
-  height: 32px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--radius-full);
-  color: var(--color-text-muted);
-}
-@media (pointer: coarse) {
-  .users-tag {
-    min-height: 40px;
-  }
-  .users-tag__x {
-    width: 40px;
-    height: 40px;
   }
 }
 /* A phone's column settings: one row per column, 44px to hit. */

@@ -24,8 +24,8 @@
             </label>
           </template>
           <template #sheet>
-            <div class="ann-sheet__f">
-              <span class="ann-sheet__k">{{ t('admin.announcements.status') }}</span>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.announcements.status') }}</span>
               <Select :model-value="filters.status" :options="statusFilterOptions" :aria-label="t('admin.announcements.status')" @update:model-value="setStatus($event)" />
             </div>
           </template>
@@ -665,14 +665,6 @@ onUnmounted(() => {
 }
 .ann-when__k {
   color: var(--ink-3);
-}
-.ann-sheet__f {
-  display: grid;
-  gap: 6px;
-}
-.ann-sheet__k {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
 }
 .ann-form {
   display: grid;

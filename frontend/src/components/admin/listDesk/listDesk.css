@@ -713,3 +713,16 @@
     min-height: 40px;
   }
 }
+
+/* ---- A phone's filter sheet (TableToolbar filter-sheet): one field per row, its name above it, 14px apart ---- */
+.ld-sheet__field {
+  display: grid;
+  gap: 6px;
+}
+.ld-sheet__field + .ld-sheet__field {
+  margin-top: 14px;
+}
+.ld-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}

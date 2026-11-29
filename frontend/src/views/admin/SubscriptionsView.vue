@@ -51,16 +51,16 @@
             />
           </template>
           <template #sheet>
-            <label class="sv-sheet__field">
-              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.status') }}</span>
+            <label class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.subscriptions.columns.status') }}</span>
               <Select :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.subscriptions.columns.status')" @update:model-value="setFilter('status', String($event ?? ''))" />
             </label>
-            <label class="sv-sheet__field">
-              <span class="sv-sheet__k">{{ t('admin.subscriptions.columns.group') }}</span>
+            <label class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.subscriptions.columns.group') }}</span>
               <Select :model-value="filters.group_id" :options="groupOptions" :aria-label="t('admin.subscriptions.columns.group')" @update:model-value="setFilter('group_id', String($event ?? ''))" />
             </label>
-            <label class="sv-sheet__field">
-              <span class="sv-sheet__k">{{ t('admin.subscriptionsDesk.platform') }}</span>
+            <label class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.subscriptionsDesk.platform') }}</span>
               <Select :model-value="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.subscriptionsDesk.platform')" @update:model-value="setFilter('platform', String($event ?? ''))" />
             </label>
           </template>
@@ -1379,15 +1379,6 @@ onUnmounted(() => {
 }
 
 /* ---- A phone's filter sheet: one field per filter, its name above it ---- */
-.sv-sheet__field {
-  display: grid;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-.sv-sheet__k {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-}
 
 /* ---- Column settings ---- */
 .sv-cols__k {

@@ -26,24 +26,24 @@
             </label>
           </template>
           <template #sheet>
-            <div ref="sheetRangeRef" class="audit-sheet__f">
-              <span class="audit-sheet__k">{{ t('admin.dashboard.timeRange') }}</span>
+            <div ref="sheetRangeRef" class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.dashboard.timeRange') }}</span>
               <Select :model-value="timeRange" :options="rangeSelectOptions" :aria-label="t('admin.dashboard.timeRange')" @update:model-value="onRange(String($event ?? '') as AuditRange)" />
             </div>
-            <div class="audit-sheet__f">
-              <span class="audit-sheet__k">{{ t('admin.audit.filters.result') }}</span>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.audit.filters.result') }}</span>
               <Select :model-value="filters.success" :options="resultOptions" :aria-label="t('admin.audit.filters.result')" @update:model-value="setFilter('success', $event)" />
             </div>
-            <div class="audit-sheet__f">
-              <span class="audit-sheet__k">{{ t('admin.audit.filters.method') }}</span>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.audit.filters.method') }}</span>
               <Select :model-value="filters.method" :options="methodOptions" :aria-label="t('admin.audit.filters.method')" @update:model-value="setFilter('method', $event)" />
             </div>
-            <div class="audit-sheet__f">
-              <span class="audit-sheet__k">{{ t('admin.audit.filters.authMethod') }}</span>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.audit.filters.authMethod') }}</span>
               <Select :model-value="filters.auth_method" :options="authMethodOptions" :aria-label="t('admin.audit.filters.authMethod')" @update:model-value="setFilter('auth_method', $event)" />
             </div>
-            <label v-for="f in textFilters" :key="f.key" class="audit-sheet__f">
-              <span class="audit-sheet__k">{{ f.label }}</span>
+            <label v-for="f in textFilters" :key="f.key" class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ f.label }}</span>
               <input :value="filters[f.key]" type="text" class="input" :inputmode="f.key === 'client_ip' ? 'decimal' : undefined" @change="setText(f.key, $event)" @keydown.enter="setText(f.key, $event)" />
             </label>
           </template>
@@ -590,14 +590,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 }
 .audit-table :deep(td:nth-child(2)) {
   min-width: 180px;
-}
-.audit-sheet__f {
-  display: grid;
-  gap: 6px;
-}
-.audit-sheet__k {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
 }
 .audit-totp {
   display: grid;

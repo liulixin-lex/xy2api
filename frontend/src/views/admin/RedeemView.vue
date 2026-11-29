@@ -31,17 +31,17 @@
             </label>
           </template>
           <template #sheet>
-            <div class="cd-sheet__field" data-filter="type">
-              <span class="cd-sheet__k">{{ t('admin.redeem.columns.type') }}</span>
+            <div class="ld-sheet__field" data-filter="type">
+              <span class="ld-sheet__k">{{ t('admin.redeem.columns.type') }}</span>
               <Select :model-value="filters.type" :options="filterTypeOptions" :aria-label="t('admin.redeem.columns.type')" @update:model-value="setFilter('type', $event)" />
             </div>
-            <div class="cd-sheet__field" data-filter="status">
-              <span class="cd-sheet__k">{{ t('admin.redeem.columns.status') }}</span>
+            <div class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.redeem.columns.status') }}</span>
               <Select :model-value="filters.status" :options="filterStatusOptions" :aria-label="t('admin.redeem.columns.status')" @update:model-value="setFilter('status', $event)" />
             </div>
           </template>
           <template #tags>
-            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="removeChip(chip.key)" />
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeChip(chip.key)" />
           </template>
           <template #info>
             <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>

@@ -186,6 +186,10 @@
 @media (pointer: coarse) {
   :is(.pop .menu, .pop.menu) { gap: 8px; }
   :is(.pop .menu, .pop.menu) .menu__item { min-height: 40px; }
+  /* A phone's chosen filters under the toolbar (TableToolbar's tags, UiChip): 40px chips, a 40px "x". */
+  .table-toolbar__tags .chip { min-height: 40px; }
+  .table-toolbar__tags .chip__x { width: 40px; height: 40px; }
+  .table-toolbar__tags .chip__x::after { inset: 0; }
 }
 
 /* ---------------------------------------------------------------------

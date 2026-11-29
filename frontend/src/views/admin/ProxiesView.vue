@@ -37,23 +37,36 @@
       <!-- A phone (mobile list plan): the narrow toolbar, the search on its own row and the filters scrolled sideways;
            the tools that apply to every proxy in its "⋯". -->
       <template v-if="phone" #filters>
-        <TableToolbar>
+        <TableToolbar compact filter-sheet :filter-count="sheetChips.length" @clear-filters="clearSheetFilters">
           <template #search>
-            <div class="relative">
-              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.proxies.searchProxies')" :aria-label="t('admin.proxies.searchProxies')" class="input pl-10" @input="handleSearch" />
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.proxies.searchProxies') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="searchQuery" type="text" :placeholder="t('admin.proxies.searchProxies')" class="table-toolbar__input" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.proxies.columns.protocol') }}</span>
+              <Select :model-value="filters.protocol" :options="protocolOptions" :aria-label="t('admin.proxies.columns.protocol')" @update:model-value="setFilter('protocol', String($event ?? ''))" />
+            </div>
+            <div class="ld-sheet__field">
+              <span class="ld-sheet__k">{{ t('admin.proxies.columns.status') }}</span>
+              <Select :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.proxies.columns.status')" @update:model-value="setFilter('status', String($event ?? ''))" />
             </div>
           </template>
-          <template #filters>
-            <Select v-model="filters.protocol" :options="protocolOptions" :placeholder="t('admin.proxies.allProtocols')" class="w-36" @change="handleFilterChange" />
-            <Select v-model="filters.status" :options="statusOptions" :placeholder="t('admin.proxies.allStatus')" class="w-32" @change="handleFilterChange" />
+          <template #tags>
+            <UiChip v-for="chip in sheetChips" :key="chip.key" :label="chip.label" :value="chip.value" tone="accent" @remove="removeBarChip(chip.key)" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
           </template>
           <template #actions>
             <button
               v-if="toolItems.length"
               ref="moreButtonRef"
               type="button"
-              class="btn btn-secondary table-toolbar__icon"
+              class="table-toolbar__icon-btn table-toolbar__icon"
               :aria-label="t('admin.listDesk.moreActions')"
               aria-haspopup="menu"
               :aria-expanded="moreMenuOpen ? 'true' : 'false'"
@@ -561,6 +574,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
@@ -910,6 +924,13 @@ const removeBarChip = (key: string) => {
     return
   }
   setFilter(key as 'protocol' | 'status', '')
+}
+/** A phone's chosen filters, under its toolbar (its search shows in the field itself). */
+const sheetChips = computed(() => barChips.value.filter((chip) => chip.key !== 'search'))
+const clearSheetFilters = () => {
+  filters.protocol = ''
+  filters.status = ''
+  handleFilterChange()
 }
 const setFilter = (key: 'protocol' | 'status', value: string) => {
   if (filters[key] === value) return

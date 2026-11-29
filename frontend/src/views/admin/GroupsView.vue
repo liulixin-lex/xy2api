@@ -25,27 +25,25 @@
       <template v-if="phone" #filters>
         <TableToolbar compact filter-sheet :filter-count="filterTags.length" @clear-filters="clearGroupFilters">
           <template #sheet>
-            <div class="grid gap-4">
-              <label class="grid gap-1.5" data-filter="platform">
-                <span class="input-label !mb-0">{{ t('admin.groups.columns.platform') }}</span>
-                <Select v-model="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.groups.columns.platform')" @change="applyGroupFilterChange" />
-              </label>
-              <label class="grid gap-1.5" data-filter="status">
-                <span class="input-label !mb-0">{{ t('admin.groups.columns.status') }}</span>
-                <Select v-model="filters.status" :options="statusOptions" :aria-label="t('admin.groups.columns.status')" @change="applyGroupFilterChange" />
-              </label>
-              <label v-if="!authStore.isSimpleMode" class="grid gap-1.5" data-filter="is_exclusive">
-                <span class="input-label !mb-0">{{ t('admin.groups.columns.type') }}</span>
-                <Select v-model="filters.is_exclusive" :options="exclusiveOptions" :aria-label="t('admin.groups.columns.type')" @change="applyGroupFilterChange" />
-              </label>
-              <label v-if="!authStore.isSimpleMode && (groupCategories.categories.length > 0 || filters.group_category)" class="grid gap-1.5" data-filter="group_category">
-                <span class="input-label !mb-0">{{ t('admin.groupCategories.column') }}</span>
-                <GroupCategoryFilter v-model="filters.group_category" @change="applyGroupFilterChange" />
-              </label>
-            </div>
+            <label class="ld-sheet__field" data-filter="platform">
+              <span class="ld-sheet__k">{{ t('admin.groups.columns.platform') }}</span>
+              <Select v-model="filters.platform" :options="platformFilterOptions" :aria-label="t('admin.groups.columns.platform')" @change="applyGroupFilterChange" />
+            </label>
+            <label class="ld-sheet__field" data-filter="status">
+              <span class="ld-sheet__k">{{ t('admin.groups.columns.status') }}</span>
+              <Select v-model="filters.status" :options="statusOptions" :aria-label="t('admin.groups.columns.status')" @change="applyGroupFilterChange" />
+            </label>
+            <label v-if="!authStore.isSimpleMode" class="ld-sheet__field" data-filter="is_exclusive">
+              <span class="ld-sheet__k">{{ t('admin.groups.columns.type') }}</span>
+              <Select v-model="filters.is_exclusive" :options="exclusiveOptions" :aria-label="t('admin.groups.columns.type')" @change="applyGroupFilterChange" />
+            </label>
+            <label v-if="!authStore.isSimpleMode && (groupCategories.categories.length > 0 || filters.group_category)" class="ld-sheet__field" data-filter="group_category">
+              <span class="ld-sheet__k">{{ t('admin.groupCategories.column') }}</span>
+              <GroupCategoryFilter v-model="filters.group_category" @change="applyGroupFilterChange" />
+            </label>
           </template>
           <template #tags>
-            <UsageFilterTags :tags="filterTags" @remove="removeGroupFilter" />
+            <UiChip v-for="tag in filterTags" :key="tag.key" :label="tag.label" :value="tag.text" tone="accent" :data-key="tag.key" data-testid="group-filter-tag" @remove="removeGroupFilter(tag.key)" />
           </template>
           <template #info>
             <span data-test="groups-count">{{ t('common.table.count', { n: groupsTotal.toLocaleString() }) }}</span>
@@ -4275,7 +4273,7 @@ import { useTableViewport } from "@/composables/useTableViewport";
 import { useColumnVisibility } from "@/composables/useColumnVisibility";
 import BottomSheet from "@/components/common/BottomSheet.vue";
 import TableSortHint from "@/components/common/TableSortHint.vue";
-import UsageFilterTags from "@/components/admin/usage/UsageFilterTags.vue";
+import UiChip from "@/components/ui/UiChip.vue";
 import GroupColumnSettings from "@/components/admin/group/GroupColumnSettings.vue";
 import GroupAliasField from "@/components/admin/group/GroupAliasField.vue";
 import Pagination from "@/components/common/Pagination.vue";

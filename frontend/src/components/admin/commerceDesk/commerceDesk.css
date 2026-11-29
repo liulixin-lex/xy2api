@@ -121,19 +121,6 @@
   }
 }
 
-/* ---- The phone's filter sheet: one field per row, its name above it ---- */
-.cd-sheet__field {
-  display: grid;
-  gap: 6px;
-}
-.cd-sheet__field + .cd-sheet__field {
-  margin-top: 14px;
-}
-.cd-sheet__k {
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-}
-
 /* A phone's frozen identity column with the code's copy button beside it. */
 .cd-ident {
   display: flex;
