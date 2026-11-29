@@ -330,10 +330,13 @@ describe('user KeysView column settings', () => {
   beforeEach(() => {
     localStorage.clear()
     // A 1440px desktop: the paper's tool row, the row's buttons (the setup's mock says yes to every query).
+    // `not all and (…)` (the shell's desktop query) is the negation of the rest, as in a browser.
     vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const negated = /^\s*not\s+all\s+and\s+/.test(query)
       const min = /min-width:\s*(\d+)px/.exec(query)
       const max = /max-width:\s*(\d+)px/.exec(query)
-      const matches = (!min || 1440 >= +min[1]) && (!max || 1440 <= +max[1])
+      const inner = (!min || 1440 >= +min[1]) && (!max || 1440 <= +max[1])
+      const matches = negated ? !inner : inner
       return { matches, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() } as unknown as MediaQueryList
     })
     routeState.query = {}
