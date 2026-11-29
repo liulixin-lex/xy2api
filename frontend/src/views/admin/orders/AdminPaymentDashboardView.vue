@@ -328,10 +328,6 @@ onMounted(() => loadDashboard())
 .pd :deep(.pd-kpis) {
   grid-template-columns: repeat(4, minmax(max-content, 1fr)) !important;
 }
-.pd :deep(.pd-kpis .kpi) {
-  min-height: 0;
-  padding-bottom: 16px;
-}
 @container (max-width: 1119px) {
   .pd :deep(.pd-kpis) {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

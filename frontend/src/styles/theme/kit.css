@@ -298,12 +298,14 @@
 .kpi-band { display: grid; }
 .kpi {
   box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-width: 0;
-  min-height: 166px; padding: 16px var(--cell-pad-x) 0;
+  padding: 16px var(--cell-pad-x);
   background: var(--surface-raised); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
   overflow: hidden; color: inherit; text-align: left; outline: none;
   transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
 }
 .kpi-band > .kpi:last-child { border-right: 0; }
+/* 第十轮收尾：只有带火花线的带才留 166px（火花线贴格底，padding-bottom 为 0）；没有火花线的带按内容定高，不在下面空一截 */
+.kpi-band--spark > .kpi { min-height: 166px; padding-bottom: 0; }
 .kpi[role="tab"] { cursor: pointer; }
 .kpi[role="tab"]:hover:not([aria-selected="true"]) { background: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base)); }
 .kpi[aria-selected="true"] { background: var(--surface-base); border-bottom-color: transparent; }

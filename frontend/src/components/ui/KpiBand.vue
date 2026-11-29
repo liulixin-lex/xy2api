@@ -2,6 +2,7 @@
   <div
     ref="band"
     class="kpi-band"
+    :class="{ 'kpi-band--spark': cells.some((c) => !!$slots[`spark-${c.id}`]) }"
     :role="hasTabs ? 'tablist' : undefined"
     :aria-label="ariaLabel"
     :style="columns ? { gridTemplateColumns: columns } : { gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }"
