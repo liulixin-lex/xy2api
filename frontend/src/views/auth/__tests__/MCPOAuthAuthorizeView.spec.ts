@@ -9,6 +9,7 @@ const { auth, previewAuthorization, authorize, routeState, assign } = vi.hoisted
   previewAuthorization: vi.fn(), authorize: vi.fn(), assign: vi.fn(),
   routeState: { current: {} as { fullPath: string; query: Record<string, unknown> } }
 }))
+vi.mock('@/components/layout/AuthLayout.vue', () => ({ default: { template: '<div><slot /><slot name="footer" /></div>' } }))
 vi.mock('vue-router', () => ({ useRoute: () => routeState.current }))
 vi.mock('@/api/mcp', () => ({ mcpAPI: { previewAuthorization, authorize } }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))

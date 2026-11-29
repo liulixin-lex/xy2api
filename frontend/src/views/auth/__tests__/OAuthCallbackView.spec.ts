@@ -32,6 +32,7 @@ const {
   apiPostMock: vi.fn(),
 }))
 
+vi.mock('@/components/layout/AuthLayout.vue', () => ({ default: { template: '<div><slot /><slot name="footer" /></div>' } }))
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
   useRouter: () => ({
@@ -104,7 +105,7 @@ describe('OAuthCallbackView', () => {
       state: 'oauth-state',
     }
 
-    const wrapper = mount(OAuthCallbackView)
+    const wrapper = mount(OAuthCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
 
     expect(wrapper.text()).toContain('auth.oauth.callbackTitle')
     expect(wrapper.text()).toContain('auth.oauth.callbackHint')
@@ -113,15 +114,16 @@ describe('OAuthCallbackView', () => {
     expect(wrapper.find('input[value="oauth-state"]').exists()).toBe(true)
   })
 
-  it('sends callback errors to toast instead of rendering inline red text', () => {
+  it('tells callback errors in place with the way back to sign-in, not as a toast', () => {
     routeState.query = {
       error: 'oauth failed',
     }
 
-    const wrapper = mount(OAuthCallbackView)
+    const wrapper = mount(OAuthCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
 
-    expect(showErrorMock).toHaveBeenCalledWith('oauth failed')
-    expect(wrapper.text()).not.toContain('oauth failed')
+    expect(wrapper.get('[data-testid="callback-error"]').text()).toBe('oauth failed')
+    expect(wrapper.text()).toContain('auth.backToLogin')
+    expect(showErrorMock).not.toHaveBeenCalled()
     expect(wrapper.find('.bg-red-50').exists()).toBe(false)
   })
 
@@ -129,7 +131,7 @@ describe('OAuthCallbackView', () => {
     routeState.path = '/auth/oauth/callback'
     exchangePendingOAuthCompletionMock.mockRejectedValue(new Error('pending session not found'))
 
-    const wrapper = mount(OAuthCallbackView)
+    const wrapper = mount(OAuthCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await vi.dynamicImportSettled()
 
     expect(exchangePendingOAuthCompletionMock).toHaveBeenCalledTimes(1)
@@ -146,7 +148,7 @@ describe('OAuthCallbackView', () => {
     }
     window.sessionStorage.setItem('email_oauth_pending_provider', 'google')
 
-    mount(OAuthCallbackView)
+    mount(OAuthCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await vi.dynamicImportSettled()
 
     expect(locationState.current.href).toBe(
@@ -171,7 +173,7 @@ describe('OAuthCallbackView', () => {
     })
     window.sessionStorage.setItem('oauth_aff_code', 'AFF456')
 
-    const wrapper = mount(OAuthCallbackView)
+    const wrapper = mount(OAuthCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await vi.dynamicImportSettled()
     const passwordInputs = wrapper.findAll('input[type="password"]')
     await passwordInputs[0].setValue('secret-123')
@@ -203,7 +205,7 @@ describe('OAuthCallbackView', () => {
       },
     })
 
-    const wrapper = mount(OAuthCallbackView)
+    const wrapper = mount(OAuthCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await vi.dynamicImportSettled()
 
     const emailInput = wrapper.find('input[type="email"]')

@@ -19,6 +19,7 @@ const { replaceMock, routeState, locationState, showErrorMock } = vi.hoisted(() 
   showErrorMock: vi.fn(),
 }))
 
+vi.mock('@/components/layout/AuthLayout.vue', () => ({ default: { template: '<div><slot /><slot name="footer" /></div>' } }))
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
   useRouter: () => ({
@@ -66,7 +67,7 @@ describe('WechatPaymentCallbackView', () => {
   it('redirects back to purchase with an opaque resume token from hash fragment', async () => {
     locationState.current.hash = '#wechat_resume_token=resume-token-123&redirect=%2Fpurchase%3Ffrom%3Dwechat'
 
-    mount(WechatPaymentCallbackView)
+    mount(WechatPaymentCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await flushPromises()
 
     expect(replaceMock).toHaveBeenCalledWith({
@@ -83,7 +84,7 @@ describe('WechatPaymentCallbackView', () => {
     locationState.current.hash =
       '#openid=openid-123&state=oauth-state&scope=snsapi_base&payment_type=wxpay_direct&amount=128&order_type=subscription&plan_id=7&redirect=%2Fpayment%3Ffrom%3Dwechat'
 
-    mount(WechatPaymentCallbackView)
+    mount(WechatPaymentCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await flushPromises()
 
     expect(replaceMock).toHaveBeenCalledWith({
@@ -105,12 +106,12 @@ describe('WechatPaymentCallbackView', () => {
   it('shows an error when the callback payload is missing the resume token', async () => {
     locationState.current.hash = '#payment_type=wxpay'
 
-    const wrapper = mount(WechatPaymentCallbackView)
+    const wrapper = mount(WechatPaymentCallbackView, { global: { stubs: { AuthLayout: { template: '<div><slot /></div>' } } } })
     await flushPromises()
 
     expect(replaceMock).not.toHaveBeenCalled()
-    expect(showErrorMock).toHaveBeenCalledWith('微信支付回调缺少恢复令牌。')
-    expect(wrapper.text()).toContain('微信支付回调缺少恢复令牌。')
+    expect(wrapper.get('[data-testid="callback-error"]').text()).toBe('微信支付回调缺少恢复令牌。')
+    expect(showErrorMock).not.toHaveBeenCalled()
     expect(wrapper.find('.bg-red-50').exists()).toBe(false)
   })
 })
