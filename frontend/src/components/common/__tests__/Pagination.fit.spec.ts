@@ -19,11 +19,15 @@ function mountWide(props: Record<string, unknown>, rowWidth = ROW) {
   })
   const row = wrapper.get('.pager-wide').element as HTMLElement
   Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => rowWidth })
-  Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => row.querySelectorAll('nav button').length * BUTTON })
+  Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => row.querySelectorAll('nav button, nav .pager-gap').length * BUTTON })
   return wrapper
 }
+/** The row's pages in order; a run of skipped pages reads "gap" (a glyph, not a button) */
 const pages = (wrapper: ReturnType<typeof mountWide>) =>
-  wrapper.findAll('nav[aria-label="Pagination"] button').map((button) => button.text()).filter(Boolean)
+  wrapper
+    .findAll('nav[aria-label="Pagination"] button, nav[aria-label="Pagination"] .pager-gap')
+    .map((el) => (el.classes('pager-gap') ? 'gap' : el.text()))
+    .filter(Boolean)
 /** The row is fitted in the next animation frame */
 const settle = async () => {
   await flushPromises()
@@ -37,7 +41,9 @@ describe('Pagination fits its pages to the wide row', () => {
     await wrapper.setProps({ page: 5000 })
     await settle()
     // 2 either side would be 11 buttons (550px), 1 would be 9 (450px): 0 leaves 7 (350px).
-    expect(pages(wrapper)).toEqual(['1', '...', '5000', '...', '10000'])
+    expect(pages(wrapper)).toEqual(['1', 'gap', '5000', 'gap', '10000'])
+    // the gaps are a quiet glyph: not a button, not read out
+    expect(wrapper.findAll('.pager-gap').every((g) => g.attributes('aria-hidden') === 'true')).toBe(true)
   })
 
   it('keeps two either side where they fit, and refits when the page changes', async () => {
@@ -48,7 +54,7 @@ describe('Pagination fits its pages to the wide row', () => {
     // Page 3 of 10,000: 2 either side would be 9 buttons (450px), 1 leaves 8 (400px).
     await wrapper.setProps({ total: 200_000, page: 3 })
     await settle()
-    expect(pages(wrapper)).toEqual(['1', '2', '3', '4', '...', '10000'])
+    expect(pages(wrapper)).toEqual(['1', '2', '3', '4', 'gap', '10000'])
   })
 
   it('gives the pages a line of their own only when none either side still does not fit', async () => {
@@ -60,7 +66,7 @@ describe('Pagination fits its pages to the wide row', () => {
     const narrow = mountWide({ total: 200_000, page: 4999 }, 300)
     await narrow.setProps({ page: 5000 })
     await settle()
-    expect(pages(narrow)).toEqual(['1', '...', '5000', '...', '10000'])
+    expect(pages(narrow)).toEqual(['1', 'gap', '5000', 'gap', '10000'])
     expect(narrow.get('.pager-wide').classes()).toContain('pager-wide--wrap')
   })
 })
