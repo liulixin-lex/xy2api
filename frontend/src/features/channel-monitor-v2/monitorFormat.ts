@@ -8,6 +8,7 @@
 
 import type { HealthScoreBand, HealthState, MonitorHealth } from '@/api/channelMonitorV2'
 import { formatCompactNumber } from '@/utils/format'
+import type { MonitorBand } from '@/components/admin/monitor/monitorStatus'
 
 export function monitorIntlLocale(): string {
   if (typeof document !== 'undefined') {
@@ -128,6 +129,37 @@ export function healthScoreClass(
     return healthStateClass(coarse)
   }
   return `health-${scoreToBand(score)}`
+}
+
+/**
+ * The fill for a health class (a pulse cell, a row's dot): green through amber to red over the 11 score bands, as
+ * before the redesign, in the Tailwind ramps the round-9 palette tunes. No data keeps its own hairline grey.
+ */
+const HEALTH_FILL: Record<string, string> = {
+  'health-score10': 'bg-emerald-500',
+  'health-score9': 'bg-emerald-400',
+  'health-score8': 'bg-green-400',
+  'health-score7': 'bg-green-300',
+  'health-score6': 'bg-amber-300',
+  'health-score5': 'bg-amber-400',
+  'health-score4': 'bg-amber-500',
+  'health-score3': 'bg-orange-500',
+  'health-score2': 'bg-rose-400',
+  'health-score1': 'bg-red-400',
+  'health-score0': 'bg-red-500',
+  'health-healthy': 'bg-emerald-500',
+  'health-warning': 'bg-amber-500',
+  'health-critical': 'bg-red-500',
+}
+
+export function healthFillClass(healthClass: string): string {
+  return HEALTH_FILL[healthClass] ?? ''
+}
+
+/** A 0–100 score in three bands (70 and up ok, 40 and up warning, below that error), else the coarse state. */
+export function healthBand(score: number | null | undefined, state?: HealthState): MonitorBand {
+  if (score != null && !Number.isNaN(score)) return score >= 70 ? 'ok' : score >= 40 ? 'warn' : 'err'
+  return state === 'healthy' ? 'ok' : state === 'warning' ? 'warn' : state === 'critical' ? 'err' : 'none'
 }
 
 /** Missing first-token samples are "not applicable", not a failed latency budget. */

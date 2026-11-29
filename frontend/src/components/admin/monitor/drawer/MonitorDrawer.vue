@@ -18,15 +18,15 @@
       <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="monitor-drawer-head">
         <div>
           <dt>{{ t('admin.channelMonitor.columns.primaryModel') }}</dt>
-          <dd><span class="ld-state" :class="{ 'is-quiet': monitor.primary_status === 'operational' }"><StatusDot :tone="statusTone(monitor.primary_status)" />{{ statusLabel(monitor.primary_status) }}</span></dd>
+          <dd><MonitorStatePill :status="monitor.primary_status" /></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.availability7d') }}</dt>
-          <dd class="ld-num">{{ formatAvailability(monitor) }}</dd>
+          <dd class="ld-num"><span :class="MONITOR_INK[monitor.primary_status ? availabilityBand(monitor.availability_7d) : 'none']">{{ formatAvailability(monitor) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.latency') }}</dt>
-          <dd class="ld-num">{{ formatLatency(monitor.primary_latency_ms) }}</dd>
+          <dd class="ld-num"><span :class="MONITOR_INK[latencyBand(monitor.primary_latency_ms, 'response')]">{{ formatLatency(monitor.primary_latency_ms) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.channelMonitor.columns.enabled') }}</dt>
@@ -45,15 +45,15 @@
               <span class="ld-c__s">{{ t('admin.monitorDesk.primary') }}</span>
             </span>
             <span class="md-read">
-              <span class="ld-state" :class="{ 'is-quiet': monitor.primary_status === 'operational' }"><StatusDot :tone="statusTone(monitor.primary_status)" />{{ statusLabel(monitor.primary_status) }}</span>
-              <span class="ld-num ld-muted">{{ formatLatency(monitor.primary_latency_ms) }}</span>
+              <MonitorStatePill :status="monitor.primary_status" />
+              <span class="ld-num ld-muted"><span :class="MONITOR_INK[latencyBand(monitor.primary_latency_ms, 'response')]">{{ formatLatency(monitor.primary_latency_ms) }}</span></span>
             </span>
           </li>
           <li v-for="model in extraModels" :key="model.model" class="ld-list__row">
             <span class="ld-code">{{ model.model }}</span>
             <span class="md-read">
-              <span class="ld-state" :class="{ 'is-quiet': model.status === 'operational' }"><StatusDot :tone="statusTone(model.status)" />{{ statusLabel(model.status) }}</span>
-              <span class="ld-num ld-muted">{{ formatLatency(model.latency_ms) }}</span>
+              <MonitorStatePill :status="model.status" />
+              <span class="ld-num ld-muted"><span :class="MONITOR_INK[latencyBand(model.latency_ms, 'response')]">{{ formatLatency(model.latency_ms) }}</span></span>
             </span>
           </li>
         </ul>
@@ -103,12 +103,12 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
-import StatusDot from '@/components/common/StatusDot.vue'
+import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { monitorStatusTone } from '../monitorStatus'
+import { MONITOR_INK, availabilityBand, latencyBand } from '../monitorStatus'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 
 const props = defineProps<{
@@ -129,8 +129,7 @@ const emit = defineEmits<{
   delete: [monitor: ChannelMonitor]
 }>()
 const { t } = useI18n()
-const { statusLabel, providerLabel, checkModeLabel, formatMonitorModel, formatLatency, formatAvailability } = useChannelMonitorFormat()
-const statusTone = monitorStatusTone
+const { providerLabel, checkModeLabel, formatMonitorModel, formatLatency, formatAvailability } = useChannelMonitorFormat()
 
 const index = computed(() => (props.monitor ? props.ids.indexOf(props.monitor.id) : -1))
 const go = (step: number) => {

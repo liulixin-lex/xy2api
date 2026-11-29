@@ -1,15 +1,13 @@
 <template>
-  <button type="button" class="paper mc" :data-status="item.primary_status" @click="emit('click')">
+  <button type="button" class="mc" :data-status="item.primary_status" @click="emit('click')">
     <span class="mc-head">
       <span class="mc-name">{{ item.name }}</span>
-      <span class="ld-state mc-state" :class="{ 'is-quiet': item.primary_status === 'operational' }">
-        <StatusDot :tone="monitorStatusTone(item.primary_status)" />{{ statusLabel(item.primary_status) }}
-      </span>
+      <MonitorStatePill :status="item.primary_status" class="mc-state" />
     </span>
     <span class="mc-sub">
-      <ProviderIcon :provider="item.provider" :size="14" class="mc-prov" />
-      <span>{{ providerLabel(item.provider) }}</span>
-      <span class="ld-sep">·</span>
+      <span class="mprov" :class="providerTagClass(item.provider)">
+        <ProviderIcon :provider="item.provider" :size="12" />{{ providerLabel(item.provider) }}
+      </span>
       <!-- 纯配额模式主模型是占位符 "quota"，展示层替换为本地化「配额」标签 -->
       <span class="mc-model">{{ formatMonitorModel(item.primary_model) }}</span>
       <template v-if="item.group_name"><span class="ld-sep">·</span><span>{{ item.group_name }}</span></template>
@@ -19,9 +17,11 @@
       :primary-label="t('monitorCommon.dialogLatency')"
       :primary-value="formatLatency(item.primary_latency_ms)"
       primary-unit="ms"
+      :primary-tone="MONITOR_INK[latencyBand(item.primary_latency_ms, 'response')]"
       :secondary-label="t('monitorCommon.endpointPing')"
       :secondary-value="formatLatency(item.primary_ping_latency_ms)"
       secondary-unit="ms"
+      :secondary-tone="MONITOR_INK[latencyBand(item.primary_ping_latency_ms, 'ping')]"
     >
       <MonitorAvailabilityRow
         :window-label="availabilityLabel"
@@ -45,8 +45,8 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserMonitorView } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import StatusDot from '@/components/common/StatusDot.vue'
-import { monitorStatusTone } from '@/components/admin/monitor/monitorStatus'
+import { MONITOR_INK, latencyBand, providerTagClass } from '@/components/admin/monitor/monitorStatus'
+import MonitorStatePill from './MonitorStatePill.vue'
 import '@/components/desk/list/listDesk.css'
 import './monitorDesk.css'
 import { isChannelMonitorQuotaVisible } from '@/utils/featureFlags'
@@ -55,7 +55,6 @@ import MonitorMetricPair from './MonitorMetricPair.vue'
 import MonitorAvailabilityRow from './MonitorAvailabilityRow.vue'
 import MonitorTimeline from './MonitorTimeline.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
-
 
 const props = defineProps<{
   item: UserMonitorView
@@ -70,7 +69,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const {
-  statusLabel,
   providerLabel,
   formatLatency,
   formatMonitorModel,

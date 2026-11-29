@@ -1,7 +1,8 @@
 /*
- * 渠道状态 V2 (batch 4 · 4D), the user side: the overview paper (tool row, KPI band, matrix or trend) and the
- * breakdown paper (models, error categories, user ranking). Health is told by status dots and the state inks; the
- * matrix's score scale runs from the error ink through the warning ink to the ok ink. No rounded shells or rings.
+ * 渠道状态 V2 (batch 4 · 4D; round 9 · R4), the user side: the overview paper (tool row, KPI band, matrix or trend) and
+ * the breakdown paper (models, error categories, user ranking). Health is coloured as before the redesign, in the
+ * Tailwind ramps the round-9 palette tunes: a value in its band's ink with a dot of its fill, the matrix's score from
+ * red through amber to green, the error bars red, the top three ranks in faint medal inks.
  */
 .v2 {
   display: grid;
@@ -91,6 +92,7 @@
   align-content: start;
   gap: 6px;
   padding: 16px 20px 18px;
+  color: var(--ink-1);
 }
 .v2-kpi + .v2-kpi,
 .v2-kpi-skel + .v2-kpi-skel {
@@ -107,7 +109,6 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--ink-1);
   font-family: var(--font-num);
   font-size: var(--fs-num-2, 24px);
   font-weight: var(--fw-hero, 500);
@@ -115,12 +116,6 @@
   line-height: 1.15;
   font-variant-numeric: tabular-nums lining-nums;
   overflow-wrap: anywhere;
-}
-.v2-kpi__v.is-warn {
-  color: var(--warn-ink);
-}
-.v2-kpi__v.is-err {
-  color: var(--err-ink);
 }
 .v2-kpi__v.is-none {
   color: var(--ink-3);
@@ -189,9 +184,6 @@
   display: block;
   width: 12px;
   height: 2px;
-}
-.v2-series > i.is-err {
-  background: var(--err);
 }
 .v2-series > i.is-cache {
   background: var(--m-cache);
@@ -347,6 +339,14 @@
   align-items: center;
   gap: 10px;
 }
+/* A health dot in its band's fill (the KPI band, a model row) */
+.v2-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: var(--r-round);
+}
 .v2-mono {
   font-family: var(--tp-code, var(--font-mono));
   overflow-wrap: anywhere;
@@ -355,11 +355,12 @@
   width: 72px;
 }
 .v2-rankn {
-  color: var(--ink-3);
   font-size: var(--fs-small);
 }
+.v2-rankn:not(.is-top) {
+  color: var(--ink-3);
+}
 .v2-rankn.is-top {
-  color: var(--ink-1);
   font-weight: var(--fw-medium);
 }
 .v2-user {
@@ -409,16 +410,14 @@
 .v2-err__bar {
   height: 4px;
   overflow: hidden;
+  border-radius: var(--r-round);
   background: var(--line);
 }
 .v2-err__bar > i {
   display: block;
   height: 100%;
-  background: var(--err);
+  border-radius: inherit;
   transform-origin: left center;
-}
-.v2-err.is-ignored .v2-err__bar > i {
-  background: var(--ink-4, var(--ink-3));
 }
 .v2-err.is-ignored .v2-err__row {
   color: var(--ink-3);

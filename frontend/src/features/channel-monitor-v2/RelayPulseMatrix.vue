@@ -10,7 +10,7 @@
       <span class="v2-viz__sp"></span>
       <span class="v2-scale" :aria-label="t('channelMonitorV2.matrix.legendAria')">
         <span>{{ t('channelMonitorV2.matrix.bad') }}</span>
-        <i class="score-legend"></i>
+        <i class="score-legend bg-linear-to-r from-red-500 via-amber-400 to-emerald-500"></i>
         <span>{{ t('channelMonitorV2.matrix.good') }}</span>
       </span>
       <button type="button" class="btn btn-ghost btn-sm" :disabled="!zoomed" @click="resetMatrixZoom">
@@ -47,7 +47,7 @@
             :class="showThroughput ? 'matrix-row--with-tps' : ''"
           >
             <div class="dimension-cell flex min-w-0 items-center gap-2" :title="rowLabel(entry.row)">
-              <span :class="['status-dot', cellClass(entry.row.health, entry.row.metrics.request_count)]"></span>
+              <span :class="['pulse-dot', cellClass(entry.row.health, entry.row.metrics.request_count), healthFillClass(cellClass(entry.row.health, entry.row.metrics.request_count))]"></span>
               <strong class="dimension-name">{{ rowLabel(entry.row) }}</strong>
             </div>
             <strong class="summary-value">
@@ -75,9 +75,10 @@
               <span
                 v-for="slot in entry.slots"
                 :key="slot.start"
-                class="pulse-cell relative rounded-sm border-0 p-0 outline-offset-1"
+                class="pulse-cell relative border-0 p-0 outline-offset-1"
                 :class="[
                   slot.bucket ? cellClass(slot.bucket.health, slot.bucket.metrics.request_count) : 'health-unknown',
+                  slot.bucket ? healthFillClass(cellClass(slot.bucket.health, slot.bucket.metrics.request_count)) : '',
                   slot.bucket ? 'has-data' : 'is-empty',
                 ]"
                 tabindex="0"
@@ -165,6 +166,7 @@ import {
   tokensPerSecondFromTpm,
   healthModeScore,
   healthScoreClass,
+  healthFillClass,
 } from '@/features/channel-monitor-v2/monitorFormat'
 import {
   applyWheelZoom,
@@ -477,38 +479,26 @@ function formatBucketRange(value: string) {
 .pulse-track {
   min-width: 0;
 }
-.status-dot {
+.pulse-dot {
   display: inline-block;
   height: 0.5rem;
   width: 0.5rem;
   flex: none;
-  border-radius: 9999px;
+  border-radius: var(--r-round);
 }
 
-/* Multi-stop green → yellow → red (score10 best … score0 worst) */
-.health-score10 { background: var(--ok); }
-.health-score9  { background: color-mix(in oklab, var(--ok) 88%, var(--warn)); }
-.health-score8  { background: color-mix(in oklab, var(--ok) 72%, var(--warn)); }
-.health-score7  { background: color-mix(in oklab, var(--ok) 52%, var(--warn)); }
-.health-score6  { background: color-mix(in oklab, var(--ok) 26%, var(--warn)); }
-.health-score5  { background: var(--warn); }
-.health-score4  { background: color-mix(in oklab, var(--warn) 78%, var(--err)); }
-.health-score3  { background: color-mix(in oklab, var(--warn) 55%, var(--err)); }
-.health-score2  { background: color-mix(in oklab, var(--warn) 32%, var(--err)); }
-.health-score1  { background: color-mix(in oklab, var(--warn) 14%, var(--err)); }
-.health-score0  { background: var(--err); }
-.health-healthy  { background: var(--ok); }
-.health-warning  { background: var(--warn); }
-.health-critical { background: var(--err); }
-.health-unknown  { background: var(--line-strong); }
+/* The score's fill comes from monitorFormat's healthFillClass (green → amber → red over the 11 bands); no data is a
+   hairline grey. The legend runs the same ramp. */
+.health-unknown { background: var(--line-strong); }
 
 .score-legend {
-  background: linear-gradient(90deg, var(--err), var(--warn) 50%, var(--ok));
+  border-radius: var(--r-round);
 }
 
 .pulse-cell {
   position: relative;
   min-width: 0;
+  border-radius: var(--r-round);
 }
 .pulse-cell.has-data {
   cursor: help;
@@ -536,7 +526,7 @@ function formatBucketRange(value: string) {
   min-width: 11.5rem;
   max-width: 16rem;
   transform: translateX(-50%) translateY(4px);
-  border-radius: 0.75rem;
+  border-radius: var(--r-ctl);
   border: 0;
   background: var(--surface-elevated);
   padding: 0.5rem 0.625rem;
@@ -575,7 +565,7 @@ function formatBucketRange(value: string) {
   min-width: 11.5rem;
   max-width: min(18rem, calc(100vw - 1.5rem));
   transform: translate(-50%, -100%);
-  border-radius: 0.75rem;
+  border-radius: var(--r-ctl);
   border: 0;
   background: var(--surface-elevated);
   padding: 0.5rem 0.625rem;

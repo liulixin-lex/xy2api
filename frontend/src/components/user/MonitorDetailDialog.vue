@@ -30,16 +30,12 @@
             :key="m.model"
           >
             <td class="md-model">{{ formatMonitorModel(m.model) }}</td>
-            <td class="py-2 pr-3">
-              <span class="ld-state" :class="{ 'is-quiet': m.latest_status === 'operational' }">
-                <StatusDot :tone="monitorStatusTone(m.latest_status)" />{{ statusLabel(m.latest_status) }}
-              </span>
-            </td>
-            <td class="md-num">{{ formatLatency(m.latest_latency_ms) }}</td>
-            <td class="md-num">{{ formatPercent(m.availability_7d) }}</td>
-            <td class="md-num">{{ formatPercent(m.availability_15d) }}</td>
-            <td class="md-num">{{ formatPercent(m.availability_30d) }}</td>
-            <td class="md-num">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
+            <td><MonitorStatePill :status="m.latest_status" /></td>
+            <td class="md-num" :class="MONITOR_INK[latencyBand(m.latest_latency_ms, 'response')]">{{ formatLatency(m.latest_latency_ms) }}</td>
+            <td class="md-num" :class="MONITOR_INK[availabilityBand(m.availability_7d)]">{{ formatPercent(m.availability_7d) }}</td>
+            <td class="md-num" :class="MONITOR_INK[availabilityBand(m.availability_15d)]">{{ formatPercent(m.availability_15d) }}</td>
+            <td class="md-num" :class="MONITOR_INK[availabilityBand(m.availability_30d)]">{{ formatPercent(m.availability_30d) }}</td>
+            <td class="md-num" :class="MONITOR_INK[latencyBand(m.avg_latency_7d_ms, 'response')]">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
           </tr>
         </tbody>
       </table>
@@ -56,8 +52,8 @@
 </template>
 
 <script setup lang="ts">
-import StatusDot from '@/components/common/StatusDot.vue'
-import { monitorStatusTone } from '@/components/admin/monitor/monitorStatus'
+import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
+import { MONITOR_INK, availabilityBand, latencyBand } from '@/components/admin/monitor/monitorStatus'
 import '@/components/desk/list/listDesk.css'
 import '@/components/user/monitor/monitorDesk.css'
 import { ref, watch } from 'vue'
@@ -83,7 +79,7 @@ defineEmits<{
 
 const { t } = useI18n()
 const appStore = useAppStore()
-const { statusLabel, formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
+const { formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
 
 const detail = ref<UserMonitorDetail | null>(null)
 const loading = ref(false)

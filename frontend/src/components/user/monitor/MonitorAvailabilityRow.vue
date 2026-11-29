@@ -9,6 +9,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { MONITOR_INK, availabilityBand } from '@/components/admin/monitor/monitorStatus'
 
 const props = defineProps<{
   windowLabel: string
@@ -23,11 +24,9 @@ const displayValue = computed(() => {
   return props.value.toFixed(2)
 })
 
-/** Colour only says something is wrong: body ink from 99%, the warning ink below, the error ink under 95%. */
+/** The availability in its band's ink: green from 99%, amber from 95%, red below; quiet when there is none. */
 const toneClass = computed(() => {
-  const v = props.value
-  if (v === null || Number.isNaN(v)) return 'is-none'
-  if (v >= 99) return ''
-  return v >= 95 ? 'is-warn' : 'is-err'
+  const band = availabilityBand(props.value)
+  return band === 'none' ? 'is-none' : MONITOR_INK[band]
 })
 </script>
