@@ -15,7 +15,7 @@
             class="inline-flex items-center justify-between gap-1 rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 dark:bg-dark-600 dark:text-gray-300"
           >
             <span class="flex min-w-0 items-center gap-1">
-              <ModelIcon :model="model" size="14px" />
+              <ModelIcon :model="model" size="14px" class="mws-icon" />
               <span class="min-w-0 [overflow-wrap:anywhere]">{{ model }}</span>
             </span>
             <button
@@ -74,7 +74,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
                 </svg>
               </span>
-              <ModelIcon :model="model.value" size="18px" />
+              <ModelIcon :model="model.value" size="18px" class="mws-icon" />
               <span class="min-w-0 text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ model.value }}</span>
             </button>
             <button
@@ -377,3 +377,25 @@ const clearAll = () => {
 }
 
 </script>
+
+<style scoped>
+/* Round 10: a model with no icon of its own shows a quiet dot in its place, not its first letter at 7–9px on a
+   gradient tile (unreadable at these sizes, and under the 12px floor). */
+.mws-icon.model-icon-fallback {
+  position: relative;
+  flex: none;
+  background: none !important;
+  color: transparent;
+  font-size: 0 !important;
+}
+.mws-icon.model-icon-fallback::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 6px;
+  height: 6px;
+  margin: auto;
+  border-radius: var(--r-round);
+  background: var(--ink-4);
+}
+</style>
