@@ -120,13 +120,12 @@ export default {
     sections: {
       basics: 'Basics',
       platform: 'Platform and type',
-      credentials: 'Credentials',
-      models: 'Models',
+      credentials: 'Credentials and upstream',
       quota: 'Limits and recovery',
       scheduling: 'Connection and scheduling',
       compat: 'Protocol compatibility',
       groups: 'Groups',
-      status: 'Status'
+      status: 'Status and groups'
     }
   }
 }

@@ -120,13 +120,12 @@ export default {
     sections: {
       basics: '基本信息',
       platform: '平台与类型',
-      credentials: '凭据',
-      models: '模型',
+      credentials: '凭据与上游',
       quota: '限额与容错',
       scheduling: '连接与调度',
       compat: '协议兼容',
       groups: '分组',
-      status: '状态'
+      status: '状态与分组'
     }
   }
 }

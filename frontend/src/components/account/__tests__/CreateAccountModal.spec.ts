@@ -1129,4 +1129,12 @@ describe('CreateAccountModal Claude Code compatibility', () => {
     expect(wrapper.get('[data-testid="anthropic-compat-new-sessions"]').attributes('aria-checked')).toBe('true')
     wrapper.unmount()
   })
+  it('lays the form out in titled sections, in the order of the page guide', () => {
+    const wrapper = mountModal()
+    const sections = wrapper.findAll('section.afd-sec').map((section) => section.attributes('data-sec'))
+    expect(sections).toEqual(['basics', 'platform', 'credentials', 'quota', 'scheduling', 'compat', 'groups'])
+    expect(wrapper.get('section[data-sec="basics"] .afd-sec__t').text()).toBe('admin.accountForm.sections.basics')
+    // The checked fields carry their marks for the in-place messages.
+    expect(wrapper.find('section[data-sec="basics"] [data-field="name"] input').exists()).toBe(true)
+  })
 })
