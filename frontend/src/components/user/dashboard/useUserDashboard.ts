@@ -9,7 +9,8 @@
  *
  * Entering and the manual refresh load everything; a range or granularity change reloads the range's data; the 30 s
  * automatic refresh re-reads the stats, the trend and the newest records. Every call keeps a sequence number, so an
- * answer for a range that has since changed is dropped.
+ * answer for a range that has since changed is dropped. The trend and the models are numbered apart: a refresh tick
+ * (trend only) supersedes an earlier trend but never the models a range change is still loading.
  */
 import { computed, reactive, ref, shallowRef } from 'vue'
 import { usageAPI, type UserDashboardStats } from '@/api/usage'
@@ -50,7 +51,9 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
 
   const loading = reactive({ first: true, stats: false, range: false, recent: false })
   const failed = reactive({ stats: false, range: false, recent: false })
-  const seq = { stats: 0, range: 0, yday: 0, recent: 0, quotas: 0 }
+  const seq = { stats: 0, range: 0, models: 0, yday: 0, recent: 0, quotas: 0 }
+  /** What the range's snapshot still waits for: its trend, and the models of the last range asked for */
+  const pending = { trend: false, models: false }
 
   async function loadStats() {
     const s = ++seq.stats
@@ -70,6 +73,10 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
   /** The range's trend and models; `withModels` false on the automatic refresh (the list would only flicker). */
   async function loadSnapshot(withModels = true) {
     const s = ++seq.range
+    const ms = withModels ? ++seq.models : seq.models
+    const ownsModels = () => withModels && ms === seq.models
+    pending.trend = true
+    if (withModels) pending.models = true
     loading.range = true
     try {
       const r = await usageAPI.getDashboardSnapshotV2({
@@ -80,21 +87,26 @@ export function useUserDashboard(initial: Partial<UserDashState> = {}) {
         include_model_stats: withModels,
         include_group_stats: false
       })
-      if (s !== seq.range) return
-      trend.value = r.trend ?? []
-      if (withModels) models.value = r.models ?? []
-      generatedAt.value = r.generated_at ?? generatedAt.value
-      failed.range = false
-    } catch {
-      if (s !== seq.range) return
-      failed.range = true
-      trend.value = []
-      if (withModels) models.value = null
-    } finally {
       if (s === seq.range) {
-        loading.range = false
-        loading.first = false
+        trend.value = r.trend ?? []
+        generatedAt.value = r.generated_at ?? generatedAt.value
+        failed.range = false
       }
+      if (ownsModels()) models.value = r.models ?? []
+    } catch {
+      if (s === seq.range) {
+        failed.range = true
+        trend.value = []
+      }
+      if (ownsModels()) {
+        failed.range = true
+        models.value = null
+      }
+    } finally {
+      if (s === seq.range) pending.trend = false
+      if (ownsModels()) pending.models = false
+      loading.range = pending.trend || pending.models
+      if (!loading.range) loading.first = false
     }
   }
 
