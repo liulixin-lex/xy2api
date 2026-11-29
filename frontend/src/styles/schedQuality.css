@@ -105,13 +105,15 @@
   --tip-line: color-mix(in oklab, var(--ink-inverse) 14%, transparent);
 }
 
-/* Tip card (12.7): a title with the state at the top right, then a grid of data; text nodes only, built in utils/tip.ts. */
+/* Tip card (12.7): a title with the state at the top right, then a grid of data; text nodes only, built in utils/tip.ts.
+   Its lines keep one line while the card has room; at its widest a long title or cell wraps (a long ID anywhere),
+   never cut with an ellipsis (review 4 #23). */
 .sq-tip--card {
   min-width: min(168px, var(--tip-room-w, 168px));
   max-width: min(340px, var(--tip-room-w, 340px));
   padding: 10px 12px;
   border-radius: 10px;
-  white-space: nowrap;
+  white-space: normal;
 }
 .sq-tip__top {
   display: flex;
@@ -121,9 +123,7 @@
 }
 .sq-tip__title {
   min-width: 0;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
 }
 .sq-tip__chip {
   display: inline-flex;
@@ -145,8 +145,6 @@
 .sq-tip__h,
 .sq-tip__c {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .sq-tip__h { color: var(--color-tooltip-muted); font-size: 11px; }
 .sq-tip__first { color: var(--color-tooltip-muted); }
