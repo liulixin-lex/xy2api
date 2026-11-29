@@ -402,7 +402,8 @@ body { overflow-x: hidden; }
 
 /* ---------------------------------------------------------------------
    7. Dialogs (BaseDialog, BottomSheet): on a phone every dialog takes the sheet placement (BaseDialog); here its glass,
-      its corners and room under the status bar. Dialog styles sit in a later layer than this file: !important.
+      its corners and room under the status bar, and a form's full height. The dialog's shape is kit.css's, its desktop
+      material fx-liquid.css's (a stronger selector): !important.
    --------------------------------------------------------------------- */
 :root .modal-overlay { background: var(--m-scrim) !important; }
 :root .modal-content {
@@ -410,6 +411,8 @@ body { overflow-x: hidden; }
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0 !important;
   max-height: calc(100dvh - var(--m-safe-t) - 20px) !important;
 }
+/* A form (every dialog but a confirmation): the full height, so its actions sit at the screen's foot */
+:root .modal-content--full { height: calc(100dvh - var(--m-safe-t) - 20px); }
 .modal-content .m-grab { margin-bottom: -4px; }
 .modal-content > .modal-header { padding-top: 4px !important; border-bottom-color: transparent !important; }
 
