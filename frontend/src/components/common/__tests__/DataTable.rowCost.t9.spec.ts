@@ -71,3 +71,51 @@ describe('DataTable · the header height restyles the scroll box alone', () => {
     expect(source.match(/var\(--table-head-h/g)).toHaveLength(1)
   })
 })
+
+describe('DataTable · a scroll re-renders the window of rows, not the table', () => {
+  // Measured (980px touch, 4× CPU, production build): the header and the page's header slots were rendered again for
+  // every batch of rows the scroll brought in, 70% of the table's own render time. The window of rows now renders on
+  // its own; the header is left alone.
+  it('brings new rows in without rendering the header again', async () => {
+    const { ref: vueRef, h } = await import('vue')
+    const { TABLE_REGION_KEY } = await import('@/components/layout/tableRegion')
+    const rows = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: `Row ${i + 1}` }))
+    let headerRenders = 0
+    const wrapper = mount(DataTable, {
+      props: { columns: [{ key: 'name', label: 'Name' }], data: rows, rowKey: 'id', virtualizeThreshold: 50, estimateRowHeight: 50 },
+      slots: { 'header-name': () => { headerRenders++; return h('span', 'Name') } },
+      global: { provide: { [TABLE_REGION_KEY as symbol]: vueRef(true) } },
+      attachTo: document.body
+    })
+    await flushRenders()
+    const firstIndex = () => Number(wrapper.find('tbody tr[data-index]').attributes('data-index'))
+    expect((wrapper.vm as any).shouldVirtualize).toBe(true)
+    expect(firstIndex()).toBe(0)
+    const before = headerRenders
+    expect(before).toBeGreaterThan(0)
+
+    const box = wrapper.get('.table-wrapper').element as HTMLElement
+    let top = 0
+    Object.defineProperty(box, 'scrollTop', { configurable: true, get: () => top, set: (value: number) => { top = value } })
+    top = 3000
+    box.dispatchEvent(new Event('scroll'))
+    await flushRenders()
+    expect(firstIndex()).toBeGreaterThan(20)
+    // The scrolled state's class on the header is one render of the table (rows passed under it); no more after that.
+    const afterFirst = headerRenders
+    expect(afterFirst - before).toBeLessThanOrEqual(1)
+    top = 5000
+    box.dispatchEvent(new Event('scroll'))
+    await flushRenders()
+    expect(firstIndex()).toBeGreaterThan(60)
+    expect(headerRenders).toBe(afterFirst)
+    wrapper.unmount()
+  })
+})
+
+async function flushRenders() {
+  for (let i = 0; i < 4; i++) {
+    await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+}

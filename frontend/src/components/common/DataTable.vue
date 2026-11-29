@@ -145,40 +145,45 @@
         </tr>
 
         <!-- Data rows: windowed when large, fully rendered when small (shared row/cell template) -->
+        <!-- The window of rows is a component of its own (round 10, T9): a scroll that brings rows in re-renders it alone,
+             not the table (whose header and its slots took most of the table's render time on every batch of rows).
+             The rows are still this template's (its scope id, refs and slots), handed the window as slot props. -->
         <template v-else>
-          <tr v-if="virtualPaddingTop > 0" aria-hidden="true">
-            <td :colspan="tableColumnCount"
-                :style="{ height: virtualPaddingTop + 'px', padding: 0, border: 'none' }">
-            </td>
-          </tr>
-          <DataTableRow
-            v-for="item in renderRows"
-            :key="resolveRowKey(item.row, item.index)"
-            :ref="item.measure ? measureRowComponent : undefined"
-            :data-row-id="resolveRowKey(item.row, item.index)"
-            :data-index="item.index"
-            :row="item.row"
-            :index="item.index"
-            :columns="columns"
-            :sticky-classes="stickyColumnClasses"
-            :select-class="builtinSelectStickyClass"
-            :padding-class="adaptivePaddingClass"
-            :selectable="selectable"
-            :selected="selectable && isRowSelected(item.row, item.index)"
-            :selection-disabled="!isRowSelectable(item.row)"
-            :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
-            :clickable="clickableRows"
-            :expanded="actionsExpanded"
-            :cell-slots="$slots"
-            :row-class="rowClass"
-            @toggle="toggleRowSelection"
-            @row-click="onRowClick"
-          />
-          <tr v-if="virtualPaddingBottom > 0" aria-hidden="true">
-            <td :colspan="tableColumnCount"
-                :style="{ height: virtualPaddingBottom + 'px', padding: 0, border: 'none' }">
-            </td>
-          </tr>
+          <DataTableWindow :source="windowSource" v-slot="{ rows: windowRows, top: padTop, bottom: padBottom }">
+            <tr v-if="padTop > 0" aria-hidden="true">
+              <td :colspan="tableColumnCount"
+                  :style="{ height: padTop + 'px', padding: 0, border: 'none' }">
+              </td>
+            </tr>
+            <DataTableRow
+              v-for="item in windowRows"
+              :key="resolveRowKey(item.row, item.index)"
+              :ref="item.measure ? measureRowComponent : undefined"
+              :data-row-id="resolveRowKey(item.row, item.index)"
+              :data-index="item.index"
+              :row="item.row"
+              :index="item.index"
+              :columns="columns"
+              :sticky-classes="stickyColumnClasses"
+              :select-class="builtinSelectStickyClass"
+              :padding-class="adaptivePaddingClass"
+              :selectable="selectable"
+              :selected="selectable && isRowSelected(item.row, item.index)"
+              :selection-disabled="!isRowSelectable(item.row)"
+              :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
+              :clickable="clickableRows"
+              :expanded="actionsExpanded"
+              :cell-slots="$slots"
+              :row-class="rowClass"
+              @toggle="toggleRowSelection"
+              @row-click="onRowClick"
+            />
+            <tr v-if="padBottom > 0" aria-hidden="true">
+              <td :colspan="tableColumnCount"
+                  :style="{ height: padBottom + 'px', padding: 0, border: 'none' }">
+              </td>
+            </tr>
+          </DataTableWindow>
         </template>
       </tbody>
     </table>
@@ -191,7 +196,7 @@ import { useVirtualizer, observeElementRect as observeElementRectDefault, type V
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
 import Icon from '@/components/icons/Icon.vue'
-import DataTableRow from './DataTableRow'
+import DataTableRow, { DataTableWindow, type DataTableWindowState } from './DataTableRow'
 import { TABLE_REGION_KEY } from '@/components/layout/tableRegion'
 
 const { t } = useI18n()
@@ -996,6 +1001,9 @@ const renderRows = computed<Array<{ index: number; row: any; measure: boolean }>
   }
   return data.map((row, index) => ({ index, row, measure: false }))
 })
+
+/** Read by the window of rows in its own render, so only it follows the scroll (one stable function for its prop). */
+const windowSource = (): DataTableWindowState => ({ rows: renderRows.value, top: virtualPaddingTop.value, bottom: virtualPaddingBottom.value })
 
 
 const hasSelectColumn = computed(() => {
