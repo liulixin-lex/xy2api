@@ -5,6 +5,10 @@ export default {
       today: '今日',
       redeem: '兑换',
       openModel: '查看 {name} 的使用记录'
+    },
+    usage: {
+      tokPerReq: 'Token / 次',
+      costPerReq: '实扣 / 次'
     }
   }
 }
