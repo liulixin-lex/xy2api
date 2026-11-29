@@ -155,18 +155,24 @@ function pick(action: MoreAction) {
 const actsRef = ref<HTMLElement | null>(null)
 const folded = ref(false)
 let unfoldedWidth = 0
+/** The bar's width when the row folded: a wider bar is worth a try (the buttons' width may differ by then, touch). */
+let foldedBarWidth = 0
 const fit = () => {
   const acts = actsRef.value
   if (!acts) return
+  const bar = acts.parentElement
   if (!folded.value) {
     if (acts.scrollWidth > acts.clientWidth + 1) {
       unfoldedWidth = acts.scrollWidth
+      foldedBarWidth = bar?.clientWidth ?? 0
       folded.value = true
     }
     return
   }
-  const spacer = acts.parentElement?.querySelector<HTMLElement>(':scope > .cbar__spacer')
-  if (acts.clientWidth + (spacer?.clientWidth ?? 0) >= unfoldedWidth) {
+  const spacer = bar?.querySelector<HTMLElement>(':scope > .cbar__spacer')
+  // Unfolded and measured in the same frame (a resize observation, then Vue's update before paint): a try that does
+  // not fit folds again before it is drawn.
+  if (acts.clientWidth + (spacer?.clientWidth ?? 0) >= unfoldedWidth || (bar?.clientWidth ?? 0) > foldedBarWidth + 8) {
     folded.value = false
     // Unfolded again, measure once more: a label may have changed meanwhile.
     void nextTick(fit)
@@ -199,10 +205,11 @@ const layer = useOverlayLayer(() => moreRect.value !== null, { root: menuRootRef
 .acct-bulk__acts .btn {
   white-space: nowrap;
 }
+/* 3px a side (round 10): at 1440 beside the navigation the six buttons then fit the bar without folding. */
 .acct-bulk__sep {
   width: 1px;
   height: 18px;
-  margin: 0 6px;
+  margin: 0 3px;
   background: var(--line);
 }
 .acct-bulk__note {
