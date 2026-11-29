@@ -199,9 +199,12 @@
 :root[data-fx~="space"] { --mark-display: none; }
 :where(:root[data-fx~="space"]) .paper > :not(.mk, .kpi-band) { background-color: var(--sp-paper); }
 :root[data-fx~="space"][data-material] .paper > .kpi-band { background: transparent; }
-:root[data-fx~="space"] .paper:not(.table-scroll-container) > :nth-child(1 of :not(.mk)) { border-top-left-radius: inherit; border-top-right-radius: inherit; }
-:root[data-fx~="space"] .paper:not(.table-scroll-container) > :nth-last-child(1 of :not(.mk)) { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
-:root[data-fx~="space"] .paper > .kpi-band:nth-child(1 of :not(.mk)) { overflow: clip; }
+/* 第一块、最后一块（跳过四角的 .mk，它们总在纸的最前面）。第十轮（T7 流畅度）：不用 :nth-child(1 of :not(.mk))——
+   没有类名的位置选择器要拿全页每个元素去试，于是每个父元素都被标成「子元素受位置规则影响」，表格插入一行就重算其后所有行的
+   整棵子树（虚拟滚动每批二十来行）。:first-child / :last-child / .mk + 只牵动插入点两侧的一个元素 */
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > :is(:first-child:not(.mk), .mk + :not(.mk)) { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > :last-child:not(.mk) { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+:root[data-fx~="space"] .paper > :is(.kpi-band:first-child, .mk + .kpi-band) { overflow: clip; }
 /* 纸的 ::before：四个角。
    角：一条 1px 的线沿着角上的圆弧走，从弧出发沿两条边渐隐（遮罩是以角为圆心的椭圆，越远越淡）。
    长度和浓度顺着光和阅读方向递减：左上 1 → 右上、左下 .55 → 右下 .3。
