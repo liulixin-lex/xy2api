@@ -5,32 +5,30 @@
     width="normal"
     @close="handleClose"
   >
-    <form class="space-y-4" @submit.prevent="submit">
-      <div>
-        <label class="input-label">{{ t('admin.affiliates.withdraw.user') }}</label>
-        <div
-          v-if="selectedUser"
-          class="flex items-center justify-between gap-3 rounded-md border border-primary-200 bg-primary-50 px-3 py-2 dark:border-primary-700/50 dark:bg-primary-900/20"
-          data-test="withdraw-selected-user"
-        >
-          <div class="min-w-0 truncate text-sm">
-            <span class="font-mono text-gray-500 dark:text-dark-400">#{{ selectedUser.id }}</span>
-            <span class="ml-2 font-medium text-gray-900 dark:text-white">{{ selectedUser.email }}</span>
-            <span v-if="selectedUser.username" class="ml-1 text-xs text-gray-500 dark:text-dark-400">({{ selectedUser.username }})</span>
-          </div>
+    <form class="fd space-y-5" novalidate @submit.prevent="submit">
+      <div data-field="user">
+        <label class="input-label" for="aff-withdraw-user">{{ t('admin.affiliates.withdraw.user') }}</label>
+        <div v-if="selectedUser" class="aff-picked" data-test="withdraw-selected-user">
+          <span class="aff-picked__who">
+            <span class="ld-num ld-muted">#{{ selectedUser.id }}</span>
+            <span class="aff-picked__mail">{{ selectedUser.email }}</span>
+            <span v-if="selectedUser.username" class="ld-muted">{{ selectedUser.username }}</span>
+          </span>
           <button
             type="button"
-            class="text-lg leading-none text-gray-400 hover:text-red-600 disabled:opacity-50"
-            :title="t('admin.affiliates.withdraw.changeUser')"
+            class="ld-op"
+            v-tip="t('admin.affiliates.withdraw.changeUser')"
+            :aria-label="t('admin.affiliates.withdraw.changeUser')"
             :disabled="submitting || outcomeUncertain"
             data-test="withdraw-clear-user"
             @click="clearUser"
           >
-            ×
+            <Icon name="x" size="sm" />
           </button>
         </div>
-        <template v-else>
+        <div v-else>
           <input
+            id="aff-withdraw-user"
             v-model="userQuery"
             type="text"
             class="input"
@@ -38,90 +36,84 @@
             data-test="withdraw-user-search"
             @input="onUserQueryInput"
           />
-          <div
-            v-if="userResults.length > 0"
-            class="mt-1 max-h-40 overflow-y-auto rounded border border-gray-200 dark:border-dark-700"
-          >
+          <div v-if="userResults.length > 0" class="aff-results" role="listbox">
             <button
               v-for="user in userResults"
               :key="user.id"
               type="button"
-              class="w-full px-3 py-1.5 text-left text-sm text-gray-900 hover:bg-gray-100 dark:text-white dark:hover:bg-dark-800"
+              role="option"
+              aria-selected="false"
+              class="aff-results__row"
               data-test="withdraw-user-option"
               @click="selectUser(user)"
             >
-              {{ user.email }} <span class="text-xs text-gray-500 dark:text-dark-400">({{ user.username }})</span>
+              <span>{{ user.email }}</span>
+              <span class="ld-muted">{{ user.username }}</span>
             </button>
           </div>
           <p v-else-if="searched" class="input-hint">{{ t('admin.affiliates.withdraw.noUserFound') }}</p>
-        </template>
-      </div>
-
-      <div
-        v-if="selectedUser"
-        class="rounded-lg border border-gray-100 bg-gray-50 p-3 dark:border-dark-700 dark:bg-dark-800"
-      >
-        <div class="flex items-center justify-between text-sm">
-          <span class="text-gray-500 dark:text-dark-400">{{ t('admin.affiliates.withdraw.availableQuota') }}</span>
-          <span
-            v-if="overviewLoading"
-            class="h-4 w-4 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-          ></span>
-          <span v-else class="font-semibold text-gray-900 dark:text-white" data-test="withdraw-available-quota">
-            ${{ formatPreciseAmount(availableQuota) }}
-          </span>
         </div>
-        <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.affiliates.withdraw.frozenHint') }}</p>
       </div>
 
-      <div>
-        <label class="input-label">{{ t('admin.affiliates.withdraw.amount') }}</label>
-        <div class="flex gap-2">
-          <input
-            v-model="amount"
-            type="number"
-            min="0"
-            step="any"
-            inputmode="decimal"
-            class="input"
-            :disabled="!selectedUser || overviewLoading || submitting || outcomeUncertain"
-            data-test="withdraw-amount"
-          />
-          <button
-            type="button"
-            class="btn btn-secondary shrink-0"
-            :disabled="!selectedUser || overviewLoading || submitting || outcomeUncertain || availableQuota <= 0"
-            data-test="withdraw-fill-all"
-            @click="fillAll"
-          >
-            {{ t('admin.affiliates.withdraw.fillAll') }}
-          </button>
+      <div v-if="selectedUser" data-field="available">
+        <label class="input-label">{{ t('admin.affiliates.withdraw.availableQuota') }}</label>
+        <div>
+          <p class="aff-quota">
+            <span v-if="overviewLoading" class="ld-muted">{{ t('common.loading') }}</span>
+            <span v-else class="ld-num" data-test="withdraw-available-quota">${{ formatPreciseAmount(availableQuota) }}</span>
+          </p>
+          <p class="input-hint">{{ t('admin.affiliates.withdraw.frozenHint') }}</p>
         </div>
-        <p v-if="amountError" class="input-error-text" data-test="withdraw-amount-error">{{ amountError }}</p>
-        <p v-else class="input-hint">{{ t('admin.affiliates.withdraw.amountHint') }}</p>
       </div>
 
-      <div
-        v-if="outcomeUncertain"
-        class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 dark:border-blue-700/50 dark:bg-blue-900/20 dark:text-blue-300"
-        data-test="withdraw-uncertain-hint"
-      >
-        {{ t('admin.affiliates.withdraw.uncertainHint') }}
+      <div data-field="amount" :class="{ 'is-invalid': !!amountError }">
+        <label class="input-label" for="aff-withdraw-amount">{{ t('admin.affiliates.withdraw.amount') }}</label>
+        <div>
+          <div class="flex gap-2">
+            <input
+              id="aff-withdraw-amount"
+              v-model="amount"
+              type="number"
+              min="0"
+              step="any"
+              inputmode="decimal"
+              class="input fd-num"
+              :disabled="!selectedUser || overviewLoading || submitting || outcomeUncertain"
+              data-test="withdraw-amount"
+            />
+            <button
+              type="button"
+              class="btn btn--secondary shrink-0"
+              :disabled="!selectedUser || overviewLoading || submitting || outcomeUncertain || availableQuota <= 0"
+              data-test="withdraw-fill-all"
+              @click="fillAll"
+            >
+              {{ t('admin.affiliates.withdraw.fillAll') }}
+            </button>
+          </div>
+          <p v-if="amountError" class="input-error-text" role="alert" data-test="withdraw-amount-error">{{ amountError }}</p>
+          <p v-else class="input-hint">{{ t('admin.affiliates.withdraw.amountHint') }}</p>
+        </div>
       </div>
 
-      <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-        {{ t('admin.affiliates.withdraw.warning') }}
-      </div>
+      <p v-if="outcomeUncertain" class="aff-note" role="status" data-test="withdraw-uncertain-hint">
+        <StatusDot tone="info" />
+        <span>{{ t('admin.affiliates.withdraw.uncertainHint') }}</span>
+      </p>
+      <p class="aff-note">
+        <StatusDot tone="back" />
+        <span>{{ t('admin.affiliates.withdraw.warning') }}</span>
+      </p>
     </form>
 
     <template #footer>
-      <div class="flex justify-end gap-3">
-        <button type="button" class="btn btn-secondary" :disabled="submitting" @click="handleClose">
+      <div class="fd-foot">
+        <button type="button" class="btn btn--secondary" :disabled="submitting" @click="handleClose">
           {{ t('common.cancel') }}
         </button>
         <button
           type="button"
-          class="btn btn-primary"
+          class="btn btn--primary"
           :disabled="!canSubmit"
           data-test="withdraw-submit"
           @click="submit"
@@ -137,6 +129,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import Icon from '@/components/icons/Icon.vue'
+import { vTip } from '@/utils/tip'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { useAppStore } from '@/stores/app'
 import { affiliatesAPI, type AffiliateWithdrawResult, type SimpleUser } from '@/api/admin/affiliates'
 import { extractApiErrorCode, extractI18nErrorMessage } from '@/utils/apiError'
@@ -355,3 +353,80 @@ watch(
 
 onBeforeUnmount(clearSearchTimer)
 </script>
+
+<style scoped>
+/* The chosen user: one framed line, the e-mail whole (it wraps at any point), the change button at its end. */
+.aff-picked {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface-raised);
+  font-size: var(--fs-small);
+}
+.aff-picked__who {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.aff-picked__mail {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}
+/* The search's results: a framed list under the field, 40px rows. */
+.aff-results {
+  max-height: 200px;
+  margin-top: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+}
+.aff-results__row {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.aff-results__row + .aff-results__row {
+  border-top: 1px solid var(--line);
+}
+.aff-results__row:hover,
+.aff-results__row:focus-visible {
+  background: var(--surface-hover);
+  outline: none;
+}
+.aff-quota {
+  margin: 0;
+  padding-top: 8px;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+}
+/* A note that must stay in view (the warning, an unknown outcome): the status dot and one paragraph. */
+.aff-note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 20px;
+}
+</style>

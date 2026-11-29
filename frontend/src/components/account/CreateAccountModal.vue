@@ -42,10 +42,14 @@
     <form
       v-if="step === 1"
       id="create-account-form"
+      ref="formRef"
       @submit.prevent="handleSubmit"
-      class="space-y-5"
+      class="afd"
     >
-      <div>
+      <section class="afd-sec" data-sec="basics">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.basics') }}</h4>
+        <div class="afd-sec__b">
+      <div data-field="name">
         <label class="input-label">{{ t('admin.accounts.accountName') }}</label>
         <input
           v-model="form.name"
@@ -55,6 +59,7 @@
           :placeholder="t('admin.accounts.enterAccountName')"
           data-tour="account-form-name"
         />
+        <FormIssueText :issues="issues" field="name" />
       </div>
       <div>
         <label class="input-label">{{ t('admin.accounts.notes') }}</label>
@@ -67,6 +72,11 @@
         <p class="input-hint">{{ t('admin.accounts.notesHint') }}</p>
       </div>
 
+        </div>
+      </section>
+      <section class="afd-sec" data-sec="platform">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.platform') }}</h4>
+        <div class="afd-sec__b">
       <!-- Platform Selection - Segmented Control Style -->
       <div>
         <label class="input-label">{{ t('admin.accounts.platform') }}</label>
@@ -1165,6 +1175,11 @@
 
       <p v-if="form.platform === 'antigravity' && !showUpstreamAddress" class="input-hint" data-testid="address-needs-flag">{{ t('admin.operatorAccess.addressNeedsFlag') }}</p>
 
+        </div>
+      </section>
+      <section class="afd-sec" data-sec="credentials">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.credentials') }}</h4>
+        <div class="afd-sec__b">
       <div v-if="form.platform === 'antigravity' && antigravityAccountType === 'oauth'">
         <label class="input-label">{{ t('admin.accounts.antigravityProjectIdLabel') }}</label>
         <input
@@ -1179,7 +1194,7 @@
 
       <!-- Upstream config (only for Antigravity upstream type) -->
       <div v-if="form.platform === 'antigravity' && antigravityAccountType === 'upstream'" class="space-y-4">
-        <div>
+        <div data-field="upstream-base">
           <label class="input-label">{{ t('admin.accounts.upstream.baseUrl') }}</label>
           <input
             v-model="upstreamBaseUrl"
@@ -1188,9 +1203,10 @@
             class="input"
             placeholder="https://cloudcode-pa.googleapis.com"
           />
+          <FormIssueText :issues="issues" field="upstream-base" />
           <p class="input-hint">{{ t('admin.accounts.upstream.baseUrlHint') }}</p>
         </div>
-        <div>
+        <div data-field="upstream-key">
           <label class="input-label">{{ t('admin.accounts.upstream.apiKey') }}</label>
           <input
             v-model="upstreamApiKey"
@@ -1199,6 +1215,7 @@
             class="input font-mono"
             placeholder="sk-..."
           />
+          <FormIssueText :issues="issues" field="upstream-key" />
           <p class="input-hint">{{ t('admin.accounts.upstream.apiKeyHint') }}</p>
         </div>
         <!-- 上游倍率自动探测：antigravity upstream 也是 API-key 账号 -->
@@ -1281,7 +1298,7 @@
               :placeholder="t('admin.accounts.vertexProjectIdPlaceholder')"
             />
           </div>
-          <div>
+          <div data-field="vertex-location">
             <label class="input-label">Location</label>
             <select
               v-model="vertexLocation"
@@ -1302,6 +1319,7 @@
                 </option>
               </optgroup>
             </select>
+            <FormIssueText :issues="issues" field="vertex-location" />
             <p class="input-hint">{{ t('admin.accounts.vertexLocationHint') }}</p>
           </div>
         </div>
@@ -1478,7 +1496,7 @@
           :platform="form.platform"
           :plan="currentOpenCodeOrCNMode()"
         />
-        <div>
+        <div data-field="api-key">
           <label class="input-label">{{ t('admin.accounts.apiKeyRequired') }}</label>
           <input
             v-model="apiKeyValue"
@@ -1487,9 +1505,11 @@
             class="input font-mono"
             :placeholder="apiKeyValuePlaceholder"
           />
+          <FormIssueText :issues="issues" field="api-key" />
           <p v-if="apiKeyHint" class="input-hint">{{ apiKeyHint }}</p>
         </div>
-        <NewApiWalletSection v-model="newApiWallet" />
+        <NewApiWalletSection data-field="newapi-wallet" v-model="newApiWallet" />
+        <FormIssueText :issues="issues" field="newapi-wallet" />
 
         <!-- 上游倍率自动探测：全部 API-key 平台可用（所在区块已限定 apikey 类型） -->
         <div
@@ -1827,7 +1847,7 @@
             </div>
 
             <!-- Manual input -->
-            <div class="flex items-center gap-2">
+            <div data-field="error-codes" class="flex items-center gap-2">
               <input
                 v-model.number="customErrorCodeInput"
                 type="number"
@@ -1848,6 +1868,7 @@
                 </svg>
               </button>
             </div>
+            <FormIssueText :issues="issues" field="error-codes" />
 
             <!-- Selected codes summary -->
             <div class="flex flex-wrap gap-1.5">
@@ -1909,10 +1930,11 @@
               </p>
             </div>
 
-            <HeaderOverrideEditor
+            <HeaderOverrideEditor data-field="header-override"
               :rows="headerOverrideRows"
               @update:rows="headerOverrideRows = $event"
             />
+            <FormIssueText :issues="issues" field="header-override" />
           </div>
         </div>
 
@@ -1947,7 +1969,7 @@
 
         <!-- SigV4 fields -->
         <template v-if="bedrockAuthMode === 'sigv4'">
-          <div>
+          <div data-field="bedrock-key-id">
             <label class="input-label">{{ t('admin.accounts.bedrockAccessKeyId') }}</label>
             <input
               v-model="bedrockAccessKeyId"
@@ -1956,8 +1978,9 @@
               class="input font-mono"
               placeholder="AKIA..."
             />
+            <FormIssueText :issues="issues" field="bedrock-key-id" />
           </div>
-          <div>
+          <div data-field="bedrock-secret">
             <label class="input-label">{{ t('admin.accounts.bedrockSecretAccessKey') }}</label>
             <input
               v-model="bedrockSecretAccessKey"
@@ -1965,6 +1988,7 @@
               required
               class="input font-mono"
             />
+            <FormIssueText :issues="issues" field="bedrock-secret" />
           </div>
           <div>
             <label class="input-label">{{ t('admin.accounts.bedrockSessionToken') }}</label>
@@ -1978,7 +2002,7 @@
         </template>
 
         <!-- API Key field -->
-        <div v-if="bedrockAuthMode === 'apikey'">
+        <div data-field="bedrock-api-key" v-if="bedrockAuthMode === 'apikey'">
           <label class="input-label">{{ t('admin.accounts.bedrockApiKeyInput') }}</label>
           <input
             v-model="bedrockApiKeyValue"
@@ -1986,6 +2010,7 @@
             required
             class="input font-mono"
           />
+          <FormIssueText :issues="issues" field="bedrock-api-key" />
         </div>
 
         <!-- Shared: Region -->
@@ -2182,112 +2207,8 @@
         </div>
       </div>
 
-      <!-- 配额控制 (Anthropic apikey/bedrock: 配额限制 + 亲和) -->
-      <div
-        v-if="form.platform === 'anthropic' && (form.type === 'apikey' || form.type === 'bedrock')"
-        class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4"
-      >
-        <div class="mb-3">
-          <h3 class="input-label mb-0 text-base font-semibold">{{ t('admin.accounts.quotaControl.title') }}</h3>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.quotaControl.hint') }}
-          </p>
-        </div>
-        <QuotaLimitCard
-          :totalLimit="editQuotaLimit"
-          :dailyLimit="editQuotaDailyLimit"
-          :weeklyLimit="editQuotaWeeklyLimit"
-          :quotaNotifyGlobalEnabled="quotaNotifyGlobalEnabled"
-          :quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled"
-          :quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold"
-          :quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType"
-          :quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled"
-          :quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold"
-          :quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType"
-          :quotaNotifyTotalEnabled="quotaNotifyState.total.enabled"
-          :quotaNotifyTotalThreshold="quotaNotifyState.total.threshold"
-          :quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType"
-          :dailyResetMode="editDailyResetMode"
-          :dailyResetHour="editDailyResetHour"
-          :weeklyResetMode="editWeeklyResetMode"
-          :weeklyResetDay="editWeeklyResetDay"
-          :weeklyResetHour="editWeeklyResetHour"
-          :resetTimezone="editResetTimezone"
-          @update:totalLimit="editQuotaLimit = $event"
-          @update:dailyLimit="editQuotaDailyLimit = $event"
-          @update:weeklyLimit="editQuotaWeeklyLimit = $event"
-          @update:quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled = $event"
-          @update:quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold = $event"
-          @update:quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType = $event"
-          @update:quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled = $event"
-          @update:quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold = $event"
-          @update:quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType = $event"
-          @update:quotaNotifyTotalEnabled="quotaNotifyState.total.enabled = $event"
-          @update:quotaNotifyTotalThreshold="quotaNotifyState.total.threshold = $event"
-          @update:quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType = $event"
-          @update:dailyResetMode="editDailyResetMode = $event"
-          @update:dailyResetHour="editDailyResetHour = $event"
-          @update:weeklyResetMode="editWeeklyResetMode = $event"
-          @update:weeklyResetDay="editWeeklyResetDay = $event"
-          @update:weeklyResetHour="editWeeklyResetHour = $event"
-          @update:resetTimezone="editResetTimezone = $event"
-        />
-      </div>
-
-      <!-- 配额控制 (非 Anthropic apikey/bedrock) -->
-      <div
-        v-else-if="form.type === 'apikey' || form.type === 'bedrock'"
-        class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4"
-      >
-        <div class="mb-3">
-          <h3 class="input-label mb-0 text-base font-semibold">{{ t('admin.accounts.quotaControl.title') }}</h3>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.quotaLimitHint') }}
-          </p>
-        </div>
-        <QuotaLimitCard
-          :totalLimit="editQuotaLimit"
-          :dailyLimit="editQuotaDailyLimit"
-          :weeklyLimit="editQuotaWeeklyLimit"
-          :quotaNotifyGlobalEnabled="quotaNotifyGlobalEnabled"
-          :quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled"
-          :quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold"
-          :quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType"
-          :quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled"
-          :quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold"
-          :quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType"
-          :quotaNotifyTotalEnabled="quotaNotifyState.total.enabled"
-          :quotaNotifyTotalThreshold="quotaNotifyState.total.threshold"
-          :quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType"
-          :dailyResetMode="editDailyResetMode"
-          :dailyResetHour="editDailyResetHour"
-          :weeklyResetMode="editWeeklyResetMode"
-          :weeklyResetDay="editWeeklyResetDay"
-          :weeklyResetHour="editWeeklyResetHour"
-          :resetTimezone="editResetTimezone"
-          @update:totalLimit="editQuotaLimit = $event"
-          @update:dailyLimit="editQuotaDailyLimit = $event"
-          @update:weeklyLimit="editQuotaWeeklyLimit = $event"
-          @update:quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled = $event"
-          @update:quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold = $event"
-          @update:quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType = $event"
-          @update:quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled = $event"
-          @update:quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold = $event"
-          @update:quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType = $event"
-          @update:quotaNotifyTotalEnabled="quotaNotifyState.total.enabled = $event"
-          @update:quotaNotifyTotalThreshold="quotaNotifyState.total.threshold = $event"
-          @update:quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType = $event"
-          @update:dailyResetMode="editDailyResetMode = $event"
-          @update:dailyResetHour="editDailyResetHour = $event"
-          @update:weeklyResetMode="editWeeklyResetMode = $event"
-          @update:weeklyResetDay="editWeeklyResetDay = $event"
-          @update:weeklyResetHour="editWeeklyResetHour = $event"
-          @update:resetTimezone="editResetTimezone = $event"
-        />
-      </div>
-
       <!-- Grok OAuth Custom Upstream URL (仅改写转发端点，OAuth 授权/刷新不受影响) -->
-      <div
+      <div data-field="grok-base-url"
         v-if="showUpstreamAddress && form.platform === 'grok' && isOAuthFlow"
         class="border-t border-gray-200 pt-4 dark:border-dark-600"
       >
@@ -2325,6 +2246,7 @@
           />
           <GrokBaseUrlPresets @select="grokOAuthBaseUrl = $event" />
         </div>
+        <FormIssueText :issues="issues" field="grok-base-url" />
       </div>
 
       <!-- Grok OAuth Header Override (OAuth 类型没有 apikey 容器，需要独立区域) -->
@@ -2364,10 +2286,11 @@
             </p>
           </div>
 
-          <HeaderOverrideEditor
+          <HeaderOverrideEditor data-field="header-override"
             :rows="headerOverrideRows"
             @update:rows="headerOverrideRows = $event"
           />
+          <FormIssueText :issues="issues" field="header-override" />
         </div>
       </div>
 
@@ -2513,6 +2436,115 @@
         </template>
       </div>
 
+        </div>
+      </section>
+      <section class="afd-sec" data-sec="quota">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.quota') }}</h4>
+        <div class="afd-sec__b">
+      <!-- 配额控制 (Anthropic apikey/bedrock: 配额限制 + 亲和) -->
+      <div
+        v-if="form.platform === 'anthropic' && (form.type === 'apikey' || form.type === 'bedrock')"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4"
+      >
+        <div class="mb-3">
+          <h3 class="input-label mb-0 text-base font-semibold">{{ t('admin.accounts.quotaControl.title') }}</h3>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('admin.accounts.quotaControl.hint') }}
+          </p>
+        </div>
+        <QuotaLimitCard
+          :totalLimit="editQuotaLimit"
+          :dailyLimit="editQuotaDailyLimit"
+          :weeklyLimit="editQuotaWeeklyLimit"
+          :quotaNotifyGlobalEnabled="quotaNotifyGlobalEnabled"
+          :quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled"
+          :quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold"
+          :quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType"
+          :quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled"
+          :quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold"
+          :quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType"
+          :quotaNotifyTotalEnabled="quotaNotifyState.total.enabled"
+          :quotaNotifyTotalThreshold="quotaNotifyState.total.threshold"
+          :quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType"
+          :dailyResetMode="editDailyResetMode"
+          :dailyResetHour="editDailyResetHour"
+          :weeklyResetMode="editWeeklyResetMode"
+          :weeklyResetDay="editWeeklyResetDay"
+          :weeklyResetHour="editWeeklyResetHour"
+          :resetTimezone="editResetTimezone"
+          @update:totalLimit="editQuotaLimit = $event"
+          @update:dailyLimit="editQuotaDailyLimit = $event"
+          @update:weeklyLimit="editQuotaWeeklyLimit = $event"
+          @update:quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled = $event"
+          @update:quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold = $event"
+          @update:quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType = $event"
+          @update:quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled = $event"
+          @update:quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold = $event"
+          @update:quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType = $event"
+          @update:quotaNotifyTotalEnabled="quotaNotifyState.total.enabled = $event"
+          @update:quotaNotifyTotalThreshold="quotaNotifyState.total.threshold = $event"
+          @update:quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType = $event"
+          @update:dailyResetMode="editDailyResetMode = $event"
+          @update:dailyResetHour="editDailyResetHour = $event"
+          @update:weeklyResetMode="editWeeklyResetMode = $event"
+          @update:weeklyResetDay="editWeeklyResetDay = $event"
+          @update:weeklyResetHour="editWeeklyResetHour = $event"
+          @update:resetTimezone="editResetTimezone = $event"
+        />
+      </div>
+
+      <!-- 配额控制 (非 Anthropic apikey/bedrock) -->
+      <div
+        v-else-if="form.type === 'apikey' || form.type === 'bedrock'"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4"
+      >
+        <div class="mb-3">
+          <h3 class="input-label mb-0 text-base font-semibold">{{ t('admin.accounts.quotaControl.title') }}</h3>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {{ t('admin.accounts.quotaLimitHint') }}
+          </p>
+        </div>
+        <QuotaLimitCard
+          :totalLimit="editQuotaLimit"
+          :dailyLimit="editQuotaDailyLimit"
+          :weeklyLimit="editQuotaWeeklyLimit"
+          :quotaNotifyGlobalEnabled="quotaNotifyGlobalEnabled"
+          :quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled"
+          :quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold"
+          :quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType"
+          :quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled"
+          :quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold"
+          :quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType"
+          :quotaNotifyTotalEnabled="quotaNotifyState.total.enabled"
+          :quotaNotifyTotalThreshold="quotaNotifyState.total.threshold"
+          :quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType"
+          :dailyResetMode="editDailyResetMode"
+          :dailyResetHour="editDailyResetHour"
+          :weeklyResetMode="editWeeklyResetMode"
+          :weeklyResetDay="editWeeklyResetDay"
+          :weeklyResetHour="editWeeklyResetHour"
+          :resetTimezone="editResetTimezone"
+          @update:totalLimit="editQuotaLimit = $event"
+          @update:dailyLimit="editQuotaDailyLimit = $event"
+          @update:weeklyLimit="editQuotaWeeklyLimit = $event"
+          @update:quotaNotifyDailyEnabled="quotaNotifyState.daily.enabled = $event"
+          @update:quotaNotifyDailyThreshold="quotaNotifyState.daily.threshold = $event"
+          @update:quotaNotifyDailyThresholdType="quotaNotifyState.daily.thresholdType = $event"
+          @update:quotaNotifyWeeklyEnabled="quotaNotifyState.weekly.enabled = $event"
+          @update:quotaNotifyWeeklyThreshold="quotaNotifyState.weekly.threshold = $event"
+          @update:quotaNotifyWeeklyThresholdType="quotaNotifyState.weekly.thresholdType = $event"
+          @update:quotaNotifyTotalEnabled="quotaNotifyState.total.enabled = $event"
+          @update:quotaNotifyTotalThreshold="quotaNotifyState.total.threshold = $event"
+          @update:quotaNotifyTotalThresholdType="quotaNotifyState.total.thresholdType = $event"
+          @update:dailyResetMode="editDailyResetMode = $event"
+          @update:dailyResetHour="editDailyResetHour = $event"
+          @update:weeklyResetMode="editWeeklyResetMode = $event"
+          @update:weeklyResetDay="editWeeklyResetDay = $event"
+          @update:weeklyResetHour="editWeeklyResetHour = $event"
+          @update:resetTimezone="editResetTimezone = $event"
+        />
+      </div>
+
       <!-- Temp Unschedulable Rules -->
       <div class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4">
         <div class="mb-3 flex items-center justify-between">
@@ -2559,7 +2591,7 @@
             </button>
           </div>
 
-          <div v-if="tempUnschedRules.length > 0" class="space-y-3">
+          <div data-field="temp-unsched" v-if="tempUnschedRules.length > 0" class="space-y-3">
             <div
               v-for="(rule, index) in tempUnschedRules"
               :key="getTempUnschedRuleKey(rule)"
@@ -2641,6 +2673,7 @@
                 </div>
               </div>
             </div>
+            <FormIssueText :issues="issues" field="temp-unsched" />
           </div>
 
           <button
@@ -3065,6 +3098,39 @@
         </div>
       </div>
 
+      <div>
+        <div class="flex items-center justify-between">
+          <div>
+            <label class="input-label mb-0">{{
+              t('admin.accounts.autoPauseOnExpired')
+            }}</label>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.autoPauseOnExpiredDesc') }}
+            </p>
+          </div>
+          <button
+            type="button"
+            @click="autoPauseOnExpired = !autoPauseOnExpired"
+            :class="[
+              'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+              autoPauseOnExpired ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+            ]"
+          >
+            <span
+              :class="[
+                'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                autoPauseOnExpired ? 'translate-x-5' : 'translate-x-0'
+              ]"
+            />
+          </button>
+        </div>
+      </div>
+
+        </div>
+      </section>
+      <section class="afd-sec" data-sec="scheduling">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.scheduling') }}</h4>
+        <div class="afd-sec__b">
       <div v-if="showUpstreamAddress" data-testid="create-account-proxy">
         <div class="mb-1 flex items-center gap-2">
           <label class="input-label mb-0">{{ t('admin.accounts.proxy') }}</label>
@@ -3125,6 +3191,11 @@
         </p>
       </div>
 
+        </div>
+      </section>
+      <section class="afd-sec" data-sec="compat">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.compat') }}</h4>
+        <div class="afd-sec__b">
       <!-- OpenAI 自动透传开关（OAuth/API Key） -->
       <div
         v-if="form.platform === 'openai'"
@@ -3566,34 +3637,11 @@
         </div>
       </div>
 
-      <div>
-        <div class="flex items-center justify-between">
-          <div>
-            <label class="input-label mb-0">{{
-              t('admin.accounts.autoPauseOnExpired')
-            }}</label>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.autoPauseOnExpiredDesc') }}
-            </p>
-          </div>
-          <button
-            type="button"
-            @click="autoPauseOnExpired = !autoPauseOnExpired"
-            :class="[
-              'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              autoPauseOnExpired ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
-            ]"
-          >
-            <span
-              :class="[
-                'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
-                autoPauseOnExpired ? 'translate-x-5' : 'translate-x-0'
-              ]"
-            />
-          </button>
         </div>
-      </div>
-
+      </section>
+      <section class="afd-sec" data-sec="groups">
+        <h4 class="afd-sec__t">{{ t('admin.accountForm.sections.groups') }}</h4>
+        <div class="afd-sec__b">
       <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <!-- Mixed Scheduling (only for antigravity accounts) -->
         <div v-if="form.platform === 'antigravity'" class="flex items-center gap-2">
@@ -3664,6 +3712,8 @@
         />
       </div>
 
+        </div>
+      </section>
     </form>
 
     <!-- Step 2: OAuth Authorization -->
@@ -4056,6 +4106,9 @@ import type {
   OpenAIEndpointCapability
 } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import FormIssueText from './form/FormIssueText.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
+import './form/accountForm.css'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
@@ -4325,6 +4378,12 @@ interface TempUnschedRuleForm {
 // State
 const step = ref(1)
 const submitting = ref(false)
+
+// In-place checks (batch 3 page guide §4): a check that names a field shows its message under that field, focuses it
+// and scrolls the dialog to it; the browser's own checks (required, min, max) stay as they were, beside their field.
+const formRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({ root: () => formRef.value, fallback: (message) => appStore.showError(message) })
+watch(() => props.show, () => issues.clear())
 const accountCategory = ref<'oauth-based' | 'apikey' | 'bedrock' | 'service_account'>('oauth-based') // UI selection for account category
 const addMethod = ref<AddMethod>('oauth') // For oauth-based: 'oauth' or 'setup-token'
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
@@ -4608,18 +4667,18 @@ const validateGrokOAuthUpstreamConfig = (): boolean => {
   if (grokOAuthCustomBaseUrlEnabled.value) {
     const trimmed = grokOAuthBaseUrl.value.trim()
     if (!trimmed) {
-      appStore.showError(t('admin.accounts.grokCustomBaseUrl.required'))
+      issues.fail('grok-base-url', t('admin.accounts.grokCustomBaseUrl.required'))
       return false
     }
     if (!/^https?:\/\//i.test(trimmed)) {
-      appStore.showError(t('admin.accounts.grokCustomBaseUrl.invalid'))
+      issues.fail('grok-base-url', t('admin.accounts.grokCustomBaseUrl.invalid'))
       return false
     }
   }
   if (headerOverrideEnabled.value) {
     const headerError = validateHeaderOverrideRows(headerOverrideRows.value)
     if (headerError) {
-      appStore.showError(t(`admin.accounts.headerOverride.${headerError}`))
+      issues.fail('header-override', t(`admin.accounts.headerOverride.${headerError}`))
       return false
     }
   }
@@ -5284,7 +5343,7 @@ const toggleErrorCode = (code: number) => {
 const addCustomErrorCode = () => {
   const code = customErrorCodeInput.value
   if (code === null || code < 100 || code > 599) {
-    appStore.showError(t('admin.accounts.invalidErrorCode'))
+    issues.fail('error-codes', t('admin.accounts.invalidErrorCode'))
     return
   }
   if (selectedErrorCodes.value.includes(code)) {
@@ -5380,7 +5439,7 @@ const applyTempUnschedConfig = (credentials: Record<string, unknown>) => {
 
   const rules = buildTempUnschedRules(tempUnschedRules.value)
   if (rules.length === 0) {
-    appStore.showError(t('admin.accounts.tempUnschedulable.rulesInvalid'))
+    issues.fail('temp-unsched', t('admin.accounts.tempUnschedulable.rulesInvalid'))
     return false
   }
 
@@ -5868,7 +5927,7 @@ const handleSubmit = async () => {
   // For OAuth-based type, handle OAuth flow (goes to step 2)
   if (isOAuthFlow.value) {
     if (!isGrokSSOInputMethod.value && !form.name.trim()) {
-      appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
+      issues.fail('name', t('admin.accounts.pleaseEnterAccountName'))
       return
     }
     const canContinue = await ensureAntigravityMixedChannelConfirmed(async () => {
@@ -5884,7 +5943,7 @@ const handleSubmit = async () => {
   // For Bedrock type, create directly
   if (form.platform === 'anthropic' && accountCategory.value === 'bedrock') {
     if (!form.name.trim()) {
-      appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
+      issues.fail('name', t('admin.accounts.pleaseEnterAccountName'))
       return
     }
 
@@ -5895,11 +5954,11 @@ const handleSubmit = async () => {
 
     if (bedrockAuthMode.value === 'sigv4') {
       if (!bedrockAccessKeyId.value.trim()) {
-        appStore.showError(t('admin.accounts.bedrockAccessKeyIdRequired'))
+        issues.fail('bedrock-key-id', t('admin.accounts.bedrockAccessKeyIdRequired'))
         return
       }
       if (!bedrockSecretAccessKey.value.trim()) {
-        appStore.showError(t('admin.accounts.bedrockSecretAccessKeyRequired'))
+        issues.fail('bedrock-secret', t('admin.accounts.bedrockSecretAccessKeyRequired'))
         return
       }
       credentials.aws_access_key_id = bedrockAccessKeyId.value.trim()
@@ -5909,7 +5968,7 @@ const handleSubmit = async () => {
       }
     } else {
       if (!bedrockApiKeyValue.value.trim()) {
-        appStore.showError(t('admin.accounts.bedrockApiKeyRequired'))
+        issues.fail('bedrock-api-key', t('admin.accounts.bedrockApiKeyRequired'))
         return
       }
       credentials.api_key = bedrockApiKeyValue.value.trim()
@@ -5946,15 +6005,15 @@ const handleSubmit = async () => {
   // For Antigravity upstream type, create directly
   if (form.platform === 'antigravity' && antigravityAccountType.value === 'upstream') {
     if (!form.name.trim()) {
-      appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
+      issues.fail('name', t('admin.accounts.pleaseEnterAccountName'))
       return
     }
     if (!upstreamBaseUrl.value.trim()) {
-      appStore.showError(t('admin.accounts.upstream.pleaseEnterBaseUrl'))
+      issues.fail('upstream-base', t('admin.accounts.upstream.pleaseEnterBaseUrl'))
       return
     }
     if (!upstreamApiKey.value.trim()) {
-      appStore.showError(t('admin.accounts.upstream.pleaseEnterApiKey'))
+      issues.fail('upstream-key', t('admin.accounts.upstream.pleaseEnterApiKey'))
       return
     }
 
@@ -5983,14 +6042,14 @@ const handleSubmit = async () => {
 
   if ((form.platform === 'gemini' || form.platform === 'anthropic') && accountCategory.value === 'service_account') {
     if (!form.name.trim()) {
-      appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
+      issues.fail('name', t('admin.accounts.pleaseEnterAccountName'))
       return
     }
     if (!parseVertexServiceAccountJson()) {
       return
     }
     if (!vertexLocation.value.trim()) {
-      appStore.showError(t('admin.accounts.vertexLocationRequired'))
+      issues.fail('vertex-location', t('admin.accounts.vertexLocationRequired'))
       return
     }
     const credentials: Record<string, unknown> = {
@@ -6006,7 +6065,7 @@ const handleSubmit = async () => {
 
   // For apikey type, create directly
   if (!apiKeyValue.value.trim()) {
-    appStore.showError(t('admin.accounts.pleaseEnterApiKey'))
+    issues.fail('api-key', t('admin.accounts.pleaseEnterApiKey'))
     return
   }
 
@@ -6031,7 +6090,7 @@ const handleSubmit = async () => {
     credentials.tier_id = geminiTierAIStudio.value
   }
   if (!isNewApiWalletUserIdValid(newApiWallet.value.userId)) {
-    appStore.showError(t('admin.accounts.newapiWallet.userIdInvalid'))
+    issues.fail('newapi-wallet', t('admin.accounts.newapiWallet.userIdInvalid'))
     return
   }
   applyNewApiWalletCredentials(credentials, newApiWallet.value, 'create')
@@ -6106,7 +6165,7 @@ const handleSubmit = async () => {
     if (headerOverrideEnabled.value) {
       const headerError = validateHeaderOverrideRows(headerOverrideRows.value)
       if (headerError) {
-        appStore.showError(t(`admin.accounts.headerOverride.${headerError}`))
+        issues.fail('header-override', t(`admin.accounts.headerOverride.${headerError}`))
         return
       }
     }
@@ -7256,7 +7315,7 @@ const handleCookieAuth = async (sessionKey: string) => {
       ? buildTempUnschedRules(tempUnschedRules.value)
       : []
     if (tempUnschedEnabled.value && tempUnschedPayload.length === 0) {
-      appStore.showError(t('admin.accounts.tempUnschedulable.rulesInvalid'))
+      issues.fail('temp-unsched', t('admin.accounts.tempUnschedulable.rulesInvalid'))
       return
     }
 

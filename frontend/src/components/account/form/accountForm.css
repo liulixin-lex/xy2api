@@ -1,0 +1,309 @@
+/*
+ * The account create / edit form dialogs (batch 3 page guide §4). The forms are long and built per platform and type,
+ * so their blocks keep their markup and this sheet lays them out:
+ * - sections (.afd-sec): a title in the small medium ink, a hairline between sections; a section whose blocks are all
+ *   switched off for the chosen platform takes no room;
+ * - one grid for labels and controls: a field's label in the left column (13px, the secondary ink), its control and
+ *   its hint or its message under it in the right one; a switch row reads the same way, the switch on the label's
+ *   line and its description under it. Fields set side by side in a grid of their own keep their label above. Below
+ *   640px every label goes above its control;
+ * - the older controls in the kit's look: the hand-made switches, the platform rows (segmented), the type tiles
+ *   (no coloured icon blocks), and a token bridge for the palette classes still in the markup, so no raw colour shows.
+ * Class names start with afd- (global sheet, imported by the two dialogs).
+ */
+
+.afd {
+  --afd-k: 168px;
+  --afd-gap: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+/* ---- Sections ---- */
+.afd-sec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  padding: 20px 0;
+}
+.afd-sec:first-child {
+  padding-top: 4px;
+}
+.afd-sec + .afd-sec {
+  border-top: 1px solid var(--line);
+}
+.afd-sec:not(:has(> .afd-sec__b > *)) {
+  display: none;
+}
+.afd-sec__t {
+  margin: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.02em;
+}
+.afd-sec__b {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  min-width: 0;
+}
+/* The blocks' own rules inside a section: the paper's hairline, a little less air. */
+.afd .border-t {
+  border-top-color: var(--line);
+}
+.afd-sec__b > .border-t:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* ---- Labels and controls on one grid ---- */
+.afd .input-label {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.afd .input-hint,
+.afd .input-error-text {
+  margin-top: 4px;
+  line-height: 18px;
+}
+@media (min-width: 640px) {
+  /* A field: its first child the label, or a header row (label and ⓘ) above the control. */
+  .afd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *):not(.flex),
+  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child):not([class*='grid-cols-'] > *) {
+    display: grid;
+    grid-template-columns: var(--afd-k) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--afd-gap);
+    row-gap: 4px;
+  }
+  .afd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *):not(.flex) > .input-label:first-child,
+  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child):not([class*='grid-cols-'] > *) > div:first-child {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    margin: 0;
+    padding-top: 8px;
+  }
+  .afd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *):not(.flex) > :not(.input-label:first-child),
+  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child):not([class*='grid-cols-'] > *) > :not(div:first-child) {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .afd div:not(.flex):has(> div:is(.flex:not(.justify-between), .mb-1, .mb-1\.5, .mb-2):first-child > label.input-label:first-child) > div:first-child {
+    flex-wrap: wrap;
+  }
+
+  /* A switch row: the label left, the switch (or a short control) on its line, the description under the switch. */
+  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) {
+    display: grid;
+    grid-template-columns: var(--afd-k) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--afd-gap);
+    row-gap: 4px;
+  }
+  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > div:first-child {
+    display: contents;
+  }
+  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > div:first-child > .input-label:first-child {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    margin: 0;
+    padding-top: 2px;
+  }
+  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > div:first-child > :not(.input-label:first-child) {
+    grid-column: 2;
+    margin-top: 0;
+  }
+  .afd div.flex.justify-between:has(> div:first-child > .input-label:first-child) > :last-child:not(div:first-child) {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+  }
+}
+
+/* Fields set side by side (concurrency, priority, limits): their labels stay above, the row starts at the controls'
+   column so every control of a section shares one left edge. */
+@media (min-width: 640px) {
+  .afd-sec__b > div[class*='grid-cols-'] {
+    padding-left: calc(var(--afd-k) + var(--afd-gap));
+  }
+}
+
+/* ---- The hand-made switches, in the kit's look (theme/kit.css .tgl) ---- */
+.afd button:has(> span[class*='translate-x-']) {
+  position: relative;
+  display: inline-flex;
+  width: 26px;
+  height: 14px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: var(--ink-4);
+  box-shadow: none;
+  transition: background-color var(--motion-fast);
+}
+.afd button:has(> span[class*='translate-x-'])::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
+.afd button.bg-primary-600:has(> span[class*='translate-x-']) {
+  background: var(--accent);
+}
+.afd button:has(> span[class*='translate-x-']):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.afd button:has(> span[class*='translate-x-']) > span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-round);
+  background: var(--surface-elevated);
+  box-shadow: none;
+  translate: 0 0;
+  transition: translate var(--motion-base) var(--ease-move);
+}
+.afd button:has(> span[class*='translate-x-']) > span.translate-x-5,
+.afd button:has(> span[class*='translate-x-']) > span.translate-x-4 {
+  translate: 12px 0;
+}
+.afd button:has(> span[class*='translate-x-']):disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+@media (pointer: coarse) {
+  .afd button:has(> span[class*='translate-x-'])::after {
+    inset: -13px -9px;
+  }
+}
+
+/* ---- The platform rows: segmented, the chosen one the paper with ink, no platform colour ---- */
+.afd .flex.flex-wrap.rounded-lg.p-1 {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+}
+.afd .flex.flex-wrap.rounded-lg.p-1 > button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 1px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+.afd .flex.flex-wrap.rounded-lg.p-1 > button:hover {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+.afd .flex.flex-wrap.rounded-lg.p-1 > button.bg-white {
+  background: var(--ink-1);
+  color: var(--ink-inverse);
+}
+.afd .flex.flex-wrap.rounded-lg.p-1 > button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* ---- The type tiles: a framed choice, the chosen one in the accent's edge and tint; the icon a line icon ---- */
+.afd button.border-2:not(.rounded-full) {
+  border-width: 1px;
+  border-color: var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: var(--surface-base);
+  color: var(--ink-1);
+}
+.afd button.border-2:not(.rounded-full):hover {
+  border-color: color-mix(in oklab, var(--accent) 40%, var(--line-strong));
+}
+.afd button.border-2:not(.rounded-full):not(.border-gray-200):not(.border-gray-300) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.afd button.border-2:not(.rounded-full) > div:is(.h-8, .h-10):first-child {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: var(--ink-3);
+}
+.afd button.border-2:not(.rounded-full):not(.border-gray-200):not(.border-gray-300) > div:is(.h-8, .h-10):first-child {
+  color: var(--ink-1);
+}
+.afd button.border-2:not(.rounded-full):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+/* ---- Token bridge: the palette classes left in the markup resolve to the theme's inks and soft fills ---- */
+:where(.afd) :is([class^='text-red-'], [class*=' text-red-'], [class^='text-rose-'], [class*=' text-rose-']) {
+  color: var(--err-ink);
+}
+:where(.afd) :is([class^='text-amber-'], [class*=' text-amber-'], [class^='text-yellow-'], [class*=' text-yellow-'], [class^='text-orange-'], [class*=' text-orange-']) {
+  color: var(--warn-ink);
+}
+:where(.afd) :is([class^='text-green-'], [class*=' text-green-'], [class^='text-emerald-'], [class*=' text-emerald-'], [class^='text-teal-'], [class*=' text-teal-']) {
+  color: var(--ok-ink);
+}
+:where(.afd) :is([class^='text-sky-'], [class*=' text-sky-'], [class^='text-blue-'], [class*=' text-blue-'], [class^='text-indigo-'], [class*=' text-indigo-'], [class^='text-purple-'], [class*=' text-purple-'], [class^='text-violet-'], [class*=' text-violet-'], [class^='text-cyan-'], [class*=' text-cyan-']) {
+  color: var(--ink-2);
+}
+:where(.afd) :is([class^='bg-red-'], [class*=' bg-red-'], [class^='bg-rose-'], [class*=' bg-rose-']):not(button) {
+  background-color: var(--err-soft);
+}
+:where(.afd) :is([class^='bg-amber-'], [class*=' bg-amber-'], [class^='bg-yellow-'], [class*=' bg-yellow-'], [class^='bg-orange-'], [class*=' bg-orange-']):not(button) {
+  background-color: var(--warn-soft);
+}
+:where(.afd) :is([class^='bg-green-'], [class*=' bg-green-'], [class^='bg-emerald-'], [class*=' bg-emerald-'], [class^='bg-teal-'], [class*=' bg-teal-']):not(button) {
+  background-color: var(--ok-soft);
+}
+:where(.afd) :is([class^='bg-sky-'], [class*=' bg-sky-'], [class^='bg-blue-'], [class*=' bg-blue-'], [class^='bg-indigo-'], [class*=' bg-indigo-'], [class^='bg-purple-'], [class*=' bg-purple-'], [class^='bg-violet-'], [class*=' bg-violet-'], [class^='bg-cyan-'], [class*=' bg-cyan-']):not(button) {
+  background-color: var(--surface-raised);
+}
+:where(.afd) :is([class*='border-red-'], [class*='border-rose-'], [class*='border-amber-'], [class*='border-yellow-'], [class*='border-orange-'], [class*='border-green-'], [class*='border-emerald-'], [class*='border-teal-'], [class*='border-sky-'], [class*='border-blue-'], [class*='border-indigo-'], [class*='border-purple-'], [class*='border-violet-'], [class*='border-cyan-']):not(button.border-2) {
+  border-color: var(--line);
+}
+/* Preset chips and small action buttons that carry a palette fill: the quiet control look. */
+:where(.afd) button:is([class^='bg-'], [class*=' bg-']):not(.btn):not(.border-2):not(:has(> span[class*='translate-x-'])):not(.flex-1) {
+  background-color: var(--surface-raised);
+  color: var(--ink-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:where(.afd) :is(.rounded, .rounded-md, .rounded-lg) {
+  border-radius: var(--r-ctl);
+}
+:where(.afd) :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
+  border-radius: var(--r-float);
+}
+
+/* A field told it is wrong (FormIssueText under it): the control's edge and ring in the error ink. */
+.afd [data-field]:has(> .afd-issue) :is(.input, .select-trigger, textarea) {
+  border-color: var(--err);
+  box-shadow: 0 0 0 3px var(--err-soft);
+}
+.afd .afd-issue {
+  color: var(--err-ink);
+}
+
+/* The group picker's head (search and category tabs) in a narrow dialog: the tabs take a line of their own rather
+   than pushing past the dialog's edge. */
+@media (max-width: 639px) {
+  .afd div.flex:has(> [data-test='group-category-tabs']) {
+    flex-wrap: wrap;
+  }
+  .afd [data-test='group-category-tabs'] {
+    max-width: 100%;
+  }
+}

@@ -1,0 +1,250 @@
+/*
+ * Batch 3E's list pages on paper (redeem codes, promo codes, affiliate records, orders, plans), on top of listDesk.css
+ * (the tool row, two-line cells, row buttons, the drawer's key-value list): the code cells with their copy button, the
+ * row's danger button, and the form dialogs' sections, footer message and invalid field. Class names start with cd-
+ * (global sheet, imported by the pages).
+ */
+
+/* A code (redeem, promo): mono, whole, wrapping at any character; the copy button follows it on the same line. */
+.cd-code {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+}
+.cd-code__t {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-small);
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+.cd-copy {
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.cd-copy::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+}
+.cd-copy svg {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: hover) {
+  .cd-copy:hover {
+    background: var(--surface-hover);
+    color: var(--ink-1);
+  }
+}
+.cd-copy.is-done {
+  color: var(--ok-ink);
+}
+.cd-copy:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .cd-copy {
+    width: 40px;
+    height: 40px;
+    margin: -8px -8px -8px 0;
+  }
+}
+
+/* The row's delete: quiet until the pointer is on it, then the error ink on its tint. */
+@media (hover: hover) {
+  .ld-op.cd-op--danger:hover:not(:disabled) {
+    background: var(--err-soft);
+    color: var(--err-ink);
+  }
+}
+/* A row action with its word (an order's refund, cancel, retry): the icon and the word on one line. */
+.ld-op.cd-op--text {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .ld-op.cd-op--text:hover:not(:disabled) {
+    color: var(--ink-1);
+  }
+}
+
+/* A word in the status ink without a dot (expired, refund amounts). */
+.cd-ink-err {
+  color: var(--err-ink);
+}
+.cd-ink-warn {
+  color: var(--warn-ink);
+}
+.cd-ink-ok {
+  color: var(--ok-ink);
+}
+
+/* A tool row's note beside the search (the search only by email). */
+.cd-note {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
+}
+
+/* The tool row's date fields (affiliate records): 32px, the row's type. */
+.cd-date.input {
+  width: 148px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: var(--fs-small);
+  line-height: 30px;
+}
+@media (pointer: coarse) {
+  .cd-date.input {
+    height: 40px;
+    min-height: 40px;
+  }
+}
+
+/* ---- Form dialogs (batch 3 page guide §4), with formDialog.css's .fd grid ---- */
+/* A section: its title, then its fields; a hairline above every section but the first. */
+.fd-sec {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fd-sec + .fd-sec {
+  margin-top: 4px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.fd-sec__t {
+  margin: 0;
+  padding: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.02em;
+}
+/* A field told it is wrong: the control's edge and ring in the error ink, the message under it. */
+.fd [data-field].is-invalid :is(.input, .select-trigger, textarea) {
+  border-color: var(--err);
+  box-shadow: 0 0 0 3px var(--err-soft);
+}
+.fd [data-field] > .input-error-text {
+  color: var(--err-ink);
+}
+/* The footer's message on the left of the buttons (a check across fields, the save's answer). */
+.fd-foot {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.fd-foot__msg {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.fd-foot__msg.is-err {
+  color: var(--err-ink);
+}
+/* A row whose label is a check box (a batch edit: change this field or keep it). */
+.fd-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+/* A read-only block in a form (a group's limits): a framed strip of the paper with its own key-value lines. */
+.fd-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  font-size: var(--fs-small);
+}
+.fd-facts__k {
+  margin-right: 6px;
+  color: var(--ink-3);
+}
+.fd-facts__v {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+/* A count in a dialog's title ("已选 3"): the title's line, the secondary ink. */
+.fd-title-n {
+  margin-left: 10px;
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+/* A batch field left as it is: one quiet word in the control's column, on the label's line. */
+.fd-keep {
+  padding-top: 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  line-height: 18px;
+}
+/* A number field: as wide as its numbers. */
+.fd .fd-num {
+  max-width: 200px;
+}
+/* A danger button that stays quiet until used (the drawer's delete). */
+.cd-btn-danger {
+  color: var(--err-ink);
+}
+@media (hover: hover) {
+  .cd-btn-danger:hover:not(:disabled) {
+    background: var(--err-soft);
+    color: var(--err-ink);
+  }
+}
+
+/* ---- The phone's filter sheet: one field per row, its name above it ---- */
+.cd-sheet__field {
+  display: grid;
+  gap: 6px;
+}
+.cd-sheet__field + .cd-sheet__field {
+  margin-top: 14px;
+}
+.cd-sheet__k {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+/* A phone's frozen identity column with the code's copy button beside it. */
+.cd-ident {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.cd-ident > :first-child {
+  min-width: 0;
+  flex: 1;
+}

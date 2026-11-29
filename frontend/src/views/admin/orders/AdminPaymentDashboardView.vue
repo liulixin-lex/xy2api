@@ -1,135 +1,200 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <!-- Header with Day Switcher -->
-      <div class="flex items-center justify-end">
-        <div class="flex items-center gap-2">
-          <div class="flex rounded-lg border border-gray-200 dark:border-dark-600">
-            <button
-              v-for="d in DAYS_OPTIONS"
-              :key="d"
-              type="button"
-              class="px-3 py-1.5 text-xs font-medium transition-colors first:rounded-l-lg last:rounded-r-lg"
-              :class="days === d
-                ? 'bg-primary-600 text-white'
-                : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'"
-              @click="days = d"
-            >
-              {{ d }}{{ t('payment.admin.daySuffix') }}
-            </button>
-          </div>
-          <button @click="loadDashboard" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')">
-            <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-          </button>
-        </div>
-      </div>
-
-      <!-- Dashboard Content -->
-      <div v-if="loading" class="flex items-center justify-center py-12">
-        <LoadingSpinner />
-      </div>
-      <template v-else-if="stats">
-        <OrderStatsCards :stats="stats" />
-        <DailyRevenueChart :data="stats.daily_series || []" :loading="loading" />
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div class="card p-4">
-            <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">{{ t('payment.admin.paymentDistribution') }}</h3>
-            <div v-if="!stats.payment_methods?.length" class="flex h-32 items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.admin.noData') }}</div>
-            <div v-else class="space-y-3">
-              <div v-for="method in stats.payment_methods" :key="method.type" class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <span :class="['inline-block h-3 w-3 rounded-full', methodColor(method.type)]"></span>
-                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
-                </div>
-                <div class="space-y-1 text-right">
-                  <span v-for="[currency, amount] in sortedAmounts(method.amount)" :key="currency" class="block text-sm font-medium text-gray-900 dark:text-white">{{ formatMoney(currency, amount) }}</span>
-                  <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">({{ method.count }})</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div class="card p-4">
-            <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">{{ t('payment.admin.topUsers') }}</h3>
-            <div v-if="!hasTopUsers(stats.top_users)" class="flex h-32 items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.admin.noData') }}</div>
-            <div v-else class="space-y-2">
-              <div v-for="[currency, users] in sortedTopUsers(stats.top_users)" :key="currency" class="space-y-2">
-                <p class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ currency }}</p>
-                <div v-for="(user, idx) in users" :key="user.user_id" class="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-gray-50 dark:hover:bg-dark-700">
-                  <div class="flex items-center gap-3">
-                    <span :class="['flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold', rankClass(idx)]">{{ idx + 1 }}</span>
-                    <span class="text-sm text-gray-700 dark:text-gray-300">{{ user.email }}</span>
-                  </div>
-                  <span class="text-sm font-medium text-gray-900 dark:text-white">{{ formatMoney(currency, user.amount) }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+    <!-- The floating bar: the period (7 / 30 / 90 days) and refresh. -->
+    <PageBar :stamp="barStamp" :refreshing="loading">
+      <template v-if="!phone" #scope>
+        <UiSegmented size="sm" :model-value="days" :options="dayOptions" :aria-label="t('payment.admin.paymentDistribution')" data-test="pay-days" @update:model-value="days = Number($event)" />
       </template>
-    </div>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="loading" data-test="pay-refresh" @click="loadDashboard" />
+      </template>
+    </PageBar>
+
+    <UiPaper class="pd" :metric="metric === 'revenue' ? 'cost' : 'request'" data-test="pay-dashboard">
+      <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
+      <div v-if="phone" class="pd-scope">
+        <UiSegmented size="sm" :model-value="days" :options="dayOptions" :aria-label="t('payment.admin.paymentDistribution')" @update:model-value="days = Number($event)" />
+      </div>
+      <!-- The band: the period's revenue and orders (tabs: the chart below follows), today, the average order. -->
+      <KpiBand class="pd-kpis" :cells="cells" :model-value="metric" :values="kpiValues" :aria-label="t('payment.admin.dailyRevenue')" @update:model-value="metric = $event as PayMetric">
+        <template #at-revenue>{{ t('admin.payDesk.days', { n: days }) }}</template>
+        <template #at-orders>{{ t('admin.payDesk.days', { n: days }) }}</template>
+        <template #sub-revenue>
+          <span v-if="stats && otherAmounts(stats.total_amount, lead)">{{ otherAmounts(stats.total_amount, lead) }}</span>
+          <span v-else-if="stats">{{ t('admin.payDesk.ordersN', { n: stats.total_count.toLocaleString() }) }}</span>
+        </template>
+        <template #sub-orders>
+          <span v-if="stats">{{ t('admin.payDesk.today') }} {{ stats.today_count.toLocaleString() }}</span>
+        </template>
+        <template #sub-today>
+          <span v-if="stats">{{ [t('admin.payDesk.ordersN', { n: stats.today_count.toLocaleString() }), otherAmounts(stats.today_amount, lead)].filter(Boolean).join(' · ') }}</span>
+        </template>
+        <template #sub-avg>
+          <span v-if="stats && otherAmounts(stats.avg_amount, lead)">{{ otherAmounts(stats.avg_amount, lead) }}</span>
+        </template>
+      </KpiBand>
+
+      <section class="pd-trend" :aria-label="t('payment.admin.dailyRevenue')">
+        <header class="cell-head pd-trend__head">
+          <div class="pd-read num" data-test="pay-read">
+            <template v-if="readDay">
+              <span class="pd-read__t">{{ readDay.date }}</span>
+              <span class="pd-read__v">{{ metric === 'revenue' ? money(lead, readDay.amount?.[lead] ?? 0) : readDay.count.toLocaleString() }}</span>
+              <span v-if="metric === 'revenue'">{{ t('admin.payDesk.ordersN', { n: readDay.count.toLocaleString() }) }}</span>
+              <span v-else>{{ money(lead, readDay.amount?.[lead] ?? 0) }}</span>
+              <span v-if="otherAmounts(readDay.amount, lead)">{{ otherAmounts(readDay.amount, lead) }}</span>
+            </template>
+          </div>
+        </header>
+        <div v-if="!loading && !series.length" class="pd-empty">{{ t('admin.payDesk.noData') }}</div>
+        <AreaChart v-else class="pd-trend__chart" :data="chartData" :metric="metric === 'revenue' ? 'cost' : 'request'" :mode="chartMode" :height="phone ? 220 : 280" :pad="phone ? { l: 8, r: 56, t: 18, b: 28 } : { l: 20, r: 70, t: 20, b: 30 }" group="payments" @read="onRead" />
+      </section>
+
+      <div class="pd-row">
+        <section class="pd-cell" data-test="pay-methods">
+          <header class="cell-head"><span class="pd-cell__t">{{ t('payment.admin.paymentDistribution') }}</span></header>
+          <p v-if="!stats?.payment_methods?.length" class="pd-empty pd-empty--cell">{{ t('payment.admin.noData') }}</p>
+          <ul v-else class="pd-methods">
+            <li v-for="method in methods" :key="method.type" class="pd-methods__row">
+              <span class="pd-methods__name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
+              <HBar class="pd-methods__bar" :value="method.share" :max="1" color="var(--m-cost)" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
+              <span class="pd-methods__v num">
+                <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt">{{ money(currency, amount) }}</span>
+                <span class="pd-methods__n">{{ t('admin.payDesk.ordersN', { n: method.count.toLocaleString() }) }}</span>
+              </span>
+            </li>
+          </ul>
+        </section>
+        <section class="pd-cell" data-test="pay-top-users">
+          <header class="cell-head"><span class="pd-cell__t">{{ t('payment.admin.topUsers') }}</span></header>
+          <p v-if="!topGroups.length" class="pd-empty pd-empty--cell">{{ t('payment.admin.noData') }}</p>
+          <div v-for="group in topGroups" v-else :key="group.currency" class="pd-top">
+            <p v-if="topGroups.length > 1" class="pd-top__cur">{{ group.currency }}</p>
+            <RankBars :items="group.items" color="var(--m-cost)" :aria-label="t('payment.admin.topUsers')" />
+          </div>
+        </section>
+      </div>
+    </UiPaper>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+/**
+ * The payment dashboard (batch 3 page guide, the chart list page after the usage page): the period in the bar, one
+ * paper holding the KPI band (the period's revenue and orders as tabs choosing the chart, today and the average order
+ * as readings), the daily chart with its reading line, then the payment methods (share bars) and the top payers
+ * (ranked bars) side by side. Amounts come per currency: the lead currency carries the figures, the others follow.
+ */
+import { computed, ref, watch, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
-import type { CurrencyAmounts, DashboardStats, TopUserPaymentStats } from '@/types/payment'
+import type { DashboardStats, DailyPaymentStats } from '@/types/payment'
+import type { KpiCellDef, SegmentedOption } from '@/components/ui/types'
+import type { AreaChartData, MorphMode, ReadHow } from '@/components/viz/types'
 import AppLayout from '@/components/layout/AppLayout.vue'
-import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
-import Icon from '@/components/icons/Icon.vue'
-import OrderStatsCards from '@/components/admin/payment/OrderStatsCards.vue'
-import DailyRevenueChart from '@/components/admin/payment/DailyRevenueChart.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
+import UiPaper from '@/components/ui/UiPaper.vue'
+import KpiBand from '@/components/ui/KpiBand.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import AreaChart from '@/components/viz/AreaChart.vue'
+import HBar from '@/components/viz/HBar.vue'
+import RankBars, { type RankItem } from '@/components/viz/RankBars.vue'
+import { usePhoneViewport } from '@/composables/useTableViewport'
+import { currencies, dayStart, daySeries, money, moneyHero, otherAmounts } from './paymentDashboard'
+
+type PayMetric = 'revenue' | 'orders'
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const phone = usePhoneViewport()
 
 const DAYS_OPTIONS = [7, 30, 90] as const
 const days = ref<number>(30)
 const loading = ref(false)
 const stats = ref<DashboardStats | null>(null)
+const syncedAt = ref<number | null>(null)
+const metric = ref<PayMetric>('revenue')
+const chartMode = ref<MorphMode>('grow')
 
-function methodColor(type: string): string {
-  const c: Record<string, string> = {
-    alipay: 'bg-blue-500', wxpay: 'bg-green-500',
-    alipay_direct: 'bg-blue-400', wxpay_direct: 'bg-green-400',
-    stripe: 'bg-purple-500',
-    stripe_hosted: 'bg-indigo-500',
+const dayOptions = computed<SegmentedOption<number>[]>(() => DAYS_OPTIONS.map((d) => ({ value: d, label: t('admin.payDesk.days', { n: d }) })))
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+
+// ---- The band ----
+const allCurrencies = computed(() => currencies(stats.value))
+const lead = computed(() => allCurrencies.value[0] ?? 'CNY')
+const cells = computed<KpiCellDef[]>(() => [
+  { id: 'revenue', label: t('admin.payDesk.revenue'), metric: 'cost', format: moneyHero(lead.value) },
+  { id: 'orders', label: t('admin.payDesk.orders'), metric: 'request', numberKind: 'int' },
+  { id: 'today', label: t('payment.admin.todayRevenue'), role: 'read', format: moneyHero(lead.value) },
+  { id: 'avg', label: t('payment.admin.avgAmount'), role: 'read', format: moneyHero(lead.value) }
+])
+const kpiValues = computed(() => {
+  const s = stats.value
+  if (!s) return {}
+  return {
+    revenue: s.total_amount?.[lead.value] ?? 0,
+    orders: s.total_count,
+    today: s.today_amount?.[lead.value] ?? 0,
+    avg: s.avg_amount?.[lead.value] ?? 0
   }
-  return c[type] || 'bg-gray-400'
-}
+})
 
-function rankClass(idx: number): string {
-  if (idx === 0) return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
-  if (idx === 1) return 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
-  if (idx === 2) return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-  return 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400'
+// ---- The chart: the chosen metric per day; the other currencies dashed over the revenue ----
+const series = computed<DailyPaymentStats[]>(() => stats.value?.daily_series ?? [])
+const chartData = computed<AreaChartData>(() => {
+  const list = series.value
+  const isRevenue = metric.value === 'revenue'
+  return {
+    values: daySeries(list, isRevenue ? lead.value : 'count'),
+    times: list.map((d) => dayStart(d.date)),
+    bucketMs: 86400000,
+    labels: list.map((d) => d.date),
+    tickLabels: list.map((d) => d.date.slice(5)),
+    slots: list.length,
+    unit: 'day',
+    maxTicks: phone.value ? 5 : 10,
+    overlays: isRevenue ? allCurrencies.value.slice(1).map((c) => ({ values: daySeries(list, c), dash: true, color: 'var(--ink-3)' })) : [],
+    fmtY: (v: number) => (isRevenue ? money(lead.value, v) : Math.round(v).toLocaleString()),
+    ariaLabel: t('payment.admin.dailyRevenue')
+  }
+})
+const readIdx = ref(-1)
+const onRead = (i: number, _how: ReadHow) => {
+  readIdx.value = i
 }
+const readDay = computed(() => series.value[readIdx.value >= 0 ? readIdx.value : series.value.length - 1] ?? null)
+watch(metric, () => (chartMode.value = 'morph'))
 
-function sortedAmounts(amounts: CurrencyAmounts): [string, number][] {
-  return Object.entries(amounts).sort(([left], [right]) => left.localeCompare(right))
-}
-
-function sortedTopUsers(usersByCurrency: Record<string, TopUserPaymentStats[]>): [string, TopUserPaymentStats[]][] {
-  return Object.entries(usersByCurrency).sort(([left], [right]) => left.localeCompare(right))
-}
-
-function hasTopUsers(usersByCurrency: Record<string, TopUserPaymentStats[]>): boolean {
-  return Object.values(usersByCurrency).some(users => users.length > 0)
-}
-
-function formatMoney(currency: string, amount: number): string {
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount)
-}
+// ---- The breakdowns ----
+const methods = computed(() => {
+  const list = stats.value?.payment_methods ?? []
+  const total = list.reduce((sum, m) => sum + m.count, 0) || 1
+  return [...list]
+    .sort((a, b) => b.count - a.count)
+    .map((m) => ({ type: m.type, count: m.count, share: m.count / total, amounts: Object.entries(m.amount || {}).sort(([a], [b]) => a.localeCompare(b)) }))
+})
+const topGroups = computed(() =>
+  Object.entries(stats.value?.top_users ?? {})
+    .filter(([, users]) => users.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, users]) => ({
+      currency,
+      items: users.map<RankItem>((user) => ({ id: user.user_id, label: user.email, value: user.amount, display: money(currency, user.amount) }))
+    }))
+)
 
 async function loadDashboard() {
   loading.value = true
   try {
     const res = await adminPaymentAPI.getDashboard(days.value)
     stats.value = res.data
+    syncedAt.value = Date.now()
+    readIdx.value = -1
   } catch (err: unknown) {
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
@@ -137,6 +202,128 @@ async function loadDashboard() {
   }
 }
 
-watch(days, () => loadDashboard())
+watch(days, () => {
+  chartMode.value = 'morph'
+  void loadDashboard()
+})
 onMounted(() => loadDashboard())
 </script>
+
+<style scoped>
+.pd {
+  position: relative;
+}
+.pd-trend {
+  border-top: 1px solid var(--line);
+}
+.pd-scope {
+  padding: 12px var(--cell-pad-x);
+  border-bottom: 1px solid var(--line);
+}
+.pd-trend__head {
+  min-height: 50px;
+}
+.pd-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+.pd-read__t {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.pd-read__v {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+}
+.pd-trend__chart {
+  padding: 0 0 8px;
+}
+.pd-empty {
+  display: grid;
+  min-height: 220px;
+  place-items: center;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.pd-empty--cell {
+  min-height: 140px;
+  margin: 0;
+}
+.pd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.pd-cell {
+  min-width: 0;
+  padding-bottom: 16px;
+}
+.pd-cell + .pd-cell {
+  border-left: 1px solid var(--line);
+}
+.pd-cell__t {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+}
+.pd-methods {
+  margin: 0;
+  padding: 4px var(--cell-pad-x) 0;
+  list-style: none;
+}
+.pd-methods__row {
+  display: grid;
+  grid-template-columns: minmax(88px, 140px) minmax(60px, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-small);
+}
+.pd-methods__row:last-child {
+  border-bottom: 0;
+}
+.pd-methods__name {
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+}
+.pd-methods__v {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--ink-1);
+}
+.pd-methods__n {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.pd-top {
+  padding: 4px var(--cell-pad-x) 0;
+}
+.pd-top__cur {
+  margin: 8px 0 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.06em;
+}
+@media (max-width: 1023px) {
+  .pd-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pd-cell + .pd-cell {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+@media (max-width: 767px) {
+  .pd :deep(.pd-kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+</style>

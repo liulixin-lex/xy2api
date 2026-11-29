@@ -1,195 +1,206 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="relative w-full md:w-80">
-            <Icon name="search" size="md" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input v-model="filters.search" type="text" class="input pl-10" :placeholder="t('admin.affiliates.records.searchPlaceholder')" @input="debounceLoad" />
-          </div>
-          <input v-model="filters.start_at" type="date" class="input w-full sm:w-44" :title="t('admin.affiliates.records.startAt')" @change="reloadFromFirstPage" />
-          <input v-model="filters.end_at" type="date" class="input w-full sm:w-44" :title="t('admin.affiliates.records.endAt')" @change="reloadFromFirstPage" />
-          <button class="btn btn-secondary justify-center px-2 md:px-3 [@media(pointer:coarse)]:min-w-10" :disabled="loading" :title="t('common.refresh')" :aria-label="t('common.refresh')" @click="loadRecords">
-            <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
-          </button>
-          <button
-            v-if="props.type === 'transfers' && canManage && has('orders.refund')"
-            type="button"
-            class="btn btn-primary ml-auto"
-            data-test="affiliate-withdraw-open"
-            @click="withdrawDialog = true"
-          >
-            {{ t('admin.affiliates.withdraw.button') }}
-          </button>
-        </div>
+    <!-- The floating bar (batch 3 page guide §1): "updated at", refresh; on the outflows the offline withdrawal. -->
+    <PageBar :stamp="barStamp" :refreshing="loading">
+      <template v-if="!phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="clearDates" />
+      </template>
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('admin.commerceDesk.refresh')" :disabled="loading" data-test="affiliate-refresh" @click="loadRecords" />
+        <UiButton
+          v-if="props.type === 'transfers' && canManage && has('orders.refund')"
+          variant="primary"
+          icon="plus"
+          class="btn--foldable"
+          :label="t('admin.affiliates.withdraw.button')"
+          data-test="affiliate-withdraw-open"
+          @click="withdrawDialog = true"
+        />
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the search, the dates in the bottom sheet. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="barChips.length" @clear-filters="clearDates">
+          <template #search>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('admin.affDesk.search') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input v-model="filters.search" type="text" :placeholder="t('admin.affDesk.search')" class="table-toolbar__input" @input="debounceLoad" />
+            </label>
+          </template>
+          <template #sheet>
+            <label class="cd-sheet__field" data-filter="start">
+              <span class="cd-sheet__k">{{ t('admin.affDesk.from') }}</span>
+              <input v-model="filters.start_at" type="date" class="input" @change="reloadFromFirstPage" />
+            </label>
+            <label class="cd-sheet__field" data-filter="end">
+              <span class="cd-sheet__k">{{ t('admin.affDesk.to') }}</span>
+              <input v-model="filters.end_at" type="date" class="input" @change="reloadFromFirstPage" />
+            </label>
+          </template>
+          <template #tags>
+            <UiChip v-for="chip in barChips" :key="chip.key" :label="chip.label" :value="chip.value" @remove="clearDates" />
+          </template>
+          <template #info>
+            <span>{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
+          </template>
+        </TableToolbar>
       </template>
 
       <template #table>
-        <DataTable
-          :scroll-label="t(titleKey)"
-          :columns="columns"
-          :data="records"
-          :loading="loading"
-          :server-side-sort="true"
-          default-sort-key="created_at"
-          default-sort-order="desc"
-          :sort-storage-key="sortStorageKey"
-          @sort="handleSort"
-        >
-          <template #cell-inviter="{ row }">
-            <UserCell
-              :id="row.inviter_id"
-              :email="row.inviter_email"
-              :username="row.inviter_username"
-              :clickable="props.type !== 'transfers'"
-              @open="openUserOverview"
-            />
-          </template>
-          <template #cell-invitee="{ row }">
-            <CellEmpty v-if="row.invitee_id == null" />
-            <UserCell
-              v-else
-              :id="row.invitee_id"
-              :email="row.invitee_email"
-              :username="row.invitee_username"
-              :clickable="props.type !== 'transfers'"
-              @open="openUserOverview"
-            />
-          </template>
-          <template #cell-user="{ row }">
-            <UserCell
-              :id="row.user_id"
-              :email="row.user_email"
-              :username="row.username"
-              :clickable="true"
-              @open="openUserOverview"
-            />
-          </template>
-          <template #cell-aff_code="{ row }">
-            <span v-if="row.aff_code" class="font-mono text-sm text-gray-700 dark:text-gray-300">{{ row.aff_code }}</span>
-            <CellEmpty v-else />
-          </template>
-          <!-- The rebates' frozen identity column: at most 240px, the trade number cut with "…" and whole on a tap. -->
-          <template #cell-order="{ row }">
-            <CellEmpty v-if="row.order_id == null" />
-            <div v-else class="max-lg:max-w-[240px]">
-              <TableIdentityCell class="font-mono" :primary="`#${row.order_id}`" :secondary="row.out_trade_no" />
-            </div>
-          </template>
-          <template #cell-payment_type="{ row }">
-            <template v-if="row.payment_type">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</template>
-            <CellEmpty v-else />
-          </template>
-          <template #cell-order_status="{ row }">
-            <OrderStatusBadge v-if="row.order_status" :status="row.order_status" />
-            <CellEmpty v-else />
-          </template>
-          <template #cell-total_rebate="{ row }">
-            <AmountText :value="row.total_rebate" />
-          </template>
-          <template #cell-order_amount="{ row }">
-            <NullableAmountText :value="row.order_amount" />
-          </template>
-          <template #cell-pay_amount="{ row }">
-            <CellEmpty v-if="row.pay_amount == null" />
-            <span v-else class="text-sm text-gray-900 dark:text-white">¥{{ formatAmount(row.pay_amount) }}</span>
-          </template>
-          <template #cell-rebate_amount="{ row }">
-            <AmountText :value="row.rebate_amount" strong />
-          </template>
-          <template #cell-action="{ row }">
-            <span :class="['badge whitespace-nowrap', row.action === 'withdraw' ? 'badge-warning' : 'badge-primary']">
-              {{ outflowTypeLabel(row.action) }}
-            </span>
-          </template>
-          <template #cell-amount="{ row }">
-            <AmountText :value="row.amount" strong />
-          </template>
-          <template #cell-balance_after="{ row }">
-            <NullableAmountText :value="row.balance_after" />
-          </template>
-          <template #cell-available_quota_after="{ row }">
-            <NullableAmountText :value="row.available_quota_after" />
-          </template>
-          <template #cell-frozen_quota_after="{ row }">
-            <NullableAmountText :value="row.frozen_quota_after" />
-          </template>
-          <template #cell-history_quota_after="{ row }">
-            <NullableAmountText :value="row.history_quota_after" />
-          </template>
-          <template #cell-created_at="{ row }">
-            <span v-if="row.created_at" class="whitespace-nowrap text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ formatListDateTime(row.created_at) }}</span>
-            <CellEmpty v-else />
-          </template>
-        </DataTable>
+        <!-- From 768px the paper's first block: the search and the two dates. -->
+        <ListToolRow v-if="!phone" :search="filters.search" :placeholder="t('admin.affDesk.search')" :range="pageRange" :sort-hint="null" @update:search="onSearchInput">
+          <span class="aff-dates">
+            <input v-model="filters.start_at" type="date" class="input cd-date" :aria-label="t('admin.affDesk.from')" v-tip="t('admin.affDesk.from')" data-test="affiliate-start" @change="reloadFromFirstPage" />
+            <span class="ld-muted" aria-hidden="true">–</span>
+            <input v-model="filters.end_at" type="date" class="input cd-date" :aria-label="t('admin.affDesk.to')" v-tip="t('admin.affDesk.to')" data-test="affiliate-end" @change="reloadFromFirstPage" />
+          </span>
+        </ListToolRow>
+
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <DataTable
+            ref="tableRef"
+            :scroll-label="t(titleKey)"
+            :columns="columns"
+            :data="records"
+            :loading="loading"
+            :row-class="rowClass"
+            clickable-rows
+            :server-side-sort="true"
+            default-sort-key="created_at"
+            default-sort-order="desc"
+            :sort-storage-key="sortStorageKey"
+            @sort="handleSort"
+            @row-click="onRowClick"
+          >
+            <template #cell-inviter="{ row }">
+              <TableIdentityCell v-if="phone && props.type === 'invites'" :primary="row.inviter_email || `#${row.inviter_id}`" :secondary="[row.inviter_username, `#${row.inviter_id}`].filter(Boolean).join(' · ')" />
+              <AffiliateUserCell
+                v-else :id="row.inviter_id" :email="row.inviter_email" :username="row.inviter_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
+            </template>
+            <template #cell-invitee="{ row }">
+              <CellEmpty v-if="row.invitee_id == null" />
+              <AffiliateUserCell v-else :id="row.invitee_id" :email="row.invitee_email" :username="row.invitee_username" :clickable="props.type !== 'transfers'" @open="(id: number) => openUser(row, id)" />
+            </template>
+            <template #cell-user="{ row }">
+              <TableIdentityCell v-if="phone" :primary="row.user_email || `#${row.user_id}`" :secondary="[row.username, `#${row.user_id}`].filter(Boolean).join(' · ')" />
+              <AffiliateUserCell
+                v-else :id="row.user_id" :email="row.user_email" :username="row.username" clickable @open="(id: number) => openUser(row, id)" />
+            </template>
+            <template #cell-aff_code="{ row }">
+              <span v-if="row.aff_code" class="cd-code__t">{{ row.aff_code }}</span>
+              <CellEmpty v-else />
+            </template>
+            <!-- The rebate's order: its number, then the trade number under it. -->
+            <template #cell-order="{ row }">
+              <CellEmpty v-if="row.order_id == null" />
+              <TableIdentityCell v-else-if="phone" class="font-mono" :primary="`#${row.order_id}`" :secondary="row.out_trade_no || undefined" />
+              <div v-else class="ld-c">
+                <span class="ld-c__p ld-num">#{{ row.order_id }}</span>
+                <span v-if="row.out_trade_no" class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
+              </div>
+            </template>
+            <template #cell-payment_type="{ row }">
+              <template v-if="row.payment_type">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</template>
+              <CellEmpty v-else />
+            </template>
+            <template #cell-order_status="{ row }">
+              <OrderStatusText v-if="row.order_status" :status="row.order_status" />
+              <CellEmpty v-else />
+            </template>
+            <template #cell-total_rebate="{ row }">
+              <span class="ld-num">{{ money(row.total_rebate) }}</span>
+            </template>
+            <template #cell-order_amount="{ row }">
+              <CellEmpty v-if="row.order_amount == null" />
+              <span v-else class="ld-num">{{ money(row.order_amount) }}</span>
+            </template>
+            <template #cell-pay_amount="{ row }">
+              <CellEmpty v-if="row.pay_amount == null" />
+              <span v-else class="ld-num">¥{{ formatAmount(row.pay_amount) }}</span>
+            </template>
+            <template #cell-rebate_amount="{ row }">
+              <span class="ld-num ld-c__p--strong">{{ money(row.rebate_amount) }}</span>
+            </template>
+            <template #cell-action="{ row }">
+              <span :class="{ 'ld-muted': row.action !== 'withdraw' }">{{ outflowTypeLabel(row.action) }}</span>
+            </template>
+            <template #cell-amount="{ row }">
+              <span class="ld-num ld-c__p--strong">{{ money(row.amount) }}</span>
+            </template>
+            <template v-for="key in AFTER_KEYS" :key="key" #[`cell-${key}`]="{ row }">
+              <CellEmpty v-if="row[key] === null || row[key] === undefined" />
+              <span v-else class="ld-num">{{ money(row[key]) }}</span>
+            </template>
+            <template #cell-created_at="{ row }">
+              <span v-if="row.created_at" class="ld-num ld-muted">{{ formatListDateTime(row.created_at) }}</span>
+              <CellEmpty v-else />
+            </template>
+          </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
-    <AffiliateOfflineWithdrawDialog
-      v-if="props.type === 'transfers'"
-      :show="withdrawDialog"
-      @close="withdrawDialog = false"
-      @success="handleWithdrawSuccess"
-    />
+    <AffiliateOfflineWithdrawDialog v-if="props.type === 'transfers'" :show="withdrawDialog" @close="withdrawDialog = false" @success="handleWithdrawSuccess" />
 
-    <BaseDialog
-      :show="overviewDialog"
-      :title="t('admin.affiliates.overview.title')"
-      width="normal"
-      @close="overviewDialog = false"
-    >
-      <div v-if="overviewLoading" class="flex justify-center py-8">
-        <div class="h-6 w-6 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"></div>
-      </div>
-      <div v-else-if="selectedOverview" class="space-y-4">
-        <div class="rounded-lg border border-gray-100 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800">
-          <div class="font-mono text-sm text-gray-900 dark:text-white">#{{ selectedOverview.user_id }}</div>
-          <div class="mt-1 text-sm font-medium text-gray-900 dark:text-white">{{ selectedOverview.email || '-' }}</div>
-          <div class="mt-0.5 text-sm text-gray-500 dark:text-dark-400">{{ selectedOverview.username || '-' }}</div>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <OverviewStat :label="t('admin.affiliates.overview.affCode')" :value="selectedOverview.aff_code || '-'" mono />
-          <OverviewStat :label="t('admin.affiliates.overview.rebateRate')" :value="formatPercent(selectedOverview.rebate_rate_percent)" />
-          <OverviewStat :label="t('admin.affiliates.overview.invitedCount')" :value="String(selectedOverview.invited_count)" />
-          <OverviewStat :label="t('admin.affiliates.overview.rebatedInviteeCount')" :value="String(selectedOverview.rebated_invitee_count)" />
-          <OverviewStat :label="t('admin.affiliates.overview.availableQuota')" :value="'$' + formatAmount(selectedOverview.available_quota)" />
-          <OverviewStat :label="t('admin.affiliates.overview.historyQuota')" :value="'$' + formatAmount(selectedOverview.history_quota)" />
-        </div>
-      </div>
-    </BaseDialog>
+    <AffiliateUserDrawer
+      v-model:open="drawer.open"
+      :user-id="drawer.userId"
+      :index="drawer.index"
+      :count="records.length"
+      :record-title-key="titleKey"
+      :facts="drawerFacts"
+      @step="stepDrawer"
+      @error="(message: string) => appStore.showError(message)"
+    />
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, reactive, ref, type PropType } from 'vue'
+/**
+ * The affiliate records (invites, rebates, outflows; batch 3 page guide §1): one list on paper per kind with the search
+ * and the dates, two-line user and order cells, amounts right-aligned in tabular digits, the order's status as a dot
+ * and its word. A row opens the drawer with the row user's affiliate overview (an e-mail opens it for that user) and
+ * the row's facts; the outflows' bar records an offline withdrawal.
+ */
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
 import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
-import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
-import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import AccountBarChips, { type BarChip } from '@/components/admin/account/table/AccountBarChips.vue'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
+import OrderStatusText from '@/components/admin/commerceDesk/OrderStatusText.vue'
 import AffiliateOfflineWithdrawDialog from './AffiliateOfflineWithdrawDialog.vue'
+import AffiliateUserCell from './AffiliateUserCell.vue'
+import AffiliateUserDrawer, { type AffiliateFact } from './AffiliateUserDrawer.vue'
 import type { Column } from '@/components/common/types'
 import { useAppStore } from '@/stores/app'
-import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type AffiliateUserOverview, type ListAffiliateRecordsParams } from '@/api/admin/affiliates'
+import { useTableViewport } from '@/composables/useTableViewport'
+import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type ListAffiliateRecordsParams } from '@/api/admin/affiliates'
 import type { PaginatedResponse } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatListDateTime } from '@/utils/format'
+import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 type RecordType = 'invites' | 'rebates' | 'transfers'
@@ -202,19 +213,20 @@ const props = defineProps<{
 const titleKey = computed(() =>
   props.type === 'invites' ? 'nav.affiliateInviteRecords' : props.type === 'rebates' ? 'nav.affiliateRebateRecords' : 'nav.affiliateTransferRecords'
 )
+/** The outflows' quota after the move, one column each. */
+const AFTER_KEYS = ['balance_after', 'available_quota_after', 'frozen_quota_after', 'history_quota_after'] as const
 
 const { t } = useI18n()
 const appStore = useAppStore()
+const { phone, desktop } = useTableViewport()
 // 返利提现需要“退款”权限
 const { canManage, has } = useAdminPermission('affiliates')
 const loading = ref(false)
 const records = ref<AffiliateRecord[]>([])
 const filters = reactive({ search: '', start_at: '', end_at: '' })
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
-const overviewDialog = ref(false)
-const overviewLoading = ref(false)
-const selectedOverview = ref<AffiliateUserOverview | null>(null)
 const withdrawDialog = ref(false)
+const syncedAt = ref<number | null>(null)
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const columns = computed<Column[]>(() => {
@@ -223,8 +235,8 @@ const columns = computed<Column[]>(() => {
       { key: 'inviter', label: t('admin.affiliates.records.inviter'), sortable: true },
       { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true },
       { key: 'aff_code', label: t('admin.affiliates.records.affCode'), sortable: true },
-      { key: 'total_rebate', label: t('admin.affiliates.records.totalRebate'), sortable: true },
-      { key: 'created_at', label: t('admin.affiliates.records.invitedAt'), sortable: true },
+      { key: 'total_rebate', label: t('admin.affiliates.records.totalRebate'), sortable: true, class: 'text-right' },
+      { key: 'created_at', label: t('admin.affiliates.records.invitedAt'), sortable: true }
     ]
   }
   if (props.type === 'rebates') {
@@ -232,23 +244,23 @@ const columns = computed<Column[]>(() => {
       { key: 'order', label: t('admin.affiliates.records.order'), sortable: true },
       { key: 'inviter', label: t('admin.affiliates.records.inviter'), sortable: true },
       { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true },
-      { key: 'order_amount', label: t('admin.affiliates.records.orderAmount'), sortable: true },
-      { key: 'pay_amount', label: t('admin.affiliates.records.payAmount'), sortable: true },
-      { key: 'rebate_amount', label: t('admin.affiliates.records.rebateAmount') },
+      { key: 'order_amount', label: t('admin.affiliates.records.orderAmount'), sortable: true, class: 'text-right' },
+      { key: 'pay_amount', label: t('admin.affiliates.records.payAmount'), sortable: true, class: 'text-right' },
+      { key: 'rebate_amount', label: t('admin.affiliates.records.rebateAmount'), class: 'text-right' },
       { key: 'payment_type', label: t('admin.affiliates.records.paymentType'), sortable: true },
       { key: 'order_status', label: t('admin.affiliates.records.orderStatus'), sortable: true },
-      { key: 'created_at', label: t('admin.affiliates.records.rebatedAt'), sortable: true },
+      { key: 'created_at', label: t('admin.affiliates.records.rebatedAt'), sortable: true }
     ]
   }
   return [
     { key: 'user', label: t('admin.affiliates.records.user'), sortable: true },
     { key: 'action', label: t('admin.affiliates.records.outflowType'), sortable: true },
-    { key: 'amount', label: t('admin.affiliates.records.transferAmount'), sortable: true },
-    { key: 'balance_after', label: t('admin.affiliates.records.balanceAfter'), sortable: true },
-    { key: 'available_quota_after', label: t('admin.affiliates.records.availableQuotaAfter'), sortable: true },
-    { key: 'frozen_quota_after', label: t('admin.affiliates.records.frozenQuotaAfter'), sortable: true },
-    { key: 'history_quota_after', label: t('admin.affiliates.records.historyQuotaAfter'), sortable: true },
-    { key: 'created_at', label: t('admin.affiliates.records.transferredAt'), sortable: true },
+    { key: 'amount', label: t('admin.affiliates.records.transferAmount'), sortable: true, class: 'text-right' },
+    { key: 'balance_after', label: t('admin.affiliates.records.balanceAfter'), sortable: true, class: 'text-right' },
+    { key: 'available_quota_after', label: t('admin.affiliates.records.availableQuotaAfter'), sortable: true, class: 'text-right' },
+    { key: 'frozen_quota_after', label: t('admin.affiliates.records.frozenQuotaAfter'), sortable: true, class: 'text-right' },
+    { key: 'history_quota_after', label: t('admin.affiliates.records.historyQuotaAfter'), sortable: true, class: 'text-right' },
+    { key: 'created_at', label: t('admin.affiliates.records.transferredAt'), sortable: true }
   ]
 })
 
@@ -264,7 +276,7 @@ function loadInitialSortState(): { sort_by: string; sort_order: 'asc' | 'desc' }
     if (!columns.value.some((column) => column.key === key && column.sortable)) return fallback
     return {
       sort_by: key,
-      sort_order: parsed.order === 'asc' ? 'asc' : 'desc',
+      sort_order: parsed.order === 'asc' ? 'asc' : 'desc'
     }
   } catch {
     return fallback
@@ -290,7 +302,7 @@ function buildParams(): ListAffiliateRecordsParams {
     end_at: filters.end_at || undefined,
     sort_by: sortState.sort_by,
     sort_order: sortState.sort_order,
-    timezone: userTimezone(),
+    timezone: userTimezone()
   }
 }
 
@@ -310,6 +322,7 @@ async function loadRecords() {
     const res = await fetchRecords(buildParams())
     records.value = res.items || []
     pagination.total = res.total || 0
+    syncedAt.value = Date.now()
   } catch (error) {
     appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
   } finally {
@@ -321,20 +334,33 @@ function debounceLoad() {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => reloadFromFirstPage(), 300)
 }
+function onSearchInput(value: string) {
+  filters.search = value
+  debounceLoad()
+}
 
 function reloadFromFirstPage() {
   pagination.page = 1
+  toList()
   void loadRecords()
+}
+
+function clearDates() {
+  filters.start_at = ''
+  filters.end_at = ''
+  reloadFromFirstPage()
 }
 
 function handlePageChange(page: number) {
   pagination.page = page
+  toList()
   void loadRecords()
 }
 
 function handlePageSizeChange(size: number) {
   pagination.page_size = size
   pagination.page = 1
+  toList()
   void loadRecords()
 }
 
@@ -351,111 +377,100 @@ function handleWithdrawSuccess() {
 }
 
 function outflowTypeLabel(action: string | null | undefined): string {
-  return action === 'withdraw'
-    ? t('admin.affiliates.outflowTypes.withdraw')
-    : t('admin.affiliates.outflowTypes.transfer')
+  return action === 'withdraw' ? t('admin.affiliates.outflowTypes.withdraw') : t('admin.affiliates.outflowTypes.transfer')
 }
 
 function formatAmount(value: number | null | undefined): string {
   return Number(value || 0).toFixed(2)
 }
+const money = (value: number | null | undefined) => `$${formatAmount(value)}`
 
-function formatPercent(value: number | null | undefined): string {
-  const rounded = Math.round(Number(value || 0) * 100) / 100
-  return `${Number.isInteger(rounded) ? rounded.toString() : rounded.toString()}%`
-}
+// ---- The bar: "updated at", the dates as one chip ----
+const barStamp = computed(() => (syncedAt.value === null ? null : stampTime(new Date(syncedAt.value))))
+/** Both dates "a – b"; one of them "from a" or "until b". */
+const datesText = () =>
+  filters.start_at && filters.end_at
+    ? `${filters.start_at} – ${filters.end_at}`
+    : filters.start_at
+      ? t('admin.affDesk.since', { d: filters.start_at })
+      : t('admin.affDesk.until', { d: filters.end_at })
+const barChips = computed<BarChip[]>(() =>
+  filters.start_at || filters.end_at ? [{ key: 'dates', label: t('admin.affDesk.range'), value: datesText() }] : []
+)
+const pageRange = computed(() => {
+  const count = records.value.length
+  const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
+  return { from, to: count ? from + count - 1 : 0, total: pagination.total }
+})
 
-async function openUserOverview(userId: number) {
+// ---- The paper ----
+const tableAreaRef = ref<HTMLElement | null>(null)
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => (tableRef.value as { tableWrapperEl?: HTMLElement } | null)?.tableWrapperEl ?? null, desktop })
+const toList = () => paper.scrollToList(() => (tableRef.value as { scrollToTop?: () => void } | null)?.scrollToTop?.())
+
+// ---- The drawer: a row's user (the inviter, or the outflow's user), or the user whose e-mail was clicked ----
+const drawer = reactive<{ open: boolean; index: number; userId: number | null }>({ open: false, index: -1, userId: null })
+const rowUser = (row: AffiliateRecord) => ('user_id' in row ? row.user_id : row.inviter_id)
+const rowClass = (row: AffiliateRecord) => ({ 'is-active': drawer.open && records.value.indexOf(row) === drawer.index })
+const openUser = (row: AffiliateRecord, userId: number) => {
   if (!userId) return
-  overviewDialog.value = true
-  overviewLoading.value = true
-  selectedOverview.value = null
-  try {
-    selectedOverview.value = await affiliatesAPI.getUserOverview(userId)
-  } catch (error) {
-    overviewDialog.value = false
-    appStore.showError(extractI18nErrorMessage(error, t, 'admin.affiliates.errors', t('common.error')))
-  } finally {
-    overviewLoading.value = false
-  }
+  drawer.index = records.value.indexOf(row)
+  drawer.userId = userId
+  drawer.open = true
 }
-
-const UserCell = defineComponent({
-  props: {
-    id: { type: Number, required: true },
-    email: { type: String, default: '' },
-    username: { type: String, default: '' },
-    clickable: { type: Boolean, default: false },
-  },
-  emits: ['open'],
-  setup(cellProps, { emit }) {
-    // At most 224px, each line cut with "…" at the cell's width (a phone's frozen column is narrower): a clickable email
-    // opens the user's overview, which shows both whole; on touch its hit area is 40px high.
-    return () => h('div', { class: 'min-w-0 max-w-56 space-y-0.5' }, [
-      h('div', { class: 'font-mono text-sm text-gray-900 dark:text-white' }, `#${cellProps.id}`),
-      cellProps.clickable
-        // The button itself is 40px high on touch (its negative margins keep the line's height); the email inside it
-        // is what is cut, so nothing clips the button's area.
-        ? h('button', {
-            class: 'relative flex max-w-full items-center text-left text-sm font-medium text-primary-600 hover:text-primary-700 hover:underline dark:text-primary-400 dark:hover:text-primary-300 [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:min-h-10',
-            type: 'button',
-            title: cellProps.email || undefined,
-            onClick: () => emit('open', cellProps.id),
-          }, [h('span', { class: 'min-w-0 truncate' }, cellProps.email || h(CellEmpty))])
-        : h('div', { class: 'max-w-full truncate text-sm text-gray-700 dark:text-gray-300', title: cellProps.email || undefined }, cellProps.email || h(CellEmpty)),
-      h('div', { class: 'max-w-full truncate text-sm text-gray-500 dark:text-dark-400', title: cellProps.username || undefined }, cellProps.username || h(CellEmpty)),
-    ])
-  },
-})
-
-const AmountText = defineComponent({
-  props: {
-    value: { type: Number, default: 0 },
-    strong: { type: Boolean, default: false },
-  },
-  setup(amountProps) {
-    return () => h('span', {
-      class: amountProps.strong
-        ? 'text-sm font-semibold text-emerald-600 dark:text-emerald-400'
-        : 'text-sm text-gray-900 dark:text-white',
-    }, `$${formatAmount(amountProps.value)}`)
-  },
-})
-
-const NullableAmountText = defineComponent({
-  props: {
-    value: { type: Number as PropType<number | null | undefined>, default: null },
-  },
-  setup(amountProps) {
-    return () => {
-      const value = amountProps.value
-      if (value === null || value === undefined) {
-        return h(CellEmpty)
-      }
-      return h(AmountText, { value })
-    }
-  },
-})
-
-const OverviewStat = defineComponent({
-  props: {
-    label: { type: String, required: true },
-    value: { type: String, required: true },
-    mono: { type: Boolean, default: false },
-  },
-  setup(statProps) {
-    return () => h('div', { class: 'rounded-lg border border-gray-100 bg-white p-3 dark:border-dark-700 dark:bg-dark-900' }, [
-      h('div', { class: 'text-sm text-gray-500 dark:text-dark-400' }, statProps.label),
-      h('div', {
-        class: statProps.mono
-          ? 'mt-1 font-mono text-base font-semibold text-gray-900 dark:text-white'
-          : 'mt-1 text-base font-semibold text-gray-900 dark:text-white',
-      }, statProps.value),
-    ])
-  },
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop]')
+}
+const onRowClick = (row: AffiliateRecord) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  openUser(row, rowUser(row))
+}
+const stepDrawer = (delta: number) => {
+  const row = records.value[drawer.index + delta]
+  if (row) openUser(row, rowUser(row))
+}
+/** The row's facts under the overview, in the table's words. */
+const drawerFacts = computed<AffiliateFact[]>(() => {
+  const row = records.value[drawer.index]
+  if (!row) return []
+  const time = row.created_at ? formatListDateTime(row.created_at) : '—'
+  if ('ledger_id' in row) {
+    return [
+      { k: t('admin.affiliates.records.outflowType'), v: outflowTypeLabel(row.action) },
+      { k: t('admin.affiliates.records.transferAmount'), v: money(row.amount), num: true },
+      ...AFTER_KEYS.map((key) => ({ k: t(`admin.affiliates.records.${key === 'balance_after' ? 'balanceAfter' : key === 'available_quota_after' ? 'availableQuotaAfter' : key === 'frozen_quota_after' ? 'frozenQuotaAfter' : 'historyQuotaAfter'}`), v: row[key] == null ? '—' : money(row[key]), num: true })),
+      { k: t('admin.affiliates.records.transferredAt'), v: time, num: true }
+    ]
+  }
+  const invitee = { k: t('admin.affiliates.records.invitee'), v: row.invitee_id == null ? '—' : row.invitee_email || `#${row.invitee_id}` }
+  if ('rebate_amount' in row) {
+    return [
+      { k: t('admin.affiliates.records.order'), v: row.order_id == null ? '—' : [`#${row.order_id}`, row.out_trade_no].filter(Boolean).join(' · '), num: true },
+      invitee,
+      { k: t('admin.affiliates.records.orderAmount'), v: row.order_amount == null ? '—' : money(row.order_amount), num: true },
+      { k: t('admin.affiliates.records.payAmount'), v: row.pay_amount == null ? '—' : `¥${formatAmount(row.pay_amount)}`, num: true },
+      { k: t('admin.affiliates.records.rebateAmount'), v: money(row.rebate_amount), num: true },
+      { k: t('admin.affiliates.records.paymentType'), v: row.payment_type ? t('payment.methods.' + row.payment_type, row.payment_type) : '—' },
+      { k: t('admin.affiliates.records.rebatedAt'), v: time, num: true }
+    ]
+  }
+  return [invitee, { k: t('admin.affiliates.records.affCode'), v: row.aff_code || '—' }, { k: t('admin.affiliates.records.totalRebate'), v: money(row.total_rebate), num: true }, { k: t('admin.affiliates.records.invitedAt'), v: time, num: true }]
 })
 
 onMounted(() => {
   void loadRecords()
 })
 </script>
+
+<style scoped>
+.aff-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+</style>

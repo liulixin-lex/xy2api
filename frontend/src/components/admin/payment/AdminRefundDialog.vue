@@ -5,157 +5,86 @@
     width="normal"
     @close="emit('cancel')"
   >
-    <form id="refund-form" @submit.prevent="handleSubmit" class="space-y-4">
-      <!-- Refund Request Info -->
-      <div
-        v-if="order?.refund_requested_at || order?.refund_request_reason"
-        class="rounded-lg border border-violet-200 bg-violet-50 p-3 dark:border-violet-800 dark:bg-violet-900/20"
-      >
-        <div class="flex items-center gap-2 text-sm font-medium text-violet-700 dark:text-violet-300">
-          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          {{ t('payment.admin.refundRequestInfo') }}
-        </div>
-        <div v-if="order?.refund_requested_at" class="mt-2 flex justify-between text-sm">
-          <span class="text-violet-600 dark:text-violet-400">{{ t('payment.admin.refundRequestedAt') }}</span>
-          <span class="text-violet-800 dark:text-violet-200">{{ formatDateTime(order.refund_requested_at) }}</span>
-        </div>
-        <div v-if="order?.refund_request_reason" class="mt-1 text-sm">
-          <span class="text-violet-600 dark:text-violet-400">{{ t('payment.admin.refundRequestReason') }}:</span>
-          <span class="ml-1 text-violet-800 dark:text-violet-200">{{ order.refund_request_reason }}</span>
-        </div>
+    <form id="refund-form" ref="formRef" class="fd space-y-5" novalidate @submit.prevent="handleSubmit">
+      <!-- The order: its number, what was credited and paid, what was refunded already. -->
+      <div class="fd-facts" data-test="refund-order">
+        <span><span class="fd-facts__k">{{ t('payment.orders.orderId') }}</span><span class="fd-facts__v">#{{ order?.id }}</span></span>
+        <span><span class="fd-facts__k">{{ t('payment.orders.creditedAmount') }}</span><span class="fd-facts__v">{{ creditedAmountSymbol }}{{ order?.amount?.toFixed(2) }}</span></span>
+        <span><span class="fd-facts__k">{{ t('payment.orders.payAmount') }}</span><span class="fd-facts__v">{{ paymentAmountSymbol }}{{ order?.pay_amount?.toFixed(2) }}</span></span>
+        <span v-if="actuallyRefunded > 0"><span class="fd-facts__k">{{ t('payment.admin.alreadyRefunded') }}</span><span class="fd-facts__v cd-ink-err">{{ creditedAmountSymbol }}{{ actuallyRefunded.toFixed(2) }}</span></span>
       </div>
 
-      <!-- Order Info -->
-      <div class="rounded-lg bg-gray-50 p-3 dark:bg-dark-700">
-        <div class="flex justify-between text-sm">
-          <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderId') }}</span>
-          <span class="font-mono text-gray-900 dark:text-white">#{{ order?.id }}</span>
-        </div>
-        <div class="mt-1 flex justify-between text-sm">
-          <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.creditedAmount') }}</span>
-          <span class="font-medium text-gray-900 dark:text-white">{{ creditedAmountSymbol }}{{ order?.amount?.toFixed(2) }}</span>
-        </div>
-        <div class="mt-1 flex justify-between text-sm">
-          <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</span>
-          <span class="font-medium text-gray-900 dark:text-white">{{ paymentAmountSymbol }}{{ order?.pay_amount?.toFixed(2) }}</span>
-        </div>
-        <div v-if="actuallyRefunded > 0" class="mt-1 flex justify-between text-sm">
-          <span class="text-gray-500 dark:text-gray-400">{{ t('payment.admin.alreadyRefunded') }}</span>
-          <span class="font-medium text-red-600 dark:text-red-400">{{ creditedAmountSymbol }}{{ actuallyRefunded.toFixed(2) }}</span>
-        </div>
+      <!-- A refund the user asked for: when and why. -->
+      <div v-if="order?.refund_requested_at || order?.refund_request_reason" data-field="request">
+        <label class="input-label">{{ t('payment.admin.refundRequestInfo') }}</label>
+        <dl class="refund-request">
+          <template v-if="order?.refund_requested_at">
+            <dt>{{ t('payment.admin.refundRequestedAt') }}</dt>
+            <dd class="num">{{ formatDateTime(order.refund_requested_at) }}</dd>
+          </template>
+          <template v-if="order?.refund_request_reason">
+            <dt>{{ t('payment.admin.refundRequestReason') }}</dt>
+            <dd>{{ order.refund_request_reason }}</dd>
+          </template>
+        </dl>
       </div>
 
-      <!-- Deduct Balance -->
-      <div>
-        <div class="flex items-center gap-2">
-          <input
-            id="deduct-balance"
-            v-model="form.deduct_balance"
-            type="checkbox"
-            class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-          />
-          <label for="deduct-balance" class="text-sm text-gray-700 dark:text-gray-300">
-            {{ t('payment.admin.deductBalance') }}
+      <div data-field="deduct">
+        <label class="input-label" for="deduct-balance">{{ t('payment.admin.deductBalance') }}</label>
+        <div>
+          <label class="refund-check">
+            <input id="deduct-balance" v-model="form.deduct_balance" type="checkbox" class="ld-check" />
+            <span>{{ t('payment.admin.deductBalanceHint') }}</span>
           </label>
-          <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('payment.admin.deductBalanceHint') }}</span>
-        </div>
-
-        <!-- User Balance Info (when deduct_balance is checked) -->
-        <div v-if="form.deduct_balance && userBalance != null" class="mt-3 grid grid-cols-2 gap-3">
-          <div class="rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-700">
-            <div class="text-gray-500 dark:text-gray-400">{{ t('payment.admin.userBalance') }}</div>
-            <div class="mt-1 font-semibold text-gray-900 dark:text-white">{{ creditedAmountSymbol }}{{ userBalance.toFixed(2) }}</div>
+          <div v-if="form.deduct_balance && userBalance != null" class="fd-facts mt-2">
+            <span><span class="fd-facts__k">{{ t('payment.admin.userBalance') }}</span><span class="fd-facts__v">{{ creditedAmountSymbol }}{{ userBalance.toFixed(2) }}</span></span>
+            <span><span class="fd-facts__k">{{ t('payment.admin.orderAmount') }}</span><span class="fd-facts__v">{{ creditedAmountSymbol }}{{ order?.amount?.toFixed(2) }}</span></span>
           </div>
-          <div class="rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-700">
-            <div class="text-gray-500 dark:text-gray-400">{{ t('payment.admin.orderAmount') }}</div>
-            <div class="mt-1 font-semibold text-gray-900 dark:text-white">{{ creditedAmountSymbol }}{{ order?.amount?.toFixed(2) }}</div>
+          <p v-if="form.deduct_balance && balanceInsufficient" class="refund-note"><StatusDot tone="back" /><span>{{ t('payment.admin.insufficientBalance') }}</span></p>
+          <p v-if="!form.deduct_balance" class="refund-note"><StatusDot tone="info" /><span>{{ t('payment.admin.noDeduction') }}</span></p>
+        </div>
+      </div>
+
+      <div data-field="amount" :class="{ 'is-invalid': issues.is('amount') }">
+        <label class="input-label" for="refund-amount">{{ t('payment.admin.refundAmount') }}</label>
+        <div>
+          <div class="refund-amount">
+            <span class="refund-amount__sym">{{ creditedAmountSymbol }}</span>
+            <input id="refund-amount" v-model.number="form.amount" type="number" step="0.01" min="0.01" :max="maxRefundable" class="input fd-num" />
           </div>
-        </div>
-
-        <!-- Insufficient balance warning -->
-        <div
-          v-if="form.deduct_balance && balanceInsufficient"
-          class="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
-        >
-          {{ t('payment.admin.insufficientBalance') }}
-        </div>
-
-        <!-- No deduction info -->
-        <div
-          v-if="!form.deduct_balance"
-          class="mt-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-700 dark:bg-blue-900/20 dark:text-blue-300"
-        >
-          {{ t('payment.admin.noDeduction') }}
+          <p v-if="issues.text('amount')" class="input-error-text" role="alert">{{ issues.text('amount') }}</p>
+          <p v-else class="input-hint num">{{ t('payment.admin.maxRefundable') }}: {{ creditedAmountSymbol }}{{ maxRefundable.toFixed(2) }}</p>
         </div>
       </div>
 
-      <!-- Refund Amount -->
-      <div>
-        <label class="input-label">{{ t('payment.admin.refundAmount') }}</label>
-        <div class="relative">
-          <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">{{ creditedAmountSymbol }}</span>
-          <input
-            v-model.number="form.amount"
-            type="number"
-            step="0.01"
-            min="0.01"
-            :max="maxRefundable"
-            class="input pl-7"
-            required
-          />
+      <div data-field="reason" :class="{ 'is-invalid': issues.is('reason') }">
+        <label class="input-label" for="refund-reason">{{ t('payment.admin.refundReason') }}</label>
+        <div>
+          <textarea id="refund-reason" v-model="form.reason" rows="3" class="input" :placeholder="t('payment.admin.refundReasonPlaceholder')"></textarea>
+          <p v-if="issues.text('reason')" class="input-error-text" role="alert">{{ issues.text('reason') }}</p>
         </div>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          {{ t('payment.admin.maxRefundable') }}: {{ creditedAmountSymbol }}{{ maxRefundable.toFixed(2) }}
-        </p>
       </div>
 
-      <!-- Reason -->
-      <div>
-        <label class="input-label">{{ t('payment.admin.refundReason') }}</label>
-        <textarea
-          v-model="form.reason"
-          rows="3"
-          class="input"
-          :placeholder="t('payment.admin.refundReasonPlaceholder')"
-          required
-        ></textarea>
-      </div>
+      <p v-if="warning" class="refund-note" role="status"><StatusDot tone="back" /><span>{{ warning }}</span></p>
 
-      <!-- Warning -->
-      <div
-        v-if="warning"
-        class="rounded-lg bg-yellow-50 p-3 text-sm text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-300"
-      >
-        {{ warning }}
-      </div>
-
-      <!-- Force Refund -->
-      <div v-if="requireForce" class="flex items-center gap-2">
-        <input
-          id="force-refund"
-          v-model="form.force"
-          type="checkbox"
-          class="h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
-        />
-        <label for="force-refund" class="text-sm font-medium text-red-600 dark:text-red-400">
-          {{ t('payment.admin.forceRefund') }}
-        </label>
+      <div v-if="requireForce" data-field="force" :class="{ 'is-invalid': issues.is('force') }">
+        <label class="input-label" for="force-refund">{{ t('payment.admin.forceRefund') }}</label>
+        <div>
+          <label class="refund-check">
+            <input id="force-refund" v-model="form.force" type="checkbox" class="ld-check" />
+            <span class="cd-ink-err">{{ t('payment.admin.forceRefund') }}</span>
+          </label>
+          <p v-if="issues.text('force')" class="input-error-text" role="alert">{{ issues.text('force') }}</p>
+        </div>
       </div>
     </form>
 
     <template #footer>
-      <div class="flex justify-end gap-3">
-        <button type="button" @click="emit('cancel')" class="btn btn-secondary">
+      <div class="fd-foot">
+        <button type="button" class="btn btn--secondary" @click="emit('cancel')">
           {{ t('common.cancel') }}
         </button>
-        <button
-          type="submit"
-          form="refund-form"
-          :disabled="submitting || form.amount <= 0 || (requireForce && !form.force)"
-          class="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:opacity-50 dark:focus:ring-offset-dark-800"
-        >
+        <button type="submit" form="refund-form" :disabled="submitting || form.amount <= 0 || (requireForce && !form.force)" class="btn btn--danger" data-test="refund-submit">
           {{ submitting ? t('common.processing') : t('payment.admin.confirmRefund') }}
         </button>
       </div>
@@ -164,9 +93,14 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, computed, watch } from 'vue'
+import { reactive, computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import { useFormIssues } from '@/composables/useFormIssues'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import type { PaymentOrder } from '@/types/payment'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { currencySymbol } from '@/components/payment/currency'
@@ -218,6 +152,7 @@ const balanceInsufficient = computed(() => {
 })
 
 watch(() => props.show, (val) => {
+  if (val) issues.clear()
   if (val && props.order) {
     // For REFUND_REQUESTED, pre-fill with the requested amount
     if (props.order.status === 'REFUND_REQUESTED' && props.order.refund_amount) {
@@ -235,9 +170,77 @@ function formatDateTime(dateStr: string): string {
   return formatOrderDateTime(dateStr)
 }
 
+// In-place checks (batch 3 page guide §4): the amount within what is refundable, a reason, the forced refund ticked
+// when the server asks for it. A field not on screen tells nothing (the button stays disabled for those cases).
+const formRef = ref<HTMLElement | null>(null)
+const issues = useFormIssues({ root: () => formRef.value, fallback: () => {} })
+
 function handleSubmit() {
-  if (form.amount <= 0 || form.amount > maxRefundable.value) return
-  if (props.requireForce && !form.force) return
+  if (!(form.amount > 0) || form.amount > maxRefundable.value) {
+    issues.fail('amount', t('admin.ordersDesk.amountRange', { max: `${creditedAmountSymbol}${maxRefundable.value.toFixed(2)}` }))
+    return
+  }
+  if (!form.reason.trim()) {
+    issues.fail('reason', t('admin.ordersDesk.reasonRequired'))
+    return
+  }
+  if (props.requireForce && !form.force) {
+    issues.fail('force', t('admin.ordersDesk.forceRequired'))
+    return
+  }
   emit('confirm', { ...form })
 }
 </script>
+
+<style scoped>
+.refund-request {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  padding-top: 8px;
+  font-size: var(--fs-small);
+}
+.refund-request dt {
+  color: var(--ink-3);
+}
+.refund-request dd {
+  margin: 0;
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+}
+.refund-check {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.refund-amount {
+  position: relative;
+  max-width: 200px;
+}
+.refund-amount__sym {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.refund-amount .input {
+  padding-left: 26px;
+}
+.refund-note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 20px;
+}
+</style>
