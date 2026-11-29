@@ -99,6 +99,7 @@
           :selected-keys="selectedIds"
           :selection-label="selectionLabel"
           clickable-rows
+          :sticky-actions-column="!phone"
           @update:selected-keys="emit('selection', $event as number[])"
           @row-click="(row: PromptAuditEvent) => emit('view', row.id)"
         >
