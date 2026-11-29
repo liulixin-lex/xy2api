@@ -1332,10 +1332,7 @@ onUnmounted(() => {
   gap: 8px;
 }
 .sv-user__name {
-  max-width: 280px;
-  /* Round 10: the cell is nowrap (DataTable), so the address's break-anywhere never applied and a long one without
-     breaks ran 220px past its box over the group column. Both lines wrap inside the 280px. */
-  white-space: normal;
+  max-width: 280px; /* both lines wrap inside (listDesk .ld-c) */
 }
 .sv-user__name .ld-c__p,
 .sv-user__name .ld-c__s {

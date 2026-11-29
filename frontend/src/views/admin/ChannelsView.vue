@@ -1859,9 +1859,7 @@ onUnmounted(() => {
 <style scoped>
 /* ---- The cells ---- */
 .cv-name {
-  max-width: 320px;
-  /* Round 10: the cell is nowrap (DataTable); without this a long name ran past its box into the next column */
-  white-space: normal;
+  max-width: 320px; /* wraps inside (listDesk .ld-c) */
 }
 .cv-plats {
   color: var(--ink-2);

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex flex-col gap-1">
+  <div class="flex gap-1" :class="layout === 'row' ? 'flex-row flex-wrap items-center' : 'flex-col'" data-test="capacity-badge">
     <!-- 并发槽位 -->
     <div class="flex items-center gap-1">
       <span
@@ -67,9 +67,12 @@ interface Props {
   rpmMax: number
   // 记在本分组名下的并发，绿色第三个数
   concurrencyGroupUsed?: number | null
+  /** stack: one reading a line (the default); row: side by side, wrapping onto a second line when the cell is narrow */
+  layout?: 'stack' | 'row'
 }
 
 withDefaults(defineProps<Props>(), {
+  layout: 'stack',
   concurrencyUsed: 0,
   concurrencyMax: 0,
   sessionsUsed: 0,

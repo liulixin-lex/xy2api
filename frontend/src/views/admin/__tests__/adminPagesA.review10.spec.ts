@@ -84,26 +84,33 @@ describe('admin pages A: round 10 layout rules', () => {
     expect(file('/ops/OpsDashboard.vue')).toMatch(/function stacked\(\)[\s\S]*gridTemplateColumns[\s\S]*function fit\(\) \{\s*if \(stacked\(\)\)/)
   })
 
-  it.each(['/AuditLogView.vue', '/UsersView.vue', '/GroupsView.vue'])('%s: the phone actions square has no right padding', (name) => {
-    const phone = blocks(file(name), /@media \(max-width: 767px\)/).join('\n')
-    expect(phone).toMatch(/td\.sticky-col-right:last-child\)[\s\S]*?padding-right:\s*0/)
+  // T8: the phone actions square's padding is the list desk's own rule now (listDesk.css), not each page's.
+  it('the phone actions square has no right padding (the list desk, for every page)', () => {
+    const desk = readFileSync(resolve(__dirname, '../../../components/desk/list/listDesk.css'), 'utf8')
+    const phone = blocks(desk, /@media \(max-width: 767px\)/).join('\n')
+    expect(phone).toMatch(/tbody td\.sticky-col-right \{\s*padding-inline: 0;/)
+    for (const name of ['/AuditLogView.vue', '/UsersView.vue', '/GroupsView.vue']) expect(file(name), name).not.toMatch(/td\.sticky-col-right:last-child\)/)
   })
 
   // The table cells are nowrap (DataTable): a name column's own break-anywhere needs normal white space, or a long name
   // without breaks runs out of its column (synthetic long names on the production build, round 10).
+  // T8: the list desk's .ld-c wraps for every page; each name cell keeps its own cap.
   it.each([
     ['/SubscriptionsView.vue', 'sv-user__name'],
     ['/UsersView.vue', 'ud-identity'],
     ['/ChannelsView.vue', 'cv-name'],
     ['/ChannelMonitorView.vue', 'cm-name'],
   ])('%s: the name cell (.%s) wraps inside its column', (name, cls) => {
-    expect(file(name)).toMatch(new RegExp(`\\.${cls} \\{[^}]*white-space: normal`))
+    const desk = readFileSync(resolve(__dirname, '../../../components/desk/list/listDesk.css'), 'utf8')
+    expect(desk).toMatch(/\.ld-c \{[^}]*white-space: normal;/)
+    expect(file(name)).toMatch(new RegExp(`class="ld-c ${cls}`))
+    expect(file(name)).toMatch(new RegExp(`\\.${cls} \\{[^}]*max-width: \\d+px`))
   })
 
   it('groups: the frozen name wraps and takes the frozen-identity cap (40% from 1024px, 240px below)', () => {
     const groups = file('/GroupsView.vue')
     expect(groups).toMatch(/class="ld-c gd-identity table-identity-box"/)
-    expect(groups).toMatch(/\.gd-identity \{\s*white-space: normal;/)
+    expect(readFileSync(resolve(__dirname, '../../../components/desk/list/listDesk.css'), 'utf8')).toMatch(/\.ld-c \{[^}]*white-space: normal;/)
     expect(blocks(groups, /@media \(max-width: 1023\.98px\)/).join('\n')).toMatch(/\.gd-identity \{\s*max-width: 240px;/)
   })
 
@@ -143,7 +150,8 @@ describe('admin pages A: round 10 layout rules', () => {
 
   it('users: the search box is wide enough for its placeholder, and "Deposit" shows on the row under the mouse', () => {
     const users = file('/UsersView.vue')
-    expect(users).toMatch(/:deep\(\.ld-search\)\s*\{\s*width:\s*264px/)
+    // T8: ListToolRow sizes the search from its placeholder; the page no longer widens it by hand.
+    expect(users).not.toMatch(/:deep\(\.ld-search\)\s*\{\s*width:/)
     const fine = blocks(users, /@media \(hover: hover\) and \(pointer: fine\)/).join('\n')
     expect(fine).toMatch(/tr:not\(:hover\):not\(:focus-within\)\)\s*\.ud-mini\[data-test='user-deposit'\]\s*\{\s*opacity:\s*0/)
   })

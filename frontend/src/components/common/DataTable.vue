@@ -1357,7 +1357,8 @@ defineExpose({
 }
 /* Phones: the cells sit 12px from their edges whatever the column count; the frozen identity column (the first one,
    after any check box) is clamp(120px, 36vw, 160px) wide and wraps a word too long for it (no "…"); the frozen actions
-   column is a 44px square for the row's "⋯". */
+   column is a 44px square for the row's "⋯", and grows to hold a row that keeps more than one button (round 10: a
+   44px cap pushed the second button out of the cell). */
 @media (max-width: 767px) {
   .dt-layout-table {
     --table-identity-width: clamp(120px, 36vw, 160px);
@@ -1377,7 +1378,6 @@ defineExpose({
   .dt-layout-table :deep(.sticky-col-right) {
     width: 44px;
     min-width: 44px;
-    max-width: 44px;
     padding-inline: 0;
     text-align: center;
   }

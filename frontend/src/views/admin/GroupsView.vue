@@ -208,6 +208,7 @@
               <GroupCapacityBadge
                 class="gd-cap"
                 v-if="row.capacity"
+                layout="row"
                 :concurrency-used="row.capacity.concurrencyUsed"
                 :concurrency-max="row.capacity.concurrencyMax"
                 :concurrency-group-used="row.capacity.concurrencyGroupUsed"
@@ -7098,9 +7099,6 @@ onUnmounted(() => {
 /* Round 10: capacity's three readings (concurrency, sessions, RPM) side by side, wrapping to a second line, not three
    stacked lines (rows were ~97px for this cell alone). Each reading keeps its load colour and icon. */
 .gd-cap {
-  flex-flow: row wrap !important;
-  align-items: center;
-  gap: 4px !important;
   max-width: 164px;
 }
 /* The usage header's two lines over the cell's two lines, right-aligned like the figures */
@@ -7122,12 +7120,9 @@ onUnmounted(() => {
 .gd-plain {
   color: var(--ink-3);
 }
-/* Round 10: the frozen name wraps (the cell is nowrap): a long name made the frozen column so wide that the columns
+/* Round 10: the frozen name wraps (listDesk .ld-c): a long name made the frozen column so wide that the columns
    scrolling beside it had no room to be seen whole. From 1024px DataTable caps it at 40% of the table's width
    (.table-identity-box); below, 240px as the other pages. */
-.gd-identity {
-  white-space: normal;
-}
 @media (max-width: 1023.98px) {
   .gd-identity {
     max-width: 240px;
@@ -7139,16 +7134,6 @@ onUnmounted(() => {
   .gd-ident {
     margin-block: -6px;
     padding-block: 6px;
-  }
-}
-
-/* Round 10: on a phone the frozen actions column is a 44px square (DataTable) but the list desk's last-column 16px
-   right padding still applied, leaving 28px for the 30-40px "⋯": it ran out of its cell. The square carries no
-   padding of its own (the desk rule is shared; noted for the orchestrator). */
-@media (max-width: 767px) {
-  .ld-layout :deep(.ld-table tbody td.sticky-col-right:last-child),
-  .ld-layout :deep(.ld-table thead th.sticky-col-right:last-child) {
-    padding-right: 0;
   }
 }
 </style>

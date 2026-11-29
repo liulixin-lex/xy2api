@@ -267,10 +267,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* The search names three things; it takes the room its placeholder needs. */
-.tk-tools :deep(.ld-search) {
-  width: 264px;
-}
 .tk-title {
   min-width: 240px;
   max-width: 480px;
