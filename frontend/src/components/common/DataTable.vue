@@ -5,7 +5,6 @@
     :class="{
       'actions-expanded': actionsExpanded,
       'is-scrollable': isScrollable,
-      'is-scrolled-y': scrolledY,
       'dt-builtin-select': selectable
     }"
     :style="freezePadding"
@@ -21,7 +20,9 @@
       <div class="table-progress__bar"></div>
     </div>
     <table class="w-full min-w-max">
-      <thead class="table-header bg-surface-header">
+      <!-- The scrolled state sits on the header, not the wrapper (round 10, T9): a class change on an element restyles its
+           whole subtree under the site's `[class*=…] > *` rules, and the wrapper holds every row. -->
+      <thead class="table-header bg-surface-header" :class="[{ 'is-scrolled-y': scrolledY }, headClass]">
         <tr v-for="(headerRow, rowIndex) in headerRows" :key="rowIndex">
           <th
             v-if="selectable && rowIndex === 0"
@@ -447,6 +448,11 @@ interface Props {
   clickableRows?: boolean
   /** Estimated row height in px for the virtualizer (default 56) */
   estimateRowHeight?: number
+  /**
+   * Classes for the <thead>: a page's own header states (stuck under the bar). Put there rather than on an ancestor of
+   * the rows, whose every class change restyles all of them.
+   */
+  headClass?: unknown
   /** Number of rows to render beyond the visible area (default 5) */
   overscan?: number
   /**
@@ -1216,7 +1222,7 @@ defineExpose({
 .table-wrapper thead tr:last-child > .sticky-header-cell:last-child {
   background-image: linear-gradient(270deg, transparent 0, transparent 12px, var(--dt-line-head) 40px);
 }
-.table-wrapper.is-scrolled-y .sticky-header-cell {
+.table-wrapper .table-header.is-scrolled-y .sticky-header-cell {
   background-color: var(--dt-solid);
 }
 
