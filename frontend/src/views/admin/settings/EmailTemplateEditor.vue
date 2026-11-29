@@ -19,7 +19,7 @@
         </button>
       <button
           type="button"
-          class="btn btn-primary btn-sm"
+          class="btn btn-secondary btn-sm"
           :disabled="loadingTemplate || saving || !canSave"
           @click="saveTemplate"
         >
@@ -30,10 +30,10 @@
     
       <div
         v-if="loadingList"
-        class="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400"
+        class="set-loading-row"
       >
         <span
-          class="h-4 w-4 animate-spin rounded-full border-b-2 border-primary-600"
+          class="set-spin"
         ></span>
         {{ t("common.loading") }}
       </div>
@@ -204,6 +204,8 @@ import type {
 } from "@/api/admin/settings";
 import { useAppStore } from "@/stores";
 import { extractApiErrorMessage } from "@/utils/apiError";
+import SettingsSection from "./desk/SettingsSection.vue";
+import SettingsRow from "./desk/SettingsRow.vue";
 
 const { t, locale } = useI18n();
 const appStore = useAppStore();

@@ -699,6 +699,80 @@
   color: var(--ink-2);
 }
 
+
+/* Key-value facts under a control (what the deployment configured) */
+.set-kv {
+  gap: 3px;
+}
+.set-kv > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.set-kv dt {
+  color: var(--ink-3);
+}
+.set-kv dd {
+  color: var(--ink-2);
+}
+.set-kv__state {
+  align-items: center;
+  color: var(--ink-1);
+}
+.set-kv p {
+  margin: 4px 0 0;
+}
+
+/* A code chip keeps its own width in a control column */
+.set-row__v > .set-code {
+  align-self: flex-start;
+}
+
+/* Older dividers inside a section give way to the rows' own hairlines */
+.set-sec :where(.border-t):has(.set-row) {
+  border-top-width: 0;
+  padding-top: 0;
+}
+.set-sec :is(.set-rows, .set-nest, .set-sub, .set-block, .set-panel, .set-flow) {
+  margin-bottom: 0;
+}
+
+
+/* Tables inside a section: no header fill, hairlines, small secondary-ink heads */
+.set-table-tools {
+  margin: 4px 0 10px;
+}
+.set-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.set-table-wrap :is(thead, tbody, tr) {
+  background: transparent;
+}
+.set-table-wrap th {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.set-table-wrap td {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  overflow-wrap: anywhere;
+}
+.set-table-wrap :is(thead, tbody, tr, td, th) {
+  border-color: var(--line);
+}
+
+
+/* A Select in a control column keeps a field's width */
+.set-row__v > .set-select {
+  width: 100%;
+  max-width: 320px;
+}
+
 /* ---------------------------------------------------------------------
    Token bridge: the older markup inside these pages still writes Tailwind's palette for state (red, amber, green,
    sky). Inside a settings-type page those utilities resolve to the theme's state inks and soft fills, in both

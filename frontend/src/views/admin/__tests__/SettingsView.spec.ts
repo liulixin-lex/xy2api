@@ -7,6 +7,7 @@ import enSettings from "@/i18n/locales/en/admin/settings";
 import zhCommon from "@/i18n/locales/zh/common";
 import zhSettings from "@/i18n/locales/zh/admin/settings";
 import SettingsView from "../SettingsView.vue";
+import SettingsHint from "../settings/desk/SettingsHint.vue";
 
 // This card owns its API and router dependencies and has a dedicated test suite.
 vi.mock("@/components/admin/settings/ManagementMCPSettings.vue", () => ({
@@ -843,7 +844,12 @@ describe("admin SettingsView payment visible method controls", () => {
 
     expect(getPanelRateLimitSettings).toHaveBeenCalled();
     expect(wrapper.text()).toContain("admin.settings.panelRateLimit.title");
-    expect(wrapper.text()).toContain("admin.settings.panelRateLimit.proxySafeNote");
+    // The counting note moved into the section's info tip
+    expect(
+      wrapper
+        .findAllComponents(SettingsHint)
+        .some((hint) => hint.props("text").includes("admin.settings.panelRateLimit.proxySafeNote")),
+    ).toBe(true);
 
     const userRpmInput = wrapper.find('[data-testid="panel-rate-limit-user-rpm"]');
     expect(userRpmInput.exists()).toBe(true);

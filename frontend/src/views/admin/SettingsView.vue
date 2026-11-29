@@ -735,7 +735,7 @@
                       )
                     }}
                   </span>
-                  <span aria-hidden="true">→</span>
+                  
                   <span
                     class="inline-flex items-center rounded bg-primary-50 px-2 py-0.5 font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
                   >
@@ -750,7 +750,7 @@
                         )
                       }}
                     </span>
-                    <span aria-hidden="true">→</span>
+                    
                     <span
                       class="inline-flex items-center rounded bg-gray-100 px-2 py-0.5 font-medium text-gray-700 dark:bg-dark-600 dark:text-gray-300"
                     >
@@ -1088,56 +1088,46 @@
                   </p>
               </SettingsRow>
 
-              <!-- Passkey sign-in -->
-              <div
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
+              <!-- Passkey sign-in: the switch, and under it what the deployment has configured -->
+              <SettingsRow
+                :label='t("admin.settings.security.passkey")'
+                :hint='t("admin.settings.security.passkeyHint")'
+                control="switch"
                 data-testid="passkey-settings"
               >
-                <SettingsRow :label='t("admin.settings.security.passkey")' :hint='t("admin.settings.security.passkeyHint")' control="switch">
-                  <Toggle
-                    v-model="form.passkey_enabled"
-                    data-testid="passkey-toggle"
-                    :disabled="!form.passkey_configured"
-                  />
-                </SettingsRow>
-                <div
-                  class="mt-3 rounded-lg border px-3 py-2 text-sm"
-                  :class="
-                    form.passkey_configured
-                      ? 'border-green-200 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300'
-                  "
-                  data-testid="passkey-config-status"
-                >
-                  <p class="font-medium">
+                <Toggle
+                  v-model="form.passkey_enabled"
+                  data-testid="passkey-toggle"
+                  :disabled="!form.passkey_configured"
+                />
+                <dl class="set-meta set-kv" data-testid="passkey-config-status">
+                  <div class="set-kv__state">
+                    <StatusDot :tone="form.passkey_configured ? 'ok' : 'back'" />
                     {{
                       form.passkey_configured
                         ? t("admin.settings.security.passkeyConfigured")
                         : t("admin.settings.security.passkeyNotConfigured")
                     }}
-                  </p>
-                  <p class="mt-1 break-all">
-                    {{ t("admin.settings.security.passkeyRPID") }}:
-                    {{
-                      form.passkey_rp_id ||
-                      t("admin.settings.security.passkeyValueNotConfigured")
-                    }}
-                  </p>
-                  <p class="mt-1 break-all">
-                    {{ t("admin.settings.security.passkeyOrigins") }}:
-                    {{
-                      form.passkey_rp_origins.length > 0
-                        ? form.passkey_rp_origins.join(", ")
-                        : t(
-                            "admin.settings.security.passkeyValueNotConfigured",
-                          )
-                    }}
-                  </p>
-                  <p v-if="!form.passkey_configured" class="mt-2">
+                  </div>
+                  <div>
+                    <dt>{{ t("admin.settings.security.passkeyRPID") }}</dt>
+                    <dd>{{ form.passkey_rp_id || t("admin.settings.security.passkeyValueNotConfigured") }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ t("admin.settings.security.passkeyOrigins") }}</dt>
+                    <dd>
+                      {{
+                        form.passkey_rp_origins.length > 0
+                          ? form.passkey_rp_origins.join(", ")
+                          : t("admin.settings.security.passkeyValueNotConfigured")
+                      }}
+                    </dd>
+                  </div>
+                  <p v-if="!form.passkey_configured">
                     {{ t("admin.settings.security.passkeyDeploymentHint") }}
                   </p>
-                </div>
-              </div>
+                </dl>
+              </SettingsRow>
 
               <!-- 敏感操作 step-up 2FA -->
               <SettingsRow :label='t("admin.settings.security.stepUp")' :hint='t("admin.settings.security.stepUpHint")' control="switch">
@@ -1215,7 +1205,7 @@
           </SettingsSection>
 
           <!-- Panel API Rate Limit Settings -->
-          <SettingsSection :title='t("admin.settings.panelRateLimit.title")' :hint='t("admin.settings.panelRateLimit.description")'>
+          <SettingsSection :title='t("admin.settings.panelRateLimit.title")' :hint='[t("admin.settings.panelRateLimit.description"), t("admin.settings.panelRateLimit.proxySafeNote")].join("\n")'>
             
               <div
                 v-if="panelRateLimitLoading"
@@ -1228,29 +1218,13 @@
               </div>
 
               <template v-else>
-                <!-- 计数维度说明：按账号计数，反代部署无误伤 -->
-                <div
-                  class="set-note set-note--info"
-                >
-                  <div class="flex items-start">
-                    <Icon
-                      name="infoCircle"
-                      size="md"
-                      class="mt-0.5 flex-shrink-0 text-sky-500"
-                    />
-                    <p class="ml-3 text-sm text-sky-700 dark:text-sky-300">
-                      {{ t("admin.settings.panelRateLimit.proxySafeNote") }}
-                    </p>
-                  </div>
-                </div>
-
                 <SettingsRow :label='t("admin.settings.panelRateLimit.enabled")' :hint='t("admin.settings.panelRateLimit.enabledHint")' control="switch">
                   <Toggle v-model="panelRateLimitForm.enabled" />
                 </SettingsRow>
 
                 <div
                   v-if="panelRateLimitForm.enabled"
-                  class="space-y-5 border-t border-gray-100 pt-4 dark:border-dark-700"
+                  class="set-nest"
                 >
                   <div class="set-rows">
                     <SettingsRow :label='t("admin.settings.panelRateLimit.userRpm")' :hint='t("admin.settings.panelRateLimit.userRpmHint")'>
@@ -1411,7 +1385,7 @@
                 <!-- Cloudflare Turnstile fields -->
                 <div
                   v-if="captchaProviderSelection === 'turnstile'"
-                  class="grid grid-cols-1 gap-6"
+                  class="set-rows"
                 >
                   <SettingsRow :label='t("admin.settings.turnstile.siteKey")'>
                     <input
@@ -1569,7 +1543,7 @@
                 </div>
 
                 <!-- Aliyun Captcha 2.0 fields -->
-                <div v-else class="grid grid-cols-1 gap-6">
+                <div v-else class="set-rows">
                   <div class="set-rows">
                     <SettingsRow :label='t("admin.settings.aliyunCaptcha.region")' :hint='t("admin.settings.aliyunCaptcha.regionHint")'>
                       <div
@@ -1648,9 +1622,9 @@
 
               <div
                 v-if="form.linuxdo_connect_enabled"
-                class="border-t border-gray-100 pt-4 dark:border-dark-700"
+                class="set-nest"
               >
-                <div class="grid grid-cols-1 gap-6">
+                <div class="set-rows">
                   <SettingsRow :label='t("admin.settings.linuxdo.clientId")' :hint='t("admin.settings.linuxdo.clientIdHint")'>
                     <input
                       v-model="form.linuxdo_connect_client_id"
@@ -1711,7 +1685,7 @@
           <!-- GitHub / Google 邮箱快捷登录 -->
           <SettingsSection :title='localText("邮箱快捷登录", "Email OAuth Sign-in")' :hint='localText( "开启 GitHub 或 Google 邮箱授权登录后，系统会读取已验证邮箱，存在则直接登录，不存在则自动注册。", "After GitHub or Google email OAuth is enabled, the system reads a verified email, signs in matching users, and auto-registers missing users.", )'>
             
-              <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+              <div class="set-rows">
                 <div class="set-panel">
                   <SettingsRow :hint='localText( "GitHub OAuth App 需要 read:user user:email 权限，回调地址填写下方后端地址。", "GitHub OAuth App needs read:user user:email scopes. Use the backend callback URL below.", )' control="switch">
                     <template #label>GitHub</template>
@@ -2314,7 +2288,7 @@
 
               <div
                 v-if="form.oidc_connect_enabled"
-                class="space-y-6 border-t border-gray-100 pt-4 dark:border-dark-700"
+                class="set-nest"
               >
                 <div class="set-rows">
                   <SettingsRow :label='t("admin.settings.oidc.providerName")'>
@@ -3542,12 +3516,10 @@
               </div>
 
               <!-- 质量调度（设计 D.4）：名称在左、控件在右，与「允许未分组 Key 调度」同样的行样式 -->
-              <div class="flex min-h-[52px] items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300" for="sched-quality-enabled">{{ t("admin.schedQuality.settings.enabled") }}</label>
+              <SettingsRow label-for="sched-quality-enabled" :label='t("admin.schedQuality.settings.enabled")' control="switch">
                 <Toggle id="sched-quality-enabled" v-model="form.sched_quality_enabled" data-testid="sched-quality-enabled" />
-              </div>
-              <div class="flex min-h-[52px] items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-dark-700">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300" for="openai-oauth-scheduling-rate-multiplier">{{ t("admin.schedQuality.settings.oauthRate") }}</label>
+              </SettingsRow>
+              <SettingsRow label-for="openai-oauth-scheduling-rate-multiplier" :label='t("admin.schedQuality.settings.oauthRate")'>
                 <div class="flex items-center gap-2">
                   <span v-if="!oauthRateValid" id="openai-oauth-rate-invalid" class="sq-fail-word" data-testid="openai-oauth-rate-invalid">{{ t("admin.schedQuality.state.invalid") }}</span>
                   <input
@@ -3563,7 +3535,7 @@
                     type="number"
                   />
                 </div>
-              </div>
+              </SettingsRow>
               <!-- 首字线判定的三个全局数：单独的请求，页面保存后再保存（蓝图第 4 节） -->
               <SchedTTFTRuleField ref="ttftRuleRef" />
           </SettingsSection>
@@ -3571,7 +3543,7 @@
           <!-- Gateway Forwarding Behavior -->
           <SettingsSection :title='t("admin.settings.gatewayForwarding.title")' :hint='t("admin.settings.gatewayForwarding.description")'>
             
-              <div class="grid gap-5 border-b border-gray-100 pb-5 dark:border-dark-700 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <div class="set-rows">
                 <SettingsRow label-for="grok-default-text-model" :label='t("admin.settings.gatewayForwarding.grokDefaultTextModel")' :hint='t("admin.settings.gatewayForwarding.grokDefaultTextModelHint")'>
                   <input
                     id="grok-default-text-model"
@@ -3897,12 +3869,7 @@
 
               <!-- Providers -->
               <div v-if="webSearchConfig.enabled" class="space-y-4">
-                <div class="flex items-center justify-between">
-                  <label
-                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >
-                    {{ t("admin.settings.webSearchEmulation.providers") }}
-                  </label>
+                <SettingsRow :label='t("admin.settings.webSearchEmulation.providers")'>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm"
@@ -3910,7 +3877,7 @@
                   >
                     {{ t("admin.settings.webSearchEmulation.addProvider") }}
                   </button>
-                </div>
+                </SettingsRow>
 
                 <div
                   v-if="webSearchConfig.providers.length === 0"
@@ -4098,7 +4065,7 @@
                     </SettingsRow>
 
                     <!-- Quota + Subscription in compact row -->
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="set-rows">
                       <SettingsRow :label='t("admin.settings.webSearchEmulation.quotaLimit")' :hint='t( "admin.settings.webSearchEmulation.quotaLimitHint", )'>
                         <input
                           v-model="provider.quota_limit"
@@ -4231,7 +4198,7 @@
                   />
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                     :disabled="wsTestLoading"
                     @click="testWebSearchProvider()"
                   >
@@ -4706,7 +4673,7 @@
 	            </template>
 
 	            
-	              <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_220px]">
+	              <div class="set-rows">
 	                <SettingsRow :label='localText("展示形式", "Display mode")' :hint='form.login_agreement_mode === "checkbox" ? localText("复选框会显示在登录按钮下方，未勾选前所有登录入口禁用。", "The checkbox appears below the login button and gates all login actions.") : localText("弹窗会在登录页打开，用户拒绝后所有登录入口保持禁用。", "The modal opens on the login page and gates all login actions until accepted.")'>
 	                  <div class="grid grid-cols-2 gap-2 rounded-lg bg-gray-100 p-1 dark:bg-dark-700">
                     <button
@@ -4764,7 +4731,7 @@
                   </div>
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm inline-flex items-center gap-1.5"
+                    class="btn btn-secondary btn-sm inline-flex items-center gap-1.5"
                     @click="addLoginAgreementDocument"
                   >
                     <Icon name="plus" size="sm" />
@@ -4903,7 +4870,7 @@
                 class="set-link"
               >
                 {{ t('admin.settings.features.channelMonitor.configureLink') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
           </template>
           
@@ -4911,32 +4878,18 @@
               <Toggle v-model="form.channel_monitor_enabled" />
             </SettingsRow>
 
-            <div v-if="form.channel_monitor_enabled" class="space-y-5">
+            <div v-if="form.channel_monitor_enabled" class="set-nest">
               <SettingsRow :label="t('admin.settings.features.channelMonitor.mode')" :hint="[form.channel_monitor_mode === 'v1' ? t('admin.settings.features.channelMonitor.modeV1Hint') : t('admin.settings.features.channelMonitor.modeV2Hint'), t('admin.settings.features.channelMonitor.modeHint')].filter(Boolean).join('\n')">
-                <div class="mt-1.5 inline-flex w-full max-w-md rounded-lg border border-gray-200 bg-gray-50 p-1 dark:border-dark-600 dark:bg-dark-900/40">
+                <div class="set-seg" role="group" :aria-label="t('admin.settings.features.channelMonitor.mode')">
                   <button
+                    v-for="mode in (['v2', 'v1'] as const)"
+                    :key="mode"
                     type="button"
-                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                    :class="
-                      form.channel_monitor_mode === 'v2'
-                        ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                        : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                    "
-                    @click="form.channel_monitor_mode = 'v2'"
+                    class="set-seg__opt"
+                    :aria-pressed="form.channel_monitor_mode === mode"
+                    @click="form.channel_monitor_mode = mode"
                   >
-                    {{ t('admin.settings.features.channelMonitor.modeV2') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition"
-                    :class="
-                      form.channel_monitor_mode === 'v1'
-                        ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                        : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
-                    "
-                    @click="form.channel_monitor_mode = 'v1'"
-                  >
-                    {{ t('admin.settings.features.channelMonitor.modeV1') }}
+                    {{ mode === 'v2' ? t('admin.settings.features.channelMonitor.modeV2') : t('admin.settings.features.channelMonitor.modeV1') }}
                   </button>
                 </div>
               </SettingsRow>
@@ -4949,7 +4902,7 @@
                   type="number"
                   min="15"
                   max="3600"
-                  class="input"
+                  class="input w-32"
                 />
               </SettingsRow>
 
@@ -4975,7 +4928,7 @@
                 class="set-link"
               >
                 {{ t('admin.settings.features.availableChannels.configureLink') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
           </template>
           <div class="set-rows">
@@ -5007,23 +4960,16 @@
 
         <SettingsSection :title="t('admin.settings.features.siteBillingMode.title')" :hint="t('admin.settings.features.siteBillingMode.description')">
           
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0">
-                <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('admin.settings.features.siteBillingMode.label') }}
-                </label>
-                <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ siteBillingModeHint }}
-                </p>
-              </div>
-              <div class="w-full shrink-0 sm:w-56">
-                <Select
-                  :modelValue="siteBillingMode"
-                  :options="siteBillingModeOptions"
-                  @update:modelValue="siteBillingMode = $event as SiteBillingMode"
-                />
-              </div>
-            </div>
+            <SettingsRow :label="t('admin.settings.features.siteBillingMode.label')">
+              <Select
+                class="set-select"
+                :modelValue="siteBillingMode"
+                :options="siteBillingModeOptions"
+                :aria-label="t('admin.settings.features.siteBillingMode.label')"
+                @update:modelValue="siteBillingMode = $event as SiteBillingMode"
+              />
+              <p class="set-meta">{{ siteBillingModeHint }}</p>
+            </SettingsRow>
         </SettingsSection>
 
         <SettingsSection :title="t('admin.settings.features.pluginManagement.title')" :hint="t('admin.settings.features.pluginManagement.description')">
@@ -5040,7 +4986,7 @@
                 class="set-link"
               >
                 {{ t('admin.settings.features.supportTickets.openPage') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
           </template>
           <div class="set-rows">
@@ -5143,7 +5089,7 @@
                 class="set-link"
               >
                 {{ t('admin.settings.features.riskControl.configureLink') }}
-                <span aria-hidden="true">→</span>
+                
               </router-link>
           </template>
           <div class="set-rows">
@@ -5234,18 +5180,20 @@
               </SettingsRow>
 
               <!-- 专属用户管理 -->
-              <div class="border-t border-gray-100 pt-6 dark:border-dark-700">
-                <SettingsRow :label="t('admin.settings.features.affiliate.customUsers.title')" :hint="t('admin.settings.features.affiliate.customUsers.description')">
+              <div class="set-sub">
+                <div class="set-block__head">
+                  <h3 class="set-sub__title">{{ t('admin.settings.features.affiliate.customUsers.title') }}<SettingsHint :text="t('admin.settings.features.affiliate.customUsers.description')" /></h3>
                   <button
                     type="button"
-                    class="btn btn-primary btn-sm"
+                    class="btn btn-secondary btn-sm"
                     @click="openAffiliateModal(null)"
                   >
-                    + {{ t('admin.settings.features.affiliate.customUsers.addButton') }}
+                    <Icon name="plus" size="sm" />
+                    {{ t('admin.settings.features.affiliate.customUsers.addButton') }}
                   </button>
-                </SettingsRow>
+                </div>
 
-                <div class="mb-3 flex items-center gap-2">
+                <div class="set-inline-acts set-inline-acts--field set-table-tools">
                   <input
                     v-model="affiliateState.search"
                     type="text"
@@ -5274,11 +5222,11 @@
                             @change="toggleAffiliateSelectAll"
                           />
                         </th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.email') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.username') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.code') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
-                        <th class="px-3 py-2 text-left text-xs font-medium uppercase text-gray-500">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.email') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.username') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.code') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.rate') }}</th>
+                        <th class="px-3 py-2 text-left">{{ t('admin.settings.features.affiliate.customUsers.col.actions') }}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-200 bg-white dark:divide-dark-700 dark:bg-dark-900">
@@ -5315,12 +5263,12 @@
                         </td>
                         <td class="px-3 py-2 text-sm">
                           <div class="flex items-center gap-2">
-                            <button type="button" class="text-primary-600 hover:underline" @click="openAffiliateModal(entry)">
+                            <button type="button" class="btn btn-ghost btn-sm" @click="openAffiliateModal(entry)">
                               {{ t('common.edit') }}
                             </button>
                             <button
                               type="button"
-                              class="text-red-600 hover:underline"
+                              class="btn btn-ghost btn-sm set-danger-btn"
                               @click="askResetAffiliateUser(entry)"
                             >
                               {{ t('common.delete') }}
@@ -5557,7 +5505,7 @@
               </SettingsRow>
               <template v-if="form.payment_enabled">
                 <!-- Row 1: Product name -->
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="set-rows">
                   <SettingsRow :label='t("admin.settings.payment.productNamePrefix")'><input
                       v-model="form.payment_product_name_prefix"
                       type="text"
@@ -5585,7 +5533,7 @@
                   </SettingsRow>
                 </div>
                 <!-- Row 2: Balance toggle + amounts -->
-                <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div class="set-rows">
                   <SettingsRow :label='t("admin.settings.payment.minAmount")'><input
                       :value="form.payment_min_amount || ''"
                       @input="
@@ -6185,13 +6133,9 @@
           <!-- Balance Low Notification -->
           <SettingsSection :title='t("admin.settings.balanceNotify.title")' :hint='t("admin.settings.balanceNotify.description")'>
             
-              <div class="flex items-center justify-between">
-                <label
-                  class="mb-0 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.balanceNotify.enabled") }}</label
-                >
+              <SettingsRow :label='t("admin.settings.balanceNotify.enabled")' control="switch">
                 <Toggle v-model="form.balance_low_notify_enabled" />
-              </div>
+              </SettingsRow>
               <SettingsRow v-if="form.balance_low_notify_enabled" :label='t("admin.settings.balanceNotify.threshold")' :hint='t("admin.settings.balanceNotify.thresholdHint")'>
                 <div class="relative">
                   <span
@@ -6220,13 +6164,9 @@
           <!-- Account Quota Notification -->
           <SettingsSection :title='t("admin.settings.quotaNotify.title")' :hint='t("admin.settings.quotaNotify.description")'>
             
-              <div class="flex items-center justify-between">
-                <label
-                  class="mb-0 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t("admin.settings.quotaNotify.enabled") }}</label
-                >
+              <SettingsRow :label='t("admin.settings.quotaNotify.enabled")' control="switch">
                 <Toggle v-model="form.account_quota_notify_enabled" />
-              </div>
+              </SettingsRow>
               <SettingsRow v-if="form.account_quota_notify_enabled" :label='t("admin.settings.quotaNotify.emails")' :hint='t("admin.settings.quotaNotify.emailsHint")'>
                 <div class="space-y-2">
                   <div
@@ -6398,6 +6338,7 @@ import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vu
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
 import Toggle from "@/components/common/Toggle.vue";
+import StatusDot from "@/components/common/StatusDot.vue";
 import ProxySelector from "@/components/common/ProxySelector.vue";
 import ImageUpload from "@/components/common/ImageUpload.vue";
 import BackupSettings from "@/views/admin/BackupView.vue";
