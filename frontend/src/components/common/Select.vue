@@ -869,4 +869,49 @@ onUnmounted(() => {
 :root[data-motion='reduce'] .select-dropdown-leave-active {
   transition: none;
 }
+
+/* A phone (≤820px, theme/phone.css): the list is the shell's bottom sheet, as wide as the screen (from 601px the
+   smaller of 620px and the screen, centred), its options scrolling under the search box at 48px a row; it rises
+   instead of growing from the trigger. The sheet's material and corners are the stylesheet's. */
+@media (max-width: 820px) {
+  .select-dropdown-portal.select-sheet {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 28px);
+    display: flex;
+    flex-direction: column;
+  }
+  .select-sheet .select-options {
+    min-height: 0;
+    max-height: none;
+    flex: 1 1 auto;
+    overscroll-behavior: contain;
+    padding: 0;
+  }
+  .select-sheet .select-search {
+    margin: 0 4px 6px;
+  }
+  .select-dropdown-portal.select-sheet .select-option {
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+  .select-sheet.select-dropdown-enter-from,
+  .select-sheet.select-dropdown-leave-to {
+    transform: translateY(16px);
+  }
+}
+@media (min-width: 601px) and (max-width: 820px) {
+  .select-dropdown-portal.select-sheet {
+    width: min(620px, 100%);
+    margin-inline: auto;
+  }
+}
 </style>

@@ -280,3 +280,23 @@ describe('the phone frost budget (theme/phone.css)', async () => {
     expect(css).toMatch(/:root:has\([^)]*body > \.select-sheet[^)]*body > \.ann-overlay\) :is\(\.m-tabbar, \.m-dock\) \{\s*-webkit-backdrop-filter: none; backdrop-filter: none;/)
   })
 })
+
+// The browser check found the Select sheet and the palette's rows kept their desktop sizes: the components' own styles
+// are unlayered and win over the theme's layer, so the phone sizes sit in the components.
+describe('the sheets size themselves in their own components', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { dirname, resolve } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const here = dirname(fileURLToPath(import.meta.url))
+  const select = readFileSync(resolve(here, '../../common/Select.vue'), 'utf8')
+  const palette = readFileSync(resolve(here, '../CommandPalette.vue'), 'utf8')
+  it('Select: the screen-wide sheet on the bottom edge, 48px rows', () => {
+    const phone = select.slice(select.indexOf('@media (max-width: 820px) {'))
+    expect(phone).toMatch(/\.select-dropdown-portal\.select-sheet \{\s*position: fixed;\s*left: 0;\s*right: 0;\s*bottom: 0;\s*top: auto;\s*width: auto;\s*min-width: 0;\s*max-width: none;/)
+    expect(phone).toMatch(/\.select-dropdown-portal\.select-sheet \.select-option \{\s*min-height: 48px;/)
+    expect(select).toMatch(/@media \(min-width: 601px\) and \(max-width: 820px\) \{\s*\.select-dropdown-portal\.select-sheet \{\s*width: min\(620px, 100%\);\s*margin-inline: auto;/)
+  })
+  it('the palette: 48px rows on a phone', () => {
+    expect(palette).toMatch(/@media \(max-width: 820px\) \{\s*\.cp-list \{[^}]*\}\s*\.cp-item \{\s*min-height: 48px;/)
+  })
+})

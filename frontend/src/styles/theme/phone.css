@@ -375,18 +375,12 @@ body { overflow-x: hidden; }
   transform: translateY(16px);
 }
 :root:root .pop.is-open { transform: none; }
-/* Select's list (Select.vue): the same sheet on the bottom edge, its options scrolling under the search box; it rises
-   instead of growing from the trigger */
+/* Select's list is the same sheet on the bottom edge (its shape is in Select.vue, beside the list's own sizes); here
+   its corners, the grab's reach and the room for the home indicator and the side insets */
 :root:root .select-sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: auto; min-width: 0; max-width: none;
-  max-height: calc(100dvh - var(--m-safe-t) - 28px); display: flex; flex-direction: column;
   border-radius: var(--m-sheet-r) var(--m-sheet-r) 0 0; padding: 0 calc(10px + var(--m-safe-r)) calc(var(--m-safe-b) + 12px) calc(10px + var(--m-safe-l));
 }
 .select-sheet .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
-:root:root .select-sheet .select-options { min-height: 0; max-height: none; flex: 1 1 auto; overscroll-behavior: contain; padding: 0; }
-:root:root .select-sheet .select-option { min-height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
-:root:root .select-sheet .select-search { margin: 0 4px 6px; }
-:root:root .select-sheet.select-dropdown-enter-from, :root:root .select-sheet.select-dropdown-leave-to { transform: translateY(16px); }
 :root:root .pop.pop--pad { padding: 0 18px 16px; }
 .pop .m-grab { margin: 0 -10px 2px; width: calc(100% + 20px); }
 .pop.pop--pad .m-grab { margin: 0 -18px 6px; width: calc(100% + 36px); }
@@ -401,11 +395,9 @@ body { overflow-x: hidden; }
 .palette-host { padding-top: calc(var(--m-safe-t) + 8px); }
 .palette { width: calc(100vw - 16px); border-radius: var(--m-sheet-r) !important; }
 .palette__list { max-height: 56dvh; }
-/* ⌘K is the shell's bottom sheet (CommandPalette): the grab, the dialog's corners and material, its list above the
-   home indicator */
+/* ⌘K is the shell's bottom sheet (CommandPalette, its list's touch sizes there): the grab, the dialog's corners and
+   material */
 .cp-panel .m-grab { margin-bottom: -6px; }
-:root:root .cp-list { max-height: min(56dvh, 420px); }
-:root:root .cp-item { min-height: 48px; font-size: 15px; }
 .palette__item { height: 48px; font-size: 15px; }
 
 /* ---------------------------------------------------------------------
@@ -432,7 +424,6 @@ body { overflow-x: hidden; }
   .m-dock { left: 0; right: 0; width: min(600px, 100% - 2 * var(--gutter)); margin-inline: auto; }
   :root:root .sidebar, :root:root .drawer { left: 0; right: 0; width: min(620px, 100%); margin-inline: auto; }
   :root:root .pop { left: 0 !important; right: 0 !important; width: min(520px, 100% - 16px); margin-inline: auto; }
-  :root:root .select-sheet { width: min(620px, 100%); margin-inline: auto; }
   :root .modal-content { width: min(620px, 100%) !important; max-width: 620px !important; }
   :root .modal-overlay { justify-content: center !important; }
 }

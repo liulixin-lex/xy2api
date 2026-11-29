@@ -275,6 +275,17 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   padding: 6px;
 }
+/* A phone: the bottom sheet's list, 48px rows for a finger, above the home indicator */
+@media (max-width: 820px) {
+  .cp-list {
+    max-height: min(56dvh, 420px);
+    overscroll-behavior: contain;
+  }
+  .cp-item {
+    min-height: 48px;
+    font-size: 15px;
+  }
+}
 .cp-item {
   display: flex;
   align-items: center;
