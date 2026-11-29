@@ -8,12 +8,18 @@
  * Refreshing: entering and the manual refresh load everything; changing the range or granularity reloads the range's
  * data (the site stats stay); the 30 s automatic refresh re-reads the snapshot's stats and trend only, so only the
  * main figures roll.
+ *
+ * Snapshot calls overlap (a refresh fires while a range change is out), and they carry different parts: each part
+ * (stats, trend, requested models) is claimed by the newest call that asked for it, and an answer lands only the
+ * parts it still holds. So a refresh that does not ask for models cannot drop the range change's models, and a range
+ * change cannot drop the first load's stats. A failed call that still holds the trend or models of a new range
+ * clears the old range's figures there instead of leaving them under the new dates.
  */
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { adminAPI } from '@/api/admin'
 import { getUserBreakdown, type DashboardSnapshotV2Stats } from '@/api/admin/dashboard'
 import type { ModelStat, TrendDataPoint, UserBreakdownItem, UserSpendingRankingResponse, UserUsageTrendPoint } from '@/types'
-import { addDays, buildSlots, defaultGran, localDate, pointTime, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import { addDays, buildSlots, granFor, localDate, pointTime, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
 import { METRICS, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
 export type ModelSource = 'requested' | 'upstream' | 'mapping'
@@ -51,7 +57,7 @@ export function useDashboard(initial: Partial<DashboardState> = {}) {
   const now = ref(Date.now())
 
   const span = computed(() => spanOf(S.range, new Date(now.value), S.custom))
-  const gran = computed<Gran>(() => S.gran ?? defaultGran(S.range, span.value))
+  const gran = computed<Gran>(() => granFor(S.range, span.value, S.gran))
 
   const stats = shallowRef<DashboardSnapshotV2Stats | null>(null)
   const generatedAt = ref<string | null>(null)
@@ -65,12 +71,28 @@ export function useDashboard(initial: Partial<DashboardState> = {}) {
 
   const loading = reactive({ first: true, snapshot: false, models: false, top: false, ranking: false })
   const failed = reactive({ snapshot: false, models: false, top: false, ranking: false })
-  const seq = { snap: 0, models: 0, top: 0, rank: 0, yday: 0, focus: 0 }
+  const seq = { models: 0, top: 0, rank: 0, yday: 0, focus: 0 }
 
   const query = () => ({ start_date: span.value.start, end_date: span.value.end })
 
+  type SnapPart = 'stats' | 'trend' | 'models'
+  /** The newest snapshot call that asked for each part */
+  const claim: Record<SnapPart, number> = { stats: 0, trend: 0, models: 0 }
+  /** The query the shown trend and requested models were read for */
+  const shownFor: Record<'trend' | 'models', string> = { trend: '', models: '' }
+  let snapCalls = 0
+  let snapOut = 0
+  const queryKey = () => `${span.value.start}|${span.value.end}|${gran.value}`
+
   async function loadSnapshot(o: { stats: boolean; models: boolean }) {
-    const s = ++seq.snap
+    const s = ++snapCalls
+    const key = queryKey()
+    const parts: SnapPart[] = ['trend']
+    if (o.stats) parts.push('stats')
+    if (o.models) parts.push('models')
+    for (const part of parts) claim[part] = s
+    const holds = (part: SnapPart) => parts.includes(part) && claim[part] === s
+    snapOut++
     loading.snapshot = true
     try {
       const r = await adminAPI.dashboard.getSnapshotV2({
@@ -82,21 +104,28 @@ export function useDashboard(initial: Partial<DashboardState> = {}) {
         include_group_stats: false,
         include_users_trend: false
       })
-      if (s !== seq.snap) return
-      if (o.stats && r.stats) stats.value = r.stats
+      if (!parts.some(holds)) return
+      if (holds('stats') && r.stats) stats.value = r.stats
+      if (holds('trend')) {
+        trend.value = r.trend ?? []
+        shownFor.trend = key
+      }
+      if (holds('models')) {
+        models.requested = r.models ?? []
+        shownFor.models = key
+      }
       generatedAt.value = r.generated_at ?? generatedAt.value
-      trend.value = r.trend ?? []
-      if (o.models) models.requested = r.models ?? []
       failed.snapshot = false
     } catch (e) {
-      if (s !== seq.snap) return
+      if (!parts.some(holds)) return
       failed.snapshot = true
+      if (holds('trend') && shownFor.trend !== key) trend.value = []
+      if (holds('models') && shownFor.models !== key) models.requested = null
       throw e
     } finally {
-      if (s === seq.snap) {
-        loading.snapshot = false
-        loading.first = false
-      }
+      snapOut--
+      if (!snapOut) loading.snapshot = false
+      if (holds('trend') || !snapOut) loading.first = false
     }
   }
 
