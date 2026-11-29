@@ -45,8 +45,8 @@ describe('the sheet grab', () => {
     pointer(grab, 'pointerup', 220)
     expect(sheet.style.transform).toBe('')
     expect(w.emitted('close')).toHaveLength(1)
-    // the click after a drag is not a tap
-    await w.get('.m-grab').trigger('click')
+    // the pointer click the release produces is not a tap
+    w.get('.m-grab').element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
     expect(w.emitted('close')).toHaveLength(1)
   })
 
@@ -71,6 +71,62 @@ describe('the sheet grab', () => {
     pointer(w.get('.m-grab').element, 'pointerdown', 0)
     pointer(w.get('.m-grab').element, 'pointermove', 300)
     expect(sheet.style.transform).toBe('')
+  })
+})
+
+// Review 2D-8: the real grab with real pointer events, in the order a browser sends them.
+describe('the sheet grab with a real pointer sequence', () => {
+  const fire = (el: Element, type: string, y: number, init: PointerEventInit = {}) =>
+    el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, button: type === 'pointermove' ? -1 : 0, clientY: y, ...init }))
+  const pointerClick = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+  const keyClick = (el: Element) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }))
+
+  it('a cancelled drag (pointercancel) springs back and leaves the sheet open', async () => {
+    const { sheet, w, grab } = await setup()
+    fire(grab, 'pointerdown', 100)
+    fire(grab, 'pointermove', 160)
+    fire(grab, 'pointermove', 225)
+    expect(sheet.style.transform).toBe('translateY(125px)')
+    fire(grab, 'pointercancel', 225)
+    expect(sheet.style.transform).toBe('')
+    expect(sheet.classList.contains('is-dragging')).toBe(false)
+    expect(w.emitted('close')).toBeUndefined()
+    // and the grab still closes from the keyboard
+    keyClick(grab)
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it("swallows only the drag's own pointer click: Enter or Space on the grab after a short drag still closes", async () => {
+    const { sheet, w, grab } = await setup()
+    fire(grab, 'pointerdown', 100)
+    fire(grab, 'pointermove', 109)
+    fire(grab, 'pointerup', 109)
+    pointerClick(grab)
+    expect(sheet.style.transform).toBe('')
+    expect(w.emitted('close')).toBeUndefined()
+    keyClick(grab)
+    expect(w.emitted('close')).toHaveLength(1)
+  })
+
+  it('a tap (no movement) closes, and a drag from the head leaves the next keyboard close alone', async () => {
+    const sheet = document.createElement('div')
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400 })
+    const head = document.createElement('div')
+    sheet.appendChild(head)
+    document.body.appendChild(sheet)
+    const w = mount(UiSheetGrab, { props: { sheet, handles: [head] }, attachTo: sheet })
+    await flushPromises()
+    const grab = w.get('.m-grab').element
+    fire(head, 'pointerdown', 50)
+    fire(head, 'pointermove', 70)
+    fire(head, 'pointerup', 70)
+    expect(w.emitted('close')).toBeUndefined()
+    keyClick(grab)
+    expect(w.emitted('close')).toHaveLength(1)
+    fire(grab, 'pointerdown', 10)
+    fire(grab, 'pointerup', 10)
+    pointerClick(grab)
+    expect(w.emitted('close')).toHaveLength(2)
   })
 })
 
