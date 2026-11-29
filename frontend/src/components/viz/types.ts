@@ -113,7 +113,7 @@ export interface SparkData {
   values: ReadonlyArray<number | null>
   color?: string
   partial?: boolean
-  /** Bucket with the dot; null hides it. */
+  /** Bucket with the dot; null hides it. Prefer Spark's `cursor` prop (a moving cursor then never touches the data). */
   cursor?: number | null
   compare?: ReadonlyArray<number | null> | null
   /** Start the scale at 0 instead of just below the lowest value. */

@@ -3,19 +3,19 @@
     <PageBar
       :title="t('nav.usage')"
       :stamp="stamp"
-      :auto-refresh="isPhone ? undefined : liveOn"
+      :auto-refresh="liveOn"
       :refresh-interval="30000"
       :refreshing="usageLoading"
       @update:auto-refresh="setLive"
       @refresh="refreshData"
     >
-      <template v-if="!isPhone" #scope>
+      <template #scope>
         <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
       <template v-if="desktopView && barChips.length" #filters>
         <UiChip v-for="c in barChips" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeChip(c.key)" />
       </template>
-      <template v-if="!isPhone" #actions>
+      <template #actions>
         <UiButton
           v-if="desktopView"
           ref="filterBtn"
@@ -30,14 +30,6 @@
         <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
       </template>
     </PageBar>
-    <InsightPhoneTools v-if="isPhone" :stamp="stamp?.time" :auto="liveOn" :interval="30000" :refreshing="usageLoading" @update:auto="setLive" @refresh="refreshData">
-      <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
-      <span v-if="rangeId === 'custom'" class="insight-mtools__stamp num">{{ rangeText }}</span>
-      <template #end>
-        <UiButton ref="moreBtn" variant="ghost" icon="more" icon-only :label="t('admin.insight.usage.actions.more')" data-testid="usage-more-open" aria-haspopup="menu" @click="moreOpen = !moreOpen" />
-        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
-      </template>
-    </InsightPhoneTools>
 
     <UsageInsightPaper
       :stats="usageStats"
@@ -54,7 +46,6 @@
       :groups="groupStats"
       :endpoints="{ inbound: inboundEndpointStats, upstream: upstreamEndpointStats, path: endpointPathStats }"
       :filters="filters"
-      :breakdown-filters="breakdownFilters"
       :metric="insightMetric"
       :model-source="modelDistributionSource"
       :endpoint-source="endpointDistributionSource"
@@ -124,7 +115,7 @@
         @export="exportToExcel"
       >
         <template v-if="activeTab === 'usage'" #status>
-          <LiveStatusIndicator :status="liveStatus" :pause="liveUsage.pause" :resume="liveUsage.resume" :detail="t('admin.usage.liveDetail')" />
+          <LiveStatusIndicator :status="liveShown" :pause="() => setLive(false)" :resume="() => setLive(true)" :detail="t('admin.usage.liveDetail')" />
         </template>
         <template #info>
           <template v-if="activeTab !== 'ranking'">
@@ -246,12 +237,10 @@ import { useRoute } from 'vue-router'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admin'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
-import { useLiveTable } from '@/composables/useLiveTable'
+import { useLiveTable, type LiveStatus } from '@/composables/useLiveTable'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/components/common/Pagination.vue'
 import PageBar from '@/components/layout/PageBar.vue'
-import InsightPhoneTools from '@/components/admin/insight/InsightPhoneTools.vue'
-import { usePhone } from '@/components/admin/insight/usePhone'
 import { isMotionReduced } from '@/composables/useAppearance'
 import UiChip from '@/components/ui/UiChip.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -945,7 +934,13 @@ const selectedErrorId = ref<number | null>(null)
 const toRFC3339 = (d: string | undefined, endOfDay = false): string | undefined =>
   d ? new Date(d + (endOfDay ? 'T23:59:59.999' : 'T00:00:00')).toISOString() : undefined
 
+/*
+ * Each read of the error list takes a number; only the newest commits rows, total, the error and loading, so an
+ * earlier filter or page answering late cannot replace the one the head shows.
+ */
+let errSeq = 0
 const loadAdminErrors = async () => {
+  const seq = ++errSeq
   errLoading.value = true
   try {
     const resp = await listErrorLogs({
@@ -965,13 +960,15 @@ const loadAdminErrors = async () => {
       sort_by: errSortBy.value,
       sort_order: errSortOrder.value,
     })
+    if (seq !== errSeq) return
     errRows.value = resp.items
     errTotal.value = resp.total
   } catch (error) {
+    if (seq !== errSeq) return
     console.error('Failed to load admin errors:', error)
     appStore.showError(t('usage.errors.failedToLoad'))
   } finally {
-    errLoading.value = false
+    if (seq === errSeq) errLoading.value = false
   }
 }
 
@@ -990,13 +987,19 @@ const { desktop: desktopView } = useTableViewport()
 const loadedAt = ref(Date.now())
 const statsAt = ref<Date | null>(null)
 const stamp = computed(() => (statsAt.value ? { time: hhmm(statsAt.value.toISOString()) ?? '', tip: t('admin.insight.stampTip') } : null))
-/** The bar's auto-refresh is the list's live polling (5 s list check, 30 s stats). */
+/*
+ * The bar's auto-refresh is the list's live polling (5 s list check, 30 s stats). The bar's switch, the phone's tool
+ * row and the table head's live state are one setting: `liveOn` is what the user chose, and every entry goes through
+ * setLive. The engine also pauses on its own while the tab is hidden; that never turns the switch off, and the head
+ * shows "paused" for the user's choice and the engine's state otherwise.
+ */
 const liveOn = ref(true)
 const setLive = (on: boolean) => {
   liveOn.value = on
   if (on) liveUsage.resume()
   else liveUsage.pause()
 }
+const liveShown = computed<LiveStatus>(() => (liveOn.value ? liveStatus.value : 'paused'))
 const insightMetric = ref<InsightMetric>('tokens')
 const insightMode = ref<MorphMode>('grow')
 const setInsightMetric = (m: InsightMetric) => {
@@ -1016,7 +1019,9 @@ const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 let ydaySeq = 0
 const loadYesterday = async () => {
   const s = ++ydaySeq
-  const plain = Object.keys(breakdownFilters.value).length === 0 && !filters.value.model && filters.value.result == null
+  // Yesterday's line is the site's whole day: only a query with no filter the trend follows may compare with it.
+  const plain = Object.keys(breakdownFilters.value).length === 0 && !filters.value.model && filters.value.result == null &&
+    !filters.value.upstream_model_mismatch && filters.value.stream == null
   if (rangeId.value !== 'today' || !plain) {
     yesterdayTrend.value = null
     return
@@ -1031,7 +1036,6 @@ const loadYesterday = async () => {
 }
 
 /* The chosen filters as chips on the bar (the filter component knows the names of the chosen user, key, account). */
-const isPhone = usePhone()
 const barChips = computed(() => usageFiltersRef.value?.tags ?? [])
 const removeChip = (key: string) => usageFiltersRef.value?.removeFilter(key)
 const filterBtn = ref<InstanceType<typeof UiButton> | null>(null)

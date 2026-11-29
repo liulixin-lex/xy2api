@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 
 import type { DashboardStats } from '@/types'
 import DashboardView from '../DashboardView.vue'
+import { AreaChart } from '@/components/viz'
 import { createShellBar, SHELL_BAR_KEY } from '@/components/layout/shellBar'
 
 const api = vi.hoisted(() => ({
@@ -32,10 +33,13 @@ vi.mock('@/api/admin', () => ({
 }))
 vi.mock('@/api/admin/dashboard', () => ({ getUserBreakdown: api.getUserBreakdown }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showError: vi.fn() }) }))
-vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
-  useRouter: () => ({ push: api.push, replace: api.replace })
-}))
+// The route is reactive, as vue-router's is: a reused page sees its query change in place.
+const nav = vi.hoisted(() => ({ route: null as unknown as { path: string; query: Record<string, string> } }))
+vi.mock('vue-router', async () => {
+  const { reactive } = await import('vue')
+  nav.route = reactive({ path: '/admin/dashboard', query: {} })
+  return { useRoute: () => nav.route, useRouter: () => ({ push: api.push, replace: api.replace }) }
+})
 vi.mock('@/composables/useBatchImageAccess', () => ({
   useBatchImageAccess: () => ({ canUseBatchImage: ref(api.canUseBatchImage.value), refreshBatchImageAccess: vi.fn() })
 }))
@@ -60,6 +64,8 @@ const point = (date: string, requests: number) => ({
 })
 
 const stubs = { AppLayout: { template: '<div><slot /></div>' } }
+// Every page is unmounted after its test: the route is shared, and a page left mounted would follow it too.
+enableAutoUnmount(afterEach)
 
 /** The floating bar's slots, as AppHeader would offer them: PageBar teleports the page's controls into these. */
 function bar() {
@@ -89,6 +95,8 @@ describe('admin DashboardView', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     viewport(1440)
+    nav.route.path = '/admin/dashboard'
+    nav.route.query = {}
     setActivePinia(createPinia())
     Object.values(api).forEach((f) => typeof f === 'function' && (f as ReturnType<typeof vi.fn>).mockReset())
     api.canUseBatchImage.value = false
@@ -189,20 +197,97 @@ describe('admin DashboardView', () => {
     w2.unmount()
   })
 
-  it('on a phone draws the range, auto-refresh and "⋯" in a row of its own, with group pricing in the menu', async () => {
+  it('on a phone still hands the range and the actions to the bar (the phone shell folds and opens it)', async () => {
     viewport(390)
     const w = mount(DashboardView, bar())
     await flushPromises()
-    expect($('[data-slot="scope"]')!.children).toHaveLength(0)
-    expect($('[data-slot="actions"]')!.children).toHaveLength(0)
-    const tools = w.get('[data-testid="insight-phone-tools"]')
-    expect(tools.get('[data-testid="insight-range-pill"]').text()).toBe('admin.insight.range.today')
-    expect(tools.find('[data-testid="insight-phone-auto"]').exists()).toBe(true)
-    await tools.get('[data-testid="dash-more"]').trigger('click')
-    await flushPromises()
-    const pricing = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')).find((n) => n.textContent?.includes('admin.insight.dash.actions.pricing'))
-    pricing!.click()
-    expect(api.push).toHaveBeenCalledWith('/admin/groups')
+    expect($('[data-slot="scope"]')!.querySelectorAll('.seg__opt')).toHaveLength(5)
+    expect($('[data-slot="actions"]')!.querySelector('[data-testid="dash-pricing"]')).not.toBeNull()
+    expect(w.find('[data-testid="insight-phone-tools"]').exists()).toBe(false)
     w.unmount()
   })
+
+  // Review item 6: the last 24 hours are 24 whole hours on the chart and KPIs; the date-only panels say their dates.
+  it('reads the last 24 hours as 24 whole hours, never by day, and writes the two dates beside the date-only panels', async () => {
+    const now = new Date()
+    now.setHours(14, 20, 0, 0)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(now)
+    const today = ymd(now)
+    const yday = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+    // 03:00 yesterday is outside the last 24 hours (yesterday 14:00 – today 14:00).
+    api.getSnapshotV2.mockResolvedValue({
+      generated_at: now.toISOString(), stats: stats(), models: [],
+      trend: [point(`${yday} 03:00`, 1000), point(`${yday} 15:00`, 4), point(`${today} 13:00`, 6)]
+    })
+    nav.route.query = { range: 'h24' }
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    expect(api.getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: yday, end_date: today, granularity: 'hour' }))
+    await w.find('[data-kpi="requests"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-kpi="requests"] .kpi__val').text()).toContain('10')
+    expect(w.find('[data-kpi="requests"] .kpi__val').text()).not.toContain('1,010')
+    const day = w.get('.dash-gran .seg__opt[data-value="day"]')
+    expect(day.attributes('aria-disabled')).toBe('true')
+    api.getSnapshotV2.mockClear()
+    await day.trigger('click')
+    await flushPromises()
+    expect(api.getSnapshotV2).not.toHaveBeenCalled()
+    const dates = `${yday.slice(5).replace('-', '/')} – ${today.slice(5).replace('-', '/')}`
+    expect(w.get('[data-testid="dash-models-days"]').text()).toBe(dates)
+    expect(w.get('[data-testid="dash-ulist-days"]').text()).toBe(dates)
+  })
+
+  // Review item 22: the page is reused for another address of the same route.
+  it('follows a new address for the reused page: range and metric from the query, one range load', async () => {
+    nav.route.query = { range: 'd7', metric: 'cost' }
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    expect(w.get('[data-kpi="cost"]').attributes('aria-selected')).toBe('true')
+    api.getSnapshotV2.mockClear()
+    nav.route.query = { range: 'd30', metric: 'requests' }
+    await flushPromises()
+    const now = new Date()
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29)
+    // One range load (the requests list's focused user line is its own snapshot call with a user_id).
+    const rangeLoads = api.getSnapshotV2.mock.calls.filter(([q]) => q.user_id == null)
+    expect(rangeLoads).toHaveLength(1)
+    expect(rangeLoads[0]![0]).toMatchObject({ start_date: ymd(start), end_date: ymd(now), include_model_stats: true })
+    expect($('.seg__opt[data-value="d30"]')!.getAttribute('aria-checked')).toBe('true')
+    expect(w.get('[data-kpi="requests"]').attributes('aria-selected')).toBe('true')
+    expect(api.getUserBreakdown).toHaveBeenCalledWith(expect.objectContaining({ sort_by: 'requests' }))
+    // The page's own write comes back equal: nothing more loads.
+    api.getSnapshotV2.mockClear()
+    nav.route.query = { range: 'd30', metric: 'requests' }
+    await flushPromises()
+    expect(api.getSnapshotV2).not.toHaveBeenCalled()
+    // Leaving for another page changes nothing here.
+    nav.route.path = '/admin/usage'
+    nav.route.query = { user_id: '7' }
+    await flushPromises()
+    expect(api.getSnapshotV2).not.toHaveBeenCalled()
+  })
+
+  // Review item 11: the four Token parts and the hit rate, as toggles that draw the part on the main chart.
+  it('reads the Token parts and draws a pressed one with the other components as grey lines', async () => {
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(noon)
+    const today = ymd(noon)
+    // The chart rests on the last whole hour, 11:00: the read-out row reads that bucket.
+    api.getSnapshotV2.mockResolvedValue({ generated_at: noon.toISOString(), stats: stats(), models: [], trend: [point(`${today} 11:00`, 100)] })
+    const w = mount(DashboardView, bar())
+    await flushPromises()
+    expect(w.findAll('[data-testid="token-parts"] button').map((b) => b.attributes('data-part'))).toEqual(['input', 'output', 'cache_read', 'cache_write', 'hit_rate'])
+    await w.get('[data-part="cache_read"]').trigger('click')
+    expect(w.findComponent(AreaChart).props('data').values[11]).toBe(500) // 100 requests × 5
+    expect(w.findComponent(AreaChart).props('data').overlays).toHaveLength(3)
+    await w.find('[data-kpi="requests"]').trigger('click')
+    await flushPromises()
+    expect(w.findComponent(AreaChart).props('data').values[11]).toBe(100)
+    expect(w.findComponent(AreaChart).props('data').overlays).toBeUndefined()
+  })
 })
+

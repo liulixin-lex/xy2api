@@ -82,7 +82,8 @@ export default {
         resetRuntimeConfigConfirm: '确定要重置为启动配置（env/yaml）并立即应用吗？',
         runtimeConfigReset: '已重置为启动日志配置',
         runtimeConfigResetFailed: '重置日志配置失败',
-        cleanupConfirm: '确定要清理匹配当前筛选条件的系统日志吗？此操作不可撤销。',
+        cleanupConfirmRange: '将清理 {start} 至 {end} 之间匹配当前筛选的系统日志，列表中共 {count} 条。此操作不可撤销。',
+        cleanupNeedsSearch: '先搜索，让列表按当前筛选显示后再清理',
         cleanupSuccess: '清理完成，已删除 {count} 条日志。',
         cleanupFilterRequired: '清理需要至少一个筛选条件（起止时间或其他字段）',
         cleanupFailed: '清理系统日志失败'
@@ -844,7 +845,8 @@ export default {
         resetZoom: '重置',
         resetZoomHint: '重置缩放（若启用）',
         downloadChart: '下载',
-        downloadChartHint: '下载图表图片'
+        downloadChartHint: '下载图表图片',
+        downloadFailed: '图表图片生成失败'
       },
       // The redesigned board (round 8)
       board: {

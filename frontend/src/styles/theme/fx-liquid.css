@@ -50,10 +50,31 @@
   --fx-well-bg: color-mix(in oklab, rgb(var(--shade)) 5%, transparent);
   --fx-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.33 .33 .33 0 0 .33 .33 .33 0 0 .33 .33 .33 0 0 0 0 0 0 1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
-:root[data-fx~="liquid"][data-metric="token"] { --fx-amb: var(--halo-token); }
-:root[data-fx~="liquid"][data-metric="cost"] { --fx-amb: var(--halo-cost); }
-:root[data-fx~="liquid"][data-metric="cache"] { --fx-amb: var(--halo-cache); }
-:root[data-fx~="liquid"][data-metric="request"] { --fx-amb: var(--halo-request); }
+/* The selected metric's light is the ambient colour only where the metric is written — the backdrop, the bars, the
+   metric's paper and the popovers and drawers opened over it (data-metric on each): switching metrics restyles those,
+   not the whole document. The values that mix the ambient colour in are computed again there. */
+:root[data-fx~="liquid"] [data-metric="token"] { --fx-amb: var(--halo-token); }
+:root[data-fx~="liquid"] [data-metric="cost"] { --fx-amb: var(--halo-cost); }
+:root[data-fx~="liquid"] [data-metric="cache"] { --fx-amb: var(--halo-cache); }
+:root[data-fx~="liquid"] [data-metric="request"] { --fx-amb: var(--halo-request); }
+:root[data-fx~="liquid"]:not([data-theme="dark"]) [data-metric] {
+  --fx-shade-c: color-mix(in oklab, rgb(var(--shade)) 72%, var(--fx-amb));
+  --fx-drop:
+    0 1px 2px -1px color-mix(in oklab, var(--fx-shade-c) 10%, transparent),
+    0 12px 28px -14px color-mix(in oklab, var(--fx-shade-c) 22%, transparent),
+    0 30px 70px -34px color-mix(in oklab, var(--fx-shade-c) 26%, transparent);
+  --fx-drop-stuck:
+    0 1px 2px -1px color-mix(in oklab, var(--fx-shade-c) 12%, transparent),
+    0 14px 32px -14px color-mix(in oklab, var(--fx-shade-c) 28%, transparent),
+    0 34px 80px -34px color-mix(in oklab, var(--fx-shade-c) 30%, transparent);
+  --fx-well:
+    inset 0 2px 5px -1px color-mix(in oklab, var(--fx-shade-c) 13%, transparent),
+    inset 0 -2px 4px -2px color-mix(in oklab, var(--fx-light) 90%, transparent);
+}
+:root[data-fx~="liquid"][data-theme="dark"] [data-metric] {
+  --fx-drop: 0 14px 40px -18px rgba(0, 0, 0, .55), 0 36px 90px -40px color-mix(in oklab, var(--fx-amb) 10%, rgba(0, 0, 0, .5));
+  --fx-pool: color-mix(in oklab, var(--fx-amb) 14%, transparent);
+}
 
 :root[data-fx~="liquid"][data-theme="dark"] {
   --fx-light: var(--ink-1);

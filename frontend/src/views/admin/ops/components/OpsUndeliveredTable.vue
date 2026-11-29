@@ -139,9 +139,11 @@ const error = ref('')
 
 const groupLabel = (id: number | null | undefined) => (id ? props.groups.find((g) => g.id === id)?.name ?? `#${id}` : NO)
 const stageLabel = (s: string) => ((STAGES as readonly string[]).includes(s) ? t(`admin.resilience.undelivered.stages.${s}`) : s || NO)
+/** The page the rows on screen were read for (the pager may already show the next one). */
+const shownPage = ref(1)
 const rangeText = computed(() => {
   if (!items.value.length) return '0'
-  const a = (page.value - 1) * PAGE_SIZE + 1
+  const a = (shownPage.value - 1) * PAGE_SIZE + 1
   return `${a}–${a + items.value.length - 1}`
 })
 
@@ -152,18 +154,28 @@ function mdhms(iso: string): string {
   return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
 
+/*
+ * Each read takes a number and the page it asked for; only the newest one commits rows, the error and loading, so
+ * a refresh or an earlier page answering late cannot replace the page now asked for.
+ */
+let loadSeq = 0
 async function load() {
+  const seq = ++loadSeq
+  const at = page.value
   loading.value = true
   error.value = ''
   try {
-    const result = await adminAPI.resilience.listUndelivered({ page: page.value, page_size: PAGE_SIZE })
+    const result = await adminAPI.resilience.listUndelivered({ page: at, page_size: PAGE_SIZE })
+    if (seq !== loadSeq) return
     items.value = result.items ?? []
     total.value = result.total ?? items.value.length
     pages.value = Math.max(1, result.pages ?? 1)
+    shownPage.value = at
   } catch (cause) {
+    if (seq !== loadSeq) return
     error.value = extractApiErrorMessage(cause, t('admin.resilience.undelivered.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 

@@ -17,6 +17,12 @@
 .dash-row--top { border-top: 1px solid var(--line); }
 .dash-cell { min-width: 0; position: relative; }
 .dash-cell + .dash-cell { border-left: 1px solid var(--line); }
+/* Narrow desktop (main column under 1000px: 1024-1255 viewports): a third of the row is too narrow for the model
+   flow and the user list, so the side cell goes under its neighbour at full width instead of crushing its names. */
+@container maincol (max-width: 999px) {
+  .dash-row { grid-template-columns: minmax(0, 1fr); }
+  .dash-cell + .dash-cell { border-left: 0; border-top: 1px solid var(--line); }
+}
 
 .dash-trend__head { min-height: 50px; }
 .dash-read { gap: 6px 16px; }
@@ -36,6 +42,7 @@
 .dash-t12__read > span { white-space: nowrap; }
 .dash-t12__chart { padding-bottom: 6px; }
 .dash-ulist__head { gap: 8px; }
+.dash-days { font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
 .dash-ulist__h { font-size: var(--fs-micro); color: var(--ink-3); display: inline-flex; gap: 6px; align-items: baseline; padding-right: 54px; }
 .dash-ulist__h b { color: var(--ink-2); font-weight: var(--fw-medium); font-size: var(--fs-small); }
 .dash-ulist__rank {

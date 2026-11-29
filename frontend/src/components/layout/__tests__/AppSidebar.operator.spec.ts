@@ -21,6 +21,9 @@ const stores = vi.hoisted(() => ({
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key })
 }))
+// Loaded only in the phone shell: the unread dot's store and the "all" sheet's head (both reach the API client).
+vi.mock('@/stores/announcements', () => ({ useAnnouncementStore: () => ({ unreadCount: 0 }) }))
+vi.mock('@/components/layout/PhoneNavTools.vue', () => ({ __esModule: true, default: { name: 'PhoneNavTools', template: '<div class="m-navtools" />' } }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
@@ -307,6 +310,69 @@ describe('AppSidebar phone drawer', () => {
     const wrapper = setup('admin')
     await flushPromises()
     expect(wrapper.get('aside.sidebar').attributes('inert')).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
+describe('AppSidebar phone shell (820px and below)', () => {
+  const asPhoneShell = () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: !query.includes('min-width'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+    return () => (window.matchMedia = real)
+  }
+  const tabPaths = (wrapper: ReturnType<typeof setup>) =>
+    wrapper.findAll('.m-tabbar [data-tab]').map((tab) => tab.attributes('data-tab'))
+
+  beforeEach(() => {
+    getMeAccessMock.mockReset()
+    routeState.path = '/admin/dashboard'
+  })
+
+  it('puts the four core pages and "all" on the tab bar; "all" opens the sidebar as the sheet', async () => {
+    const restore = asPhoneShell()
+    try {
+      const wrapper = setup('admin')
+      await flushPromises()
+      expect(tabPaths(wrapper)).toEqual(['/admin/dashboard', '/admin/ops', '/admin/accounts', '/admin/usage', '__all'])
+      await wrapper.get('[data-tab="__all"]').trigger('click')
+      expect(stores.app!.setMobileOpen).toHaveBeenCalledWith(true)
+      ;(stores.app as { mobileOpen: boolean }).mobileOpen = true
+      await flushPromises()
+      const aside = wrapper.get('aside.sidebar')
+      expect(aside.attributes('role')).toBe('dialog')
+      expect(aside.attributes('aria-modal')).toBe('true')
+      expect(aside.find('.m-grab').exists()).toBe(true)
+      wrapper.unmount()
+    } finally {
+      restore()
+    }
+  })
+
+  it('skips a core page the operator may not open and takes the next entry of the menu', async () => {
+    const restore = asPhoneShell()
+    try {
+      const wrapper = setup('operator', { modules: { dashboard: 'view', accounts: 'view', usage: 'view', users: 'view' } })
+      await flushPromises()
+      expect(tabPaths(wrapper)).toEqual(['/admin/dashboard', '/admin/accounts', '/admin/usage', '/admin/users', '__all'])
+      wrapper.unmount()
+    } finally {
+      restore()
+    }
+  })
+
+  it('has no tab bar on the desktop', async () => {
+    const wrapper = setup('admin')
+    await flushPromises()
+    expect(wrapper.find('.m-tabbar').exists()).toBe(false)
     wrapper.unmount()
   })
 })

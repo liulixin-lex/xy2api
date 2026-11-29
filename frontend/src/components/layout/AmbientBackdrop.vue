@@ -1,5 +1,5 @@
 <template>
-  <div class="app-bg" aria-hidden="true">
+  <div class="app-bg" :data-metric="metric || undefined" aria-hidden="true">
     <div class="bg-1"></div>
     <div class="fx-sky"></div>
     <div class="bg-2"></div>
@@ -17,7 +17,8 @@ import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 
 /**
- * Writes the page's metric onto <html data-metric> and leans the metric's light toward the selected KPI cell: 45% of
+ * Carries the page's metric (data-metric on itself: the light changes colour here, and switching restyles only this
+ * layer, not the document) and leans the metric's light toward the selected KPI cell: 45% of
  * the distance between the cell's centre and the light's resting centre (60% of the viewport's width), as --sp-lean.
  * The CSS moves the light with a 640ms transform; with reduced motion it lands at once.
  */
@@ -43,16 +44,7 @@ function leanSoon() {
   if (!frame) frame = requestAnimationFrame(lean)
 }
 
-watch(
-  metric,
-  (m) => {
-    const root = document.documentElement
-    if (m) root.dataset.metric = m
-    else delete root.dataset.metric
-    void nextTick(leanSoon)
-  },
-  { immediate: true }
-)
+watch(metric, () => void nextTick(leanSoon), { immediate: true })
 
 onMounted(() => {
   window.addEventListener('resize', leanSoon)

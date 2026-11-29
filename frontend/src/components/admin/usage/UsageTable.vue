@@ -117,7 +117,7 @@
               <div
                 v-for="(step, i) in shownModelSteps(row)"
                 :key="i"
-                class="break-all"
+                class="wrap-anywhere"
                 :class="i === 0 ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'"
                 :style="i > 0 && isMappingChain(row) ? `padding-left: ${i * 0.75}rem` : ''"
               ><span v-if="i > 0" class="mr-0.5">↳</span>{{ step }}</div>
@@ -125,7 +125,7 @@
             <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="usage-model-steps">{{ row.model }}</span>
             <div
               v-if="isAdmin && hasModelAudit(row)"
-              class="break-all pl-3 text-[11px]"
+              class="wrap-anywhere pl-3 text-[11px]"
               :class="isLikelyModelVariant(row) ? 'text-amber-600 dark:text-amber-400' : 'text-orange-600 dark:text-orange-400'"
               :title="modelAuditTitle(row, t)"
             >
@@ -155,11 +155,11 @@
         <!-- 两行“入站: … / 上游: …”（上游只有管理端有） -->
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
-            <div class="break-all text-gray-700 dark:text-gray-300">
+            <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
             </div>
-            <div v-if="showUpstreamEndpoint" class="break-all text-gray-700 dark:text-gray-300">
+            <div v-if="showUpstreamEndpoint" class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
             </div>
@@ -455,7 +455,7 @@
           格子和悬停里，档位明细从费用的小图标点开。点按、Enter、Space 都打开同一个明细对话框。
         -->
         <template #cell-created_at="{ row, value }">
-          <div class="flex items-center gap-3 whitespace-nowrap">
+          <div class="relative flex items-center gap-3 whitespace-nowrap">
             <span v-if="isAdmin" class="cell2">
               <span class="cell2__main num">{{ formatListDateTime(value) }}</span>
               <span class="cell2__sub num">#{{ row.id }}</span>
@@ -471,6 +471,17 @@
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
             >{{ t('usage.requestDetail.button') }}</button>
+            <!-- A mouse-first desktop opens the detail with a row click; the keyboard gets this button, a ring round the time. -->
+            <button
+              v-else-if="desktop"
+              type="button"
+              data-testid="usage-detail-open"
+              :data-row-key="rowKey(row)"
+              class="usage-detail-quiet"
+              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
+              aria-haspopup="dialog"
+              @click.stop="openDetail(row)"
+            ></button>
           </div>
         </template>
 
@@ -548,7 +559,7 @@
           <CellEmpty v-else />
         </template>
 
-        <template #empty><EmptyState :message="t('usage.noRecords')" /></template>
+        <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('usage.noRecords') }}</p></template>
       </DataTable>
     </div>
   </div>
@@ -627,7 +638,6 @@ import { formatCompactTokens } from '@/utils/compactNumber'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
 import DataTable from '@/components/common/DataTable.vue'
-import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
@@ -914,6 +924,12 @@ const hideTokenTooltip = () => {
 <style>
 /* Admin two-line cells (redesign): ink by default, status inks only for marks and slow latency. */
 .usage-who { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+/* The keyboard's detail button on a mouse-first desktop (review item 16): it lies over the time cell, takes no room
+   and no clicks (a row click is the mouse's way in), and when focused rings the time it opens, covering nothing. */
+.usage-detail-quiet {
+  all: unset; position: absolute; inset: -4px -6px; border-radius: var(--r-ctl); pointer-events: none;
+}
+.usage-detail-quiet:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .usage-link {
   all: unset; position: relative; cursor: pointer; color: var(--ink-1); overflow-wrap: anywhere;
   text-decoration: underline dashed color-mix(in oklab, var(--ink-3) 70%, transparent); text-underline-offset: 3px;

@@ -179,15 +179,21 @@ function openDrawer(group: number | null, tab: ResilienceTab) {
   drawer.open = true
 }
 
+/** Only the newest read commits (a window change while a refresh is out must not be overwritten by it). */
+let statsSeq = 0
 async function loadStats() {
+  const seq = ++statsSeq
   statsError.value = ''
   loading.value = true
   try {
-    stats.value = await adminAPI.resilience.stats(windowValue.value)
+    const next = await adminAPI.resilience.stats(windowValue.value)
+    if (seq !== statsSeq) return
+    stats.value = next
   } catch (cause) {
+    if (seq !== statsSeq) return
     statsError.value = extractApiErrorMessage(cause, t('admin.resilience.panel.loadFailed'))
   } finally {
-    loading.value = false
+    if (seq === statsSeq) loading.value = false
   }
 }
 

@@ -176,7 +176,7 @@ describe('admin UsageTable tooltip', () => {
         { ...row, request_id: 'off', anthropic_cache_ttl_policy: 'off', anthropic_cache_ttl_applied: false },
         { ...row, request_id: 'history', anthropic_cache_ttl_policy: null, anthropic_cache_ttl_applied: null },
       ], loading: false, columns: [] },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     // Only the billing note about unreported provider TTL buckets may use this namespace.
     const policyText = /usage\.anthropicCacheTTL\.(?!unknownDetail|partialDetail)/
@@ -193,7 +193,7 @@ describe('admin UsageTable tooltip', () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', cache_creation_tokens: 100, cache_ttl_overridden: true }
     const wrapper = mount(UsageTable, {
       props: { data: [row], loading: false, columns: [] },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     const badge = wrapper.findAll('span').find((span) => span.text() === 'usage.cacheTtlOverriddenLabel')
     expect(badge).toBeDefined()
@@ -205,7 +205,7 @@ describe('admin UsageTable tooltip', () => {
     const wrapper = mount(UsageTable, {
       props: { data: [], loading: false, columns: [{ key: 'ip_address', label: 'IP' }] },
       slots: { 'above-table': '<div data-test="anchor" />' },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     const root = wrapper.element as HTMLElement
     const anchor = root.querySelector('[data-test="anchor"]')!
@@ -222,7 +222,7 @@ describe('admin UsageTable tooltip', () => {
         showTokenSpeed: true,
         columns: [{ key: 'latency', label: 'Latency' }],
       },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     // The latency cell's fourth line and the request detail show the same rate.
     expect(wrapper.findAll('[data-testid="usage-token-speed"]').map(cell => cell.text())).toEqual(['50.0 t/s', '—'])
@@ -281,7 +281,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -332,7 +331,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStreamStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -355,7 +353,7 @@ describe('admin UsageTable tooltip', () => {
   ])('shows the stored user rate %s in cost details', async (rate, expected) => {
     const wrapper = mount(UsageTable, {
       props: { data: [{ ...baseImageRow, rate_multiplier: rate }], loading: false, columns: [] },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     const triggers = wrapper.findAll('.group.relative')
     await triggers[triggers.length - 1].trigger('mouseenter')
@@ -428,7 +426,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -474,7 +471,7 @@ describe('admin UsageTable tooltip', () => {
     }
     const wrapper = mount(UsageTable, {
       props: { data: [row], loading: false, columns: [] },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     const triggers = wrapper.findAll('.group.relative')
     await triggers[triggers.length - 1].trigger('mouseenter')
@@ -495,7 +492,7 @@ describe('admin UsageTable tooltip', () => {
         loading: false,
         columns: [],
       },
-      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
     const triggers = wrapper.findAll('.group.relative')
     await triggers[triggers.length - 1].trigger('mouseenter')
@@ -531,7 +528,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -559,7 +555,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -586,7 +581,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -612,7 +606,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -653,7 +646,6 @@ describe('admin UsageTable tooltip', () => {
 			global: {
 				stubs: {
 					DataTable: DataTableStub,
-					EmptyState: true,
 					Icon: true,
 					Teleport: true,
 				},
@@ -727,7 +719,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -771,7 +762,6 @@ describe('admin UsageTable tooltip', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -809,7 +799,6 @@ describe('admin UsageTable request ID column', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -836,7 +825,6 @@ describe('admin UsageTable request ID column', () => {
       global: {
         stubs: {
           DataTable: DataTableStub,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -879,7 +867,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
         loading: false,
         columns: [],
       },
-      global: { stubs: { DataTable: DataTableStubWithIp, EmptyState: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
     expect(wrapper.text()).not.toContain('usage.ipGeo.batchFetch')
   })
@@ -895,7 +883,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
         loading: false,
         columns: [{ key: 'ip_address', label: 'IP' }],
       },
-      global: { stubs: { DataTable: DataTableStubWithIp, EmptyState: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
     expect(wrapper.text()).toContain('usage.ipGeo.pending')
     const button = wrapper.find('button')
@@ -915,7 +903,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
         loading: false,
         columns: [{ key: 'ip_address', label: 'IP' }],
       },
-      global: { stubs: { DataTable: DataTableStubWithIp, EmptyState: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
     await wrapper.find('button').trigger('click')
     expect(ipGeoMocks.fetchBatch).toHaveBeenCalledWith(['8.8.8.8', '1.1.1.1'])
@@ -930,7 +918,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
         loading: false,
         columns: [{ key: 'ip_address', label: 'IP' }],
       },
-      global: { stubs: { DataTable: DataTableStubWithIp, EmptyState: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
     await wrapper.find('button').trigger('click')
     expect(wrapper.emitted('ipGeoBatchFailed')).toHaveLength(1)
@@ -944,7 +932,7 @@ describe('admin UsageTable IP geolocation batch toolbar', () => {
         loading: false,
         columns: [{ key: 'ip_address', label: 'IP' }],
       },
-      global: { stubs: { DataTable: DataTableStubWithIp, EmptyState: true, Teleport: true } },
+      global: { stubs: { DataTable: DataTableStubWithIp, Teleport: true } },
     })
     expect(wrapper.text()).toContain('121.35.47.43')
     expect(wrapper.text()).toContain('CN · Guangdong · Shenzhen')
@@ -993,7 +981,6 @@ describe('admin UsageTable deleted-user badge', () => {
       global: {
         stubs: {
           DataTable: DataTableStubWithUser,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },
@@ -1028,7 +1015,6 @@ describe('admin UsageTable deleted-user badge', () => {
       global: {
         stubs: {
           DataTable: DataTableStubWithUser,
-          EmptyState: true,
           Icon: true,
           Teleport: true,
         },

@@ -43,7 +43,7 @@
     </PageBar>
     <TablePageLayout class="accounts-layout" :class="{ 'is-page-sticky': stickyHead, 'is-head-stuck': stickyHead && headStuck }" table-layout :page-scroll="pageScroll">
       <template #table>
-        <AccountStatusStrip :status="filters.status ?? ''" :total="stripTotal" :counts="statusCounts.counts.value" :overload="statusCounts.overload.value" :scope="stripScope" :roll="rollStrip" @select="setStatusFilter" />
+        <AccountStatusStrip ref="stripRef" :status="filters.status ?? ''" :total="stripTotal" :counts="statusCounts.counts.value" :overload="statusCounts.overload.value" :scope="stripScope" :roll="rollStrip" @select="setStatusFilter" />
         <AccountsToolRow
           v-if="!phone"
           ref="toolRowRef"
@@ -125,6 +125,7 @@
             :virtualize-threshold="50"
             @sort="handleSort"
           >
+            <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('admin.accounts.tableEmpty') }}</p></template>
             <template #header-select>
               <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :indeterminate="someVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
             </template>
@@ -132,7 +133,19 @@
               <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id, $event)" /></label></div>
             </template>
             <template #cell-name="{ row }">
-              <div class="acell"><AccountNameCell :account="row" /></div>
+              <div class="acell acell--name">
+                <!-- The keyboard's way to the drawer (a row click is the mouse's): a ring round the name while focused. -->
+                <button
+                  type="button"
+                  class="acc-open"
+                  :aria-label="t('admin.accountsDesk.drawer.open', { name: row.name })"
+                  aria-haspopup="dialog"
+                  :aria-expanded="drawer.open && drawer.id === row.id ? 'true' : 'false'"
+                  data-test="row-open"
+                  @click.stop="openDrawer(row)"
+                ></button>
+                <AccountNameCell :account="row" />
+              </div>
             </template>
             <template #cell-status="{ row }">
               <div class="acell">
@@ -407,7 +420,7 @@
  * dialogs that edit them (each dialog gets its own snapshot or loads the account).
  */
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { useDebounceFn, useEventListener, useResizeObserver } from '@vueuse/core'
+import { useDebounceFn, useEventListener, useIntersectionObserver, useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import { IQ_RUN_BATCH_LIMIT } from '@/api/admin/accounts'
@@ -575,6 +588,26 @@ const syncedAt = ref<number | null>(null)
 const shownPage = reactive({ page: pagination.page, page_size: pagination.page_size })
 // The quality panel's and the group board's data come with the table's beat (spec 7f-1).
 const schedLayers = useSchedLayerTasks()
+
+// ---- The status strip: the list's total, one total per status under the other filters, the site-wide overload ----
+// Its counts are one of the live table's tasks (they follow the page's auto refresh) and are read only while the strip
+// is on screen.
+const stripRef = ref<{ $el: HTMLElement } | null>(null)
+const stripVisible = ref(true)
+useIntersectionObserver(
+  () => stripRef.value?.$el ?? null,
+  (entries) => {
+    const entry = entries[entries.length - 1]
+    if (entry) stripVisible.value = entry.isIntersecting
+  }
+)
+const dashboardAccess = useAdminPermission('dashboard')
+const statusCounts = useAccountStatusCounts({
+  filters: listFilters,
+  canReadOverload: () => dashboardAccess.canView.value,
+  visible: () => stripVisible.value
+})
+
 const live = useAccountsLiveTable({
   page: () => ({ page: pagination.page, pageSize: pagination.page_size }),
   filters: listFilters,
@@ -596,7 +629,7 @@ const live = useAccountsLiveTable({
   onSynced: (at) => {
     syncedAt.value = at
   },
-  tasks: schedLayers.tasks
+  tasks: [...schedLayers.tasks, statusCounts.task]
 })
 const table = live.table
 schedLayers.bind(table)
@@ -647,25 +680,14 @@ const barStamp = computed(() =>
     : { time: stampTime(new Date(syncedAt.value)), tip: t('admin.accountsDesk.bar.stampTip'), tone: liveStatus.value === 'stale' ? ('warn' as const) : undefined }
 )
 const setLive = (on: boolean) => {
-  if (on) {
-    table.resume()
-    statusCounts.refresh()
-  } else {
-    table.pause()
-  }
+  if (on) table.resume()
+  else table.pause()
 }
 const bulkOn = computed(() => canManage.value && selIds.value.length > 0)
 const filterOptions = useAccountFilterOptions(() => groups.value, () => filters)
 const barChips = computed<BarChip[]>(() => filterOptions.tags.value.map((tag) => ({ key: tag.key, label: filterOptions.label(tag.key), value: tag.text })))
 const removeBarChip = (key: string) => void applyFilters({ ...filters, [FIELD[key as ToolbarFilterKey]]: '' })
 
-// ---- The status strip: the list's total, one total per status under the other filters, the site-wide overload ----
-const dashboardAccess = useAdminPermission('dashboard')
-const statusCounts = useAccountStatusCounts({
-  filters: listFilters,
-  live: () => liveStatus.value !== 'paused',
-  canReadOverload: () => dashboardAccess.canView.value
-})
 /** "All": the list's total, or while a status is the filter, the count of every status under the other filters. */
 const stripTotal = computed(() => (filters.status ? statusCounts.all.value : syncedAt.value === null ? null : total.value))
 /** The filters other than the status, after "All": "OpenAI · 团队 · “gpt”". */
@@ -1372,6 +1394,8 @@ const loadAccountDetails = async (account: Pick<AccountListItem, 'id'>): Promise
   }
 }
 const handleEdit = async (account: Pick<AccountListItem, 'id'>) => {
+  // Every way into the full editor (row button, row menu, drawer, quality panel) needs the manage permission.
+  if (!canManage.value) return
   const detail = await loadAccountDetails(account)
   if (!detail) return
   edAcc.value = detail
@@ -1631,7 +1655,6 @@ onMounted(async () => {
   void reload().finally(() => {
     rollStrip.value = true
   })
-  statusCounts.refresh()
   void loadUpstreamBillingProbeGlobalState()
   cancelModalPrefetch = prefetchWhenIdle([loadCreateAccountModal, loadEditAccountModal], 3000)
   const [proxiesResult, groupsResult] = await Promise.allSettled([adminAPI.proxies.getAll(), adminAPI.groups.getAll()])
@@ -1870,6 +1893,24 @@ onUnmounted(() => cancelModalPrefetch?.())
 .acc-op:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+/* The row's drawer button (review item 16): it lies over the name cell, takes no room and no clicks (the name's link
+   and tip stay the mouse's), and when the keyboard reaches it, rings the name it opens. */
+.acell--name {
+  position: relative;
+}
+.acc-open {
+  position: absolute;
+  inset: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  pointer-events: none;
+}
+.acc-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
 }
 /* The pencil at the prototype's 14px (7i-8). */
 .acc-op--edit svg {

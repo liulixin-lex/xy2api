@@ -13,7 +13,8 @@
     <template #title>{{ row?.model ?? t('admin.insight.usage.drawer.title') }}</template>
     <template #sub>
       <span v-if="row" class="num" data-testid="usage-request-detail-time">{{ formatFullLogTime(row.created_at) }}</span>
-      <span v-if="row"> · {{ row.user?.email || `#${row.user_id}` }} · #{{ row.id }}</span>
+      <!-- a no-break space before each dot keeps it at the end of a line when the line wraps -->
+      <span v-if="row">&nbsp;· {{ row.user?.email || `#${row.user_id}` }}&nbsp;· #{{ row.id }}</span>
     </template>
     <template v-if="row" #header>
       <dl class="dkv" style="--dkv-cols: 4">
@@ -81,7 +82,7 @@
           <span class="dsec__title">{{ t('admin.insight.usage.drawer.latency') }}</span>
           <span class="dsec__read">{{ t('admin.insight.usage.drawer.totalDur') }} <b class="num">{{ formatLatency(row.duration_ms) }}</b></span>
         </div>
-        <div v-if="row.duration_ms != null && row.duration_ms > 0" class="uq-tl">
+        <div v-if="row.duration_ms != null && row.duration_ms > 0" class="uq-tl" :class="{ 'is-near': marksNear }">
           <div class="uq-tl__track">
             <i class="uq-tl__fill" :style="{ width: row.end_to_end_first_output_ms != null ? pc(row.end_to_end_first_output_ms) : '0%' }"></i>
             <span v-if="row.first_token_ms != null" class="uq-tl__mk is-ft" :class="{ 'is-near': marksNear }" :style="{ left: pc(row.first_token_ms) }"><i></i><em>{{ t('admin.insight.usage.drawer.markFirstToken') }}</em></span>
@@ -100,8 +101,13 @@
           <span class="dsec__title">{{ t('admin.insight.usage.drawer.attempts') }}</span>
           <span v-if="attempts?.length" class="dsec__read">{{ t('admin.insight.usage.drawer.attemptsRead', { n: attempts.length, span: formatLatency(attemptSpan) }) }}</span>
         </div>
-        <p v-if="attemptsBusy" class="uq-empty">…</p>
-        <p v-else-if="!attempts?.length" class="uq-empty">{{ t('admin.insight.usage.drawer.attemptsExpired') }}</p>
+        <p v-if="attemptsState === 'loading'" class="uq-empty" role="status">{{ t('admin.insight.usage.kpi.loading') }}</p>
+        <p v-else-if="attemptsState === 'failed'" class="uq-empty uq-empty--err" data-testid="usage-attempts-failed">
+          {{ t('admin.insight.loadFailed') }}
+          <button type="button" class="uq-retry" data-testid="usage-attempts-retry" @click="loadAttempts(row)">{{ t('admin.insight.retry') }}</button>
+        </p>
+        <p v-else-if="attemptsState === 'expired'" class="uq-empty">{{ t('admin.insight.usage.drawer.attemptsExpired') }}</p>
+        <p v-else-if="!attempts?.length" class="uq-empty">{{ t('admin.insight.usage.drawer.attemptsNone') }}</p>
         <div v-else class="uq-wf">
           <div v-for="(a, k) in attempts" :key="a.attempt_id" class="uq-wf__row" :data-tone="outcome(a.outcome).tone">
             <span class="uq-wf__i num">{{ k + 1 }}</span>
@@ -229,8 +235,8 @@ interface Attempt {
   error_class?: string | null
 }
 
-/** The list marks requests with an attempt chain (has_attempts; not in the shared row type yet). */
-const hasAttempts = (r: AdminUsageLog) => (r as AdminUsageLog & { has_attempts?: boolean }).has_attempts === true
+/** The list marks requests with an attempt chain */
+const hasAttempts = (r: AdminUsageLog) => r.has_attempts === true
 
 const props = withDefaults(
   defineProps<{
@@ -310,27 +316,32 @@ async function copy(v: string) {
 }
 
 /* ---------------- attempts ---------------- */
+/*
+ * The chain is kept 7 days (the server answers an empty list past that, and for a request with no samples). Four
+ * states, so a failed lookup (403, network) is never read as expired: loading; failed, with a retry; expired, only when
+ * the request is older than the server's window; ok (a list, possibly empty: "no samples").
+ */
+const ATTEMPT_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 const attempts = shallowRef<Attempt[] | null>(null)
-const attemptsBusy = ref(false)
+const attemptsState = ref<'idle' | 'loading' | 'failed' | 'expired' | 'ok'>('idle')
 let aseq = 0
-watch(
-  () => props.row,
-  async (r) => {
-    const s = ++aseq
-    attempts.value = null
-    if (!r || !hasAttempts(r) || !r.gateway_request_id) return
-    attemptsBusy.value = true
-    try {
-      const { data } = await apiClient.get<Attempt[]>('/admin/usage/attempts', { params: { gateway_request_id: r.gateway_request_id, at: r.created_at } })
-      if (s === aseq) attempts.value = (Array.isArray(data) ? data : []).slice().sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))
-    } catch {
-      if (s === aseq) attempts.value = []
-    } finally {
-      if (s === aseq) attemptsBusy.value = false
-    }
-  },
-  { immediate: true }
-)
+async function loadAttempts(r: AdminUsageLog | null) {
+  const s = ++aseq
+  attempts.value = null
+  attemptsState.value = 'idle'
+  if (!r || !hasAttempts(r) || !r.gateway_request_id) return
+  attemptsState.value = 'loading'
+  try {
+    const { data } = await apiClient.get<Attempt[]>('/admin/usage/attempts', { params: { gateway_request_id: r.gateway_request_id, at: r.created_at } })
+    if (s !== aseq) return
+    const list = (Array.isArray(data) ? data : []).slice().sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at))
+    attempts.value = list
+    attemptsState.value = !list.length && Date.now() - Date.parse(r.created_at) > ATTEMPT_DAYS_MS ? 'expired' : 'ok'
+  } catch {
+    if (s === aseq) attemptsState.value = 'failed'
+  }
+}
+watch(() => props.row, (r) => void loadAttempts(r), { immediate: true })
 const attemptT0 = computed(() => Math.min(...(attempts.value ?? []).map((a) => Date.parse(a.started_at))))
 const attemptSpan = computed(() => {
   const list = attempts.value ?? []

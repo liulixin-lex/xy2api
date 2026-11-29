@@ -3,19 +3,19 @@
     <PageBar
       :title="t('nav.dashboard')"
       :stamp="stamp"
-      :auto-refresh="isPhone ? undefined : auto"
+      :auto-refresh="auto"
       :refresh-interval="REFRESH_MS"
       :refreshing="d.loading.snapshot"
       @update:auto-refresh="auto = $event"
       @refresh="manualRefresh"
     >
-      <template v-if="!isPhone" #scope>
+      <template #scope>
         <InsightRange :model-value="d.S.range" :custom="d.S.custom" :max="today" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
-      <template v-if="!isPhone && d.S.range === 'custom' && d.S.custom" #filters>
+      <template v-if="d.S.range === 'custom' && d.S.custom" #filters>
         <UiChip :label="t('admin.insight.range.custom')" :value="customText" tone="accent" @remove="setRange('today')" />
       </template>
-      <template v-if="!isPhone" #actions>
+      <template #actions>
         <UiButton variant="secondary" icon="grid" :label="t('admin.insight.dash.actions.pricing')" data-testid="dash-pricing" @click="router.push('/admin/groups')" />
         <template v-if="canUseBatchImage">
           <UiButton
@@ -32,31 +32,6 @@
         </template>
       </template>
     </PageBar>
-    <InsightPhoneTools
-      v-if="isPhone"
-      :stamp="stamp?.time"
-      :auto="auto"
-      :interval="REFRESH_MS"
-      :refreshing="d.loading.snapshot"
-      @update:auto="auto = $event"
-      @refresh="manualRefresh"
-    >
-      <InsightRange :model-value="d.S.range" :custom="d.S.custom" :max="today" @update:model-value="setRange" @apply-custom="applyCustom" />
-      <span v-if="d.S.range === 'custom' && d.S.custom" class="insight-mtools__stamp num">{{ customText }}</span>
-      <template #end>
-        <UiButton
-          ref="moreBtn"
-          variant="ghost"
-          icon="more"
-          icon-only
-          :label="t('admin.insight.dash.actions.more')"
-          data-testid="dash-more"
-          aria-haspopup="menu"
-          @click="moreOpen = !moreOpen"
-        />
-        <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" @select="onMore" />
-      </template>
-    </InsightPhoneTools>
 
     <UiPaper class="dash" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="dash-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
@@ -80,7 +55,7 @@
           <span v-for="p in subParts[id]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b>{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
         </template>
         <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
-          <Spark :data="sparkData(id)" :mode="sparkMode" />
+          <Spark :data="sparkData(id)" :cursor="sparkCursor" :mode="sparkMode" />
         </template>
         <template #after-acct>
           <span class="u post kpi__of num">/ {{ full(d.stats.value?.total_accounts, 'requests') }}</span>
@@ -104,12 +79,7 @@
                 <template v-else>
                   <span class="dash-read__v num" :style="{ color: m.ink }">{{ full(readRow[m.field], m.kind) }}</span>
                   <span v-if="readCompare">{{ readRunning ? t('admin.insight.read.yesterdayWhole') : t('admin.insight.read.yesterday') }} <b class="num">{{ compact(readCompare[m.field], m.kind) }}</b></span>
-                  <template v-if="m.id === 'tokens'">
-                    <span>{{ t('admin.insight.read.input') }} <b class="num">{{ compact(readRow.input_tokens, 'tokens') }}</b></span>
-                    <span>{{ t('admin.insight.read.output') }} <b class="num">{{ compact(readRow.output_tokens, 'tokens') }}</b></span>
-                    <span>{{ t('admin.insight.read.cacheRead') }} <b class="num">{{ compact(readRow.cache_read_tokens, 'tokens') }}</b></span>
-                    <span>{{ t('admin.insight.read.cacheWrite') }} <b class="num">{{ compact(readRow.cache_creation_tokens, 'tokens') }}</b></span>
-                  </template>
+                  <InsightTokenParts v-if="m.id === 'tokens'" :row="readRow" :selected="part" @select="setPart" />
                   <span v-else-if="m.id === 'cost'">{{ t('admin.insight.read.standard') }} <b class="num">{{ full(readRow.cost, 'money') }}</b></span>
                   <span v-else>
                     {{ t('admin.insight.read.perMinute') }} <b class="num">{{ full(readRow.requests / readMinutes, 'requests') }}</b>
@@ -150,6 +120,10 @@
               :aria-label="t('admin.insight.dash.models.source')"
               @update:model-value="setSource($event as ModelSource)"
             />
+            <template v-if="dayText">
+              <span class="cell-head__spacer"></span>
+              <span class="dash-days num" data-testid="dash-models-days">{{ dayText }}</span>
+            </template>
           </header>
           <FlowList
             v-if="modelRows.length"
@@ -202,6 +176,7 @@
               {{ t('admin.insight.dash.t12.ranking') }}<Icon name="chevronRight" size="xs" />
             </button>
             <span class="cell-head__spacer"></span>
+            <span v-if="dayText" class="dash-days num" data-testid="dash-ulist-days">{{ dayText }}</span>
             <span v-if="d.siteTotal.value != null" class="dash-ulist__h num"><span>{{ t('admin.insight.dash.t12.site') }}</span><b>{{ compact(d.siteTotal.value, m.kind) }}</b></span>
           </header>
           <div class="dash-ulist__rows" :class="{ 'is-list': d.top.value.mode === 'list' }" role="group" @pointerleave="previewUser = null">
@@ -218,7 +193,7 @@
             >
               <span class="urow__rk num">{{ String(k + 1).padStart(2, '0') }}</span>
               <span class="urow__nm">{{ nameHead(u.name) }}<wbr /><span v-if="nameAt(u.name)" class="urow__at">{{ nameAt(u.name) }}</span></span>
-              <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, cursor: t12Cursor ?? d.view.value.pin, color: m.color }" :max="t12Max" :active="u.id === focusId" />
+              <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, color: m.color }" :cursor="t12Cursor ?? d.view.value.pin" :max="t12Max" :active="u.id === focusId" />
               <span v-else class="urow__bar"><i :style="{ width: `${((u.value ?? 0) / listMax) * 100}%` }"></i></span>
               <span class="urow__v num">{{ compact(u.value, m.kind) }}</span>
               <span class="urow__s num">{{ share(u.value, d.siteTotal.value) }}</span>
@@ -272,7 +247,7 @@
     <DashboardDrawers
       ref="drawers"
       :d="d"
-      :range-text="rangeText"
+      :range-text="dayText || rangeText"
       @open-model="(id) => (openModelId = id)"
       @open-user="(id) => (openUserId = id)"
       @go-usage="goToUserUsage"
@@ -292,7 +267,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
-import InsightPhoneTools from '@/components/admin/insight/InsightPhoneTools.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import UiPaper from '@/components/ui/UiPaper.vue'
 import KpiBand from '@/components/ui/KpiBand.vue'
@@ -304,11 +278,13 @@ import Icon from '@/components/icons/Icon.vue'
 import { AreaChart, FocusLines, Spark, FlowList, type AreaChartData, type FocusLinesData, type FlowRow, type MorphMode, type ReadHow } from '@/components/viz'
 import type { KpiCellDef, MenuItem } from '@/components/ui/types'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
+import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
+import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
 import { usePhone } from '@/components/admin/insight/usePhone'
 import AccountCounts, { type CountItem } from '@/components/admin/dashboard/AccountCounts.vue'
 import DashboardDrawers from '@/components/admin/dashboard/DashboardDrawers.vue'
 import { useDashboard, type ModelSource } from '@/components/admin/dashboard/useDashboard'
-import { elapsedMinutes, hhmm, localDate, shortDay, slotLabels, type Gran, type RangeId, type DateSpan } from '@/components/admin/insight/insightTime'
+import { elapsedMinutes, hhmm, layByKey, localDate, shortDay, slotLabels, type Gran, type RangeId, type DateSpan } from '@/components/admin/insight/insightTime'
 import { METRICS, METRIC_ORDER, axisFormat, compact, duration, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { useAppStore } from '@/stores/app'
@@ -324,17 +300,22 @@ const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 
 const REFRESH_MS = 30_000
 const RANGES: RangeId[] = ['today', 'h24', 'd7', 'd30', 'custom']
-const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : null)
-const qRange = q('range') as RangeId | null
-const qFrom = q('from')
-const qTo = q('to')
+/** The page state the address asks for, normalised (an unknown value falls back as on entry). */
+function stateFromQuery() {
+  const q = (k: string) => (typeof route.query[k] === 'string' ? (route.query[k] as string) : null)
+  const qRange = q('range') as RangeId | null
+  const qFrom = q('from')
+  const qTo = q('to')
+  const range: RangeId = qRange && RANGES.includes(qRange) && (qRange !== 'custom' || (qFrom && qTo)) ? qRange : 'today'
+  return {
+    range,
+    custom: range === 'custom' && qFrom && qTo ? { start: qFrom, end: qTo } : null,
+    metric: (['requests', 'tokens', 'cost'] as const).find((x) => x === q('metric')) ?? 'tokens',
+    source: (['requested', 'upstream', 'mapping'] as const).find((x) => x === q('source')) ?? 'requested'
+  }
+}
 
-const d = useDashboard({
-  range: qRange && RANGES.includes(qRange) && (qRange !== 'custom' || (qFrom && qTo)) ? qRange : 'today',
-  custom: qFrom && qTo ? { start: qFrom, end: qTo } : null,
-  metric: (['requests', 'tokens', 'cost'] as const).find((x) => x === q('metric')) ?? 'tokens',
-  source: (['requested', 'upstream', 'mapping'] as const).find((x) => x === q('source')) ?? 'requested'
-})
+const d = useDashboard(stateFromQuery())
 
 const m = computed(() => METRICS[d.S.metric])
 const st = computed(() => d.stats.value)
@@ -357,6 +338,29 @@ function writeQuery() {
   if (d.S.source !== 'requested') query.source = d.S.source
   void router.replace({ query })
 }
+/*
+ * The same page can be reached again with another address (a link or router.push to /admin/dashboard?…): the view
+ * is reused, so the state follows the address. The page's own writes come back here equal and change nothing.
+ */
+const ownPath = route.path
+watch(
+  () => [route.path, route.query.range, route.query.from, route.query.to, route.query.metric, route.query.source],
+  () => {
+    if (route.path !== ownPath) return
+    const next = stateFromQuery()
+    const c = d.S.custom
+    const rangeMoved = next.range !== d.S.range || next.custom?.start !== c?.start || next.custom?.end !== c?.end
+    if (next.metric !== d.S.metric) setMetric(next.metric, false)
+    if (next.source !== d.S.source) d.S.source = next.source
+    if (rangeMoved) {
+      userChange()
+      d.S.range = next.range
+      d.S.custom = next.custom
+      d.S.gran = null
+      reloadRange()
+    }
+  }
+)
 
 /* ---------------- animation modes ---------------- */
 const chartMode = ref<MorphMode>('grow')
@@ -369,6 +373,12 @@ function userChange() {
 }
 
 /* ---------------- controls ---------------- */
+/** Reloads the range's data and says so when the new range could not be read (its old figures are gone). */
+function reloadRange() {
+  void d.loadRange().then(() => {
+    if (d.failed.snapshot) appStore.showError(t('admin.dashboard.failedToLoad'))
+  })
+}
 function setRange(r: RangeId) {
   if (r === d.S.range && r !== 'custom') return
   userChange()
@@ -376,7 +386,7 @@ function setRange(r: RangeId) {
   d.S.gran = null
   if (r !== 'custom') d.S.custom = null
   writeQuery()
-  void d.loadRange()
+  reloadRange()
 }
 function applyCustom(span: DateSpan) {
   userChange()
@@ -384,21 +394,21 @@ function applyCustom(span: DateSpan) {
   d.S.range = 'custom'
   d.S.gran = null
   writeQuery()
-  void d.loadRange()
+  reloadRange()
 }
 function setGran(g: Gran) {
-  if (g === d.gran.value) return
+  if (g === d.gran.value || d.S.range === 'h24') return
   userChange()
   d.S.gran = g
-  void d.loadRange()
+  reloadRange()
 }
-function setMetric(id: InsightMetric) {
+function setMetric(id: InsightMetric, write = true) {
   if (id === d.S.metric) return
   userChange()
   sparkMode.value = 'none'
   d.S.metric = id
   d.S.focus = null
-  writeQuery()
+  if (write) writeQuery()
 }
 function setSource(src: ModelSource) {
   d.S.source = src
@@ -413,10 +423,16 @@ const rangeText = computed(() => {
   if (d.S.range === 'custom') return customText.value
   return t(`admin.insight.range.${d.S.range}`)
 })
+// The last 24 hours read by hour only: by day they would be two calendar days.
 const granOptions = computed(() => [
   { value: 'hour' as Gran, label: t('admin.insight.gran.hour') },
-  { value: 'day' as Gran, label: t('admin.insight.gran.day') }
+  { value: 'day' as Gran, label: t('admin.insight.gran.day'), disabled: d.S.range === 'h24' }
 ])
+/*
+ * The model list, the Top 12 and its ranking, the account cost and the drawers read whole dates (their endpoints take
+ * no hours): on the last 24 hours that is yesterday and today, written beside them; the chart and KPIs are the 24 hours.
+ */
+const dayText = computed(() => (d.S.range === 'h24' ? `${shortDay(d.span.value.start)} – ${shortDay(d.span.value.end)}` : ''))
 const sourceOptions = computed(() => [
   { value: 'requested' as ModelSource, label: t('admin.insight.dash.models.requested') },
   { value: 'upstream' as ModelSource, label: t('admin.insight.dash.models.upstream') },
@@ -460,14 +476,12 @@ function manualRefresh() {
 const moreBtn = ref<InstanceType<typeof UiButton> | null>(null)
 const moreAnchor = computed(() => (moreBtn.value?.$el as HTMLElement | undefined) ?? null)
 const moreOpen = ref(false)
-/** Batch images (behind its permission); on a phone the tool row also folds group pricing in here. */
-const moreItems = computed<MenuItem[]>(() => [
-  ...(isPhone.value ? [{ key: 'pricing', label: t('admin.insight.dash.actions.pricing'), icon: 'grid' as const }] : []),
-  ...(canUseBatchImage.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : [])
-])
+/** Batch images (behind its permission) */
+const moreItems = computed<MenuItem[]>(() =>
+  canUseBatchImage.value ? [{ key: 'batch', label: t('admin.insight.dash.actions.batchImage'), icon: 'sparkles' as const }] : []
+)
 function onMore(item: MenuItem) {
   if (item.key === 'batch') void router.push('/batch-image')
-  else if (item.key === 'pricing') void router.push('/admin/groups')
 }
 
 /* ---------------- KPI band ---------------- */
@@ -525,7 +539,7 @@ const subParts = computed<Record<InsightMetric, Array<{ k: string; v: string; q?
     ],
     cost: [
       { k: t('admin.insight.kpi.standard'), v: compact(reading ? (hoverRow.value?.cost ?? null) : d.sums.value.cost, 'money') },
-      { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: reading ? t('admin.insight.kpi.rangeOnly') : undefined, dim: reading }
+      { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: reading ? t('admin.insight.kpi.rangeOnly') : dayText.value || undefined, dim: reading }
     ]
   }
 })
@@ -559,14 +573,10 @@ const acctItems = computed<CountItem[]>(() => {
 
 function sparkData(id: InsightMetric) {
   const v = d.view.value
-  return {
-    values: d.loading.first ? [] : d.series(id),
-    slots: v.times.length,
-    partial: v.partial,
-    color: METRICS[id].color,
-    cursor: hover.value >= 0 ? hover.value : v.pin
-  }
+  return { values: d.loading.first ? [] : d.series(id), slots: v.times.length, partial: v.partial, color: METRICS[id].color }
 }
+/** The KPI sparks' dot: the main chart's cursor, else the pinned bucket */
+const sparkCursor = computed(() => (hover.value >= 0 ? hover.value : d.view.value.pin))
 
 /* ---------------- main chart ---------------- */
 const compareSeries = computed(() => {
@@ -575,9 +585,40 @@ const compareSeries = computed(() => {
   const f = m.value.field
   return rows.map((r) => (r ? (r[f] ?? null) : null))
 })
+/** Under the Token metric, the part drawn instead of the total (the read-out row's toggles); null is the total. */
+const part = ref<TokenPart | null>(null)
+function setPart(p: TokenPart | null) {
+  userChange()
+  part.value = p
+}
+watch(() => d.S.metric, (id) => id !== 'tokens' && (part.value = null))
+const partView = computed(() => (m.value.id === 'tokens' && part.value ? partChart(d.view.value.live, part.value) : null))
 const trendData = computed<AreaChartData>(() => {
   const v = d.view.value
   const kind = m.value.kind
+  const pv = partView.value
+  if (pv) {
+    const rows = d.compareRows.value
+    return {
+      values: d.loading.first ? [] : pv.values,
+      overlays: pv.overlays,
+      slots: v.times.length,
+      times: v.times,
+      bucketMs: v.bucketMs,
+      labels: labels.value.full,
+      tickLabels: labels.value.ticks,
+      unit: v.gran,
+      maxTicks: isPhone.value ? 5 : v.gran === 'day' ? 10 : 12,
+      color: pv.color,
+      partial: v.partial,
+      limit: v.limit,
+      pin: v.pin,
+      compare: rows ? rows.map((r) => partValue(r, part.value!)) : null,
+      fmtY: pv.fmtY,
+      fmtChip: pv.fmtChip,
+      ariaLabel: `${t('admin.insight.dash.trend')} · ${t('admin.insight.read.parts')}`
+    }
+  }
   return {
     values: d.loading.first ? [] : d.series(d.S.metric),
     slots: v.times.length,
@@ -695,21 +736,11 @@ const t12Series = computed(() => {
   const v = d.view.value
   if (T.mode === 'lines') return T.users.map((u) => ({ id: u.id, name: u.name, values: u.values ?? [] }))
   if (T.mode === 'list' && focusUser.value && d.focusTrend.value) {
-    const by = new Map(d.focusTrend.value.map((p) => [p.date, p]))
-    const rows = buildRowsFor(by)
+    const rows = layByKey(v.times, v.gran, d.focusTrend.value, (p) => p.date).map((p) => p?.requests ?? null)
     return [{ id: focusUser.value.id, name: focusUser.value.name, values: rows.slice(0, v.limit + 1) }]
   }
   return []
 })
-function buildRowsFor(by: Map<string, { requests: number }>) {
-  const v = d.view.value
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return v.times.map((tm) => {
-    const x = new Date(tm)
-    const key = `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}${v.gran === 'hour' ? ` ${pad(x.getHours())}:00` : ''}`
-    return by.get(key)?.requests ?? null
-  })
-}
 const focusSeries = computed(() => t12Series.value.find((s) => s.id === focusId.value) ?? null)
 const t12Title = computed(() => {
   const name = d.S.metric === 'cost' ? t('admin.insight.metric.actual') : t(`admin.insight.metric.${d.S.metric}`)

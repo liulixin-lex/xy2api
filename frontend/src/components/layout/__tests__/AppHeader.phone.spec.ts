@@ -1,0 +1,138 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, nextTick, provide, reactive, ref } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createShellBar, SHELL_BAR_KEY } from '../shellBar'
+
+const stores = vi.hoisted(() => ({
+  auth: null as null | Record<string, unknown>,
+  app: null as null | Record<string, unknown>
+}))
+const route = vi.hoisted(() => ({ name: 'Accounts', path: '/admin/accounts', meta: { titleKey: 'nav.accounts', descriptionKey: 'nav.accountsDescription' } as Record<string, unknown>, params: {} }))
+
+vi.mock('vue-i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-i18n')>()),
+  useI18n: () => ({ t: (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key) })
+}))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }), RouterLink: { props: ['to'], template: '<a><slot /></a>' } }))
+vi.mock('@/stores', () => ({
+  useAuthStore: () => stores.auth,
+  useAppStore: () => stores.app,
+  useOnboardingStore: () => ({ replay: vi.fn() }),
+  useSubscriptionStore: () => ({ hasActiveSubscriptions: false })
+}))
+vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => ({ customMenuItems: [] }) }))
+vi.mock('@/router/title', () => ({ resolveRouteMetaKeys: (r: { meta: Record<string, string> }) => ({ titleKey: r.meta.titleKey, descriptionKey: r.meta.descriptionKey }) }))
+vi.mock('@/components/common/AnnouncementBell.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/SubscriptionProgressMini.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/LocaleSwitcher.vue', () => ({ default: { render: () => null } }))
+
+import AppHeader from '../AppHeader.vue'
+import PageBar from '../PageBar.vue'
+
+function setupStores() {
+  stores.auth = reactive({
+    user: { id: 1, username: 'operator', email: 'op@example.com', role: 'admin', balance: 12.5, frozen_balance: 2 },
+    isAdmin: true,
+    isSimpleMode: false,
+    logout: vi.fn()
+  })
+  stores.app = reactive({
+    contactInfo: '',
+    docUrl: '',
+    cachedPublicSettings: {},
+    toggleMobileSidebar: vi.fn()
+  })
+}
+
+/** The layout's part: the shared bar state, the header, and a page with a PageBar. */
+function mountShell(page: () => ReturnType<typeof h> | null) {
+  const Shell = defineComponent({
+    setup() {
+      provide(SHELL_BAR_KEY, createShellBar())
+      return () => h('div', [h(AppHeader), h('main', [page()])])
+    }
+  })
+  return mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+}
+
+const mounted: Array<{ unmount: () => void }> = []
+beforeEach(() => setupStores())
+afterEach(() => {
+  mounted.splice(0).forEach((w) => w.unmount())
+  document.body.innerHTML = ''
+})
+
+/** A viewport where the phone shell is on: the desktop's min-width query answers no. */
+function phoneViewport() {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => ({
+    matches: !/min-width:\s*821px/.test(query),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn()
+  }) as unknown as MediaQueryList)
+}
+afterEach(() => vi.restoreAllMocks())
+
+describe('the floating bar on a phone', () => {
+  it('keeps the avatar alone among the tools', async () => {
+    phoneViewport()
+    const w = mountShell(() => null)
+    mounted.push(w)
+    await flushPromises()
+    const tools = w.get('.tbar')
+    expect(tools.find('[data-test="open-user-menu"]').exists()).toBe(true)
+    expect(tools.find('[data-test="open-command-palette"]').exists()).toBe(false)
+    expect(tools.find('[data-test="header-balance"]').exists()).toBe(false)
+    expect(tools.find('[data-test="open-appearance"]').exists()).toBe(false)
+  })
+
+  it('folds to one line and opens in place from its arrow or the range; Esc and a press outside fold it', async () => {
+    phoneViewport()
+    const w = mountShell(() =>
+      h(PageBar, { autoRefresh: false, stamp: '09:41' }, { scope: () => h('div', { class: 'the-scope' }, 'today'), actions: () => h('button', { class: 'btn btn--secondary' }, 'act') })
+    )
+    mounted.push(w)
+    await flushPromises()
+    const bar = () => w.get('.cbar')
+    expect(bar().classes()).not.toContain('m-open')
+    await w.get('[data-test="bar-expand"]').trigger('click')
+    expect(bar().classes()).toContain('m-open')
+    expect(w.get('[data-test="bar-expand"]').attributes('aria-expanded')).toBe('true')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await nextTick()
+    expect(bar().classes()).not.toContain('m-open')
+
+    // folded, a press on the range opens the bar and does not reach the range
+    const picked = vi.fn()
+    w.get('.the-scope').element.addEventListener('click', picked)
+    await w.get('.the-scope').trigger('click')
+    expect(bar().classes()).toContain('m-open')
+    expect(picked).not.toHaveBeenCalled()
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(bar().classes()).not.toContain('m-open')
+  })
+
+  it('drops the bulk bar into the dock on the bottom edge; the bar keeps its own content', async () => {
+    phoneViewport()
+    const bulk = ref(false)
+    const w = mountShell(() => h(PageBar, { bulk: bulk.value }, { bulk: () => h('div', { class: 'the-bulk' }, 'selected') }))
+    mounted.push(w)
+    await flushPromises()
+    const dock = () => document.querySelector<HTMLElement>('[data-test="bulk-dock"]')!
+    expect(dock()).not.toBeNull()
+    expect(dock().classList.contains('is-on')).toBe(false)
+    bulk.value = true
+    await flushPromises()
+    expect(dock().classList.contains('is-on')).toBe(true)
+    expect(dock().querySelector('.the-bulk')).not.toBeNull()
+    expect(w.find('.cbar .cbar__bulk').exists()).toBe(false)
+    expect(w.get('.cbar__main').attributes('inert')).toBeUndefined()
+  })
+})

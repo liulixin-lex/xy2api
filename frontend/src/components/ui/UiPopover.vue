@@ -1,16 +1,21 @@
 <template>
   <Teleport to="body">
+    <!-- A phone: the popover is a bottom sheet over a mist; a tap on the mist only closes it (it takes the click that
+         would otherwise land on the page below) -->
+    <div v-if="rendered && phone" class="m-pop-scrim" :class="{ 'is-on': shown }" :style="{ zIndex }" :data-metric="shellMetric || undefined" aria-hidden="true" @click="close"></div>
     <div
       v-if="rendered"
       ref="panel"
       class="pop"
       :class="[{ 'is-open': shown, 'is-above': above, 'pop--pad': padded }, panelClass]"
+      :data-metric="shellMetric || undefined"
       :role="role"
       :aria-label="ariaLabel"
       tabindex="-1"
       :style="{ left: `${pos.left}px`, top: `${pos.top}px`, zIndex: zIndex, minWidth: minWidth ? `${minWidth}px` : undefined }"
       @keydown="onKeydown"
     >
+      <UiSheetGrab v-if="phone" :sheet="panel" :enabled="open" @close="close" />
       <slot />
     </div>
   </Teleport>
@@ -31,6 +36,9 @@ import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { isMotionReduced } from '@/composables/useAppearance'
 import { watchLens } from '@/utils/liquidGlass'
+import UiSheetGrab from './UiSheetGrab.vue'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 
 const props = withDefaults(
   defineProps<{
@@ -54,6 +62,10 @@ const GAP = 6
 const EXIT_MS = 180
 
 const panel = ref<HTMLElement | null>(null)
+/** A phone (≤820px): the popover rises from the bottom edge (theme/phone.css) */
+const phone = usePhoneShell()
+/** The page's metric: the glass takes its light (mounted on body, away from the page's own) */
+const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
 const shown = ref(false)
 const above = ref(false)

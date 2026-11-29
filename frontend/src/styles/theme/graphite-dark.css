@@ -109,7 +109,7 @@
   --halo-day-warm: oklch(.62 .07 55);
 }
 /* 没有指标的页面（账号、运维）：光晕不借 Token 绿，换成夜空蓝（K2 研究5；浅色同名规则在 graphite-light.css） */
-:root[data-palette="graphite"][data-theme="dark"][data-material="halo"]:is([data-page="accounts"], [data-page="ops"]):not([data-metric]) .app-bg .bg-2::before { --hc: var(--halo-day); }
+:root[data-palette="graphite"][data-theme="dark"][data-material="halo"]:is([data-page="accounts"], [data-page="ops"]) .app-bg:not([data-metric]) .bg-2::before { --hc: var(--halo-day); }
 
 /* ---------------------------------------------------------------------
    材质 halo 在石墨深色下：纸有厚度（顶边高光 + 外圈黑 + 深投影），顶部落一层极淡的光；

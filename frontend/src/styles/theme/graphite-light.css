@@ -153,7 +153,7 @@
   --halo-a: .42;
 }
 /* 没有指标的页面（账号、运维）：光晕不借 Token 绿，换成冷白日光；Token 绿只在真的在看 Token 时出现 */
-:root[data-palette="graphite"]:not([data-theme="dark"])[data-material="halo"]:is([data-page="accounts"], [data-page="ops"]):not([data-metric]) .app-bg .bg-2::before { --hc: var(--halo-day); }
+:root[data-palette="graphite"]:not([data-theme="dark"])[data-material="halo"]:is([data-page="accounts"], [data-page="ops"]) .app-bg:not([data-metric]) .bg-2::before { --hc: var(--halo-day); }
 
 /* 透明度降级：浮条、侧栏、KPI 带全部实色；光晕留在底上，层次靠纸的投影 */
 :root[data-palette="graphite"]:not([data-theme="dark"])[data-material="halo"][data-transparency="reduce"] {

@@ -5,6 +5,8 @@
    ===================================================================== */
 
 .ops-page { --ops-split: minmax(0, 3fr) minmax(0, 1.5fr); }
+/* The still paper shown until the settings allow the board (no card reads before then). */
+.ops-wait { min-height: 640px; }
 
 /* The bar's chip keeps its width, so the bar's fit pass sees it and folds the other parts first (the shared
    .cbar__filters shrinks and clips; see the 2B report). Scoped to this page. */
@@ -90,17 +92,6 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-dim { color: var(--ink-3); }
 .ops-small { font-size: var(--fs-micro); margin-left: 8px; }
 .ops-banner { margin: 0 0 12px; padding: 10px var(--cell-pad-x); font-size: var(--fs-small); color: var(--err-ink); background: var(--err-soft); border-radius: var(--r-ctl); }
-/* Tool row below 1280: the range, the filter and a "more" menu (a phone adds updated-at, auto and refresh); chips on their own line */
-.ops-mbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px; margin: 0 0 12px; }
-.ops-mbar__chips { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-/* the phone's range pill: the segmented control's chosen thumb, with a chevron */
-.ops-mbar__range { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 14px; border-radius: var(--seg-thumb-radius, 999px); background: var(--seg-thumb-bg, var(--ink-1)); color: var(--seg-thumb-ink, var(--ink-inverse)); font-size: var(--fs-small); font-weight: var(--fw-medium); }
-.ops-mbar__range:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.ops-mbar__stamp { margin-right: 4px; font-size: var(--fs-small); color: var(--ink-3); }
-.ops-mbar .is-spinning .ic { animation: ops-spin 0.9s linear infinite; }
-@keyframes ops-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ops-mbar .is-spinning .ic { animation: none; } }
-
 /* the head's read-out (never a floating tip) */
 .ops-read { gap: 6px 16px; }
 .ops-read > span { white-space: nowrap; }

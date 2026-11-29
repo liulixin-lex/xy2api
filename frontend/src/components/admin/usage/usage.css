@@ -28,6 +28,11 @@
 .ux-row { display: grid; grid-template-columns: var(--ux-split); }
 .ux-cell { min-width: 0; position: relative; }
 .ux-cell + .ux-cell { border-left: 1px solid var(--line); }
+/* Narrow desktop: the distribution goes under the chart at full width (as the dashboard's model flow). */
+@container maincol (max-width: 999px) {
+  .ux-row { grid-template-columns: minmax(0, 1fr); }
+  .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
+}
 .ux-trend__head { min-height: 50px; }
 .ux-read { gap: 6px 16px; }
 .ux-read > span { white-space: nowrap; }
@@ -69,6 +74,11 @@
 
 /* ---------- request drawer ---------- */
 .uq-empty { margin: 4px 0 8px; color: var(--ink-3); font-size: var(--fs-small); }
+.uq-empty--err { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
+.uq-retry { all: unset; cursor: pointer; color: var(--accent-ink); font-weight: var(--fw-medium); padding: 2px 6px; border-radius: var(--r-ctl); }
+.uq-retry:hover { background: var(--surface-hover); }
+.uq-retry:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (pointer: coarse) { .uq-retry { padding: 12px 10px; } }
 .uq-dkv { margin-top: 12px; }
 .uq-dkv dd.uq-sub { margin-top: 2px; font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-chain { display: flex; align-items: stretch; gap: 0; }
@@ -90,6 +100,8 @@
 .uq-tl__mk em { position: absolute; bottom: 9px; left: 0; transform: translateX(-50%); font-style: normal; font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
 .uq-tl__mk.is-e2e em { color: var(--ink-1); }
 .uq-tl__mk.is-near em { bottom: 22px; }
+/* The lifted label needs the room above the track too, or it runs into the section's head. */
+.uq-tl.is-near { padding-top: 38px; }
 .uq-tl__axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-wf { display: flex; flex-direction: column; }
 .uq-wf__row { display: grid; grid-template-columns: 18px minmax(0, 1.1fr) minmax(0, 1.4fr) 64px; align-items: center; column-gap: 12px; min-height: 48px; border-top: 1px solid var(--line); }
@@ -151,6 +163,9 @@
   .uq-link { flex: 0 0 14px; width: 1px; height: 14px; align-self: center; }
   .uq-link::after { right: -3px; top: auto; bottom: 0; border: 3.5px solid transparent; border-top: 5px solid var(--line-strong); border-bottom: 0; }
 }
+
+/* The list's header row at the header token's height, as the accounts list (DataTable's own py-3 makes it 45px). */
+.ux-list thead th { height: var(--header-height); padding-top: 0 !important; padding-bottom: 0 !important; }
 
 /* ---------- the list's rows: two-line cells, prototype density (≥1024) ---------- */
 @media (min-width: 1024px) {

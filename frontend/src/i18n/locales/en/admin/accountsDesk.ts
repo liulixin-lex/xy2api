@@ -40,6 +40,7 @@ export default {
       overLimit: 'Error rate above the {limit} reference of "{group}"'
     },
     drawer: {
+      open: 'Open the details of {name}',
       tabs: {
         overview: 'Overview',
         quality: 'Quality',
@@ -134,7 +135,11 @@ export default {
         full: 'Full edit',
         noGroups: 'No groups to choose',
         otherPlatform: 'Other platform',
-        mixedConfirm: 'The groups include another platform; confirm to save'
+        mixedConfirm: 'The groups include another platform; confirm to save',
+        conflict: '{fields} changed elsewhere meanwhile; saving overwrites it',
+        overwrite: 'Overwrite',
+        partSaved: '{fields} saved; scheduling not saved: {reason}',
+        listJoin: ', '
       }
     }
   }

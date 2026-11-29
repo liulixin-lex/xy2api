@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { effectScope, nextTick, reactive } from 'vue'
+import { effectScope, reactive, ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 
 const { countAccounts, getStats } = vi.hoisted(() => ({ countAccounts: vi.fn(), getStats: vi.fn() }))
@@ -32,7 +32,7 @@ describe('useAccountStatusCounts', () => {
 
   it('counts each status under the other filters and reads the overload apart', async () => {
     const filters = reactive({ platform: 'openai', status: 'error' })
-    const state = scope.run(() => useAccountStatusCounts({ filters: () => filters, live: () => true, canReadOverload: () => true }))!
+    const state = scope.run(() => useAccountStatusCounts({ filters: () => filters, canReadOverload: () => true, visible: () => true }))!
     state.refresh()
     await flushPromises()
     expect(countAccounts).toHaveBeenCalledTimes(RUN)
@@ -43,45 +43,66 @@ describe('useAccountStatusCounts', () => {
     expect(state.overload.value).toBe(1)
   })
 
-  it('counts again once a filter settles, not for the status alone, and keeps a failed count', async () => {
+  it("runs as the live table's task: after a load under new filters, not for a page turn within the beat", async () => {
     const filters = reactive({ platform: '', status: '' })
-    const state = scope.run(() => useAccountStatusCounts({ filters: () => filters, live: () => true, canReadOverload: () => false }))!
-    state.refresh()
-    await flushPromises()
+    const state = scope.run(() => useAccountStatusCounts({ filters: () => filters, canReadOverload: () => false, visible: () => true }))!
+    const run = () => state.task.run(new AbortController().signal)
+    expect(state.task.intervalMs).toBe(30_000)
+    await run()
+    expect(countAccounts).toHaveBeenCalledTimes(RUN)
+
+    // the same filters (a page turn, the status alone) within the beat: nothing new to count
     countAccounts.mockClear()
     filters.status = 'error'
-    await nextTick()
-    vi.advanceTimersByTime(400)
-    await flushPromises()
+    await run()
     expect(countAccounts).not.toHaveBeenCalled()
 
-    countAccounts.mockImplementation(async (f: { status: string }) => {
+    // a filter: counted again; a count that failed reads "—" (null), never the old filters' number
+    countAccounts.mockImplementation(async (f: { status?: string }) => {
       if (f.status === 'active') throw new Error('down')
-      return TOTALS[f.status]
+      return f.status ? TOTALS[f.status] : ALL
     })
     filters.platform = 'openai'
-    await nextTick()
-    vi.advanceTimersByTime(299)
-    expect(countAccounts).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(1)
-    await flushPromises()
+    await run()
     expect(countAccounts).toHaveBeenCalledTimes(RUN)
-    // New filters: a count that failed reads "—" (null), never the old filters' number.
     expect(state.counts.value.active).toBeNull()
     expect(state.counts.value.error).toBe(2)
     // No dashboard access: no overload request.
     expect(getStats).not.toHaveBeenCalled()
     expect(state.overload.value).toBeNull()
+
+    // the beat, the same filters: counted again
+    countAccounts.mockClear()
+    vi.advanceTimersByTime(30_000)
+    await run()
+    expect(countAccounts).toHaveBeenCalledTimes(RUN)
   })
 
-  it('refreshes every 30 s while live, and not while paused', async () => {
-    let live = true
-    scope.run(() => useAccountStatusCounts({ filters: () => ({}), live: () => live, canReadOverload: () => true }))
-    vi.advanceTimersByTime(30_000)
+  it('drops an answer the live table aborted (a newer load started)', async () => {
+    const state = scope.run(() => useAccountStatusCounts({ filters: () => ({}), canReadOverload: () => false, visible: () => true }))!
+    const ctl = new AbortController()
+    const pending = state.task.run(ctl.signal)
+    ctl.abort()
+    await pending
+    expect(state.counts.value.active).toBeNull()
+  })
+
+  it('reads only while the strip is on screen; a read owed meanwhile is made once it is back', async () => {
+    const visible = ref(false)
+    const state = scope.run(() => useAccountStatusCounts({ filters: () => ({}), canReadOverload: () => true, visible: () => visible.value }))!
+    await state.task.run(new AbortController().signal)
+    state.refresh()
+    await flushPromises()
+    expect(countAccounts).not.toHaveBeenCalled()
+    expect(getStats).not.toHaveBeenCalled()
+    visible.value = true
     await flushPromises()
     expect(countAccounts).toHaveBeenCalledTimes(RUN)
-    live = false
-    vi.advanceTimersByTime(30_000)
+    expect(getStats).toHaveBeenCalledTimes(1)
+    // nothing owed: coming back again reads nothing
+    visible.value = false
+    await flushPromises()
+    visible.value = true
     await flushPromises()
     expect(countAccounts).toHaveBeenCalledTimes(RUN)
   })

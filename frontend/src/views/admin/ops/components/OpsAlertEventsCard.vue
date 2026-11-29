@@ -405,33 +405,49 @@ function formatDimensionsSummary(event: AlertEvent): string {
   return parts.length ? parts.join(' ') : '-'
 }
 
+/*
+ * The drawer walks events quickly (next / previous, J / K), so every read for it is claimed by a ticket: a detail or
+ * history answer lands only if it is still the newest one asked for and its event is still the one open. Closing or
+ * moving on voids the tickets; the actions capture their event when pressed.
+ */
+let detailTicket = 0
+let historyTicket = 0
+
 function closeDetail() {
+  detailTicket++
+  historyTicket++
   showDetail.value = false
   selected.value = null
   history.value = []
+  detailLoading.value = false
+  historyLoading.value = false
 }
 
 async function openDetail(row: AlertEvent) {
+  const ticket = ++detailTicket
   showDetail.value = true
   selected.value = row
+  history.value = []
   detailLoading.value = true
-  historyLoading.value = true
 
+  const history$ = loadHistory()
   try {
     const detail = await opsAPI.getAlertEvent(row.id)
+    if (ticket !== detailTicket || selected.value?.id !== row.id) return
     selected.value = detail
   } catch (err: any) {
+    if (ticket !== detailTicket) return
     console.error('[OpsAlertEventsCard] Failed to load alert detail', err)
     appStore.showError(err?.response?.data?.detail || t('admin.ops.alertEvents.detail.loadFailed'))
   } finally {
-    detailLoading.value = false
+    if (ticket === detailTicket) detailLoading.value = false
   }
-
-  await loadHistory()
+  await history$
 }
 
 async function loadHistory() {
   const ev = selected.value
+  const ticket = ++historyTicket
   if (!ev) {
     history.value = []
     historyLoading.value = false
@@ -451,6 +467,7 @@ async function loadHistory() {
       group_id: groupId,
       status: ''
     })
+    if (ticket !== historyTicket || selected.value?.id !== ev.id) return
 
     // Best-effort: narrow to same rule_id + dimensions
     history.value = items.filter((it) => {
@@ -463,10 +480,11 @@ async function loadHistory() {
       return (g1 ?? null) === (g2 ?? null)
     })
   } catch (err: any) {
+    if (ticket !== historyTicket) return
     console.error('[OpsAlertEventsCard] Failed to load alert history', err)
     history.value = []
   } finally {
-    historyLoading.value = false
+    if (ticket === historyTicket) historyLoading.value = false
   }
 }
 
@@ -508,17 +526,21 @@ async function silenceAlert() {
 }
 
 async function manualResolve() {
-  if (!selected.value) return
+  const ev = selected.value
+  if (!ev) return
   if (detailActionLoading.value) return
   detailActionLoading.value = true
   try {
-    await opsAPI.updateAlertEventStatus(selected.value.id, 'manual_resolved')
+    await opsAPI.updateAlertEventStatus(ev.id, 'manual_resolved')
     appStore.showSuccess(t('admin.ops.alertEvents.detail.manualResolvedSuccess'))
 
-    // Refresh detail + first page to reflect new status
-    const detail = await opsAPI.getAlertEvent(selected.value.id)
-    selected.value = detail
+    // Refresh the list, and the detail and history if the drawer still shows this event
     await loadFirstPage()
+    if (selected.value?.id !== ev.id) return
+    const ticket = ++detailTicket
+    const detail = await opsAPI.getAlertEvent(ev.id)
+    if (ticket !== detailTicket || selected.value?.id !== ev.id) return
+    selected.value = detail
     await loadHistory()
   } catch (err: any) {
     console.error('[OpsAlertEventsCard] Failed to resolve alert', err)

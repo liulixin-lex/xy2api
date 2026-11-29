@@ -50,6 +50,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+/** The next animation frame (the thumb is measured there) */
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
 describe('UiSegmented · rendering', () => {
   it('is a radiogroup of its options with a roving tab stop', () => {
     const w = seg({ ariaLabel: 'Range' })
@@ -146,6 +149,9 @@ describe('UiSegmented · thumb', () => {
 
     await radios(w)[3].trigger('click')
     await nextTick()
+    // measured in the next frame, with that frame's layout
+    expect(thumb.style.transform).toBe('translateX(0px)')
+    await frame()
     expect(thumb.style.transform).toBe('translateX(180px)')
   })
 
@@ -156,7 +162,7 @@ describe('UiSegmented · thumb', () => {
     html.dataset.motion = 'full'
     const w = seg()
     await radios(w)[1].trigger('click')
-    await nextTick()
+    await frame()
     expect(animate).toHaveBeenCalledTimes(1)
     expect(animate.mock.calls[0]).toEqual([
       [{ transform: 'translateX(0px) scaleX(1)' }, { transform: 'translateX(60px) scaleX(1)' }],
@@ -165,7 +171,7 @@ describe('UiSegmented · thumb', () => {
 
     html.dataset.motion = 'reduce'
     await radios(w)[0].trigger('click')
-    await nextTick()
+    await frame()
     expect(animate).toHaveBeenCalledTimes(1)
     expect((w.get('.seg__thumb').element as HTMLElement).style.transform).toBe('translateX(0px)')
   })

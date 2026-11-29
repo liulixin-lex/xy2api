@@ -26,7 +26,7 @@ describe('usage list headers follow the page sort', () => {
   it('the usage table: hidden sorted column, no false arrow; shown again, its arrow', async () => {
     const wrapper = mount(UsageTable, {
       props: { data: [], columns: [time], serverSideSort: true, sort: { key: 'model', order: 'asc' } },
-      global: { stubs: { Icon: true, Teleport: true, EmptyState: true } },
+      global: { stubs: { Icon: true, Teleport: true } },
     })
     expect(ariaSort(wrapper, 'Time')).toBe('none')
     await wrapper.setProps({ columns: [model, time] })
@@ -53,7 +53,7 @@ describe('usage list headers follow the page sort', () => {
   it('names each table\'s scroll area', () => {
     const usage = mount(UsageTable, {
       props: { data: [], columns: [time], scrollLabel: 'usage.tabs.usage' },
-      global: { stubs: { Icon: true, Teleport: true, EmptyState: true } },
+      global: { stubs: { Icon: true, Teleport: true } },
     })
     expect(usage.find('[role="region"][aria-label="usage.tabs.usage"]').exists()).toBe(true)
     for (const Table of [OpsErrorLogTable, UserErrorRequestsTable]) {
@@ -79,7 +79,7 @@ describe('usage list headers follow the page sort', () => {
 // The shared layer's page-owned sort (872f669bb): a header click only asks; the arrows follow the sort the page passes
 // back. Each page answers in its @sort, so a click shows at once, and survives hiding and showing the column.
 describe('a header click asks the page, whose answer the headers show', () => {
-  const stubs = { Icon: true, Teleport: true, EmptyState: true, Pagination: true, 'el-tooltip': true, UserErrorDetailModal: true }
+  const stubs = { Icon: true, Teleport: true, Pagination: true, 'el-tooltip': true, UserErrorDetailModal: true }
   const model = { key: 'model', label: 'Model', sortable: true }
   const time = { key: 'created_at', label: 'Time', sortable: true }
 

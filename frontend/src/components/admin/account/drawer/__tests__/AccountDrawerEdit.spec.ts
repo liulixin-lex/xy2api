@@ -65,12 +65,15 @@ describe('AccountDrawerEdit', () => {
     wrapper.unmount()
   })
 
-  it('opens the full editor, and a viewer cannot save', async () => {
-    const wrapper = mountEdit(false)
-    expect(wrapper.get('[data-test="edit-save"]').attributes('disabled')).toBeDefined()
-    await wrapper.get('[data-test="edit-full"]').trigger('click')
-    expect(wrapper.emitted('full-edit')).toHaveLength(1)
-    wrapper.unmount()
+  it('opens the full editor for a manager; a viewer can neither save nor reach the full editor', async () => {
+    const manager = mountEdit()
+    await manager.get('[data-test="edit-full"]').trigger('click')
+    expect(manager.emitted('full-edit')).toHaveLength(1)
+    manager.unmount()
+    const viewer = mountEdit(false)
+    expect(viewer.get('[data-test="edit-save"]').attributes('disabled')).toBeDefined()
+    expect(viewer.find('[data-test="edit-full"]').exists()).toBe(false)
+    viewer.unmount()
   })
 
   it('shows the base RPM only where it applies (Anthropic OAuth / setup-token)', () => {
@@ -112,5 +115,97 @@ describe('AccountDrawerEdit', () => {
     expect(getById).not.toHaveBeenCalled()
     expect(update).toHaveBeenCalledWith(9, { name: 'Claude Max · 01b' })
     wrapper.unmount()
+  })
+
+  /* Review items 2 and 5: the live row moves under an open drawer, and a cleared note must reach the server. */
+  describe('against a live row', () => {
+    const live = { ...account, notes: 'memo', group_ids: [2], priority: 30, schedulable: true }
+    const otherAdmin = { ...live, group_ids: [3], priority: 99, schedulable: false }
+
+    it('a notes-only save sends only the notes and keeps another admin\'s groups, priority and scheduling', async () => {
+      const wrapper = mountEdit(true, live)
+      await wrapper.get('textarea[name="notes"]').setValue('memo2')
+      await wrapper.setProps({ account: otherAdmin as never })
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).toHaveBeenCalledTimes(1)
+      expect(update).toHaveBeenCalledWith(4, { notes: 'memo2' })
+      expect(setSchedulable).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('untouched fields follow the live row while edited ones keep what was typed', async () => {
+      const wrapper = mountEdit(true, live)
+      await wrapper.get('textarea[name="notes"]').setValue('memo2')
+      await wrapper.setProps({ account: otherAdmin as never })
+      expect((wrapper.get('input[name="priority"]').element as HTMLInputElement).value).toBe('99')
+      expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false')
+      expect((wrapper.get('textarea[name="notes"]').element as HTMLTextAreaElement).value).toBe('memo2')
+      wrapper.unmount()
+    })
+
+    it('names a field changed elsewhere while it was being edited, and overwrites only on confirmation', async () => {
+      const wrapper = mountEdit(true, live)
+      await wrapper.get('input[name="priority"]').setValue('40')
+      await wrapper.setProps({ account: otherAdmin as never })
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).not.toHaveBeenCalled()
+      expect(wrapper.get('.af__msg').text()).toContain('admin.accountsDesk.drawer.edit.conflict')
+      expect(wrapper.get('.af__msg').text()).toContain('admin.accountsDesk.drawer.edit.priority')
+      await wrapper.get('[data-test="edit-confirm-overwrite"]').trigger('click')
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith(4, { priority: 40 })
+      wrapper.unmount()
+    })
+
+    it('reverting takes the live values', async () => {
+      const wrapper = mountEdit(true, live)
+      await wrapper.get('input[name="priority"]').setValue('40')
+      await wrapper.setProps({ account: otherAdmin as never })
+      await wrapper.get('[data-test="edit-revert"]').trigger('click')
+      expect((wrapper.get('input[name="priority"]').element as HTMLInputElement).value).toBe('99')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('a cleared note is sent as an empty string and the form takes the server\'s answer', async () => {
+      update.mockImplementation(async (id: number) => ({ ...live, id, notes: null }))
+      const wrapper = mountEdit(true, live)
+      await wrapper.get('textarea[name="notes"]').setValue('   ')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith(4, { notes: '' })
+      expect(wrapper.emitted('saved')!.at(-1)![0]).toMatchObject({ notes: null })
+      expect((wrapper.get('textarea[name="notes"]').element as HTMLTextAreaElement).value).toBe('')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    })
+
+    it('reports the two writes apart when scheduling fails after the fields saved', async () => {
+      setSchedulable.mockRejectedValueOnce({ message: 'scheduler busy' })
+      const wrapper = mountEdit(true, live)
+      await wrapper.get('[data-test="edit-name"]').setValue('GPT Team · 04b')
+      await wrapper.get('[role="switch"]').trigger('click')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).toHaveBeenCalledWith(4, { name: 'GPT Team · 04b' })
+      expect(wrapper.emitted('saved')).toHaveLength(1)
+      const msg = wrapper.get('.af__msg')
+      expect(msg.classes()).toContain('is-err')
+      expect(msg.text()).toContain('admin.accountsDesk.drawer.edit.partSaved')
+      expect(msg.text()).toContain('admin.accountsDesk.drawer.edit.name')
+      // Retrying sends only what is still unsaved: the scheduling switch.
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      expect(update).toHaveBeenCalledTimes(1)
+      expect(setSchedulable).toHaveBeenLastCalledWith(4, false)
+      expect(wrapper.get('.af__msg').classes()).toContain('is-ok')
+      wrapper.unmount()
+    })
   })
 })

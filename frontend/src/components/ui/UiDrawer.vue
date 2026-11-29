@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div v-if="rendered" class="drawer-host" :class="{ 'is-open': shown, 'is-closing': !shown }" :style="{ zIndex }">
+    <div v-if="rendered" class="drawer-host" :class="{ 'is-open': shown, 'is-closing': !shown }" :style="{ zIndex }" :data-metric="shellMetric || undefined">
       <div class="drawer-scrim" @click="close" @wheel.prevent @touchmove.prevent></div>
       <aside
         ref="panel"
@@ -12,7 +12,9 @@
         :style="{ '--drawer-w': `${width}px` }"
         @keydown="onKeydown"
       >
-        <header class="drawer__head">
+        <!-- A phone: the drawer is a bottom sheet; its grab closes it, or pull it down (from the grab or the head) -->
+        <UiSheetGrab v-if="phone" :sheet="panel" :handles="[head]" :enabled="open" @close="close" />
+        <header ref="head" class="drawer__head">
           <div class="drawer__titles">
             <h2 :id="titleId" class="drawer__title"><slot name="title">{{ title }}</slot></h2>
             <div v-if="sub || $slots.sub" class="drawer__sub"><slot name="sub">{{ sub }}</slot></div>
@@ -50,6 +52,9 @@
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import UiSheetGrab from './UiSheetGrab.vue'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
+import { usePhoneShell } from '@/components/layout/phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { isMotionReduced } from '@/composables/useAppearance'
 
@@ -81,7 +86,12 @@ const titleId = `ui-drawer-${useId()}`
 const EXIT_MS = 190
 
 const panel = ref<HTMLElement | null>(null)
+const head = ref<HTMLElement | null>(null)
 const body = ref<HTMLElement | null>(null)
+/** A phone (≤820px): the drawer rises from the bottom edge (theme/phone.css) */
+const phone = usePhoneShell()
+/** The page's metric: the scrim and the drawer's light take it (mounted on body, away from the page's own) */
+const shellMetric = useCurrentShellMetric()
 const rendered = ref(false)
 const shown = ref(false)
 let exitTimer: ReturnType<typeof setTimeout> | undefined
