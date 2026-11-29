@@ -9,6 +9,13 @@ export default {
     usage: {
       tokPerReq: 'Token / 次',
       costPerReq: '实扣 / 次'
+    },
+    keys: {
+      copy: '复制',
+      copied: '已复制',
+      daily: '近 30 天',
+      settings: '设置',
+      unlimited: '不限'
     }
   }
 }

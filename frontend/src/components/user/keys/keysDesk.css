@@ -1,0 +1,107 @@
+/* =====================================================================
+   The user keys page (batch 4) on the list page type (admin/listDesk/listDesk.css): the key's name over its masked
+   value and an in-place copy, the group as its badge with a chevron, the usage and the rate windows as thin bars,
+   the drawer's parts. Colours only from tokens.
+   ===================================================================== */
+
+/* ---- tool row ---- */
+.kd-filter { width: 128px; }
+.kd-endpoints { flex: none; }
+.kd-endpoints--phone { margin: 8px 0 0; }
+
+/* ---- the name cell: name, then the masked key and its copy ---- */
+.kd-id .ld-c__p { display: inline-flex; align-items: center; gap: 6px; }
+.kd-shield { flex: none; color: var(--ink-3); }
+.kd-keyline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.kd-keyline code { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--ink-2); overflow-wrap: anywhere; }
+.kd-copy {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; flex: none;
+  height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-ctl);
+  background: transparent; color: var(--ink-2); font-size: var(--fs-micro); line-height: 1; cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+.kd-copy::after { content: ''; position: absolute; inset: -9px -4px; }
+.kd-copy svg { width: 12px; height: 12px; }
+@media (hover: hover) {
+  .kd-copy:hover { background: var(--surface-hover); color: var(--ink-1); border-color: var(--line-strong); }
+}
+.kd-copy:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.kd-copy.is-done { color: var(--ok-ink); border-color: color-mix(in oklab, var(--ok) 40%, var(--line)); }
+@media (pointer: coarse) {
+  .kd-copy { height: 32px; padding: 0 10px; }
+}
+
+/* ---- group: the badge as the button, a chevron after it ---- */
+.kd-group {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  margin: -4px -6px; padding: 4px 6px; border: 0; border-radius: var(--r-ctl);
+  background: transparent; color: inherit; cursor: pointer; text-align: left;
+}
+.kd-group__i { flex: none; width: 12px; height: 12px; color: var(--ink-3); }
+@media (hover: hover) {
+  .kd-group:hover { background: var(--surface-hover); }
+}
+.kd-group.is-open { background: var(--surface-hover); }
+.kd-group:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (pointer: coarse) {
+  .kd-group { min-height: 40px; }
+}
+
+/* ---- usage: charged today over 30 days, the quota's bar under them ---- */
+.kd-usage { min-width: 132px; }
+.kd-bar { display: grid; grid-template-columns: minmax(48px, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; margin-top: 4px; font-size: var(--fs-micro); color: var(--ink-2); }
+
+/* ---- rate windows ---- */
+.kd-wins { display: flex; flex-direction: column; gap: 6px; min-width: 200px; }
+.kd-win { display: grid; grid-template-columns: 20px minmax(40px, 1fr) auto auto; align-items: center; column-gap: 8px; font-size: var(--fs-micro); color: var(--ink-2); }
+.kd-win__k { color: var(--ink-3); }
+.kd-win__r { color: var(--ink-3); }
+.kd-reset { align-self: flex-start; font-size: var(--fs-micro); color: var(--ink-2); }
+@media (pointer: coarse) {
+  .kd-reset { min-height: 40px; }
+}
+
+.kd-expired { color: var(--err-ink); }
+.kd-empty { align-items: center; padding: 40px var(--cell-pad-x); }
+
+/* ---- phone sheet ---- */
+.kd-sheet__field { display: grid; gap: 6px; }
+.kd-sheet__k { font-size: var(--fs-small); color: var(--ink-2); }
+
+/* ---- drawer ---- */
+.kd-dkey { display: inline-flex; align-items: center; gap: 8px; }
+.kd-dkey code { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--ink-2); }
+.kd-chart { margin: 10px -4px 0; }
+.kd-kv dd { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.kd-kv .kd-bar { max-width: 320px; margin-top: 0; }
+.kd-kv .kd-win { width: 100%; max-width: 360px; }
+.kd-list { white-space: pre-line; }
+.kd-act { font-size: var(--fs-micro); }
+.kd-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 16px; }
+.kd-actions .kd-danger { color: var(--err-ink); }
+
+/* ---- the key form: provider choices as square tiles, icons in ink ---- */
+.kd-provider { border-radius: var(--r-ctl) !important; }
+.kd-provider__icon { background: transparent !important; color: var(--ink-2) !important; }
+
+/* ---- the group switcher: the shared pop material, a search on top ---- */
+.kd-gpop { width: min(400px, calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: 0; overflow: hidden; pointer-events: auto; }
+.kd-gpop__search { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.kd-gpop__si { flex: none; color: var(--ink-3); }
+.kd-gpop__in { flex: 1; min-width: 0; height: 30px; border: 0; background: transparent; color: var(--ink-1); font-size: var(--fs-small); outline: none; }
+.kd-gpop__in::placeholder { color: var(--ink-3); }
+.kd-gpop__list { max-height: 320px; overflow-y: auto; padding: 6px; }
+.kd-gpop__opt {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; padding: 8px 10px;
+  border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--ink-1); text-align: left; cursor: pointer;
+}
+.kd-gpop__opt + .kd-gpop__opt { margin-top: 2px; }
+@media (hover: hover) {
+  .kd-gpop__opt:hover { background: var(--surface-hover); }
+}
+.kd-gpop__opt[aria-selected='true'] { background: var(--accent-soft); }
+.kd-gpop__opt:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.kd-gpop__none { padding: 16px; text-align: center; font-size: var(--fs-small); color: var(--ink-3); }
+@media (pointer: coarse) {
+  .kd-gpop__opt { min-height: 44px; }
+}

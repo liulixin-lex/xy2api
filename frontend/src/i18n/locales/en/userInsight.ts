@@ -9,6 +9,13 @@ export default {
     usage: {
       tokPerReq: 'Token / req',
       costPerReq: 'Charged / req'
+    },
+    keys: {
+      copy: 'Copy',
+      copied: 'Copied',
+      daily: 'Last 30 days',
+      settings: 'Settings',
+      unlimited: 'Unlimited'
     }
   }
 }

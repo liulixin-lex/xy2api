@@ -1,477 +1,322 @@
 <template>
   <AppLayout>
-    <TablePageLayout table-layout>
-      <template #filters>
-        <div class="flex flex-col gap-3">
-          <div class="flex flex-wrap items-center gap-3">
-            <SearchInput
-              v-model="filterSearch"
-              :placeholder="t('keys.searchPlaceholder')"
-              class="w-full sm:w-64"
-              @search="onFilterChange"
-            />
-            <Select
-              :model-value="filterGroupId"
-              class="w-40"
-              :options="groupFilterOptions"
-              @update:model-value="onGroupFilterChange"
-            />
-            <Select
-              :model-value="filterStatus"
-              class="w-40"
-              :options="statusFilterOptions"
-              @update:model-value="onStatusFilterChange"
-            />
-          </div>
-          <EndpointPopover
-            v-if="publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0"
-            :api-base-url="publicSettings?.api_base_url || ''"
-            :custom-endpoints="publicSettings?.custom_endpoints || []"
-          />
-          <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-3 text-sm">
-            <span class="text-gray-600 dark:text-gray-300">
-              {{ t('keys.bulkEdit.selectedCount', { count: selectedIds.length }) }}
-            </span>
-            <button
-              class="btn btn-primary btn-sm"
-              :disabled="loading"
-              data-test="bulk-edit-keys"
-              @click="showBulkEditModal = true"
-            >
-              {{ t('keys.bulkEdit.title') }}
-            </button>
-            <button class="btn btn-secondary btn-sm" @click="selectedIds = []">
-              {{ t('keys.bulkEdit.clearSelection') }}
-            </button>
-          </div>
-        </div>
+    <!-- The floating bar (list page type): refresh with its switch, "create key"; the chosen filters as chips from 768px;
+         the bulk bar in place of all that while keys are ticked. -->
+    <PageBar
+      :title="t('keys.title')"
+      :stamp="stamp"
+      :auto-refresh="auto"
+      :refresh-interval="REFRESH_MS"
+      :ring="false"
+      :refreshing="loading"
+      :bulk="selectedIds.length > 0"
+      @update:auto-refresh="auto = $event"
+      @refresh="loadApiKeys"
+      @clear-bulk="selectedIds = []"
+    >
+      <template v-if="!phone && filterTags.length" #filters>
+        <UiChip v-for="c in filterTags" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeFilterTag(c.key)" />
       </template>
-
       <template #actions>
-        <div class="flex justify-end gap-3">
-          <button
-            @click="loadApiKeys"
-            :disabled="loading"
-            class="btn btn-secondary"
-            :title="t('common.refresh')"
-          >
-            <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+        <UiButton variant="primary" icon="plus" class="btn--foldable" :label="t('keys.createKey')" data-tour="keys-create-btn" data-test="keys-create" @click="showCreateModal = true" />
+      </template>
+      <template v-if="selectedIds.length" #bulk>
+        <UiBulkBar :count="selectedIds.length" data-test="keys-bulk-bar" @clear="selectedIds = []">
+          <button type="button" class="btn btn--secondary btn--sm" :disabled="loading" data-test="bulk-edit-keys" @click="showBulkEditModal = true">
+            <Icon name="edit" size="sm" />{{ t('keys.bulkEdit.title') }}
           </button>
-          <div class="relative" ref="columnDropdownRef">
-            <button
-              @click="showColumnDropdown = !showColumnDropdown"
-              class="btn btn-secondary px-2 md:px-3 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10"
-              :title="t('keys.columnSettings')"
-              :aria-label="t('keys.columnSettings')"
-            >
-              <svg class="h-4 w-4 md:mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 4.5v15m6-15v15m-10.875 0h15.75c.621 0 1.125-.504 1.125-1.125V5.625c0-.621-.504-1.125-1.125-1.125H4.125C3.504 4.5 3 5.004 3 5.625v12.75c0 .621.504 1.125 1.125 1.125z" />
-              </svg>
-              <span class="hidden md:inline">{{ t('keys.columnSettings') }}</span>
-            </button>
-            <div
-              v-if="showColumnDropdown"
-              class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800 [@media(pointer:coarse)]:space-y-2 [@media(pointer:coarse)]:py-2"
-            >
-              <!-- Touch: every item 40px high and 8px from the next. -->
-              <button
-                v-for="col in toggleableColumns"
-                :key="col.key"
-                @click="toggleColumn(col.key)"
-                class="flex w-full items-center justify-between px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700 [@media(pointer:coarse)]:min-h-10"
-              >
-                <span>{{ col.label }}</span>
-                <Icon
-                  v-if="isColumnVisible(col.key)"
-                  name="check"
-                  size="sm"
-                  class="text-primary-500"
-                  :stroke-width="2"
-                />
-              </button>
+        </UiBulkBar>
+      </template>
+    </PageBar>
+
+    <TablePageLayout class="ld-layout kd-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
+      <!-- A phone (mobile list plan): the toolbar's phone form; the group and state in its bottom sheet, the chosen ones as
+           tags, the count beside the columns and the endpoints. -->
+      <template v-if="phone" #filters>
+        <TableToolbar compact filter-sheet :filter-count="filterTags.length" @clear-filters="clearAllFilters">
+          <template #search>
+            <label class="table-toolbar__search-box">
+              <span class="sr-only">{{ t('keys.searchPlaceholder') }}</span>
+              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
+              <input :value="filterSearch" type="text" :placeholder="t('keys.searchPlaceholder')" class="table-toolbar__input" data-test="keys-search" @input="onSearchInput(($event.target as HTMLInputElement).value)" />
+            </label>
+          </template>
+          <template #sheet>
+            <div class="kd-sheet__field" data-filter="group">
+              <span class="kd-sheet__k">{{ t('keys.group') }}</span>
+              <Select :model-value="filterGroupId" :options="groupFilterOptions" :aria-label="t('keys.group')" @update:model-value="onGroupFilterChange" />
             </div>
-          </div>
-          <button @click="showCreateModal = true" class="btn btn-primary" data-tour="keys-create-btn">
-            <Icon name="plus" size="md" class="mr-2" />
-            {{ t('keys.createKey') }}
-          </button>
-        </div>
+            <div class="kd-sheet__field" data-filter="status">
+              <span class="kd-sheet__k">{{ t('common.status') }}</span>
+              <Select :model-value="filterStatus" :options="statusFilterOptions" :aria-label="t('common.status')" @update:model-value="onStatusFilterChange" />
+            </div>
+          </template>
+          <template #tags>
+            <UsageFilterTags :tags="filterTags" @remove="removeFilterTag" />
+          </template>
+          <template #info>
+            <span data-test="keys-count">{{ t('common.table.count', { n: pagination.total.toLocaleString() }) }}</span>
+            <template v-if="sortHint">
+              <span class="table-toolbar__sep" aria-hidden="true">·</span>
+              <TableSortHint :label="sortHint.label" :order="sortHint.order" />
+            </template>
+          </template>
+          <template #actions>
+            <UsageColumnSettings variant="sheet" :columns="toggleableColumns" :is-visible="isColumnVisible" :at-default="columnsAtDefault" @toggle="toggleColumn" @reset="resetColumns" />
+          </template>
+        </TableToolbar>
+        <EndpointPopover
+          v-if="publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0"
+          class="kd-endpoints kd-endpoints--phone"
+          :api-base-url="publicSettings?.api_base_url || ''"
+          :custom-endpoints="publicSettings?.custom_endpoints || []"
+        />
       </template>
 
       <template #table>
-        <DataTable
-          :scroll-label="t('keys.title')"
-          :columns="columns"
-          :data="apiKeys"
-          :loading="loading"
-          selectable
-          row-key="id"
-          :selected-keys="selectedIds"
-          :selection-label="(key: ApiKey) => t('keys.bulkEdit.selectKey', { name: key.name })"
-          @update:selected-keys="handleSelectionChange"
-          :server-side-sort="true"
-          :sticky-actions-column="desktop"
-          :sort="tableSort"
-          @sort="handleSort"
+        <!-- From 768px the paper's first block: search, the group and the state, the endpoints and the columns. -->
+        <ListToolRow
+          v-if="!phone"
+          :search="filterSearch"
+          :placeholder="t('keys.searchPlaceholder')"
+          :range="pageRange"
+          :sort-hint="sortHint"
+          @update:search="onSearchInput"
+          @clear="clearAllFilters"
         >
-          <template #cell-id="{ value }">
-            <span class="font-mono text-xs text-gray-500 dark:text-gray-400">#{{ value }}</span>
-          </template>
-
-          <template #cell-key="{ value, row }">
-            <div class="flex items-center gap-2">
-              <code class="code text-xs">
-                {{ maskApiKey(value) }}
-              </code>
-              <button
-                @click="copyToClipboard(value, row.id)"
-                class="relative rounded-lg p-1 transition-colors hover:bg-gray-100 dark:hover:bg-dark-700 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2 [@media(pointer:coarse)]:before:content-['']"
-                :class="
-                  copiedKeyId === row.id
-                    ? 'text-green-500'
-                    : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
-                "
-                :title="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
-                :aria-label="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
-              >
-                <Icon
-                  v-if="copiedKeyId === row.id"
-                  name="check"
-                  size="sm"
-                  :stroke-width="2"
-                />
-                <Icon v-else name="clipboard" size="sm" />
-              </button>
-            </div>
-          </template>
-
-          <template #cell-name="{ value, row }">
-            <!-- The frozen identity column: at most 240px below 1024px, the name cut with "…", whole on a tap. -->
-            <div class="flex max-lg:max-w-[240px] items-center gap-1.5">
-              <TableIdentityCell :primary="value" />
-              <Icon
-                v-if="row.ip_whitelist?.length > 0 || row.ip_blacklist?.length > 0"
-                name="shield"
-                size="sm"
-                class="flex-none text-blue-500"
-                :title="t('keys.ipRestrictionEnabled')"
-              />
-            </div>
-          </template>
-
-          <template #cell-group="{ row }">
-            <div class="group/dropdown relative">
-              <button
-                :ref="(el) => setGroupButtonRef(row.id, el)"
-                @click="openGroupSelector(row)"
-                class="-mx-2 -my-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 transition-all duration-200 hover:bg-gray-100 dark:hover:bg-dark-700 [@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:min-h-10"
-                :title="t('keys.clickToChangeGroup')"
-              >
-                <GroupBadge
-                  v-if="row.group"
-                  :name="row.group.name"
-                  :platform="row.group.platform"
-                  :subscription-type="row.group.subscription_type"
-                  :rate-multiplier="row.group.rate_multiplier"
-                  :user-rate-multiplier="userGroupRates[row.group.id]"
-                  :peak-rate-enabled="row.group.peak_rate_enabled"
-                  :peak-start="row.group.peak_start"
-                  :peak-end="row.group.peak_end"
-                  :peak-rate-multiplier="row.group.peak_rate_multiplier"
-                />
-                <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{
-                  t('keys.noGroup')
-                }}</span>
-                <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('keys.selectGroup') }}</span>
-                <svg
-                  class="h-3.5 w-3.5 text-gray-400 opacity-60 transition-opacity group-hover/dropdown:opacity-100"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  stroke-width="2"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M8.25 15L12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9"
-                  />
-                </svg>
-              </button>
-            </div>
-          </template>
-
-          <template #cell-current_concurrency="{ value }">
-            <span
-              :class="[
-                'inline-flex min-w-8 items-center justify-center rounded px-2 py-1 text-sm font-semibold tabular-nums',
-                (value ?? 0) > 0
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-900/25 dark:text-emerald-300 dark:ring-emerald-800'
-                  : 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-dark-400'
-              ]"
-            >
-              {{ value ?? 0 }}
-            </span>
-          </template>
-
-          <template #cell-usage="{ row }">
-            <div class="text-sm">
-              <div class="flex items-center gap-1.5">
-                <span class="text-gray-500 dark:text-gray-400">{{ t('keys.today') }}:</span>
-                <span class="font-medium text-gray-900 dark:text-white">
-                  ${{ (usageStats[row.id]?.today_actual_cost ?? 0).toFixed(4) }}
-                </span>
-              </div>
-              <div class="mt-0.5 flex items-center gap-1.5">
-                <span class="text-gray-500 dark:text-gray-400">{{ t('keys.total') }}:</span>
-                <span class="font-medium text-gray-900 dark:text-white">
-                  ${{ (usageStats[row.id]?.total_actual_cost ?? 0).toFixed(4) }}
-                </span>
-              </div>
-              <!-- Quota progress (if quota is set) -->
-              <div v-if="row.quota > 0" class="mt-1.5">
-                <div class="flex items-center gap-1.5">
-                  <span class="text-gray-500 dark:text-gray-400">{{ t('keys.quota') }}:</span>
-                  <span :class="[
-                    'font-medium',
-                    row.quota_used >= row.quota ? 'text-red-500' :
-                    row.quota_used >= row.quota * 0.8 ? 'text-yellow-500' :
-                    'text-gray-900 dark:text-white'
-                  ]">
-                    ${{ row.quota_used?.toFixed(2) || '0.00' }} / ${{ row.quota?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
-                  <div
-                    :class="[
-                      'h-full rounded-full transition-all',
-                      row.quota_used >= row.quota ? 'bg-red-500' :
-                      row.quota_used >= row.quota * 0.8 ? 'bg-yellow-500' :
-                      'bg-primary-500'
-                    ]"
-                    :style="{ width: Math.min((row.quota_used / row.quota) * 100, 100) + '%' }"
-                  />
-                </div>
-              </div>
-            </div>
-          </template>
-
-          <template #cell-rate_limit="{ row }">
-            <div v-if="row.rate_limit_5h > 0 || row.rate_limit_1d > 0 || row.rate_limit_7d > 0" class="space-y-1.5 min-w-[140px]">
-              <!-- 5h window -->
-              <div v-if="row.rate_limit_5h > 0">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-gray-500 dark:text-gray-400">5h</span>
-                  <span :class="[
-                    'font-medium tabular-nums',
-                    row.usage_5h >= row.rate_limit_5h ? 'text-red-500' :
-                    row.usage_5h >= row.rate_limit_5h * 0.8 ? 'text-yellow-500' :
-                    'text-gray-700 dark:text-gray-300'
-                  ]">
-                    ${{ row.usage_5h?.toFixed(2) || '0.00' }}/${{ row.rate_limit_5h?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
-                  <div
-                    :class="[
-                      'h-full rounded-full transition-all',
-                      row.usage_5h >= row.rate_limit_5h ? 'bg-red-500' :
-                      row.usage_5h >= row.rate_limit_5h * 0.8 ? 'bg-yellow-500' :
-                      'bg-emerald-500'
-                    ]"
-                    :style="{ width: Math.min((row.usage_5h / row.rate_limit_5h) * 100, 100) + '%' }"
-                  />
-                </div>
-                <div v-if="row.reset_5h_at && formatResetTime(row.reset_5h_at)" class="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
-                  ⟳ {{ formatResetTime(row.reset_5h_at) }}
-                </div>
-              </div>
-              <!-- 1d window -->
-              <div v-if="row.rate_limit_1d > 0">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-gray-500 dark:text-gray-400">1d</span>
-                  <span :class="[
-                    'font-medium tabular-nums',
-                    row.usage_1d >= row.rate_limit_1d ? 'text-red-500' :
-                    row.usage_1d >= row.rate_limit_1d * 0.8 ? 'text-yellow-500' :
-                    'text-gray-700 dark:text-gray-300'
-                  ]">
-                    ${{ row.usage_1d?.toFixed(2) || '0.00' }}/${{ row.rate_limit_1d?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
-                  <div
-                    :class="[
-                      'h-full rounded-full transition-all',
-                      row.usage_1d >= row.rate_limit_1d ? 'bg-red-500' :
-                      row.usage_1d >= row.rate_limit_1d * 0.8 ? 'bg-yellow-500' :
-                      'bg-emerald-500'
-                    ]"
-                    :style="{ width: Math.min((row.usage_1d / row.rate_limit_1d) * 100, 100) + '%' }"
-                  />
-                </div>
-                <div v-if="row.reset_1d_at && formatResetTime(row.reset_1d_at)" class="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
-                  ⟳ {{ formatResetTime(row.reset_1d_at) }}
-                </div>
-              </div>
-              <!-- 7d window -->
-              <div v-if="row.rate_limit_7d > 0">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-gray-500 dark:text-gray-400">7d</span>
-                  <span :class="[
-                    'font-medium tabular-nums',
-                    row.usage_7d >= row.rate_limit_7d ? 'text-red-500' :
-                    row.usage_7d >= row.rate_limit_7d * 0.8 ? 'text-yellow-500' :
-                    'text-gray-700 dark:text-gray-300'
-                  ]">
-                    ${{ row.usage_7d?.toFixed(2) || '0.00' }}/${{ row.rate_limit_7d?.toFixed(2) }}
-                  </span>
-                </div>
-                <div class="h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
-                  <div
-                    :class="[
-                      'h-full rounded-full transition-all',
-                      row.usage_7d >= row.rate_limit_7d ? 'bg-red-500' :
-                      row.usage_7d >= row.rate_limit_7d * 0.8 ? 'bg-yellow-500' :
-                      'bg-emerald-500'
-                    ]"
-                    :style="{ width: Math.min((row.usage_7d / row.rate_limit_7d) * 100, 100) + '%' }"
-                  />
-                </div>
-                <div v-if="row.reset_7d_at && formatResetTime(row.reset_7d_at)" class="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
-                  ⟳ {{ formatResetTime(row.reset_7d_at) }}
-                </div>
-              </div>
-              <!-- Reset button -->
-              <button
-                v-if="row.usage_5h > 0 || row.usage_1d > 0 || row.usage_7d > 0"
-                @click.stop="confirmResetRateLimitFromTable(row)"
-                class="mt-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400 [@media(pointer:coarse)]:min-h-10"
-                :title="t('keys.resetRateLimitUsage')"
-              >
-                <Icon name="refresh" size="xs" />
-                {{ t('keys.resetUsage') }}
-              </button>
-            </div>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-expires_at="{ value }">
-            <span v-if="value" :class="[
-              'text-sm',
-              new Date(value) < new Date() ? 'text-red-500 dark:text-red-400' : 'text-gray-500 dark:text-dark-400'
-            ]">
-              {{ formatListDateTime(value) }}
-            </span>
-            <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{ t('keys.noExpiration') }}</span>
-          </template>
-
-          <template #cell-status="{ value }">
-            <span :class="[
-              'badge',
-              value === 'active' ? 'badge-success' :
-              value === 'quota_exhausted' ? 'badge-warning' :
-              value === 'expired' ? 'badge-danger' :
-              'badge-gray'
-            ]">
-              {{ t('keys.status.' + value) }}
-            </span>
-          </template>
-
-          <template #cell-last_used_at="{ value }">
-            <span v-if="value" class="text-sm text-gray-500 dark:text-dark-400">
-              {{ formatListDateTime(value) }}
-            </span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-last_used_ip="{ value }">
-            <span v-if="value" class="text-sm text-gray-500 dark:text-dark-400">
-              {{ value }}
-            </span>
-            <CellEmpty v-else />
-          </template>
-
-          <template #cell-created_at="{ value }">
-            <span class="text-sm text-gray-500 dark:text-dark-400">{{ formatListDateTime(value) }}</span>
-          </template>
-
-          <template #cell-actions="{ row }">
-            <!-- Touch: 40px buttons 8px apart. Below 1024px the column scrolls with the row (five buttons do not fit a phone's 44px, and on a tablet would take a third of the table). -->
-            <!-- A phone: the buttons wrap within the screen width less the check box, the name and 24px of cell padding, so
-                 with the table scrolled all the way none sits under the frozen columns. -->
-            <div class="flex items-center gap-1 [@media(pointer:coarse)]:-my-1.5 [@media(pointer:coarse)]:gap-2 max-md:flex-wrap max-md:max-w-[calc(100vw_-_70px_-_var(--table-identity-width))]">
-              <!-- Use Key Button -->
-              <button
-                @click="openUseKeyModal(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400"
-              >
-                <Icon name="terminal" size="sm" />
-                <span class="text-xs">{{ t('keys.useKey') }}</span>
-              </button>
-              <!-- Import to CC Switch Button -->
-              <button
-                v-if="!publicSettings?.hide_ccs_import_button"
-                @click="importToCcswitch(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
-              >
-                <Icon name="upload" size="sm" />
-                <span class="text-xs">{{ t('keys.importToCcSwitch') }}</span>
-              </button>
-              <!-- Toggle Status Button -->
-              <button
-                @click="toggleKeyStatus(row)"
-                :class="[
-                  'flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 transition-colors',
-                  row.status === 'active'
-                    ? 'text-gray-500 hover:bg-yellow-50 hover:text-yellow-600 dark:hover:bg-yellow-900/20 dark:hover:text-yellow-400'
-                    : 'text-gray-500 hover:bg-green-50 hover:text-green-600 dark:hover:bg-green-900/20 dark:hover:text-green-400'
-                ]"
-              >
-                <Icon v-if="row.status === 'active'" name="ban" size="sm" />
-                <Icon v-else name="checkCircle" size="sm" />
-                <span class="text-xs">{{ row.status === 'active' ? t('keys.disable') : t('keys.enable') }}</span>
-              </button>
-              <!-- Edit Button -->
-              <button
-                @click="editKey(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              >
-                <Icon name="edit" size="sm" />
-                <span class="text-xs">{{ t('common.edit') }}</span>
-              </button>
-              <!-- Delete Button -->
-              <button
-                @click="confirmDelete(row)"
-                class="flex flex-col items-center justify-center gap-0.5 rounded-lg p-1.5 [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:min-w-10 text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20 dark:hover:text-red-400"
-              >
-                <Icon name="trash" size="sm" />
-                <span class="text-xs">{{ t('common.delete') }}</span>
-              </button>
-            </div>
-          </template>
-
-          <template #empty>
-            <EmptyState
-              :title="t('keys.noKeysYet')"
-              :description="t('keys.createFirstKey')"
-              :action-text="t('keys.createKey')"
-              @action="showCreateModal = true"
+          <Select size="sm" class="kd-filter" :model-value="filterGroupId" :options="groupFilterOptions" :aria-label="t('keys.group')" data-filter="group" @update:model-value="onGroupFilterChange" />
+          <Select size="sm" class="kd-filter" :model-value="filterStatus" :options="statusFilterOptions" :aria-label="t('common.status')" data-filter="status" @update:model-value="onStatusFilterChange" />
+          <template #tools>
+            <EndpointPopover
+              v-if="publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0"
+              class="kd-endpoints"
+              :api-base-url="publicSettings?.api_base_url || ''"
+              :custom-endpoints="publicSettings?.custom_endpoints || []"
             />
+            <UsageColumnSettings :columns="toggleableColumns" :is-visible="isColumnVisible" :at-default="columnsAtDefault" @toggle="toggleColumn" @reset="resetColumns" />
           </template>
-        </DataTable>
+        </ListToolRow>
+
+        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+          <DataTable
+            ref="keysTableRef"
+            :scroll-label="t('keys.title')"
+            :columns="columns"
+            :data="apiKeys"
+            :loading="loading"
+            :row-class="keyRowClass"
+            clickable-rows
+            selectable
+            row-key="id"
+            :selected-keys="selectedIds"
+            :selection-label="(key: ApiKey) => t('keys.bulkEdit.selectKey', { name: key.name })"
+            :actions-count="phone ? 1 : 3"
+            :server-side-sort="true"
+            :sort="tableSort"
+            @update:selected-keys="handleSelectionChange"
+            @sort="handleSort"
+            @row-click="onRowClick"
+          >
+            <template #cell-id="{ value }">
+              <span class="ld-num ld-muted">#{{ value }}</span>
+            </template>
+
+            <!-- The key: its name over the masked value and its copy button (the copy says so in place). On a phone the
+                 frozen identity column, the masked value under the name. -->
+            <template #cell-name="{ value, row }">
+              <TableIdentityCell v-if="phone" :primary="value" :secondary="keyMask(row.key)" data-test="key-name" />
+              <div v-else class="ld-c kd-id" data-test="key-name">
+                <span class="ld-c__p ld-c__p--strong">
+                  {{ value }}<Icon v-if="row.ip_whitelist?.length > 0 || row.ip_blacklist?.length > 0" v-tip="t('keys.ipRestrictionEnabled')" name="shield" size="xs" class="kd-shield" :aria-label="t('keys.ipRestrictionEnabled')" />
+                </span>
+                <span class="ld-c__s kd-keyline">
+                  <code class="num">{{ keyMask(row.key) }}</code>
+                  <button
+                    type="button"
+                    class="kd-copy"
+                    :class="{ 'is-done': copiedKeyId === row.id }"
+                    :aria-label="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
+                    data-test="key-copy"
+                    @click.stop="copyToClipboard(row.key, row.id)"
+                  >
+                    <Icon :name="copiedKeyId === row.id ? 'check' : 'copy'" size="xs" /><span>{{ copiedKeyId === row.id ? t('userInsight.keys.copied') : t('userInsight.keys.copy') }}</span>
+                  </button>
+                </span>
+              </div>
+            </template>
+
+            <template #cell-key="{ value, row }">
+              <span class="kd-keyline">
+                <code class="num">{{ keyMask(value) }}</code>
+                <button
+                  type="button"
+                  class="kd-copy"
+                  :class="{ 'is-done': copiedKeyId === row.id }"
+                  :aria-label="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
+                  @click.stop="copyToClipboard(value, row.id)"
+                >
+                  <Icon :name="copiedKeyId === row.id ? 'check' : 'copy'" size="xs" /><span>{{ copiedKeyId === row.id ? t('userInsight.keys.copied') : t('userInsight.keys.copy') }}</span>
+                </button>
+              </span>
+            </template>
+
+            <template #cell-group="{ row }">
+              <div class="group/dropdown relative">
+                <button
+                  :ref="(el) => setGroupButtonRef(row.id, el)"
+                  type="button"
+                  class="kd-group"
+                  :class="{ 'is-open': groupSelectorKeyId === row.id }"
+                  v-tip="t('keys.clickToChangeGroup')"
+                  :aria-label="t('keys.clickToChangeGroup')"
+                  aria-haspopup="listbox"
+                  data-test="key-group"
+                  @click.stop="openGroupSelector(row)"
+                >
+                  <GroupBadge
+                    v-if="row.group"
+                    :name="row.group.name"
+                    :platform="row.group.platform"
+                    :subscription-type="row.group.subscription_type"
+                    :rate-multiplier="row.group.rate_multiplier"
+                    :user-rate-multiplier="userGroupRates[row.group.id]"
+                    :peak-rate-enabled="row.group.peak_rate_enabled"
+                    :peak-start="row.group.peak_start"
+                    :peak-end="row.group.peak_end"
+                    :peak-rate-multiplier="row.group.peak_rate_multiplier"
+                  />
+                  <span v-else class="ld-muted">{{ t('keys.noGroup') }}</span>
+                  <Icon name="chevronDown" size="xs" class="kd-group__i" />
+                </button>
+              </div>
+            </template>
+
+            <template #cell-current_concurrency="{ value }">
+              <span class="ld-num" :class="{ 'ld-muted': !(value ?? 0) }">{{ value ?? 0 }}</span>
+            </template>
+
+            <!-- Charged today over the 30 days; under them the quota's bar when a quota is set. -->
+            <template #cell-usage="{ row }">
+              <div class="ld-c ld-c--end kd-usage">
+                <span class="ld-c__p ld-num">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span>
+                <span class="ld-c__s">{{ t('keys.total') }} <span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
+                <span v-if="row.quota > 0" class="kd-bar" data-test="key-quota">
+                  <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :aria-label="t('keys.quota')" />
+                  <span class="ld-num">{{ usd(row.quota_used) }} / {{ usd(row.quota) }}</span>
+                </span>
+              </div>
+            </template>
+
+            <template #cell-rate_limit="{ row }">
+              <div v-if="keyWindows(row).length" class="kd-wins">
+                <span v-for="w in keyWindows(row)" :key="w.id" class="kd-win">
+                  <span class="kd-win__k ld-num">{{ w.id }}</span>
+                  <HBar :value="w.used" :max="w.limit" :warn-at="80" />
+                  <span class="ld-num">{{ usd(w.used) }} / {{ usd(w.limit) }}</span>
+                  <span v-if="w.resetAt && formatResetTime(w.resetAt)" class="kd-win__r ld-num">{{ formatResetTime(w.resetAt) }}</span>
+                </span>
+                <button
+                  v-if="keyWindows(row).some((w) => w.used > 0)"
+                  type="button"
+                  class="ld-link kd-reset"
+                  v-tip="t('keys.resetRateLimitUsage')"
+                  @click.stop="confirmResetRateLimitFromTable(row)"
+                >{{ t('keys.resetUsage') }}</button>
+              </div>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-expires_at="{ value }">
+              <span v-if="value" class="ld-num" :class="new Date(value) < now ? 'kd-expired' : 'ld-muted'">{{ formatListDateTime(value) }}</span>
+              <span v-else class="ld-muted">{{ t('keys.noExpiration') }}</span>
+            </template>
+
+            <template #cell-status="{ value }">
+              <span class="ld-state" :class="{ 'is-quiet': value === 'active' }" data-test="key-status">
+                <StatusDot :tone="keyStatusTone(value)" />{{ t('keys.status.' + value) }}
+              </span>
+            </template>
+
+            <template #cell-last_used_at="{ value, row }">
+              <div v-if="value" class="ld-c">
+                <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+                <span v-if="row.last_used_ip && !isColumnVisible('last_used_ip')" class="ld-c__s ld-num">{{ row.last_used_ip }}</span>
+              </div>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-last_used_ip="{ value }">
+              <span v-if="value" class="ld-num ld-muted">{{ value }}</span>
+              <CellEmpty v-else />
+            </template>
+
+            <template #cell-created_at="{ value }">
+              <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
+            </template>
+
+            <!-- From 768px: use the key, edit, and "⋯" (CC Switch, enable or disable, delete); a phone: "⋯" alone. -->
+            <template #cell-actions="{ row }">
+              <div class="ld-ops">
+                <template v-if="!phone">
+                  <button type="button" class="ld-op" v-tip="t('keys.useKey')" :aria-label="`${t('keys.useKey')} ${row.name}`" data-test="row-use" @click.stop="openUseKeyModal(row)">
+                    <Icon name="terminal" size="sm" />
+                  </button>
+                  <button type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click.stop="editKey(row)">
+                    <Icon name="edit" size="sm" />
+                  </button>
+                </template>
+                <button
+                  type="button"
+                  class="ld-op"
+                  :class="{ 'is-open': rowMenu.id === row.id }"
+                  v-tip="t('common.more')"
+                  :aria-label="`${t('common.more')} ${row.name}`"
+                  aria-haspopup="menu"
+                  :aria-expanded="rowMenu.id === row.id ? 'true' : 'false'"
+                  data-test="row-more"
+                  @click.stop="openRowMenu(row, $event)"
+                >
+                  <Icon name="more" size="sm" />
+                </button>
+              </div>
+            </template>
+
+            <template #empty>
+              <div class="empty kd-empty">
+                <p class="empty__t">{{ t('keys.noKeysYet') }}</p>
+                <UiButton variant="secondary" icon="plus" :label="t('keys.createKey')" @click="showCreateModal = true" />
+              </div>
+            </template>
+          </DataTable>
+        </div>
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <UiMenu v-model:open="rowMenuOpen" :anchor="rowMenu.anchor" :items="rowMenuItems" @select="onRowMenu" />
       </template>
 
-      <template #pagination>
-        <Pagination
-          v-if="pagination.total > 0"
-          :page="pagination.page"
-          :total="pagination.total"
-          :page-size="pagination.page_size"
-          @update:page="handlePageChange"
-          @update:pageSize="handlePageSizeChange"
-        />
+      <template v-if="!paper.pageScroll.value && pagination.total > 0" #pagination>
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
+
+    <KeyDrawer
+      :row="drawerRow"
+      :stats="drawerRow ? (usageStats[drawerRow.id] ?? null) : null"
+      :list="apiKeys.map((k) => k.id)"
+      :index="drawerIndex"
+      :copied="drawerRow != null && copiedKeyId === drawerRow.id"
+      :hide-ccs="!!publicSettings?.hide_ccs_import_button"
+      :reset-text="formatResetTime"
+      @close="drawerId = null"
+      @step="stepDrawer"
+      @copy="(k: ApiKey) => copyToClipboard(k.key, k.id)"
+      @use="openUseKeyModal"
+      @ccs="importToCcswitch"
+      @edit="editKey"
+      @toggle="toggleKeyStatus"
+      @delete="confirmDelete"
+      @reset-quota="(k: ApiKey) => { selectedKey = k; confirmResetQuota() }"
+      @reset-rate="confirmResetRateLimitFromTable"
+    />
 
     <!-- Create/Edit Modal -->
     <BaseDialog
@@ -480,7 +325,7 @@
       width="wide"
       @close="closeModals"
     >
-      <form id="key-form" @submit.prevent="handleSubmit" class="space-y-5">
+      <form id="key-form" @submit.prevent="handleSubmit" class="fd space-y-5">
         <div>
           <label class="input-label">{{ t('keys.nameLabel') }}</label>
           <input
@@ -512,15 +357,14 @@
                 @change="selectCreateProvider(provider.value)"
               />
               <span
-                class="flex h-full flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
+                class="kd-provider flex h-full flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
                 :class="provider.count > 0 && 'hover:border-primary-300 dark:hover:border-primary-700'"
               >
                 <span class="flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
                   <span
                     v-for="platform in KEY_GROUP_PROVIDER_ICONS[provider.value]"
                     :key="platform"
-                    class="flex h-8 w-8 items-center justify-center rounded-lg"
-                    :class="platformBadgeLightClass(platform)"
+                    class="kd-provider__icon flex h-8 w-8 items-center justify-center"
                   >
                     <PlatformIcon :platform="platform" size="lg" />
                   </span>
@@ -1008,14 +852,14 @@
       </form>
       <template #footer>
         <div class="flex justify-end gap-3">
-          <button @click="closeModals" type="button" class="btn btn-secondary">
+          <button @click="closeModals" type="button" class="btn btn--secondary">
             {{ t('common.cancel') }}
           </button>
           <button
             form="key-form"
             type="submit"
             :disabled="submitting"
-            class="btn btn-primary"
+            class="btn btn--primary"
             data-tour="key-form-submit"
           >
             <svg
@@ -1121,7 +965,8 @@
       <div
         v-if="groupSelectorKeyId !== null && dropdownPosition"
         ref="dropdownRef"
-        class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-max max-w-[calc(100vw-16px)] overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 duration-200 sm:min-w-[380px] dark:bg-dark-800 dark:ring-white/10"
+        class="pop is-open kd-gpop"
+        data-test="key-group-pop"
         style="pointer-events: auto !important;"
         :style="{
           top: dropdownPosition.top !== undefined ? dropdownPosition.top + 'px' : undefined,
@@ -1131,34 +976,20 @@
         }"
       >
         <!-- Search box -->
-        <div class="border-b border-gray-100 p-2 dark:border-dark-700">
-          <div class="relative">
-            <svg class="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              v-model="groupSearchQuery"
-              type="text"
-              class="w-full rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-8 pr-3 text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-primary-300 focus:ring-1 focus:ring-primary-300 dark:border-dark-600 dark:bg-dark-700 dark:text-white dark:placeholder-gray-500 dark:focus:border-primary-600 dark:focus:ring-primary-600"
-              :placeholder="t('keys.searchGroup')"
-              @click.stop
-            />
-          </div>
-        </div>
+        <label class="kd-gpop__search">
+          <Icon name="search" size="sm" class="kd-gpop__si" />
+          <input v-model="groupSearchQuery" type="text" class="kd-gpop__in" :placeholder="t('keys.searchGroup')" :aria-label="t('keys.searchGroup')" @click.stop />
+        </label>
         <!-- Group list -->
-        <div class="max-h-80 overflow-y-auto p-1.5">
+        <div class="kd-gpop__list" role="listbox" :aria-label="t('keys.selectGroup')">
           <button
             v-for="option in filteredGroupOptions"
             :key="option.value ?? 'null'"
             @click="changeGroup(selectedKeyForGroup!, option.value)"
-            :class="[
-              'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors',
-              'border-b border-gray-100 last:border-0 dark:border-dark-700',
-              selectedKeyForGroup?.group_id === option.value ||
-              (!selectedKeyForGroup?.group_id && option.value === null)
-                ? 'bg-primary-50 dark:bg-primary-900/20'
-                : 'hover:bg-gray-100 dark:hover:bg-dark-700'
-            ]"
+            type="button"
+            role="option"
+            class="kd-gpop__opt"
+            :aria-selected="selectedKeyForGroup?.group_id === option.value || (!selectedKeyForGroup?.group_id && option.value === null) ? 'true' : 'false'"
             :title="option.description || undefined"
           >
             <GroupOptionItem
@@ -1180,7 +1011,7 @@
             />
           </button>
           <!-- Empty state when search has no results -->
-          <div v-if="filteredGroupOptions.length === 0" class="py-4 text-center text-sm text-gray-400 dark:text-gray-500">
+          <div v-if="filteredGroupOptions.length === 0" class="kd-gpop__none">
             {{ t('keys.noGroupFound') }}
           </div>
         </div>
@@ -1191,6 +1022,7 @@
 
 <script setup lang="ts">
 	import { ref, reactive, computed, watch, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
+	import { useRoute, useRouter } from 'vue-router'
 	import { useOverlayLayer } from '@/composables/useOverlayLayer'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
@@ -1200,10 +1032,33 @@ import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 
 const { t } = useI18n()
 // The actions freeze from 1024px only: below, frozen, they would take a third of the table or more.
-const { desktop } = useTableViewport()
+const { desktop, phone } = useTableViewport()
+const route = useRoute()
+const router = useRouter()
 import { keysAPI, authAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import TableToolbar from '@/components/layout/TableToolbar.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import UiChip from '@/components/ui/UiChip.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import type { MenuItem } from '@/components/ui/types'
+import ListToolRow from '@/components/admin/listDesk/ListToolRow.vue'
+import { usePaperList } from '@/components/admin/listDesk/usePaperList'
+import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
+import UsageFilterTags, { type UsageFilterTag } from '@/components/admin/usage/UsageFilterTags.vue'
+import TableSortHint from '@/components/common/TableSortHint.vue'
+import StatusDot from '@/components/common/StatusDot.vue'
+import { HBar } from '@/components/viz'
+import KeyDrawer from '@/components/user/keys/KeyDrawer.vue'
+import { keyMask, keyStatusTone, keyWindows } from '@/components/user/keys/keyRows'
+import { hhmm } from '@/components/admin/insight/insightTime'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/admin/listDesk/formDialog.css'
+import '@/components/user/usage/userUsage.css'
+import '@/components/user/keys/keysDesk.css'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -1212,9 +1067,7 @@ import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 	import Pagination from '@/components/common/Pagination.vue'
 	import BaseDialog from '@/components/common/BaseDialog.vue'
 	import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-	import EmptyState from '@/components/common/EmptyState.vue'
 	import Select from '@/components/common/Select.vue'
-	import SearchInput from '@/components/common/SearchInput.vue'
 	import Icon from '@/components/icons/Icon.vue'
 	import UseKeyModal from '@/components/keys/UseKeyModal.vue'
 	import EndpointPopover from '@/components/keys/EndpointPopover.vue'
@@ -1226,9 +1079,7 @@ import BulkEditKeysModal from '@/components/keys/BulkEditKeysModal.vue'
 import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime, formatListDateTime } from '@/utils/format'
-import { maskApiKey } from '@/utils/maskApiKey'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
-import { platformBadgeLightClass } from '@/utils/platformColors'
 import { groupSupportsAnthropicCacheTTL } from '@/utils/anthropicCacheTTL'
 import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
 import {
@@ -1280,13 +1131,15 @@ const allColumns = computed<Column[]>(() => [
 ])
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(['name', 'actions'])
-const DEFAULT_HIDDEN_COLUMNS = ['id', 'rate_limit', 'last_used_at', 'last_used_ip']
+const DEFAULT_HIDDEN_COLUMNS = ['id', 'key', 'rate_limit', 'last_used_at', 'last_used_ip']
 const HIDDEN_COLUMNS_KEY = 'api-key-hidden-columns'
 const COLUMN_SETTINGS_VERSION_KEY = 'api-key-column-settings-version'
-const COLUMN_SETTINGS_VERSION = 3
+const COLUMN_SETTINGS_VERSION = 4
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ['last_used_ip'],
-  3: ['id']
+  3: ['id'],
+  // Batch 4: the masked key and its copy sit under the name.
+  4: ['key']
 }
 
 const toggleableColumns = computed(() =>
@@ -1352,6 +1205,12 @@ const toggleColumn = (key: string) => {
 }
 
 const isColumnVisible = (key: string) => !hiddenColumns.has(key)
+const columnsAtDefault = computed(() => hiddenColumns.size === DEFAULT_HIDDEN_COLUMNS.length && DEFAULT_HIDDEN_COLUMNS.every((key) => hiddenColumns.has(key)))
+const resetColumns = () => {
+  hiddenColumns.clear()
+  DEFAULT_HIDDEN_COLUMNS.forEach((key) => hiddenColumns.add(key))
+  saveColumnsToStorage()
+}
 
 const columns = computed<Column[]>(() =>
   allColumns.value.filter((col) => ALWAYS_VISIBLE_COLUMNS.has(col.key) || !hiddenColumns.has(col.key))
@@ -1409,7 +1268,6 @@ const showResetQuotaDialog = ref(false)
 const showResetRateLimitDialog = ref(false)
 const showUseKeyModal = ref(false)
 const showCcsImport = ref(false)
-const showColumnDropdown = ref(false)
 const ccsImportKey = ref<ApiKey | null>(null)
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
@@ -1419,7 +1277,6 @@ const dropdownRef = ref<HTMLElement | null>(null)
 	// A sub-layer of the overlay stack (design spec 0.2): while open, Escape closes it before the layer or page
 	// below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
 	const groupSelectorLayer = useOverlayLayer(() => groupSelectorKeyId.value !== null && !!dropdownPosition.value, { root: dropdownRef, modal: false, floor: 100000020, onEscape: () => { groupSelectorKeyId.value = null; dropdownPosition.value = null } })
-const columnDropdownRef = ref<HTMLElement | null>(null)
 const dropdownPosition = ref<{ top?: number; bottom?: number; left: number } | null>(null)
 const groupButtonRefs = ref<Map<number, HTMLElement>>(new Map())
 let abortController: AbortController | null = null
@@ -1589,8 +1446,8 @@ const copyToClipboard = async (text: string, keyId: number) => {
   if (success) {
     copiedKeyId.value = keyId
     setTimeout(() => {
-      copiedKeyId.value = null
-    }, 800)
+      if (copiedKeyId.value === keyId) copiedKeyId.value = null
+    }, 2000)
   }
 }
 
@@ -1804,9 +1661,6 @@ const closeGroupSelector = (event: MouseEvent) => {
   if (!target.closest('.group\\/dropdown') && !dropdownRef.value?.contains(target)) {
     groupSelectorKeyId.value = null
     dropdownPosition.value = null
-  }
-  if (columnDropdownRef.value && !columnDropdownRef.value.contains(target)) {
-    showColumnDropdown.value = false
   }
 }
 
@@ -2094,7 +1948,141 @@ function formatResetTime(resetAt: string | null): string {
   return `${mins}m`
 }
 
+/* ---------------- list page type: bar, filters, paper, drawer, row menu ---------------- */
+const REFRESH_MS = 30_000
+const loadedAt = ref<string | null>(null)
+watch(loading, (on) => {
+  if (!on) loadedAt.value = new Date().toISOString()
+})
+const stamp = computed(() => (loadedAt.value ? hhmm(loadedAt.value) : null))
+const auto = ref(false)
+let autoTimer: ReturnType<typeof setInterval> | undefined
+watch(auto, (on) => {
+  clearInterval(autoTimer)
+  if (on) autoTimer = setInterval(() => document.visibilityState === 'visible' && loadApiKeys(), REFRESH_MS)
+})
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+const onSearchInput = (value: string) => {
+  filterSearch.value = value
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(onFilterChange, 300)
+}
+const optionText = (options: { value: unknown; label: string }[], value: unknown) => options.find((o) => o.value === value)?.label ?? String(value)
+/** The chosen filters: chips on the bar from 768px, tags under the phone toolbar. */
+const filterTags = computed<UsageFilterTag[]>(() => {
+  const out: UsageFilterTag[] = []
+  if (filterSearch.value) out.push({ key: 'search', label: t('common.search'), text: filterSearch.value })
+  if (filterGroupId.value !== '') out.push({ key: 'group', label: t('keys.group'), text: optionText(groupFilterOptions.value, filterGroupId.value) })
+  if (filterStatus.value) out.push({ key: 'status', label: t('common.status'), text: optionText(statusFilterOptions.value, filterStatus.value) })
+  return out
+})
+const removeFilterTag = (key: string) => {
+  if (key === 'search') filterSearch.value = ''
+  if (key === 'group') filterGroupId.value = ''
+  if (key === 'status') filterStatus.value = ''
+  onFilterChange()
+}
+const clearAllFilters = () => {
+  filterSearch.value = ''
+  filterGroupId.value = ''
+  filterStatus.value = ''
+  onFilterChange()
+}
+const pageRange = computed(() => {
+  const { page, page_size: size, total } = pagination.value
+  return { from: total ? (page - 1) * size + 1 : 0, to: Math.min(page * size, total), total }
+})
+/** The sort while its column is hidden. */
+const sortHint = computed(() => {
+  const col = allColumns.value.find((c) => c.key === sortState.value.sort_by)
+  if (!col || isColumnVisible(col.key) || ALWAYS_VISIBLE_COLUMNS.has(col.key)) return null
+  return { label: col.label, order: sortState.value.sort_order }
+})
+
+const tableAreaRef = ref<HTMLElement | null>(null)
+const keysTableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const paper = usePaperList({ area: tableAreaRef, scrollBox: () => keysTableRef.value?.tableWrapperEl ?? null, desktop })
+
+const money4 = (n: number | null | undefined) => `$${(Number.isFinite(n) ? (n as number) : 0).toFixed(4)}`
+const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const usd = (n: number | null | undefined) => `$${usdFmt.format(Number.isFinite(n) ? (n as number) : 0)}`
+
+/* The drawer: a row click (not on its controls) opens it; J / K walk the page. */
+const drawerId = ref<number | null>(null)
+const drawerRow = computed(() => (drawerId.value == null ? null : (apiKeys.value.find((k) => k.id === drawerId.value) ?? null)))
+const drawerIndex = computed(() => (drawerId.value == null ? -1 : apiKeys.value.findIndex((k) => k.id === drawerId.value)))
+let rowClickOnControl = false
+const noteRowClickTarget = (event: MouseEvent) => {
+  const target = event.target as Element | null
+  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="button"], [data-stop], .dt-select')
+}
+const onRowClick = (row: ApiKey) => {
+  const onControl = rowClickOnControl
+  rowClickOnControl = false
+  if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  drawerId.value = row.id
+}
+const stepDrawer = (dir: -1 | 1) => {
+  const next = apiKeys.value[drawerIndex.value + dir]
+  if (next) drawerId.value = next.id
+}
+const keyRowClass = (row: ApiKey) => (drawerId.value === row.id ? 'is-active' : undefined)
+
+/* The row's "⋯": CC Switch, enable or disable, delete (a phone: use and edit first). */
+const rowMenu = reactive<{ id: number | null; anchor: HTMLElement | null }>({ id: null, anchor: null })
+const rowMenuOpen = computed({
+  get: () => rowMenu.id !== null,
+  set: (v: boolean) => {
+    if (!v) rowMenu.id = null
+  }
+})
+const rowMenuKey = computed(() => apiKeys.value.find((k) => k.id === rowMenu.id) ?? null)
+const rowMenuItems = computed<MenuItem[]>(() => {
+  const k = rowMenuKey.value
+  if (!k) return []
+  return [
+    ...(phone.value
+      ? [
+          { key: 'use', label: t('keys.useKey'), icon: 'terminal' as const },
+          { key: 'edit', label: t('common.edit'), icon: 'edit' as const }
+        ]
+      : []),
+    ...(!publicSettings.value?.hide_ccs_import_button ? [{ key: 'ccs', label: t('keys.importToCcSwitch'), icon: 'upload' as const }] : []),
+    { key: 'toggle', label: k.status === 'active' ? t('keys.disable') : t('keys.enable'), icon: k.status === 'active' ? ('ban' as const) : ('checkCircle' as const) },
+    { key: 'delete', label: t('common.delete'), icon: 'trash' as const, danger: true, separator: true }
+  ]
+})
+const openRowMenu = (row: ApiKey, event: MouseEvent) => {
+  if (rowMenu.id === row.id) {
+    rowMenu.id = null
+    return
+  }
+  rowMenu.anchor = event.currentTarget as HTMLElement
+  rowMenu.id = row.id
+}
+const onRowMenu = (item: MenuItem) => {
+  const k = rowMenuKey.value
+  rowMenu.id = null
+  if (!k) return
+  if (item.key === 'use') openUseKeyModal(k)
+  else if (item.key === 'edit') editKey(k)
+  else if (item.key === 'ccs') importToCcswitch(k)
+  else if (item.key === 'toggle') void toggleKeyStatus(k)
+  else if (item.key === 'delete') confirmDelete(k)
+}
+
+/** The dashboard's "create key" lands here with ?create=1: the form opens, the address drops the flag. */
+const openCreateFromRoute = () => {
+  if (route.query.create !== '1') return
+  showCreateModal.value = true
+  const query = { ...route.query }
+  delete query.create
+  void router.replace({ query })
+}
+
 onMounted(() => {
+  openCreateFromRoute()
   loadSavedColumns()
   loadApiKeys()
   loadGroups()
@@ -2105,6 +2093,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearInterval(autoTimer)
+  clearTimeout(searchTimer)
   document.removeEventListener('click', closeGroupSelector)
   if (resetTimer) clearInterval(resetTimer)
 })

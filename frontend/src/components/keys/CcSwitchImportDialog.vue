@@ -11,7 +11,7 @@
             v-for="option in clientOptions"
             :key="option.value"
             :class="[
-              'flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 p-3 text-center transition-colors',
+              'flex cursor-pointer flex-col items-center gap-1 rounded border-2 p-3 text-center transition-colors',
               'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-500/40',
               clientType === option.value
                 ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
@@ -33,7 +33,7 @@
         </div>
       </div>
 
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl bg-gray-50 px-4 py-3 text-sm dark:bg-dark-700/50">
+      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded bg-gray-50 px-4 py-3 text-sm dark:bg-dark-700/50">
         <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.ccsImport.app') }}</dt>
         <dd class="font-medium text-gray-900 dark:text-white" data-test="ccs-app">{{ appLabel }}</dd>
         <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.ccsImport.apiKey') }}</dt>

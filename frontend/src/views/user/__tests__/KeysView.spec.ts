@@ -8,6 +8,12 @@ import CcSwitchImportDialog from '@/components/keys/CcSwitchImportDialog.vue'
 import type { CcSwitchImportOptions } from '@/utils/ccswitchImport'
 import KeysView from '../KeysView.vue'
 
+const routeState = vi.hoisted(() => ({ query: {} as Record<string, string>, replace: vi.fn() }))
+vi.mock('vue-router', () => ({
+  useRoute: () => routeState,
+  useRouter: () => ({ replace: routeState.replace, push: vi.fn() }),
+}))
+
 const {
   listKeys,
   updateKey,
@@ -215,11 +221,40 @@ const SelectStub = {
   `,
 }
 
-const SearchInputStub = {
-  name: 'SearchInput',
-  props: ['modelValue'],
-  emits: ['update:modelValue', 'search'],
-  template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+/** The bar's slots in place, with its refresh button (the shell draws it). */
+const PageBarStub = {
+  name: 'PageBar',
+  emits: ['refresh'],
+  template: '<div><button title="Refresh" @click="$emit(\'refresh\')">R</button><slot name="filters" /><slot name="actions" /><slot name="bulk" /></div>',
+}
+
+/** The paper's tool row: the page's filters and tools; the search goes through update:search. */
+const ListToolRowStub = {
+  name: 'ListToolRow',
+  props: ['search', 'range', 'sortHint'],
+  emits: ['update:search', 'clear'],
+  template: '<div><slot /><slot name="tools" /></div>',
+}
+
+const ColumnSettingsStub = {
+  name: 'UsageColumnSettings',
+  props: ['columns', 'isVisible', 'atDefault', 'variant'],
+  emits: ['toggle', 'reset'],
+  template: '<div><button title="Column Settings">C</button><button v-for="c in columns" :key="c.key" @click="$emit(\'toggle\', c.key)">{{ c.label }}</button></div>',
+}
+
+/** The search waits 300 ms after the last keystroke. */
+const search = async (wrapper: VueWrapper, value: string) => {
+  wrapper.findComponent({ name: 'ListToolRow' }).vm.$emit('update:search', value)
+  await new Promise((resolve) => setTimeout(resolve, 320))
+  await flushPromises()
+}
+
+/** The row's "⋯" and one of its items. */
+const rowMenu = async (wrapper: VueWrapper, key: string) => {
+  await wrapper.get('[data-test="row-more"]').trigger('click')
+  wrapper.findComponent({ name: 'UiMenu' }).vm.$emit('select', { key, label: key })
+  await nextTick()
 }
 
 const PaginationStub = {
@@ -256,7 +291,10 @@ const mountView = async () => {
         ConfirmDialog: true,
         EmptyState: true,
         Select: SelectStub,
-        SearchInput: SearchInputStub,
+        PageBar: PageBarStub,
+        ListToolRow: ListToolRowStub,
+        UsageColumnSettings: ColumnSettingsStub,
+        KeyDrawer: true,
         Icon: IconStub,
         UseKeyModal: true,
         BulkEditKeysModal: true,
@@ -289,6 +327,15 @@ const getButtonByText = (wrapper: VueWrapper, text: string) => {
 describe('user KeysView column settings', () => {
   beforeEach(() => {
     localStorage.clear()
+    // A 1440px desktop: the paper's tool row, the row's buttons (the setup's mock says yes to every query).
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+      const min = /min-width:\s*(\d+)px/.exec(query)
+      const max = /max-width:\s*(\d+)px/.exec(query)
+      const matches = (!min || 1440 >= +min[1]) && (!max || 1440 <= +max[1])
+      return { matches, media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn() } as unknown as MediaQueryList
+    })
+    routeState.query = {}
+    routeState.replace.mockReset()
 
     listKeys.mockReset()
     updateKey.mockReset()
@@ -329,7 +376,7 @@ describe('user KeysView column settings', () => {
     listKeys.mockResolvedValueOnce({ items: [key], total: 1, page: 1, page_size: 20, pages: 1 })
     updateKey.mockResolvedValue({ ...key, status, quota_used: 0 })
     const wrapper = await mountView()
-    await getButtonByText(wrapper, 'common.edit').trigger('click')
+    await wrapper.get('[data-test="row-edit"]').trigger('click')
     await wrapper.get('[data-tour="key-form-name"]').setValue('Unsaved name')
     const statusSelect = wrapper.findAllComponents({ name: 'Select' })
       .find((select) => select.props('options').length === 2 &&
@@ -357,9 +404,9 @@ describe('user KeysView column settings', () => {
   it('uses the default API key columns with low-frequency columns hidden', async () => {
     const wrapper = await mountView()
 
+    // Batch 4: the masked key and its copy sit under the name, so the key's own column starts hidden.
     expect(visibleColumnKeys(wrapper)).toEqual([
       'name',
-      'key',
       'group',
       'current_concurrency',
       'usage',
@@ -368,6 +415,7 @@ describe('user KeysView column settings', () => {
       'created_at',
       'actions',
     ])
+    expect(visibleColumnKeys(wrapper)).not.toContain('key')
     expect(visibleColumnKeys(wrapper)).not.toContain('rate_limit')
     expect(visibleColumnKeys(wrapper)).not.toContain('last_used_at')
     expect(visibleColumnKeys(wrapper)).not.toContain('last_used_ip')
@@ -393,7 +441,7 @@ describe('user KeysView column settings', () => {
     table.vm.$emit('update:selectedKeys', [1])
     await nextTick()
     if (change === 'filter') {
-      wrapper.findComponent({ name: 'SearchInput' }).vm.$emit('search')
+      await search(wrapper, 'x')
     } else if (change === 'page size') {
       await wrapper.get('[data-test="page-size-50"]').trigger('click')
     } else {
@@ -443,9 +491,9 @@ describe('user KeysView column settings', () => {
 
     expect(visibleColumnKeys(wrapper)).toContain('rate_limit')
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['id', 'last_used_at', 'last_used_ip'])
+      JSON.stringify(['id', 'key', 'last_used_at', 'last_used_ip'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('3')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('4')
   })
 
   it('shows the API key ID column when toggled', async () => {
@@ -486,7 +534,6 @@ describe('user KeysView column settings', () => {
 
     expect(visibleColumnKeys(wrapper)).toEqual([
       'name',
-      'key',
       'current_concurrency',
       'usage',
       'rate_limit',
@@ -496,9 +543,9 @@ describe('user KeysView column settings', () => {
       'actions',
     ])
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['group', 'created_at', 'last_used_ip', 'id'])
+      JSON.stringify(['group', 'created_at', 'last_used_ip', 'id', 'key'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('3')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('4')
   })
 
   it('does not include always-visible columns in the toggleable menu', async () => {
@@ -543,9 +590,7 @@ describe('user KeysView column settings', () => {
     await wrapper.get('[data-test="page-size-50"]').trigger('click')
     await flushPromises()
 
-    await wrapper.findComponent({ name: 'SearchInput' }).vm.$emit('update:modelValue', 'target')
-    await wrapper.findComponent({ name: 'SearchInput' }).vm.$emit('search')
-    await flushPromises()
+    await search(wrapper, 'target')
 
     const selects = wrapper.findAllComponents({ name: 'Select' })
     await selects[0].vm.$emit('update:modelValue', 42)
@@ -578,6 +623,62 @@ describe('user KeysView column settings', () => {
       },
       expect.objectContaining({ signal: expect.any(AbortSignal) })
     )
+  })
+
+  // Batch 4: the dashboard's "create key" lands with ?create=1; the form opens and the address drops the flag.
+  it('opens the create form from the dashboard link and drops the flag', async () => {
+    routeState.query = { create: '1' }
+    const wrapper = await mountView()
+    expect(wrapper.find('#key-form').exists()).toBe(true)
+    expect(routeState.replace).toHaveBeenCalledWith({ query: {} })
+    wrapper.unmount()
+  })
+
+  // Batch 4: the copy says so in place (the toast as before), and holds for 2 s.
+  it('marks the copy button as copied in place', async () => {
+    copyToClipboard.mockResolvedValue(true)
+    const wrapper = await mountView()
+    await wrapper.get('[data-test="key-copy"]').trigger('click')
+    await flushPromises()
+    expect(copyToClipboard).toHaveBeenCalledWith('sk-test-key', 'keys.copied')
+    const copy = wrapper.get('[data-test="key-copy"]')
+    expect(copy.classes()).toContain('is-done')
+    expect(copy.text()).toContain('userInsight.keys.copied')
+    wrapper.unmount()
+  })
+
+  // Batch 4 (list page type): a row click opens the drawer on that key; a click on the row's controls does not.
+  it('opens the drawer from a row, not from its controls', async () => {
+    const wrapper = await mountView()
+    const table = wrapper.findComponent({ name: 'DataTable' })
+    table.vm.$emit('row-click', createApiKey())
+    await nextTick()
+    expect(wrapper.findComponent({ name: 'KeyDrawer' }).props('row')).toMatchObject({ id: 1 })
+    wrapper.unmount()
+  })
+
+  // Batch 4: the chosen filters are chips on the bar; removing one reloads without it.
+  it('shows the chosen filters as bar chips and removes them', async () => {
+    const wrapper = await mountView()
+    await wrapper.findAllComponents({ name: 'Select' })[1].vm.$emit('update:modelValue', 'inactive')
+    await flushPromises()
+    const chip = wrapper.findComponent({ name: 'UiChip' })
+    expect(chip.props('value')).toBe('Inactive')
+    listKeys.mockClear()
+    chip.vm.$emit('remove')
+    await flushPromises()
+    expect(listKeys).toHaveBeenLastCalledWith(1, expect.any(Number), expect.not.objectContaining({ status: expect.anything() }), expect.anything())
+    expect(wrapper.findComponent({ name: 'UiChip' }).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  // Batch 4: enabling, disabling and deleting moved into the row's "⋯".
+  it('toggles a key from the row menu', async () => {
+    const wrapper = await mountView()
+    await rowMenu(wrapper, 'toggle')
+    await flushPromises()
+    expect(vi.mocked(keysAPI.toggleStatus)).toHaveBeenCalledWith(1, 'inactive')
+    wrapper.unmount()
   })
 
   it('gives the table the sort it requests with, from the first load', async () => {
@@ -642,14 +743,14 @@ describe('user KeysView column settings', () => {
       listKeys.mockResolvedValue({ items: [key], total: 1, pages: 1 })
       updateKey.mockResolvedValue(key)
       const wrapper = await mountView()
-      expect(wrapper.get('[data-test="table-identity"]').text()).toBe(key.name)
-      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      expect(wrapper.get('[data-test="key-name"] .ld-c__p').text()).toBe(key.name)
+      await wrapper.get('[data-test="row-edit"]').trigger('click')
       const ttl = wrapper.findComponent('#key-form-cache-ttl')
       expect(ttl.props('modelValue')).toBe('off')
       await wrapper.get('#key-form').trigger('submit')
       expect(updateKey.mock.calls[0][1]).not.toHaveProperty('anthropic_cache_ttl_mode')
       await flushPromises()
-      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await wrapper.get('[data-test="row-edit"]').trigger('click')
       await wrapper.findComponent('#key-form-cache-ttl').vm.$emit('update:modelValue', '5m')
       await wrapper.get('#key-form').trigger('submit')
       expect(updateKey.mock.calls[1][1]).toHaveProperty('anthropic_cache_ttl_mode', '5m')
@@ -762,7 +863,7 @@ describe('user KeysView column settings', () => {
       expect(optionIds(wrapper)).toEqual([1])
       expect(groupSelect(wrapper).props('modelValue')).toBeNull()
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
-      await getButtonByText(wrapper, 'common.edit').trigger('click')
+      await wrapper.get('[data-test="row-edit"]').trigger('click')
       expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
       expect(optionIds(wrapper)).toHaveLength(12)
     })
@@ -793,7 +894,7 @@ describe('user KeysView column settings', () => {
       })
       const wrapper = await mountView()
 
-      await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+      await rowMenu(wrapper, 'ccs')
       expect(open).not.toHaveBeenCalled()
       expect((wrapper.get('[data-test="ccs-name"]').element as HTMLInputElement).value).toBe('XY2API · test-key')
 
@@ -825,14 +926,14 @@ describe('user KeysView column settings', () => {
         endpoint: 'https://api.example.com',
       }
 
-      await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+      await rowMenu(wrapper, 'ccs')
       await wrapper.get('[data-test="ccs-import-confirm"]').trigger('click')
       // A second click that lands during the fade-out.
       panel().vm.$emit('import', options)
       await nextTick()
       expect(open).toHaveBeenCalledTimes(1)
 
-      await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+      await rowMenu(wrapper, 'ccs')
       await getButtonByText(wrapper, 'common.cancel').trigger('click')
       // A click right after cancelling (or Esc).
       panel().vm.$emit('import', options)
@@ -846,7 +947,7 @@ describe('user KeysView column settings', () => {
       openSpy = open
       const wrapper = await mountView()
 
-      await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+      await rowMenu(wrapper, 'ccs')
       await getButtonByText(wrapper, 'common.cancel').trigger('click')
 
       expect(open).not.toHaveBeenCalled()
