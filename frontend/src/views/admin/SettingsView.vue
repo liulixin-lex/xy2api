@@ -1086,22 +1086,20 @@
                   </p>
               </SettingsRow>
 
-              <!-- Passkey sign-in: the switch, and under it what the deployment has configured. A field row, not a
-                   switch row: on a narrow sheet a switch row keeps its label beside an auto-wide control, and this
-                   control holds paragraphs, so the label would be squeezed to one character a line. -->
+              <!-- Passkey sign-in: the switch, and under it what the deployment has configured (on a narrow sheet the
+                   switch and its paragraphs go under the label as a whole: SettingsRow). -->
               <SettingsRow
                 :label='t("admin.settings.security.passkey")'
                 :hint='t("admin.settings.security.passkeyHint")'
-                class="set-row--switch-block"
+                control="switch"
+                class="set-passkey"
                 data-testid="passkey-settings"
               >
-                <div class="set-switch-line">
-                  <Toggle
-                    v-model="form.passkey_enabled"
-                    data-testid="passkey-toggle"
-                    :disabled="!form.passkey_configured"
-                  />
-                </div>
+                <Toggle
+                  v-model="form.passkey_enabled"
+                  data-testid="passkey-toggle"
+                  :disabled="!form.passkey_configured"
+                />
                 <dl class="set-meta set-kv" data-testid="passkey-config-status">
                   <div class="set-kv__state">
                     <StatusDot :tone="form.passkey_configured ? 'ok' : 'back'" />
@@ -10411,21 +10409,13 @@ watch(
 </script>
 
 <style scoped>
-/* A switch with paragraphs under it (Passkey): a field row whose label keeps the switch rows' line height. */
-.set-row--switch-block :deep(.set-row__k) {
-  min-height: 32px;
-}
-.set-switch-line {
-  display: flex;
-  align-items: center;
-}
 /* The deployment's state: the dot stays beside its words, which wrap after it (not the dot alone on a line). */
-.set-row--switch-block :deep(.set-kv__state) {
+.set-passkey :deep(.set-kv__state) {
   flex-wrap: nowrap;
   align-items: flex-start;
   gap: 0 8px;
 }
-.set-row--switch-block :deep(.set-kv__state > .status-dot) {
+.set-passkey :deep(.set-kv__state > .status-dot) {
   margin-top: 0.5lh;
   translate: 0 -50%;
 }
