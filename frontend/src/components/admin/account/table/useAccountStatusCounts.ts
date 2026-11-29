@@ -11,6 +11,8 @@
  *   every 30 s while the page is visible and live; they never follow the rows' 3 s beat. A newer run aborts an older
  *   one, and an answer for filters that are no longer current is dropped.
  * - A failed status count keeps its previous value; a failed overload read (no dashboard access) shows "—".
+ * - One more count without any status, `all`: "All" while a status is the filter (the list's own total is then that
+ *   status's), so "All" never reads as one of the segments.
  */
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
@@ -42,6 +44,7 @@ export interface StatusCountsOptions {
 
 export function useAccountStatusCounts(options: StatusCountsOptions) {
   const counts = ref<StatusCounts>(emptyCounts())
+  const all = ref<number | null>(null)
   const overload = ref<number | null>(null)
   const loading = ref(false)
   /** The filters the counts on screen belong to (JSON), so a stale answer is never shown under new filters. */
@@ -60,13 +63,16 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     const key = JSON.stringify(filters)
     loading.value = true
     try {
-      const results = await Promise.allSettled(STRIP_STATUSES.map(async (status) => adminAPI.accounts.countAccounts({ ...filters, status }, { signal: own.signal })))
+      const queries: AccountListFilters[] = [...STRIP_STATUSES.map((status) => ({ ...filters, status })), { ...filters }]
+      const results = await Promise.allSettled(queries.map(async (query) => adminAPI.accounts.countAccounts(query, { signal: own.signal })))
       if (own.signal.aborted || disposed) return
-      const keep = key === shownFor.value ? counts.value : emptyCounts()
-      const next = { ...keep }
-      results.forEach((result, index) => {
+      const same = key === shownFor.value
+      const next = { ...(same ? counts.value : emptyCounts()) }
+      results.slice(0, STRIP_STATUSES.length).forEach((result, index) => {
         if (result.status === 'fulfilled' && typeof result.value === 'number') next[STRIP_STATUSES[index]] = result.value
       })
+      const whole = results[STRIP_STATUSES.length]
+      all.value = whole.status === 'fulfilled' && typeof whole.value === 'number' ? whole.value : same ? all.value : null
       counts.value = next
       shownFor.value = key
     } finally {
@@ -124,5 +130,5 @@ export function useAccountStatusCounts(options: StatusCountsOptions) {
     clearInterval(beat)
   })
 
-  return { counts, overload, loading, refresh, filtersChanged }
+  return { counts, all, overload, loading, refresh, filtersChanged }
 }

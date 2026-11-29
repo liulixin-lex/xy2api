@@ -126,7 +126,7 @@
             @sort="handleSort"
           >
             <template #header-select>
-              <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
+              <label class="acc-hit"><input type="checkbox" class="acc-check" :checked="allVisibleSelected" :indeterminate="someVisibleSelected" :disabled="!canManage" :aria-label="t('common.selectAll')" @click.stop @change="toggleVisible(($event.target as HTMLInputElement).checked)" /></label>
             </template>
             <template #cell-select="{ row }">
               <div class="acell acell--row"><label class="acc-hit"><input type="checkbox" class="acc-check" :checked="isSelected(row.id)" :disabled="!canManage" :aria-label="row.name" @click="noteRowCheckShift" @change="handleRowCheck(row.id, $event)" /></label></div>
@@ -666,7 +666,8 @@ const statusCounts = useAccountStatusCounts({
   live: () => liveStatus.value !== 'paused',
   canReadOverload: () => dashboardAccess.canView.value
 })
-const stripTotal = computed(() => (syncedAt.value === null ? null : total.value))
+/** "All": the list's total, or while a status is the filter, the count of every status under the other filters. */
+const stripTotal = computed(() => (filters.status ? statusCounts.all.value : syncedAt.value === null ? null : total.value))
 /** The filters other than the status, after "All": "OpenAI · 团队 · “gpt”". */
 const stripScope = computed(() => {
   const parts = filterOptions.tags.value.filter((tag) => tag.key !== 'status').map((tag) => tag.text)
@@ -864,6 +865,8 @@ const scrollToList = () => {
 // ---- Selection ----
 const { selectedSet, selectedIds: selIds, allVisibleSelected, isSelected, setSelectedIds, select, deselect, toggle: toggleSel, clear: clearSelectedIds, removeMany: removeSelectedAccounts, toggleVisible, selectVisible: selectCurrentPage, batchUpdate } =
   useTableSelection<LiveAccount>({ rows, getId: (account) => account.id })
+/** Some rows of this page chosen, not all: the header box shows the dash (prototype). */
+const someVisibleSelected = computed(() => !allVisibleSelected.value && rows.value.some((row) => selectedSet.value.has(row.id)))
 const selectingAllResults = ref(false)
 const selectedAllResultIDs = ref<Set<number> | null>(null)
 let selectionRequestVersion = 0
