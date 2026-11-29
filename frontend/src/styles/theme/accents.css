@@ -212,10 +212,11 @@
   --tone-neutral-ink: var(--ink-2);
   --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 6%, transparent);
 
-  /* Money: paid and credited amounts green; an account's own charge (A $…) orange, at -700 in light: the 11px figure
-     reads at 4.5:1 on the paper and on a hovered or ticked row too (-600 falls to 4.1:1 on a ticked row under the
-     pointer; review 9 #7). */
-  --amt-paid: var(--color-emerald-600);
+  /* Money: paid and credited amounts green; an account's own charge (A $…) orange. Both words at -700 in light, as
+     the other meaning tokens: they read at 4.5:1 on the paper and on a hovered or ticked row too (-600 falls to 4.46:1
+     for the paid green on the order list's paper, and to 4.1:1 for the orange on a ticked row under the pointer;
+     review 9 #4, #7). */
+  --amt-paid: var(--color-emerald-700);
   --amt-account: var(--color-orange-700);
 
   /* Rate multipliers: under 1× green, 1× neutral, over 1× amber. */

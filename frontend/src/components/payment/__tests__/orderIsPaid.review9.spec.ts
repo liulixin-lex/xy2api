@@ -8,7 +8,7 @@ import { ref } from 'vue'
 import OrderTable from '../OrderTable.vue'
 import AdminOrdersView from '@/views/admin/orders/AdminOrdersView.vue'
 import { orderIsPaid } from '../orderStatus'
-import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Rgba, type Theme } from '@/__tests__/helpers/appStyles'
 
 const api = vi.hoisted(() => ({ getDashboard: vi.fn(), getOrders: vi.fn(), getOrder: vi.fn(), refundOrder: vi.fn(), cancelOrder: vi.fn(), retryRecharge: vi.fn(), queryRefund: vi.fn() }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: api, default: api }))
@@ -29,6 +29,7 @@ const ORDERS = [
   order(4, 'REFUNDED', { paid_at: PAID_AT, refund_amount: 10 })
 ]
 const PAID = [true, true, false, false]
+const ORDER_PAPER: Record<Theme, Rgba> = { light: [247, 252, 254, 1], dark: [13, 19, 24, 1] }
 
 beforeEach(() => {
   Object.values(api).forEach((fn) => fn.mockReset())
@@ -57,7 +58,8 @@ function readRows(amounts: Element[], pills: Element[], theme: Theme) {
   amounts.forEach((el, i) => {
     const got = textColor(el)
     expect(sameColor(got, paid), `order ${ORDERS[i].id} (${ORDERS[i].status}) paid`).toBe(PAID[i])
-    if (PAID[i]) expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    // On the paper, and on the order list's own paper as measured in Chrome (light 247,252,254 under the space layer).
+    if (PAID[i]) for (const bg of [MEASURED_PAPER[theme], ORDER_PAPER[theme]]) expect(contrast(got, bg), `order ${ORDERS[i].id} on ${bg}`).toBeGreaterThanOrEqual(4.5)
   })
   // The pill still says what happened to the order: both failures red, whether or not the money came in.
   expect(pills.map((pill) => pill.querySelector('.status-dot')?.className)).toEqual([
