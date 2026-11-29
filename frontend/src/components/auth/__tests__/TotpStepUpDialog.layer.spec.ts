@@ -44,7 +44,7 @@ enableAutoUnmount(afterEach)
 beforeEach(() => {
   document.body.innerHTML = '<div id="app"></div>'
   document.body.className = ''
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   outcome.value = null
   stepUp.mockReset().mockResolvedValue(undefined)
   save.mockReset().mockRejectedValueOnce({ code: 'STEP_UP_REQUIRED' }).mockResolvedValue(undefined)

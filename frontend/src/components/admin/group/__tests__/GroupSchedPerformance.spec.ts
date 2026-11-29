@@ -60,7 +60,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   closeSchedBoard()
   setSchedBoardView('order')
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   api.groupBoard.mockReset().mockResolvedValue(structuredClone(orderFixture) as BackendOrder)
   api.groupsSummary.mockReset().mockResolvedValue({ at: '', stale: false, groups: [] })
   api.groupPerformance.mockReset().mockResolvedValue(answer())

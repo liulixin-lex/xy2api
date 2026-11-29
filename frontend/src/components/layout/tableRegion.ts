@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch, type InjectionKey, type Ref } from 'vue'
+import { RELAYOUT_EVENT, shellChrome } from './shellLayout'
 
 /**
  * Provided by TablePageLayout to the DataTable inside it: whether the table's own wrapper is a bounded area that scrolls
@@ -9,10 +10,6 @@ export const TABLE_REGION_KEY: InjectionKey<Readonly<Ref<boolean>>> = Symbol('ta
 
 /** Below this visible height (a phone on its side, a small phone with the keyboard up) the whole page scrolls. */
 export const SHORT_VIEWPORT_PX = 500
-/** The page header's height (64px and its 1px border), as TablePageLayout's fixed height counts it. */
-const HEADER_PX = 65
-/** AppLayout's main padding, top and bottom together: p-4, md:p-6, lg:p-8. */
-const mainPadding = (width: number) => (width >= 1024 ? 64 : width >= 768 ? 48 : 32)
 /** A table whose rows are not in yet still needs room for one. */
 const ROW_FALLBACK_PX = 48
 
@@ -47,7 +44,10 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
       fits.value = true
       return
     }
-    const target = viewport.value.height - HEADER_PX - mainPadding(viewport.value.width)
+    // The shell above and below the content (the floating bars, their gutter and the space under them), as
+    // TablePageLayout's fixed height counts it.
+    const chrome = shellChrome()
+    const target = viewport.value.height - chrome.top - chrome.bottom
     const others = el.offsetHeight - wrapper.offsetHeight
     const head = wrapper.querySelector<HTMLElement>('thead')?.offsetHeight ?? 0
     // A data row, never a windowed table's spacer row (its height is every row scrolled past; Astra re-review #1).
@@ -74,6 +74,7 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
   onMounted(() => {
     if (typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(onResize)
     window.addEventListener('resize', onResize)
+    window.addEventListener(RELAYOUT_EVENT, onResize)
     window.visualViewport?.addEventListener('resize', onResize)
     onResize()
   })
@@ -81,6 +82,7 @@ export function useTableRegion(root: Ref<HTMLElement | null>, enabled: () => boo
     observer?.disconnect()
     observer = null
     window.removeEventListener('resize', onResize)
+    window.removeEventListener(RELAYOUT_EVENT, onResize)
     window.visualViewport?.removeEventListener('resize', onResize)
   })
   // The table's wrapper can mount after the layout (a lazy page): look again once the root's content changes.

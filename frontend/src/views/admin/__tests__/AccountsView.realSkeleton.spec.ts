@@ -66,7 +66,7 @@ beforeEach(() => {
   listeners.clear()
   localStorage.clear()
   document.body.innerHTML = ''
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   window.matchMedia = ((query: string) => {
     const list = {
       get matches() { return matches(query) },

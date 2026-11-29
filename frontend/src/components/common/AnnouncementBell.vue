@@ -1,21 +1,15 @@
 <template>
   <div>
-    <!-- 铃铛按钮 -->
+    <!-- 铃铛按钮：浮条里的工具按钮；有未读时右上角一个小点（--notify） -->
     <button
+      type="button"
       @click="openModal"
-      class="bell-btn relative flex h-9 w-9 items-center justify-center rounded-lg text-gray-600 transition-all hover:bg-gray-100 hover:scale-105 dark:text-gray-400 dark:hover:bg-dark-800"
-      :class="{ 'text-blue-600 dark:text-blue-400': unreadCount > 0 }"
+      class="bell-btn tool tool--icon"
       :aria-label="t('announcements.title')"
+      :title="t('announcements.title')"
     >
       <Icon name="bell" size="md" />
-      <!-- 未读红点 -->
-      <span
-        v-if="unreadCount > 0"
-        class="absolute right-1 top-1 flex h-2 w-2"
-      >
-        <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75"></span>
-        <span class="relative inline-flex h-2 w-2 rounded-full bg-red-500"></span>
-      </span>
+      <span v-if="unreadCount > 0" class="tool__badge" aria-hidden="true"></span>
     </button>
 
     <!-- 公告列表 Modal -->

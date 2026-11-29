@@ -1,0 +1,183 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, nextTick, provide, reactive, ref } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createShellBar, SHELL_BAR_KEY } from '../shellBar'
+
+const stores = vi.hoisted(() => ({
+  auth: null as null | Record<string, unknown>,
+  app: null as null | Record<string, unknown>
+}))
+const route = vi.hoisted(() => ({ name: 'Accounts', path: '/admin/accounts', meta: { titleKey: 'nav.accounts', descriptionKey: 'nav.accountsDescription' } as Record<string, unknown>, params: {} }))
+
+vi.mock('vue-i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-i18n')>()),
+  useI18n: () => ({ t: (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key) })
+}))
+vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: vi.fn() }), RouterLink: { props: ['to'], template: '<a><slot /></a>' } }))
+vi.mock('@/stores', () => ({
+  useAuthStore: () => stores.auth,
+  useAppStore: () => stores.app,
+  useOnboardingStore: () => ({ replay: vi.fn() }),
+  useSubscriptionStore: () => ({ hasActiveSubscriptions: false })
+}))
+vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => ({ customMenuItems: [] }) }))
+vi.mock('@/router/title', () => ({ resolveRouteMetaKeys: (r: { meta: Record<string, string> }) => ({ titleKey: r.meta.titleKey, descriptionKey: r.meta.descriptionKey }) }))
+vi.mock('@/components/common/AnnouncementBell.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/SubscriptionProgressMini.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/common/LocaleSwitcher.vue', () => ({ default: { render: () => null } }))
+
+import AppHeader from '../AppHeader.vue'
+import PageBar from '../PageBar.vue'
+
+function setupStores() {
+  stores.auth = reactive({
+    user: { id: 1, username: 'operator', email: 'op@example.com', role: 'admin', balance: 12.5, frozen_balance: 2 },
+    isAdmin: true,
+    isSimpleMode: false,
+    logout: vi.fn()
+  })
+  stores.app = reactive({
+    contactInfo: '',
+    docUrl: '',
+    cachedPublicSettings: {},
+    toggleMobileSidebar: vi.fn()
+  })
+}
+
+/** The layout's part: the shared bar state, the header, and a page with a PageBar. */
+function mountShell(page: () => ReturnType<typeof h> | null) {
+  const Shell = defineComponent({
+    setup() {
+      provide(SHELL_BAR_KEY, createShellBar())
+      return () => h('div', [h(AppHeader), h('main', [page()])])
+    }
+  })
+  return mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+}
+
+const mounted: Array<{ unmount: () => void }> = []
+beforeEach(() => setupStores())
+afterEach(() => {
+  mounted.splice(0).forEach((w) => w.unmount())
+  document.body.innerHTML = ''
+})
+
+describe('the floating bar', () => {
+  it("shows the route's title on one line, with no subtitle line; the description is the title's tip", () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    const title = w.get('[data-test="page-title"]')
+    expect(title.text()).toBe('nav.accounts')
+    expect(title.classes()).not.toContain('truncate')
+    // focusable so the description reaches keyboard users as its tip
+    expect(title.attributes('tabindex')).toBe('0')
+    expect(w.text()).not.toContain('nav.accountsDescription')
+  })
+
+  it('takes the title, the stamp, the scope, the actions and the refresh cluster from the page', async () => {
+    const auto = ref(false)
+    const onRefresh = vi.fn()
+    const w = mountShell(() =>
+      h(
+        PageBar,
+        { title: 'Usage', stamp: '21:40', autoRefresh: auto.value, 'onUpdate:autoRefresh': (v: boolean) => (auto.value = v), onRefresh },
+        { scope: () => h('span', { class: 'probe-scope' }, 'Today'), actions: () => h('button', { class: 'probe-action' }, 'Add') }
+      )
+    )
+    mounted.push(w)
+    await flushPromises()
+    expect(w.get('[data-test="page-title"]').text()).toBe('Usage')
+    expect(w.get('[data-test="bar-stamp"]').text()).toContain('21:40')
+    expect(w.get('.cbar__scope .probe-scope').text()).toBe('Today')
+    expect(w.get('.cbar__actions .probe-action').text()).toBe('Add')
+
+    await w.get('[data-test="bar-refresh"]').trigger('click')
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    await w.get('[data-test="bar-auto-refresh"]').trigger('click')
+    expect(auto.value).toBe(true)
+  })
+
+  it('leaves no refresh cluster, scope or actions for a page that sets none', () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    expect(w.find('[data-test="bar-refresh"]').exists()).toBe(false)
+    expect(w.find('[data-test="bar-stamp"]').exists()).toBe(false)
+    expect((w.get('.cbar__scope').element as HTMLElement).style.display).toBe('none')
+  })
+
+  it("swaps the bar's content for the bulk bar in place, and Esc clears the selection", async () => {
+    const bulk = ref(true)
+    const onClear = vi.fn(() => (bulk.value = false))
+    const w = mountShell(() =>
+      h(PageBar, { bulk: bulk.value, onClearBulk: onClear }, { bulk: () => h('span', { class: 'probe-bulk' }, '3 selected') })
+    )
+    mounted.push(w)
+    await flushPromises()
+    expect(w.get('.cbar').classes()).toContain('is-bulk')
+    expect(w.get('.cbar__bulk .probe-bulk').exists()).toBe(true)
+    // the bar's own content is out of the tab order while the bulk bar shows
+    expect(w.get('.cbar__main').attributes('inert')).toBeDefined()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(onClear).toHaveBeenCalledTimes(1)
+    expect(w.get('.cbar').classes()).not.toContain('is-bulk')
+  })
+
+  it('opens the balance details with a click (touch reaches them too)', async () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    await w.get('[data-test="header-balance"]').trigger('click')
+    await flushPromises()
+    const pop = document.body.querySelector('.pop .kv-pop')
+    expect(pop?.textContent).toContain('$12.50')
+    expect(pop?.textContent).toContain('$2.00')
+    expect(pop?.textContent).toContain('$14.50')
+  })
+
+  it("keeps the account menu's entries, folding the search into it below 768px", async () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    await w.get('[data-test="open-user-menu"]').trigger('click')
+    await flushPromises()
+    const menu = document.body.querySelector('[data-test="user-menu"]')
+    expect(menu).not.toBeNull()
+    expect(menu!.querySelector('[data-test="menu-search"]')?.className).toContain('md:hidden')
+    expect(menu!.textContent).toContain('nav.profile')
+    expect(menu!.textContent).toContain('nav.apiKeys')
+    expect(menu!.textContent).toContain('nav.logout')
+    expect(menu!.textContent).toContain('op@example.com')
+  })
+
+  // Review 1A-4: a title that does not fit beside the tools even with everything else folded takes a row of its own.
+  it('moves the whole title to its own row under the bars when nothing else can give way', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('cbar__main') && this.querySelector('.cbar__title') ? 500 : 100
+    })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('cbar__main') ? 200 : 0
+    })
+    try {
+      const w = mountShell(() => null)
+      mounted.push(w)
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(w.find('.cbar__title').exists()).toBe(false)
+      const title = w.get('.bars__title')
+      expect(title.text()).toBe('nav.accounts')
+      expect(title.attributes('data-test')).toBe('page-title')
+      expect(w.get('.bars').classes()).toContain('has-title-row')
+    } finally {
+      width.mockRestore()
+      client.mockRestore()
+    }
+  })
+
+  it('keeps the title in the bar when it fits', async () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    await new Promise((r) => setTimeout(r, 40))
+    await flushPromises()
+    expect(w.find('.bars__title').exists()).toBe(false)
+    expect(w.get('.cbar__title').text()).toBe('nav.accounts')
+  })
+})

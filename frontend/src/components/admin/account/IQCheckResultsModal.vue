@@ -168,7 +168,7 @@ import { downloadIQCheckDiagnostics } from '@/api/admin/accounts'
 import { adminAPI } from '@/api/admin'
 import type { Account, IQAttempt, IQRound, IQRoundFilter, IQTarget } from '@/types'
 import { formatDateTime } from '@/utils/format'
-import { isReducedMotion } from '@/composables/useMotionPreference'
+import { isMotionReduced as isReducedMotion } from '@/composables/useAppearance'
 import { IQ_FLAVORS, IQ_SHAPES, iqAttemptOutcome, iqChallengeTable, IQ_CLOCK, iqEffortLabel, iqModelClassTone, iqModelLabel, iqSeconds, iqTargetBusy, iqTechnicalRows, sortIQTargets } from './iqCheckPresentation'
 
 const props = defineProps<{ show: boolean; account: Account | null }>()

@@ -8,6 +8,7 @@ const componentPath = resolve(dirname(fileURLToPath(import.meta.url)), '../AppSi
 const componentSource = readFileSync(componentPath, 'utf8')
 const stylePath = resolve(dirname(fileURLToPath(import.meta.url)), '../../../style.css')
 const styleSource = readFileSync(stylePath, 'utf8')
+const appCssSource = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../styles/theme/app.css'), 'utf8')
 
 describe('AppSidebar custom SVG styles', () => {
   it('does not override uploaded SVG fill or stroke colors', () => {
@@ -54,12 +55,11 @@ describe('AppSidebar collapsible groups', () => {
 describe('AppSidebar header styles', () => {
   it('does not clip the version badge dropdown', () => {
     const sidebarHeaderBlockMatch = styleSource.match(/\.sidebar-header\s*\{[\s\S]*?\n {2}\}/)
-    const sidebarBrandBlockMatch = componentSource.match(/\.sidebar-brand\s*\{[\s\S]*?\n\}/)
-
     expect(sidebarHeaderBlockMatch).not.toBeNull()
-    expect(sidebarBrandBlockMatch).not.toBeNull()
-    expect(sidebarHeaderBlockMatch?.[0]).not.toContain('@apply overflow-hidden;')
-    expect(sidebarBrandBlockMatch?.[0]).not.toContain('overflow: hidden;')
+    expect(sidebarHeaderBlockMatch?.[0]).not.toContain('overflow')
+    // The redesign's sidebar lets the badge's panel out of its box (theme/app.css)
+    expect(appCssSource).toMatch(/\.sidebar \{ overflow: visible; \}/)
+    expect(componentSource).not.toMatch(/\.sidebar-brand\s*\{[^}]*overflow: hidden/)
   })
 })
 
@@ -89,3 +89,17 @@ describe('AppSidebar support tickets feature flag', () => {
     expect(componentSource).toMatch(/path: '\/admin\/support-tickets'[^\n]*featureFlag: flagSupportTickets, permission: 'support_tickets'/)
   })
 })
+
+// Review 1A-1: the closed drawer hides (no press reaches it or a long name reaching past it) and the name wraps inside.
+describe('AppSidebar phone drawer styles', () => {
+  it('hides the closed drawer after it slides away and shows it at once when it opens', () => {
+    const block = appCssSource.slice(appCssSource.indexOf('@media (max-width: 1023px)'))
+    expect(block).toMatch(/\.sidebar \{[^}]*visibility: hidden;[^}]*visibility 0s linear var\(--motion-base\)/)
+    expect(block).toMatch(/\.sidebar\.is-mobile-open \{[^}]*visibility: visible;/)
+  })
+
+  it('wraps a long site name within the sidebar instead of one unbroken line', () => {
+    expect(appCssSource).toMatch(/\.brand__name \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/)
+  })
+})
+

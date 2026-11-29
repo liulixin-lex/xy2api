@@ -474,12 +474,11 @@ button.drow__line:focus-visible {
   font-size: var(--font-size-small);
   line-height: var(--line-height-small);
 }
-@media (prefers-reduced-motion: reduce) {
-  .drow__open,
-  .drow.is-open .drow__open,
-  .drow__caret {
-    transition: none;
-  }
+/* Reduced motion (the appearance setting, <html data-motion>): rows open at once. */
+:root[data-motion='reduce'] .drow__open,
+:root[data-motion='reduce'] .drow.is-open .drow__open,
+:root[data-motion='reduce'] .drow__caret {
+  transition: none;
 }
 /* Touch: every line at least 40px high. */
 @media (pointer: coarse) {

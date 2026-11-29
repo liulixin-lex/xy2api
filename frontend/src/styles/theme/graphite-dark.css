@@ -1,0 +1,176 @@
+/* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-dark.css). Keep token names and selectors in step with it. */
+/* =====================================================================
+   石墨 graphite · 深色配色（G1 · v1，2026-11-28 夜）
+   只写 :root[data-palette="graphite"][data-theme="dark"] 开头的规则。研究报告：设计规划/研究4/G1-深色/报告.md
+
+   思路（从 Linear、Vercel Geist、Raycast、Supabase、Carbon v12、Material 3 2025、Primer、Apple 的令牌源码里归纳）：
+   1. 底近黑、几乎无彩（OKLCH L .150，C .0045，H 262 钢灰），彩度随层级升高略增；不带藏青、不偏暖。
+   2. 层级靠明度台阶（页 .150 → 纸 .186 → 抬起 .212 → 浮层 .244），每级 ΔL ≈ .03，不靠灰色大面积铺开。
+   3. 冷调放在墨里，不放在底里：墨 C .006–.011、H 255；墨阶按 APCA 求解 Lc −98 / −78 / −60 / −36，
+      主次之间拉开，次要信息退下去，主数字才「亮」。
+   4. 线是冷白的透明度（6.5% / 11.5% / 4%），不是灰色实线；纸外再套一圈黑，边缘像机加工的倒角。
+   5. 光从上方来：页面顶上一束冷白顶光、纸的顶边 1px 高光 + 顶部一层极淡的光，底部和四周暗下去。
+   6. 数据色、状态色按 APCA 等亮（对纸 Lc ≈ −60…−64）：亮，但彩度比浅色收 .01–.03，不嗡嗡响。
+   ===================================================================== */
+:root[data-palette="graphite"][data-theme="dark"] {
+  color-scheme: dark;
+  --shade: 0, 0, 0;
+  --g-hl: 214, 226, 255;          /* 冷白：线、高光、顶光的基色（只在本文件里用） */
+
+  /* 页面底：顶上一束冷白顶光，往下沉到近黑；底部再压一层暗角。颗粒（--grain-opacity）压住色带 */
+  --palette-backdrop:
+    radial-gradient(64% 46% at 50% -6%, rgba(var(--g-hl), .062) 0%, rgba(var(--g-hl), .026) 40%, rgba(var(--g-hl), .008) 66%, transparent 82%),
+    radial-gradient(110% 70% at 50% 112%, rgba(0, 0, 0, .42) 0%, transparent 62%),
+    linear-gradient(180deg, #0e0f12 0%, #0a0b0d 36%, #08090b 100%);
+
+  /* 表面：OKLCH L .150 / .186 / .212 / .244，C .0045 → .0075，H 262 */
+  --surface-recessed: #0a0b0d;
+  --surface-base: #121315;
+  --surface-raised: #17191c;
+  --surface-elevated: #1e2024;
+  --surface-hover: rgba(var(--g-hl), .045);
+  --surface-press: rgba(var(--g-hl), .075);
+
+  /* 线（K2 研究5）：带一点天空色的冷白透明（rgb 196 218 255 ≈ oklch(.88 .05 258)），比 --g-hl 更「蓝天」一点，不发灰。
+     对纸约 1.17 / 1.32 / 1.11:1 */
+  --k2-line-rgb: 196, 218, 255;
+  --line: rgba(var(--k2-line-rgb), .068);
+  --line-strong: rgba(var(--k2-line-rgb), .12);
+  --grid: rgba(var(--k2-line-rgb), .045);
+  --mark: rgba(var(--k2-line-rgb), .26);
+
+  /* 墨（K2 研究5）：夜空里的冷白，H 248–254，彩度 .008 → .022 随明度往下升（次要字带一点冷色，不是中性灰）。
+     APCA 对纸 Lc −99 / −80 / −63 / −38（WCAG 16.7 / 12.5 / 9.3 / 5.3:1）；ink-3 从 −60 提到 −63，小字更利落 */
+  --ink-1: #eff3f8;               /* oklch(.963 .008 254) */
+  --ink-2: #ccd5de;               /* oklch(.869 .016 248) */
+  --ink-3: #aeb9c5;               /* oklch(.781 .021 250) */
+  --ink-4: #7f8a96;               /* oklch(.628 .022 251) */
+  --ink-placeholder: var(--ink-3); /* 输入提示：ink-4 对实底 4.64:1，命令面板完整玻璃透出亮处时降到约 4.1:1，不够 4.5:1 */
+  --ink-inverse: #0a0b0d;
+
+  /* 强调色：墨（亮白）。只做竖条、底片、开关、焦点环 */
+  --accent: var(--ink-1);
+  --accent-ink: var(--ink-1);
+  --accent-soft: color-mix(in oklab, var(--accent) 8%, transparent);
+  --on-accent: var(--ink-inverse);
+  --focus-ring: color-mix(in oklab, var(--ink-1) 55%, transparent);
+  --btn-primary-bg: var(--ink-1);
+  --btn-primary-ink: var(--ink-inverse);
+  --seg-thumb-bg: var(--ink-1);
+  --seg-thumb-ink: var(--ink-inverse);
+
+  /* 指标身份色（K2 研究5）：请求换成天空蓝。绿和珊瑚、蓝和紫在红绿色盲下各自只剩明度可分：
+     Token 提到 .820（和费用 .765 拉开 .055；原 .768 时 deutan 下 ΔE 只有 3.6），缓存压到 .689（和天空蓝 .800 拉开 .11）。
+     费用不动：压暗会和错误红更近。见报告第 3 节和 shots/k2-cvd.png */
+  --m-token: #77de96;             /* oklch(.820 .141 152)，原 #62ce85 (.768) */
+  --m-request: #6ec9fe;           /* oklch(.800 .115 236)，天空蓝，对纸 Lc −68 */
+  --m-cost: #fb916e;              /* oklch(.765 .135 38)（不变） */
+  --m-cache: #a085f4;             /* oklch(.689 .160 293)，原 .765 */
+  --m-token-ink: #95e6ab;         /* oklch(.857 .115 152) */
+  --m-request-ink: #9dddfe;       /* oklch(.866 .079 231)，Lc −80 */
+  --m-cost-ink: #ffb59b;          /* oklch(.835 .095 40) */
+  --m-cache-ink: #ccc0fb;         /* oklch(.840 .085 293) */
+  --m-other: #30363e;             /* oklch(.330 .016 256)：带冷色的深石板 */
+  --m-ghost: rgba(var(--k2-line-rgb), .30);
+  --m-spaghetti: rgba(var(--k2-line-rgb), .12);
+  --area-top: .20;               /* 线亮填暗：近黑上填充一厚就成了墨绿块 */
+  --area-top-spark: .18;
+  --ribbon-a: .44;
+  --ribbon-b: .14;
+  --rank-mix: #a1b4c3;            /* oklch(.760 .030 242)：名次阶梯往带天空色的亮银收（K2 研究5；原 #a3a8b0 中性银灰） */
+
+  /* 状态色：成功青绿 183（和 Token 绿 152 错开），对纸 Lc −64；警告 Lc −70；错误 Lc −50（点、条），写字档 −66 以上 */
+  --ok: #53cbbb;                  /* oklch(.771 .110 183) */
+  --ok-ink: #83ddcf;
+  --ok-soft: rgba(83, 203, 187, .12);
+  --warn: #f6b85c;                /* oklch(.822 .130 75) */
+  --warn-ink: #fdc87d;
+  --warn-soft: rgba(246, 184, 92, .12);
+  --err: #f97676;                 /* oklch(.720 .160 22) */
+  --err-ink: #faa6a3;
+  --err-soft: rgba(249, 118, 118, .13);
+
+  /* 浮层：外面一圈黑 + 一圈冷白，顶边 1px 高光，下面是深而软的投影（深色里投影只负责「离开」，层级靠明度） */
+  --scrim: rgba(3, 4, 6, .56);
+  --pop-shadow: inset 0 1px 0 rgba(var(--g-hl), .075), 0 0 0 1px rgba(var(--g-hl), .085), 0 0 0 2px rgba(0, 0, 0, .5), 0 4px 10px -4px rgba(0, 0, 0, .5), 0 20px 48px -14px rgba(0, 0, 0, .75);
+  --drawer-shadow: inset 1px 0 0 rgba(var(--g-hl), .06), 0 0 0 1px rgba(var(--g-hl), .08), 0 0 0 2px rgba(0, 0, 0, .5), 0 30px 80px -20px rgba(0, 0, 0, .8);
+  --bar-shadow: inset 0 1px 0 rgba(var(--g-hl), .07), 0 0 0 1px rgba(0, 0, 0, .45), 0 14px 34px -16px rgba(0, 0, 0, .75);
+
+  --notify: #fb916e;
+
+  /* 光晕（材质 halo 读）：深色里加「色」不加「白」。高明度低彩度的光叠在近黑上会把黑抬成灰雾（L .15 → .31），
+     所以用中明度、较高彩度：中心只把底抬到 L ≈ .25，彩度 ≈ .03，读成有颜色的光，不读成雾 */
+  --halo-token: oklch(.66 .13 158);
+  --halo-cost: oklch(.66 .12 38);
+  --halo-cache: oklch(.62 .12 293);
+  /* 请求（K2 研究5）：天空蓝的光，中明度、较高彩度（同上：加色不加白）。没有指标的页面用 --halo-day：夜空里一束远处的蓝 */
+  --halo-request: oklch(.62 .12 238);
+  --halo-day: oklch(.58 .09 236);
+  --halo-day-warm: oklch(.62 .07 55);
+}
+/* 没有指标的页面（账号、运维）：光晕不借 Token 绿，换成夜空蓝（K2 研究5；浅色同名规则在 graphite-light.css） */
+:root[data-palette="graphite"][data-theme="dark"][data-material="halo"]:is([data-page="accounts"], [data-page="ops"]):not([data-metric]) .app-bg .bg-2::before { --hc: var(--halo-day); }
+
+/* ---------------------------------------------------------------------
+   材质 halo 在石墨深色下：纸有厚度（顶边高光 + 外圈黑 + 深投影），顶部落一层极淡的光；
+   KPI 磨砂格顶边一线高光。光晕比冷石板版本略强，因为底更黑。
+   --------------------------------------------------------------------- */
+:root[data-palette="graphite"][data-theme="dark"][data-material="halo"] {
+  --hero-space: 22px;
+  --grain-opacity: .024;
+  --halo-a: .18;            /* 冷石板是 .20；底更黑、光更饱和，所以收一点，免得整页染成墨绿 */
+
+  /* 纸：1px 冷白边（--line-strong）外再套 1px 黑，像金属件的倒角；投影短的压边、长的托起 */
+  --paper-shadow: 0 0 0 1px rgba(0, 0, 0, .5), 0 1px 0 rgba(0, 0, 0, .35), 0 2px 6px -2px rgba(0, 0, 0, .4), 0 30px 70px -32px rgba(0, 0, 0, .85);
+  /* 纸边（画在 .paper::after，盖在格子之上）：顶边 1px 冷白高光；顶部 140px 内一层 2.6% 的光，往下散尽 */
+  --paper-edge: inset 0 1px 0 rgba(var(--g-hl), .085), inset 0 150px 120px -150px rgba(var(--g-hl), .026);
+
+  /* 磨砂 KPI 格：深色里的玻璃是「暗玻璃」——用页面底色（近黑）半透明，光晕透上来是有色的光；
+     用纸色（灰）半透明叠在光上会发灰发闷（v0 的问题）。顶边一线高光 */
+  --band-bg: color-mix(in oklab, var(--surface-recessed) 50%, transparent);
+  --band-bg-hover: color-mix(in oklab, var(--surface-base) 62%, transparent);
+  --band-edge: inset 0 1px 0 rgba(var(--g-hl), .055);
+  /* 选中格：唯一被照亮的一格。纸底上一层从顶往下散的冷白光，底部回到纸色，和主图连成一张 */
+  --band-lit: linear-gradient(180deg, rgba(var(--g-hl), .052) 0%, rgba(var(--g-hl), .022) 42%, rgba(var(--g-hl), 0) 100%);
+
+  --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 58%, transparent);
+  --sidebar-border: var(--line);
+}
+/* 控制层（浮条）：附加层 liquid 打开时交给 G3，这里不抢 */
+:root[data-palette="graphite"][data-theme="dark"][data-material="halo"]:not([data-fx~="liquid"]) {
+  --bar-bg: color-mix(in oklab, var(--surface-base) 58%, transparent);
+  --bar-border: rgba(var(--g-hl), .085);
+  --bar-rest-shadow: inset 0 1px 0 rgba(var(--g-hl), .06), 0 0 0 1px rgba(0, 0, 0, .4), 0 12px 30px -16px rgba(0, 0, 0, .7);
+  --glass-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
+}
+/* 透明度降级：全部实色；层次靠明度台阶、外圈黑和投影保住。光晕、顶光留在页面底上（它们不是半透明的控件） */
+:root[data-palette="graphite"][data-theme="dark"][data-material="halo"][data-transparency="reduce"] {
+  --bar-bg: var(--surface-base);
+  --bar-border: var(--line-strong);
+  --bar-rest-filter: none;
+  --bar-rest-shadow: inset 0 1px 0 rgba(var(--g-hl), .06), 0 0 0 1px rgba(0, 0, 0, .45), 0 10px 26px -14px rgba(0, 0, 0, .7);
+  --glass-bg: var(--glass-solid);
+  --glass-blur: 0px;
+  --sidebar-bg: var(--surface-recessed);
+  --band-bg: var(--surface-raised);
+  --band-bg-hover: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
+  --band-edge: inset 0 1px 0 rgba(var(--g-hl), .05);
+}
+
+/* 选中的 KPI 格被照亮（中性冷白，不是指标色；顶边 2px 指标色条由底座画） */
+:root[data-palette="graphite"][data-theme="dark"][data-material="halo"] .kpi-band > .kpi-band__cell.is-selected {
+  background: var(--band-lit), var(--surface-base);
+  box-shadow: inset 0 1px 0 rgba(var(--g-hl), .05);
+}
+
+/* ---------------------------------------------------------------------
+   细节：白色实心件（主按钮、分段控件底片）像一枚按键——底边 1px 内阴影 + 外圈黑。
+   不发光、不上浮。liquid 打开时分段控件交给 G3。
+   --------------------------------------------------------------------- */
+:root[data-palette="graphite"][data-theme="dark"] .btn--primary {
+  box-shadow: inset 0 -1px 0 rgba(10, 12, 16, .22), 0 0 0 1px rgba(0, 0, 0, .5), 0 1px 2px rgba(0, 0, 0, .45);
+}
+:root[data-palette="graphite"][data-theme="dark"]:not([data-fx~="liquid"]) .seg__thumb {
+  box-shadow: inset 0 -1px 0 rgba(10, 12, 16, .22), 0 0 0 1px rgba(0, 0, 0, .45), 0 1px 2px rgba(0, 0, 0, .4);
+}
+

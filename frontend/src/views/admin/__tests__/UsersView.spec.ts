@@ -434,7 +434,7 @@ describe('admin UsersView', () => {
     wrapper.unmount()
   })
 
-  it('shows the address and the user name in the identity below 1024px, whole in the tip a tap shows when cut (7o-5)', async () => {
+  it('shows the address and the user name in the identity below 1024px; a user name that does not fit folds into the tip a tap shows (7o-5, T1)', async () => {
     const matchMedia = window.matchMedia
     window.matchMedia = ((query: string) => ({
       matches: query !== '(min-width: 1024px)',
@@ -455,8 +455,9 @@ describe('admin UsersView', () => {
       expect(primary.text()).toBe(email)
       expect(cell.get('.table-identity__secondary').text()).toBe('acceptance')
       expect(wrapper.get('[data-test="columns"]').text().split(',')).not.toContain('username')
-      Object.defineProperty(primary.element, 'scrollWidth', { configurable: true, value: 400 })
-      Object.defineProperty(primary.element, 'clientWidth', { configurable: true, value: 160 })
+      const secondary = cell.get('.table-identity__secondary')
+      Object.defineProperty(secondary.element, 'scrollWidth', { configurable: true, value: 400 })
+      Object.defineProperty(secondary.element, 'clientWidth', { configurable: true, value: 160 })
       await cell.trigger('click')
       expect(document.getElementById('sq-tip')!.textContent).toBe(`${email}\nacceptance`)
       wrapper.unmount()

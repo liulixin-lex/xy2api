@@ -194,7 +194,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   closeSchedDrawer()
   perms.manage = true
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   Object.values(toast).forEach((fn) => fn.mockReset())
   // The page load answers ROWS; a rows read (by id) answers the accounts as a recovery leaves them.
   listAccounts.mockReset().mockImplementation(async (_page: number, _size: number, params?: { ids?: string }) => {

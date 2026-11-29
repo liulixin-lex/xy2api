@@ -1,0 +1,170 @@
+/* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-light.css). Keep token names and selectors in step with it. */
+/* =====================================================================
+   石墨 graphite · 浅色配色（G2 负责，研究4 · 2026-11-28 夜）
+   报告：设计规划/研究4/G2-浅色/报告.md
+
+   思路：日光下的石墨纸。和深石墨同一个中性色相（H ≈ 264，冷而不蓝；G1 深色同为 H 262–264），
+   - 底：冷白，顶部更亮（日光从上方来），往下压一点，给出空间；不再偏青绿（v0 的 H 197 是「灰蒙蒙」的来源之一）。
+   - 纸：纯白，边缘靠「1px 环 + 贴地小投影 + 远处大柔影」三层刻画，像 Vercel / Attio / Stripe 那样利落。
+   - 墨：带一点石墨蓝的深灰（Apple #1d1d1f、Radix slate12 一路），对比阶梯 17.1 / 9.2 / 5.4 / 2.8:1。
+   - 颜色：指标色色相与深色一致（Token 152、费用 38、缓存 293、请求天空蓝 240——K2 研究5 换掉了「请求是墨」），彩度提一档，在白纸上「亮而干净」。
+   - 墨、线、中性小件：K2 研究5 换成藏青墨（H 255–264，C .03–.04），见下方各令牌的注释。
+   - 光：光晕保留，但更亮、更透、更集中；磨砂只用透明的白，不叠灰。
+   只写 :root[data-palette="graphite"]:not([data-theme="dark"]) 开头的规则，深色由 G1 在 graphite-dark.css 负责。
+   ===================================================================== */
+:root[data-palette="graphite"]:not([data-theme="dark"]) {
+  color-scheme: light;
+  /* 投影与线的底色：石墨 oklch(.24 .02 264)。投影带一点冷色，不是棕灰也不是纯黑 */
+  --shade: 26, 31, 41;
+  /* 日光：顶部 L .988 → 中段 L .971 → 底部 L .962，色相不变（264，和深石墨的 H 262–264 同源），彩度 .004–.007 */
+  --palette-backdrop: linear-gradient(180deg, #fafbfe 0%, #f6f8fb 22%, #f4f5f9 48%, #f0f2f7 100%);
+
+  /* 表面：页面底 oklch(.971 .005 264)，和 Apple #f5f5f7、Mercury #f4f5f9 同一档；纸纯白（对底 1.09:1） */
+  --surface-recessed: #f4f5f9;
+  --surface-base: #ffffff;
+  --surface-raised: #f9fafc;
+  --surface-elevated: #ffffff;
+  --surface-hover: rgba(26, 31, 41, .035);
+  --surface-press: rgba(26, 31, 41, .06);
+
+  /* 线（K2 研究5）：藏青的半透明（navy oklch(.270 .061 264) = rgb 23 37 68），不是中性石墨。
+     叠在白纸上约 #eef0f3 / #e2e5ea / #f3f4f6，读成「冷而干净的细线」，不读成灰线 */
+  --k2-navy: 23, 37, 68;
+  --line: rgba(var(--k2-navy), .08);
+  --line-strong: rgba(var(--k2-navy), .13);
+  --grid: rgba(var(--k2-navy), .055);
+  --mark: rgba(var(--k2-navy), .26);
+
+  /* 墨（K2 研究5）：藏青墨，彩度随明度往中段升（Tailwind slate、Stripe #0a2540/#425466 一路，但比 Stripe 克制）。
+     oklch(.226 .032 260) / (.395 .036 259) / (.506 .038 257) / (.665 .029 255)
+     对白纸 WCAG 17.1 / 9.4 / 5.85 / 3.05:1；APCA Lc 104 / 92 / 79 / 57。
+     次要小字（ink-3）从 5.4 提到 5.85:1、带一点冷色彩度：小字多的地方不再发雾 */
+  --ink-1: #131c2b;
+  --ink-2: #3b475a;
+  --ink-3: #57667b;
+  --ink-4: #8895a6;
+  /* 输入提示（placeholder）：ink-4 对白纸只有 3.05:1，提示文字也是要读的字（≥ 4.5:1），用 ink-3（白纸 5.85:1） */
+  --ink-placeholder: var(--ink-3);
+  --ink-inverse: #ffffff;
+
+  /* 强调色：藏青墨。四个指标和三个状态已经用掉了绿、蓝、珊瑚、紫、青绿、琥珀、朱红，
+     强调色留在墨这一轴上，三类颜色才不互相借用；藏青比石墨黑更「有颜色」，主按钮、底片、竖条不再是一块黑灰 */
+  --accent: #131c2b;
+  --accent-ink: #131c2b;
+  --accent-soft: color-mix(in oklab, var(--accent) 6%, transparent);
+  --on-accent: #ffffff;
+  --focus-ring: color-mix(in oklab, #131c2b 55%, transparent);
+  --btn-primary-bg: var(--ink-1);
+  --btn-primary-ink: var(--ink-inverse);
+  --seg-thumb-bg: var(--ink-1);
+  --seg-thumb-ink: var(--ink-inverse);
+
+  /* 指标身份色（K2 研究5）：请求从墨换成天空蓝；蓝和紫在红绿色盲下只剩明度可分，所以缓存压暗、和天空蓝拉开 .11。
+     色盲模拟（Machado 2009）下四色两两 ΔE ≥ 8（deutan、protan），见报告第 3 节和 shots/k2-cvd.png。
+     Token  oklch(.634 .154 152) / ink (.518 .132 152)   （不变；试过压到 .609，protan 下和费用反而更近，退回）
+     请求   oklch(.654 .150 240) / ink (.543 .128 242)   ← 天空蓝（Okabe–Ito 的 sky blue 同色相），对白纸 3.12:1
+     费用   oklch(.672 .184 38)  / ink (.550 .159 38)    （不变）
+     缓存   oklch(.541 .170 293) / ink (.491 .160 293)   ← L .667 → .541 */
+  --m-token: #24a459;
+  --m-request: #009ae2;
+  --m-cost: #f06334;
+  --m-cache: #7555c7;
+  --m-token-ink: #0c7d40;
+  --m-request-ink: #0476b3;
+  --m-cost-ink: #bb471f;
+  --m-cache-ink: #6748b1;
+  /* 图表中性色：「其他」是带一点冷色的浅石板，对照虚线、背景线用藏青的透明度（纸上有指标时由 graphite.css 换成指标色） */
+  --m-other: #d2dae4;
+  --m-ghost: rgba(var(--k2-navy), .30);
+  --m-spaghetti: rgba(var(--k2-navy), .10);
+  --area-top: .22;
+  --area-top-spark: .17;
+  --ribbon-a: .36;
+  --ribbon-b: .11;
+
+  /* 状态色：成功青绿 H 183（和 Token 150 错开 33°）、警告琥珀 H 62、错误朱红 H 22 */
+  --ok: #02a191;
+  --ok-ink: #077a6e;
+  --ok-soft: rgba(2, 161, 145, .10);
+  --warn: #de8003;
+  --warn-ink: #a35a04;
+  --warn-soft: rgba(222, 128, 3, .12);
+  --err: #e6424c;
+  --err-ink: #c92f3c;
+  --err-soft: rgba(230, 66, 76, .085);
+
+  /* 浮层：Primer floating-medium / Vercel modal 的写法——1px 环 + 贴地 + 远影，层层都很淡 */
+  /* 遮罩只给一层很淡的石墨（Primer 浅色遮罩是 #c8d1da 的 40%，提亮偏冷而不是压暗）；层次交给抽屉自己的投影 */
+  --scrim: rgba(26, 31, 41, .13);
+  --pop-shadow: 0 0 0 1px rgba(26, 31, 41, .06), 0 1px 2px rgba(26, 31, 41, .05), 0 6px 14px -6px rgba(26, 31, 41, .10), 0 22px 44px -16px rgba(26, 31, 41, .20);
+  --drawer-shadow: 0 0 0 1px rgba(26, 31, 41, .06), 0 1px 2px rgba(26, 31, 41, .05), 0 12px 28px -12px rgba(26, 31, 41, .14), 0 40px 90px -30px rgba(26, 31, 41, .30);
+  --bar-shadow: 0 0 0 1px rgba(26, 31, 41, .06), 0 1px 2px rgba(26, 31, 41, .05), 0 14px 32px -16px rgba(26, 31, 41, .24);
+
+  /* 未读提示点：珊瑚 */
+  --notify: #f0643c;
+
+  /* 光晕（材质 halo 读）：亮、透、彩度够——叠在冷白底上读成「光」，不读成一层灰绿的雾 */
+  --halo-token: oklch(.85 .15 152);
+  --halo-cost: oklch(.84 .12 40);
+  --halo-cache: oklch(.81 .12 293);
+  /* 请求（K2 研究5）：天空蓝的光。没有指标的页面（账号、运维）用 --halo-day：同一片晴空、略偏青、更淡，
+     不再是冷白；--halo-day-warm 是一束很淡的暖日光，给 K1 做冷暖对照用（不是指标色） */
+  --halo-request: oklch(.84 .11 236);
+  --halo-day: oklch(.87 .075 228);
+  --halo-day-warm: oklch(.90 .05 62);
+}
+/* （K2 研究5）请求换成天空蓝后，「请求被选中、运维页面积压到 .05」那条规则删掉：面积回到 --area-top。
+   运维页仍用墨色的两张图（错误率、换号次数）在 graphite.css 里单独压低 */
+
+/* ---------------------------------------------------------------------
+   材质 halo 在石墨浅色下的调整
+   --------------------------------------------------------------------- */
+:root[data-palette="graphite"]:not([data-theme="dark"])[data-material="halo"] {
+  --hero-space: 22px;
+
+  /* 浮条：透明白 + 强一点的饱和（透过来的光晕更鲜，不发灰）+ 白色内缘 + 1px 石墨环 */
+  --bar-bg: color-mix(in oklab, #ffffff 66%, transparent);
+  --bar-border: rgba(255, 255, 255, .9);
+  --bar-rest-filter: blur(22px) saturate(1.8);
+  --bar-rest-shadow: 0 0 0 1px rgba(26, 31, 41, .055), 0 1px 2px rgba(26, 31, 41, .04), 0 10px 26px -16px rgba(26, 31, 41, .20);
+  --glass-bg: color-mix(in oklab, #ffffff 76%, transparent);
+  --glass-blur: 22px;
+  --glass-solid: #ffffff;
+
+  /* 侧栏：贴着页面底，不再盖一层 42% 的白（那层白让整条侧栏发灰发闷） */
+  --sidebar-bg: color-mix(in oklab, #ffffff 28%, transparent);
+  --sidebar-border: rgba(26, 31, 41, .07);
+
+  /* 纸：1px 框线（--line-strong）+ 贴地接触影 + 中距离 + 远处大柔影，四层都极淡，叠出来边缘利落、纸有厚度 */
+  --paper-shadow:
+    0 1px 1px rgba(26, 31, 41, .035),
+    0 2px 6px -2px rgba(26, 31, 41, .05),
+    0 16px 32px -18px rgba(26, 31, 41, .12),
+    0 48px 90px -44px rgba(26, 31, 41, .18);
+  --paper-edge: none;
+  --grain-opacity: .012;
+
+  /* 磨砂 KPI 带：只用透明白，不叠灰。像一块受顶光的玻璃——上沿更白（64%），往下更透（30%），光晕从下半格透上来；
+     顶边一道纯白高光。选中格是实心白纸，和下面的图连成一张，在一排透光的格子里一眼就能分出来 */
+  --band-bg: linear-gradient(180deg, rgba(255, 255, 255, .64) 0%, rgba(255, 255, 255, .40) 46%, rgba(255, 255, 255, .30) 100%);
+  --band-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, .84) 0%, rgba(255, 255, 255, .66) 100%);
+  --band-edge: inset 0 1px 0 #ffffff;
+
+  --halo-a: .42;
+}
+/* 没有指标的页面（账号、运维）：光晕不借 Token 绿，换成冷白日光；Token 绿只在真的在看 Token 时出现 */
+:root[data-palette="graphite"]:not([data-theme="dark"])[data-material="halo"]:is([data-page="accounts"], [data-page="ops"]):not([data-metric]) .app-bg .bg-2::before { --hc: var(--halo-day); }
+
+/* 透明度降级：浮条、侧栏、KPI 带全部实色；光晕留在底上，层次靠纸的投影 */
+:root[data-palette="graphite"]:not([data-theme="dark"])[data-material="halo"][data-transparency="reduce"] {
+  --bar-bg: #ffffff;
+  --bar-border: rgba(26, 31, 41, .09);
+  --bar-rest-filter: none;
+  --bar-rest-shadow: 0 1px 2px rgba(26, 31, 41, .05), 0 8px 22px -14px rgba(26, 31, 41, .20);
+  --glass-bg: #ffffff;
+  --glass-blur: 0px;
+  --sidebar-bg: var(--surface-recessed);
+  --band-bg: var(--surface-raised);
+  --band-bg-hover: #fcfcfe;
+  --band-edge: none;
+}

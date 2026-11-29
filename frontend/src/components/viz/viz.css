@@ -1,0 +1,328 @@
+/*
+ * Viz components — shared styles.
+ * Colours come only from theme tokens (VISUAL-API §3, §8.3: --ink-*, --line*, --grid, --m-*, --area-top*, --ribbon-*,
+ * status colours). The --viz-* variables below are derived knobs of these components, not theme tokens; the dark
+ * values are picked by `.dark` (the app) or [data-theme="dark"] (the prototype).
+ * Invariants: data line 2px (the heaviest line on the page), monotone, no interpolation across gaps, no glow, no blur.
+ * Animation: transform and opacity only; paths morph through `d` from requestAnimationFrame.
+ */
+:where(.xy-chart, .xy-arc, .xy-ribbons, .xy-spark) {
+  --viz-tick: color-mix(in oklab, var(--ink-1) 26%, transparent);
+  --viz-tick-minor: color-mix(in oklab, var(--ink-1) 15%, transparent);
+  /* Ribbons: middle and source strength factors, seam fill, top edge. */
+  --viz-rib-mid: 1;
+  --viz-rib-src: 1;
+  --viz-rib-seam: 0;
+  --viz-rib-edge: 1;
+}
+/* Declared on the component roots (not :root) so the token references resolve where the tokens are in scope. */
+:where(:root.dark, :root[data-theme='dark']) :where(.xy-chart, .xy-arc, .xy-ribbons, .xy-spark) {
+  --viz-tick: color-mix(in oklab, var(--ink-1) 30%, transparent);
+  --viz-tick-minor: color-mix(in oklab, var(--ink-1) 16%, transparent);
+  /* Ribbons are lighter than the paper here: the gap between two of them is filled with their own colour near the
+     source (see FlowRibbons), so it never reads as a black outline. Body strengths stay as approved in the prototype. */
+  --viz-rib-mid: 0.58;
+  --viz-rib-src: 0.72;
+  --viz-rib-seam: 0.8;
+  --viz-rib-edge: 0.4;
+}
+
+/* ---------- frame ---------- */
+.xy-chart {
+  position: relative;
+  touch-action: pan-y;
+}
+.xy-chart__svg {
+  display: block;
+  overflow: visible;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+.xy-chart__svg:focus {
+  outline: none;
+}
+.xy-chart__svg:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.xy-axis-label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-axis, 10.5px);
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  fill: var(--ink-3);
+}
+.xy-axis-label.is-covered {
+  visibility: hidden;
+}
+
+/* Hidden text used to measure labels (internal/probe.ts). */
+.xy-probe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ---------- grid ---------- */
+.xy-gridline {
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.xy-notch {
+  stroke: var(--viz-tick);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.xy-baseline {
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.xy-cap {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.xy-tick {
+  stroke: var(--viz-tick-minor);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+/* ---------- lines and areas ---------- */
+.xy-line {
+  fill: none;
+  stroke-width: var(--data-stroke, 2px);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.xy-line--spark {
+  stroke-width: var(--spark-stroke, 1.6px);
+}
+.xy-line--overlay {
+  stroke-width: 1.5px;
+}
+.xy-line--preview {
+  stroke-width: 1.5px;
+  opacity: 0.55;
+}
+/* Unfinished bucket = short dashes; yesterday = dots. Two kinds of "not solid" that never read alike. */
+.xy-line--tail {
+  stroke-dasharray: 1.6 4.4;
+  stroke-width: 1.8px;
+}
+.xy-ghost {
+  fill: none;
+  stroke: var(--m-ghost);
+  stroke-width: 1.9px;
+  stroke-dasharray: 0 4.4;
+  stroke-linecap: round;
+}
+.xy-spark .xy-ghost {
+  stroke-width: 1.5px;
+  stroke-dasharray: 0 3.4;
+}
+.xy-line--over {
+  fill: none;
+}
+.xy-enddot {
+  stroke: color-mix(in oklab, var(--viz-c) 18%, transparent);
+  stroke-width: 7px;
+  paint-order: stroke;
+}
+:root[data-transparency='reduce'] .xy-enddot {
+  stroke: var(--surface-base);
+  stroke-width: 2px;
+}
+.xy-dot {
+  stroke: var(--surface-base);
+  stroke-width: 1.5;
+}
+
+/* ---------- threshold ---------- */
+.xy-limit__rule {
+  stroke: var(--err);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.55;
+  shape-rendering: crispEdges;
+}
+.xy-limit__tag {
+  font: 500 10px/1 var(--font-mono);
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  fill: var(--err-ink);
+}
+.xy-limit[data-tone='warn'] .xy-limit__rule {
+  stroke: var(--warn);
+}
+.xy-limit[data-tone='warn'] .xy-limit__tag {
+  fill: var(--warn-ink);
+}
+
+/* ---------- markers ---------- */
+.xy-mark__rule {
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+  shape-rendering: crispEdges;
+}
+.xy-mark__box {
+  stroke: var(--surface-base);
+  stroke-width: 1.5;
+}
+.xy-mark--err .xy-mark__rule { stroke: var(--err); }
+.xy-mark--err .xy-mark__box { fill: var(--err); }
+.xy-mark--warn .xy-mark__rule { stroke: var(--warn); }
+.xy-mark--warn .xy-mark__box { fill: var(--warn); }
+.xy-mark--ok .xy-mark__rule { stroke: var(--ok); }
+.xy-mark--ok .xy-mark__box { fill: var(--ok); }
+.xy-mark[role='button'] {
+  cursor: pointer;
+}
+.xy-mark:focus {
+  outline: none;
+}
+.xy-mark:focus-visible .xy-mark__box {
+  stroke: var(--focus-ring);
+  stroke-width: 3;
+}
+
+/* ---------- cursor ---------- */
+.xy-cursor {
+  pointer-events: none;
+  /* The rule carries a little of the metric's hue; one step quieter while resting. */
+  --viz-cur: color-mix(in oklab, var(--viz-c, var(--ink-2)) 42%, var(--ink-2));
+}
+.xy-cursor.is-pinned {
+  --viz-cur: color-mix(in oklab, var(--viz-c, var(--ink-3)) 36%, var(--ink-3));
+}
+.xy-cursor__line {
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.xy-cursor__dot {
+  stroke: var(--surface-base);
+  stroke-width: 2;
+}
+.xy-cursor__ghost {
+  fill: var(--m-ghost);
+}
+.xy-ychip__lead {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  stroke-dasharray: 1 2.5;
+  opacity: 0.75;
+}
+.xy-ychip text,
+.xy-xchip text {
+  fill: var(--ink-inverse);
+  font: 500 10.5px/1 var(--font-mono);
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+.xy-xchip rect {
+  fill: var(--ink-1);
+}
+.xy-cursor.is-pinned .xy-xchip rect {
+  fill: var(--ink-2);
+}
+
+/* ---------- focus lines (Top 12) ---------- */
+.xy-spagline {
+  fill: none;
+  stroke: var(--m-spaghetti);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.xy-spagline.is-focus {
+  opacity: 0;
+}
+.xy-spagline.is-preview {
+  stroke: var(--ink-3);
+  stroke-width: 1.4;
+}
+.xy-endlabel__name {
+  font: 600 12px/1 var(--font-ui);
+  fill: var(--ink-1);
+}
+.xy-endlabel__val {
+  fill: var(--ink-3);
+}
+.xy-endlabel[role='button'] {
+  cursor: pointer;
+}
+.xy-endlabel[role='button']:hover .xy-endlabel__name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.xy-endlabel:focus {
+  outline: none;
+}
+.xy-endlabel:focus-visible .xy-endlabel__name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+/* ---------- histogram ---------- */
+.xy-bar__val {
+  fill: var(--ink-3);
+}
+.xy-bar__cap {
+  shape-rendering: crispEdges;
+  pointer-events: none;
+}
+.xy-pmark__rule {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.xy-pmark__label {
+  font: 500 10.5px/1 var(--font-mono);
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+  fill: var(--ink-1);
+}
+.xy-pmark__bg {
+  fill: var(--surface-base);
+}
+.xy-pill rect {
+  rx: var(--readout-radius, 1.5px);
+}
+.xy-pill text {
+  fill: var(--ink-inverse);
+  font: 600 10.5px/1 var(--font-mono);
+  font-feature-settings: 'tnum' 1, 'lnum' 1;
+}
+.xy-chip {
+  rx: var(--readout-radius, 1.5px);
+}
+
+/* ---------- ribbons ---------- */
+.xy-ribbon,
+.xy-ribbon__seam {
+  transition: opacity var(--motion-fast, 140ms) var(--ease-out);
+}
+.xy-ribbon.is-dim,
+.xy-ribbon__seam.is-dim {
+  opacity: 0.22;
+}
+.xy-ribbon__edge {
+  fill: none;
+  stroke-width: 1px;
+  opacity: var(--viz-rib-edge);
+}
+.xy-ribbon__seam {
+  pointer-events: none;
+}
+
+/* ---------- reduced motion / screenshots ---------- */
+:root[data-static] :is(.xy-ribbon, .xy-ribbon__seam),
+:root[data-motion='reduced'] :is(.xy-ribbon, .xy-ribbon__seam),
+:root[data-motion='reduce'] :is(.xy-ribbon, .xy-ribbon__seam) {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) :is(.xy-ribbon, .xy-ribbon__seam) {
+    transition: none;
+  }
+}

@@ -106,7 +106,7 @@ beforeEach(() => {
   closeSchedDrawer()
   closeSchedBoard()
   document.body.innerHTML = ''
-  document.documentElement.dataset.motion = 'reduced'
+  document.documentElement.dataset.motion = 'reduce'
   api.accountDetail.mockReset().mockImplementation(async (id: number) => detail(id))
   api.setOverride.mockReset().mockResolvedValue(undefined)
   api.accountDecisions.mockReset().mockResolvedValue([])

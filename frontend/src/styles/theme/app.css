@@ -1,0 +1,209 @@
+/* The app's side of the port: what the prototype does not cover because it is a static page and this is the product
+   (a configured logo and name, real menus, a phone-width shell, pages not yet rebuilt). Same layer as the ported files
+   (xy), after them. Colours only through the tokens. */
+
+/* The prototype's 20px cell padding inside paper, drawers and popovers. The app's tokens.css keeps --cell-pad-x: 12px
+   at the root for its dense tables (accounts, groups, users): their paper (TablePageLayout's table container) keeps
+   it, the fixed column widths are measured with it. */
+.paper:not(.table-scroll-container), .drawer, .kpi-band, .pager, .palette { --cell-pad-x: 20px; }
+
+:root {
+  /* The shell above the page content (outer gutter, the bars, the space under them) and below it. TablePageLayout and
+     useTableRegion size table pages from these (shellLayout.ts reads the same properties). */
+  --shell-top: calc(var(--gutter) + var(--bars-h, var(--bar-h)) + var(--hero-space));
+  --shell-bottom: 24px;
+}
+
+/* ---------------------------------------------------------------------
+   Pages without a metric (accounts, ops and every page but the dashboard and usage): the plain sky's light behind the
+   band, never Token green; the sticky fog takes the same light. The prototype wrote this for its two such pages.
+   --------------------------------------------------------------------- */
+:root[data-material="halo"]:not([data-metric]) .app-bg .bg-2::before { --hc: var(--halo-day); }
+:root[data-fx~="space"]:not([data-metric]) .bars::before { --sp-fog-hc: var(--halo-day, var(--halo-request)); }
+
+/* ---------------------------------------------------------------------
+   Main column
+   --------------------------------------------------------------------- */
+.main-col { padding-bottom: var(--shell-bottom); }
+.app-main { outline: none; min-width: 0; }
+
+/* ---------------------------------------------------------------------
+   Sidebar: the site's own logo and name, the version badge, entry badges, the personal section
+   --------------------------------------------------------------------- */
+/* The version badge opens a panel below itself: the sidebar does not clip (its nav scrolls on its own). */
+.sidebar { overflow: visible; }
+.sidebar__head { position: relative; z-index: 2; }
+.sidebar-logo.logo-mark { background: none; border-radius: var(--r-ctl); overflow: hidden; }
+.sidebar-logo.logo-mark::after { display: none; }
+/* The site's own name can be long: it wraps within the sidebar's width (onto a second line, breaking inside a word only
+   when one word is wider), never running past the sidebar's edge where it would sit over the page. Collapsed, the brand
+   is unseen and keeps to one line, so it does not grow the head. */
+.sidebar .brand { flex: 1 1 auto; flex-wrap: wrap; row-gap: 2px; white-space: normal; }
+.brand__name { min-width: 0; color: var(--ink-1); text-decoration: none; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+:root.sidebar-collapsed .sidebar .brand { flex-wrap: nowrap; white-space: nowrap; }
+:root.sidebar-collapsed .brand__name { white-space: nowrap; }
+.sidebar__head { min-height: 72px; height: auto; padding-block: 12px; }
+.brand__name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-ctl); }
+.sidebar .nav-link { text-decoration: none; }
+.nav-link__badge {
+  flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--r-round);
+  display: inline-grid; place-items: center; font-size: 10.5px; font-weight: var(--fw-strong); line-height: 1;
+  background: var(--err-ink); color: var(--ink-inverse);
+}
+:root.sidebar-collapsed .nav-link__badge { position: absolute; left: 40px; top: 4px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
+.nav__section { position: relative; display: flex; align-items: center; height: 32px; margin-top: 10px; padding: 0 24px; }
+.nav__section-text { font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: var(--tp-track-cjk, .02em); transition: opacity var(--motion-fast); }
+.nav__section::after {
+  content: ""; position: absolute; left: 24px; right: 24px; top: 50%; height: 1px; opacity: 0;
+  background: linear-gradient(90deg, var(--line), transparent); transition: opacity var(--motion-fast);
+}
+:root.sidebar-collapsed .nav__section-text { opacity: 0; }
+:root.sidebar-collapsed .nav__section::after { opacity: 1; }
+.sidebar-scrim { display: none; }
+
+/* Folding on the desktop (AppLayout → sidebarSlide.ts): the sidebar's width and the column's margin change once and
+   the move is transforms only. The background is the panel's, a layer of its own the slide holds at the left and
+   scales (the space look's horizontal gradient compresses as it did with the width); the box keeps its border. While a
+   slide plays the box keeps the full width and clips, and the app clips the column sliding in past the right edge. */
+.sidebar__panel { display: none; }
+@media (min-width: 1024px) {
+  .sidebar, :root[data-fx~="space"][data-material] .sidebar { background: none; }
+  .sidebar__panel {
+    display: block; position: absolute; inset: 0; z-index: -1; pointer-events: none; transform-origin: 0 0;
+    background: var(--sidebar-bg);
+  }
+  :root[data-fx~="space"][data-material] .sidebar__panel { background: var(--sp-side); }
+  :root.sidebar-sliding .sidebar { width: var(--sidebar-w); overflow: clip; }
+  :root.sidebar-sliding .app { overflow-x: clip; }
+}
+/* Folded, the section rule has its folded length whatever the box's width (the box is still full width while a fold
+   plays: no jump when it narrows). */
+:root.sidebar-collapsed .nav__section::after { right: auto; width: calc(var(--sidebar-w-collapsed) - 48px); }
+
+/* Below 1024px: a drawer over the page, opened from the bar's menu button; the light scrim closes it. */
+@media (max-width: 1023px) {
+  /* Closed, the drawer is out of sight and out of reach: hidden once it has slid away (nothing in it, nor anything
+     reaching past its edge, takes a press), inert for the keyboard (AppSidebar). */
+  .sidebar {
+    width: var(--sidebar-w); z-index: 60; transform: translateX(-100%); visibility: hidden;
+    background: var(--surface-elevated); box-shadow: var(--drawer-shadow);
+    transition: transform var(--motion-base) var(--ease-out), visibility 0s linear var(--motion-base);
+  }
+  .sidebar.is-mobile-open { transform: none; visibility: visible; transition: transform var(--motion-base) var(--ease-out), visibility 0s; }
+  /* Over the page the drawer is solid: the space layer's see-through sidebar (fx-space §5) is for beside the page. */
+  :root[data-fx~="space"][data-material] .sidebar { background: var(--surface-elevated); box-shadow: var(--drawer-shadow); }
+  .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--scrim); }
+  .main-col { margin-left: 0; }
+}
+
+/* ---------------------------------------------------------------------
+   The control bar: the title's description tip, the menu button, the refresh cluster
+   --------------------------------------------------------------------- */
+.cbar__title { font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-strong); }
+/* Too narrow for the title beside the tools (AppHeader's last fit step): the whole title on a row of its own under the
+   bars, wrapping if it must. Stuck, the top fog reaches down behind it so scrolled content never runs through it. */
+.bars.has-title-row { flex-wrap: wrap; row-gap: 8px; }
+.bars__title {
+  order: 3; flex: 1 0 100%; margin: 0; padding: 0 6px; min-width: 0;
+  font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-strong); line-height: 1.35;
+  color: var(--ink-1); overflow-wrap: anywhere;
+}
+.bars__title[tabindex]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-ctl); }
+.bars.has-title-row::before {
+  height: calc(var(--bar-stick-top) + 100% + 4px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 10px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 10px), transparent 100%);
+}
+.cbar__title[tabindex]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-ctl); }
+.cbar__menu { margin-right: -4px; }
+.cbar__scope:empty, .cbar__filters:empty, .cbar__actions:empty { display: none; }
+.cbar__bulk > .ui-bulkbar { flex: 1; }
+.ui-bulkbar { display: flex; align-items: center; gap: 12px; min-width: 0; height: 100%; }
+.ui-bulkbar--floating { height: var(--bar-h); padding: 0 8px 0 16px; border-radius: var(--bar-radius); }
+
+/* ---------------------------------------------------------------------
+   The tool bar: what folds at which width (the old header's breakpoints), the account menu
+   --------------------------------------------------------------------- */
+.tool { text-decoration: none; }
+.tool__caret { width: 12px; height: 12px; color: var(--ink-3); }
+.tool__frozen { color: var(--warn-ink); font-size: var(--fs-micro); }
+.tool__text, .tool__frozen { display: none; }
+@media (min-width: 1440px) { .tool__text, .tool__frozen { display: inline; } }
+@media (max-width: 1279px) { .tool--search .kbd { display: none; } }
+@media (max-width: 767px) {
+  .tool--search, .tool--plaza, .tool-sub { display: none; }
+  .bars { gap: 6px; }
+  .tbar { padding: 0 4px; }
+}
+@media (max-width: 639px) {
+  .tool--docs, .tool--balance, .tbar__sep { display: none; }
+}
+.avatar { overflow: hidden; }
+.avatar__img { width: 100%; height: 100%; object-fit: cover; }
+
+.kv-pop__warn { color: var(--warn-ink); }
+.kv-pop__strong { font-weight: var(--fw-strong); }
+
+/* The account menu: who, the balance where the bar does not show it whole, the entries. Never past the visible height:
+   it scrolls on its own. */
+.user-menu { max-height: calc(100dvh - 80px); overflow-y: auto; overscroll-behavior: contain; }
+.user-menu__inner { display: flex; flex-direction: column; }
+.user-menu__who { padding: 6px 10px 8px; }
+.user-menu__name { font-size: var(--fs-ui); font-weight: var(--fw-medium); color: var(--ink-1); }
+.user-menu__meta { display: block; font-size: var(--fs-micro); color: var(--ink-3); overflow-wrap: anywhere; }
+.user-menu__balance { display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 8px; }
+.user-menu__amount { font-size: var(--fs-ui); font-weight: var(--fw-strong); color: var(--ink-1); }
+.user-menu__frozen { font-size: var(--fs-micro); color: var(--warn-ink); }
+.user-menu__contact { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; }
+.user-menu__contact-v { font-size: var(--fs-small); color: var(--ink-1); overflow-wrap: anywhere; }
+.menu__item { text-decoration: none; }
+.menu__item:disabled { color: var(--ink-4); cursor: default; }
+@media (pointer: coarse) {
+  .user-menu .menu__item { min-height: 40px; }
+}
+
+/* ---------------------------------------------------------------------
+   The pop's glass for the app's own panels (Select, DateRangePicker, .dropdown): the same water glass as .pop
+   (fx-liquid.css §5) without its open and close states, which those panels animate themselves. Solid with reduced
+   transparency. One backdrop-filter each, open one at a time.
+   --------------------------------------------------------------------- */
+.xy-glass-pop, .dropdown {
+  background: var(--surface-elevated);
+  border: 0;
+  border-radius: var(--r-float);
+  box-shadow: var(--pop-shadow);
+}
+:root[data-fx~="liquid"]:not([data-transparency="reduce"]) :is(.xy-glass-pop, .dropdown) {
+  --fx-a: 64%;
+  --fx-a-edge: 50%;
+  background:
+    radial-gradient(90% 60% at 14% -20%, var(--fx-sheen) 0%, transparent 62%),
+    linear-gradient(180deg, color-mix(in oklab, var(--fx-tint) var(--fx-a-edge), transparent) 0%, color-mix(in oklab, var(--fx-tint) var(--fx-a), transparent) 14%);
+  -webkit-backdrop-filter: blur(20px) saturate(var(--fx-sat)) brightness(var(--fx-bright));
+  backdrop-filter: blur(20px) saturate(var(--fx-sat)) brightness(var(--fx-bright));
+  box-shadow: var(--fx-drop-stuck);
+}
+:root[data-fx~="liquid"][data-theme="dark"]:not([data-transparency="reduce"]) :is(.xy-glass-pop, .dropdown) { --fx-a: 72%; --fx-a-edge: 56%; }
+:root[data-fx~="liquid"][data-transparency="reduce"] :is(.xy-glass-pop, .dropdown) { box-shadow: var(--fx-drop-stuck); }
+/* Rows inside: a faint ink wash under the pointer or the keyboard, the chosen one in the accent's ink. */
+.xy-glass-pop { --pop-row-hover: color-mix(in oklab, var(--ink-1) 6%, transparent); --pop-row-on: color-mix(in oklab, var(--accent) 10%, transparent); }
+/* The notification queue (Toast.vue): the pop's look, solid. The screen's backdrop-filter budget is four (the two bars,
+   the fog band and one open pop), and toasts stack up beside an open pop: however many there are, they add none. */
+.xy-toast-pane {
+  background: var(--surface-elevated);
+  border-radius: var(--r-float);
+  box-shadow: var(--pop-shadow);
+}
+:root[data-fx~="liquid"] .xy-toast-pane {
+  background: radial-gradient(90% 60% at 14% -20%, var(--fx-sheen) 0%, transparent 62%), var(--fx-tint);
+  box-shadow: var(--fx-drop-stuck);
+}
+
+/* ---------------------------------------------------------------------
+   A DataTable standing on its own (a page that places it straight on the page, not in TablePageLayout's paper, a card,
+   or a dialog): it is its own sheet of paper, since its rows no longer paint a surface.
+   --------------------------------------------------------------------- */
+.table-wrapper:not(.paper *, .card *, .modal-content *, [role="dialog"] *, .drawer *) {
+  background-color: var(--sp-paper, var(--surface-base));
+  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
+}

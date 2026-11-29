@@ -76,3 +76,24 @@ describe('AccountStatusCell', () => {
     expect(t.fn.mock.calls.length).toBe(calls)
   })
 })
+
+// T1: the detail line shows whole or folds away whole (no "…"); the tip always has it.
+describe('AccountStatusCell detail line', () => {
+  it('keeps a detail that fits and folds one wider than its column, the tip still carrying it', async () => {
+    const wide = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('account-status__detail') && this.textContent!.length > 20 ? 300 : 0
+    })
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('account-status__detail') ? 120 : 0
+    })
+    const short = mountCell({ status: 'error', error_message: 'Token expired' })
+    await nextTick()
+    expect(short.get('.account-status__detail').classes()).not.toContain('is-folded')
+
+    const long = mountCell({ status: 'error', error_message: 'The upstream credentials must be authorised again' })
+    await nextTick()
+    expect(long.get('.account-status__detail').classes()).toContain('is-folded')
+    expect(long.get('.account-status__detail').text()).not.toContain('…')
+    wide.mockRestore()
+  })
+})

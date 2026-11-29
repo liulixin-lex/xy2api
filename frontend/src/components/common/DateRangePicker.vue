@@ -24,7 +24,7 @@
       <div
         v-if="isOpen"
         ref="dropdownRef"
-        class="date-picker-dropdown"
+        class="date-picker-dropdown xy-glass-pop"
         :style="dropdownShift ? { left: `${dropdownShift}px` } : undefined"
       >
         <!-- Quick presets -->
@@ -54,7 +54,7 @@
             />
           </div>
           <div class="date-picker-separator">
-            <Icon name="arrowRight" size="sm" class="text-gray-400" />
+            <Icon name="arrowRight" size="sm" class="date-picker-arrow" />
           </div>
           <div class="date-picker-field">
             <label class="date-picker-label">{{ t('dates.endDate') }}</label>
@@ -352,38 +352,40 @@ onUnmounted(() => {
 
 .date-picker-trigger {
   @apply flex items-center gap-2;
-  @apply rounded-lg px-3 py-2 text-sm;
-  @apply bg-white dark:bg-dark-800;
-  @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-700 dark:text-gray-300;
-  @apply transition-all duration-200;
-  @apply focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30;
-  @apply hover:border-gray-300 dark:hover:border-dark-500;
-  @apply cursor-pointer;
+  @apply px-3 py-2 text-sm;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--r-ctl);
+  background-color: var(--color-bg-control);
+  color: var(--ink-2);
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
+  cursor: pointer;
 }
-
+.date-picker-trigger:hover {
+  border-color: var(--line-strong);
+}
+.date-picker-trigger:focus {
+  outline: none;
+}
+.date-picker-trigger:focus-visible,
 .date-picker-trigger-open {
-  @apply border-primary-500 ring-2 ring-primary-500/30;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus-ring) 22%, transparent);
 }
 
-.date-picker-icon {
-  @apply text-gray-400 dark:text-dark-400;
+.date-picker-icon,
+.date-picker-chevron,
+.date-picker-arrow {
+  color: var(--ink-3);
 }
 
 .date-picker-value {
-  @apply font-medium;
+  font-weight: var(--fw-medium);
+  color: var(--ink-1);
 }
 
-.date-picker-chevron {
-  @apply text-gray-400 dark:text-dark-400;
-}
-
+/* The panel: the pop's glass (theme/app.css .xy-glass-pop). */
 .date-picker-dropdown {
   @apply absolute left-0 z-[100] mt-2;
-  @apply bg-white dark:bg-dark-800;
-  @apply rounded-xl;
-  @apply border border-gray-200 dark:border-dark-700;
-  @apply shadow-lg shadow-black/10 dark:shadow-black/30;
   @apply overflow-hidden;
   min-width: min(320px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
@@ -394,19 +396,27 @@ onUnmounted(() => {
 }
 
 .date-picker-preset {
-  @apply rounded-md px-3 py-1.5 text-xs font-medium;
-  @apply text-gray-600 dark:text-gray-400;
-  @apply hover:bg-gray-100 dark:hover:bg-dark-700;
-  @apply transition-colors duration-150;
+  @apply px-3 py-1.5 text-xs;
+  border-radius: var(--r-ctl);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+  transition: background-color var(--motion-fast);
+}
+.date-picker-preset:hover {
+  background-color: var(--pop-row-hover);
 }
 
-.date-picker-preset-active {
-  @apply bg-primary-100 dark:bg-primary-900/30;
-  @apply text-primary-700 dark:text-primary-300;
+.date-picker-preset-active,
+.date-picker-preset-active:hover {
+  background-color: var(--pop-row-on);
+  color: var(--accent-ink);
 }
 
+/* A rule fading at both ends, as everywhere on the glass and the paper. */
 .date-picker-divider {
-  @apply border-t border-gray-100 dark:border-dark-700;
+  height: 1px;
+  margin: 0 12px;
+  background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
 }
 
 .date-picker-custom {
@@ -418,15 +428,23 @@ onUnmounted(() => {
 }
 
 .date-picker-label {
-  @apply mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400;
+  @apply mb-1 block text-xs;
+  font-weight: var(--fw-medium);
+  color: var(--ink-3);
 }
 
 .date-picker-input {
-  @apply w-full rounded-md px-2 py-1.5 text-sm;
-  @apply bg-gray-50 dark:bg-dark-700;
-  @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-900 dark:text-gray-100;
-  @apply focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30;
+  @apply w-full px-2 py-1.5 text-sm;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--r-ctl);
+  background-color: var(--color-bg-control);
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+.date-picker-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus-ring) 22%, transparent);
 }
 
 .date-picker-input::-webkit-calendar-picker-indicator {
@@ -435,7 +453,7 @@ onUnmounted(() => {
 }
 
 .dark .date-picker-input::-webkit-calendar-picker-indicator {
-  filter: none;
+  filter: invert(0.85);
 }
 
 .date-picker-separator {
@@ -446,11 +464,17 @@ onUnmounted(() => {
   @apply flex justify-end p-2 pt-0;
 }
 
+/* Apply: the primary ink drop (fx-liquid's primary button), capsule-shaped. */
 .date-picker-apply {
-  @apply rounded-lg px-4 py-1.5 text-sm font-medium;
-  @apply bg-primary-600 text-white;
-  @apply hover:bg-primary-700;
-  @apply transition-colors duration-150;
+  @apply px-4 py-1.5 text-sm;
+  border-radius: var(--btn-radius);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  font-weight: var(--fw-medium);
+  transition: background-color var(--motion-fast);
+}
+.date-picker-apply:hover {
+  background: color-mix(in oklab, var(--btn-primary-bg) 88%, var(--surface-base));
 }
 
 /* Touch: every target at least 40px tall, neighbours 8px apart; mouse sizes unchanged. */
@@ -491,14 +515,21 @@ onUnmounted(() => {
 }
 
 /* Dropdown animation */
-.date-picker-dropdown-enter-active,
+.date-picker-dropdown-enter-active {
+  transition: opacity 140ms var(--ease-out), transform var(--fx-dur-pop, 220ms) var(--fx-ease-pop, var(--ease-out));
+}
 .date-picker-dropdown-leave-active {
-  transition: all 0.2s ease;
+  transition: opacity var(--motion-exit, 120ms) var(--ease-in), transform var(--motion-exit, 120ms) var(--ease-in);
+}
+:root[data-motion='reduce'] .date-picker-dropdown-enter-active,
+:root[data-motion='reduce'] .date-picker-dropdown-leave-active {
+  transition: none;
 }
 
 .date-picker-dropdown-enter-from,
 .date-picker-dropdown-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: scale(0.965);
+  transform-origin: 16px 0;
 }
 </style>

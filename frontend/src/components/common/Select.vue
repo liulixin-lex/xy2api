@@ -53,7 +53,7 @@
         <div
           v-if="isOpen"
           ref="dropdownRef"
-          class="select-dropdown-portal"
+          class="select-dropdown-portal xy-glass-pop"
           :class="[instanceId, size === 'sm' && 'select-dropdown-portal--sm']"
           :style="dropdownStyle"
           role="listbox"
@@ -64,7 +64,7 @@
         >
           <!-- Search input -->
           <div v-if="isSearchable" class="select-search">
-            <Icon name="search" size="sm" class="text-gray-400" />
+            <Icon name="search" size="sm" class="select-search-icon" />
             <input
               ref="searchInputRef"
               v-model="searchQuery"
@@ -99,18 +99,18 @@
                   v-if="option._creatable"
                   name="search"
                   size="sm"
-                  class="flex-shrink-0 text-gray-400"
+                  class="select-option-icon flex-shrink-0"
                 />
                 <span
                   class="select-option-label"
-                  :class="option._creatable && 'italic text-gray-500 dark:text-dark-300'"
+                  :class="option._creatable && 'select-option-label--create'"
                   @mouseenter="size === 'sm' && titleIfCut($event)"
                 >{{ getOptionLabel(option) }}</span>
                 <Icon
                   v-if="isSelected(option)"
                   name="check"
                   size="sm"
-                  class="text-primary-500"
+                  class="select-option-check"
                   :stroke-width="2"
                 />
               </slot>
@@ -573,28 +573,41 @@ onUnmounted(() => {
 <style scoped>
 @reference "../../style.css";
 
+/* 12px sides (the prototype's controls), so a short choice ("近24小时") fits the page's narrow fields whole. */
 .select-trigger {
-  @apply flex w-full items-center justify-between gap-2;
-  @apply rounded-xl px-4 py-2.5 text-sm;
-  @apply bg-white dark:bg-dark-800;
-  @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-900 dark:text-gray-100;
-  @apply transition-all duration-200;
-  @apply focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30;
-  @apply hover:border-gray-300 dark:hover:border-dark-500;
-  @apply cursor-pointer;
+  @apply flex w-full items-center justify-between gap-1.5;
+  @apply px-3 py-2.5 text-sm;
+  border: 1px solid var(--color-line-control);
+  border-radius: var(--r-ctl);
+  background-color: var(--color-bg-control);
+  color: var(--ink-1);
+  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+  cursor: pointer;
 }
-
+.select-trigger:hover {
+  border-color: var(--line-strong);
+}
+.select-trigger:focus {
+  outline: none;
+}
+.select-trigger:focus-visible,
 .select-trigger-open {
-  @apply border-primary-500 ring-2 ring-primary-500/30;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--focus-ring) 22%, transparent);
 }
 
 .select-trigger-error {
-  @apply border-red-500 focus:border-red-500 focus:ring-red-500/30;
+  border-color: var(--err);
+}
+.select-trigger-error:focus-visible {
+  border-color: var(--err);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--err) 22%, transparent);
 }
 
 .select-trigger-disabled {
-  @apply cursor-not-allowed bg-gray-100 opacity-60 dark:bg-dark-900;
+  cursor: not-allowed;
+  background-color: var(--surface-raised);
+  opacity: 0.6;
 }
 
 .select-value {
@@ -602,13 +615,18 @@ onUnmounted(() => {
 }
 
 .select-icon {
-  @apply flex-shrink-0 text-gray-400 dark:text-dark-400;
+  flex-shrink: 0;
+  color: var(--ink-3);
 }
 
 .select-clear {
   @apply flex flex-shrink-0 cursor-pointer items-center justify-center;
-  @apply rounded text-gray-400 transition-colors;
-  @apply hover:text-gray-600 dark:hover:text-gray-200;
+  border-radius: var(--r-ctl);
+  color: var(--ink-3);
+  transition: color var(--motion-fast);
+}
+.select-clear:hover {
+  color: var(--ink-1);
 }
 
 /* sm (spec 12.6): the accounts toolbar's search box look. Two classes, so it wins over the base rule and its dark and
@@ -631,9 +649,9 @@ onUnmounted(() => {
   border-color: var(--color-line-control);
   background-color: var(--color-bg-control-hover);
 }
-.select-trigger.select-trigger--sm:focus,
+.select-trigger.select-trigger--sm:focus-visible,
 .select-trigger.select-trigger--sm.select-trigger-open {
-  border-color: theme('colors.primary.500');
+  border-color: var(--accent);
 }
 .select-trigger--sm .select-icon {
   color: var(--color-text-secondary);
@@ -654,48 +672,70 @@ onUnmounted(() => {
 <style>
 @reference "../../style.css";
 
+/* The panel: the pop's glass (theme/app.css .xy-glass-pop). Rows: an ink wash under the pointer or the keyboard, the
+   chosen one in the accent's ink with its check. */
 .select-dropdown-portal {
   @apply w-max min-w-[200px];
-  @apply bg-white dark:bg-dark-800;
-  @apply rounded-xl;
-  @apply border border-gray-200 dark:border-dark-700;
-  @apply shadow-lg shadow-black/10 dark:shadow-black/30;
   @apply overflow-hidden;
   pointer-events: auto !important;
 }
 
 .select-dropdown-portal .select-search {
   @apply flex items-center gap-2 px-3 py-2;
-  @apply border-b border-gray-100 dark:border-dark-700;
+  background-image: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
+  background-position: left bottom;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+.select-dropdown-portal .select-search-icon {
+  color: var(--ink-3);
 }
 
 .select-dropdown-portal .select-search-input {
   @apply flex-1 bg-transparent text-sm;
-  @apply text-gray-900 dark:text-gray-100;
-  @apply placeholder:text-gray-400 dark:placeholder:text-dark-400;
-  @apply focus:outline-hidden;
+  color: var(--ink-1);
+}
+.select-dropdown-portal .select-search-input::placeholder {
+  color: var(--ink-placeholder);
+}
+.select-dropdown-portal .select-search-input:focus {
+  outline: none;
 }
 
 .select-dropdown-portal .select-options {
-  @apply max-h-80 overflow-y-auto py-1 outline-hidden;
+  @apply max-h-80 overflow-y-auto outline-hidden;
+  padding: 6px;
 }
 
 .select-dropdown-portal .select-option {
   @apply flex items-center justify-between gap-2;
-  @apply px-4 py-2.5 text-sm;
-  @apply text-gray-700 dark:text-gray-300;
-  @apply cursor-pointer transition-colors duration-150;
-  @apply hover:bg-gray-50 dark:hover:bg-dark-700;
+  @apply px-3 py-2 text-sm;
+  border-radius: var(--r-ctl);
+  color: var(--ink-1);
+  cursor: pointer;
+  transition: background-color var(--motion-fast);
   pointer-events: auto !important;
+}
+.select-dropdown-portal .select-option:hover,
+.select-dropdown-portal .select-option-focused {
+  background-color: var(--pop-row-hover);
 }
 
 .select-dropdown-portal .select-option-selected {
-  @apply bg-primary-50 dark:bg-primary-900/20;
-  @apply text-primary-700 dark:text-primary-300;
+  color: var(--accent-ink);
+  font-weight: var(--fw-medium);
+}
+.select-dropdown-portal .select-option-selected.select-option-focused,
+.select-dropdown-portal .select-option-selected:hover {
+  background-color: var(--pop-row-on);
 }
 
-.select-dropdown-portal .select-option-focused {
-  @apply bg-gray-100 dark:bg-dark-700;
+.select-dropdown-portal .select-option-check {
+  color: var(--accent);
+}
+.select-dropdown-portal .select-option-icon {
+  color: var(--ink-3);
 }
 
 .select-dropdown-portal .select-option-disabled {
@@ -704,22 +744,27 @@ onUnmounted(() => {
 
 .select-dropdown-portal .select-option-group {
   @apply cursor-default select-none;
-  @apply bg-gray-50 dark:bg-dark-900;
-  @apply text-[11px] font-bold uppercase tracking-wider;
-  @apply text-gray-500 dark:text-gray-400;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  color: var(--ink-3);
 }
 
 .select-dropdown-portal .select-option-group:hover {
-  @apply bg-gray-50 dark:bg-dark-900;
+  background-color: transparent;
 }
 
 .select-dropdown-portal .select-option-label {
-  @apply flex-1 min-w-0 truncate text-left;
+  @apply flex-1 min-w-0 text-left;
+  overflow-wrap: anywhere;
+}
+.select-dropdown-portal .select-option-label--create {
+  font-style: italic;
+  color: var(--ink-3);
 }
 
 .select-dropdown-portal .select-empty {
   @apply px-4 py-8 text-center text-sm;
-  @apply text-gray-500 dark:text-dark-400;
+  color: var(--ink-3);
 }
 
 /* sm: at most 320px high, the options scrolling under the search box; 34px options in 13px type */
@@ -736,7 +781,7 @@ onUnmounted(() => {
 }
 
 .select-dropdown-portal--sm .select-option {
-  padding: 8px 12px;
+  padding: 8px 10px;
   font-size: 13px;
   line-height: 18px;
 }
@@ -762,14 +807,22 @@ onUnmounted(() => {
   }
 }
 
-.select-dropdown-enter-active,
+/* Grows from its trigger (the pop's spring, scale and fade only); with reduced motion it appears at once. */
+.select-dropdown-enter-active {
+  transition: opacity 140ms var(--ease-out), transform var(--fx-dur-pop, 220ms) var(--fx-ease-pop, var(--ease-out));
+}
 .select-dropdown-leave-active {
-  transition: all 0.2s ease;
+  transition: opacity var(--motion-exit, 120ms) var(--ease-in), transform var(--motion-exit, 120ms) var(--ease-in);
 }
 
 .select-dropdown-enter-from,
 .select-dropdown-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: scale(0.965);
+  transform-origin: 16px 0;
+}
+:root[data-motion='reduce'] .select-dropdown-enter-active,
+:root[data-motion='reduce'] .select-dropdown-leave-active {
+  transition: none;
 }
 </style>

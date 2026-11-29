@@ -54,7 +54,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gsap } from 'gsap'
-import { isReducedMotion } from '@/composables/useMotionPreference'
+import { isMotionReduced as isReducedMotion } from '@/composables/useAppearance'
 import { motionDuration, motionEase } from '@/utils/motionTokens'
 import Select from '@/components/common/Select.vue'
 import type { SchedOverrideRequest } from '@/api/admin/schedQualityTypes'

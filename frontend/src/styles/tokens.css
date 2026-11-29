@@ -1,88 +1,85 @@
 /*
- * Semantic design tokens (ported from the approved prototype's tokens.css). Dark is the primary design; light uses
- * the same names with its own values. Light values live on :root and dark values on .dark, matching the app's
- * class-based dark mode. Tailwind maps the colours under theme.extend.colors (surface-*, line-*, fg-*, status-*,
- * switch-*, tooltip-*), so components use the semantic names and never write colour values.
- *
- * The app's brand teal (Tailwind `primary`) and fonts stay as they are; the prototype's brand tokens are not ported.
- * Motion tokens already live in motion.css.
+ * The app's semantic tokens (the accounts, groups and users pages and the shared table widgets use these names through
+ * Tailwind: surface-*, line-*, fg-*, status-*, switch-*, tooltip-*). Since the redesign they point at the prototype's
+ * tokens in theme/ (graphite, both themes), so each value follows data-theme by itself; the few that differ per theme
+ * beyond that sit in .dark below. Motion tokens live in motion.css and theme/core.css.
  */
 :root {
   /* Surfaces */
-  --color-bg-page: #f3f5f8;
-  --color-bg-surface: #ffffff;
-  --color-bg-header: #f1f4f8;
-  --color-bg-row-hover: #eef2f7;
-  --color-bg-raised: #ffffff;
-  --color-bg-control: #ffffff;
-  --color-bg-control-hover: #f3f5f8;
-  --color-bg-pill: #e9edf3;
-  --color-bg-pill-hover: #dde3eb;
-  --color-bg-target: #e9f6f4;
-  --color-bg-selected: #e6f6f3;
-  --color-bg-seg: #edf0f4;
-  --color-bg-seg-active: #ffffff;
+  --color-bg-page: var(--surface-recessed);
+  --color-bg-surface: var(--surface-base);
+  --color-bg-header: var(--surface-base);   /* tables have no grey header band */
+  --color-bg-row-hover: color-mix(in oklab, var(--surface-base) 96%, var(--ink-1));
+  --color-bg-raised: var(--surface-elevated);
+  --color-bg-control: var(--surface-base);
+  --color-bg-control-hover: color-mix(in oklab, var(--surface-base) 94%, var(--ink-1));
+  --color-bg-pill: color-mix(in oklab, var(--surface-base) 92%, var(--ink-1));
+  --color-bg-pill-hover: color-mix(in oklab, var(--surface-base) 87%, var(--ink-1));
+  --color-bg-target: color-mix(in oklab, var(--surface-base) 94%, var(--accent));
+  --color-bg-selected: color-mix(in oklab, var(--surface-base) 93%, var(--accent));
+  --color-bg-seg: color-mix(in oklab, var(--surface-base) 94%, var(--ink-1));
+  --color-bg-seg-active: var(--surface-elevated);
 
   /* Lines */
-  --color-line-row: #e6eaf0;
-  --color-line-strong: #d3d9e2;
-  --color-line-control: #cdd4de;
+  --color-line-row: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-control: var(--line-strong);
 
   /* Text, three levels */
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #334155;
-  --color-text-muted: #5f6b7d;
-  --color-text-muted-on-pill: #5f6b7d;
+  --color-text-primary: var(--ink-1);
+  --color-text-secondary: var(--ink-2);
+  --color-text-muted: var(--ink-3);
+  --color-text-muted-on-pill: var(--ink-3);
 
-  /* Switches (scheduling and IQ checks): the brand teal (primary-500) in both themes (12.2) */
-  --color-switch-on: #14b8a6;
-  --color-switch-off: #858f9f;
+  /* Switches (scheduling and IQ checks): green when on, as the redesign's accounts page (--ok); a hollow ink ring off */
+  --color-switch-on: var(--ok);
+  --color-switch-off: var(--ink-4);
   --color-switch-thumb: #ffffff;
   --color-switch-thumb-off: #ffffff;
 
   /* Status fills (dots) */
-  --color-status-ok: #059669;
-  --color-status-back: #d97706;
+  --color-status-ok: var(--ok);
+  --color-status-back: var(--warn);
   --color-status-exempt: #7c3aed;
-  --color-status-observe: #7d8798;
-  --color-status-stopped: #4a5363;
-  --color-status-error: #dc2626;
+  --color-status-observe: var(--ink-4);
+  --color-status-stopped: var(--ink-3);
+  --color-status-error: var(--err);
   --color-status-info: #2563eb;
 
   /* Status text */
-  --color-status-ok-text: #047857;
-  --color-status-back-text: #ab4f09;
+  --color-status-ok-text: var(--ok-ink);
+  --color-status-back-text: var(--warn-ink);
   --color-status-exempt-text: #6d28d9;
-  --color-status-error-text: #b91c1c;
+  --color-status-error-text: var(--err-ink);
   --color-status-info-text: #1d4ed8;
 
   /* Second round (spec 12): a ticked row under the pointer, still told apart from a hovered or a ticked one */
-  --color-bg-selected-hover: #d9f0eb;
-  /* A switch that is on, under the pointer (primary-600) */
-  --color-switch-on-hover: #0d9488;
+  --color-bg-selected-hover: color-mix(in oklab, var(--surface-base) 89%, var(--accent));
+  /* A switch that is on, under the pointer */
+  --color-switch-on-hover: color-mix(in oklab, var(--ok) 86%, var(--ink-1));
   /* Capacity fills by use (12.4): background and text. Light yellow text is a step darker than the spec's #a16207,
      which is 4.42:1 on its fill. */
-  --color-cap-green-bg: #d1fae5;
-  --color-cap-green-text: #047857;
-  --color-cap-yellow-bg: #fef3c7;
-  --color-cap-yellow-text: #9e6007;
+  --color-cap-green-bg: var(--ok-soft);
+  --color-cap-green-text: var(--ok-ink);
+  --color-cap-yellow-bg: var(--warn-soft);
+  --color-cap-yellow-text: var(--warn-ink);
   --color-cap-orange-bg: #ffedd5;
   --color-cap-orange-text: #c2410c;
-  --color-cap-red-bg: #fee2e2;
-  --color-cap-red-text: #b91c1c;
+  --color-cap-red-bg: var(--err-soft);
+  --color-cap-red-text: var(--err-ink);
   /* The quality panel's pass and fail marks: a filled circle with a white glyph, the same in both themes (12.8) */
-  --color-mark-pass: #16a34a;
-  --color-mark-fail: #dc2626;
+  --color-mark-pass: var(--ok);
+  --color-mark-fail: var(--err);
   --color-mark-glyph: #ffffff;
 
   /* Tooltips */
-  --color-tooltip-bg: #111827;
-  --color-tooltip-text: #f3f5f8;
-  --color-tooltip-muted: #b3bdcb;
+  --color-tooltip-bg: var(--ink-1);
+  --color-tooltip-text: var(--ink-inverse);
+  --color-tooltip-muted: color-mix(in oklab, var(--ink-inverse) 74%, var(--ink-1));
 
   /* Shadows, only for floating layers */
-  --shadow-popover: 0 8px 24px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.06);
-  --shadow-panel: -8px 0 24px rgba(15, 23, 42, 0.08);
+  --shadow-popover: var(--pop-shadow);
+  --shadow-panel: var(--drawer-shadow);
 
   /* Type scale */
   --font-size-title: 16px;
@@ -133,89 +130,24 @@
 
   /* Popover material (spec 12.6): the shared Select's panel, for every dropdown-like layer; shadow --shadow-dropdown
      (the Select panel's own, below; --shadow-popover stays for tips and the other layers) */
-  --color-bg-popover: #ffffff;
-  --color-line-popover: #e5e7eb;
-  --color-bg-popover-hover: #f9fafb;
-  --color-bg-popover-selected: #f0fdfa;
-  --color-text-popover-selected: #0f766e;
-  --radius-popover: 12px;
-  --shadow-dropdown: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --color-bg-popover: var(--surface-elevated);
+  --color-line-popover: var(--line);
+  --color-bg-popover-hover: color-mix(in oklab, var(--surface-elevated) 95%, var(--ink-1));
+  --color-bg-popover-selected: color-mix(in oklab, var(--surface-elevated) 93%, var(--accent));
+  --color-text-popover-selected: var(--accent-ink);
+  --radius-popover: var(--r-float);
+  --shadow-dropdown: var(--pop-shadow);
   /* A menu's danger item (delete) under the pointer or keyboard focus, its error text unchanged: 5.91:1 (12.12-6) */
-  --color-bg-popover-danger-hover: #fef2f2;
+  --color-bg-popover-danger-hover: color-mix(in oklab, var(--surface-elevated) 91%, var(--err));
 }
 
 .dark {
-  --color-bg-page: #0b111d;
-  --color-bg-surface: #0f1626;
-  --color-bg-header: #18223a;
-  --color-bg-row-hover: #19243a;
-  --color-bg-raised: #131b2c;
-  --color-bg-control: #0f1626;
-  --color-bg-control-hover: #172034;
-  --color-bg-pill: #212c42;
-  --color-bg-pill-hover: #283350;
-  --color-bg-target: #12262d;
-  --color-bg-selected: #11272f;
-  --color-bg-seg: #0f1626;
-  --color-bg-seg-active: #253048;
-
-  --color-line-row: #1e293d;
-  --color-line-strong: #2c3850;
-  --color-line-control: #2e3a52;
-
-  --color-text-primary: #eef2f7;
-  --color-text-secondary: #aab5c5;
-  --color-text-muted: #8b96a7;
-  --color-text-muted-on-pill: oklch(0.665 0.032 260);
-
-  --color-switch-on: #14b8a6;
-  --color-switch-off: #46526a;
-  --color-switch-thumb: #ffffff;
-  --color-switch-thumb-off: #c7d0dc;
-
-  --color-status-ok: #34d399;
-  --color-status-back: #fbbf24;
+  /* Not graphite tokens (categorical states without a graphite counterpart): their own dark steps */
   --color-status-exempt: #a78bfa;
-  --color-status-observe: oklch(0.6 0.025 260);
-  --color-status-stopped: oklch(0.72 0.03 260);
-  --color-status-error: #f87171;
   --color-status-info: #60a5fa;
-
-  --color-status-ok-text: #34d399;
-  --color-status-back-text: #fbbf24;
   --color-status-exempt-text: #c4b5fd;
-  --color-status-error-text: #f87171;
   --color-status-info-text: #60a5fa;
-
-  --color-bg-selected-hover: #163039;
-  --color-switch-on-hover: #0d9488;
-  /* Dark red text is a step lighter than the spec's #f87171, which is 4.45:1 on its fill over a hovered row. */
-  --color-cap-green-bg: rgb(52 211 153 / 0.14);
-  --color-cap-green-text: #34d399;
-  --color-cap-yellow-bg: rgb(250 204 21 / 0.14);
-  --color-cap-yellow-text: #facc15;
   --color-cap-orange-bg: rgb(251 146 60 / 0.16);
   --color-cap-orange-text: #fb923c;
-  --color-cap-red-bg: rgb(248 113 113 / 0.16);
-  --color-cap-red-text: #f98686;
-  --color-mark-pass: #16a34a;
-  --color-mark-fail: #dc2626;
-  --color-mark-glyph: #ffffff;
-
-  --color-tooltip-bg: #222c40;
-  --color-tooltip-text: #e3e8ef;
-  --color-tooltip-muted: #9aa6b8;
-
-  --shadow-popover: 0 8px 24px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(0, 0, 0, 0.2);
-  --shadow-panel: -8px 0 24px rgba(0, 0, 0, 0.28);
-
-  /* Popover material (spec 12.6) */
-  --color-bg-popover: #1e293b;
-  --color-line-popover: #334155;
-  --color-bg-popover-hover: #334155;
-  --color-bg-popover-selected: rgb(19 78 74 / 0.2);
-  --color-text-popover-selected: #5eead4;
-  --shadow-dropdown: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -4px rgb(0 0 0 / 0.3);
-  /* The error colour #f87171 at 10% over the popover's #1e293b: the error text on it is 4.62:1 (12.12-6) */
-  --color-bg-popover-danger-hover: #343040;
+  --color-switch-thumb-off: #c7d0dc;
 }

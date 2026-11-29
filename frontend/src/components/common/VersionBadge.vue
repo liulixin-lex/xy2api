@@ -2,28 +2,17 @@
   <div class="relative">
     <!-- Admin: Full version badge with dropdown -->
     <template v-if="isAdmin">
+      <!-- The redesign's version tag (theme/shell.css .brand__ver): monospace, a hairline frame; an update adds a dot -->
       <button
         @click="toggleDropdown"
-        class="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors"
-        :class="[
-          hasUpdate
-            ? 'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50'
-            : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-800 dark:text-dark-400 dark:hover:bg-dark-700'
-        ]"
+        type="button"
+        class="brand__ver version-badge"
+        :class="{ 'version-badge--update': hasUpdate }"
         :title="hasUpdate ? t('version.updateAvailable') : t('version.upToDate')"
       >
-        <span v-if="currentVersion" class="font-medium">v{{ currentVersion }}</span>
-        <span
-          v-else
-          class="h-3 w-12 animate-pulse rounded bg-gray-200 font-medium dark:bg-dark-600"
-        ></span>
-        <!-- Update indicator -->
-        <span v-if="hasUpdate" class="relative flex h-2 w-2">
-          <span
-            class="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75"
-          ></span>
-          <span class="relative inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
-        </span>
+        <span v-if="currentVersion">v{{ currentVersion }}</span>
+        <span v-else class="version-badge__wait"></span>
+        <span v-if="hasUpdate" class="version-badge__dot" aria-hidden="true"></span>
       </button>
 
       <!-- Dropdown -->
@@ -638,9 +627,7 @@
     </template>
 
     <!-- Non-admin: Simple static version text -->
-    <span v-else-if="version" class="text-xs text-gray-500 dark:text-dark-400">
-      v{{ version }}
-    </span>
+    <span v-else-if="version" class="brand__ver">v{{ version }}</span>
   </div>
 </template>
 
@@ -934,6 +921,39 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.version-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  background: none;
+  transition: color var(--motion-fast), border-color var(--motion-fast);
+}
+.version-badge:hover {
+  color: var(--ink-1);
+  border-color: var(--ink-4);
+}
+.version-badge:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.version-badge--update {
+  color: var(--warn-ink);
+}
+.version-badge__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+.version-badge__wait {
+  display: inline-block;
+  width: 36px;
+  height: 8px;
+  border-radius: var(--r-ctl);
+  background: var(--grid);
+}
+
 .dropdown-enter-active,
 .dropdown-leave-active {
   transition: all 0.2s ease;

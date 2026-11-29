@@ -226,7 +226,7 @@ describe('v-tip on keyboard focus and scroll', () => {
 
   it('works the same under reduced motion (no smooth scrolling to stop)', async () => {
     content.value = 'tip text'
-    document.documentElement.dataset.motion = 'reduced'
+    document.documentElement.dataset.motion = 'reduce'
     const { el, jumps } = offScreen(900)
     tabTo(el)
     await frame()

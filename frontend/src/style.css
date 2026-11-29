@@ -18,7 +18,13 @@
    and v3's line heights in rem: v4's are ratios, which a child in another font size (text-[10px], small) inherits. */
 @theme {
   --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1; --color-slate-400: #94a3b8; --color-slate-500: #64748b; --color-slate-600: #475569; --color-slate-700: #334155; --color-slate-800: #1e293b; --color-slate-900: #0f172a; --color-slate-950: #020617;
-  --color-gray-50: #f9fafb; --color-gray-100: #f3f4f6; --color-gray-200: #e5e7eb; --color-gray-300: #d1d5db; --color-gray-400: #9ca3af; --color-gray-500: #6b7280; --color-gray-600: #4b5563; --color-gray-700: #374151; --color-gray-800: #1f2937; --color-gray-900: #111827; --color-gray-950: #030712;
+  /* The redesign (theme/): gray, dark and primary are graphite steps, so the pages not yet rebuilt take the new palette.
+     gray = the light theme's neutrals (cool navy-graphite, H 258); dark = the dark theme's surfaces and inks (dark-950 is
+     --surface-recessed, dark-800 --surface-base); primary, the old brand teal, is the ink accent (primary-900 = the light
+     --accent). Fixed per theme like Tailwind's own ramps: a page's dark: variants still pick the dark steps. */
+  --color-gray-50: #f8fafd; --color-gray-100: #f1f4f8; --color-gray-200: #e2e7ed; --color-gray-300: #d0d6df; --color-gray-400: #959fae; --color-gray-500: #647184; --color-gray-600: #4c596c; --color-gray-700: #3a475a; --color-gray-800: #232e3f; --color-gray-900: #121c2b; --color-gray-950: #08101b;
+  --color-dark-50: #eff3f8; --color-dark-100: #e0e5ed; --color-dark-200: #ced4df; --color-dark-300: #b0b8c5; --color-dark-400: #969fac; --color-dark-500: #737b86; --color-dark-600: #393d44; --color-dark-700: #202327; --color-dark-800: #111315; --color-dark-900: #0e0f11; --color-dark-950: #0a0b0d;
+  --color-primary-50: #f4f7fc; --color-primary-100: #e8edf6; --color-primary-200: #d2dbeb; --color-primary-300: #b4c2d9; --color-primary-400: #98a8c5; --color-primary-500: #516485; --color-primary-600: #3f506e; --color-primary-700: #2f3d57; --color-primary-800: #202b40; --color-primary-900: #141c2b; --color-primary-950: #090f1c;
   --color-zinc-50: #fafafa; --color-zinc-100: #f4f4f5; --color-zinc-200: #e4e4e7; --color-zinc-300: #d4d4d8; --color-zinc-400: #a1a1aa; --color-zinc-500: #71717a; --color-zinc-600: #52525b; --color-zinc-700: #3f3f46; --color-zinc-800: #27272a; --color-zinc-900: #18181b; --color-zinc-950: #09090b;
   --color-neutral-50: #fafafa; --color-neutral-100: #f5f5f5; --color-neutral-200: #e5e5e5; --color-neutral-300: #d4d4d4; --color-neutral-400: #a3a3a3; --color-neutral-500: #737373; --color-neutral-600: #525252; --color-neutral-700: #404040; --color-neutral-800: #262626; --color-neutral-900: #171717; --color-neutral-950: #0a0a0a;
   --color-stone-50: #fafaf9; --color-stone-100: #f5f5f4; --color-stone-200: #e7e5e4; --color-stone-300: #d6d3d1; --color-stone-400: #a8a29e; --color-stone-500: #78716c; --color-stone-600: #57534e; --color-stone-700: #44403c; --color-stone-800: #292524; --color-stone-900: #1c1917; --color-stone-950: #0c0a09;
@@ -120,8 +126,9 @@
   }
 
   body {
-    @apply bg-gray-50 text-gray-900 dark:bg-dark-950 dark:text-gray-100;
     @apply min-h-screen;
+    background-color: var(--surface-recessed);
+    color: var(--ink-1);
   }
 
   /* 自定义滚动条 - 仅针对 Firefox，避免 Chrome 取消 webkit 的全局定制 */
@@ -165,126 +172,177 @@
 
   /* 选中文本样式 */
   ::selection {
-    @apply bg-primary-500/20 text-primary-900 dark:text-primary-100;
+    background: color-mix(in oklab, var(--accent) 22%, transparent);
   }
 
 
 }
 
+/* The redesign: a card is a sheet of the paper (theme/fx-space.css): square, frosted, no frame, a wide soft shadow
+   tinted by the light. */
 @utility card {
-  @apply bg-white dark:bg-dark-800/50;
-  @apply rounded-2xl;
-  @apply border border-gray-100 dark:border-dark-700/50;
-  @apply shadow-card;
-  @apply transition-[transform,border-color] duration-200 ease-out;
+  background-color: var(--sp-paper, var(--surface-base));
+  border-radius: 0;
+  border: 0;
+  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
 }
 
 /* The components (see ⑤ at the top: they share the utilities layer, before Tailwind's utilities). */
 @layer utilities {
-  /* ============ 按钮样式 ============ */
+  /* ============ 按钮样式（改版：theme/fx-liquid.css 的近景材质）============ */
+  /* 主按钮是一颗墨色水滴，次按钮是无描边的清水玻璃，幽灵按钮悬停时才有一层玻璃；没有渐变、没有发光、不上浮。
+     .btn-* 与 .btn--*（components/ui/UiButton.vue）是同一套。 */
   .btn {
     @apply inline-flex items-center justify-center gap-2;
-    @apply rounded-xl px-4 py-2.5 text-sm font-medium;
-    @apply transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 ease-out;
-    @apply focus:outline-hidden focus:ring-2 focus:ring-primary-500/50 focus:ring-offset-2;
-    @apply disabled:transform-none disabled:cursor-not-allowed disabled:opacity-50;
-    @apply active:scale-[0.98];
+    position: relative;
+    min-height: 34px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--btn-radius);
+    font-size: var(--fs-ui);
+    font-weight: var(--fw-medium);
+    line-height: 1.2;
+    white-space: nowrap;
+    letter-spacing: .02em;
+    transition: background-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-base) var(--ease-out), opacity var(--motion-fast);
+  }
+  .btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: .45;
+  }
+  .btn .ic { width: 15px; height: 15px; }
+
+  .btn-primary,
+  .btn--primary {
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-ink);
+  }
+  .btn-primary:hover:not(:disabled),
+  .btn--primary:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--btn-primary-bg) 86%, var(--surface-base));
   }
 
-  .btn-primary {
-    @apply bg-gradient-to-r from-primary-500 to-primary-600;
-    @apply text-white shadow-md shadow-primary-500/25;
-    @apply hover:from-primary-600 hover:to-primary-700 hover:shadow-lg hover:shadow-primary-500/30;
-    @apply dark:shadow-primary-500/20;
+  .btn-secondary,
+  .btn--secondary {
+    color: var(--ink-1);
+    background-color: color-mix(in oklab, var(--surface-base) 70%, transparent);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .btn-secondary:hover:not(:disabled),
+  .btn--secondary:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--surface-base) 88%, var(--ink-1));
   }
 
-  .btn-secondary {
-    @apply bg-white dark:bg-dark-800;
-    @apply text-gray-700 dark:text-gray-200;
-    @apply border border-gray-200 dark:border-dark-600;
-    @apply shadow-sm hover:bg-gray-50 dark:hover:bg-dark-700;
-    @apply hover:border-gray-300 dark:hover:border-dark-500;
+  .btn-ghost,
+  .btn--ghost {
+    background-color: transparent;
+    color: var(--ink-2);
+  }
+  .btn-ghost:hover:not(:disabled),
+  .btn--ghost:hover:not(:disabled) {
+    color: var(--ink-1);
+    background-color: var(--surface-hover);
   }
 
-  .btn-ghost {
-    @apply bg-transparent text-gray-600 dark:text-gray-300;
-    @apply hover:bg-gray-100 dark:hover:bg-dark-800;
+  .btn-danger,
+  .btn--danger {
+    background-color: var(--err-ink);
+    color: var(--ink-inverse);
   }
-
-  .btn-danger {
-    @apply bg-gradient-to-r from-red-500 to-red-600;
-    @apply text-white shadow-md shadow-red-500/25;
-    @apply hover:from-red-600 hover:to-red-700 hover:shadow-lg hover:shadow-red-500/30;
+  .btn-danger:hover:not(:disabled),
+  .btn--danger:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--err-ink) 86%, var(--ink-1));
   }
 
   .btn-success {
-    @apply bg-gradient-to-r from-emerald-500 to-emerald-600;
-    @apply text-white shadow-md shadow-emerald-500/25;
-    @apply hover:from-emerald-600 hover:to-emerald-700 hover:shadow-lg hover:shadow-emerald-500/30;
-    @apply dark:shadow-emerald-500/20;
+    background-color: var(--ok-ink);
+    color: var(--ink-inverse);
+  }
+  .btn-success:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--ok-ink) 86%, var(--ink-1));
   }
 
   .btn-warning {
-    @apply bg-gradient-to-r from-amber-500 to-amber-600;
-    @apply text-white shadow-md shadow-amber-500/25;
-    @apply hover:from-amber-600 hover:to-amber-700 hover:shadow-lg hover:shadow-amber-500/30;
-    @apply dark:shadow-amber-500/20;
+    background-color: var(--warn-ink);
+    color: var(--ink-inverse);
+  }
+  .btn-warning:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--warn-ink) 86%, var(--ink-1));
   }
 
+  /* 支付渠道按钮保留各家的品牌色（品牌标识），只换形状 */
   .btn-stripe {
-    @apply bg-[#635bff] text-white shadow-md shadow-[#635bff]/25;
-    @apply hover:bg-[#5851ea] hover:shadow-lg hover:shadow-[#635bff]/30;
-    @apply dark:bg-[#7a73ff] dark:shadow-[#7a73ff]/20;
-    @apply dark:hover:bg-[#635bff];
+    @apply bg-[#635bff] text-white hover:bg-[#5851ea];
+    @apply dark:bg-[#7a73ff] dark:hover:bg-[#635bff];
   }
 
   .btn-airwallex {
-    @apply bg-[#14171A] text-white shadow-md shadow-emerald-500/20;
-    @apply hover:bg-[#20252a] hover:shadow-lg hover:shadow-emerald-500/25;
-    @apply dark:bg-[#7AF0C4] dark:text-gray-950 dark:shadow-emerald-500/20;
-    @apply dark:hover:bg-[#62d9ad];
+    @apply bg-[#14171A] text-white hover:bg-[#20252a];
+    @apply dark:bg-[#7AF0C4] dark:text-gray-950 dark:hover:bg-[#62d9ad];
   }
 
   .btn-alipay {
-    @apply bg-[#00AEEF] text-white shadow-md shadow-[#00AEEF]/25;
-    @apply hover:bg-[#009dd6] hover:shadow-lg hover:shadow-[#00AEEF]/30;
-    @apply active:bg-[#008cbe];
-    @apply dark:shadow-[#00AEEF]/20;
+    @apply bg-[#00AEEF] text-white hover:bg-[#009dd6] active:bg-[#008cbe];
   }
 
   .btn-wxpay {
-    @apply bg-[#2BB741] text-white shadow-md shadow-[#2BB741]/25;
-    @apply hover:bg-[#24a038] hover:shadow-lg hover:shadow-[#2BB741]/30;
-    @apply active:bg-[#1d8a2f];
-    @apply dark:shadow-[#2BB741]/20;
+    @apply bg-[#2BB741] text-white hover:bg-[#24a038] active:bg-[#1d8a2f];
   }
 
-  .btn-sm {
-    @apply rounded-lg px-3 py-1.5 text-xs;
+  .btn-sm,
+  .btn--sm {
+    min-height: 28px;
+    padding: 0 11px;
+    font-size: var(--fs-small);
   }
 
   .btn-md {
-    @apply rounded-xl px-4 py-2 text-sm;
+    min-height: 34px;
+    padding: 0 14px;
   }
 
   .btn-lg {
-    @apply rounded-2xl px-6 py-3 text-base;
+    min-height: 42px;
+    padding: 0 20px;
+    font-size: 15px;
   }
 
-  .btn-icon {
-    @apply rounded-xl p-2.5;
+  .btn-icon,
+  .btn--icon {
+    width: 34px;
+    padding: 0;
   }
+  .btn--icon.btn--sm { width: 28px; }
 
-  /* ============ 输入框样式 ============ */
+  /* ============ 输入框样式（改版：控件 2px 圆角、1px 线；聚焦时外框换强调色加一圈淡光）============ */
   .input {
-    @apply w-full rounded-xl px-4 py-2.5 text-sm;
-    @apply bg-white dark:bg-dark-800;
-    @apply border border-gray-200 dark:border-dark-600;
-    @apply text-gray-900 dark:text-gray-100;
-    @apply placeholder:text-gray-400 dark:placeholder:text-dark-400;
-    @apply transition-[border-color,box-shadow,background-color] duration-150;
-    @apply focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30;
-    @apply disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-dark-900;
+    width: 100%;
+    min-height: 36px;
+    padding: 0.4375rem 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-ctl);
+    background-color: var(--surface-base);
+    color: var(--ink-1);
+    font-size: var(--fs-ui);
+    line-height: 1.45;
+    transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background-color var(--motion-fast);
+  }
+  .input::placeholder { color: var(--ink-4); }
+  .input:hover:not(:disabled):not(:focus) { border-color: color-mix(in oklab, var(--line-strong) 55%, var(--ink-3)); }
+  .input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .input:disabled {
+    cursor: not-allowed;
+    color: var(--ink-3);
+    background-color: color-mix(in oklab, var(--surface-base) 94%, var(--ink-1));
   }
 
   .dark .input[type='date'],
@@ -295,21 +353,30 @@
     color-scheme: dark;
   }
 
-  .input-error {
-    @apply border-red-500 focus:border-red-500 focus:ring-red-500/30;
-    @apply dark:border-red-500 dark:focus:border-red-500;
+  .input-error,
+  .input-error:focus {
+    border-color: var(--err);
+    box-shadow: 0 0 0 3px var(--err-soft);
   }
 
   .input-label {
-    @apply mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300;
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--fs-ui);
+    font-weight: var(--fw-medium);
+    color: var(--ink-2);
   }
 
   .input-hint {
-    @apply mt-1 text-xs text-gray-500 dark:text-dark-400;
+    margin-top: 4px;
+    font-size: var(--fs-small);
+    color: var(--ink-3);
   }
 
   .input-error-text {
-    @apply mt-1 text-xs text-red-500;
+    margin-top: 4px;
+    font-size: var(--fs-small);
+    color: var(--err-ink);
   }
 
   /* Hide number input spinner buttons for cleaner UI */
@@ -323,39 +390,27 @@
     -moz-appearance: textfield;
   }
 
-  /* ============ 玻璃效果 ============ */
-  /* 吸顶栏等大面积半透明层不用 backdrop-filter：内容在其下滚动时每帧都要重新模糊，
-     改为更高不透明度，视觉分层基本一致 */
+  /* ============ 玻璃效果（改版：材质令牌；大面积的半透明层不用 backdrop-filter）============ */
   .glass {
-    @apply bg-white/95 dark:bg-dark-800/95;
+    background-color: color-mix(in oklab, var(--surface-base) 94%, transparent);
   }
 
-  .glass-card {
-    @apply bg-white/70 dark:bg-dark-800/70;
-    @apply backdrop-blur-xl;
-    @apply rounded-2xl;
-    @apply border border-white/20 dark:border-dark-700/50;
-    @apply shadow-glass;
-    @apply transition-[transform,border-color] duration-200;
+  .glass-card,
+  .card-glass {
+    background-color: var(--sp-paper, var(--surface-base));
+    border-radius: 0;
+    box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
   }
 
   /* ============ 卡片样式 ============ */
-  /* 悬停阴影由 styles/motion.css 的 ::after 绘制，只过渡其 opacity */
-  .card-hover {
-    @apply hover:-translate-y-0.5;
-    @apply hover:border-gray-200 dark:hover:border-dark-600;
-  }
-
-  .card-glass {
-    @apply bg-white/70 dark:bg-dark-800/70;
-    @apply backdrop-blur-xl;
-    @apply border border-white/20 dark:border-dark-700/50;
-    @apply shadow-glass;
+  /* 不上浮：悬停只让纸面亮一点 */
+  .card-hover:hover {
+    background-color: color-mix(in oklab, var(--surface-base) 92%, transparent);
   }
 
   .card-header {
-    @apply border-b border-gray-100 dark:border-dark-700;
     @apply px-6 py-4;
+    border-bottom: 1px solid var(--line);
   }
 
   .card-body {
@@ -363,44 +418,42 @@
   }
 
   .card-footer {
-    @apply border-t border-gray-100 dark:border-dark-700;
     @apply px-6 py-4;
+    border-top: 1px solid var(--line);
   }
 
-  /* ============ 统计卡片 ============ */
+  /* ============ 统计卡片（改版：没有彩色图标块，图标是单线墨色）============ */
   .stat-card {
     @apply card p-5;
     @apply flex items-start gap-4;
   }
 
   .stat-icon {
-    @apply h-12 w-12 rounded-xl;
+    @apply h-10 w-10;
     @apply flex items-center justify-center;
     @apply text-xl;
+    color: var(--ink-3);
   }
 
-  .stat-icon-primary {
-    @apply bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400;
-  }
-
-  .stat-icon-success {
-    @apply bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400;
-  }
-
-  .stat-icon-warning {
-    @apply bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400;
-  }
-
+  .stat-icon-primary,
+  .stat-icon-success,
+  .stat-icon-warning,
   .stat-icon-danger {
-    @apply bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400;
+    color: var(--ink-3);
   }
 
   .stat-value {
-    @apply text-2xl font-bold text-gray-900 dark:text-white truncate;
+    font-family: var(--font-num);
+    font-size: var(--fs-num-2);
+    font-weight: var(--fw-hero);
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums lining-nums;
+    color: var(--ink-1);
   }
 
   .stat-label {
-    @apply text-sm text-gray-500 dark:text-dark-400;
+    font-size: var(--fs-small);
+    color: var(--ink-3);
   }
 
   .stat-trend {
@@ -408,33 +461,40 @@
   }
 
   .stat-trend-up {
-    @apply text-emerald-600 dark:text-emerald-400;
+    color: var(--ok-ink);
   }
 
   .stat-trend-down {
-    @apply text-red-600 dark:text-red-400;
+    color: var(--err-ink);
   }
 
-  /* ============ 表格样式 ============ */
+  /* ============ 表格样式（改版：表头没有灰底带，行线两端渐隐，不做斑马纹）============ */
   .table-container {
-    @apply overflow-x-auto rounded-xl border border-gray-200 dark:border-dark-700;
+    @apply overflow-x-auto;
+    background-color: var(--sp-paper, var(--surface-base));
+    box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
   }
 
   .table {
-    @apply w-full text-sm;
+    @apply w-full;
+    font-size: var(--fs-ui);
   }
 
   .table th {
-    @apply px-4 py-3 text-left font-medium;
-    @apply text-gray-600 dark:text-dark-300;
-    @apply bg-gray-50 dark:bg-dark-800/50;
-    @apply border-b border-gray-200 dark:border-dark-700;
+    @apply px-4 text-left;
+    height: 40px;
+    font-size: var(--fs-micro);
+    font-weight: var(--fw-medium);
+    letter-spacing: .06em;
+    color: var(--ink-3);
+    background-color: transparent;
+    border-bottom: 1px solid var(--line);
   }
 
   .table td {
     @apply px-4 py-3;
-    @apply text-gray-700 dark:text-gray-300;
-    @apply border-b border-gray-100 dark:border-dark-800;
+    color: var(--ink-1);
+    border-bottom: 1px solid var(--line);
   }
 
   .table tr:last-child td {
@@ -442,85 +502,110 @@
   }
 
   .table tbody tr {
-    @apply transition-colors duration-150;
-    @apply hover:bg-gray-50 dark:hover:bg-dark-800/30;
+    transition: background-color var(--motion-fast);
   }
 
-  /* ============ 徽章样式 ============ */
+  .table tbody tr:hover {
+    background-color: color-mix(in oklab, var(--surface-base) 96%, var(--ink-1));
+  }
+
+  /* ============ 徽章样式（改版：状态色的淡底 + 写字档；强调色徽章用墨）============ */
   .badge {
     @apply inline-flex items-center gap-1;
-    @apply rounded-full px-2.5 py-0.5 text-xs font-medium;
+    padding: 1px 8px;
+    border-radius: var(--chip-radius);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-medium);
+    line-height: 18px;
   }
 
   .badge-primary {
-    @apply bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400;
+    background-color: var(--accent-soft);
+    color: var(--accent-ink);
   }
 
   .badge-success {
-    @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400;
+    background-color: var(--ok-soft);
+    color: var(--ok-ink);
   }
 
   .badge-warning {
-    @apply bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400;
+    background-color: var(--warn-soft);
+    color: var(--warn-ink);
   }
 
   .badge-danger {
-    @apply bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400;
+    background-color: var(--err-soft);
+    color: var(--err-ink);
   }
 
   .badge-gray {
-    @apply bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-dark-300;
+    background-color: color-mix(in oklab, var(--surface-base) 92%, var(--ink-1));
+    color: var(--ink-2);
   }
 
   .badge-purple {
-    @apply bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400;
+    background-color: color-mix(in oklab, var(--m-cache) 12%, transparent);
+    color: var(--m-cache-ink);
   }
 
   /* ============ 下拉菜单 ============ */
+  /* Material (the pop's glass) in theme/app.css: this layer comes after it. */
   .dropdown {
     @apply absolute z-50;
-    @apply bg-white dark:bg-dark-800;
-    @apply rounded-xl;
-    @apply border border-gray-200 dark:border-dark-700;
-    @apply shadow-lg;
-    @apply py-1;
+    padding: 6px;
     @apply origin-top-right animate-scale-in;
   }
 
   .dropdown-item {
-    @apply px-4 py-2 text-sm;
-    @apply text-gray-700 dark:text-gray-300;
-    @apply hover:bg-gray-100 dark:hover:bg-dark-700;
-    @apply cursor-pointer transition-colors;
-    @apply flex items-center gap-2;
+    @apply flex items-center gap-2.5;
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-ctl);
+    font-size: var(--fs-small);
+    color: var(--ink-1);
+    cursor: pointer;
+    transition: background-color var(--motion-fast);
+  }
+
+  .dropdown-item:hover,
+  .dropdown-item:focus-visible {
+    background-color: var(--surface-hover);
+    outline: none;
   }
 
   /* ============ 模态框 ============ */
   .modal-overlay {
     @apply fixed inset-0 z-50;
-    /* 遮罩不做毛玻璃：模糊整页背景会让弹窗内滚动掉到 30 多帧 */
-    @apply bg-black/55;
+    /* 遮罩是一层淡烟，不做毛玻璃：模糊整页背景会让弹窗内滚动掉到 30 多帧 */
+    background-color: var(--scrim);
     @apply flex items-center justify-center p-2 sm:p-4;
   }
 
+  /* 浮层：4px 圆角，实色（内容密），没有描边，层次靠投影 */
   .modal-content {
     @apply w-full;
     @apply max-h-[95vh] sm:max-h-[90vh];
-    @apply bg-white dark:bg-dark-800;
-    @apply rounded-2xl shadow-2xl;
-    @apply border border-gray-200 dark:border-dark-700;
+    background-color: var(--surface-elevated);
+    border-radius: var(--r-float);
+    box-shadow: var(--drawer-shadow);
     @apply flex flex-col;
   }
 
   .modal-header {
-    @apply border-b border-gray-200 px-4 py-3 dark:border-dark-700;
+    border-bottom: 1px solid var(--line);
+    @apply px-4 py-3;
     @apply sm:px-6 sm:py-4;
     @apply flex items-center justify-between;
     @apply flex-shrink-0;
   }
 
   .modal-title {
-    @apply text-lg font-semibold text-gray-900 dark:text-white;
+    font-family: var(--font-display);
+    font-size: var(--fs-title);
+    font-weight: var(--fw-strong);
+    letter-spacing: var(--track-title);
+    color: var(--ink-1);
   }
 
   .modal-body {
@@ -530,7 +615,8 @@
   }
 
   .modal-footer {
-    @apply border-t border-gray-200 px-4 py-3 dark:border-dark-700;
+    border-top: 1px solid var(--line);
+    @apply px-4 py-3;
     @apply sm:px-6 sm:py-4;
     @apply flex items-center justify-end gap-3;
     @apply flex-shrink-0;
@@ -559,7 +645,7 @@
 
   .modal-enter-active .modal-content {
     transition:
-      transform 320ms var(--ease-emphasized),
+      transform var(--fx-dur-pop, 320ms) var(--fx-ease-pop, var(--ease-out)),
       opacity var(--motion-base) var(--ease-out-soft);
   }
 
@@ -610,19 +696,21 @@
   /* ============ Dialog ============ */
   .dialog-overlay {
     @apply fixed inset-0 z-50;
-    @apply bg-black/40 dark:bg-black/60;
+    background-color: var(--scrim);
     @apply flex items-center justify-center p-4;
   }
 
   .dialog-container {
     @apply flex w-full flex-col;
     @apply max-h-[90vh];
-    @apply rounded-2xl bg-white dark:bg-dark-800;
-    @apply shadow-xl;
+    background-color: var(--surface-elevated);
+    border-radius: var(--r-float);
+    box-shadow: var(--drawer-shadow);
   }
 
   .dialog-header {
-    @apply border-b border-gray-100 px-6 py-4 dark:border-dark-700;
+    border-bottom: 1px solid var(--line);
+    @apply px-6 py-4;
     @apply flex items-center justify-between;
   }
 
@@ -631,8 +719,8 @@
   }
 
   .dialog-footer {
-    @apply border-t border-gray-100 px-6 py-4 dark:border-dark-700;
-    @apply bg-gray-50/60 dark:bg-dark-900/40;
+    border-top: 1px solid var(--line);
+    @apply px-6 py-4;
     @apply flex items-center justify-end gap-3;
   }
 
@@ -640,81 +728,18 @@
   .toast {
     @apply fixed right-4 top-4 z-[100];
     @apply min-w-[320px] max-w-md;
-    @apply bg-white dark:bg-dark-800;
-    @apply rounded-xl shadow-lg;
-    @apply border-l-4;
     @apply p-4;
+    background-color: var(--surface-elevated);
+    border-radius: var(--r-float);
+    box-shadow: var(--pop-shadow);
     @apply animate-slide-in-right;
   }
 
-  .toast-success {
-    @apply border-l-emerald-500;
-  }
-
-  .toast-error {
-    @apply border-l-red-500;
-  }
-
-  .toast-warning {
-    @apply border-l-amber-500;
-  }
-
-  .toast-info {
-    @apply border-l-primary-500;
-  }
-
   /* ============ 侧边栏 ============ */
-  .sidebar {
-    @apply fixed inset-y-0 left-0 z-40;
-    @apply w-64 bg-white dark:bg-dark-900;
-    @apply border-r border-gray-200 dark:border-dark-800;
-    @apply flex flex-col;
-    @apply transition-transform duration-300;
-    transition-property: width, transform;
-  }
-
+  /* 改版后侧栏的样式在 theme/shell.css、fx-space.css、app.css。这里只留 .sidebar-header 这个名字，
+     并且不加 overflow：版本徽章的下拉面板从这里展开，不能被裁掉。 */
   .sidebar-header {
-    @apply h-16 px-6;
-    @apply flex items-center gap-3;
-    @apply border-b border-gray-100 dark:border-dark-800;
-    transition:
-      padding 0.2s ease,
-      gap 0.2s ease;
-  }
-
-  .sidebar-nav {
-    @apply flex-1 overflow-y-auto px-3 py-4;
-  }
-
-  .sidebar-link {
-    @apply flex items-center gap-3 rounded-xl py-2.5;
-    @apply overflow-hidden;
-    @apply text-sm font-medium;
-    @apply text-gray-600 dark:text-dark-300;
-    @apply hover:bg-gray-100 dark:hover:bg-dark-800;
-    @apply hover:text-gray-900 dark:hover:text-white;
-    /* 列出具体属性，不用 transition-all：保留收起侧栏时的内边距过渡，其余属性不做动画 */
-    transition-property: color, background-color, padding, gap;
-    transition-duration: 200ms;
-    transition-timing-function: var(--ease-out-soft);
-    padding-left: 1.0625rem;
-    padding-right: 0.875rem;
-  }
-
-  .sidebar-link-active {
-    @apply bg-primary-50 dark:bg-primary-900/20;
-    @apply text-primary-600 dark:text-primary-400;
-    @apply hover:bg-primary-100 dark:hover:bg-primary-900/30;
-  }
-
-  .sidebar-section {
-    @apply mb-6;
-  }
-
-  .sidebar-section-title {
-    @apply mb-2 px-3;
-    @apply text-xs font-semibold uppercase tracking-wider;
-    @apply text-gray-400 dark:text-dark-500;
+    position: relative;
   }
 
   /* ============ 页面头部 ============ */
@@ -723,11 +748,17 @@
   }
 
   .page-title {
-    @apply text-2xl font-bold text-gray-900 dark:text-white;
+    font-family: var(--font-display);
+    font-size: 24px;
+    font-weight: var(--fw-strong);
+    letter-spacing: var(--track-title);
+    color: var(--ink-1);
   }
 
   .page-description {
-    @apply mt-1 text-sm text-gray-500 dark:text-dark-400;
+    @apply mt-1;
+    font-size: var(--fs-ui);
+    color: var(--ink-3);
   }
 
   /* ============ 空状态 ============ */
@@ -737,16 +768,21 @@
   }
 
   .empty-state-icon {
-    @apply mb-4 h-16 w-16;
-    @apply text-gray-300 dark:text-dark-600;
+    @apply mb-4 h-12 w-12;
+    color: var(--ink-4);
   }
 
   .empty-state-title {
-    @apply mb-1 text-lg font-medium text-gray-900 dark:text-white;
+    @apply mb-1;
+    font-size: 15px;
+    font-weight: var(--fw-medium);
+    color: var(--ink-1);
   }
 
   .empty-state-description {
-    @apply max-w-sm text-sm text-gray-500 dark:text-dark-400;
+    @apply max-w-sm;
+    font-size: var(--fs-ui);
+    color: var(--ink-3);
   }
 
   /* ============ 加载状态 ============ */
@@ -756,57 +792,74 @@
   }
 
   .skeleton {
-    @apply animate-pulse rounded bg-gray-200 dark:bg-dark-700;
+    @apply animate-pulse;
+    border-radius: var(--r-ctl);
+    background-color: color-mix(in oklab, var(--surface-base) 90%, var(--ink-1));
   }
 
   /* ============ 分隔线 ============ */
   .divider {
-    @apply my-4 h-px bg-gray-200 dark:bg-dark-700;
+    @apply my-4 h-px;
+    background: linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 60%, transparent);
   }
 
   /* ============ 标签页 ============ */
+  /* 页签：分段控件的样子（浅浅的凹槽 + 墨色底片），同 theme/kit.css .seg */
   .tabs {
-    @apply flex gap-1 p-1;
-    @apply rounded-xl bg-gray-100 dark:bg-dark-800;
+    @apply flex gap-0.5;
+    padding: 2px;
+    border-radius: var(--seg-radius);
+    background-color: var(--fx-well-bg, color-mix(in oklab, var(--surface-base) 94%, var(--ink-1)));
+    box-shadow: var(--fx-well, none);
   }
 
   .tab {
-    @apply rounded-lg px-4 py-2 text-sm font-medium;
-    @apply text-gray-600 dark:text-dark-400;
-    @apply transition-[color,background-color,box-shadow] duration-150;
-    @apply hover:text-gray-900 dark:hover:text-white;
+    padding: 6px 14px;
+    border-radius: var(--seg-thumb-radius);
+    font-size: var(--fs-small);
+    font-weight: var(--fw-medium);
+    color: var(--ink-2);
+    transition: color var(--motion-fast), background-color var(--motion-base) var(--ease-move);
   }
 
-  .tab-active {
-    @apply bg-white dark:bg-dark-700;
-    @apply text-gray-900 dark:text-white;
-    @apply shadow-sm;
+  .tab:hover {
+    color: var(--ink-1);
+  }
+
+  .tab-active,
+  .tab-active:hover {
+    background-color: var(--seg-thumb-bg, var(--ink-1));
+    color: var(--seg-thumb-ink, var(--ink-inverse));
   }
 
   /* ============ 进度条 ============ */
   .progress {
-    @apply h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700;
+    @apply h-1 overflow-hidden;
+    border-radius: var(--r-round);
+    background-color: var(--grid);
   }
 
   .progress-bar {
-    @apply h-full bg-gradient-to-r from-primary-500 to-primary-400;
+    @apply h-full;
+    background-color: var(--ink-2);
     @apply transition-[width] duration-300;
   }
 
   /* ============ 开关 ============ */
   .switch {
     @apply relative h-6 w-11 cursor-pointer rounded-full;
-    @apply bg-gray-300 dark:bg-dark-600;
+    background-color: var(--ink-4);
     @apply transition-colors duration-200;
   }
 
   .switch-active {
-    @apply bg-primary-500;
+    background-color: var(--accent);
   }
 
   .switch-thumb {
     @apply absolute left-0.5 top-0.5 h-5 w-5 rounded-full;
-    @apply bg-white shadow-sm;
+    background-color: var(--surface-elevated);
+    box-shadow: 0 1px 2px rgba(var(--shade), .2);
     @apply transition-transform duration-200;
   }
 
@@ -816,10 +869,11 @@
 
   /* ============ 代码块 ============ */
   .code {
-    @apply font-mono text-sm;
-    @apply bg-gray-100 dark:bg-dark-800;
-    @apply rounded px-1.5 py-0.5;
-    @apply text-primary-600 dark:text-primary-400;
+    @apply font-mono px-1.5 py-0.5;
+    font-size: var(--fs-small);
+    border-radius: var(--r-ctl);
+    background-color: color-mix(in oklab, var(--surface-base) 92%, var(--ink-1));
+    color: var(--ink-1);
   }
 
   .code-block {
@@ -879,13 +933,9 @@
 
 @layer utilities {
   /* 文字渐变 */
+  /* 改版：不做渐变字，墨色 */
   .text-gradient {
-    @apply bg-gradient-to-r from-primary-500 to-accent-500 bg-clip-text text-transparent;
-  }
-
-  /* 玻璃效果（不使用 backdrop-filter，见 components 层同名说明） */
-  .glass {
-    @apply bg-white/95 dark:bg-dark-800/95;
+    color: var(--ink-1);
   }
 
   /* 隐藏滚动条 */

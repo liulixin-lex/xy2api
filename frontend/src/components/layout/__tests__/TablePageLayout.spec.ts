@@ -13,18 +13,16 @@ const componentPath = resolve(dirname(fileURLToPath(import.meta.url)), '../Table
 const componentSource = readFileSync(componentPath, 'utf8')
 
 describe('TablePageLayout responsive table scrolling', () => {
-  it('fixes a card page\'s height from 1024px, the top bar counted at its 65px, so it scrolls as a whole below (7n-2, 7q-3); a table-layout page only in its region', () => {
+  it('fixes a card page\'s height from 1024px, less the shell above and below the content, so it scrolls as a whole below (7n-2, 7q-3); a table-layout page only in its region', () => {
     const fixed = Array.from(componentSource.matchAll(/@media \(min-width: 1024px\) \{\s*\.table-page-layout:not\(\.table-page-layout--table\) \{([^{}]*)\}/g))
     expect(fixed).toHaveLength(1)
-    expect(fixed[0][1]).toContain('height: calc(100vh - 65px - 4rem)')
+    expect(fixed[0][1]).toContain('height: calc(100vh - var(--shell-top) - var(--shell-bottom))')
     const heights = Array.from(componentSource.matchAll(/\n *(\S[^{}\n]*) \{\s*height: calc\(100vh[^;]*;/g)).map((match) => match[1])
-    expect(heights).toEqual(['.table-page-layout:not(.table-page-layout--table)', '.table-page-layout--region', '.table-page-layout--region', '.table-page-layout--region'])
+    expect(heights).toEqual(['.table-page-layout:not(.table-page-layout--table)', '.table-page-layout--region'])
   })
 
-  it('sizes the table region to the visible height at every width: dvh after the vh fallback, less the top bar and main\'s padding', () => {
-    expect(componentSource).toMatch(/\n\.table-page-layout--region \{\s*height: calc\(100vh - 65px - 2rem\);\s*height: calc\(100dvh - 65px - 2rem\);/)
-    expect(componentSource).toMatch(/@media \(min-width: 768px\) \{\s*\.table-page-layout--region \{\s*height: calc\(100vh - 65px - 3rem\);\s*height: calc\(100dvh - 65px - 3rem\);/)
-    expect(componentSource).toMatch(/@media \(min-width: 1024px\) \{\s*\.table-page-layout--region \{\s*height: calc\(100vh - 65px - 4rem\);\s*height: calc\(100dvh - 65px - 4rem\);/)
+  it('sizes the table region to the visible height at every width: dvh after the vh fallback, less the shell', () => {
+    expect(componentSource).toMatch(/\n\.table-page-layout--region \{\s*height: calc\(100vh - var\(--shell-top\) - var\(--shell-bottom\)\);\s*height: calc\(100dvh - var\(--shell-top\) - var\(--shell-bottom\)\);/)
   })
 
   it('does not disable the table horizontal scroll container in mobile mode', () => {
@@ -110,11 +108,12 @@ describe('TablePageLayout table layout: one decision for region or page scroll (
     Object.defineProperty(box, 'offsetHeight', { configurable: true, get: () => sizes.wrapper })
     Object.defineProperty(box.querySelector('thead')!, 'offsetHeight', { configurable: true, get: () => 45 })
     Object.defineProperty(box.querySelector('tbody tr')!, 'offsetHeight', { configurable: true, get: () => 78 })
-    // 568 − 65 − 32 = 471 for the page; the others take 471 − 300 = 171, leaving 300 ≥ 45 + 78.
+    // 568 − 82 − 24 = 462 for the page (the shell's fallback sizes: gutter, bars and the space under them; the bottom
+    // padding); the others take 471 − 300 = 171, leaving 291 ≥ 45 + 78.
     window.dispatchEvent(new Event('resize'))
     await nextTick()
     expect(wrapper.classes()).toContain('table-page-layout--region')
-    // A bulk bar comes: the others take 471 − 60 = 411, leaving 60.
+    // A bulk bar comes: the others take 471 − 60 = 411, leaving 51.
     sizes.wrapper = 60
     window.dispatchEvent(new Event('resize'))
     await nextTick()
@@ -161,7 +160,7 @@ describe('TablePageLayout table layout: one decision for region or page scroll (
     const wrapper = mount(TablePageLayout, { props: { tableLayout: true }, slots: { table: () => h(Table) }, attachTo: document.body })
     const el = wrapper.element as HTMLElement
     const box = el.querySelector('.table-wrapper') as HTMLElement
-    // 844 − 65 − 32 = 747 for the page; the toolbar and pagination take 180.
+    // 844 − 82 − 24 = 738 for the page; the toolbar and pagination take 180.
     Object.defineProperty(el, 'offsetHeight', { configurable: true, get: () => 747 })
     Object.defineProperty(box, 'offsetHeight', { configurable: true, get: () => 567 })
     Object.defineProperty(box.querySelector('thead')!, 'offsetHeight', { configurable: true, get: () => 45 })

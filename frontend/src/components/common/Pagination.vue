@@ -1,6 +1,6 @@
 <template>
   <div
-    class="flex items-center justify-between border-t border-gray-200 bg-white px-4 py-3 dark:border-dark-700 dark:bg-dark-800 sm:px-6"
+    class="pager-bar flex items-center justify-between px-4 py-3 sm:px-6"
   >
     <!-- Below 1024px (spec 8.6): page size, then previous, page / pages and next on one row -->
     <div class="flex min-w-0 flex-1 items-center justify-between gap-3 lg:hidden" data-test="pagination-compact">
@@ -15,19 +15,19 @@
       <div class="ml-auto flex items-center gap-1">
         <button
           type="button"
-          class="inline-flex h-10 w-10 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300 dark:hover:bg-dark-700"
+          class="pager-icon-btn inline-flex h-10 w-10 items-center justify-center disabled:cursor-not-allowed"
           :disabled="page === 1"
           :aria-label="t('pagination.previous')"
           @click="goToPage(page - 1)"
         >
           <Icon name="chevronLeft" size="md" />
         </button>
-        <span class="whitespace-nowrap px-1 text-sm text-gray-700 dark:text-gray-300" data-test="pagination-page">
+        <span class="pager-text whitespace-nowrap px-1 text-sm" data-test="pagination-page">
           {{ totalExact ? t('pagination.pageOf', { page, total: totalPages }) : t('pagination.pageOnly', { page }) }}
         </span>
         <button
           type="button"
-          class="inline-flex h-10 w-10 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300 dark:hover:bg-dark-700"
+          class="pager-icon-btn inline-flex h-10 w-10 items-center justify-center disabled:cursor-not-allowed"
           :disabled="page === totalPages"
           :aria-label="t('pagination.next')"
           @click="goToPage(page + 1)"
@@ -41,7 +41,7 @@
       <!-- Desktop pagination info -->
       <div class="flex items-center space-x-3">
         <!-- "第 1–20 条，共 74 条 · 每页 [20]" (mobile list plan, copy); "第 1–20 条" when the total is not exact -->
-        <p class="whitespace-nowrap text-sm tabular-nums text-gray-700 dark:text-gray-300" data-test="pagination-range">
+        <p class="pager-text whitespace-nowrap text-sm tabular-nums" data-test="pagination-range">
           {{
             totalExact
               ? t('pagination.range', { from: formatCount(fromItem), to: formatCount(toItem), total: formatCount(total) })
@@ -51,7 +51,7 @@
 
         <!-- Page size selector -->
         <div v-if="showPageSizeSelector" class="flex items-center space-x-2">
-          <span class="whitespace-nowrap text-sm text-gray-700 dark:text-gray-300"
+          <span class="pager-text whitespace-nowrap text-sm"
             ><span aria-hidden="true">· </span>{{ t('pagination.perPage') }}</span
           >
           <div class="page-size-select w-20 shrink-0">
@@ -65,7 +65,7 @@
         </div>
 
         <div v-if="showJump" class="flex items-center space-x-2">
-          <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('pagination.jumpTo') }}</span>
+          <span class="pager-text text-sm">{{ t('pagination.jumpTo') }}</span>
           <input
             v-model="jumpPage"
             type="number"
@@ -83,14 +83,14 @@
 
       <!-- Desktop pagination buttons -->
       <nav
-        class="pager-nav relative z-0 inline-flex -space-x-px rounded-md shadow-sm"
+        class="pager-nav relative z-0 inline-flex"
         aria-label="Pagination"
       >
         <!-- Previous button -->
         <button
           @click="goToPage(page - 1)"
           :disabled="page === 1"
-          class="pager-btn relative inline-flex items-center rounded-l-md border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          class="pager-btn relative inline-flex items-center pager-btn--icon disabled:cursor-not-allowed"
           :aria-label="t('pagination.previous')"
         >
           <Icon name="chevronLeft" size="md" />
@@ -103,10 +103,8 @@
           @click="typeof pageNum === 'number' && goToPage(pageNum)"
           :disabled="typeof pageNum !== 'number'"
           :class="[
-            'pager-btn relative inline-flex items-center border px-4 py-2 text-sm font-medium',
-            pageNum === page
-              ? 'z-10 border-primary-500 bg-primary-50 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400'
-              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:bg-dark-600',
+            'pager-btn relative inline-flex items-center',
+            pageNum === page && 'is-cur',
             typeof pageNum !== 'number' && 'cursor-default'
           ]"
           :aria-label="
@@ -121,7 +119,7 @@
         <button
           @click="goToPage(page + 1)"
           :disabled="page === totalPages"
-          class="pager-btn relative inline-flex items-center rounded-r-md border border-gray-300 bg-white px-2 py-2 text-sm font-medium text-gray-500 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
+          class="pager-btn relative inline-flex items-center pager-btn--icon disabled:cursor-not-allowed"
           :aria-label="t('pagination.next')"
         >
           <Icon name="chevronRight" size="md" />
@@ -326,6 +324,69 @@ const submitJump = () => {
 
 <style scoped>
 @reference "../../style.css";
+
+/* The prototype's pager (theme/kit.css .pager, .pg): a recessed strip, no box borders; page buttons are capsules in
+   ink, the current one the segmented control's ink thumb; arrows fade when they cannot go. */
+.pager-bar {
+  background-color: var(--sp-recede, var(--surface-base));
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.pager-text {
+  color: var(--ink-2);
+}
+.pager-nav {
+  align-items: center;
+  gap: 2px;
+}
+.pager-btn {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--btn-radius);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.pager-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
+}
+.pager-btn--icon {
+  padding: 0;
+}
+.pager-btn:hover:not(:disabled):not(.is-cur),
+.pager-icon-btn:hover:not(:disabled) {
+  background-color: var(--surface-hover);
+  color: var(--ink-1);
+}
+.pager-btn.is-cur {
+  background: var(--seg-thumb-bg, var(--ink-1));
+  color: var(--seg-thumb-ink, var(--ink-inverse));
+  cursor: default;
+}
+.pager-btn:disabled {
+  color: var(--ink-4);
+}
+.pager-btn--icon:disabled,
+.pager-icon-btn:disabled {
+  opacity: 0.45;
+}
+.pager-btn:focus-visible,
+.pager-icon-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.pager-icon-btn {
+  border-radius: var(--btn-radius);
+  color: var(--ink-2);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
 
 .page-size-select :deep(.select-trigger) {
   @apply px-3 py-1.5 text-sm;

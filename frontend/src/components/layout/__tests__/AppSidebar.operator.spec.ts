@@ -54,10 +54,6 @@ vi.mock('@/composables/useCommandPalette', async (importOriginal) => {
   }
 })
 
-vi.mock('@/composables/useSidebarActiveIndicator', () => ({
-  useSidebarActiveIndicator: vi.fn()
-}))
-
 vi.mock('@/composables/useBatchImageAccess', () => ({
   useBatchImageAccess: () => ({ canUseBatchImage: ref(false), refreshBatchImageAccess: vi.fn() })
 }))
@@ -272,5 +268,45 @@ describe('AppSidebar custom menu icons', () => {
     expect(root.querySelector('svg path')!.getAttribute('d')).toBe('M12 6v12m6-6H6')
     expect(root.querySelector('svg > style')!.textContent).toContain('#d8e0ea')
     expect(wrapper.find('style').exists()).toBe(false)
+  })
+})
+
+// Review 1A-1: below 1024px a closed drawer must take no press nor focus, and the brand must stay inside the drawer.
+describe('AppSidebar phone drawer', () => {
+  const asPhone = () => {
+    const real = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: !query.includes('min-width: 1024px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn()
+    })) as unknown as typeof window.matchMedia
+    return () => (window.matchMedia = real)
+  }
+
+  it('is inert while closed and reachable once opened', async () => {
+    const restore = asPhone()
+    try {
+      const wrapper = setup('admin')
+      await flushPromises()
+      expect(wrapper.get('aside.sidebar').attributes('inert')).toBeDefined()
+      ;(stores.app as { mobileOpen: boolean }).mobileOpen = true
+      await flushPromises()
+      expect(wrapper.get('aside.sidebar').attributes('inert')).toBeUndefined()
+      wrapper.unmount()
+    } finally {
+      restore()
+    }
+  })
+
+  it('is never inert beside the page from 1024px', async () => {
+    const wrapper = setup('admin')
+    await flushPromises()
+    expect(wrapper.get('aside.sidebar').attributes('inert')).toBeUndefined()
+    wrapper.unmount()
   })
 })

@@ -7,7 +7,9 @@ import { useAppStore } from '@/stores/app'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadError'
-import { initMotionPreference } from '@/composables/useMotionPreference'
+import { initAppearance } from '@/composables/useAppearance'
+import { initLiquidGlass } from '@/utils/liquidGlass'
+import './styles/theme/index.css'
 import './styles/tokens.css'
 import './style.css'
 import './styles/motion.css'
@@ -28,14 +30,6 @@ function initIOSViewportZoomFix() {
   viewport.setAttribute('content', `${content}, maximum-scale=1.0`)
 }
 
-function initThemeClass() {
-  const savedTheme = localStorage.getItem('theme')
-  const shouldUseDark =
-    savedTheme === 'dark' ||
-    (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.classList.toggle('dark', shouldUseDark)
-}
-
 function initChunkPreloadRecovery() {
   // 动态 import 的依赖预加载失败（多为新版本部署后旧 chunk 已删除）：整页刷新拿到新版本。
   // 冷却期内不再刷新，交给原有错误处理，避免资源确实缺失时循环刷新。
@@ -45,9 +39,9 @@ function initChunkPreloadRecovery() {
 }
 
 async function bootstrap() {
-  // Apply theme class globally before app mount to keep all routes consistent.
-  initThemeClass()
-  initMotionPreference()
+  // Theme, motion and glass on <html> before the app mounts (index.html already set them for the first frame).
+  initAppearance()
+  initLiquidGlass()
   initIOSViewportZoomFix()
   initChunkPreloadRecovery()
 

@@ -1,0 +1,4 @@
+/* Registered custom properties of the space layer (fx-space.css): the sticky fog band's light colour and lean, so they
+   transition. Outside the cascade layer, at the top level where @property belongs. */
+@property --sp-fog-hc { syntax: "<color>"; inherits: false; initial-value: transparent; }
+@property --sp-fog-lean { syntax: "<length>"; inherits: false; initial-value: 0px; }

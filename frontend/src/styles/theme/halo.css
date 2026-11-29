@@ -1,0 +1,166 @@
+/* Ported from the approved prototype (设计规划/原型/第八轮/visual/sage.css, sections 2 and 3: the material halo and the type sage-type). Keep token names and selectors in step with it. */
+
+/* ---------------------------------------------------------------------
+   2. 材质 halo：若隐若现的光晕 + 磨砂 KPI 带 + 胶囊浮条
+   --------------------------------------------------------------------- */
+:root[data-material="halo"] {
+  --hero-space: 20px;
+
+  /* 浮条：胶囊，半透明白加磨砂，浮在光晕上；纸、格、表格仍是直角 */
+  --bar-radius: 999px;
+  --seg-radius: 999px;
+  --seg-thumb-radius: 999px;
+  --chip-radius: 999px;
+  --btn-radius: 999px;
+  --readout-radius: 999px;
+  --bar-bg: color-mix(in oklab, var(--surface-base) 62%, transparent);
+  --bar-border: color-mix(in oklab, var(--surface-base) 88%, transparent);
+  --bar-rest-filter: blur(20px) saturate(1.35);
+  --bar-rest-shadow: 0 0 0 1px rgba(var(--shade), .045), 0 1px 2px rgba(var(--shade), .04), 0 10px 28px -16px rgba(var(--shade), .20);
+  --glass-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
+  --glass-blur: 20px;
+  --glass-solid: var(--surface-base);
+  --sidebar-bg: color-mix(in oklab, var(--surface-base) 42%, transparent);
+  --sidebar-border: var(--line);
+
+  /* 纸：柔和的多层投影（带环境色），直角发丝线框不变 */
+  --paper-shadow: 0 1px 2px rgba(var(--shade), .05), 0 10px 28px -14px rgba(var(--shade), .12), 0 36px 72px -40px rgba(var(--shade), .22);
+  --paper-edge: none;                  /* 白纸上的白高光看不见，反而会洗掉选中格顶边；磨砂格自带 --band-edge */
+  --grain-opacity: .018;               /* 颗粒 ≤2%，只为压住大面积渐变的色带 */
+  --backdrop: var(--palette-backdrop);
+  --mark-display: block;
+
+  /* 磨砂 KPI 带：未选中格半透明，选中格是实心纸 */
+  --band-bg: color-mix(in oklab, var(--surface-base) 40%, transparent);
+  --band-bg-hover: color-mix(in oklab, var(--surface-base) 64%, transparent);
+  --band-edge: inset 0 1px 0 rgba(255, 255, 255, .75);
+
+  /* 光晕：强度、位置、换色时长 */
+  --halo-a: .34;                       /* 中心不透明度（光晕色本身很亮，叠出来约等于 10–14% 的数据色） */
+  --halo-dur: 520ms;
+  --halo-ease: cubic-bezier(.4, 0, .2, 1);
+}
+:root[data-material="halo"][data-theme="dark"] {
+  --bar-bg: color-mix(in oklab, var(--surface-base) 60%, transparent);
+  --bar-border: rgba(220, 230, 240, .08);
+  --bar-rest-shadow: 0 10px 28px -16px rgba(0, 0, 0, .55);
+  --glass-bg: color-mix(in oklab, var(--surface-base) 76%, transparent);
+  --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 55%, transparent);
+  --paper-shadow: 0 0 0 1px rgba(0, 0, 0, .22), 0 18px 44px -22px rgba(0, 0, 0, .62);
+  --paper-edge: inset 0 1px 0 rgba(255, 255, 255, .055);   /* 深色纸顶 1px 高光，底座画在 .paper::after */
+  --grain-opacity: .02;
+  --band-bg: color-mix(in oklab, var(--surface-base) 44%, transparent);
+  --band-bg-hover: color-mix(in oklab, var(--surface-base) 66%, transparent);
+  --band-edge: inset 0 1px 0 rgba(255, 255, 255, .045);
+  --halo-a: .20;
+}
+/* 透明度降级：浮条、侧栏、KPI 带都改成实色；光晕留在页面底上，层次靠纸的投影和浮条的投影保住 */
+:root[data-material="halo"][data-transparency="reduce"] {
+  --bar-bg: var(--surface-base);
+  --bar-border: var(--line);
+  --bar-rest-filter: none;
+  --bar-rest-shadow: 0 0 0 1px rgba(var(--shade), .03), 0 1px 2px rgba(var(--shade), .05), 0 8px 22px -14px rgba(var(--shade), .22);
+  --glass-bg: var(--glass-solid);
+  --glass-blur: 0px;
+  --sidebar-bg: var(--surface-recessed);
+  --band-bg: var(--surface-raised);
+  --band-bg-hover: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
+  --band-edge: none;
+}
+:root[data-material="halo"][data-theme="dark"][data-transparency="reduce"] {
+  --bar-border: var(--line-strong);
+  --bar-rest-shadow: 0 10px 26px -14px rgba(0, 0, 0, .6);
+}
+:root[data-material="halo"][data-motion="reduce"],
+:root[data-material="halo"][data-static] { --halo-dur: 0ms; }
+
+/* ---------- 2a. 光晕：四层固定颜色，按所选指标只动 opacity 交叉淡化 ----------
+   .bg-2::before Token 绿（默认，也给没有指标页签的账号、运维页）
+   .bg-2::after  费用珊瑚
+   .bg-3::before 缓存紫
+   .bg-3::after  请求中性灰绿
+   每层两团：主光晕躲在 KPI 带后面偏右，副光晕在右上角更淡。没有 filter，没有动画，只有静态渐变。 */
+:root[data-material="halo"] .app-bg .bg-2,
+:root[data-material="halo"] .app-bg .bg-3 { display: block; }
+:root[data-material="halo"] .app-bg .bg-2::before,
+:root[data-material="halo"] .app-bg .bg-2::after,
+:root[data-material="halo"] .app-bg .bg-3::before,
+:root[data-material="halo"] .app-bg .bg-3::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  --hc: var(--halo-token);
+  background:
+    radial-gradient(58% 38% at 56% 12%,
+      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 100%), transparent) 0%,
+      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 62%), transparent) 34%,
+      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 24%), transparent) 62%,
+      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 6%), transparent) 84%,
+      transparent 100%),
+    radial-gradient(26% 26% at 96% -2%,
+      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 60%), transparent) 0%,
+      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 22%), transparent) 52%,
+      transparent 100%);
+  opacity: 0;
+  transition: opacity var(--halo-dur) var(--halo-ease);
+  will-change: opacity;
+}
+:root[data-material="halo"] .app-bg .bg-2::before { --hc: var(--halo-token); opacity: 1; }
+:root[data-material="halo"] .app-bg .bg-2::after { --hc: var(--halo-cost); }
+:root[data-material="halo"] .app-bg .bg-3::before { --hc: var(--halo-cache); }
+:root[data-material="halo"] .app-bg .bg-3::after { --hc: var(--halo-request); }
+
+/* 所选指标：html[data-metric]（token|request|cost|cache，底座维护）。没有指标的页面不挂，留在 Token 绿 */
+:root[data-material="halo"][data-metric="cost"] .app-bg .bg-2::after,
+:root[data-material="halo"][data-metric="cache"] .app-bg .bg-3::before,
+:root[data-material="halo"][data-metric="request"] .app-bg .bg-3::after { opacity: 1; }
+:root[data-material="halo"][data-metric="cost"] .app-bg .bg-2::before,
+:root[data-material="halo"][data-metric="cache"] .app-bg .bg-2::before,
+:root[data-material="halo"][data-metric="request"] .app-bg .bg-2::before { opacity: 0; }
+
+/* 表格为主的页面，光晕再收一档 */
+:root[data-material="halo"][data-page="accounts"] .app-bg .bg-2,
+:root[data-material="halo"][data-page="accounts"] .app-bg .bg-3,
+:root[data-material="halo"][data-page="usage"] .app-bg .bg-2,
+:root[data-material="halo"][data-page="usage"] .app-bg .bg-3 { opacity: .78; }
+
+/* ---------- 2b. 磨砂 KPI 带：纸在带的位置变透明，其余格子回到实心纸 ----------
+   钩子：.kpi-band（带）、.kpi-band__cell（格）、.is-selected（选中格），四页统一。
+   带所在的那张纸整体透明；纸的其余直接子元素用 0 特异度补回纸底，页面自己写了底色的（如上下文行）仍以页面为准。 */
+:root[data-material="halo"] .paper:has(> .kpi-band) { background: transparent; }
+:where(:root[data-material="halo"] .paper:has(> .kpi-band)) > :where(:not(.mk, .kpi-band)) { background-color: var(--surface-base); }
+:root[data-material="halo"] .kpi-band { background: transparent; }
+
+:root[data-material="halo"] .kpi-band > .kpi-band__cell:not(.is-selected) {
+  background: var(--band-bg);
+  box-shadow: var(--band-edge);
+}
+:root[data-material="halo"] .kpi-band > .kpi-band__cell:not(.is-selected):is(button, [role="tab"]):hover { background: var(--band-bg-hover); }
+/* 选中格：实心纸，和下面连成一张（顶边 2px 由底座的 ::after 画） */
+:root[data-material="halo"] .kpi-band > .kpi-band__cell.is-selected { background: var(--surface-base); box-shadow: none; }
+/* 磨砂格上的迷你曲线：底座 .6，透光后再淡就看不清，提到 .72 */
+:root[data-material="halo"] .kpi-band > .kpi-band__cell:not(.is-selected) .kpi__spark { opacity: .72; }
+
+/* ---------------------------------------------------------------------
+   3. 字体 sage-type
+   主数字 Inter Tight（字距 −0.045em、等宽数字、字重 540）；标题 Inter Tight 半粗；
+   界面 Geist；标签和小数字 Geist Mono；英文强调词 Instrument Serif 斜体（每屏一处：品牌名里的 AI）。
+   中文一律落到系统 PingFang SC，标题半粗，中文不做斜体。
+   --------------------------------------------------------------------- */
+:root[data-type="sage-type"] {
+  --font-ui: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-num: "Inter Tight", "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
+  --font-display: "Inter Tight", "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
+  --font-accent: "Instrument Serif", Georgia, var(--cjk), serif;
+  --accent-style: italic;
+  --accent-weight: 400;
+  --fs-hero: 42px;
+  --fw-hero: 540;
+  --hero-unit-scale: .5;
+  --track-hero: -0.045em;
+  --track-title: -0.015em;
+  --track-mono: -0.01em;
+}
+/* 次要大数字字距跟着收紧一点，和主数字同一种声音 */
+:root[data-type="sage-type"] .t-num2 { letter-spacing: -0.03em; }
+/* 品牌名里的斜体 AI：衬线斜体本身偏小，放大一点对齐 */
+:root[data-type="sage-type"] .brand__name em { font-size: 1.12em; letter-spacing: 0; }

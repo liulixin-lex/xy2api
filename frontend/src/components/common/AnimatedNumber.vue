@@ -4,7 +4,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { isReducedMotion } from '@/composables/useMotionPreference'
+import { isMotionReduced as isReducedMotion } from '@/composables/useAppearance'
 
 /**
  * 首次显示时从 0 滚动到目标值（640ms，easeOutExpo）。

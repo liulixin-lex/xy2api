@@ -1,47 +1,56 @@
 <template>
-  <div class="min-h-screen bg-gray-50 dark:bg-dark-950">
-    <!-- Background Decoration -->
-    <div class="pointer-events-none fixed inset-0 bg-mesh-gradient"></div>
+  <div class="app-shell">
+    <!-- The far layer sits below the app (z-index 0 under the app's 1), as in the prototype: inside the app it would
+         cover the page's unpositioned blocks. -->
+    <AmbientBackdrop />
 
-    <!-- Sidebar -->
-    <AppSidebar />
+    <div class="app">
+      <AppSidebar />
 
-    <!-- Main Content Area -->
-    <div
-      class="relative min-h-screen lg:transition-[margin-left] lg:duration-300"
-      :class="[sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64']"
-    >
-      <!-- Header -->
-      <AppHeader />
+      <div class="main-col">
+        <!-- When this scrolls out of view the floating bars are stuck: they turn to frosted glass over a fog band. -->
+        <div ref="sentinelRef" class="bars-sentinel" aria-hidden="true"></div>
+        <AppHeader :stuck="stuck" />
 
-      <!-- Main Content -->
-      <main ref="mainRef" class="p-4 md:p-6 lg:p-8">
-        <slot />
-      </main>
+        <main id="main" ref="mainRef" class="app-main" tabindex="-1">
+          <slot />
+        </main>
+      </div>
+
+      <CommandPalette />
     </div>
-
-    <CommandPalette />
   </div>
 </template>
 
 <script setup lang="ts">
 import '@/styles/onboarding.css'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
 import { useOnboardingTour } from '@/composables/useOnboardingTour'
 import { useOnboardingStore } from '@/stores/onboarding'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
+import AmbientBackdrop from './AmbientBackdrop.vue'
 import CommandPalette from './CommandPalette.vue'
 import { usePageEntrance } from '@/composables/usePageEntrance'
+import { createShellBar, SHELL_BAR_KEY } from './shellBar'
+import { pageKeyOf, RELAYOUT_EVENT } from './shellLayout'
+import { finishSidebarSlide, slideSidebar } from './sidebarSlide'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const route = useRoute()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mainRef = ref<HTMLElement | null>(null)
+const sentinelRef = ref<HTMLElement | null>(null)
+const stuck = ref(false)
 usePageEntrance(mainRef)
 const isAdmin = computed(() => authStore.canAccessAdmin)
+
+provide(SHELL_BAR_KEY, createShellBar())
 
 const { replayTour } = useOnboardingTour({
   storageKey: isAdmin.value ? 'admin_guide' : 'user_guide',
@@ -50,14 +59,61 @@ const { replayTour } = useOnboardingTour({
 
 const onboardingStore = useOnboardingStore()
 
+// <html data-page>: the redesign's tokens read it (the accounts and ops pages have no metric, so their light is the
+// plain sky). The next route's layout writes its own before this one leaves.
+watch(
+  () => route.path,
+  (path) => {
+    document.documentElement.dataset.page = pageKeyOf(path)
+  },
+  { immediate: true }
+)
+
+// Folded sidebar: <html class="sidebar-collapsed"> (theme/shell.css), from 1024px only; below that it is a drawer.
+// A fold or unfold on the desktop slides (sidebarSlide.ts: transforms only); crossing 1024px, or the first state, is
+// applied as it is.
+const desktop = useMediaQuery('(min-width: 1024px)')
+const setFolded = (folded: boolean) => document.documentElement.classList.toggle('sidebar-collapsed', folded)
+watch(
+  () => [sidebarCollapsed.value, desktop.value] as const,
+  ([collapsed, wide], old) => {
+    const folded = collapsed && wide
+    if (old && wide && old[1] && collapsed !== old[0]) slideSidebar(folded, () => setFolded(folded))
+    else {
+      finishSidebarSlide()
+      setFolded(folded)
+    }
+  },
+  { immediate: true }
+)
+
+// The sidebar's width change moves everything sized from it: tell the listeners (the backdrop's light, KPI bands)
+// once its transition is over.
+let relayoutTimer: ReturnType<typeof setTimeout> | undefined
+watch(sidebarCollapsed, () => {
+  clearTimeout(relayoutTimer)
+  relayoutTimer = setTimeout(() => window.dispatchEvent(new Event(RELAYOUT_EVENT)), 260)
+})
+
+let observer: IntersectionObserver | null = null
+
 onMounted(() => {
   onboardingStore.setReplayCallback(replayTour)
   // The floating support bubble keeps its left edge right of this sidebar.
   appStore.registerSidebarLayout()
+  if (typeof IntersectionObserver !== 'undefined' && sentinelRef.value) {
+    observer = new IntersectionObserver((entries) => {
+      stuck.value = !entries[entries.length - 1].isIntersecting
+    })
+    observer.observe(sentinelRef.value)
+  }
 })
 
 onBeforeUnmount(() => {
   appStore.unregisterSidebarLayout()
+  finishSidebarSlide()
+  observer?.disconnect()
+  clearTimeout(relayoutTimer)
 })
 
 defineExpose({ replayTour })

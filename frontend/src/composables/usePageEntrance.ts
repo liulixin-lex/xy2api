@@ -1,5 +1,5 @@
 import { onMounted, type Ref } from 'vue'
-import { isReducedMotion } from './useMotionPreference'
+import { isMotionReduced as isReducedMotion } from './useAppearance'
 
 const MAX_SECTIONS = 6
 const STAGGER_MS = 45

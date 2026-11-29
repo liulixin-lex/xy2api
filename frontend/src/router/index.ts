@@ -841,6 +841,16 @@ const routes: RouteRecordRaw[] = [
   }
 ]
 
+// Dev-only demo of the redesign's chart components; never registered or bundled in production builds.
+if (import.meta.env.DEV) {
+  routes.unshift({
+    path: '/__viz',
+    name: 'VizDemo',
+    component: () => import('@/components/viz/__demo__/VizDemo.vue'),
+    meta: { requiresAuth: false, title: 'Viz', hideSupportWidget: true }
+  })
+}
+
 // The floating support bubble stays off sign-in, payment, setup, 客户服务 and admin pages.
 for (const route of routes) {
   if (routeHidesSupportWidget(route.path)) route.meta = { ...route.meta, hideSupportWidget: true }

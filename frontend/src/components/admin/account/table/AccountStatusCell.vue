@@ -1,5 +1,5 @@
 <template>
-  <div class="account-status" data-test="account-status" :data-state="view.state" v-tip="tip">
+  <div ref="rootRef" class="account-status" data-test="account-status" :data-state="view.state" v-tip="tip">
     <StatusDot :tone="view.tone" />
     <component
       :is="view.state === 'temp' ? 'button' : 'span'"
@@ -16,7 +16,7 @@
     >
       {{ view.label }}<span v-if="view.code" class="account-status__code">{{ view.code }}</span>
     </component>
-    <span v-if="detail" class="account-status__detail">{{ detail }}</span>
+    <span v-if="detail" ref="detailRef" class="account-status__detail" :class="{ 'is-folded': detailFolded }">{{ detail }}</span>
   </div>
 </template>
 
@@ -27,9 +27,10 @@
  * status text at 500 (12.1-4), the first three with a small code and a countdown on the page's shared clock; an error
  * is red with its reason. Model-level limits are counted and listed in
  * the tip. Only a row with an end time still ahead reads the clock, so the others do not redraw every second (7d-5,
- * 7g-1: the backend keeps an end time after it passes).
+ * 7g-1: the backend keeps an end time after it passes). The detail line shows whole or folds away whole (T1, no "…"):
+ * the tip always has it.
  */
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import { currentTime, useLiveClock } from '@/composables/useLiveClock'
@@ -86,6 +87,25 @@ const detail = computed(() => {
   return ''
 })
 
+const rootRef = ref<HTMLElement | null>(null)
+const detailRef = ref<HTMLElement | null>(null)
+const detailFolded = ref(false)
+/** Whether the detail line is wider than its column (measured the same folded or not: it keeps its box). */
+const measureDetail = () => {
+  const el = detailRef.value
+  detailFolded.value = !!el && el.scrollWidth > el.clientWidth
+}
+let detailObserver: ResizeObserver | null = null
+onMounted(() => {
+  measureDetail()
+  if (typeof ResizeObserver === 'function' && rootRef.value) {
+    detailObserver = new ResizeObserver(() => measureDetail())
+    detailObserver.observe(rootRef.value)
+  }
+})
+watch(detail, () => void nextTick(measureDetail))
+onBeforeUnmount(() => detailObserver?.disconnect())
+
 const tip = () => {
   const lines: string[] = []
   if (view.value.state === 'error' && props.account.error_message) lines.push(props.account.error_message)
@@ -103,6 +123,7 @@ const tip = () => {
 <style scoped>
 /* The words take the cell's primary colour; .status-text-normal (shared) sets normal and paused apart (7e-4). */
 .account-status {
+  position: relative;
   color: var(--color-text-primary);
   display: grid;
   grid-template-columns: 12px auto;
@@ -152,7 +173,14 @@ const tip = () => {
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   line-height: var(--line-height-small);
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Folded: out of the flow and unseen, still laid out in its column's width so it measures the same. */
+.account-status__detail.is-folded {
+  position: absolute;
+  left: 12px;
+  right: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 </style>

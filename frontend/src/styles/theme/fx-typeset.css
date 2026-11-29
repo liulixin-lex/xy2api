@@ -1,0 +1,265 @@
+/* Ported from the approved prototype (设计规划/原型/第八轮/visual/fx-typeset.css). Keep token names and selectors in step with it. */
+/* =====================================================================
+   fx-typeset · K4 排版与布局（研究5，11-28 深夜）
+   只管字：字族分工、字号阶梯、字重、字距、行距、数字样式、标签、标题，
+   以及模块内部的对齐与节奏。不碰表面、背景、边、投影、玻璃、颜色令牌、图表几何。
+
+   三种声音 + 一处签名
+   1. 词：Geist（拉丁）+ PingFang SC（中文）。名字、标签、说明。
+   2. 数：Inter Tight，一律等宽数字（tnum）。主数字、次要数字、读数、表格、坐标轴，
+      全站只有这一种数字字形 —— 不再让 Geist Mono 的宽标点（「3 . 82s」）把小数字读成代码。
+   3. 码：Geist Mono，只留给真正的「编号」：请求号、版本、快捷键、名次，
+      以及 KPI 格读数里的拉丁缩写标签（RPM、TPM、QPS、SLA，本来就是大写，微微拉开；中文标签照常落到苹方）。
+   签名：主数字和次要大数字的单位（M、K、$、%、s、ms）用 Instrument Serif 斜体，
+      半号、墨色降一级。一屏最多四五处，不进正文、不进中文。
+
+   字号阶梯（px）：44 主数字 · 24 次要数字 · 18 页标题 · 15 读数主值 · 13 正文/格标题/名字 ·
+   12 次要正文/读数值 · 11 标签/小字 · 10.5 坐标轴。去掉 12.5、11.5、10 这些零碎档。
+   ===================================================================== */
+
+:root[data-fx~="typeset"] {
+  /* 字族 */
+  --tp-word: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --tp-num: "Inter Tight", "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
+  --tp-code: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
+  --tp-unit: "Instrument Serif", Georgia, var(--cjk), serif;
+
+  --font-ui: var(--tp-word);
+  --font-num: var(--tp-num);
+  --font-display: "Inter Tight", "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  /* 「小号等宽数字」改由 Inter Tight 的等宽数字承担：列照样对齐，标点不再撑开 */
+  --font-mono: var(--tp-num);
+
+  /* 字号阶梯 */
+  --fs-hero: 44px;
+  --fs-num-2: 24px;
+  --fs-title: 18px;
+  --fs-ui: 13px;
+  --fs-small: 12px;
+  --fs-micro: 11px;
+  --fs-axis: 10.5px;
+  --tp-read: 15px;
+
+  /* 字距：Inter Tight 在小号上略放、在大号上收紧（取 Inter 动态字距公式的走向） */
+  --track-hero: -0.042em;
+  --track-title: 0.04em;      /* 页标题多为两到四个汉字：略微拉开更从容 */
+  --track-mono: 0.005em;      /* 小号数字 */
+  --tp-track-cjk: 0.02em;     /* 中文小字与标签 */
+  --tp-track-tag: 0.06em;     /* 等宽大写标签 */
+
+  --fw-hero: 530;
+  --hero-unit-scale: .54;
+
+  --num-features: "tnum" 1, "lnum" 1;
+
+  /* 中文与拉丁、数字之间自动留 1/8 字宽的空（Chrome 140+；不支持时什么都不发生） */
+  text-autospace: normal;
+}
+/* 深色下字会「发胖」（光渗），主数字和半粗字各退一点 */
+:root[data-fx~="typeset"][data-theme="dark"] {
+  --fw-hero: 500;
+}
+
+/* ---------------------------------------------------------------------
+   1. 主数字与单位（签名）
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .t-hero {
+  font-family: var(--tp-num);
+  letter-spacing: var(--track-hero);
+}
+:root[data-fx~="typeset"] .t-hero .u,
+:root[data-fx~="typeset"] .t-num2 .u,
+:root[data-fx~="typeset"] .t-unit {
+  font-family: var(--tp-unit);
+  font-style: italic;
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: 0;
+  font-size: calc(1em * var(--hero-unit-scale));
+  color: var(--ink-2);
+}
+:root[data-fx~="typeset"] .t-hero .u.post { margin-left: .1em; }
+/* 前置的「$」做成上标式：顶端对齐数字的大写高度，像账单上的金额，不像脚注 */
+:root[data-fx~="typeset"] .t-hero .u.pre {
+  margin-right: .08em;
+  position: relative;
+  top: -.66em;
+  font-size: calc(1em * var(--hero-unit-scale) * 1.06);
+}
+/* 「119 / 128」的分母是数，不是单位：回到数字声音 */
+:root[data-fx~="typeset"] .t-hero .u.kpi__of {
+  font-family: var(--tp-num);
+  font-style: normal;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  font-size: .5em;
+}
+:root[data-fx~="typeset"] .t-num2 {
+  font-family: var(--tp-num);
+  font-size: var(--fs-num-2);
+  letter-spacing: -0.03em;
+}
+/* 24px 上的衬线斜体单位：半号太小（Instrument Serif 的 x 高只有 Inter 的八成），放到 .62 */
+:root[data-fx~="typeset"] .t-num2 .u { font-size: .62em; margin-left: .08em; }
+
+/* ---------------------------------------------------------------------
+   2. 小号数字：一种字形
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .t-mono,
+:root[data-fx~="typeset"] .num,
+:root[data-fx~="typeset"] .tbl .is-num,
+:root[data-fx~="typeset"] .ux-tbl .cell2__sub.num,
+:root[data-fx~="typeset"] .ux-tbl .cell2__main.num,
+:root[data-fx~="typeset"] .ops-mono {
+  font-family: var(--tp-num);
+  letter-spacing: var(--track-mono);
+}
+:root[data-fx~="typeset"] .t-axis { letter-spacing: .01em; }
+
+/* 码：真正的编号与快捷键 */
+:root[data-fx~="typeset"] .brand__ver,
+:root[data-fx~="typeset"] .kbd,
+:root[data-fx~="typeset"] .ux-tbl .tbl__td:first-child .cell2__sub.num,
+:root[data-fx~="typeset"] .urow__rk,
+:root[data-fx~="typeset"] .d-rank__rk,
+:root[data-fx~="typeset"] .uq-rank__rk {
+  font-family: var(--tp-code);
+  letter-spacing: 0;
+}
+:root[data-fx~="typeset"] .ux-tbl .tbl__td:first-child .cell2__sub.num { color: var(--ink-3); font-size: 10.5px; }
+/* 映射链里是模型名：和上一行的模型名同一种声音（词），不当编号 */
+:root[data-fx~="typeset"] .ux-tbl .cell2__sub.num.ux-chain { font-family: var(--tp-word); letter-spacing: 0; }
+:root[data-fx~="typeset"] .urow__rk { font-size: 10.5px; color: var(--ink-3); }
+
+/* ---------------------------------------------------------------------
+   3. KPI 格：标签 → 主数字 → 读数，一条左对齐线，4px 节奏
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .kpi__name {
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--tp-track-cjk);
+}
+:root[data-fx~="typeset"] .kpi__at { font-size: var(--fs-micro); letter-spacing: var(--tp-track-cjk); }
+:root[data-fx~="typeset"] .kpi__val { margin-top: 12px; }
+/* 主数字的「1」「$」字身左侧有空，往回收一点，和标签的色标对齐 */
+:root[data-fx~="typeset"] .kpi__val.t-hero { margin-left: -0.035em; }
+
+/* 读数：标签用码的声音（拉丁缩写大写、拉开；中文照常），数值用数字的声音 */
+:root[data-fx~="typeset"] .kpi__sub,
+:root[data-fx~="typeset"] .ux-stat__sub {
+  font-family: var(--tp-code);
+  font-size: var(--fs-micro);
+  letter-spacing: var(--tp-track-tag);
+  line-height: 18px;
+  gap: 2px 16px;
+  margin-top: 10px;
+}
+:root[data-fx~="typeset"] .ux-stat__sub { margin-top: 0; gap: 0 14px; }
+:root[data-fx~="typeset"] .kpi__sub b,
+:root[data-fx~="typeset"] .ux-stat__sub b {
+  font-family: var(--tp-num);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: var(--track-mono);
+  color: var(--ink-1);
+  margin-left: 2px;
+}
+:root[data-fx~="typeset"] .kpi__q {
+  font-family: var(--tp-word);
+  font-size: var(--fs-micro);
+  letter-spacing: var(--tp-track-cjk);
+  color: var(--ink-3);
+  margin-left: 5px;
+}
+
+/* ---------------------------------------------------------------------
+   4. 格标题与读数行
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .cell-head__title {
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--tp-track-cjk);
+}
+:root[data-fx~="typeset"] .cell-head__read {
+  gap: 4px 18px;
+  font-size: var(--fs-small);
+  letter-spacing: var(--tp-track-cjk);
+}
+:root[data-fx~="typeset"] .cell-head__read b {
+  font-family: var(--tp-num);
+  font-size: var(--fs-small);
+  letter-spacing: var(--track-mono);
+  margin-left: 2px;
+}
+/* 成对读数的标签：11px、略拉开，和 12px 的数值形成「小标签 + 数」的一对（读数行里多是中文和「Token」这类词，不走等宽） */
+:root[data-fx~="typeset"] .cell-head__read > span:not([class]) {
+  font-size: var(--fs-micro);
+  letter-spacing: .05em;
+}
+/* 时刻：读数的锚，数字声音、半粗、墨 2 */
+:root[data-fx~="typeset"] .dash-read__t,
+:root[data-fx~="typeset"] .ux-read__t,
+:root[data-fx~="typeset"] .ops-read__t {
+  font-family: var(--tp-num);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-medium);
+  letter-spacing: .01em;
+  color: var(--ink-2);
+}
+/* 主值：读数行里唯一放大的一个；它和时刻是一组「锚」，与后面的成对读数之间多留 8px，靠间距分组，不靠竖线 */
+:root[data-fx~="typeset"] .dash-read__v,
+:root[data-fx~="typeset"] .ux-read__v,
+:root[data-fx~="typeset"] .ops-read__v {
+  font-family: var(--tp-num);
+  font-size: var(--tp-read);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  margin-right: 8px;
+}
+:root[data-fx~="typeset"] .ops-read__v small {
+  font-family: var(--tp-code);
+  font-size: 10.5px;
+  letter-spacing: var(--tp-track-tag);
+  margin-left: 3px;
+}
+:root[data-fx~="typeset"] .dash-trend__note,
+:root[data-fx~="typeset"] .ux-trend__note { letter-spacing: var(--tp-track-cjk); }
+
+/* ---------------------------------------------------------------------
+   5. 列表：流带列表、Top 12 榜单
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .mrow__name { font-size: var(--fs-ui); font-weight: var(--fw-medium); letter-spacing: -0.003em; }
+:root[data-fx~="typeset"] .mrow__v { font-family: var(--tp-num); font-size: var(--fs-ui); font-weight: var(--fw-medium); letter-spacing: -0.005em; }
+:root[data-fx~="typeset"] .mrow__mt,
+:root[data-fx~="typeset"] .mrow__pc { font-size: var(--fs-micro); letter-spacing: .01em; }
+:root[data-fx~="typeset"] .urow__nm { font-size: var(--fs-ui); letter-spacing: var(--tp-track-cjk); }
+:root[data-fx~="typeset"] .urow__v { font-size: var(--fs-small); font-weight: var(--fw-medium); }
+
+/* ---------------------------------------------------------------------
+   6. 表格：表头是标签，不是标题；数字列用数字声音
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .tbl__th {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  letter-spacing: .06em;
+  color: var(--ink-3);
+}
+:root[data-fx~="typeset"] .cell2__main { line-height: 18px; }
+:root[data-fx~="typeset"] .cell2__sub { line-height: 16px; letter-spacing: .01em; }
+
+/* ---------------------------------------------------------------------
+   7. 外壳：页标题、品牌、导航
+   --------------------------------------------------------------------- */
+:root[data-fx~="typeset"] .cbar__title,
+:root[data-fx~="typeset"] .drawer__title {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  letter-spacing: var(--track-title);
+}
+:root[data-fx~="typeset"] .nav-link { letter-spacing: var(--tp-track-cjk); }
+:root[data-fx~="typeset"] .brand__name { letter-spacing: .03em; }
+:root[data-fx~="typeset"] .cbar__stamp { letter-spacing: var(--tp-track-cjk); }
+
+/* 账号状态条：分段计数与「共」同一种数字声音 */
+:root[data-fx~="typeset"] .aseg__v.t-num2 { letter-spacing: -0.02em; }
+:root[data-fx~="typeset"] .aseg__lab { letter-spacing: var(--tp-track-cjk); }

@@ -38,13 +38,13 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { useMotionPreference } from '@/composables/useMotionPreference'
+import { useAppearance } from '@/composables/useAppearance'
 import type { useFloatingBubble } from './useFloatingBubble'
 
 const props = defineProps<{ bubble: ReturnType<typeof useFloatingBubble>; expanded: boolean; badge: number }>()
 const emit = defineEmits<{ (e: 'toggle'): void }>()
 const { t } = useI18n()
-const { reducedMotion } = useMotionPreference()
+const { motionReduced: reducedMotion } = useAppearance()
 const showHalo = computed(() => !props.expanded && !reducedMotion.value)
 
 function onClick(event: MouseEvent) {

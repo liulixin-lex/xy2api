@@ -5,6 +5,7 @@
     :class="{
       'actions-expanded': actionsExpanded,
       'is-scrollable': isScrollable,
+      'is-scrolled-y': scrolledY,
       'dt-builtin-select': selectable
     }"
     :style="freezePadding"
@@ -12,6 +13,7 @@
     :role="scrollLabel ? 'region' : undefined"
     :aria-label="scrollLabel || undefined"
     @focusin="revealFocused"
+    @scroll.passive="onWrapperScroll"
     :aria-busy="loading ? 'true' : undefined"
   >
     <!-- Reload with rows on screen: a thin bar on the top edge of the table; it takes no layout space. -->
@@ -202,6 +204,13 @@ const emit = defineEmits<{
 // 表格容器引用
 const tableWrapperRef = ref<HTMLElement | null>(null)
 const isScrollable = ref(false)
+// Rows scrolled under the sticky header: the header takes the near-solid paper then (the styles), transparent at rest.
+const scrolledY = ref(false)
+const onWrapperScroll = () => {
+  const el = tableWrapperRef.value
+  const next = !!el && el.scrollTop > 0
+  if (next !== scrolledY.value) scrolledY.value = next
+}
 const actionsColumnNeedsExpanding = ref(false)
 
 // --- 虚拟滚动「整表空白」根治 ---
@@ -1094,38 +1103,83 @@ defineExpose({
   isolation: isolate;
 }
 
-/* 表头容器，确保在滚动时覆盖表体内容。颜色全部来自 styles/tokens.css 的语义变量 */
+/* 表头容器，确保在滚动时覆盖表体内容。颜色全部来自 styles/tokens.css 与 theme/ 的令牌。
+   表头没有灰底：静止时透明，落在纸上；表体滚过它时（is-scrolled-y）换成实心的纸面色，盖住滚过去的行。用实色而不是
+   原型的 95%：真实表格的格子密，5% 的透出会在固定列下面留一层看得见的残字；纸本身 80% 叠在天光上，和实色几乎看不出差别 */
+.table-wrapper {
+  --dt-solid: var(--surface-base);
+  --dt-line: var(--color-line-row);
+  --dt-line-head: var(--color-line-strong);
+}
 .table-wrapper .table-header {
   position: sticky;
   top: 0;
   z-index: 200;
-  background-color: var(--color-bg-header);
+  background-color: transparent;
 }
 
-/* 表体保持在表头下方 */
+/* 表体保持在表头下方；本身不铺底，透出纸 */
 .table-body {
   position: relative;
   z-index: 0;
+}
+.table-wrapper .table-body {
+  background-color: transparent;
 }
 
 /* 行分隔线挂在每一行自身上，table/tbody 祖先上不放 divide-y / space-y：
    Tailwind v3 的这两类工具编译为 `X > :not([hidden]) ~ :not([hidden])`，祖先命中后
    Chromium 会在每次插入/移除行时重算整个 tbody 子树（数千节点），虚拟滚动每帧都触发。
-   首行上边框同时充当表头分隔线，用较强的线色。 */
+   行线两端渐隐、不碰纸边（原型 fx-space 4a）：合并边框的表格里 border-image 不生效，所以线画成每格顶边 1px 的背景，
+   首格、末格从内边距处淡入淡出；行的上边框留着 1px 的位置但不着色，行高不变。首行不画线：表头底边就是分隔线。 */
 .table-wrapper :deep(.table-row-border) {
-  border-top: 1px solid var(--color-line-row);
+  border-top: 1px solid transparent;
+}
+.table-wrapper :deep(.table-row-border > td) {
+  background-image: linear-gradient(var(--dt-line), var(--dt-line));
+  background-position: left top;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.table-wrapper :deep(.table-row-border > td:first-child) {
+  background-image: linear-gradient(90deg, transparent 0, transparent 12px, var(--dt-line) 40px);
+}
+.table-wrapper :deep(.table-row-border > td:last-child) {
+  background-image: linear-gradient(270deg, transparent 0, transparent 12px, var(--dt-line) 40px);
+}
+.table-wrapper :deep(.table-row-border > td:only-child) {
+  background-image: none;
+}
+.table-wrapper :deep(tbody > .table-row-border:first-child > td) {
+  background-image: none;
 }
 
-.table-wrapper :deep(tbody > .table-row-border:first-child) {
-  border-top-color: var(--color-line-strong);
-}
-
-/* 所有表头单元格固定在顶部 */
+/* 所有表头单元格固定在顶部。字：小号、三级墨色、不大写；底边一条较强的线，同样两端渐隐 */
 .sticky-header-cell {
   position: sticky;
   top: 0;
   z-index: 210; /* 必须高于所有表体内容 */
-  background-color: var(--color-bg-header);
+  background-color: transparent;
+}
+.table-wrapper .sticky-header-cell {
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  color: var(--ink-3);
+  text-transform: none;
+  letter-spacing: var(--tp-track-cjk, .02em);
+  background-image: linear-gradient(var(--dt-line-head), var(--dt-line-head));
+  background-position: left bottom;
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+.table-wrapper thead tr:last-child > .sticky-header-cell:first-child {
+  background-image: linear-gradient(90deg, transparent 0, transparent 12px, var(--dt-line-head) 40px);
+}
+.table-wrapper thead tr:last-child > .sticky-header-cell:last-child {
+  background-image: linear-gradient(270deg, transparent 0, transparent 12px, var(--dt-line-head) 40px);
+}
+.table-wrapper.is-scrolled-y .sticky-header-cell {
+  background-color: var(--dt-solid);
 }
 
 /* Sticky 列基础样式（表体单元格由 DataTableRow 渲染，需 :deep 才能命中） */
@@ -1159,9 +1213,13 @@ defineExpose({
   z-index: 220; /* 高于普通表头单元格和表体固定列 */
 }
 
-/* 表体 sticky 列背景 */
+/* 表体 sticky 列背景：只有确实能横向滚动时才铺实心的纸面色，盖住从它下面滚过的格子；否则透明，和整行一样落在纸上 */
 .table-wrapper :deep(tbody .sticky-col) {
-  background-color: var(--color-bg-surface);
+  background-color: transparent;
+}
+.table-wrapper.is-scrollable :deep(tbody .sticky-col),
+.table-wrapper.is-scrollable .sticky-header-cell.sticky-col {
+  background-color: var(--dt-solid);
 }
 
 /* hover 状态保持 */
@@ -1183,21 +1241,21 @@ defineExpose({
 /* 固定列的分隔线只在确实可以横向滚动时显示（规格 7b）：靠滚动区一侧 1px，表头与表体连成一条 */
 .is-scrollable :deep(.sticky-col-left),
 .is-scrollable :deep(.sticky-col-left-second) {
-  box-shadow: inset -1px 0 0 var(--color-line-strong);
+  box-shadow: inset -1px 0 0 var(--color-line-row);
 }
 
 .is-scrollable :deep(.sticky-col-right) {
-  box-shadow: inset 1px 0 0 var(--color-line-strong);
+  box-shadow: inset 1px 0 0 var(--color-line-row);
 }
 /* The scroll area itself takes keyboard focus while it scrolls sideways (scrollLabel): its ring is drawn inside. */
 .table-wrapper:focus-visible {
-  outline: 2px solid theme('colors.primary.500');
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-/* From 1024px a frozen identity (TableIdentityCell, or a page's own .table-identity-box) shows a name whole, as before
-   the mobile list plan, up to 40% of the table's visible width (--dt-view-w, set with the scroll check), so the columns
-   beside it keep room to scroll; a longer name is cut with "…" and shows whole in its tip. Below 1024px the pages cap
-   it at 240px. */
+/* From 1024px a frozen identity (TableIdentityCell, or a page's own .table-identity-box) is up to 40% of the table's
+   visible width (--dt-view-w, set with the scroll check), so the columns beside it keep room to scroll; a longer name
+   wraps onto another line (TableIdentityCell folds its secondary line into the tip). Below 1024px the pages cap it at
+   240px. */
 @media (min-width: 1024px) {
   .table-wrapper :deep(.sticky-col .table-identity),
   .table-wrapper :deep(.sticky-col .table-identity-box) {
@@ -1250,8 +1308,8 @@ defineExpose({
   outline: none;
 }
 .dt-sort:focus-visible::after {
-  border-radius: var(--radius-sm);
-  outline: 2px solid theme('colors.primary.500');
+  border-radius: var(--r-ctl);
+  outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 /* Phones: the cells sit 12px from their edges whatever the column count; the frozen identity column (the first one,
@@ -1298,7 +1356,7 @@ defineExpose({
     box-shadow: none;
   }
   .is-scrollable :deep(.sticky-col-right)::before {
-    box-shadow: inset 1px 0 0 var(--color-line-strong);
+    box-shadow: inset 1px 0 0 var(--color-line-row);
   }
 }
 /* Touch (pointer: coarse): rows at least 48px, the header 40px, a check box's hit area 40px (the box itself keeps
@@ -1338,12 +1396,9 @@ defineExpose({
 .table-progress__bar {
   height: 100%;
   width: 100%;
-  background: theme('colors.primary.500');
+  background: var(--accent);
   transform-origin: left center;
   animation: table-progress-slide 1.1s linear infinite;
-}
-.dark .table-progress__bar {
-  background: theme('colors.primary.400');
 }
 /* With reduced motion the animation is cut short and the bar rests as a full-width line. */
 @keyframes table-progress-slide {
@@ -1367,7 +1422,7 @@ defineExpose({
   scrollbar-width: auto !important; /* 阻止 Chrome 121 退化到原生 Mac 闪隐滚动条 */
 }
 
-/* 2. 重写 Webkit 滚动层，全部加上 !important 强制覆盖透明悬停陷阱 */
+/* 2. 重写 Webkit 滚动层，全部加上 !important 强制覆盖透明悬停陷阱。颜色来自墨色令牌，两个主题各自成立 */
 .table-wrapper::-webkit-scrollbar {
   height: 12px !important;
   width: 12px !important;
@@ -1376,36 +1431,26 @@ defineExpose({
 }
 
 .table-wrapper::-webkit-scrollbar-track {
-  background-color: rgba(0, 0, 0, 0.03) !important;
+  background-color: color-mix(in oklab, var(--ink-1) 4%, transparent) !important;
   border-radius: 6px !important;
   margin: 0 4px !important;
 }
-.dark .table-wrapper::-webkit-scrollbar-track {
-  background-color: rgba(255, 255, 255, 0.05) !important;
-}
 
-/* 常驻、不透明的滑块，无视鼠标是否 hover 都在那！ */
+/* 常驻的滑块，无视鼠标是否 hover 都在那！ */
 .table-wrapper::-webkit-scrollbar-thumb {
-  background-color: rgba(107, 114, 128, 0.75) !important; 
+  background-color: color-mix(in oklab, var(--ink-3) 70%, transparent) !important;
   border-radius: 6px !important;
   border: 2px solid transparent !important;
   background-clip: padding-box !important;
   -webkit-appearance: none !important;
 }
 .table-wrapper::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(75, 85, 99, 0.9) !important;
+  background-color: color-mix(in oklab, var(--ink-2) 85%, transparent) !important;
 }
 
-.dark .table-wrapper::-webkit-scrollbar-thumb {
-  background-color: rgba(156, 163, 175, 0.75) !important;
-}
-.dark .table-wrapper::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(209, 213, 219, 0.9) !important;
-}
-
-/* The corner where the two scrollbars meet takes the table's surface, not the browser's white (both themes). */
+/* The corner where the two scrollbars meet stays the paper, not the browser's white (both themes). */
 .table-wrapper::-webkit-scrollbar-corner {
-  background-color: var(--color-bg-surface) !important;
+  background-color: transparent !important;
 }
 
 /* Touch (mobile list plan): a finger scrolls the table itself, so the bars are 6px hints, not 12px targets. */
@@ -1426,10 +1471,7 @@ defineExpose({
 @supports (-moz-appearance:none) {
   .table-wrapper {
     scrollbar-width: thin !important;
-    scrollbar-color: rgba(156, 163, 175, 0.5) rgba(0, 0, 0, 0.03) !important;
-  }
-  .dark .table-wrapper {
-    scrollbar-color: rgba(75, 85, 99, 0.5) rgba(255, 255, 255, 0.05) !important;
+    scrollbar-color: color-mix(in oklab, var(--ink-3) 55%, transparent) color-mix(in oklab, var(--ink-1) 4%, transparent) !important;
   }
 }
 </style>

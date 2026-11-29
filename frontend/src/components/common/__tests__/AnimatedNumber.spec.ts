@@ -47,7 +47,7 @@ describe('AnimatedNumber', () => {
   })
 
   it('skips the animation when motion is reduced', () => {
-    document.documentElement.dataset.motion = 'reduced'
+    document.documentElement.dataset.motion = 'reduce'
     const wrapper = mount(AnimatedNumber, { props: { value: 42, format: (v: number) => `+${v}` } })
     expect(wrapper.text()).toBe('+42')
     expect(frames).toHaveLength(0)
