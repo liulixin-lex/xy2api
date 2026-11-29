@@ -5,6 +5,8 @@
    ===================================================================== */
 
 .ops-page { --ops-split: minmax(0, 3fr) minmax(0, 1.5fr); }
+/* The still paper shown until the settings allow the board (no card reads before then). */
+.ops-wait { min-height: 640px; }
 
 /* The bar's chip keeps its width, so the bar's fit pass sees it and folds the other parts first (the shared
    .cbar__filters shrinks and clips; see the 2B report). Scoped to this page. */

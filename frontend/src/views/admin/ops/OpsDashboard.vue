@@ -18,6 +18,7 @@
           :aria-label="t('admin.ops.board.range')"
           data-od-id="ops-range"
           @update:model-value="onRange"
+          @click="onRangeClick"
         />
       </template>
       <template v-if="!narrow" #filters>
@@ -81,6 +82,7 @@
           :aria-label="t('admin.ops.board.range')"
           data-od-id="ops-range"
           @update:model-value="onRange"
+          @click="onRangeClick"
         />
         <span class="cell-head__spacer"></span>
         <template v-if="phone">
@@ -146,6 +148,10 @@
 
       <p v-if="errorMessage" class="ops-banner" role="alert">{{ errorMessage }}</p>
 
+      <template v-if="!monitoringReady">
+        <section class="paper ops ops-wait" aria-hidden="true" data-od-id="ops-paper-wait"><span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span></section>
+      </template>
+      <template v-else>
       <section class="paper ops" data-od-id="ops-paper-main">
         <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
         <OpsKpiBand
@@ -258,6 +264,7 @@
         <OpsUndeliveredTable :refresh-token="dashboardRefreshToken" :groups="groups" :scoped="!!platform || groupId != null" />
         <OpsSystemLogTable :platform-filter="platform" :refresh-token="dashboardRefreshToken" />
       </section>
+      </template>
     </div>
 
     <OpsFilterPopover
@@ -289,41 +296,42 @@
       @open-error="(id: number) => openError(id, 'request')"
     />
 
-    <!-- The settings, rules and detail dialogs (hidden in fullscreen mode) -->
+    <!-- Settings and rules are reached from the bar only, so they stay out of fullscreen; the read-only details open
+         from the board itself and mount in both. -->
     <template v-if="!isFullscreen">
       <OpsSettingsDialog :show="showSettingsDialog" @close="showSettingsDialog = false" @saved="onSettingsSaved" />
 
       <BaseDialog :show="showAlertRulesCard" :title="t('admin.ops.alertRules.title')" width="extra-wide" @close="showAlertRulesCard = false">
         <OpsAlertRulesCard />
       </BaseDialog>
-
-      <OpsErrorDetailsModal
-        :show="showErrorDetails"
-        :time-range="timeRange"
-        :custom-start-time="customStartTime"
-        :custom-end-time="customEndTime"
-        :platform="platform"
-        :group-id="groupId"
-        :error-type="errorDetailsType"
-        :resume-state="resumeListState"
-        @update:show="showErrorDetails = $event"
-        @open-error-detail="(id: number) => openError(id)"
-      />
-
-      <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="errorDetailsType" :back-to-list="detailReturnTarget !== null" @back="handleBackToList" />
-
-      <OpsRequestDetailsModal
-        v-model="showRequestDetails"
-        :time-range="timeRange"
-        :custom-start-time="customStartTime"
-        :custom-end-time="customEndTime"
-        :preset="requestDetailsPreset"
-        :platform="platform"
-        :group-id="groupId"
-        :resume-state="resumeListState"
-        @open-error-detail="(id: number) => openError(id)"
-      />
     </template>
+
+    <OpsErrorDetailsModal
+      :show="showErrorDetails"
+      :time-range="timeRange"
+      :custom-start-time="customStartTime"
+      :custom-end-time="customEndTime"
+      :platform="platform"
+      :group-id="groupId"
+      :error-type="errorDetailsType"
+      :resume-state="resumeListState"
+      @update:show="showErrorDetails = $event"
+      @open-error-detail="(id: number) => openError(id)"
+    />
+
+    <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="errorDetailsType" :back-to-list="detailReturnTarget !== null" @back="handleBackToList" />
+
+    <OpsRequestDetailsModal
+      v-model="showRequestDetails"
+      :time-range="timeRange"
+      :custom-start-time="customStartTime"
+      :custom-end-time="customEndTime"
+      :preset="requestDetailsPreset"
+      :platform="platform"
+      :group-id="groupId"
+      :resume-state="resumeListState"
+      @open-error-detail="(id: number) => openError(id)"
+    />
   </component>
 </template>
 
@@ -454,8 +462,11 @@ function enterFullscreen() {
   router.replace({ query: { ...route.query, [QUERY_KEYS.fullscreen]: '1' } })
 }
 
+/** Esc leaves fullscreen, unless it is closing a dialog or drawer opened on the board. */
 function handleKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && isFullscreen.value) exitFullscreen()
+  if (e.key !== 'Escape' || !isFullscreen.value) return
+  if (showErrorDetails.value || showRequestDetails.value || showErrorModal.value || codeDrawer.open || healthOpen.value || customOpen.value || filterOpen.value) return
+  exitFullscreen()
 }
 
 /* ---------- route query ---------- */
@@ -725,6 +736,14 @@ function onRange(v: TimeRange) {
   customStartTime.value = null
   customEndTime.value = null
   timeRange.value = v
+}
+
+/** Pressing the chosen "custom" again (mouse, Enter or Space) reopens its window to edit it. */
+function onRangeClick(e: MouseEvent) {
+  const opt = (e.target as Element | null)?.closest<HTMLElement>('.seg__opt[data-value="custom"]')
+  if (!opt || timeRange.value !== 'custom') return
+  customAnchor.value = opt
+  customOpen.value = true
 }
 
 function onCustomApply(start: string, end: string) {
@@ -1101,8 +1120,24 @@ watch(
   }
 )
 
+/*
+ * The cards that read on their own (realtime band, concurrency, resilience, alerts, token stats, undelivered, logs)
+ * mount only once the settings say monitoring is on; until then the papers are a still placeholder, so a disabled
+ * board sends nothing before it redirects.
+ */
+const monitoringReady = ref(false)
+
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
+
+  await adminSettingsStore.fetch()
+  if (!adminSettingsStore.opsMonitoringEnabled) {
+    // Operators cannot open /admin/settings; /admin resolves to their first permitted page.
+    await router.replace(localStorage.getItem('admin_access_is_super_cached') === 'false' ? '/admin' : '/admin/settings')
+    return
+  }
+  monitoringReady.value = true
+  await nextTick()
   if (typeof ResizeObserver !== 'undefined') {
     // Measured a frame later: the charts' new heights resize the rows, which must not re-enter this observer's turn.
     ro = new ResizeObserver(() => {
@@ -1110,13 +1145,6 @@ onMounted(async () => {
       fitFrame = requestAnimationFrame(fit)
     })
     for (const el of [latRef.value, codesRef.value, concRef.value]) if (el?.firstElementChild) ro.observe(el.firstElementChild)
-  }
-
-  await adminSettingsStore.fetch()
-  if (!adminSettingsStore.opsMonitoringEnabled) {
-    // Operators cannot open /admin/settings; /admin resolves to their first permitted page.
-    await router.replace(localStorage.getItem('admin_access_is_super_cached') === 'false' ? '/admin' : '/admin/settings')
-    return
   }
 
   void loadGroups()
