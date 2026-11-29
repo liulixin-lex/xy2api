@@ -2,7 +2,8 @@
 // dialogs (settings, alert rules, error and request details).
 export default {
   opsDesk: {
-    rulesCount: '{n} rules'
+    rulesCount: '{n} rules',
+    errFilters: { code: 'Status code', phase: 'Phase', owner: 'Owner', view: 'Scope', allCodes: 'All codes', allPhases: 'All phases', allOwners: 'All owners' }
   },
   annDesk: {
     tabs: { overview: 'Overview', edit: 'Edit' },

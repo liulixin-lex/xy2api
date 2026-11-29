@@ -2,7 +2,8 @@
 // dialogs (settings, alert rules, error and request details).
 export default {
   opsDesk: {
-    rulesCount: '{n} 条规则'
+    rulesCount: '{n} 条规则',
+    errFilters: { code: '状态码', phase: '阶段', owner: '归属', view: '范围', allCodes: '全部状态码', allPhases: '全部阶段', allOwners: '全部归属' }
   },
   annDesk: {
     tabs: { overview: '概览', edit: '编辑' },
