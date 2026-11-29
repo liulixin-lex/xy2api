@@ -43,9 +43,8 @@ const { t } = useI18n()
   color: var(--ink-3);
   cursor: help;
   vertical-align: -3px;
-  transition: color var(--motion-fast) var(--ease-move);
 }
-/* The hit area reaches the 32px a finger needs without moving the icon. */
+/* Its colour switches at once on hover and focus (only transform and opacity animate, round 10 review #9). The hit area reaches the 32px a finger needs without moving the icon. */
 .afd-info::after {
   content: '';
   position: absolute;

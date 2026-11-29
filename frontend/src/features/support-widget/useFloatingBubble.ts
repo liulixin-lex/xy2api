@@ -100,7 +100,8 @@ export function useFloatingBubble(leftInset: Ref<number>, reserve: Ref<BubbleRes
     width: `${size.value}px`,
     height: `${size.value}px`,
     transform: `translate3d(${Math.round(point.value.x)}px, ${Math.round(point.value.y)}px, 0)`,
-    transition: dragging.value || reducedMotion.value ? 'none' : `transform ${EASE}, translate ${EASE}, clip-path ${EASE}`,
+    // Only the move: the docked cut is the lane's fixed edge (SupportBubble.vue), never animated (round 10 review #9).
+    transition: dragging.value || reducedMotion.value ? 'none' : `transform ${EASE}, translate ${EASE}`,
   }))
   /** How far a docked bubble moves out past its edge so that only BUBBLE_PEEK_PX of it shows (signed: + to the right). */
   const peekOut = computed(() => (side.value === 'right' ? 1 : -1) * (size.value + EDGE_MARGIN_PX - BUBBLE_PEEK_PX))

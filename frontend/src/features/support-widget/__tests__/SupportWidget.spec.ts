@@ -333,7 +333,10 @@ describe('support bubble docks at rest (round 10)', () => {
     const { resolve } = await import('node:path')
     const sfc = readFileSync(resolve(__dirname, '../SupportBubble.vue'), 'utf8')
     const css = sfc.slice(sfc.indexOf('<style'))
-    expect(css).toMatch(/\.support-bubble\.is-docked \{\s*translate: var\(--peek-out\) 0;\s*clip-path: inset\(-24px calc\(100% - 12px\) -24px -24px\);/)
+    // (round 10 review #9) it slides out of the lane's fixed edge: a translate alone, no clip of its own
+    expect(css).toMatch(/\.support-bubble\.is-docked \{\s*translate: var\(--peek-out\) 0;\s*\}/)
+    expect(css).toMatch(/\.support-bubble-lane \{[^}]*overflow: clip;[^}]*pointer-events: none;/)
+    expect(css).not.toMatch(/clip-path/)
     expect(css).toMatch(/\.support-bubble\.is-docked:focus-visible \{\s*translate: 0 0;/)
     expect(css).toMatch(/@media \(hover: hover\) \{\s*\.support-bubble\.is-docked:hover \{\s*translate: 0 0;/)
     expect(css).toMatch(/\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble__mark,\s*\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble-halo \{\s*opacity: 0;/)
@@ -369,5 +372,39 @@ describe('support bubble and a classic scrollbar (round 10)', () => {
     const style = wrapper.get('[data-testid="support-bubble"]').attributes('style') ?? ''
     expect(Number(/translate3d\((-?\d+)px/.exec(style)?.[1])).toBe(1265 - 16 - 60)
     wrapper.unmount()
+  })
+})
+
+// Round 10 review #9: docking and coming out animated the bubble's clip-path. The bubble now only moves (its inline
+// transition names the move alone), and the cut is the lane's edge, which follows the sidebar and never animates.
+describe('support bubble moves only (round 10 review #9)', () => {
+  const ALLOWED = new Set(['transform', 'translate', 'opacity', 'none'])
+  // (the commas of a cubic-bezier() are not a list's)
+  const names = (transition: string) => transition.split(/,(?![^(]*\))/).map((part) => part.trim().split(/\s+/)[0]).filter(Boolean)
+
+  it('transitions transform and translate alone, and the lane keeps the edge of the page right of the sidebar', async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true, writable: true })
+    try {
+      state.app!.sidebarLayouts = 1
+      const wrapper = mountWidget()
+      const bubble = wrapper.get('[data-testid="support-bubble"]').element as HTMLElement
+      const lane = wrapper.get('[data-testid="support-bubble-lane"]').element as HTMLElement
+      expect(lane.contains(bubble)).toBe(true)
+      expect(names(bubble.style.transition)).toEqual(['transform', 'translate'])
+      expect(names(bubble.style.transition).every((name) => ALLOWED.has(name))).toBe(true)
+      expect(lane.style.getPropertyValue('--lane-left')).toBe('256px')
+      expect(bubble.style.clipPath).toBe('')
+      // docked and out again: the class changes, the move's transition and the lane stay as they were
+      await click(bubble, 1)
+      expect(bubble.classList.contains('is-docked')).toBe(false)
+      expect(names(bubble.style.transition)).toEqual(['transform', 'translate'])
+      state.app!.sidebarCollapsed = true
+      await flushPromises()
+      expect(lane.style.getPropertyValue('--lane-left')).toBe('72px')
+      wrapper.unmount()
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+    }
   })
 })
