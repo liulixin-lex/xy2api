@@ -10,6 +10,9 @@
         <button type="button" class="icon-btn cbar__menu lg:hidden" :aria-label="t('common.toggleMenu')" @click="appStore.toggleMobileSidebar()">
           <Icon name="menu" size="md" />
         </button>
+        <RouterLink v-if="state.back" :to="state.back.to" class="icon-btn cbar__back" :aria-label="state.back.label" v-tip="state.back.label" data-test="bar-back">
+          <Icon name="arrowLeft" size="sm" />
+        </RouterLink>
         <h1
           v-if="!titleRow"
           v-tip="pageDescription || undefined"

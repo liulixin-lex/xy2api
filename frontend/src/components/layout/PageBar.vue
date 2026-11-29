@@ -19,7 +19,7 @@
  * slot in place. Popovers opened from the bar must mount on body (UiPopover, UiMenu and Select do).
  */
 import { inject, onBeforeUnmount, onUpdated, useSlots, watch, watchEffect } from 'vue'
-import { createShellBar, SHELL_BAR_KEY, type ShellStamp } from './shellBar'
+import { createShellBar, SHELL_BAR_KEY, type ShellBack, type ShellStamp } from './shellBar'
 
 const props = withDefaults(
   defineProps<{
@@ -37,8 +37,10 @@ const props = withDefaults(
     ring?: boolean
     /** Show the #bulk slot in place of the bar's content */
     bulk?: boolean
+    /** A detail page's way back to its list: an arrow before the title */
+    back?: ShellBack | null
   }>(),
-  { title: undefined, stamp: null, autoRefresh: undefined, refreshInterval: 30000, refreshing: false, ring: true, bulk: false }
+  { back: null, title: undefined, stamp: null, autoRefresh: undefined, refreshInterval: 30000, refreshing: false, ring: true, bulk: false }
 )
 
 const emit = defineEmits<{
@@ -53,6 +55,7 @@ const { state, targets } = inject(SHELL_BAR_KEY, () => createShellBar(), true)
 
 watchEffect(() => {
   state.title = props.title ?? null
+  state.back = props.back
   state.stamp = props.stamp == null ? null : typeof props.stamp === 'string' ? { time: props.stamp } : props.stamp
   state.refresh =
     props.autoRefresh === undefined
@@ -89,6 +92,7 @@ watch(
 
 onBeforeUnmount(() => {
   state.title = null
+  state.back = null
   state.stamp = null
   state.refresh = null
   state.bulk = false
