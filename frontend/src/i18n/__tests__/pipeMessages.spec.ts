@@ -5,7 +5,6 @@ import zh from '../locales/zh'
 
 const pluralKeys = new Set([
   'announcements.newCount',
-  'batchImage.list.selectedJobs',
   'batchImage.list.expandChildren',
   'batchImage.list.childCount',
   'batchImage.create.outputCountOption',
