@@ -82,7 +82,7 @@
   :where(& > *):not(html) {
     margin-block: revert-layer;
   }
-  & > :not([hidden]) ~ :not([hidden]) {
+  & > :not([hidden]):not(:first-child) {
     margin-top: --spacing(--value(number));
     margin-bottom: 0;
   }
@@ -92,7 +92,7 @@
   :where(& > *):not(html) {
     margin-inline: revert-layer;
   }
-  & > :not([hidden]) ~ :not([hidden]) {
+  & > :not([hidden]):not(:first-child) {
     margin-left: --spacing(--value(number));
     margin-right: 0;
   }

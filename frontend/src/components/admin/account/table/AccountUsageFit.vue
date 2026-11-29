@@ -96,8 +96,8 @@ const reveal = (event: MouseEvent) => {
   outline-offset: -2px;
 }
 /* Compact: one line per window, small gaps, no chips (they are in the tip). */
-.usage-fit__inner :deep(.space-y-1 > :not([hidden]) ~ :not([hidden])),
-.usage-fit__inner :deep(.space-y-1\.5 > :not([hidden]) ~ :not([hidden])) {
+.usage-fit__inner :deep(.space-y-1 > :not([hidden]):not(:first-child)),
+.usage-fit__inner :deep(.space-y-1\.5 > :not([hidden]):not(:first-child)) {
   margin-top: 2px;
 }
 .usage-fit__inner :deep(.leading-\[18px\]) {
