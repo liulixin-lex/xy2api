@@ -11,7 +11,9 @@ export function formatCacheTokens(tokens: number): string {
  * A rate as list pages show it (mobile list plan, typography): up to 4 decimals with trailing zeros dropped, at least
  * one kept, "x" appended: 1 -> "1.0x", 1.5 -> "1.5x", 0.035 -> "0.035x".
  */
-export function formatRate(val: number): string {
+export function formatRate(val: number | null | undefined): string {
+  // A row the server sent without a rate (round 10: a group with no rate in the list threw and blanked the table).
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '—'
   if (val < 0.0001) return `${val.toPrecision(2)}x`
   const text = val.toFixed(4).replace(/0+$/, '')
   return `${text.endsWith('.') ? `${text}0` : text}x`
