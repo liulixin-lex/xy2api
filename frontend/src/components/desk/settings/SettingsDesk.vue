@@ -54,8 +54,8 @@
  * The settings-type page (系统设置、备份、插件): a sticky section directory on the left and one sheet of paper per
  * section on the right. With `groups` (the settings page's tabs) the directory lists the groups and, under the
  * current one, its sections; a group's content is the page's [data-settings-group] block, shown with v-show.
- * Below 880px of main column the directory becomes a strip of groups (or sections) scrolled sideways, sticky under the
- * floating bar, and the forms go single-column (SettingsRow's own container query).
+ * Below 880px of main column the directory becomes the groups (or sections) as chips wrapped into rows above the page,
+ * each written whole (no sideways strip; 4E), and the forms go single-column (SettingsRow's own container query).
  */
 import { computed, nextTick, watch } from 'vue'
 import './desk.css'
@@ -80,19 +80,12 @@ function selectGroup(key: string) {
   emit('update:group', key)
 }
 
-// A new group starts at its top; the strip keeps the chosen group in view
+// A new group starts at its top
 watch(
   () => props.group,
-  (key, old) => {
+  (_key, old) => {
     if (old === undefined || old === null) return
-    void nextTick(() => {
-      nav.resetScroll()
-      const chip = document.getElementById(`settings-tab-${key}`)
-      const strip = chip?.closest('.set-nav__list')
-      if (chip && strip && strip.scrollWidth > strip.clientWidth) {
-        strip.scrollTo({ left: chip.offsetLeft - (strip.clientWidth - chip.offsetWidth) / 2, behavior: 'auto' })
-      }
-    })
+    void nextTick(() => nav.resetScroll())
   }
 )
 </script>
@@ -193,14 +186,16 @@ watch(
   min-width: 0;
 }
 
-/* Narrow: the directory is a strip under the floating bar (maincol is the shell's main column, see shell.css) */
+/* Narrow: the directory is the chips wrapped into rows above the page (maincol is the shell's main column, see
+   shell.css). Rows of 36–44px chips would take too much of a phone pinned under the bar, so they scroll with the page. */
 @container maincol (max-width: 879px) {
   .set-desk {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 12px;
   }
   .set-nav {
-    z-index: 5;
+    position: static;
+    z-index: auto;
     max-height: none;
     overflow: visible;
     margin: 0 calc(-1 * var(--gutter));
@@ -210,15 +205,9 @@ watch(
   }
   .set-nav__list {
     display: flex;
-    overflow-x: auto;
-    gap: 4px;
-    padding: 6px var(--gutter);
-    scrollbar-width: none;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 24px), transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 var(--gutter), #000 calc(100% - 24px), transparent);
-  }
-  .set-nav__list::-webkit-scrollbar {
-    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px var(--gutter);
   }
   .set-nav__item {
     flex: none;
@@ -230,8 +219,9 @@ watch(
     width: auto;
     min-height: 36px;
     padding: 0 14px;
+    max-width: 100%;
     border-radius: var(--r-round);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .set-nav__group.is-current {
     color: var(--ink-inverse);
