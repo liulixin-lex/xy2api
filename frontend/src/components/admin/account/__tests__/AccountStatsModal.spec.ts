@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { getStats } = vi.hoisted(() => ({ getStats: vi.fn() }))
 vi.mock('@/api/admin', () => ({ adminAPI: { accounts: { getStats } } }))
@@ -31,6 +31,15 @@ const answer = {
 }
 
 describe('AccountStatsModal', () => {
+  // The overview ends on the day it was asked (review item 18), so pin the clock to the fixture's today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-28T12:00:00'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it("reads 30 days and lays out the totals, the days' chart, the three days and the ranked lists", async () => {
     getStats.mockResolvedValue(answer)
     const w = mount(AccountStatsModal, {

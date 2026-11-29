@@ -105,17 +105,18 @@ describe('ops fullscreen details', () => {
 describe('ops custom window', () => {
   it('reopens the window popover when the chosen custom option is pressed again', async () => {
     prime()
-    media.narrow = true // the tablet tool row draws the segmented control in the page
-    const w = shallowMount(OpsDashboard, { global: { stubs: { ...stubs, UiSegmented } } })
+    // The range control lives in the bar's scope slot at every width (the phone shell folds the bar, not the page).
+    const PageBar = { template: '<div class="page-bar"><slot name="scope" /><slot name="filters" /><slot name="actions" /><slot /></div>' }
+    const w = shallowMount(OpsDashboard, { global: { stubs: { ...stubs, UiSegmented, PageBar } } })
     await flushPromises()
     const pop = () => w.findComponent(OpsCustomRangePopover)
-    const custom = () => w.get('.ops-mbar .seg__opt[data-value="custom"]')
+    const custom = () => w.get('.page-bar .seg__opt[data-value="custom"]')
     await custom().trigger('click')
     expect(pop().props('open')).toBe(true)
     pop().vm.$emit('apply', '2026-11-04T00:00:00.000Z', '2026-11-11T00:00:00.000Z')
     pop().vm.$emit('update:open', false)
     await flushPromises()
-    expect(w.get('.ops-mbar .seg__opt[data-value="custom"]').attributes('aria-checked')).toBe('true')
+    expect(w.get('.page-bar .seg__opt[data-value="custom"]').attributes('aria-checked')).toBe('true')
     expect(pop().props('open')).toBe(false)
     // A press on the chosen option (a click, or Enter / Space on the focused button) reopens it with the window.
     await custom().trigger('click')
@@ -123,7 +124,7 @@ describe('ops custom window', () => {
     expect(pop().props('start')).toBe('2026-11-04T00:00:00.000Z')
     // Pressing another option still just switches.
     pop().vm.$emit('update:open', false)
-    await w.get('.ops-mbar .seg__opt[data-value="1h"]').trigger('click')
+    await w.get('.page-bar .seg__opt[data-value="1h"]').trigger('click')
     await flushPromises()
     expect(pop().props('open')).toBe(false)
     w.unmount()
