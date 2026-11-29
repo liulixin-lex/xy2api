@@ -321,7 +321,7 @@ export default {
           internal: '内部'
         },
         total: '总计：',
-        searchPlaceholder: '搜索 request_id / client_request_id / message'
+        searchPlaceholder: '请求 ID / 消息'
       },
       // Error Detail Modal
       errorDetail: {

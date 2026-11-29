@@ -321,7 +321,7 @@ export default {
           internal: 'Internal'
         },
         total: 'Total:',
-        searchPlaceholder: 'Search request_id / client_request_id / message',
+        searchPlaceholder: 'Request ID / message',
       },
       // Error Detail Modal
       errorDetail: {
