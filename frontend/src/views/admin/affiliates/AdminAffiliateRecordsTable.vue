@@ -51,7 +51,7 @@
 
       <template #table>
         <!-- From 768px the paper's first block: the search and the two dates. -->
-        <ListToolRow v-if="!phone" :search="filters.search" :placeholder="t('admin.affDesk.search')" :range="pageRange" :sort-hint="null" @update:search="onSearchInput">
+        <ListToolRow v-if="!phone" class="aff-tools" :search="filters.search" :placeholder="t('admin.affDesk.search')" :range="pageRange" :sort-hint="null" @update:search="onSearchInput">
           <span class="aff-dates">
             <input v-model="filters.start_at" type="date" class="input cd-date" :aria-label="t('admin.affDesk.from')" v-tip="t('admin.affDesk.from')" data-test="affiliate-start" @change="reloadFromFirstPage" />
             <span class="ld-muted" aria-hidden="true">–</span>
@@ -111,7 +111,7 @@
               <CellEmpty v-else />
             </template>
             <template #cell-total_rebate="{ row }">
-              <span class="ld-num">{{ money(row.total_rebate) }}</span>
+              <span class="ld-num" :class="{ 'amt-paid ld-c__p--strong': row.total_rebate > 0 }">{{ money(row.total_rebate) }}</span>
             </template>
             <template #cell-order_amount="{ row }">
               <CellEmpty v-if="row.order_amount == null" />
@@ -122,7 +122,7 @@
               <span v-else class="ld-num">¥{{ formatAmount(row.pay_amount) }}</span>
             </template>
             <template #cell-rebate_amount="{ row }">
-              <span class="ld-num ld-c__p--strong">{{ money(row.rebate_amount) }}</span>
+              <span class="ld-num ld-c__p--strong" :class="{ 'amt-paid': row.rebate_amount > 0 }">{{ money(row.rebate_amount) }}</span>
             </template>
             <template #cell-action="{ row }">
               <span :class="{ 'ld-muted': row.action !== 'withdraw' }">{{ outflowTypeLabel(row.action) }}</span>
@@ -494,6 +494,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
+/* The search names three things; it takes the room its placeholder needs. */
+.aff-tools :deep(.ld-search) {
+  width: 264px;
+}
 .aff-dates {
   display: inline-flex;
   align-items: center;

@@ -88,6 +88,7 @@
             :server-side-sort="true"
             default-sort-key="id"
             default-sort-order="desc"
+            :sticky-actions-column="!phone"
             @sort="handleSort"
             @row-click="onRowClick"
           >
@@ -129,7 +130,7 @@
                   <Icon :name="copiedCode === row.code ? 'check' : 'copy'" size="sm" />
                 </button>
               </div>
-              <div v-else class="ld-c">
+              <div v-else class="ld-c cd-wrap redeem-code">
                 <span class="cd-code">
                   <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
                   <button
@@ -155,13 +156,13 @@
             <!-- The value right-aligned: an amount, a count of days with the group under it, or a concurrency step. -->
             <template #cell-value="{ value, row }">
               <div class="ld-c ld-c--end">
-                <span v-if="row.type === 'balance' || row.type === 'admin_balance'" class="ld-c__p ld-num">{{ moneyText(row.type, value) }}</span>
+                <span v-if="row.type === 'balance' || row.type === 'admin_balance'" class="ld-c__p ld-num ld-c__p--strong" :class="value < 0 ? 'ld-err' : value > 0 ? 'amt-paid' : ''">{{ moneyText(row.type, value) }}</span>
                 <template v-else-if="row.type === 'subscription'">
-                  <span class="ld-c__p ld-num">{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</span>
-                  <span v-if="row.group" class="ld-c__s">{{ row.group.name }}</span>
+                  <span class="ld-c__p ld-num ld-c__p--strong">{{ row.validity_days || 30 }} {{ t('admin.redeem.days') }}</span>
+                  <GroupBadge v-if="row.group" :name="row.group.name" :platform="row.group.platform" :subscription-type="row.group.subscription_type" />
                 </template>
                 <span v-else-if="row.type === 'invitation'" class="ld-muted">—</span>
-                <span v-else class="ld-c__p ld-num">{{ value }}</span>
+                <span v-else class="ld-c__p ld-num ld-c__p--strong">{{ value }}</span>
               </div>
             </template>
 
@@ -173,8 +174,8 @@
 
             <!-- Who used it and when, on two lines (sorted by the time). -->
             <template #cell-used_at="{ row }">
-              <div v-if="row.user?.email || row.used_by" class="ld-c">
-                <span class="ld-c__p">{{ row.user?.email || t('admin.redeem.userPrefix', { id: row.used_by }) }}</span>
+              <div v-if="row.user?.email || row.used_by" class="ld-c cd-wrap">
+                <span class="ld-c__p"><CdEmail v-if="row.user?.email" :email="row.user.email" /><template v-else>{{ t('admin.redeem.userPrefix', { id: row.used_by }) }}</template></span>
                 <span v-if="row.used_at" class="ld-c__s ld-num">{{ formatListDateTime(row.used_at) }}</span>
               </div>
               <span v-else-if="row.used_at" class="ld-num ld-muted">{{ formatListDateTime(row.used_at) }}</span>
@@ -456,6 +457,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
+import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
@@ -1189,10 +1191,18 @@ onUnmounted(() => {
   justify-content: center;
   cursor: pointer;
 }
+/* The code's notes wrap under it rather than widen the table. */
+.redeem-code {
+  --cd-wrap: 320px;
+}
 @media (pointer: coarse) {
   .redeem-check {
-    min-height: 40px;
-    margin-block: -12px;
+    position: relative;
+  }
+  .redeem-check::after {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
   }
 }
 .cd-filter {

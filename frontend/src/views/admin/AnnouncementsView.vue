@@ -62,6 +62,7 @@
             clickable-rows
             :server-side-sort="true"
             :sort="tableSort"
+            :sticky-actions-column="!phone"
             @sort="handleSort"
             @row-click="openDrawer"
           >

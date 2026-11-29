@@ -76,16 +76,16 @@
               </div>
             </template>
             <template #cell-user_email="{ row }">
-              <div class="ld-c">
-                <span class="ld-c__p">{{ row.user_email || row.user_name || '#' + row.user_id }}</span>
+              <div class="ld-c cd-wrap">
+                <span class="ld-c__p"><CdEmail v-if="row.user_email" :email="row.user_email" /><template v-else>{{ row.user_name || '#' + row.user_id }}</template></span>
                 <span v-if="row.user_notes" class="ld-c__s">{{ row.user_notes }}</span>
               </div>
             </template>
             <!-- Paid, then what was credited (with its bonus) and the fee when they differ. -->
             <template #cell-pay_amount="{ row }">
-              <div class="ld-c ld-c--end">
-                <span class="ld-c__p ld-num" :class="{ 'amt-paid': orderIsPaid(row) }">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
-                <span v-if="paidSub(row)" class="ld-c__s ld-num">{{ paidSub(row) }}</span>
+              <div class="ld-c ld-c--end cd-wrap">
+                <span class="ld-c__p ld-num ld-c__p--strong" :class="{ 'amt-paid': orderIsPaid(row) }">{{ paymentAmountSymbol(row) }}{{ row.pay_amount.toFixed(2) }}</span>
+                <span v-if="paidParts(row).length" class="ld-c__s ld-num cd-facts" data-test="order-paid-facts"><template v-for="(part, i) in paidParts(row)" :key="i"><span v-if="i" class="ld-sep">·</span><wbr v-if="i" /><span>{{ part }}</span></template></span>
               </div>
             </template>
             <template #cell-payment_type="{ row }">
@@ -181,6 +181,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
+import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { orderIsPaid } from '@/components/payment/orderStatus'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
@@ -221,12 +222,13 @@ function paymentAmountSymbol(order: AdminOrderRow | null | undefined): string {
   return currencySymbol(order?.currency)
 }
 /** Under the paid amount: what was credited when it differs (with the bonus), and the fee. */
-function paidSub(row: AdminOrderRow): string {
+/** Credited (with its bonus) and the fee, when they differ from what was paid: one fact each, the line breaking between them. */
+function paidParts(row: AdminOrderRow): string[] {
   const parts: string[] = []
   if (row.amount !== row.pay_amount || (row.bonus_amount ?? 0) > 0) parts.push(t('admin.ordersDesk.credited', { amount: creditedAmountSymbol + row.amount.toFixed(2) }))
   if ((row.bonus_amount ?? 0) > 0) parts.push(t('admin.ordersDesk.bonus', { amount: creditedAmountSymbol + (row.bonus_amount ?? 0).toFixed(2) }))
   if (row.fee_rate > 0) parts.push(t('admin.ordersDesk.fee', { rate: row.fee_rate }))
-  return parts.join(' · ')
+  return parts
 }
 
 const columns = computed<Column[]>(() => [

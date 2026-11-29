@@ -224,6 +224,7 @@
                 row-key="id"
                 :row-class="recordRowClass"
                 clickable-rows
+                :sticky-actions-column="!phone"
                 @row-click="openInputDetail"
               >
                 <template #cell-created_at="{ value }">
