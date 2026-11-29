@@ -1,28 +1,28 @@
 <template>
-  <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4" data-testid="chat-thread" @scroll.passive="onScroll">
-    <div v-if="state.loadingOlder" class="flex justify-center pb-3 text-gray-400" aria-busy="true">
+  <div ref="scroller" class="sc-thread min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="chat-thread" @scroll.passive="onScroll">
+    <div v-if="state.loadingOlder" class="flex justify-center pb-3 sc-muted" aria-busy="true">
       <Icon name="refresh" size="sm" class="animate-spin" />
     </div>
     <p
       v-if="welcome && !state.hasOlder"
-      class="mb-4 whitespace-pre-wrap rounded-2xl bg-primary-50 px-4 py-3 text-sm leading-relaxed text-primary-900 dark:bg-primary-900/30 dark:text-primary-100"
+      class="sc-welcome"
       data-testid="chat-welcome"
     >{{ welcome }}</p>
 
     <div v-if="state.loading && !state.loaded" class="space-y-3" aria-busy="true">
-      <div v-for="index in 3" :key="index" class="h-10 animate-pulse rounded-2xl bg-gray-100 dark:bg-dark-800" :class="index % 2 ? 'mr-12' : 'ml-12'"></div>
+      <div v-for="index in 3" :key="index" class="sc-skel" :class="index % 2 ? 'mr-12' : 'ml-12'"></div>
     </div>
-    <p v-else-if="state.error && !state.loaded" class="py-6 text-center text-sm text-red-600 dark:text-red-400" data-testid="chat-load-error">
+    <p v-else-if="state.error && !state.loaded" class="sc-state sc-err" data-testid="chat-load-error">
       {{ errorText }}
-      <button type="button" class="ml-1 text-primary-600 hover:underline dark:text-primary-400" @click="thread.load()">{{ t('supportChat.retry') }}</button>
+      <button type="button" class="sc-link" @click="thread.load()">{{ t('supportChat.retry') }}</button>
     </p>
     <p
       v-else-if="state.loaded && !state.messages.length && !state.pending.length && !welcome"
-      class="py-8 text-center text-sm text-gray-500 dark:text-gray-400"
+      class="sc-state"
       data-testid="chat-empty"
     >{{ emptyText || t('supportChat.empty') }}</p>
 
-    <ol class="space-y-3">
+    <ol class="sc-list">
       <li
         v-for="message in state.messages"
         :key="message.id"
@@ -32,17 +32,17 @@
         :data-role="message.author_role"
         :data-id="message.id"
       >
-        <p v-if="message.author_role === 'system'" class="max-w-[90%] text-center text-xs text-gray-500 dark:text-gray-400" data-testid="chat-system">
+        <p v-if="message.author_role === 'system'" class="sc-system" data-testid="chat-system">
           {{ message.body }}
         </p>
         <div v-else class="group min-w-0 max-w-[85%]">
-          <div class="mb-1 flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-400" :class="isMine(message) ? 'justify-end' : ''">
-            <span class="font-medium text-gray-700 dark:text-gray-200" data-testid="chat-message-author">{{ authorLabel(message) }}</span>
-            <time :datetime="message.created_at">{{ formatDateTimeToMinute(message.created_at) }}</time>
+          <div class="sc-meta" :class="isMine(message) ? 'justify-end' : ''">
+            <span class="sc-who" data-testid="chat-message-author">{{ authorLabel(message) }}</span>
+            <time class="ld-num" :datetime="message.created_at">{{ formatDateTimeToMinute(message.created_at) }}</time>
             <button
               v-if="recallable(message)"
               type="button"
-              class="rounded px-1 font-medium text-gray-500 opacity-100 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100 dark:text-gray-400"
+              class="sc-act opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
               :title="t('supportChat.recallMessage')"
               data-testid="chat-message-recall"
               @click="emit('recall', message)"
@@ -52,7 +52,7 @@
             <button
               v-else-if="canDelete && !message.deleted && message.author_role === 'admin'"
               type="button"
-              class="rounded px-1 font-medium text-gray-500 opacity-100 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100 dark:text-gray-400"
+              class="sc-act opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
               :title="t('supportChat.admin.recallMessage')"
               data-testid="chat-message-recall"
               @click="emit('delete', message)"
@@ -62,7 +62,7 @@
             <button
               v-else-if="canDelete && !message.deleted"
               type="button"
-              class="rounded p-0.5 text-gray-400 opacity-100 hover:text-red-600 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+              class="sc-act sc-act--icon opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
               :title="t('supportChat.admin.deleteMessage')"
               :aria-label="t('supportChat.admin.deleteMessage')"
               data-testid="chat-message-delete"
@@ -73,18 +73,18 @@
           </div>
           <div
             v-if="message.deleted"
-            class="rounded-2xl border border-dashed border-gray-200 px-3 py-2 text-sm italic text-gray-400 dark:border-dark-600 dark:text-gray-500"
+            class="sc-bubble sc-bubble--gone"
             data-testid="chat-message-deleted"
             :data-recalled="message.recalled ? 'true' : undefined"
           >{{ deletedText(message) }}</div>
-          <div v-else class="space-y-2 rounded-2xl px-3 py-2" :class="bubbleClass(message)">
+          <div v-else class="sc-bubble" :class="{ 'is-mine': isMine(message) }">
             <SupportChatImage v-if="message.image" :image="message.image" :scope="imageScope" />
             <TicketMessageBody v-if="message.body" :text="message.body" />
           </div>
           <p
             v-if="showReceipt(message)"
-            class="mt-1 flex items-center justify-end gap-0.5 text-[11px]"
-            :class="receiptClass(message)"
+            class="sc-receipt"
+            :class="{ 'is-read': isRead(message) }"
             data-testid="chat-receipt"
             :data-state="isRead(message) ? 'read' : 'unread'"
           >
@@ -95,7 +95,7 @@
       </li>
       <li v-for="item in state.pending" :key="item.client_msg_id" class="flex justify-end" data-testid="chat-pending" :data-state="item.state">
         <div class="min-w-0 max-w-[85%]">
-          <div class="space-y-2 rounded-2xl rounded-tr-md bg-primary-50 px-3 py-2 text-gray-900 dark:bg-primary-900/30 dark:text-gray-100" :class="item.state === 'sending' ? 'opacity-70' : ''">
+          <div class="sc-bubble is-mine" :class="{ 'is-sending': item.state === 'sending' }">
             <SupportChatImage
               v-if="item.image"
               :image="null"
@@ -106,13 +106,13 @@
             />
             <TicketMessageBody v-if="item.body" :text="item.body" />
           </div>
-          <p v-if="item.state === 'sending'" class="mt-1 text-right text-[11px] text-gray-400">{{ t('supportChat.sending') }}</p>
-          <p v-else class="mt-1 flex flex-wrap items-center justify-end gap-2 text-[11px]">
-            <span class="text-red-600 dark:text-red-400" data-testid="chat-pending-error">{{ pendingError(item) }}</span>
-            <button type="button" class="font-medium text-primary-600 hover:underline dark:text-primary-400" data-testid="chat-retry" @click="thread.retry(item.client_msg_id)">
+          <p v-if="item.state === 'sending'" class="sc-receipt">{{ t('supportChat.sending') }}</p>
+          <p v-else class="sc-receipt sc-receipt--err">
+            <span class="sc-err" data-testid="chat-pending-error">{{ pendingError(item) }}</span>
+            <button type="button" class="sc-link" data-testid="chat-retry" @click="thread.retry(item.client_msg_id)">
               {{ t('supportChat.resend') }}
             </button>
-            <button type="button" class="text-gray-500 hover:underline dark:text-gray-400" data-testid="chat-discard" @click="thread.discard(item.client_msg_id)">
+            <button type="button" class="sc-link sc-link--quiet" data-testid="chat-discard" @click="thread.discard(item.client_msg_id)">
               {{ t('supportChat.discard') }}
             </button>
           </p>
@@ -130,6 +130,8 @@ import TicketMessageBody from '@/features/support-tickets/TicketMessageBody.vue'
 import { SUPPORT_CHAT_RECALL_WINDOW_MS, type SupportChatMessage } from '@/api/supportChat'
 import type { SupportChatImageScope } from '@/stores/supportChat'
 import { formatDateTimeToMinute } from '@/utils/format'
+import '@/components/admin/listDesk/listDesk.css'
+import './chatDesk.css'
 import type { ChatThread, PendingChatMessage } from './chatThread'
 import SupportChatImage from './SupportChatImage.vue'
 import { supportChatErrorMessage } from './supportChat'
@@ -173,9 +175,6 @@ function receiptText(message: SupportChatMessage) {
   return isRead(message) ? t('supportChat.read') : t('supportChat.unread')
 }
 
-function receiptClass(message: SupportChatMessage) {
-  return isRead(message) ? 'text-primary-600 dark:text-primary-400' : 'text-gray-400'
-}
 
 // A recalled message was taken back by its own side; otherwise staff removed a user's message.
 function deletedText(message: SupportChatMessage) {
@@ -203,11 +202,6 @@ function rowClass(message: SupportChatMessage) {
   return isMine(message) ? 'justify-end' : 'justify-start'
 }
 
-function bubbleClass(message: SupportChatMessage) {
-  return isMine(message)
-    ? 'rounded-tr-md bg-primary-50 text-gray-900 dark:bg-primary-900/30 dark:text-gray-100'
-    : 'rounded-tl-md bg-gray-50 text-gray-900 ring-1 ring-gray-200 dark:bg-dark-800 dark:text-gray-100 dark:ring-dark-700'
-}
 
 function authorLabel(message: SupportChatMessage) {
   if (props.viewer === 'user') {

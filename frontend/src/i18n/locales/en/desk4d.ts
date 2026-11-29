@@ -3,6 +3,11 @@
  * channels, channel status and the reading pages.
  */
 export default {
+  chatDesk: {
+    chat: 'Chat',
+    messages: '{count} messages',
+    resolvedAt: 'Resolved'
+  },
   ticketDesk: {
     openOf: 'Open',
     lastFromYou: 'Last from you',

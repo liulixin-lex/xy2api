@@ -9,8 +9,8 @@
     <section
       v-if="open"
       ref="root"
-      class="fixed z-[45] flex flex-col overflow-hidden bg-white shadow-2xl ring-1 ring-gray-200 focus:outline-none dark:bg-dark-900 dark:ring-dark-700"
-      :class="fullscreen ? 'inset-0' : 'rounded-2xl'"
+      class="sw-panel fixed z-[45] flex flex-col overflow-hidden focus:outline-none"
+      :class="fullscreen ? 'inset-0' : 'sw-panel--float'"
       :style="panelStyle"
       role="dialog"
       :aria-label="t('supportTickets.title')"
@@ -18,13 +18,12 @@
       data-testid="support-panel"
       @keydown.esc="onEscape"
     >
-      <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3 dark:border-dark-700">
-        <Icon name="chat" size="md" class="text-primary-600 dark:text-primary-400" />
-        <h2 class="min-w-0 flex-1 truncate text-sm font-semibold text-gray-900 dark:text-white">{{ t('supportTickets.title') }}</h2>
+      <header class="sw-head">
+        <h2 class="sw-title">{{ t('supportTickets.title') }}</h2>
         <router-link
           v-if="authenticated"
           to="/support-tickets?tab=chat"
-          class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-white"
+          class="btn btn-ghost btn-sm"
           data-testid="support-panel-full"
           @click="emit('close')"
         >
@@ -33,7 +32,7 @@
         </router-link>
         <button
           type="button"
-          class="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-dark-700 dark:hover:text-gray-200"
+          class="btn btn-ghost btn-icon btn-sm"
           :aria-label="t('common.close')"
           data-testid="support-panel-close"
           @click="emit('close')"
@@ -43,20 +42,20 @@
       </header>
 
       <template v-if="authenticated">
-        <div class="border-b border-gray-100 px-4 py-2 dark:border-dark-700">
-          <SupportTabs :model-value="tab" class="w-full" :tabs="tabs" :label="t('supportTickets.title')" @update:model-value="setTab" />
+        <div class="sw-tabs">
+          <UiSegmented :model-value="tab" size="sm" :options="tabs" :aria-label="t('supportTickets.title')" data-testid="support-panel-tabs" @update:model-value="setTab" />
         </div>
         <SupportChatConversation v-if="tab === 'chat'" :active="open && tab === 'chat'" />
         <SupportWidgetTickets v-else :active="open && tab === 'tickets'" @navigate="emit('close')" />
       </template>
 
-      <div v-else class="flex-1 space-y-4 overflow-y-auto p-5" data-testid="support-guest">
-        <p class="whitespace-pre-wrap rounded-2xl bg-primary-50 px-4 py-3 text-sm leading-relaxed text-primary-900 dark:bg-primary-900/30 dark:text-primary-100">{{ t('supportChat.guest.welcome') }}</p>
-        <p class="text-sm text-gray-600 dark:text-gray-300">{{ t('supportChat.guest.loginHint') }}</p>
-        <div v-if="contactInfo" class="rounded-xl bg-gray-50 px-4 py-3 dark:bg-dark-800">
-          <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('supportChat.guest.contact') }}</p>
-          <p class="mt-1 whitespace-pre-wrap break-words text-sm text-gray-800 dark:text-gray-100" data-testid="support-guest-contact">{{ contactInfo }}</p>
-        </div>
+      <div v-else class="sw-guest flex-1 overflow-y-auto" data-testid="support-guest">
+        <p class="sc-welcome">{{ t('supportChat.guest.welcome') }}</p>
+        <p class="sw-guest__hint">{{ t('supportChat.guest.loginHint') }}</p>
+        <dl v-if="contactInfo" class="ld-kv sw-guest__kv">
+          <dt>{{ t('supportChat.guest.contact') }}</dt>
+          <dd class="sw-guest__contact" data-testid="support-guest-contact">{{ contactInfo }}</dd>
+        </dl>
         <div class="flex gap-2">
           <router-link :to="loginTarget" class="btn btn-primary flex-1" data-testid="support-guest-login" @click="rememberReopen">
             {{ t('supportChat.guest.login') }}
@@ -76,7 +75,9 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import SupportChatConversation from '@/features/support-chat/SupportChatConversation.vue'
-import SupportTabs from '@/features/support-chat/SupportTabs.vue'
+import UiSegmented from '@/components/ui/UiSegmented.vue'
+import '@/features/support-chat/chatDesk.css'
+import '@/components/admin/listDesk/listDesk.css'
 import { useAppearance } from '@/composables/useAppearance'
 import { useAppStore, useAuthStore, useSupportChatStore, useSupportTicketStore } from '@/stores'
 import type { BubblePoint, BubbleSide } from './snapBubble'
@@ -113,9 +114,11 @@ const authenticated = computed(() => auth.isAuthenticated)
 const contactInfo = computed(() => app.contactInfo.trim())
 const fullscreen = computed(() => props.viewport.width < SMALL_SCREEN_PX)
 const loginTarget = computed(() => `/login?redirect=${encodeURIComponent(route.fullPath)}`)
-const tabs = computed<Array<{ value: PanelTab; label: string; badge?: number }>>(() => [
-  { value: 'chat', label: t('supportChat.tabs.messages'), badge: chatStore.userChatUnread },
-  { value: 'tickets', label: t('supportChat.tabs.tickets'), badge: ticketStore.userUnread },
+/** The unread count rides on the label, as on the 客户服务 page: "工单 2". */
+const withCount = (label: string, n: number | undefined) => (n ? `${label} ${n > 99 ? '99+' : n}` : label)
+const tabs = computed<Array<{ value: PanelTab; label: string }>>(() => [
+  { value: 'chat', label: withCount(t('supportChat.tabs.messages'), chatStore.userChatUnread) },
+  { value: 'tickets', label: withCount(t('supportChat.tabs.tickets'), ticketStore.userUnread) },
 ])
 
 /** Desktop card: opens toward the bubble's side, above it when the bubble sits in the lower half, kept on screen. */

@@ -1,20 +1,20 @@
 <template>
   <div class="max-w-full" :style="{ width: `${boxWidth}px` }" data-testid="chat-image">
     <div
-      class="relative overflow-hidden rounded-xl bg-gray-100 ring-1 ring-gray-200 dark:bg-dark-700 dark:ring-dark-600"
+      class="sc-img relative overflow-hidden"
       :style="{ aspectRatio: `${width} / ${height}` }"
     >
       <button
         v-if="url"
         type="button"
-        class="block h-full w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        class="sc-img__open block h-full w-full cursor-zoom-in"
         :aria-label="t('supportChat.image.open')"
         data-testid="chat-image-open"
         @click="lightbox = true"
       >
         <img :src="url" :alt="t('supportChat.image.alt')" class="h-full w-full object-cover" draggable="false" />
       </button>
-      <div v-else class="flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center text-xs text-gray-500 dark:text-gray-400">
+      <div v-else class="sc-img__state flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center">
         <template v-if="expired">
           <Icon name="clock" size="sm" />
           <span data-testid="chat-image-expired">{{ t('supportChat.image.expired') }}</span>
@@ -22,7 +22,7 @@
         <span v-else-if="failure === 'gone'" data-testid="chat-image-unavailable">{{ t('supportChat.image.unavailable') }}</span>
         <template v-else-if="failure === 'retry'">
           <span>{{ t('supportChat.image.loadFailed') }}</span>
-          <button type="button" class="text-primary-600 hover:underline dark:text-primary-400" data-testid="chat-image-retry" @click="load">
+          <button type="button" class="sc-link" data-testid="chat-image-retry" @click="load">
             {{ t('supportChat.image.retry') }}
           </button>
         </template>
@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+import './chatDesk.css'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'

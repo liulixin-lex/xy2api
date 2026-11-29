@@ -11,3 +11,323 @@
   flex-direction: column;
   overflow: hidden;
 }
+
+/* The thread: messages left (theirs) and right (mine), the author and time above each, the text whole */
+.sc-thread {
+  padding: 18px 24px;
+}
+.sc-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sc-muted {
+  color: var(--ink-3);
+}
+.sc-welcome {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: var(--r-struct);
+  background: var(--surface-recessed);
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sc-skel {
+  height: 40px;
+  border-radius: var(--r-float);
+  background: var(--surface-raised);
+}
+.sc-state {
+  margin: 0;
+  padding: 28px 0;
+  color: var(--ink-3);
+  font-size: var(--fs-ui);
+  text-align: center;
+}
+.sc-err {
+  color: var(--err-ink);
+}
+.sc-link {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-1);
+  cursor: pointer;
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.sc-link--quiet {
+  color: var(--ink-2);
+  font-weight: inherit;
+}
+.sc-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.sc-system {
+  max-width: 90%;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: center;
+}
+.sc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.sc-who {
+  color: var(--ink-2);
+  font-weight: var(--fw-medium);
+}
+/* A message: a square-cornered block (the float radius), theirs on the raised surface with a line at the edge, mine
+   a breath of ink */
+.sc-bubble {
+  display: grid;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: var(--r-float);
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  line-height: 1.6;
+}
+.sc-bubble.is-mine {
+  background: color-mix(in oklab, var(--surface-base) 93%, var(--ink-1));
+  box-shadow: none;
+}
+.sc-bubble.is-sending {
+  opacity: 0.7;
+}
+.sc-bubble--gone {
+  display: block;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink-3);
+  font-style: italic;
+}
+.sc-receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px 8px;
+  margin: 4px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.sc-receipt.is-read {
+  color: var(--ink-1);
+}
+.sc-act {
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+  font-weight: var(--fw-medium);
+}
+.sc-act:hover {
+  color: var(--err-ink);
+}
+.sc-act:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.sc-act--icon {
+  padding: 2px;
+  color: var(--ink-3);
+}
+
+/* The composer: the text, the picked image as a chip, the image button, the shortcut or the counter, send */
+.sc-composer {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-base);
+}
+.sc-composer.is-dragging {
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+.sc-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+}
+.sc-chip__img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--r-ctl);
+  object-fit: cover;
+}
+.sc-chip__t {
+  min-width: 0;
+  flex: 1;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
+}
+.sc-count {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  overflow-wrap: anywhere;
+}
+.sc-count.is-over {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
+.sc-img {
+  border-radius: var(--r-ctl);
+  background: var(--surface-recessed);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sc-img__open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sc-img__state {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.sc-blocked {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--warn-soft);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+}
+@media (max-width: 767px) {
+  .sc-thread {
+    padding: 14px 16px;
+  }
+  .sc-composer {
+    padding: 10px 12px 12px;
+  }
+}
+
+/* The floating widget's panel: the dialog material, a head (title, open the page, close), the chat / tickets switch */
+.sw-panel {
+  background: var(--surface-elevated);
+  box-shadow: var(--drawer-shadow);
+}
+.sw-panel--float {
+  border-radius: var(--r-float);
+}
+.sw-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sw-title {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: var(--fw-medium);
+}
+.sw-tabs {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sw-tickets {
+  padding: 14px 16px;
+}
+.sw-tickets__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.sw-all {
+  margin-left: 0;
+  font-size: var(--fs-small);
+}
+.sw-skel {
+  height: 52px;
+  margin-bottom: 8px;
+}
+.sw-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sw-row {
+  display: grid;
+  gap: 3px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.sw-row:hover {
+  background: var(--surface-hover);
+}
+.sw-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.sw-row__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sw-row__t {
+  min-width: 0;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sw-row__s {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.sw-guest {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 18px 18px 20px;
+}
+.sw-guest .sc-welcome {
+  margin: 0;
+}
+.sw-guest__hint {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-ui);
+  line-height: 1.55;
+}
+.sw-guest__kv {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.sw-guest__contact {
+  white-space: pre-wrap;
+}
