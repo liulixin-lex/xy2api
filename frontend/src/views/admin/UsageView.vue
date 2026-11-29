@@ -788,7 +788,7 @@ const allColumns = computed(() => [
   { key: 'billing_mode', label: t('admin.usage.billingMode'), sortable: false },
   { key: 'tokens', label: t('usage.tokens'), sortable: false, class: 'text-right' },
   { key: 'cost', label: t('usage.cost'), sortable: false, class: 'text-right' },
-  { key: 'latency', label: t('usage.latency'), sortable: false, class: 'text-right' },
+  { key: 'latency', label: t('usage.latency'), sortable: false },
   { key: 'created_at', label: t('usage.time'), sortable: true },
   { key: 'request_id', label: t('admin.usage.requestId'), sortable: false },
   { key: 'upstream_request_id', label: t('admin.usage.upstreamRequestId'), sortable: false },

@@ -296,7 +296,7 @@
 
         <!--
           左侧色条上端按首字分档，下端按耗时分档。管理端四行：等待（端到端首输出，灰色）、首字、耗时（末次尝试，分档着色）、
-          TPS（不着色），标签悬停说明口径；用户端：首字、总耗时、平均 TPS。值等宽右对齐。
+          TPS（不着色），标签悬停说明口径；用户端：首字、总耗时、平均 TPS。列靠左（表头在色条上方），值等宽、在格内右对齐。
         -->
         <template #cell-latency="{ row }">
           <div class="inline-flex items-stretch gap-2 align-middle" data-testid="usage-latency-cell">
