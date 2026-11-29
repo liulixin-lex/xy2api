@@ -7,7 +7,8 @@ export default {
     range: '{from}–{to} / {total}',
     all: 'All',
     any: 'Any',
-    moreActions: 'More actions'
+    moreActions: 'More actions',
+    revisionConflict: 'Changed elsewhere. Reload, then save again.'
   },
   usersDesk: {
     stampTip: 'Balance, concurrency and recent activity update every 10 s; usage every 30 s',

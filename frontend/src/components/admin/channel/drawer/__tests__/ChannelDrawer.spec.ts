@@ -3,8 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { Channel } from '@/api/admin/channels'
 import type { AdminGroup } from '@/types'
 
-const { update } = vi.hoisted(() => ({ update: vi.fn() }))
-vi.mock('@/api/admin', () => ({ adminAPI: { channels: { update } } }))
+const { update, getById } = vi.hoisted(() => ({ update: vi.fn(), getById: vi.fn() }))
+vi.mock('@/api/admin', () => ({ adminAPI: { channels: { update, getById } } }))
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
   useI18n: () => ({ t: (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key) })
@@ -25,7 +25,10 @@ const mountDrawer = (props: Record<string, unknown> = {}) =>
     global: { stubs: { UiDrawer: { props: ['open'], template: '<div v-if="open"><slot name="header" /><slot name="tabs" /><slot /></div>' }, UiSegmented: { props: ['modelValue'], emits: ['update:modelValue'], template: '<button type="button" @click="$emit(\'update:modelValue\', \'disabled\')" />' } } }
   })
 
-beforeEach(() => update.mockReset())
+beforeEach(() => {
+  update.mockReset()
+  getById.mockReset()
+})
 
 describe('ChannelDrawer', () => {
   it('lists each platform with its groups, mapping and prices per million tokens', () => {
@@ -76,5 +79,37 @@ describe('ChannelDrawer', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(update).toHaveBeenLastCalledWith(3, { name: 'Beta 2' })
+  })
+
+  it("sends the revision it started from and hands the row the server's new one (3H-8)", async () => {
+    const dated = { ...channel, revision: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' } as Channel
+    update.mockImplementation(async (id: number, req: Record<string, unknown>) => ({ ...dated, ...req, id, revision: '2026-01-02T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' }))
+    const wrapper = mountDrawer({ tab: 'edit', channel: dated })
+    await wrapper.get('[data-test="channel-edit-name"]').setValue('OpenAI 2')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenLastCalledWith(2, { name: 'OpenAI 2', revision: '2026-01-01T00:00:00Z' })
+    expect(wrapper.emitted('saved')![0][0]).toMatchObject({ id: 2, name: 'OpenAI 2', revision: '2026-01-02T00:00:00Z' })
+    await wrapper.get('[data-test="channel-edit-description"]').setValue('next')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenLastCalledWith(2, { description: 'next', revision: '2026-01-02T00:00:00Z' })
+  })
+
+  it('keeps the draft on a revision conflict and reloads the latest on demand (3H-8)', async () => {
+    update.mockRejectedValueOnce(Object.assign(new Error('configuration changed'), { status: 409, code: 'CONFIGURATION_REVISION_CONFLICT' }))
+    getById.mockResolvedValueOnce({ ...channel, name: 'Renamed elsewhere', revision: '2026-01-03T00:00:00Z' })
+    const wrapper = mountDrawer({ tab: 'edit', channel: { ...channel, updated_at: '2026-01-01T00:00:00Z' } })
+    await wrapper.get('[data-test="channel-edit-name"]').setValue('Mine')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenLastCalledWith(2, { name: 'Mine', revision: '2026-01-01T00:00:00Z' })
+    expect(wrapper.get('.ld-form__msg').text()).toBe('admin.listDesk.revisionConflict')
+    expect(wrapper.get<HTMLInputElement>('[data-test="channel-edit-name"]').element.value).toBe('Mine')
+    await wrapper.get('[data-test="channel-edit-reload"]').trigger('click')
+    await flushPromises()
+    expect(getById).toHaveBeenCalledWith(2)
+    expect(wrapper.get<HTMLInputElement>('[data-test="channel-edit-name"]').element.value).toBe('Renamed elsewhere')
+    expect(wrapper.emitted('saved')!.at(-1)![0]).toMatchObject({ id: 2, revision: '2026-01-03T00:00:00Z' })
   })
 })

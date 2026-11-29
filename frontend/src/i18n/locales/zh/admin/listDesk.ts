@@ -7,7 +7,8 @@ export default {
     range: '{from}–{to} / {total}',
     all: '全部',
     any: '不限',
-    moreActions: '更多操作'
+    moreActions: '更多操作',
+    revisionConflict: '已被他人修改，重新载入后再保存'
   },
   usersDesk: {
     stampTip: '余额、并发与最近活动每 10 秒更新；用量每 30 秒更新',
