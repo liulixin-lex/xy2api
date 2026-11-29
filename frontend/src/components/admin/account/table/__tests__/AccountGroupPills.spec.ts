@@ -437,9 +437,8 @@ describe('AccountGroupPills', () => {
     items()[1].click()
     await flushPromises()
     expect(wrapper.emitted('open-quality')).toEqual([[2]])
-    // The sheet has closed (its leave transition runs on the next frames).
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    expect(document.querySelector('[data-test="groups-sheet"]')).toBeNull()
+    // The sheet has closed (its leave transition runs on the next frames; a loaded machine takes longer than 50ms).
+    await vi.waitFor(() => expect(document.querySelector('[data-test="groups-sheet"]')).toBeNull(), { timeout: 2000 })
     expect(cell.attributes('data-quality-opener')).toBeTruthy()
 
     await cell.trigger('click')
@@ -448,7 +447,7 @@ describe('AccountGroupPills', () => {
     await flushPromises()
     expect(wrapper.emitted('edit-groups-at')).toEqual([[cell.element]])
     wrapper.unmount()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await vi.waitFor(() => expect(document.querySelector('[data-test="groups-sheet"]')).toBeNull(), { timeout: 2000 })
 
     // Without quality data a group has nothing to open: its name and "no quality data"; a viewer has no edit.
     const plain = mount(AccountGroupPills, { props: { account: { id: 1, name: 'acc-1', platform: 'anthropic' } as never, groups: [{ id: 1, name: 'Group 1' }] as never, quality: null, readonly: true } })
