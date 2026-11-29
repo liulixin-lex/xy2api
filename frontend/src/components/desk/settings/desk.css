@@ -447,7 +447,7 @@
 .set-check-group input[type='radio'],
 .set-desk input[type='checkbox']:not(.sr-only),
 .set-desk input[type='radio']:not(.sr-only) {
-  accent-color: var(--ink-1);
+  accent-color: var(--brand);
 }
 
 
@@ -923,7 +923,7 @@
 }
 .set-range input[type='range'] {
   flex: 1;
-  accent-color: var(--ink-1);
+  accent-color: var(--brand);
 }
 .set-range__v {
   min-width: 44px;

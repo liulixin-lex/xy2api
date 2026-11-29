@@ -3,28 +3,17 @@
  * semantic classes below. Verdicts are colour + shape, never words.
  */
 :root {
-  --sq-cool-fg: #b91c1c;
-  --sq-pass-fg: #047857;
-  --sq-fail-fg: #b91c1c;
-  --sq-mark-fill: #6b7280;
-  --sq-text: #111827;
-  --sq-text-3: #6b7280;
-  --sq-link: #0f766e;
-  --sq-line: #e5e7eb;
-  --sq-line-soft: #f3f4f6;
-  --sq-ring: #0d9488;
-}
-
-.dark {
-  --sq-cool-fg: #fca5a5;
-  --sq-pass-fg: #34d399;
-  --sq-fail-fg: #f87171;
-  --sq-mark-fill: #94a3b8;
-  --sq-text: #f3f4f6;
-  --sq-text-3: #94a3b8;
-  --sq-link: #2dd4bf;
-  --sq-line: #334155;
-  --sq-line-soft: #1e293b;
+  /* Round 10 (T1): the theme's tokens (warm neutrals, status colours, brand orange), both themes from one block. */
+  --sq-cool-fg: var(--err-ink);
+  --sq-pass-fg: var(--ok-ink);
+  --sq-fail-fg: var(--err-ink);
+  --sq-mark-fill: var(--ink-4);
+  --sq-text: var(--ink-1);
+  --sq-text-3: var(--ink-3);
+  --sq-link: var(--brand-ink);
+  --sq-line: var(--line-strong);
+  --sq-line-soft: var(--line);
+  --sq-ring: var(--focus-ring);
 }
 
 /* Solid 2px focus ring for every new focusable element (spec F.1). */

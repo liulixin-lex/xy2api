@@ -34,15 +34,15 @@
    指标光 = --halo-*（K2 定色）。新增的环境色只有天光 --sp-sky 和回光 --sp-warm 两个。
    --------------------------------------------------------------------- */
 :root[data-fx~="space"] {
-  /* 环境的两种「远处的光」（浅色：晴空的蓝、低处一点暖的回光） */
-  --sp-sky: oklch(.83 .075 238);                 /* 天空蓝：晴空，不发紫 */
-  --sp-warm: oklch(.90 .05 58);                  /* 回光：极淡的杏色，只在右下角很远处 */
-  --sp-sky-a: .36;                               /* 天光中心浓度 */
+  /* 环境的两种「远处的光」（第十轮：暖。浅色是一片琥珀色的日光、低处一点橘色的回光） */
+  --sp-sky: oklch(.88 .09 76);                   /* 日光：暖琥珀，不发黄绿 */
+  --sp-warm: oklch(.88 .08 50);                  /* 回光：淡橘，只在右下角很远处 */
+  --sp-sky-a: .34;                               /* 天光中心浓度 */
   --sp-warm-a: .30;
   --sp-halo-a: .40;                              /* 指标光中心浓度（材质 halo 的 --halo-a 浅色是 .42） */
-  /* 空气：页面底。比上一版更亮、带一点天光，不灰不奶 */
-  --sp-air: color-mix(in oklab, var(--surface-recessed) 55%, oklch(.985 .008 240));
-  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 70%, oklch(.965 .012 245));   /* 底部略沉一点，给出远近 */
+  /* 空气：页面底。亮、带一点暖的日光，不灰不奶 */
+  --sp-air: color-mix(in oklab, var(--surface-recessed) 55%, oklch(.988 .008 78));
+  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 70%, oklch(.962 .010 66));   /* 底部略沉一点，给出远近 */
   /* 中景材质 */
   --sp-paper: color-mix(in oklab, var(--surface-base) 80%, transparent);          /* 纸：磨砂白 */
   --sp-paper-solid: color-mix(in oklab, var(--surface-base) 95%, transparent);    /* 吸顶表头：要盖住滚过的行 */
@@ -51,10 +51,10 @@
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 62%, transparent);
   --sp-recede: color-mix(in oklab, var(--surface-base) 52%, transparent);         /* 退后显示的上下文行、分页 */
   /* 角：全纸最清楚的地方。L 形短线从角出发、沿边往中间渐隐；左上最长最浓，右下最短最淡（光从左上来，视线也从左上进） */
-  --sp-corner: rgba(26, 31, 41, .30);
-  --sp-seam: rgba(26, 31, 41, .16);              /* 选中格和主图之间那道弧形衔接线 */
-  /* 投影 = 被遮住的天光：很宽、很淡、带环境的蓝，不贴边 */
-  --sp-shade: 44, 72, 112;                                                        /* oklch(.40 .06 252) */
+  --sp-corner: rgba(39, 30, 24, .28);
+  --sp-seam: rgba(39, 30, 24, .15);              /* 选中格和主图之间那道弧形衔接线 */
+  /* 投影 = 被遮住的日光：很宽、很淡、带环境的暖，不贴边 */
+  --sp-shade: 99, 70, 50;                                                         /* oklch(.42 .05 55) */
   /* 光从左上来：投影整体往右下偏一点 */
   --sp-paper-shadow: 10px 30px 64px -34px rgba(var(--sp-shade), .26), 24px 64px 120px -60px rgba(var(--sp-shade), .20), 2px 3px 10px -4px rgba(var(--sp-shade), .06);
   /* 分隔：两端渐隐 */
@@ -79,22 +79,22 @@
    1b. 令牌：深色（夜空：深而干净，有颜色的光从远处透出来）
    --------------------------------------------------------------------- */
 :root[data-fx~="space"][data-theme="dark"] {
-  --sp-sky: oklch(.46 .085 252);                 /* 远处的夜空蓝：中明度、较高彩度——是「光」，不是把黑抬成灰雾 */
-  --sp-warm: oklch(.42 .045 205);                /* 深色不用暖回光（近黑上的暖会发土），换成很淡的海水青，在右下远处 */
-  --sp-sky-a: .34;
-  --sp-warm-a: .22;
+  --sp-sky: oklch(.48 .095 64);                  /* 远处的一团琥珀光：中明度、较高彩度——是「光」，不是把底抬成雾 */
+  --sp-warm: oklch(.44 .085 40);                 /* 右下远处一点橘红的余烬 */
+  --sp-sky-a: .30;
+  --sp-warm-a: .20;
   --sp-halo-a: .26;
-  /* 空气：近黑底被远处的天光整体托起一点，带夜空的蓝（不是灰）；底部更深 */
-  --sp-air: color-mix(in oklab, var(--surface-recessed) 62%, oklch(.235 .032 256));
-  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 80%, oklch(.10 .012 258));
-  /* 纸：近黑的磨砂玻璃，挡在有光的夜空前面——比亮处暗、比纯黑亮，光和颜色从后面透上来一点，不是一整块灰板 */
-  --sp-paper: color-mix(in oklab, oklch(.155 .007 262) 80%, transparent);
-  --sp-paper-solid: color-mix(in oklab, oklch(.155 .007 262) 97%, transparent);
-  --sp-band: linear-gradient(180deg, color-mix(in oklab, oklch(.15 .007 262) 34%, transparent) 0%, color-mix(in oklab, oklch(.15 .007 262) 30%, transparent) 55%, color-mix(in oklab, oklch(.155 .007 262) 66%, transparent) 100%);
+  /* 空气：暖炭黑的底被远处的琥珀光整体托起一点（不是灰）；底部更深 */
+  --sp-air: color-mix(in oklab, var(--surface-recessed) 62%, oklch(.25 .028 62));
+  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 80%, oklch(.12 .008 60));
+  /* 纸：暖炭黑的磨砂玻璃，挡在有光的空气前面——和空气差不多亮，光和颜色从后面透上来一点，不是一整块灰板 */
+  --sp-paper: color-mix(in oklab, oklch(.192 .007 66) 80%, transparent);
+  --sp-paper-solid: color-mix(in oklab, oklch(.192 .007 66) 97%, transparent);
+  --sp-band: linear-gradient(180deg, color-mix(in oklab, oklch(.185 .007 66) 34%, transparent) 0%, color-mix(in oklab, oklch(.185 .007 66) 30%, transparent) 55%, color-mix(in oklab, oklch(.192 .007 66) 66%, transparent) 100%);
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 52%, transparent);
-  --sp-recede: color-mix(in oklab, oklch(.155 .007 262) 56%, transparent);
-  --sp-corner: rgba(214, 226, 255, .26);         /* 深色：角接住远处的天光，是冷白的细线 */
-  --sp-seam: rgba(214, 226, 255, .15);
+  --sp-recede: color-mix(in oklab, oklch(.192 .007 66) 56%, transparent);
+  --sp-corner: rgba(252, 236, 217, .24);         /* 深色：角接住远处的光，是暖白的细线 */
+  --sp-seam: rgba(252, 236, 217, .14);
   --sp-shade: 0, 0, 0;
   --sp-paper-shadow: 10px 32px 80px -30px rgba(0, 0, 0, .55), 2px 3px 14px -6px rgba(0, 0, 0, .30);
   --sp-side: linear-gradient(90deg, color-mix(in oklab, var(--sp-air-deep) 66%, transparent) 0%, color-mix(in oklab, var(--sp-air-deep) 44%, transparent) 72%, color-mix(in oklab, var(--sp-air-deep) 0%, transparent) 100%);
