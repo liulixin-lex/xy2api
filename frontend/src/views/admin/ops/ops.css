@@ -242,7 +242,7 @@ button.ops-conc__row:focus-visible { outline: 2px solid var(--focus-ring); outli
 .ops-al__v { grid-area: v; font-size: var(--fs-small); color: var(--err-ink); white-space: nowrap; }
 .ops-al__v small { color: var(--ink-3); font-size: var(--fs-micro); }
 .ops-al__time { grid-area: time; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--fs-micro); color: var(--ink-2); }
-.ops-al__time small { margin-left: 6px; color: var(--ink-3); }
+.ops-al__time small { margin-left: 6px; color: var(--ink-3); font-size: inherit; } /* round 10: not the browser's 'smaller' (9.6px) */
 .ops-al__dot { width: 6px; height: 6px; background: var(--err); flex: none; }
 .ops-al__dot[data-tone="ok"] { background: var(--ok); }
 .ops-al__arrow { color: var(--ink-4); }

@@ -452,7 +452,7 @@ function cancelDelete() {
           <div class="ar-cond">
             <span class="ar-cond__p"><b>{{ metricLabel(row.metric_type) }}</b><span class="ar-op">{{ row.operator }}</span><span class="ld-num">{{ row.threshold }}</span></span>
             <span class="ar-cond__s">
-              <span>{{ row.severity }}</span><span class="ld-sep">·</span>
+              <span class="ar-sev" :data-sev="row.severity">{{ row.severity }}</span><span class="ld-sep">·</span>
               <span>{{ t('admin.ops.alertRules.form.window') }} {{ row.window_minutes }}m</span><span class="ld-sep">·</span>
               <span>{{ t('admin.ops.alertRules.form.sustained') }} {{ row.sustained_minutes }}m</span><span class="ld-sep">·</span>
               <span>{{ t('admin.ops.alertRules.form.cooldown') }} {{ row.cooldown_minutes }}m</span>
@@ -624,6 +624,19 @@ function cancelDelete() {
   color: var(--ink-3);
   font-size: var(--fs-micro);
   line-height: 16px;
+}
+/* Round 10: a reading never breaks inside itself ("cool" / "down"); the line breaks after a separator. */
+.ar-cond__s > span {
+  white-space: nowrap;
+}
+/* The severity by weight of meaning: P0 red, P1 amber, the rest stay quiet */
+.ar-sev[data-sev='P0'] {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
+.ar-sev[data-sev='P1'] {
+  color: var(--warn-ink);
+  font-weight: var(--fw-medium);
 }
 .ar-mail {
   display: inline-grid;

@@ -61,6 +61,10 @@ describe('admin pages A: round 10 layout rules', () => {
     expect(source).not.toMatch(/text-\[(?:\d|1[01])(?:\.\d+)?px\]|text-2xs|font-size:\s*(?:\d|1[01])(?:\.\d+)?px/)
   })
 
+  it('ops alerts: the recovery time\'s <small> keeps the line\'s 12px, not the browser\'s "smaller" (9.6px)', () => {
+    expect(file('/ops/ops.css')).toMatch(/\.ops-al__time small \{[^}]*font-size: inherit;/)
+  })
+
   it('ops: the 8 | 4 rows stack on the main column (container maincol), not on the viewport', () => {
     const css = file('/ops/ops.css')
     const stacked = blocks(css, /@container maincol \(max-width: 999px\)/).join('\n')
@@ -104,6 +108,28 @@ describe('admin pages A: round 10 layout rules', () => {
     const channels = file('/ChannelsView.vue')
     expect(channels).toMatch(/<span class="cv-pf" :data-pf="pf">\{\{ platformWord\(pf\) \}\}<\/span>/)
     expect(channels).toMatch(/\.cv-pf \{\s*color: var\(--pf-ink\);/)
+  })
+
+  it('usage request drawer: the lifted latency label clears its neighbour by a whole line', () => {
+    const css = file('/usage/usage.css')
+    expect(css).toMatch(/\.uq-tl__mk em \{[^}]*line-height: 16px/)
+    // 9px for the lower label + its 16px line + 2px
+    expect(css).toMatch(/\.uq-tl__mk\.is-near em \{ bottom: 27px; \}/)
+    expect(css).toMatch(/\.uq-tl\.is-near \{ padding-top: 44px; \}/)
+  })
+
+  it('usage request drawer: the subtitle is three whole pieces (time, user, record)', () => {
+    const drawer = file('/UsageRequestDrawer.vue')
+    expect(drawer.match(/<span class="uq-sub[ "]/g)?.length).toBe(3)
+    expect(file('/usage/usage.css')).toMatch(/\.uq-sub \{ display: inline-block; max-width: 100%; overflow-wrap: anywhere; \}/)
+  })
+
+  it('ops alert rules: a reading never breaks inside itself, and P0 / P1 carry their severity colours', () => {
+    const rules = file('/OpsAlertRulesCard.vue')
+    expect(rules).toMatch(/\.ar-cond__s > span \{\s*white-space: nowrap;/)
+    expect(rules).toMatch(/class="ar-sev" :data-sev="row\.severity"/)
+    expect(rules).toMatch(/\.ar-sev\[data-sev='P0'\] \{\s*color: var\(--err-ink\)/)
+    expect(rules).toMatch(/\.ar-sev\[data-sev='P1'\] \{\s*color: var\(--warn-ink\)/)
   })
 
   it('users: the search box is wide enough for its placeholder, and "Deposit" shows on the row under the mouse', () => {

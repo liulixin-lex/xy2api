@@ -81,6 +81,7 @@
 .ux-list tr.is-active > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 
 /* ---------- request drawer ---------- */
+.uq-sub { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .uq-empty { margin: 4px 0 8px; color: var(--ink-3); font-size: var(--fs-small); }
 .uq-empty--err { display: flex; align-items: center; gap: 10px; color: var(--ink-2); }
 .uq-retry { all: unset; cursor: pointer; color: var(--accent-ink); font-weight: var(--fw-medium); padding: 2px 6px; border-radius: var(--r-ctl); }
@@ -105,11 +106,13 @@
 .uq-tl__mk { position: absolute; top: -5px; width: 0; }
 .uq-tl__mk i { position: absolute; left: -.5px; top: 0; width: 1px; height: 12px; background: var(--ink-2); }
 .uq-tl__mk.is-ft i { background: var(--ink-3); }
-.uq-tl__mk em { position: absolute; bottom: 9px; left: 0; transform: translateX(-50%); font-style: normal; font-size: var(--fs-micro); color: var(--ink-3); white-space: nowrap; }
+.uq-tl__mk em { position: absolute; bottom: 9px; left: 0; transform: translateX(-50%); font-style: normal; font-size: var(--fs-micro); line-height: 16px; color: var(--ink-3); white-space: nowrap; }
 .uq-tl__mk.is-e2e em { color: var(--ink-1); }
-.uq-tl__mk.is-near em { bottom: 22px; }
+/* Round 10: lifted a whole line (16px) plus 2px over its neighbour; at the larger type the old 13px lift left the two
+   labels ("first token" over "first output") overlapping by 3px. */
+.uq-tl__mk.is-near em { bottom: 27px; }
 /* The lifted label needs the room above the track too, or it runs into the section's head. */
-.uq-tl.is-near { padding-top: 38px; }
+.uq-tl.is-near { padding-top: 44px; }
 .uq-tl__axis { display: flex; justify-content: space-between; margin-top: 8px; font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-wf { display: flex; flex-direction: column; }
 .uq-wf__row { display: grid; grid-template-columns: 18px minmax(0, 1.1fr) minmax(0, 1.4fr) 64px; align-items: center; column-gap: 12px; min-height: 48px; border-top: 1px solid var(--line); }
