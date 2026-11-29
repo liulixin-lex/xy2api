@@ -328,7 +328,7 @@ const trendOff = computed(() => {
   const f = props.filters
   const out: string[] = []
   if (f.result != null) out.push(t('admin.insight.usage.trend.result'))
-  if ((f as Record<string, unknown>).request_id) out.push(t('admin.insight.usage.trend.requestId'))
+  if (f.request_id) out.push(t('admin.insight.usage.trend.requestId'))
   if (f.billing_mode) out.push(t('admin.insight.usage.trend.billingMode'))
   return out
 })

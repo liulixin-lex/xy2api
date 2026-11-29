@@ -229,8 +229,8 @@ interface Attempt {
   error_class?: string | null
 }
 
-/** The list marks requests with an attempt chain (has_attempts; not in the shared row type yet). */
-const hasAttempts = (r: AdminUsageLog) => (r as AdminUsageLog & { has_attempts?: boolean }).has_attempts === true
+/** The list marks requests with an attempt chain */
+const hasAttempts = (r: AdminUsageLog) => r.has_attempts === true
 
 const props = withDefaults(
   defineProps<{

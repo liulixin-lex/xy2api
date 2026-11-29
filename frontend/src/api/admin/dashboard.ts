@@ -342,6 +342,7 @@ export const dashboardAPI = {
   getApiKeyUsageTrend,
   getUserUsageTrend,
   getUserSpendingRanking,
+  getUserBreakdown,
   getBatchUsersUsage,
   getBatchApiKeysUsage
 }

@@ -99,6 +99,8 @@ export interface AdminUsageQueryParams extends UsageQueryParams {
   upstream_model_mismatch?: boolean
   /** 按请求结果筛选（列表与统计） */
   result?: UsageRequestResult | null
+  /** 按请求 ID 精确查（列表；用量日志趋势不支持这个条件） */
+  request_id?: string | null
   sort_by?: string
   sort_order?: 'asc' | 'desc'
   // 错误请求 tab 专属筛选(仅传给错误列表接口;共用同一 filters 对象)
