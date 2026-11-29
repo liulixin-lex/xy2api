@@ -133,7 +133,7 @@
 
             <!-- The model, then the key the job went out with. -->
             <template #cell-model="{ row }">
-              <div class="ld-c">
+              <div class="ld-c bd-model">
                 <span class="ld-c__p">{{ row.model }}</span>
                 <span class="ld-c__s">{{ row.api_key_name || t('batchImage.list.keyNotRecorded') }}</span>
               </div>

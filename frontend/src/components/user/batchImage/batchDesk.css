@@ -136,6 +136,13 @@
     margin: -7px 0 0 -4px;
   }
 }
+/* A phone shows about 160px of the scrolling columns between the frozen ones: the model wraps at its hyphens. */
+@media (max-width: 767px) {
+  .bd-model {
+    max-width: 144px;
+    white-space: normal;
+  }
+}
 .bd-err {
   color: var(--err-ink);
 }
