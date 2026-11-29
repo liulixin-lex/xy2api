@@ -131,7 +131,8 @@
           @update:selected-keys="handleSelectedKeysUpdate"
         >
           <!-- The user as the column is set (email or username), then the other name and the id; the usage records
-               link is a button of its own beside it (32px, 40px on touch). A phone keeps the frozen identity. -->
+               link is a button of its own beside it (32px, 40px on touch). A phone keeps the frozen identity whole (the
+               link is in the drawer there). -->
           <template #cell-user="{ row }">
             <div class="sv-user">
               <div v-if="!phone" class="pl-c sv-user__name">
@@ -140,6 +141,7 @@
               </div>
               <TableIdentityCell v-else class="max-w-[200px]" :primary="subscriptionUserName(row)" data-test="subscription-user-name" />
               <RouterLink
+                v-if="!phone"
                 :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
                 class="pl-op sv-user__link"
                 :aria-label="`${t('admin.usage.title')} · ${subscriptionUserName(row)}`"
@@ -1267,13 +1269,15 @@ const onRowClick = (row: UserSubscription) => {
 const subscriptionRowClass = (row: UserSubscription) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 // ---- A row's "⋯": adjust (a phone's first item), reset quota, revoke or restore (the usage records: the user cell's link) ----
-const rowMenu = reactive<{ row: UserSubscription | null; anchor: HTMLElement | null }>({ row: null, anchor: null })
+// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+const rowMenu = reactive<{ row: UserSubscription | null; anchor: HTMLElement | null; picked: UserSubscription | null }>({ row: null, anchor: null, picked: null })
 const openRowMenu = (row: UserSubscription, event: MouseEvent) => {
   if (rowMenu.row?.id === row.id) {
     closeRowMenu()
     return
   }
   rowMenu.row = row
+  rowMenu.picked = row
   rowMenu.anchor = event.currentTarget as HTMLElement
 }
 const closeRowMenu = () => {
@@ -1291,7 +1295,7 @@ const rowMenuItems = computed<MenuItem[]>(() => {
   return items
 })
 const runRowItem = (item: MenuItem) => {
-  const row = rowMenu.row
+  const row = rowMenu.picked
   closeRowMenu()
   if (!row) return
   if (item.key === 'adjust') handleExtend(row)

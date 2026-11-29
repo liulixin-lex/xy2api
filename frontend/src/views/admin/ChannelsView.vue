@@ -15,11 +15,10 @@
       <template v-if="phone" #filters>
         <TableToolbar>
           <template #search>
-            <label class="table-toolbar__search-box">
-              <span class="sr-only">{{ t('admin.channels.searchChannels') }}</span>
-              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" class="input table-toolbar__input pl-10" @input="handleSearch" />
-            </label>
+            <div class="relative">
+              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.channels.searchChannels')" :aria-label="t('admin.channels.searchChannels')" class="input pl-10" @input="handleSearch" />
+            </div>
           </template>
           <template #filters>
             <Select v-model="filters.status" :options="statusFilterOptions" :placeholder="t('admin.channels.allStatus')" class="w-32" @change="applyFilters" />
@@ -1449,7 +1448,8 @@ const onRowClick = (channel: Channel) => {
 const channelRowClass = (channel: Channel) => ({ 'is-active': drawer.open && drawer.id === channel.id })
 
 // ---- A row's "⋯": a phone's edit, then delete ----
-const rowMenu = reactive<{ row: Channel | null; anchor: HTMLElement | null }>({ row: null, anchor: null })
+// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+const rowMenu = reactive<{ row: Channel | null; anchor: HTMLElement | null; picked: Channel | null }>({ row: null, anchor: null, picked: null })
 const rowMenuItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = []
   if (phone.value && canManage.value) items.push({ key: 'edit', label: t('common.edit'), icon: 'edit' })
@@ -1462,6 +1462,7 @@ const openRowMenu = (channel: Channel, event: MouseEvent) => {
     return
   }
   rowMenu.row = channel
+  rowMenu.picked = channel
   rowMenu.anchor = event.currentTarget as HTMLElement
 }
 const closeRowMenu = () => {
@@ -1469,7 +1470,7 @@ const closeRowMenu = () => {
   rowMenu.anchor = null
 }
 const runRowItem = (item: MenuItem) => {
-  const channel = rowMenu.row
+  const channel = rowMenu.picked
   closeRowMenu()
   if (!channel) return
   if (item.key === 'edit') void openEditDialog(channel)

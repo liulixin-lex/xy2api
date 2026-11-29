@@ -33,11 +33,10 @@
       <template v-if="phone" #filters>
         <TableToolbar>
           <template #search>
-            <label class="table-toolbar__search-box">
-              <span class="sr-only">{{ t('admin.channelMonitor.searchPlaceholder') }}</span>
-              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" class="input table-toolbar__input pl-10" @input="handleSearch" />
-            </label>
+            <div class="relative">
+              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.channelMonitor.searchPlaceholder')" :aria-label="t('admin.channelMonitor.searchPlaceholder')" class="input pl-10" @input="handleSearch" />
+            </div>
           </template>
           <template #filters>
             <Select v-model="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" class="w-36" @change="applyFilters" />

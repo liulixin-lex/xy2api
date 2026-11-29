@@ -39,11 +39,10 @@
       <template v-if="phone" #filters>
         <TableToolbar>
           <template #search>
-            <label class="table-toolbar__search-box">
-              <span class="sr-only">{{ t('admin.proxies.searchProxies') }}</span>
-              <Icon name="search" size="sm" class="table-toolbar__search-icon" />
-              <input v-model="searchQuery" type="text" :placeholder="t('admin.proxies.searchProxies')" class="input table-toolbar__input pl-10" @input="handleSearch" />
-            </label>
+            <div class="relative">
+              <Icon name="search" size="md" class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-3)]" />
+              <input v-model="searchQuery" type="text" :placeholder="t('admin.proxies.searchProxies')" :aria-label="t('admin.proxies.searchProxies')" class="input pl-10" @input="handleSearch" />
+            </div>
           </template>
           <template #filters>
             <Select v-model="filters.protocol" :options="protocolOptions" :placeholder="t('admin.proxies.allProtocols')" class="w-36" @change="handleFilterChange" />
@@ -156,9 +155,13 @@
           </template>
 
           <template #cell-location="{ row }">
+            <!-- The flag and the country, then the city on the second line (two short lines keep the table within 1440). -->
             <div v-if="formatLocation(row)" class="px-loc">
               <img v-if="row.country_code" :src="flagUrl(row.country_code)" :alt="row.country || row.country_code" class="px-loc__flag" width="18" height="13" />
-              <span class="pl-c__p">{{ formatLocation(row) }}</span>
+              <span class="pl-c">
+                <span class="pl-c__p">{{ locationParts(row)[0] }}</span>
+                <span v-if="locationParts(row)[1]" class="pl-c__s">{{ locationParts(row)[1] }}</span>
+              </span>
             </div>
             <CellEmpty v-else />
           </template>
@@ -1247,11 +1250,13 @@ const applyQualityResult = (proxyId: number, result: ProxyQualityCheckResult) =>
   target.quality_checked = result.checked_at
 }
 
-const formatLocation = (proxy: Proxy) => {
-  // A city-state's country and city are one name ("Singapore · Singapore"): written once.
+// A city-state's country and city are one name ("Singapore · Singapore"): written once.
+const locationParts = (proxy: Proxy): string[] => {
   const parts = [proxy.country, proxy.city].filter(Boolean) as string[]
-  return parts.filter((part, i) => parts.indexOf(part) === i).join(' · ')
+  return parts.filter((part, i) => parts.indexOf(part) === i)
 }
+
+const formatLocation = (proxy: Proxy) => locationParts(proxy).join(' · ')
 
 const flagUrl = (code: string) =>
   `https://unpkg.com/flag-icons/flags/4x3/${code.toLowerCase()}.svg`
@@ -1752,13 +1757,15 @@ const onRowClick = (row: Proxy) => {
 const proxyRowClass = (row: Proxy) => ({ 'is-active': drawer.open && drawer.id === row.id })
 
 // ---- A row's "⋯" (a phone's first items: test and edit, the row's own buttons from 768px) ----
-const rowMenu = reactive<{ row: Proxy | null; anchor: HTMLElement | null }>({ row: null, anchor: null })
+// `picked` outlives the menu: the menu reports its closing before the chosen item, and the close clears `row`.
+const rowMenu = reactive<{ row: Proxy | null; anchor: HTMLElement | null; picked: Proxy | null }>({ row: null, anchor: null, picked: null })
 const openRowMenu = (row: Proxy, event: MouseEvent) => {
   if (rowMenu.row?.id === row.id) {
     closeRowMenu()
     return
   }
   rowMenu.row = row
+  rowMenu.picked = row
   rowMenu.anchor = event.currentTarget as HTMLElement
 }
 const closeRowMenu = () => {
@@ -1780,7 +1787,7 @@ const rowMenuItems = computed<MenuItem[]>(() => {
   return items
 })
 const runRowItem = (item: MenuItem) => {
-  const row = rowMenu.row
+  const row = rowMenu.picked
   closeRowMenu()
   if (!row) return
   if (item.key === 'test') void handleTestConnection(row)
@@ -1878,8 +1885,9 @@ onUnmounted(() => {
 
 <style scoped>
 /* ---- The cells ---- */
+/* A long name wraps (two lines at most for a usual name) rather than push the table past the page at 1440. */
 .px-name {
-  max-width: 260px;
+  max-width: 11em;
 }
 /* The protocol: its name in small caps of the secondary ink; SOCKS in the body ink. No coloured chip. */
 .px-proto {
@@ -1910,13 +1918,14 @@ onUnmounted(() => {
 }
 .px-loc {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   max-width: 200px;
 }
 .px-loc__flag {
   width: 18px;
   height: 13px;
+  margin-top: 2.5px;
   flex: none;
   border-radius: 1px;
   box-shadow: 0 0 0 1px var(--line);
