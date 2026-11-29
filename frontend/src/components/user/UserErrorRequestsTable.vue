@@ -23,7 +23,7 @@
 
         <template #cell-key_name="{ row }">
           <!-- At most 240px (the frozen first column on tablets and phones): the name written whole, wrapping. -->
-          <div class="table-identity-box cell2 max-lg:max-w-[240px]" data-testid="error-key-cell">
+          <div class="table-identity-box cell2 whitespace-normal max-lg:max-w-[240px]" data-testid="error-key-cell">
             <span class="cell2__main wrap-anywhere">{{ row.key_name || '-' }}</span>
             <span v-if="row.key_deleted" class="cell2__sub uu-warn">{{ t('usage.errors.keyDeleted') }}</span>
           </div>
