@@ -161,18 +161,7 @@
   font-size: var(--fs-small);
 }
 
-/* A state word: the dot and the text (quiet when all is well) */
-.pf-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-1);
-  font-size: var(--fs-ui);
-  white-space: nowrap;
-}
-.pf-state.is-quiet {
-  color: var(--ink-2);
-}
+/* A state word: a status pill (styles/status.css) */
 
 /* A list inside a row (emails, passkeys, connections): items on hairlines, the item's actions on its right */
 .pf-list {

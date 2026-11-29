@@ -6,26 +6,26 @@ import { orderStatus } from '../orderStatus'
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
 describe('order status', () => {
-  it('reads each state as a dot tone, quiet for the settled ones', () => {
-    expect(orderStatus('COMPLETED')).toEqual({ tone: 'ok', key: 'payment.status.completed', quiet: true })
-    expect(orderStatus('PENDING')).toMatchObject({ tone: 'back', quiet: false })
-    expect(orderStatus('PROCESSING')).toMatchObject({ tone: 'info', quiet: false })
-    expect(orderStatus('FAILED')).toMatchObject({ tone: 'error', quiet: false })
-    expect(orderStatus('CANCELLED')).toMatchObject({ tone: 'off', quiet: true })
-    expect(orderStatus('REFUNDED')).toMatchObject({ tone: 'observe', quiet: true })
+  it('reads each state as a dot tone', () => {
+    expect(orderStatus('COMPLETED')).toEqual({ tone: 'ok', key: 'payment.status.completed' })
+    expect(orderStatus('PENDING')).toMatchObject({ tone: 'back' })
+    expect(orderStatus('PROCESSING')).toMatchObject({ tone: 'info' })
+    expect(orderStatus('FAILED')).toMatchObject({ tone: 'error' })
+    expect(orderStatus('CANCELLED')).toMatchObject({ tone: 'off' })
+    expect(orderStatus('REFUNDED')).toMatchObject({ tone: 'observe' })
   })
 
-  it('draws the dot and the word, no coloured pill', () => {
+  // Round 9: a status pill (styles/status.css) whose tone comes from the dot inside it
+  it('draws a status pill with the dot and the word', () => {
     const wrapper = mount(OrderStatusBadge, { props: { status: 'FAILED' } })
-    expect(wrapper.find('.status-dot--error').exists()).toBe(true)
+    expect(wrapper.classes()).toContain('st-pill')
+    expect(wrapper.find('.st-pill > .status-dot--error').exists()).toBe(true)
     expect(wrapper.text()).toBe('payment.status.failed')
-    expect(wrapper.classes()).not.toContain('is-quiet')
-    expect(wrapper.classes().some((c) => c.startsWith('bg-') || c.startsWith('rounded'))).toBe(false)
   })
 
-  it('writes an unknown status as it came', () => {
+  it('writes an unknown status as it came, on the neutral dot', () => {
     const wrapper = mount(OrderStatusBadge, { props: { status: 'ON_HOLD' } })
     expect(wrapper.text()).toBe('ON_HOLD')
-    expect(wrapper.classes()).toContain('is-quiet')
+    expect(wrapper.find('.status-dot--observe').exists()).toBe(true)
   })
 })

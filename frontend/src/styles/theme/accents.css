@@ -191,3 +191,86 @@
   --color-zinc-900: oklch(37.0% 0.014 258);
   --color-zinc-950: oklch(27.0% 0.013 258);
 }
+
+/* ---- Where colour carries meaning (round 9) ----
+   Pages and shared pieces read these names; the frame (bars, paper, lines, navigation, titles, body text) stays
+   neutral. Light: words at -700 on a -500 wash; dark: words at -300 on a -400 wash. Status tones use the graphite
+   theme's own --ok / --warn / --err so a pill, a dot and a switch of one state are the same colour everywhere. */
+:root {
+  /* Status pills: a wash and a word (the dot keeps its own colour). Info is sky, exempt violet, the rest neutral. */
+  --tone-ok-ink: var(--ok-ink);
+  --tone-ok-fill: var(--ok-soft);
+  --tone-warn-ink: var(--warn-ink);
+  --tone-warn-fill: var(--warn-soft);
+  --tone-err-ink: var(--err-ink);
+  --tone-err-fill: var(--err-soft);
+  --tone-info-ink: var(--color-sky-700);
+  --tone-info-fill: color-mix(in oklab, var(--color-sky-500) 11%, transparent);
+  --tone-exempt-ink: var(--color-violet-700);
+  --tone-exempt-fill: color-mix(in oklab, var(--color-violet-500) 10%, transparent);
+  --tone-neutral-ink: var(--ink-2);
+  --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 6%, transparent);
+
+  /* Money: paid and credited amounts green; an account's own charge (A $…) orange. */
+  --amt-paid: var(--color-emerald-600);
+  --amt-account: var(--color-orange-600);
+
+  /* Rate multipliers: under 1× green, 1× neutral, over 1× amber. */
+  --rate-low: var(--color-emerald-700);
+  --rate-high: var(--color-amber-700);
+
+  /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). */
+  --rank-1: oklch(54% 0.105 86);
+  --rank-2: oklch(53% 0.016 258);
+  --rank-3: oklch(53% 0.105 52);
+}
+.dark {
+  --tone-info-ink: var(--color-sky-300);
+  --tone-info-fill: color-mix(in oklab, var(--color-sky-400) 13%, transparent);
+  --tone-exempt-ink: var(--color-violet-300);
+  --tone-exempt-fill: color-mix(in oklab, var(--color-violet-400) 13%, transparent);
+  --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 8%, transparent);
+  --amt-paid: var(--color-emerald-400);
+  --amt-account: var(--color-orange-400);
+  --rate-low: var(--color-emerald-300);
+  --rate-high: var(--color-amber-300);
+  --rank-1: oklch(85% 0.105 88);
+  --rank-2: oklch(84% 0.014 258);
+  --rank-3: oklch(79% 0.085 55);
+}
+
+/* Platform identity: an element with data-pf="<platform>" gets --pf-ink (words), --pf-fill (a wash), --pf-line (a
+   hairline) and --pf-solid (a dot or a bar) in that platform's hue: OpenAI green, Anthropic orange, Gemini sky,
+   Antigravity fuchsia, Grok zinc, Kimi pink, Zhipu indigo, DeepSeek teal, MiniMax rose, the composite cyan (as
+   GroupBadge before the redesign). A platform not listed keeps the neutral values. */
+[data-pf] {
+  --pf-ink: var(--ink-2);
+  --pf-fill: color-mix(in oklab, var(--ink-1) 6%, transparent);
+  --pf-line: var(--line-strong);
+  --pf-solid: var(--ink-4);
+}
+[data-pf='openai'] { --pf-700: var(--color-green-700); --pf-500: var(--color-green-500); --pf-300: var(--color-green-300); --pf-400: var(--color-green-400); }
+[data-pf='anthropic'] { --pf-700: var(--color-orange-700); --pf-500: var(--color-orange-500); --pf-300: var(--color-orange-300); --pf-400: var(--color-orange-400); }
+[data-pf='gemini'] { --pf-700: var(--color-sky-700); --pf-500: var(--color-sky-500); --pf-300: var(--color-sky-300); --pf-400: var(--color-sky-400); }
+[data-pf='antigravity'] { --pf-700: var(--color-fuchsia-700); --pf-500: var(--color-fuchsia-500); --pf-300: var(--color-fuchsia-300); --pf-400: var(--color-fuchsia-400); }
+[data-pf='grok'] { --pf-700: var(--color-zinc-700); --pf-500: var(--color-zinc-500); --pf-300: var(--color-zinc-300); --pf-400: var(--color-zinc-400); }
+[data-pf='kimi'] { --pf-700: var(--color-pink-700); --pf-500: var(--color-pink-500); --pf-300: var(--color-pink-300); --pf-400: var(--color-pink-400); }
+[data-pf='zhipu'] { --pf-700: var(--color-indigo-700); --pf-500: var(--color-indigo-500); --pf-300: var(--color-indigo-300); --pf-400: var(--color-indigo-400); }
+[data-pf='deepseek'] { --pf-700: var(--color-teal-700); --pf-500: var(--color-teal-500); --pf-300: var(--color-teal-300); --pf-400: var(--color-teal-400); }
+[data-pf='minimax'] { --pf-700: var(--color-rose-700); --pf-500: var(--color-rose-500); --pf-300: var(--color-rose-300); --pf-400: var(--color-rose-400); }
+[data-pf='composite'] { --pf-700: var(--color-cyan-700); --pf-500: var(--color-cyan-500); --pf-300: var(--color-cyan-300); --pf-400: var(--color-cyan-400); }
+[data-pf='opencode_go'] { --pf-700: var(--color-amber-700); --pf-500: var(--color-amber-500); --pf-300: var(--color-amber-300); --pf-400: var(--color-amber-400); }
+[data-pf='typesafe'] { --pf-700: var(--color-blue-700); --pf-500: var(--color-blue-500); --pf-300: var(--color-blue-300); --pf-400: var(--color-blue-400); }
+[data-pf='cline'] { --pf-700: var(--color-violet-700); --pf-500: var(--color-violet-500); --pf-300: var(--color-violet-300); --pf-400: var(--color-violet-400); }
+[data-pf]:is([data-pf='openai'], [data-pf='anthropic'], [data-pf='gemini'], [data-pf='antigravity'], [data-pf='grok'], [data-pf='kimi'], [data-pf='zhipu'], [data-pf='deepseek'], [data-pf='minimax'], [data-pf='composite'], [data-pf='opencode_go'], [data-pf='typesafe'], [data-pf='cline']) {
+  --pf-ink: var(--pf-700);
+  --pf-fill: color-mix(in oklab, var(--pf-500) 11%, transparent);
+  --pf-line: color-mix(in oklab, var(--pf-500) 24%, transparent);
+  --pf-solid: var(--pf-500);
+}
+.dark [data-pf]:is([data-pf='openai'], [data-pf='anthropic'], [data-pf='gemini'], [data-pf='antigravity'], [data-pf='grok'], [data-pf='kimi'], [data-pf='zhipu'], [data-pf='deepseek'], [data-pf='minimax'], [data-pf='composite'], [data-pf='opencode_go'], [data-pf='typesafe'], [data-pf='cline']) {
+  --pf-ink: var(--pf-300);
+  --pf-fill: color-mix(in oklab, var(--pf-400) 13%, transparent);
+  --pf-line: color-mix(in oklab, var(--pf-400) 24%, transparent);
+  --pf-solid: var(--pf-400);
+}

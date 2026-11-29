@@ -29,3 +29,75 @@
 }
 
 .status-text-normal { color: var(--color-text-secondary); }
+
+/*
+ * A status pill (round 9): the state's word on a wash of its colour, the dot in front. Every .ld-state (the list
+ * desk's status, drawers included), .pf-state (profile), .set-state (settings) and .st-pill takes its tone from the
+ * StatusDot inside it, so the pages name the
+ * state once, through the dot: ok green, back amber, error red, info sky, exempt violet, observe and off neutral (the
+ * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone. Colours: theme/accents.css.
+ */
+:is(.st-pill, .ld-state, .pf-state, .set-state) {
+  --st-ink: var(--tone-neutral-ink);
+  --st-fill: var(--tone-neutral-fill);
+  --dot-size: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  padding: 1px 9px 1px 8px;
+  border-radius: var(--r-round, 999px);
+  background: var(--st-fill);
+  color: var(--st-ink);
+  font-size: 12px;
+  font-weight: var(--fw-medium, 500);
+  line-height: 18px;
+  white-space: nowrap;
+}
+:is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--ok), [data-tone='ok']) {
+  --st-ink: var(--tone-ok-ink);
+  --st-fill: var(--tone-ok-fill);
+}
+:is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--back), [data-tone='warn']) {
+  --st-ink: var(--tone-warn-ink);
+  --st-fill: var(--tone-warn-fill);
+}
+:is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--error), [data-tone='error']) {
+  --st-ink: var(--tone-err-ink);
+  --st-fill: var(--tone-err-fill);
+}
+:is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--info), [data-tone='info']) {
+  --st-ink: var(--tone-info-ink);
+  --st-fill: var(--tone-info-fill);
+}
+:is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--exempt), [data-tone='exempt']) {
+  --st-ink: var(--tone-exempt-ink);
+  --st-fill: var(--tone-exempt-fill);
+}
+
+/* A rate multiplier's tier (utils/rateTier.ts): under 1× green, over 1× amber; 1× keeps the surrounding ink. */
+.rate-low {
+  color: var(--rate-low);
+}
+.rate-high {
+  color: var(--rate-high);
+}
+
+/* Money that carries meaning: a paid or credited amount green, an account's own charge (A $…) orange. */
+.amt-paid {
+  color: var(--amt-paid);
+}
+.amt-account {
+  color: var(--amt-account);
+}
+
+/* A ranking's first three: faint gold, silver and bronze numerals (data-rank="1" … "3"); the rest keep their ink. */
+[data-rank='1'] {
+  color: var(--rank-1);
+}
+[data-rank='2'] {
+  color: var(--rank-2);
+}
+[data-rank='3'] {
+  color: var(--rank-3);
+}

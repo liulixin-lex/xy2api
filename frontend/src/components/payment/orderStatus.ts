@@ -2,9 +2,9 @@ import type { StatusDotTone } from '@/components/common/StatusDot.vue'
 
 /**
  * An order's status as the lists read it: the status dot's tone and the label's key (the same reading as the admin
- * orders page). Done orders read quiet (the green dot, secondary ink); the ones still moving take the blue; waiting on
- * someone (paying, a refund asked for or under way) the amber; failures the red; closed without money the hollow
- * ring; refunded the grey dot.
+ * orders page), shown as a status pill: done orders green; the ones still moving sky; waiting on someone (paying, a
+ * refund asked for or under way) amber; failures red; closed without money neutral with the hollow ring; refunded
+ * neutral with the grey dot.
  */
 const STATUS: Record<string, { tone: StatusDotTone; key: string }> = {
   PENDING: { tone: 'back', key: 'payment.status.pending' },
@@ -23,8 +23,6 @@ const STATUS: Record<string, { tone: StatusDotTone; key: string }> = {
   REFUND_FAILED: { tone: 'error', key: 'payment.status.refund_failed' }
 }
 
-export function orderStatus(status: string): { tone: StatusDotTone; key: string | null; quiet: boolean } {
-  const entry = STATUS[status]
-  if (!entry) return { tone: 'observe', key: null, quiet: true }
-  return { ...entry, quiet: entry.tone === 'ok' || entry.tone === 'off' || entry.tone === 'observe' }
+export function orderStatus(status: string): { tone: StatusDotTone; key: string | null } {
+  return STATUS[status] ?? { tone: 'observe', key: null }
 }

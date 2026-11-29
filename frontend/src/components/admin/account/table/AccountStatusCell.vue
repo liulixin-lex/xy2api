@@ -6,7 +6,8 @@
       :type="view.state === 'temp' ? 'button' : undefined"
       class="account-status__label"
       :class="{
-        'status-text-normal': view.state === 'ok' || view.state === 'paused',
+        'status-text-normal': view.state === 'paused',
+        'account-status__label--ok': view.state === 'ok',
         'account-status__label--error': view.state === 'error',
         'account-status__label--back': BACK_STATES.has(view.state),
         'account-status__label--button': view.state === 'temp'
@@ -22,8 +23,8 @@
 
 <script setup lang="ts">
 /**
- * Status column (prototype): a dot and a word. Normal and paused (scheduling off, the shared hollow ring) read in the
- * shared secondary status text; rate limited, overloaded, temporarily unschedulable and over quota read in the amber
+ * Status column (prototype): a dot and a word. Normal reads in the green status text (round 9), paused (scheduling
+ * off, the shared hollow ring) in the shared secondary status text; rate limited, overloaded, temporarily unschedulable and over quota read in the amber
  * status text at 500 (12.1-4), the first three with a small code and a countdown on the page's shared clock; an error
  * is red with its reason. Model-level limits are counted and listed in
  * the tip. Only a row with an end time still ahead reads the clock, so the others do not redraw every second (7d-5,
@@ -153,6 +154,9 @@ const tip = () => {
   line-height: var(--line-height-body);
   text-align: left;
   white-space: normal;
+}
+.account-status__label--ok {
+  color: var(--color-status-ok-text);
 }
 .account-status__label--error {
   color: var(--color-status-error-text);
