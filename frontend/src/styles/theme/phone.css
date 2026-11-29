@@ -180,12 +180,12 @@ body { overflow-x: hidden; }
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0;
   min-height: var(--m-hit); border-radius: var(--r-round); text-decoration: none;
   color: var(--ink-2); font-size: 11px; font-weight: var(--fw-medium); letter-spacing: .02em; line-height: 14px;
-  transition: color var(--motion-base) var(--ease-out);
   -webkit-tap-highlight-color: transparent;
 }
 .m-tab__label { max-width: 100%; text-align: center; overflow-wrap: anywhere; }
 .m-tab .ic { width: 20px; height: 20px; flex: none; }
-.m-tab[aria-current="page"] { color: var(--seg-thumb-ink, var(--ink-inverse)); }
+/* The chosen tab's ink switches at once; only the drop under it moves (transform) */
+.m-tab.is-current { color: var(--seg-thumb-ink, var(--ink-inverse)); }
 .m-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -3px; }
 .m-tab__dot { position: absolute; top: 7px; left: calc(50% + 8px); width: 6px; height: 6px; border-radius: var(--r-round); background: var(--accent); }
 
@@ -389,13 +389,15 @@ body { overflow-x: hidden; }
 
 } /* /@media (max-width: 820px) */
 
-/* Tablet (601–820, 768 included): the phone's shell; the tab bar, dock and sheets keep a width and centre */
+/* Tablet (601–820, 768 included): the phone's shell; the tab bar, dock and sheets keep a width and centre. Each is as
+   wide as its width or the room there is, whichever is less (at 601–619px a sheet is the screen's width, never wider),
+   and centres by its insets and auto margins: the transform stays the drag's and the slide's. */
 @media (min-width: 601px) and (max-width: 820px) {
   :root { --gutter: 20px; }
-  .m-tabbar { left: 50%; right: auto; width: 480px; margin-left: -240px; }
-  .m-dock { left: 50%; right: auto; width: 600px; margin-left: -300px; }
-  :root:root .sidebar, :root:root .drawer { left: 50%; right: auto; width: 620px; margin-left: -310px; }
-  :root:root .pop { left: 50% !important; right: auto !important; width: 520px; margin-left: -260px; }
-  :root .modal-content { width: 620px !important; max-width: 620px !important; }
+  .m-tabbar { left: 0; right: 0; width: min(480px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  .m-dock { left: 0; right: 0; width: min(600px, 100% - 2 * var(--gutter)); margin-inline: auto; }
+  :root:root .sidebar, :root:root .drawer { left: 0; right: 0; width: min(620px, 100%); margin-inline: auto; }
+  :root:root .pop { left: 0 !important; right: 0 !important; width: min(520px, 100% - 16px); margin-inline: auto; }
+  :root .modal-content { width: min(620px, 100%) !important; max-width: 620px !important; }
   :root .modal-overlay { justify-content: center !important; }
 }
