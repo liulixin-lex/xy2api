@@ -608,13 +608,4 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   text-align: center;
 }
 
-/* Round 10: on a phone the frozen actions column is a 44px square (DataTable) but the list desk's last-column 16px
-   right padding still applied, leaving 28px for the 30-40px "⋯": it ran out of its cell. The square carries no
-   padding of its own (the desk rule is shared; noted for the orchestrator). */
-@media (max-width: 767px) {
-  .ld-layout :deep(.ld-table tbody td.sticky-col-right:last-child),
-  .ld-layout :deep(.ld-table thead th.sticky-col-right:last-child) {
-    padding-right: 0;
-  }
-}
 </style>

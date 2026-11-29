@@ -562,9 +562,7 @@ onUnmounted(() => {
   gap: 6px;
 }
 .cm-name {
-  max-width: 280px;
-  /* Round 10: the cell is nowrap (DataTable); without this a long name ran past its box into the next column */
-  white-space: normal;
+  max-width: 280px; /* wraps inside (listDesk .ld-c) */
 }
 .cm-switch {
   display: inline-flex;

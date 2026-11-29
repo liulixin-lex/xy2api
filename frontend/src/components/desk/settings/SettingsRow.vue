@@ -18,7 +18,8 @@
 <script setup lang="ts">
 /*
  * A settings row: the label on the left (13px, secondary ink, the description folded into ⓘ), the control on the
- * right. On a narrow sheet the label goes above the control; a switch stays on the label's line.
+ * right. On a narrow sheet the label goes above the control; a switch stays on the label's line unless what comes
+ * with it (paragraphs under the switch) needs the whole width.
  * `stack` keeps the label above even on a wide sheet, for a control that needs the whole width (a matrix, a list).
  */
 import { useId } from 'vue'
@@ -103,9 +104,24 @@ const labelId = `set-row-${useId()}`
   .set-row__k {
     min-height: 0;
   }
+  /* A switch row keeps the switch on the label's line, the label taking what is left (it wraps, it is never squeezed:
+     at least 10em wide). A value wider than the rest of the line (a switch with paragraphs under it) moves under the
+     label as a whole, as a field row's control does. A grid's auto column used to widen to those paragraphs and squeeze
+     the label to one character a line. */
   .set-row--switch {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    column-gap: 16px;
+  }
+  .set-row--switch .set-row__k {
+    flex: 1 1 0;
+    min-width: min(10em, 100%);
+  }
+  .set-row--switch .set-row__v {
+    flex: 0 1 auto;
+    max-width: 100%;
+    margin-left: auto;
   }
 }
 </style>

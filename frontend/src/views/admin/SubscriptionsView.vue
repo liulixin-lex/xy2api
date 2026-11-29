@@ -265,7 +265,7 @@
       @close="closeAssignModal"
     >
       <form id="assign-subscription-form" class="fd space-y-4" @submit.prevent="handleAssignSubscription">
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.subscriptionsDesk.assign.mode') }}</label>
           <label class="sv-batch">
             <input v-model="batchAssignEnabled" type="checkbox" class="ld-check" :disabled="submitting" @change="resetAssignUsers" />
@@ -273,7 +273,7 @@
             <UiHint v-if="batchAssignEnabled" :text="t('admin.subscriptions.batchAssign.hint')" />
           </label>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.subscriptions.form.user') }}</label>
           <div>
             <div class="relative" data-assign-user-search>
@@ -325,7 +325,7 @@
             </div>
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">
             {{ t('admin.subscriptions.form.group') }}
             <UiHint :text="t('admin.subscriptions.groupHint')" />
@@ -359,7 +359,7 @@
             </template>
           </Select>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="sv-assign-days">
             {{ t('admin.subscriptions.form.validityDays') }}
             <UiHint :text="t('admin.subscriptions.validityHint')" />
@@ -1332,10 +1332,7 @@ onUnmounted(() => {
   gap: 8px;
 }
 .sv-user__name {
-  max-width: 280px;
-  /* Round 10: the cell is nowrap (DataTable), so the address's break-anywhere never applied and a long one without
-     breaks ran 220px past its box over the group column. Both lines wrap inside the 280px. */
-  white-space: normal;
+  max-width: 280px; /* both lines wrap inside (listDesk .ld-c) */
 }
 .sv-user__name .ld-c__p,
 .sv-user__name .ld-c__s {

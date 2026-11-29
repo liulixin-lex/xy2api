@@ -1,7 +1,7 @@
 <template>
   <div class="ld-tools" data-test="list-tool-row">
     <slot name="search">
-      <label class="ld-search">
+      <label class="ld-search" :style="{ '--ld-search-w': `${searchWidth}px` }">
         <span class="sr-only">{{ label || placeholder }}</span>
         <Icon name="search" size="sm" class="ld-search__i" />
         <input
@@ -87,6 +87,16 @@ const props = withDefaults(
   }>(),
   { label: undefined, sortHint: null, moreCount: 0 }
 )
+
+/*
+ * Round 10: the search box is as wide as its placeholder needs, between 240 and 360px: the 13px text (a CJK character
+ * 1em, any other about .55em), the icon's 32px, 10px of padding and a little air. A page no longer widens it by hand.
+ */
+const searchWidth = computed(() => {
+  let em = 0
+  for (const ch of props.placeholder ?? '') em += /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef\u3000-\u303f]/.test(ch) ? 1 : 0.55
+  return Math.min(360, Math.max(240, Math.ceil(em * 13 + 32 + 10 + 8)))
+})
 const emit = defineEmits<{
   'update:search': [value: string]
   clear: []
@@ -137,7 +147,7 @@ defineExpose({ focusSearch: () => searchRef.value?.focus(), closeMore: () => (mo
 .ld-search {
   position: relative;
   display: inline-flex;
-  width: 240px;
+  width: var(--ld-search-w, 240px);
   height: 32px;
   flex: none;
   align-items: center;

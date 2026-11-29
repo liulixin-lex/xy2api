@@ -1,5 +1,5 @@
 <template>
-  <div data-test="group-category-field">
+  <div class="fd-row" data-test="group-category-field">
     <label class="input-label">{{ t('admin.groupCategories.field') }}</label>
     <div v-if="store.categories.length" class="flex flex-wrap gap-2">
       <label

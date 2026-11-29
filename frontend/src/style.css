@@ -192,6 +192,13 @@
   box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
 }
 
+/* Round 10: a hand-built switch that is on. On is a state (enabled, schedulable), so it is the success green, as the
+   kit's .tgl and the shared .switch-active are, never the brand orange: a column of switches that are all on must not
+   turn into an orange stripe. A utility, so peer-checked:switch-on works for the checkbox-driven switches too. */
+@utility switch-on {
+  background-color: var(--ok);
+}
+
 /* The components (see ⑤ at the top: they share the utilities layer, before Tailwind's utilities). */
 @layer utilities {
   /* ============ 按钮样式（改版：theme/fx-liquid.css 的近景材质）============ */

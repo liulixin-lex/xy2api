@@ -1925,9 +1925,7 @@ onUnmounted(() => {
 }
 /* The identity from 768px: the address whole (it breaks at its "@" or anywhere), at most 300px. */
 .ud-identity {
-  max-width: 300px;
-  /* Round 10: the cell is nowrap (DataTable); a long address without breaks ran past the column into the next */
-  white-space: normal;
+  max-width: 300px; /* wraps inside (listDesk .ld-c) */
 }
 .ud-wrap {
   overflow-wrap: anywhere;
@@ -2033,19 +2031,5 @@ onUnmounted(() => {
   color: var(--accent-ink);
 }
 
-/* Round 10: on a phone the frozen actions column is a 44px square (DataTable) but the list desk's last-column 16px
-   right padding still applied, leaving 28px for the 30-40px "⋯": it ran out of its cell. The square carries no
-   padding of its own (the desk rule is shared; noted for the orchestrator). */
-@media (max-width: 767px) {
-  .ld-layout :deep(.ld-table tbody td.sticky-col-right:last-child),
-  .ld-layout :deep(.ld-table thead th.sticky-col-right:last-child) {
-    padding-right: 0;
-  }
-}
 
-/* Round 10: one pixel more type made the search's placeholder (mail, name, note or key) 2px wider than the shared
-   240px box; this page's box takes the room it needs from 768px (the phone has its own toolbar). */
-.ld-layout :deep(.ld-search) {
-  width: 264px;
-}
 </style>

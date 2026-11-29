@@ -7,12 +7,12 @@
   >
     <form id="create-user-form" @submit.prevent="submit" class="fd space-y-5">
       <fieldset class="space-y-5" :disabled="loading || createdOperatorID !== null">
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.email') }}</label>
           <input v-model="form.email" type="email" required class="input" :placeholder="t('admin.users.enterEmail')" />
           <p v-if="emailError" class="input-error-text" data-test="email-error">{{ emailError }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.password') }}</label>
           <div class="flex gap-2">
             <div class="relative flex-1">
@@ -23,11 +23,11 @@
             </button>
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.username') }}</label>
           <input v-model="form.username" type="text" class="input" :placeholder="t('admin.users.enterUsername')" />
         </div>
-        <div v-if="isSuperAdmin">
+        <div class="fd-row" v-if="isSuperAdmin">
           <label class="input-label">{{ t('admin.users.form.roleLabel') }}</label>
           <select v-model="form.role" class="input">
             <option value="user">{{ t('admin.users.roles.user') }}</option>
@@ -37,16 +37,16 @@
         </div>
         <p v-if="!canAdjustBalance" class="input-hint" data-test="create-no-signup-grants">{{ t('admin.operatorAccess.createNoSignupGrants') }}</p>
         <div class="space-y-5">
-          <div v-if="canAdjustBalance">
+          <div class="fd-row" v-if="canAdjustBalance">
             <label class="input-label">{{ t('admin.users.columns.balance') }}</label>
             <input v-model="form.balance" type="number" step="any" class="input" />
           </div>
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{ t('admin.users.columns.concurrency') }}</label>
             <input v-model.number="form.concurrency" type="number" class="input" />
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.users.form.rpmLimit') }}</label>
           <input
             v-model.number="form.rpm_limit"

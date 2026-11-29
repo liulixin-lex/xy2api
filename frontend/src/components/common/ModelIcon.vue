@@ -11,9 +11,13 @@
   >
     <path v-for="(p, idx) in iconInfo.paths" :key="idx" :d="p" :fill="iconInfo.color" />
   </svg>
-  <span v-else class="model-icon-fallback" :style="{ width: size, height: size, fontSize: `calc(${size} * 0.5)` }">
-    {{ fallbackText }}
-  </span>
+  <span
+    v-else
+    class="model-icon-fallback"
+    :class="{ 'model-icon-fallback--dot': !letterFits }"
+    :style="letterFits ? { width: size, height: size, fontSize: `${letterPx}px` } : { width: size, height: size }"
+    aria-hidden="true"
+  >{{ letterFits ? fallbackText : '' }}</span>
 </template>
 
 <script setup lang="ts">
@@ -159,6 +163,19 @@ const iconData: Record<string, IconData> = {
 
 const fallbackText = computed(() => props.model.charAt(0).toUpperCase())
 
+/*
+ * Round 10: a model with no icon of its own shows its first letter only when the tile is big enough for a 12px letter
+ * (no visible text under 12px); a smaller tile (the whitelist's 14px and 18px chips) shows a quiet neutral dot instead.
+ * The model's name is always written next to it, so nothing is lost.
+ */
+const LETTER_MIN_TILE = 22
+const sizePx = computed(() => {
+  const n = parseFloat(props.size)
+  return Number.isFinite(n) ? n : 18
+})
+const letterFits = computed(() => sizePx.value >= LETTER_MIN_TILE)
+const letterPx = computed(() => Math.max(12, Math.round(sizePx.value * 0.55)))
+
 const iconKey = computed(() => {
   const modelLower = props.model.toLowerCase()
 
@@ -265,14 +282,19 @@ const iconInfo = computed(() => iconKey.value ? iconData[iconKey.value] : null)
 .model-icon {
   flex-shrink: 0;
 }
+/* No brand of its own: neutral, not a coloured gradient tile. */
 .model-icon-fallback {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
-  color: white;
+  border-radius: var(--r-tag);
+  background: color-mix(in oklab, var(--ink-1) 8%, transparent);
+  color: var(--ink-2);
   font-weight: 600;
+  line-height: 1;
   flex-shrink: 0;
+}
+.model-icon-fallback--dot {
+  background: radial-gradient(circle, var(--ink-4) 0 3px, transparent 3.5px);
 }
 </style>

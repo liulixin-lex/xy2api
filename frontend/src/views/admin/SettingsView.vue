@@ -1022,7 +1022,7 @@
                       <input
                         v-model="registrationEmailSuffixWhitelistDraft"
                         type="text"
-                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-gray-400 dark:text-white dark:placeholder:text-gray-500"
+                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-white"
                         :placeholder="
                           t(
                             'admin.settings.registration.emailSuffixWhitelistPlaceholder',
@@ -1086,22 +1086,20 @@
                   </p>
               </SettingsRow>
 
-              <!-- Passkey sign-in: the switch, and under it what the deployment has configured. A field row, not a
-                   switch row: on a narrow sheet a switch row keeps its label beside an auto-wide control, and this
-                   control holds paragraphs, so the label would be squeezed to one character a line. -->
+              <!-- Passkey sign-in: the switch, and under it what the deployment has configured (on a narrow sheet the
+                   switch and its paragraphs go under the label as a whole: SettingsRow). -->
               <SettingsRow
                 :label='t("admin.settings.security.passkey")'
                 :hint='t("admin.settings.security.passkeyHint")'
-                class="set-row--switch-block"
+                control="switch"
+                class="set-passkey"
                 data-testid="passkey-settings"
               >
-                <div class="set-switch-line">
-                  <Toggle
-                    v-model="form.passkey_enabled"
-                    data-testid="passkey-toggle"
-                    :disabled="!form.passkey_configured"
-                  />
-                </div>
+                <Toggle
+                  v-model="form.passkey_enabled"
+                  data-testid="passkey-toggle"
+                  :disabled="!form.passkey_configured"
+                />
                 <dl class="set-meta set-kv" data-testid="passkey-config-status">
                   <div class="set-kv__state">
                     <StatusDot :tone="form.passkey_configured ? 'ok' : 'back'" />
@@ -1194,7 +1192,7 @@
                         v-model="forwardedClientIpHeaderDraft"
                         data-testid="forwarded-client-ip-headers-input"
                         type="text"
-                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-gray-400 dark:text-white dark:placeholder:text-gray-500"
+                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-white"
                         :placeholder="t('admin.settings.apiKeyAcl.forwardedClientIpHeadersPlaceholder')"
                         @keydown="handleForwardedClientIpHeaderKeydown"
                         @blur="commitForwardedClientIpHeaderDraft"
@@ -5182,7 +5180,7 @@
                           {{ entry.aff_code }}
                           <span
                             v-if="entry.aff_code_custom"
-                            class="ml-1 inline-block rounded bg-primary-100 px-1.5 py-0.5 text-[11px] font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                            class="ml-1 inline-block rounded bg-primary-100 px-1.5 py-0.5 text-[12px] font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
                           >{{ t('admin.settings.features.affiliate.customUsers.customBadge') }}</span>
                         </td>
                         <td class="px-3 py-2 text-sm">
@@ -5583,7 +5581,7 @@
                         :class="[
                           'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                           form.payment_cancel_rate_limit_enabled
-                            ? 'bg-primary-500'
+                            ? 'switch-on'
                             : 'bg-gray-300 dark:bg-dark-600',
                         ]"
                         @click="
@@ -5670,7 +5668,7 @@
                         :class="[
                           'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                           form.payment_alipay_force_qrcode
-                            ? 'bg-primary-500'
+                            ? 'switch-on'
                             : 'bg-gray-300 dark:bg-dark-600',
                         ]"
                         @click="
@@ -5699,7 +5697,7 @@
                         :class="[
                           'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                           form.payment_alipay_mobile_precreate_deep_link
-                            ? 'bg-primary-500'
+                            ? 'switch-on'
                             : 'bg-gray-300 dark:bg-dark-600',
                         ]"
                         @click="
@@ -6058,7 +6056,7 @@
                         class="sr-only peer"
                       />
                       <div
-                        class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:after:border-gray-500 peer-checked:bg-primary-600"
+                        class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:after:border-gray-500 peer-checked:switch-on"
                       ></div>
                     </label>
                     <input
@@ -10411,21 +10409,13 @@ watch(
 </script>
 
 <style scoped>
-/* A switch with paragraphs under it (Passkey): a field row whose label keeps the switch rows' line height. */
-.set-row--switch-block :deep(.set-row__k) {
-  min-height: 32px;
-}
-.set-switch-line {
-  display: flex;
-  align-items: center;
-}
 /* The deployment's state: the dot stays beside its words, which wrap after it (not the dot alone on a line). */
-.set-row--switch-block :deep(.set-kv__state) {
+.set-passkey :deep(.set-kv__state) {
   flex-wrap: nowrap;
   align-items: flex-start;
   gap: 0 8px;
 }
-.set-row--switch-block :deep(.set-kv__state > .status-dot) {
+.set-passkey :deep(.set-kv__state > .status-dot) {
   margin-top: 0.5lh;
   translate: 0 -50%;
 }

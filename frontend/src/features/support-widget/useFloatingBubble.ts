@@ -17,7 +17,18 @@ const EDGE_MARGIN_PX = 16
 const HEADER_HEIGHT_PX = 64
 export const BUBBLE_SIZE_PX = 60
 export const BUBBLE_SIZE_SMALL_PX = 56
+/** How much of a docked bubble shows at its edge (round 10): a half-moon inside the page's gutter. */
+export const BUBBLE_PEEK_PX = 12
 const SMALL_SCREEN_PX = 640
+const EASE = '200ms cubic-bezier(0.2, 0, 0, 1)'
+
+/**
+ * The width the bubble lives in: the page's own width without a classic scrollbar (Windows, Linux, macOS with scrollbars
+ * always shown), so a bubble at the right edge, and above all a docked half-moon, never sits under the scrollbar.
+ */
+function viewportWidth(): number {
+  return document.documentElement.clientWidth || window.innerWidth
+}
 
 function readSafeAreas(): { top: number; bottom: number } {
   if (typeof document === 'undefined' || !document.body) return { top: 0, bottom: 0 }
@@ -89,8 +100,10 @@ export function useFloatingBubble(leftInset: Ref<number>, reserve: Ref<BubbleRes
     width: `${size.value}px`,
     height: `${size.value}px`,
     transform: `translate3d(${Math.round(point.value.x)}px, ${Math.round(point.value.y)}px, 0)`,
-    transition: dragging.value || reducedMotion.value ? 'none' : 'transform 200ms cubic-bezier(0.2, 0, 0, 1)',
+    transition: dragging.value || reducedMotion.value ? 'none' : `transform ${EASE}, translate ${EASE}, clip-path ${EASE}`,
   }))
+  /** How far a docked bubble moves out past its edge so that only BUBBLE_PEEK_PX of it shows (signed: + to the right). */
+  const peekOut = computed(() => (side.value === 'right' ? 1 : -1) * (size.value + EDGE_MARGIN_PX - BUBBLE_PEEK_PX))
 
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary) return
@@ -131,25 +144,36 @@ export function useFloatingBubble(leftInset: Ref<number>, reserve: Ref<BubbleRes
   }
 
   function onResize() {
-    viewport.value = { width: window.innerWidth, height: window.innerHeight }
+    viewport.value = { width: viewportWidth(), height: window.innerHeight }
   }
+
+  // A scrollbar appearing or going away (the page grew or shrank) changes the width without a resize event.
+  let scrollbarWatch: ResizeObserver | null = null
 
   onMounted(() => {
     safeArea.value = readSafeAreas()
     onResize()
     window.addEventListener('resize', onResize)
     window.addEventListener('orientationchange', onResize)
+    if (typeof ResizeObserver !== 'undefined') {
+      scrollbarWatch = new ResizeObserver(() => {
+        if (viewportWidth() !== viewport.value.width) onResize()
+      })
+      scrollbarWatch.observe(document.documentElement)
+    }
   })
 
   onBeforeUnmount(() => {
     window.removeEventListener('resize', onResize)
     window.removeEventListener('orientationchange', onResize)
+    scrollbarWatch?.disconnect()
   })
 
   return {
     position,
     side,
     point,
+    peekOut,
     size,
     bounds,
     dragging,

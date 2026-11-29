@@ -253,14 +253,14 @@
     <!-- Generate: the type first, then what it needs, the code's own expiry and the count. -->
     <BaseDialog :show="showGenerateDialog" :title="t('admin.redeem.generateCodesTitle')" width="normal" @close="showGenerateDialog = false">
       <form id="redeem-generate-form" ref="generateFormRef" class="fd space-y-5" novalidate data-test="generate-form" @submit.prevent="handleGenerateCodes">
-        <div data-field="type">
+        <div class="fd-row" data-field="type">
           <label class="input-label">{{ t('admin.redeem.codeType') }}</label>
           <div>
             <UiSegmented :model-value="generateForm.type" :options="typeOptions" :aria-label="t('admin.redeem.codeType')" data-test="generate-type" @update:model-value="generateForm.type = $event as RedeemCodeType" />
             <p v-if="generateForm.type === 'invitation'" class="input-hint mt-2">{{ t('admin.redeem.invitationHint') }}</p>
           </div>
         </div>
-        <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'" data-field="value">
+        <div class="fd-row" v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'" data-field="value">
           <label class="input-label" for="redeem-generate-value">{{ generateForm.type === 'balance' ? t('admin.redeem.amount') : t('admin.redeem.columns.value') }}</label>
           <input
             id="redeem-generate-value"
@@ -273,7 +273,7 @@
           <FormIssueText :issues="issues" field="value" />
         </div>
         <template v-if="generateForm.type === 'subscription'">
-          <div data-field="group">
+          <div class="fd-row" data-field="group">
             <label class="input-label">{{ t('admin.redeem.selectGroup') }}</label>
             <Select v-model="generateForm.group_id" :options="subscriptionGroupOptions" :placeholder="t('admin.redeem.selectGroupPlaceholder')" :error="issues.is('group')" data-test="generate-group">
               <template #selected="{ option }">
@@ -299,13 +299,13 @@
             </Select>
             <FormIssueText :issues="issues" field="group" data-test="generate-group-error" />
           </div>
-          <div data-field="validity">
+          <div class="fd-row" data-field="validity">
             <label class="input-label" for="redeem-generate-validity">{{ t('admin.redeem.validityDays') }}</label>
             <input id="redeem-generate-validity" v-model.number="generateForm.validity_days" type="number" min="1" max="36500" class="input fd-num" />
             <FormIssueText :issues="issues" field="validity" />
           </div>
         </template>
-        <div data-field="expiry">
+        <div class="fd-row" data-field="expiry">
           <label class="input-label">{{ t('admin.redeem.codeExpiry') }}</label>
           <div class="grid gap-2">
             <UiSegmented :model-value="generateForm.expiry_option" :options="redeemCodeExpiryOptions" :aria-label="t('admin.redeem.codeExpiry')" data-test="generate-expiry" @update:model-value="generateForm.expiry_option = $event as RedeemCodeExpiryOption" />
@@ -323,7 +323,7 @@
           </div>
           <FormIssueText :issues="issues" field="expiry" data-test="generate-expiry-error" />
         </div>
-        <div data-field="count">
+        <div class="fd-row" data-field="count">
           <label class="input-label" for="redeem-generate-count">{{ t('admin.redeem.count') }}</label>
           <input id="redeem-generate-count" v-model.number="generateForm.count" type="number" min="1" max="100" class="input fd-num" />
           <FormIssueText :issues="issues" field="count" />
@@ -345,7 +345,7 @@
         {{ t('admin.redeem.batchUpdateTitle') }}<span class="fd-title-n num">{{ t('admin.redeemDesk.batchCount', { n: selectedCount }) }}</span>
       </template>
       <form id="redeem-batch-form" ref="batchFormRef" data-test="batch-update-form" class="fd space-y-5" novalidate @submit.prevent="handleBatchUpdate">
-        <div data-field="status">
+        <div class="fd-row" data-field="status">
           <label class="input-label fd-pick">
             <input data-test="batch-field-status" v-model="batchUpdateForm.update_status" type="checkbox" class="ld-check" />
             {{ t('admin.redeem.batchFields.status') }}
@@ -353,7 +353,7 @@
           <Select v-if="batchUpdateForm.update_status" v-model="batchUpdateForm.status" data-test="batch-status-select" :options="batchStatusOptions" />
           <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
         </div>
-        <div data-field="expires">
+        <div class="fd-row" data-field="expires">
           <label class="input-label fd-pick">
             <input v-model="batchUpdateForm.update_expires_at" type="checkbox" class="ld-check" data-test="batch-field-expires" />
             {{ t('admin.redeem.batchFields.expiresAt') }}
@@ -368,7 +368,7 @@
           </div>
           <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
         </div>
-        <div data-field="notes">
+        <div class="fd-row" data-field="notes">
           <label class="input-label fd-pick">
             <input data-test="batch-field-notes" v-model="batchUpdateForm.update_notes" type="checkbox" class="ld-check" />
             {{ t('admin.redeem.batchFields.notes') }}
@@ -383,7 +383,7 @@
           ></textarea>
           <span v-else class="fd-keep">{{ t('admin.redeemDesk.batchKeep') }}</span>
         </div>
-        <div data-field="group">
+        <div class="fd-row" data-field="group">
           <label class="input-label fd-pick">
             <input v-model="batchUpdateForm.update_group_id" type="checkbox" class="ld-check" data-test="batch-field-group" />
             {{ t('admin.redeem.batchFields.group') }}

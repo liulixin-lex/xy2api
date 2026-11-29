@@ -7,7 +7,7 @@
     @close="handleClose"
   >
     <form id="import-proxy-data-form" class="fd space-y-4" @submit.prevent="handleImport">
-      <div>
+      <div class="fd-row">
         <label class="input-label">
           {{ t('admin.proxies.dataImportFile') }}
           <UiHint :text="`${t('admin.proxies.dataImportHint')}\n${t('admin.proxies.dataImportWarning')}`" />

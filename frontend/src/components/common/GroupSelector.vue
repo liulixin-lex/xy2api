@@ -13,7 +13,7 @@
         v-model="searchText"
         type="text"
         :placeholder="t('common.searchPlaceholder')"
-        class="flex-1 bg-transparent text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none dark:text-gray-100 dark:placeholder:text-dark-400"
+        class="flex-1 bg-transparent text-sm text-gray-900 placeholder:text-(--ink-placeholder) focus:outline-none dark:text-gray-100"
       />
       <GroupCategoryTabs v-if="categoryTabList.length" :tabs="categoryTabList" :active-id="activeCategoryId" @toggle="toggleCategoryTab" />
     </div>

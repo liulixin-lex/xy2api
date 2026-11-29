@@ -162,29 +162,29 @@
       @close="closeEdit"
     >
       <form id="announcement-form" class="fd ann-form" @submit.prevent="handleSave">
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-title">{{ t('admin.announcements.form.title') }}</label>
           <input id="ann-f-title" v-model="form.title" type="text" class="input" required data-test="ann-form-title" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-content">{{ t('admin.announcements.form.content') }}</label>
           <textarea id="ann-f-content" v-model="form.content" rows="6" class="input" required data-test="ann-form-content"></textarea>
         </div>
-        <div>
+        <div class="fd-row">
           <span class="input-label">{{ t('admin.announcements.form.status') }}</span>
           <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.announcements.form.status')" class="ann-form__seg" />
         </div>
-        <div>
+        <div class="fd-row">
           <span class="input-label">{{ t('admin.announcements.form.notifyMode') }}</span>
           <UiSegmented v-model="form.notify_mode" size="sm" :options="notifyModeOptions" :aria-label="t('admin.announcements.form.notifyMode')" class="ann-form__seg" />
           <p class="input-hint">{{ t('admin.announcements.form.notifyModeHint') }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-starts">{{ t('admin.announcements.form.startsAt') }}</label>
           <input id="ann-f-starts" v-model="form.starts_at_str" type="datetime-local" max="9999-12-31T23:59" class="input input--num ann-form__time" />
           <p class="input-hint">{{ t('admin.announcements.form.startsAtHint') }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-ends">{{ t('admin.announcements.form.endsAt') }}</label>
           <input id="ann-f-ends" v-model="form.ends_at_str" type="datetime-local" max="9999-12-31T23:59" class="input input--num ann-form__time" />
           <p class="input-hint">{{ t('admin.announcements.form.endsAtHint') }}</p>

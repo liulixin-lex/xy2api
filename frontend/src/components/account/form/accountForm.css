@@ -232,8 +232,9 @@
   position: absolute;
   inset: -9px -6px;
 }
-:is(.afd, .afd-skin) .afd-switch.bg-primary-600 {
-  background: var(--accent);
+/* On is a state, so the success green (style.css switch-on, the kit's .tgl), not the brand orange. */
+:is(.afd, .afd-skin) .afd-switch.switch-on {
+  background: var(--ok);
 }
 :is(.afd, .afd-skin) .afd-switch:focus-visible {
   outline: 2px solid var(--focus-ring);

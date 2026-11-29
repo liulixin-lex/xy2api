@@ -505,10 +505,6 @@ onMounted(() => {
 .ld-table :deep(.cd-wrap) {
   --cd-wrap: 160px;
 }
-/* The search names three things; it takes the room its placeholder needs. */
-.aff-tools :deep(.ld-search) {
-  width: 264px;
-}
 .aff-dates {
   display: inline-flex;
   align-items: center;

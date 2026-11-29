@@ -3,8 +3,7 @@
  * with :has() selector lists, which the production minifier rewrote (see styles/__tests__/cssTarget.review10.spec.ts)
  * and which a nested label/hint block could turn into a second grid (the account dialog's one-character columns).
  * A field is now ".fd-row" (label, then control), a switch row ".fd-row fd-row--switch", a loose block in the control
- * column ".fd-indent"; these are plain class rules. The old inference stays for forms not yet marked up, never on a
- * marked row or inside one, and keeps its old specificity.
+ * column ".fd-indent"; these are plain class rules. T8 marked up the remaining forms and removed the inference.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -43,12 +42,8 @@ describe('formDialog.css explicit rows (round 10)', () => {
     expect(explicit.some((s) => s.includes(':has('))).toBe(false)
   })
 
-  it('never infers a grid on a marked row or inside one, at the old specificity', () => {
-    const inferred = all.filter((s) => s.includes(':has('))
-    expect(inferred.length).toBeGreaterThan(0)
-    for (const list of inferred) {
-      for (const sel of list.split(/,(?![^(]*\))/)) expect(sel, sel).toContain(':where(:not(.fd-row, .fd-row *))')
-    }
+  it('infers nothing: every form is marked up (T8 removed the :has() inference)', () => {
+    expect(all.some((s) => s.includes(':has('))).toBe(false)
   })
 
   it('keeps the explicit selectors as written through the production minifier', () => {
@@ -58,7 +53,7 @@ describe('formDialog.css explicit rows (round 10)', () => {
     for (const want of ['.fd .fd-row{', '.fd .fd-row>:not(:first-child){', '.fd .fd-row--switch>:nth-child(n+3){', '.fd .fd-indent{']) {
       expect(out).toContain(want)
     }
-    expect(out).toContain(':where(:not(.fd-row,.fd-row *)):has(')
+    expect(out).not.toContain(':has(')
     expect(out).not.toMatch(/:is\([^)]*fd-row/)
   })
 })

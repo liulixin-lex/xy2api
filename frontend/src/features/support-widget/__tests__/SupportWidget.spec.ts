@@ -289,3 +289,85 @@ describe('support bubble drag', () => {
     wrapper.unmount()
   })
 })
+
+// Round 10 (T8): the bubble used to rest over the page (a table's last row, a pager, a row's actions). At rest it now
+// docks to its edge as a 12px half-moon inside the page's gutter; it comes out under the pointer, on keyboard focus,
+// while dragged, while the chat is open and while something is unread. A click on the half-moon still opens the chat.
+describe('support bubble docks at rest (round 10)', () => {
+  const peek = (el: Element) => (el as HTMLElement).style.getPropertyValue('--peek-out')
+
+  it('rests docked on the right, 12px showing, and comes out while the chat is open', async () => {
+    const wrapper = mountWidget()
+    const bubble = wrapper.get('[data-testid="support-bubble"]')
+    expect(bubble.classes()).toContain('is-docked')
+    expect(bubble.classes()).not.toContain('is-left')
+    expect(peek(bubble.element)).toBe(`${60 + 16 - 12}px`)
+    await click(bubble.element, 1)
+    expect(bubble.attributes('aria-expanded')).toBe('true')
+    expect(bubble.classes()).not.toContain('is-docked')
+    await click(bubble.element, 1)
+    expect(bubble.classes()).toContain('is-docked')
+    wrapper.unmount()
+  })
+
+  it('stays out while something is unread', async () => {
+    setAuth(true)
+    const wrapper = mountWidget()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="support-bubble-badge"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="support-bubble"]').classes()).not.toContain('is-docked')
+    wrapper.unmount()
+  })
+
+  it('docks to the left edge out to the left', () => {
+    localStorage.setItem(BUBBLE_STORAGE_KEY, JSON.stringify({ side: 'left', topRatio: 0.5 }))
+    const wrapper = mountWidget()
+    const bubble = wrapper.get('[data-testid="support-bubble"]')
+    expect(bubble.classes()).toEqual(expect.arrayContaining(['is-docked', 'is-left']))
+    expect(peek(bubble.element)).toBe(`-${60 + 16 - 12}px`)
+    wrapper.unmount()
+  })
+
+  it('comes out under the pointer and on keyboard focus, and its halo rests while docked', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const sfc = readFileSync(resolve(__dirname, '../SupportBubble.vue'), 'utf8')
+    const css = sfc.slice(sfc.indexOf('<style'))
+    expect(css).toMatch(/\.support-bubble\.is-docked \{\s*translate: var\(--peek-out\) 0;\s*clip-path: inset\(-24px calc\(100% - 12px\) -24px -24px\);/)
+    expect(css).toMatch(/\.support-bubble\.is-docked:focus-visible \{\s*translate: 0 0;/)
+    expect(css).toMatch(/@media \(hover: hover\) \{\s*\.support-bubble\.is-docked:hover \{\s*translate: 0 0;/)
+    expect(css).toMatch(/\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble__mark,\s*\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble-halo \{\s*opacity: 0;/)
+    expect(css).toMatch(/\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble-halo \{\s*animation-play-state: paused;/)
+    // a pointer that came out on the half-moon stays on the bubble once it has slid out (an invisible 16px bridge to
+    // the edge), so it does not slide back and forth under a still pointer
+    expect(css).toMatch(/\.support-bubble::after \{\s*content: '';\s*position: absolute;\s*top: 0;\s*right: -16px;\s*bottom: 0;\s*width: 16px;/)
+    expect(css).toMatch(/\.support-bubble\.is-left::after \{\s*right: auto;\s*left: -16px;/)
+    // the words are hidden while docked: no cut sliver of a character at the edge
+    const wrapper = mountWidget()
+    expect(wrapper.get('[data-testid="support-bubble-mark"]').classes()).toContain('support-bubble__mark')
+    wrapper.unmount()
+  })
+})
+
+// Round 10 (T8): with a classic scrollbar (Windows, Linux, macOS with scrollbars always shown) the window is wider than
+// the page: the bubble lines up with the page's right edge, so a docked half-moon is never under the scrollbar.
+describe('support bubble and a classic scrollbar (round 10)', () => {
+  let width: number
+  beforeEach(() => {
+    width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true, writable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1265, configurable: true })
+  })
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 0, configurable: true })
+  })
+
+  it('docks at the page\'s edge, left of the scrollbar', async () => {
+    const wrapper = mountWidget()
+    await flushPromises()
+    const style = wrapper.get('[data-testid="support-bubble"]').attributes('style') ?? ''
+    expect(Number(/translate3d\((-?\d+)px/.exec(style)?.[1])).toBe(1265 - 16 - 60)
+    wrapper.unmount()
+  })
+})

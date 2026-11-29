@@ -298,12 +298,14 @@
 .kpi-band { display: grid; }
 .kpi {
   box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-width: 0;
-  min-height: 166px; padding: 16px var(--cell-pad-x) 0;
+  padding: 16px var(--cell-pad-x);
   background: var(--surface-raised); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
   overflow: hidden; color: inherit; text-align: left; outline: none;
   transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
 }
 .kpi-band > .kpi:last-child { border-right: 0; }
+/* 第十轮收尾：只有带火花线的带才留 166px（火花线贴格底，padding-bottom 为 0）；没有火花线的带按内容定高，不在下面空一截 */
+.kpi-band--spark > .kpi { min-height: 166px; padding-bottom: 0; }
 .kpi[role="tab"] { cursor: pointer; }
 .kpi[role="tab"]:hover:not([aria-selected="true"]) { background: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base)); }
 .kpi[aria-selected="true"] { background: var(--surface-base); border-bottom-color: transparent; }
@@ -323,6 +325,12 @@
 .kpi__val[data-tone="err"] { color: var(--err-ink); }
 .kpi__val[data-tone="warn"] { color: var(--warn-ink); }
 .kpi__num { display: inline-flex; align-items: baseline; }
+/* 第十轮收尾：选中的指标格，大数字用该指标色的浅一档（点色与字色各半）。它与格顶的色条、下方主图的线同色，指出此刻看的是哪一项；
+   没选中的格保持中性，一条带上只有一个彩色大数字。大字（44px）只需 3:1；手机上缩到 22px，改用指标的字色本身（≥ 4.5:1）。单位仍是弱色。 */
+.kpi-band:not(.is-skeleton) > .kpi[data-metric][aria-selected="true"] .kpi__val:not([data-tone]) .kpi__num .n { color: color-mix(in oklab, var(--c) 50%, var(--c-ink, var(--c))); }
+@media (max-width: 767px) {
+  .kpi-band:not(.is-skeleton) > .kpi[data-metric][aria-selected="true"] .kpi__val:not([data-tone]) .kpi__num .n { color: var(--c-ink, var(--c)); }
+}
 .kpi__of { margin-left: .4em !important; }
 .kpi__sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
 .kpi__sub > span { white-space: nowrap; }
@@ -332,7 +340,7 @@
 .kpi__sub .is-static,
 .kpi__sub .is-static b,
 .kpi__sub .is-static [class] { color: var(--ink-3); }
-.kpi__q { color: var(--ink-3); margin-left: 4px; font-size: 11.5px; font-family: var(--font-ui); letter-spacing: 0; }
+.kpi__q { color: var(--ink-3); margin-left: 4px; font-size: var(--fs-micro); font-family: var(--font-ui); letter-spacing: 0; }
 .kpi__spark { display: block; height: 44px; width: calc(100% + 2 * var(--cell-pad-x)); margin: auto calc(-1 * var(--cell-pad-x)) 0; padding-top: 10px; box-sizing: content-box; transition: opacity var(--motion-base) var(--ease-out); }
 .kpi[aria-selected="false"] .kpi__spark { opacity: .6; }
 .kpi[aria-selected="false"] .xy-area { opacity: 0; }
