@@ -1,8 +1,8 @@
 <template>
   <AppLayout>
-    <!-- The floating bar (batch 3): the two views as tabs; on the configuration, the settings page's "unsaved" capsule,
-         reset and save. -->
-    <PageBar>
+    <!-- The floating bar (batch 3): the two views as tabs. The events: the chosen filters as chips, refresh, and the
+         bulk bar while events are checked. The configuration: the settings page's "unsaved" capsule, reset and save. -->
+    <PageBar :bulk="bulkOn">
       <template v-if="!(loadErrors.config && !draft)" #scope>
         <div class="pa-tabs" v-roving-tabs role="tablist" :aria-label="t('admin.promptAudit.title')">
           <button
@@ -20,22 +20,35 @@
           </button>
         </div>
       </template>
-      <template v-if="draft && activeTab === 'config' && superOnly" #actions>
+      <template v-if="activeTab === 'events' && !phone && barChips.length" #filters>
+        <AccountBarChips :chips="barChips" @remove="removeBarChip" />
+      </template>
+      <template v-if="activeTab === 'events'" #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :loading="loading.events" :label="t('common.refresh')" data-test="events-refresh" @click="loadEvents" />
+      </template>
+      <template v-else-if="draft && activeTab === 'config' && superOnly" #actions>
         <span v-if="dirty" class="pa-dirty" role="status" data-test="settings-dirty"><i class="pa-dirty__dot" aria-hidden="true"></i>{{ t('admin.promptAudit.saveBar.dirty') }}</span>
         <UiButton variant="ghost" :disabled="!dirty || loading.saving" :label="t('common.reset')" @click="resetDraft" />
         <UiButton variant="primary" icon="check" class="btn--foldable" :loading="loading.saving" :disabled="!dirty || loading.saving" :label="loading.saving ? t('common.saving') : t('common.save')" data-test="save-config" @click="saveConfig" />
       </template>
+      <template v-if="bulkOn" #bulk>
+        <UiBulkBar :count="selectedEventIds.length" data-test="events-bulk-bar" @clear="selectedEventIds = []">
+          <button type="button" class="btn btn--ghost btn--sm pa-bulk__danger" :disabled="loading.deleting" data-test="delete-batch" @click="requestBatchDelete">
+            <Icon name="trash" size="sm" />{{ t('common.delete') }}
+          </button>
+        </UiBulkBar>
+      </template>
     </PageBar>
 
-    <div class="pa set-desk">
+    <div class="pa">
       <div v-if="loadErrors.config && !draft" role="alert" class="paper"><div class="pa-sec pa-error">
         <p>{{ loadErrors.config }}</p>
         <UiButton variant="secondary" size="sm" :label="t('admin.promptAudit.actions.retry')" @click="loadConfig" />
       </div></div>
 
       <template v-else>
-        <div v-show="activeTab === 'config'" class="pa-panel" data-test="tab-panel-config">
-          <!-- The run switches (they were the old bottom bar's), then the runtime, the endpoints, the policy. -->
+        <div v-show="activeTab === 'config'" class="pa-panel pa-panel--desk" data-test="tab-panel-config">
+          <!-- The settings desk (3B): the run switches, then the runtime, the node pool and the policy, a paper each. -->
           <SettingsSection v-if="draft" :title="t('admin.promptAudit.tabs.config')" class="pa-switches">
             <template #actions>
               <span class="pa-ver ld-num">{{ t('admin.promptAudit.configVersion', { version: draft.config_version }) }}<template v-if="savedAt(draft.updated_at)"><span class="ld-sep">·</span>{{ formatDate(draft.updated_at) }}</template></span>
@@ -43,7 +56,7 @@
             <SettingsRow :label="t('admin.promptAudit.saveBar.enabled')" control="switch">
               <UiSwitch :model-value="draft.enabled" :disabled="!superOnly" :aria-label="t('admin.promptAudit.saveBar.enabled')" data-test="enabled-toggle" @update:model-value="setEnabled" />
             </SettingsRow>
-            <SettingsRow :label="t('admin.promptAudit.saveBar.blocking')" control="switch">
+            <SettingsRow :label="t('admin.promptAudit.saveBar.blocking')" :hint="t('admin.promptAudit.blockingConfirm.message')" control="switch">
               <UiSwitch :model-value="draft.blocking_enabled" :disabled="!superOnly || !draft.enabled" :aria-label="t('admin.promptAudit.saveBar.blocking')" data-test="blocking-toggle" @update:model-value="setBlocking" />
             </SettingsRow>
             <SettingsRow :label="t('admin.promptAudit.saveBar.blockingLatestTurnOnly')" control="switch">
@@ -54,25 +67,18 @@
             </SettingsRow>
           </SettingsSection>
 
-          <section class="paper"><div class="pa-sec">
-            <RuntimeOverview :runtime="runtime" :loading="loading.runtime" :error="loadErrors.runtime" @refresh="loadRuntime" />
-          </div></section>
+          <RuntimeOverview :runtime="runtime" :loading="loading.runtime" :error="loadErrors.runtime" @refresh="loadRuntime" />
 
           <template v-if="draft">
-            <section class="paper"><div class="pa-sec">
-              <EndpointPool
-                :endpoints="draft.endpoints"
-                :probe-results="probeResults"
-                :probing-ids="probingIds"
-                :readonly="!superOnly"
-                @update:endpoints="updateEndpoints"
-                @probe="runProbe"
-              />
-            </div></section>
-            <section class="paper"><div class="pa-sec">
-              <p v-if="loadErrors.groups" role="alert" class="pa-warn"><StatusDot tone="back" />{{ loadErrors.groups }}</p>
-              <PolicyPanel :draft="draft" :groups="groups" @update:draft="replaceDraft" />
-            </div></section>
+            <EndpointPool
+              :endpoints="draft.endpoints"
+              :probe-results="probeResults"
+              :probing-ids="probingIds"
+              :readonly="!superOnly"
+              @update:endpoints="updateEndpoints"
+              @probe="runProbe"
+            />
+            <PolicyPanel :draft="draft" :groups="groups" :groups-error="loadErrors.groups" @update:draft="replaceDraft" />
           </template>
 
         </div>
@@ -82,28 +88,26 @@
             <span class="ld-state"><StatusDot tone="back" />{{ t('admin.promptAudit.events.passEventsDisabled') }}</span>
             <UiButton variant="secondary" size="sm" :label="t('admin.promptAudit.events.openConfiguration')" @click="activeTab = 'config'" />
           </div></div>
-          <section class="paper"><div class="pa-sec">
-            <EventWorkspace
-              :events="events.items"
-              :total="events.total"
-              :page="events.page"
-              :page-size="events.page_size"
-              :filters="filters"
-              :selected-ids="selectedEventIds"
-              :loading="loading.events"
-              :error="loadErrors.events"
-              :can-delete="superOnly"
-              @filters-change="handleFiltersChanged"
-              @search="applyEventFilters"
-              @selection="selectedEventIds = $event"
-              @page="changePage"
-              @page-size="changePageSize"
-              @view="openEvent"
-              @delete="requestSingleDelete"
-              @batch-delete="requestBatchDelete"
-              @preview-delete="requestFilterDeletePreview"
-            />
-          </div></section>
+          <EventWorkspace
+            :events="events.items"
+            :total="events.total"
+            :page="events.page"
+            :page-size="events.page_size"
+            :filters="filters"
+            :selected-ids="selectedEventIds"
+            :loading="loading.events"
+            :error="loadErrors.events"
+            :can-delete="superOnly"
+            :active-id="drawer.open ? drawer.id : null"
+            @filters-change="handleFiltersChanged"
+            @search="applyEventFilters"
+            @selection="selectedEventIds = $event"
+            @page="changePage"
+            @page-size="changePageSize"
+            @view="openEvent"
+            @delete="requestSingleDelete"
+            @preview-delete="requestFilterDeletePreview"
+          />
         </div>
       </template>
     </div>
@@ -137,12 +141,21 @@
       @confirm="confirmFilterDelete"
       @criteria-change="clearDeletePreview"
     />
-    <EventDetailDialog :show="showEventDetail" :event="activeEvent" :loading="loading.detail" @close="closeEventDetail" />
+    <EventDetailDrawer
+      :open="drawer.open"
+      :event="activeEvent"
+      :loading="loading.detail"
+      :ids="eventIds"
+      :current-id="drawer.id"
+      @update:open="(open: boolean) => (open ? null : closeEventDetail())"
+      @navigate="openEvent"
+    />
   </AppLayout>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -151,9 +164,13 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
+import UiBulkBar from '@/components/ui/UiBulkBar.vue'
+import Icon from '@/components/icons/Icon.vue'
+import AccountBarChips from '@/components/admin/account/table/AccountBarChips.vue'
 import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
 import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
 import '@/views/admin/settings/desk/desk.css'
+import { eventFilterChips, withoutChip, type EventFilterChip } from './eventFilters'
 import '@/components/admin/listDesk/listDesk.css'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
@@ -161,7 +178,7 @@ import RuntimeOverview from './components/RuntimeOverview.vue'
 import EndpointPool from './components/EndpointPool.vue'
 import PolicyPanel from './components/PolicyPanel.vue'
 import EventWorkspace from './components/EventWorkspace.vue'
-import EventDetailDialog from './components/EventDetailDialog.vue'
+import EventDetailDrawer from './components/EventDetailDrawer.vue'
 import FilterDeleteDialog from './components/FilterDeleteDialog.vue'
 import promptAuditAPI from './api'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -186,6 +203,9 @@ const adminAccess = useAdminAccessStore()
 const superOnly = computed(() => !adminAccess.isOperator)
 type PromptAuditPageTab = 'config' | 'events'
 const activeTab = ref<PromptAuditPageTab>('events')
+/** Below 768 the bar's filter chips give way to the events' own phone tool row; the configuration's actions stay in the bar. */
+const wideBar = useMediaQuery('(min-width: 768px)')
+const phone = computed(() => !wideBar.value)
 /** A configuration never saved carries Go's zero time (0001-01-01): no time to show then. */
 const savedAt = (value?: string | null) => !!value && !value.startsWith('0001-')
 const pageTabs = computed(() => [
@@ -201,7 +221,7 @@ const filters = ref<PromptEventFilters>(emptyEventFilters())
 const appliedFilters = ref<PromptEventFilters>(emptyEventFilters())
 const selectedEventIds = ref<number[]>([])
 const activeEvent = ref<PromptAuditEvent | null>(null)
-const showEventDetail = ref(false)
+const drawer = reactive<{ open: boolean; id: number | null }>({ open: false, id: null })
 const probeResults = reactive<Record<string, PromptProbeResult>>({})
 const probingIds = ref<string[]>([])
 const showFilterDelete = ref(false)
@@ -332,15 +352,34 @@ function applyEventFilters(value: PromptEventFilters) {
 }
 function changePage(value: number) { events.page = value; void loadEvents() }
 function changePageSize(value: number) { events.page_size = value; events.page = 1; void loadEvents() }
+/** A row opens its event in the drawer (read from the event's own endpoint); previous / next walk the page. */
+let detailSeq = 0
 async function openEvent(id: number) {
-  showEventDetail.value = true
+  const mine = ++detailSeq
+  drawer.id = id
+  drawer.open = true
   loading.detail = true
   activeEvent.value = null
-  try { activeEvent.value = await promptAuditAPI.getEvent(id) }
-  catch (error) { appStore.showError(errorMessage(error, 'admin.promptAudit.errors.loadDetail')); showEventDetail.value = false }
-  finally { loading.detail = false }
+  try {
+    const event = await promptAuditAPI.getEvent(id)
+    if (mine === detailSeq) activeEvent.value = event
+  } catch (error) {
+    if (mine !== detailSeq) return
+    appStore.showError(errorMessage(error, 'admin.promptAudit.errors.loadDetail'))
+    closeEventDetail()
+  } finally {
+    if (mine === detailSeq) loading.detail = false
+  }
 }
-function closeEventDetail() { showEventDetail.value = false; activeEvent.value = null }
+function closeEventDetail() { drawer.open = false; activeEvent.value = null }
+const eventIds = computed(() => events.items.map((event) => event.id))
+
+/* The events' bulk bar and the bar's filter chips (from 768px). */
+const bulkOn = computed(() => activeTab.value === 'events' && superOnly.value && selectedEventIds.value.length > 0)
+const barChips = computed(() => eventFilterChips(filters.value, t))
+function removeBarChip(key: string) {
+  applyEventFilters(withoutChip(filters.value, key as EventFilterChip['key']))
+}
 function requestSingleDelete(id: number) { deleteRequest.mode = 'single'; deleteRequest.ids = [id] }
 function requestBatchDelete() { if (selectedEventIds.value.length) { deleteRequest.mode = 'batch'; deleteRequest.ids = [...selectedEventIds.value] } }
 function clearDeleteRequest() { deleteRequest.mode = ''; deleteRequest.ids = [] }
@@ -410,18 +449,22 @@ onMounted(loadInitial)
 </script>
 
 <style scoped>
-/* Prompt audit (batch 3): the configuration as the settings page type (run switches as a desk section, the save in the
-   bar), the runtime, endpoints, policy and events each on a paper; the older markup inside reaches the theme's state
-   inks and square corners through the settings desk's token bridge (.set-desk, desk.css). */
-.pa {
-  max-width: 1600px;
-  margin: 0 auto;
-}
+/* Prompt audit (batch 3): the events as the list page type (EventWorkspace), the configuration as the settings page
+   type — the run switches, the runtime, the node pool and the policy, a desk section each, the save in the bar. */
 .pa-panel {
   display: grid;
   /* One column no wider than the page: the events table scrolls inside its paper, never the page. */
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+/* The configuration reads as the settings page: its papers at most 1280 wide, centred, spaced by the desk itself. */
+.pa-panel--desk {
+  display: block;
+  max-width: 1280px;
+  margin: 0 auto;
+}
+.pa-bulk__danger {
+  color: var(--err-ink);
 }
 .pa-sec {
   padding: 4px 24px 20px;
@@ -436,14 +479,6 @@ onMounted(loadInitial)
 }
 .pa-error p {
   margin: 0;
-}
-.pa-warn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 16px 0 0;
-  color: var(--warn-ink);
-  font-size: var(--fs-small);
 }
 .pa-notice {
   display: flex;

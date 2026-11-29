@@ -34,7 +34,9 @@ describe('Prompt Audit integration surface', () => {
     const events = read('../components/EventWorkspace.vue')
     expect(endpoint).toContain('aria-label')
     expect(events).toContain('aria-label')
-    expect(events).toContain('overflow-x-auto')
-    expect(events).toContain('sm:grid-cols-2')
+    // The events are the list page type: the tool row, the shared table, the shared pager.
+    expect(events).toContain('<ListToolRow')
+    expect(events).toContain('<DataTable')
+    expect(events).toContain('<Pagination')
   })
 })

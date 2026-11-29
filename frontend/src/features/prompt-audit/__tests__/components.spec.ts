@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
-import { mount } from '@vue/test-utils'
+import { defineComponent, nextTick } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import Select from '@/components/common/Select.vue'
 import EndpointPool from '../components/EndpointPool.vue'
 import PolicyPanel from '../components/PolicyPanel.vue'
 import EventWorkspace from '../components/EventWorkspace.vue'
-import EventDetailDialog from '../components/EventDetailDialog.vue'
+import EventDetailDrawer from '../components/EventDetailDrawer.vue'
 import FilterDeleteDialog from '../components/FilterDeleteDialog.vue'
 import type { PromptAuditDraft, PromptAuditEndpointDraft, PromptAuditEvent, PromptEventFilters } from '../types'
 import { emptyEventFilters, resolveDeleteRangeFilters, SCANNER_CATALOG } from '../viewModel'
 
+const toast = vi.hoisted(() => ({ showError: vi.fn(), showSuccess: vi.fn() }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => toast }))
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
   return { ...actual, useI18n: () => ({ locale: { value: 'en' }, t: (key: string, params?: Record<string, unknown>) => key.replace(/\{(\w+)\}/g, (_, token) => String(params?.[token] ?? `{${token}}`)) }) }
@@ -16,6 +19,8 @@ vi.mock('vue-i18n', async () => {
 
 const DialogStub = defineComponent({ props: ['show', 'title'], emits: ['close'], template: '<div v-if="show" data-test="dialog"><slot /><slot name="footer" /></div>' })
 const PaginationStub = defineComponent({ props: ['total', 'page', 'pageSize'], emits: ['update:page', 'update:pageSize'], template: '<div data-test="pagination" />' })
+const DrawerStub = defineComponent({ props: ['open'], emits: ['update:open', 'prev', 'next'], template: '<div v-if="open" data-test="drawer"><slot name="title" /><slot name="header" /><slot name="tabs" /><slot /></div>' })
+const MenuStub = defineComponent({ props: ['open', 'items'], emits: ['update:open', 'select'], template: '<div v-if="open" data-test="menu"><button v-for="item in items" :key="item.key" :data-test="`menu-${item.key}`" @click="$emit(\'select\', item)">{{ item.label }}</button></div>' })
 
 const endpoint = (): PromptAuditEndpointDraft => ({
   id: 'guard-1', name: 'Guard One', protocol: 'openai_compatible', base_url: 'http://127.0.0.1:8000',
@@ -23,8 +28,18 @@ const endpoint = (): PromptAuditEndpointDraft => ({
   has_token: true, token_status: 'configured', token: '', clear_token: false,
 })
 
+const sampleEvent = (patch: Partial<PromptAuditEvent> = {}): PromptAuditEvent => ({
+  id: 1, job_id: 1, decision: 'critical', risk_level: 'critical', action: 'Block', categories: ['pii'], matched_scanners: ['pii'], scanner_scores: { pii: 1 }, scanner_evidence: { pii: 'redacted' }, scanner_backend: 'qwen3guard-openai', scanner_version: '1', guard_endpoint_id: 'guard-1', policy_id: 'priority', policy_version: 1, config_version: 1, chunk_total: 1, latency_ms: 10, issue_summaries: [], created_at: '2026-07-16T00:00:00Z',
+  snapshot: { request_id: 'req-1', user_id: 1, username: 'alice', user_email: 'alice@example.test', api_key_id: 2, api_key_name: 'alice-key', group_id: 3, group_name: 'Alpha', provider: 'openai', endpoint: '/v1/chat/completions', protocol: 'openai_chat', model: 'gpt-test', prompt_hash: 'a'.repeat(64), redacted_preview: 'redacted prompt body', full_prompt: 'complete unmasked prompt body', prompt_length: 10, message_count: 1, stage: 'http' },
+  ...patch,
+})
+
 describe('Prompt Audit components', () => {
-  beforeEach(() => vi.restoreAllMocks())
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    toast.showError.mockReset()
+    toast.showSuccess.mockReset()
+  })
 
   it('edits a saved endpoint with blank-secret keep, explicit clear, replacement, and probe actions', async () => {
     const wrapper = mount(EndpointPool, {
@@ -32,21 +47,20 @@ describe('Prompt Audit components', () => {
       global: { stubs: { BaseDialog: DialogStub } },
     })
     expect(wrapper.text()).toContain('admin.promptAudit.pool.configured')
-    const edit = wrapper.findAll('button').find((button) => button.text().includes('common.edit'))
-    expect(edit).toBeTruthy()
-    await edit!.trigger('click')
+    await wrapper.get('[data-test="endpoint-edit"]').trigger('click')
     const token = wrapper.get<HTMLInputElement>('[aria-label="admin.promptAudit.pool.apiKey"]')
     expect(token.element.value).toBe('')
     expect(token.attributes('placeholder')).toContain('admin.promptAudit.pool.keepSecret')
 
-    await wrapper.get<HTMLInputElement>('[aria-label="admin.promptAudit.pool.clearSecret"]').setValue(true)
+    // Clearing the saved key is a switch now; a new key typed after it wins over the clear.
+    await wrapper.get('[data-test="endpoint-clear-token"]').trigger('click')
+    expect(wrapper.get('[data-test="endpoint-clear-token"]').attributes('aria-checked')).toBe('true')
     await token.setValue('replacement-canary')
     await wrapper.get('[data-test="save-endpoint"]').trigger('click')
     const updated = wrapper.emitted('update:endpoints')?.at(-1)?.[0] as PromptAuditEndpointDraft[]
     expect(updated[0]).toMatchObject({ token: 'replacement-canary', clear_token: false })
 
-    const probe = wrapper.findAll('button').find((button) => button.text().includes('admin.promptAudit.pool.probe'))
-    await probe!.trigger('click')
+    await wrapper.get('[data-test="endpoint-probe"]').trigger('click')
     expect(wrapper.emitted('probe')?.[0]?.[0]).toMatchObject({ id: 'guard-1' })
   })
 
@@ -59,8 +73,7 @@ describe('Prompt Audit components', () => {
     expect(wrapper.text()).toContain('admin.promptAudit.pool.invalid')
     expect(wrapper.text()).not.toContain('admin.promptAudit.pool.configured')
 
-    const edit = wrapper.findAll('button').find((button) => button.text().includes('common.edit'))
-    await edit!.trigger('click')
+    await wrapper.get('[data-test="endpoint-edit"]').trigger('click')
     const token = wrapper.get<HTMLInputElement>('[aria-label="admin.promptAudit.pool.apiKey"]')
     expect(token.attributes('placeholder')).toContain('admin.promptAudit.pool.reenterSecret')
   })
@@ -84,25 +97,84 @@ describe('Prompt Audit components', () => {
     expect(emitted.worker_count).toBe(6)
   })
 
-  it('keeps identity fields separate, supports selection, and opens filter deletion from the toolbar', async () => {
-    const event: PromptAuditEvent = {
-      id: 1, job_id: 1, decision: 'critical', risk_level: 'critical', action: 'Block', categories: ['pii'], matched_scanners: ['pii'], scanner_scores: { pii: 1 }, scanner_evidence: { pii: 'redacted' }, scanner_backend: 'qwen3guard-openai', scanner_version: '1', guard_endpoint_id: 'guard-1', policy_id: 'priority', policy_version: 1, config_version: 1, chunk_total: 1, latency_ms: 10, issue_summaries: [], created_at: '2026-07-16T00:00:00Z',
-      snapshot: { request_id: 'req-1', user_id: 1, username: 'alice', user_email: 'alice@example.test', api_key_id: 2, api_key_name: 'alice-key', group_id: 3, group_name: 'Alpha', provider: 'openai', endpoint: '/v1/chat/completions', protocol: 'openai_chat', model: 'gpt-test', prompt_hash: 'a'.repeat(64), redacted_preview: 'redacted preview', full_prompt: 'full prompt text', prompt_length: 10, message_count: 1, stage: 'http' },
-    }
+  it('lists events as two-line cells with copy buttons, applies filters at once and opens delete by filter from more', async () => {
+    const event = sampleEvent()
     const wrapper = mount(EventWorkspace, {
       props: { events: [event], total: 1, page: 1, pageSize: 20, filters: emptyEventFilters(), selectedIds: [], loading: false, error: '' },
-      global: { stubs: { Pagination: PaginationStub } },
+      global: { stubs: { Pagination: PaginationStub, UiMenu: MenuStub } },
     })
-    expect(wrapper.text()).toContain('alice')
-    expect(wrapper.text()).toContain('alice@example.test')
-    expect(wrapper.text()).toContain('alice-key')
-    expect(wrapper.text()).toContain('admin.promptAudit.decisions.critical · admin.promptAudit.riskLevels.critical')
+    const who = wrapper.get('[data-test="event-1"]')
+    expect(who.text()).toContain('alice')
+    expect(who.text()).toContain('alice@example.test')
+    expect(wrapper.get('[data-test="event-key-1"]').text()).toContain('alice-key')
+    expect(wrapper.get('[data-test="event-key-1"]').text()).toContain('Alpha')
+    // The old three-column "label value copy" table is gone: two lines, one copy button per value, no label column.
+    expect(who.findAll('[data-test="copy-value"]')).toHaveLength(2)
+    expect(wrapper.get('[data-test="event-key-1"]').findAll('[data-test="copy-value"]')).toHaveLength(1)
+    expect(who.text()).not.toContain('admin.promptAudit.events.email')
+    expect(wrapper.text()).toContain('admin.promptAudit.decisions.critical')
+    expect(wrapper.text()).toContain('admin.promptAudit.riskLevels.critical')
     expect(wrapper.text()).toContain('admin.promptAudit.scanners.pii')
-    expect(wrapper.get('[data-test="filter-delete"]').attributes()).not.toHaveProperty('disabled')
-    await wrapper.get('[data-test="filter-delete"]').trigger('click')
+
+    // A filter applies at once (no search button): the decision segment emits the search with it.
+    const flag = wrapper.get('[data-test="events-decision"]').findAll('button').find((button) => button.text() === 'admin.promptAudit.decisions.flag')
+    await flag!.trigger('click')
+    expect((wrapper.emitted('search')?.at(-1)?.[0] as PromptEventFilters).decision).toBe('flag')
+    expect(wrapper.emitted('filters-change')).toHaveLength(1)
+
+    await wrapper.get('[data-test="events-more"]').trigger('click')
+    await wrapper.get('[data-test="menu-filter-delete"]').trigger('click')
     expect(wrapper.emitted('preview-delete')).toHaveLength(1)
     await wrapper.get('[aria-label="admin.promptAudit.events.selectEvent"]').setValue(true)
     expect(wrapper.emitted('selection')?.at(-1)?.[0]).toEqual([1])
+    await wrapper.get('[data-test="event-delete"]').trigger('click')
+    expect(wrapper.emitted('delete')?.[0]).toEqual([1])
+    await wrapper.setProps({ canDelete: false })
+    await wrapper.get('[data-test="event-open"]').trigger('click')
+    expect(wrapper.emitted('view')?.[0]).toEqual([1])
+  })
+
+  it('copies a value in place: the button turns into a check, no toast', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mount(EventWorkspace, {
+      props: { events: [sampleEvent()], total: 1, page: 1, pageSize: 20, filters: emptyEventFilters(), selectedIds: [], loading: false, error: '' },
+      global: { stubs: { Pagination: PaginationStub, UiMenu: MenuStub } },
+    })
+    const button = wrapper.get('[data-test="event-1"] [data-test="copy-value"]')
+    await button.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('alice')
+    expect(button.classes()).toContain('is-done')
+    expect(wrapper.get('[data-test="event-1"]').text()).toContain('admin.promptDesk.copied')
+    expect(toast.showSuccess).not.toHaveBeenCalled()
+    // The copy never opens the row's drawer.
+    expect(wrapper.emitted('view')).toBeUndefined()
+  })
+
+  it('tells a missing or out-of-range node field on the field instead of silently not saving', async () => {
+    const wrapper = mount(EndpointPool, {
+      props: { endpoints: [endpoint()], probeResults: {}, probingIds: [] },
+      global: { stubs: { BaseDialog: DialogStub } },
+    })
+    await wrapper.get('[data-test="add-endpoint"]').trigger('click')
+    await wrapper.get('[aria-label="admin.promptAudit.pool.name"]').setValue('')
+    await wrapper.get('[data-test="save-endpoint"]').trigger('click')
+    // No layout in the test environment: the field's message falls back to the toast.
+    expect(toast.showError).toHaveBeenLastCalledWith('admin.promptDesk.required')
+    await wrapper.get('[aria-label="admin.promptAudit.pool.name"]').setValue('Guard Two')
+    await wrapper.get('[aria-label="admin.promptAudit.pool.id"]').setValue('guard-1')
+    await wrapper.get('[data-test="save-endpoint"]').trigger('click')
+    expect(toast.showError).toHaveBeenLastCalledWith('admin.promptDesk.duplicateId')
+    await wrapper.get('[aria-label="admin.promptAudit.pool.id"]').setValue('guard-2')
+    await wrapper.get('[aria-label="admin.promptAudit.pool.timeout"]').setValue('50')
+    await wrapper.get('[data-test="save-endpoint"]').trigger('click')
+    expect(toast.showError).toHaveBeenLastCalledWith('admin.promptDesk.between')
+    expect(wrapper.emitted('update:endpoints')).toBeUndefined()
+    await wrapper.get('[aria-label="admin.promptAudit.pool.timeout"]').setValue('3000')
+    await wrapper.get('[data-test="save-endpoint"]').trigger('click')
+    const saved = wrapper.emitted('update:endpoints')?.at(-1)?.[0] as PromptAuditEndpointDraft[]
+    expect(saved.map((item) => item.id)).toEqual(['guard-1', 'guard-2'])
   })
 
   it('resolves delete range presets to an epoch start and a cutoff end', () => {
@@ -136,7 +208,8 @@ describe('Prompt Audit components', () => {
 
     await wrapper.get('[data-test="range-preset-30d"]').setValue()
     expect(wrapper.emitted('criteria-change')?.length).toBeGreaterThan(0)
-    await wrapper.get('[data-test="delete-risk"]').setValue('high')
+    wrapper.getComponent<typeof Select>('[data-test="delete-risk"]').vm.$emit('update:modelValue', 'high')
+    await nextTick()
     await wrapper.get('[data-test="run-delete-preview"]').trigger('click')
     const presetPreview = wrapper.emitted('preview')?.at(-1)?.[0] as PromptEventFilters
     expect(presetPreview.risk_level).toBe('high')
@@ -197,18 +270,15 @@ describe('Prompt Audit components', () => {
     })
     expect(wrapper.get<HTMLInputElement>('[data-test="range-preset-custom"]').element.checked).toBe(true)
     expect(wrapper.get<HTMLInputElement>('[data-test="custom-range"] [aria-label="admin.promptAudit.events.startAt"]').element.value).toBe('2026-07-01T00:00')
-    expect(wrapper.get<HTMLSelectElement>('[data-test="delete-decision"]').element.value).toBe('critical')
+    expect(wrapper.getComponent<typeof Select>('[data-test="delete-decision"]').props('modelValue')).toBe('critical')
     expect(wrapper.get('[data-test="run-delete-preview"]').attributes()).not.toHaveProperty('disabled')
   })
 
-  it('shows the full unredacted prompt and structured guard return on the risks tab', async () => {
-    const event: PromptAuditEvent = {
-      id: 1, job_id: 1, decision: 'critical', risk_level: 'critical', action: 'Block',
+  it('opens an event in the drawer: the full prompt on the summary, the issues and the guard return on the risks tab', async () => {
+    const event = sampleEvent({
       categories: ['sexual_content_or_sexual_acts'], matched_scanners: ['sexual_content_or_sexual_acts'],
       scanner_scores: { sexual_content_or_sexual_acts: 1 },
       scanner_evidence: { sexual_content_or_sexual_acts: 'Sexual Content or Sexual Acts' },
-      scanner_backend: 'qwen3guard-openai', scanner_version: 'qwen3guard', guard_endpoint_id: 'guard-1',
-      policy_id: 'priority', policy_version: 1, config_version: 1, chunk_total: 1, latency_ms: 12,
       issue_summaries: [{
         category: 'sexual_content_or_sexual_acts', scanner_id: 'sexual_content_or_sexual_acts',
         title: '性内容或性行为', description: 'Sexual content or sexual acts', severity: 'critical',
@@ -216,56 +286,32 @@ describe('Prompt Audit components', () => {
         code: 'prompt_audit_sexual_content_or_sexual_acts', score: 1,
         evidence: 'Sexual Content or Sexual Acts', evidence_hash: 'abc',
       }],
-      created_at: '2026-07-16T00:00:00Z',
-      snapshot: {
-        request_id: 'req-1', user_id: 1, username: 'alice', user_email: 'alice@example.test',
-        api_key_id: 2, api_key_name: 'alice-key', group_id: 3, group_name: 'Alpha', provider: 'openai',
-        endpoint: '/v1/chat/completions', protocol: 'openai_chat', model: 'gpt-test',
-        prompt_hash: 'a'.repeat(64), redacted_preview: 'redacted prompt body', full_prompt: 'complete unmasked prompt body', prompt_length: 20,
-        message_count: 1, stage: 'http',
-      },
-    }
-    const wrapper = mount(EventDetailDialog, {
-      props: { show: true, event, loading: false },
-      global: { stubs: { BaseDialog: DialogStub } },
     })
-    const panel = wrapper.get('[data-test="event-detail-tab-panel"]')
-    expect(panel.classes()).toContain('h-[min(62vh,36rem)]')
-    expect(panel.classes()).toContain('overflow-y-auto')
+    const wrapper = mount(EventDetailDrawer, {
+      props: { open: true, event, loading: false, ids: [1, 2], currentId: 1 },
+      global: { stubs: { UiDrawer: DrawerStub } },
+    })
+    expect(wrapper.get('[data-test="summary-prompt-full"]').text()).toContain('complete unmasked prompt body')
+    expect(wrapper.get('[data-test="summary-prompt-full"]').text()).not.toContain('redacted prompt body')
+    expect(wrapper.get('[data-test="event-drawer-head"]').text()).toContain('admin.promptAudit.decisions.critical')
 
-    const riskTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().includes('admin.promptAudit.events.tabs.risks'))
-    expect(riskTab).toBeTruthy()
-    await riskTab!.trigger('click')
-    expect(wrapper.get('[data-test="event-detail-tab-panel"]').classes()).toContain('h-[min(62vh,36rem)]')
-    expect(wrapper.get('[data-test="risk-prompt-preview"]').text()).toContain('complete unmasked prompt body')
-    expect(wrapper.get('[data-test="risk-prompt-preview"]').text()).not.toContain('redacted prompt body')
-    expect(wrapper.get('[data-test="risk-prompt-full"]').classes()).toContain('overflow-auto')
+    const risks = wrapper.get('[data-test="event-drawer-tabs"]').findAll('button').find((button) => button.text().includes('admin.promptAudit.events.tabs.risks'))
+    await risks!.trigger('click')
     expect(wrapper.get('[data-test="risk-guard-return"]').text()).toContain('"decision": "admin.promptAudit.decisions.critical"')
     expect(wrapper.get('[data-test="risk-guard-return"]').text()).toContain('admin.promptAudit.scanners.sexual_content_or_sexual_acts')
     expect(wrapper.get('[data-test="risk-issue"]').text()).toContain('admin.promptAudit.scanners.sexual_content_or_sexual_acts')
+
+    // A new event goes back to the summary.
+    await wrapper.setProps({ currentId: 2, event: { ...event, id: 2 } })
+    expect(wrapper.find('[data-test="summary-prompt-full"]').exists()).toBe(true)
   })
 
-  it('falls back to the redacted preview for events stored before full prompts were kept', async () => {
-    const event: PromptAuditEvent = {
-      id: 2, job_id: 2, decision: 'flag', risk_level: 'medium', action: 'Warn',
-      categories: ['pii'], matched_scanners: ['pii'], scanner_scores: {}, scanner_evidence: {},
-      scanner_backend: 'qwen3guard-openai', scanner_version: '1', guard_endpoint_id: 'guard-1',
-      policy_id: 'priority', policy_version: 1, config_version: 1, chunk_total: 1, latency_ms: 5,
-      issue_summaries: [], created_at: '2026-07-16T00:00:00Z',
-      snapshot: {
-        request_id: 'req-2', user_id: 1, username: 'bob', user_email: '', api_key_id: 2,
-        api_key_name: 'bob-key', group_id: 3, group_name: 'Alpha', provider: 'openai',
-        endpoint: '/v1/chat/completions', protocol: 'openai_chat', model: 'gpt-test',
-        prompt_hash: 'b'.repeat(64), redacted_preview: 'legacy redacted preview', full_prompt: '', prompt_length: 20,
-        message_count: 1, stage: 'http',
-      },
-    }
-    const wrapper = mount(EventDetailDialog, {
-      props: { show: true, event, loading: false },
-      global: { stubs: { BaseDialog: DialogStub } },
+  it('falls back to the redacted preview for events stored before full prompts were kept', () => {
+    const event = sampleEvent({ snapshot: { ...sampleEvent().snapshot, redacted_preview: 'legacy redacted preview', full_prompt: '' } })
+    const wrapper = mount(EventDetailDrawer, {
+      props: { open: true, event, loading: false, ids: [1], currentId: 1 },
+      global: { stubs: { UiDrawer: DrawerStub } },
     })
-    const riskTab = wrapper.findAll('[role="tab"]').find((tab) => tab.text().includes('admin.promptAudit.events.tabs.risks'))
-    await riskTab!.trigger('click')
-    expect(wrapper.get('[data-test="risk-prompt-full"]').text()).toContain('legacy redacted preview')
+    expect(wrapper.get('[data-test="summary-prompt-full"]').text()).toContain('legacy redacted preview')
   })
 })

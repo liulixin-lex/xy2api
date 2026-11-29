@@ -18,6 +18,7 @@ import listDesk from './listDesk'
 import commerceDesk from './commerceDesk'
 import paperDesk from './paperDesk'
 import desk3d from './desk3d'
+import desk3g from './desk3g'
 
 export default {
   ...overview,
@@ -40,4 +41,5 @@ export default {
   ...commerceDesk,
   ...paperDesk,
   ...desk3d,
+  ...desk3g,
 }
