@@ -102,7 +102,7 @@ describe('MonitorQuotaView', () => {
     expect(wrapper.text()).toContain('3.20 CNY')
   })
 
-  it('renders a truncated error state when the fetch failed', () => {
+  it('renders the whole error, wrapped, when the fetch failed', () => {
     const longError = 'x'.repeat(60)
     const wrapper = mount(MonitorQuotaView, {
       props: {
@@ -111,8 +111,7 @@ describe('MonitorQuotaView', () => {
     })
 
     const error = wrapper.get('[data-testid="monitor-quota-error"]')
-    expect(error.text()).toBe(`${'x'.repeat(48)}…`)
-    expect(error.attributes('title')).toBe(longError)
+    expect(error.text()).toBe(longError)
   })
 
   it('keeps failed snapshots from rendering tier rows', () => {

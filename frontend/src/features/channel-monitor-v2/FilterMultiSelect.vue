@@ -17,10 +17,7 @@
       :aria-label="label"
       @click="toggleOpen"
     >
-      <span
-        class="select-value min-w-0 truncate"
-        :class="compact ? 'max-w-[5.5rem] sm:max-w-[6.5rem]' : 'max-w-[11rem]'"
-      >
+      <span class="select-value whitespace-nowrap">
         {{ t('channelMonitorV2.filters.labelValue', { label, value: selectionLabel }) }}
       </span>
       <span class="select-icon shrink-0 text-gray-400 transition-transform" :class="isOpen ? 'rotate-180' : ''">
@@ -67,7 +64,7 @@
               >
                 <Icon v-if="modelValue.includes(option.value)" name="check" size="sm" class="text-primary-500" />
               </span>
-              <span class="min-w-0 flex-1 truncate">{{ option.label }}</span>
+              <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ option.label }}</span>
             </span>
             <small v-if="option.count != null" class="text-xs text-gray-400">{{ formatCount(option.count) }}</small>
           </button>
