@@ -610,14 +610,10 @@ onUnmounted(() => {
   opacity: 0.6;
 }
 
+/* Text is written in full (redesign): a long choice wraps inside the trigger, never an ellipsis. */
 .select-value {
-  @apply flex-1 text-left;
-  min-width: 0;
+  @apply min-w-0 flex-1 text-left;
   overflow-wrap: anywhere;
-}
-/* The dense sm trigger is one fixed-height line. */
-.select-trigger--sm .select-value {
-  @apply truncate;
 }
 
 .select-icon {

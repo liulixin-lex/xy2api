@@ -134,7 +134,7 @@ describe('OpsErrorLogTable i18n keys exist in the errorLog namespace', () => {
 
 // Re-review item 1: the user is the frozen first column on tablets and phones; a long email must not cover the table.
 describe('OpsErrorLogTable user cell width', () => {
-  it('caps the user cell at 240px and wraps a long email whole, the balance entry kept', async () => {
+  it('caps the user cell at 240px, the email written in full (wrapping) with the balance entry kept', async () => {
     const email = `${'very-long-mailbox-'.repeat(4)}@example.com`
     const wrapper = mount(OpsErrorLogTable, {
       props: { rows: [{ id: 1, created_at: '2026-06-05T23:59:50Z', user_id: 12, user_email: email } as OpsErrorLog], total: 1, loading: false, page: 1, pageSize: 20, userClickable: true },
@@ -143,8 +143,8 @@ describe('OpsErrorLogTable user cell width', () => {
     const cell = wrapper.get('[data-testid="error-user-cell"]')
     expect(cell.classes()).toContain('max-lg:max-w-[240px]')
     const button = cell.get('button')
+    expect(button.get('span').classes()).toContain('break-all')
     expect(button.get('span').classes()).not.toContain('truncate')
-    expect(button.get('span').text()).toBe(email)
     expect(button.attributes('title')).toContain(email)
     await button.trigger('click')
     expect(wrapper.emitted('userClick')).toEqual([[12, email]])

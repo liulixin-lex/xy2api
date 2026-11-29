@@ -77,9 +77,9 @@
               :title="`${row.user_email}\n${t('admin.usage.clickToViewBalance')}`"
               @click.stop="emit('userClick', row.user_id, row.user_email)"
             >
-              <span class="block underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere]">{{ row.user_email }}</span>
+              <span class="block whitespace-normal break-all underline decoration-dashed underline-offset-2">{{ row.user_email }}</span>
             </button>
-            <span v-else class="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ row.user_email || '-' }}</span>
+            <span v-else class="min-w-0 whitespace-normal break-all font-medium text-gray-900 dark:text-white">{{ row.user_email || '-' }}</span>
             <span class="ml-1 flex-none text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
           </div>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
@@ -130,7 +130,7 @@
         <template #cell-message="{ row }">
           <span
             v-if="row.message"
-            class="block max-w-[320px] whitespace-normal text-sm text-gray-600 [overflow-wrap:anywhere] dark:text-gray-400"
+            class="block max-w-[280px] whitespace-normal break-words text-sm text-gray-600 dark:text-gray-400"
           >{{ formatSmartMessage(row.message) || '-' }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
@@ -332,8 +332,6 @@ interface Emits {
 }
 
 const props = defineProps<Props>()
-
-/** The table's sizes plus the list's own (10), so the size select always names the current one. */
 const emit = defineEmits<Emits>()
 
 /**
