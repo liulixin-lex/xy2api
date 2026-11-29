@@ -479,14 +479,3 @@
     height: 40px;
   }
 }
-
-/* On touch the kit's menus opened from these pages (UiMenu: the groups' "more actions", a user's exclusive groups):
-   40px items, 8px apart, as the pages' own menus (mobile list plan). */
-@media (pointer: coarse) {
-  .pop--menu .menu {
-    gap: 8px;
-  }
-  .pop--menu .menu__item {
-    min-height: 40px;
-  }
-}
