@@ -584,6 +584,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 }
 .audit-action {
   min-width: 240px;
+  max-width: 440px;
+  white-space: normal;
 }
 .audit-method {
   width: 136px;
