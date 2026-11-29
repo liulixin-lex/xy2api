@@ -133,7 +133,7 @@
             </template>
             <template #cell-name="{ row }">
               <div class="acell acell--name">
-                <!-- The keyboard's way to the drawer (a row click is the mouse's): shown while it has focus. -->
+                <!-- The keyboard's way to the drawer (a row click is the mouse's): a ring round the name while focused. -->
                 <button
                   type="button"
                   class="acc-open"
@@ -142,7 +142,7 @@
                   :aria-expanded="drawer.open && drawer.id === row.id ? 'true' : 'false'"
                   data-test="row-open"
                   @click.stop="openDrawer(row)"
-                >{{ t('admin.accountsDesk.drawer.openShort') }}</button>
+                ></button>
                 <AccountNameCell :account="row" />
               </div>
             </template>
@@ -1885,32 +1885,23 @@ onUnmounted(() => cancelModalPrefetch?.())
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
-/* The row's drawer button: out of sight and out of the way until the keyboard reaches it, then a raised tag at the
-   name cell's top right corner (16-1 review item 16). */
+/* The row's drawer button (review item 16): it lies over the name cell, takes no room and no clicks (the name's link
+   and tip stay the mouse's), and when the keyboard reaches it, rings the name it opens. */
 .acell--name {
   position: relative;
 }
 .acc-open {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 1;
-  padding: 2px 8px;
-  border: 1px solid var(--line-strong);
+  inset: 2px;
+  padding: 0;
+  border: 0;
   border-radius: var(--r-ctl);
-  background: var(--surface-raised);
-  box-shadow: var(--pop-shadow);
-  color: var(--ink-1);
-  font-size: var(--fs-small);
-  line-height: 18px;
-  opacity: 0;
+  background: transparent;
   pointer-events: none;
 }
 .acc-open:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
   outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
+  outline-offset: 0;
 }
 /* The pencil at the prototype's 14px (7i-8). */
 .acc-op--edit svg {

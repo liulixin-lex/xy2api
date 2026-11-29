@@ -41,7 +41,6 @@ export default {
     },
     drawer: {
       open: 'Open the details of {name}',
-      openShort: 'Details',
       tabs: {
         overview: 'Overview',
         quality: 'Quality',

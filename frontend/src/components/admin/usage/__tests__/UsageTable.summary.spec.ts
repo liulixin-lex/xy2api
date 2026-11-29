@@ -130,7 +130,7 @@ describe('UsageTable cells', () => {
 
   // A mouse-first desktop (one with a touch screen too) shows only the time: a row click opens the detail, the cells
   // and their hover tips carry the breakdown, and the cost icon opens tier details. The keyboard reaches the detail
-  // through a button that takes no room and shows only while focused (review item 16).
+  // through a button that takes no room and rings the time while focused (review item 16).
   it.each([1280, 1920])('shows only the time on a mouse-first desktop, with a keyboard-only detail button (%ipx)', async (width) => {
     vi.restoreAllMocks()
     setMedia(width, true)

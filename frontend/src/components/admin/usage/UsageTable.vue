@@ -471,7 +471,7 @@
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
             >{{ t('usage.requestDetail.button') }}</button>
-            <!-- A mouse-first desktop opens the detail with a row click; the keyboard gets this button, shown while focused. -->
+            <!-- A mouse-first desktop opens the detail with a row click; the keyboard gets this button, a ring round the time. -->
             <button
               v-else-if="desktop"
               type="button"
@@ -481,7 +481,7 @@
               :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
-            >{{ t('usage.requestDetail.button') }}</button>
+            ></button>
           </div>
         </template>
 
@@ -925,15 +925,12 @@ const hideTokenTooltip = () => {
 <style>
 /* Admin two-line cells (redesign): ink by default, status inks only for marks and slow latency. */
 .usage-who { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-/* The keyboard's detail button on a mouse-first desktop: takes no room and stays out of sight until focused, then a
-   raised tag at the time cell's end (review item 16). */
+/* The keyboard's detail button on a mouse-first desktop (review item 16): it lies over the time cell, takes no room
+   and no clicks (a row click is the mouse's way in), and when focused rings the time it opens, covering nothing. */
 .usage-detail-quiet {
-  position: absolute; right: 0; top: 50%; z-index: 1; transform: translateY(-50%);
-  padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl);
-  background: var(--surface-raised); box-shadow: var(--pop-shadow); color: var(--ink-1);
-  font-size: var(--fs-small); line-height: 18px; opacity: 0; pointer-events: none;
+  all: unset; position: absolute; inset: -4px -6px; border-radius: var(--r-ctl); pointer-events: none;
 }
-.usage-detail-quiet:focus-visible { opacity: 1; pointer-events: auto; outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.usage-detail-quiet:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
 .usage-link {
   all: unset; position: relative; cursor: pointer; color: var(--ink-1); overflow-wrap: anywhere;
   text-decoration: underline dashed color-mix(in oklab, var(--ink-3) 70%, transparent); text-underline-offset: 3px;
