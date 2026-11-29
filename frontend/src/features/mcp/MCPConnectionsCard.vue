@@ -1,62 +1,54 @@
 <template>
-  <section v-if="visible" class="card" aria-labelledby="mcp-connections-title" :aria-busy="loading">
-    <div class="border-b border-gray-200 px-6 py-4 dark:border-dark-700">
-      <h2 id="mcp-connections-title" class="text-lg font-medium text-gray-900 dark:text-white">{{ t('mcp.connectionsTitle') }}</h2>
-      <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('mcp.connectionsDescription') }}</p>
+  <!-- A section of the profile desk: the server address to connect with, then each connected client. -->
+  <SettingsSection v-if="visible" :title="t('mcp.connectionsTitle')" :hint="t('mcp.connectionsDescription')" :aria-busy="loading" data-testid="mcp-connections">
+    <div v-if="loading" class="set-loading-row" role="status" :aria-label="t('mcp.loading')"><span class="set-spin"></span>{{ t('mcp.loading') }}</div>
+    <div v-else-if="loadError" class="pf-acts pf-fail">
+      <p role="alert" class="pf-err">{{ t('mcp.connectionsFailed') }}</p>
+      <button type="button" class="btn btn-secondary btn-sm" @click="load">{{ t('mcp.retry') }}</button>
     </div>
-    <div class="space-y-5 p-6">
-      <p v-if="loading" role="status" class="text-sm">{{ t('mcp.loading') }}</p>
-      <div v-else-if="loadError" class="space-y-3">
-        <p role="alert" class="text-sm text-red-700 dark:text-red-300">{{ t('mcp.connectionsFailed') }}</p>
-        <button type="button" class="btn btn-secondary" @click="load">{{ t('mcp.retry') }}</button>
-      </div>
-      <template v-else>
-        <div v-if="resource" class="space-y-2">
-          <p class="text-sm font-medium">{{ t('mcp.serverAddress') }}</p>
-          <div class="flex flex-wrap items-center gap-3 rounded-lg bg-gray-50 p-3 dark:bg-dark-800">
-            <code class="min-w-0 flex-1 break-all text-xs">{{ resource }}</code>
-            <button type="button" class="btn btn-secondary shrink-0" @click="copyResource">{{ copied ? t('mcp.copied') : t('mcp.copy') }}</button>
-          </div>
-          <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('mcp.connectHint') }}</p>
-          <p v-if="copyFailed" role="status" class="text-sm text-red-700 dark:text-red-300">{{ t('mcp.copyFailed') }}</p>
+    <template v-else>
+      <SettingsRow v-if="resource" :label="t('mcp.serverAddress')" :hint="t('mcp.connectHint')">
+        <div class="pf-copy">
+          <code class="pf-code">{{ resource }}</code>
+          <button type="button" class="btn btn-secondary btn-sm" @click="copyResource">{{ copied ? t('mcp.copied') : t('mcp.copy') }}</button>
         </div>
-        <p v-if="!connections.length" class="py-3 text-sm text-gray-600 dark:text-dark-300">{{ t('mcp.noConnections') }}</p>
-        <ul v-else class="divide-y divide-gray-200 dark:divide-dark-700">
-          <li v-for="connection in connections" :key="connection.id" class="py-5 first:pt-0 last:pb-0">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="min-w-0">
-                <h3 class="break-words font-medium">{{ connection.client_name || connection.client_id }}</h3>
-                <p class="mt-1 break-all font-mono text-xs text-gray-500 dark:text-dark-400">{{ connection.client_id }}</p>
-              </div>
-              <span class="rounded-md bg-gray-100 px-2 py-1 text-xs text-gray-700 dark:bg-dark-700 dark:text-dark-200">{{ t(`mcp.status.${connectionStatus(connection)}`) }}</span>
-            </div>
-            <dl class="mt-3 grid gap-2 text-xs text-gray-600 sm:grid-cols-2 dark:text-dark-300">
-              <div><dt class="inline">{{ t('mcp.createdAt') }}: </dt><dd class="inline">{{ formatTime(connection.created_at) }}</dd></div>
-              <div><dt class="inline">{{ t('mcp.expiresAt') }}: </dt><dd class="inline">{{ formatTime(connection.expires_at) }}</dd></div>
-            </dl>
-            <details class="mt-3 text-sm">
-              <summary class="cursor-pointer py-1 text-primary-700 dark:text-primary-300">{{ t('mcp.toolCount', { count: connection.tools.length }) }}</summary>
-              <ul class="mt-2 space-y-1 pl-4 text-gray-600 dark:text-dark-300">
-                <li v-for="tool in connection.tools" :key="tool" class="break-words">{{ toolLabel(tool, t) }}</li>
+        <p v-if="copyFailed" role="status" class="pf-err">{{ t('mcp.copyFailed') }}</p>
+      </SettingsRow>
+      <p v-if="!connections.length" class="set-empty pf-empty">{{ t('mcp.noConnections') }}</p>
+      <ul v-else class="pf-list">
+        <li v-for="connection in connections" :key="connection.id" class="pf-item pf-item--block">
+          <div class="pf-item__main">
+            <span class="pf-item__p">{{ connection.client_name || connection.client_id }}</span>
+            <span class="pf-item__s pf-code">{{ connection.client_id }}</span>
+            <span class="pf-item__s">
+              {{ t('mcp.createdAt') }} <span class="ld-num">{{ formatTime(connection.created_at) }}</span><span class="ld-sep">·</span>{{ t('mcp.expiresAt') }} <span class="ld-num">{{ formatTime(connection.expires_at) }}</span>
+            </span>
+            <details class="pf-tools">
+              <summary>{{ t('mcp.toolCount', { count: connection.tools.length }) }}</summary>
+              <ul>
+                <li v-for="tool in connection.tools" :key="tool">{{ toolLabel(tool, t) }}</li>
               </ul>
             </details>
-            <div v-if="connectionStatus(connection) === 'active'" class="mt-3">
+          </div>
+          <div class="pf-item__acts pf-item__acts--col">
+            <span class="pf-state" :class="{ 'is-quiet': connectionStatus(connection) === 'active' }"><StatusDot :tone="connectionStatus(connection) === 'active' ? 'ok' : 'off'" />{{ t(`mcp.status.${connectionStatus(connection)}`) }}</span>
+            <template v-if="connectionStatus(connection) === 'active'">
               <template v-if="confirmID === connection.id">
-                <p class="text-sm">{{ t('mcp.revokeNotice') }}</p>
-                <div class="mt-3 flex flex-wrap gap-3">
-                  <button type="button" class="btn btn-secondary text-red-700 dark:text-red-300" :disabled="revoking" @click="revoke(connection)">{{ revoking ? t('mcp.revoking') : t('mcp.confirmRevoke') }}</button>
-                  <button type="button" class="btn btn-ghost" :disabled="revoking" @click="confirmID = ''; revokeFailed = false">{{ t('mcp.cancel') }}</button>
+                <p class="pf-item__s">{{ t('mcp.revokeNotice') }}</p>
+                <div class="pf-acts">
+                  <button type="button" class="btn btn-ghost btn-sm" :disabled="revoking" @click="confirmID = ''; revokeFailed = false">{{ t('mcp.cancel') }}</button>
+                  <button type="button" class="btn btn-danger btn-sm" :disabled="revoking" @click="revoke(connection)">{{ revoking ? t('mcp.revoking') : t('mcp.confirmRevoke') }}</button>
                 </div>
-                <p v-if="revokeFailed" role="alert" class="mt-2 text-sm text-red-700 dark:text-red-300">{{ t('mcp.revokeFailed') }}</p>
+                <p v-if="revokeFailed" role="alert" class="pf-err">{{ t('mcp.revokeFailed') }}</p>
               </template>
-              <button v-else type="button" class="btn btn-ghost text-red-700 dark:text-red-300" :disabled="revoking" @click="confirmID = connection.id; revokeFailed = false">{{ t('mcp.revoke') }}</button>
-            </div>
-          </li>
-        </ul>
-        <p v-if="revoked" role="status" class="text-sm text-gray-700 dark:text-dark-200">{{ t('mcp.revoked') }}</p>
-      </template>
-    </div>
-  </section>
+              <button v-else type="button" class="pf-op pf-op--danger" :disabled="revoking" @click="confirmID = connection.id; revokeFailed = false">{{ t('mcp.revoke') }}</button>
+            </template>
+          </div>
+        </li>
+      </ul>
+      <p v-if="revoked" role="status" class="pf-note">{{ t('mcp.revoked') }}</p>
+    </template>
+  </SettingsSection>
 </template>
 
 <script setup lang="ts">
@@ -65,6 +57,11 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { errorStatus, listConnections, revokeConnection, type MCPConnection } from './api'
 import { toolLabel } from './toolLabels'
+import StatusDot from '@/components/common/StatusDot.vue'
+import SettingsSection from '@/views/admin/settings/desk/SettingsSection.vue'
+import SettingsRow from '@/views/admin/settings/desk/SettingsRow.vue'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/user/profile/profileDesk.css'
 
 const { t, locale } = useI18n()
 const authStore = useAuthStore()

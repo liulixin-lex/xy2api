@@ -1,28 +1,20 @@
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-50 overflow-y-auto" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
-      <div class="flex min-h-full items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="$emit('close')"></div>
-
-        <div class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-all dark:bg-dark-800">
+    <div class="modal-overlay" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
+        <div class="modal-content max-w-md pf-modal" @click.stop>
           <!-- Header -->
-          <div class="mb-6">
-            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
-              <svg class="h-6 w-6 text-red-600 dark:text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-              </svg>
-            </div>
-            <h3 :id="titleId" class="mt-4 text-center text-xl font-semibold text-gray-900 dark:text-white">
+          <div class="pf-modal__head">
+            <h3 :id="titleId" class="modal-title">
               {{ t('profile.totp.disableTitle') }}
             </h3>
-            <p class="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">
+            <p class="pf-text pf-modal__lead">
               {{ t('profile.totp.disableWarning') }}
             </p>
           </div>
 
           <!-- Loading verification method -->
           <div v-if="methodLoading" class="flex items-center justify-center py-8">
-            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
+            <div class="set-spin"></div>
           </div>
 
           <form v-else @submit.prevent="handleDisable" class="space-y-4">
@@ -79,7 +71,6 @@
             </div>
           </form>
         </div>
-      </div>
     </div>
   </Teleport>
 </template>
@@ -87,6 +78,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, useId } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import './profileDesk.css'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { totpAPI } from '@/api'

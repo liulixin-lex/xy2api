@@ -1,16 +1,13 @@
 <template>
   <Teleport to="body">
-    <div class="fixed inset-0 z-50 overflow-y-auto" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
-      <div class="flex min-h-full items-center justify-center p-4">
-        <div class="fixed inset-0 bg-black/50 transition-opacity" @click="$emit('close')"></div>
-
-        <div class="relative w-full max-w-md transform rounded-xl bg-white p-6 shadow-xl transition-all dark:bg-dark-800">
+    <div class="modal-overlay" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
+        <div class="modal-content max-w-md pf-modal" @click.stop>
           <!-- Header -->
-          <div class="mb-6 text-center">
-            <h3 :id="titleId" class="text-xl font-semibold text-gray-900 dark:text-white">
+          <div class="pf-modal__head">
+            <h3 :id="titleId" class="modal-title">
               {{ t('profile.totp.setupTitle') }}
             </h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            <p class="pf-text pf-modal__lead">
               {{ stepDescription }}
             </p>
           </div>
@@ -19,7 +16,7 @@
           <div v-if="step === 0" class="space-y-6">
             <!-- Loading verification method -->
             <div v-if="methodLoading" class="flex items-center justify-center py-8">
-              <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500"></div>
+              <div class="set-spin"></div>
             </div>
 
             <template v-else>
@@ -166,7 +163,6 @@
             </form>
           </div>
         </div>
-      </div>
     </div>
   </Teleport>
 </template>
@@ -174,6 +170,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, watch, computed, useId } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import './profileDesk.css'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { totpAPI } from '@/api'
