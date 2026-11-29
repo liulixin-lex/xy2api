@@ -250,10 +250,12 @@ const search = async (wrapper: VueWrapper, value: string) => {
   await flushPromises()
 }
 
-/** The row's "⋯" and one of its items. */
+/** The row's "⋯" and one of its items, in UiMenu's order: it closes first (update:open), then reports the pick. */
 const rowMenu = async (wrapper: VueWrapper, key: string) => {
   await wrapper.get('[data-test="row-more"]').trigger('click')
-  wrapper.findComponent({ name: 'UiMenu' }).vm.$emit('select', { key, label: key })
+  const menu = wrapper.findComponent({ name: 'UiMenu' })
+  menu.vm.$emit('update:open', false)
+  menu.vm.$emit('select', { key, label: key })
   await nextTick()
 }
 

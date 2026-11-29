@@ -357,7 +357,7 @@
                 @change="selectCreateProvider(provider.value)"
               />
               <span
-                class="kd-provider flex h-full flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-2 py-3 text-center transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
+                class="kd-provider flex h-full flex-col items-center gap-2 rounded border border-gray-200 bg-white px-2 py-3 text-center transition-colors peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
                 :class="provider.count > 0 && 'hover:border-primary-300 dark:hover:border-primary-700'"
               >
                 <span class="flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
@@ -2029,8 +2029,9 @@ const stepDrawer = (dir: -1 | 1) => {
 }
 const keyRowClass = (row: ApiKey) => (drawerId.value === row.id ? 'is-active' : undefined)
 
-/* The row's "⋯": CC Switch, enable or disable, delete (a phone: use and edit first). */
-const rowMenu = reactive<{ id: number | null; anchor: HTMLElement | null }>({ id: null, anchor: null })
+/* The row's "⋯": CC Switch, enable or disable, delete (a phone: use and edit first). The menu closes (update:open)
+   before it reports the pick (select), so the pick acts on the row held from the opening, not on the open id. */
+const rowMenu = reactive<{ id: number | null; anchor: HTMLElement | null; row: ApiKey | null }>({ id: null, anchor: null, row: null })
 const rowMenuOpen = computed({
   get: () => rowMenu.id !== null,
   set: (v: boolean) => {
@@ -2059,11 +2060,13 @@ const openRowMenu = (row: ApiKey, event: MouseEvent) => {
     return
   }
   rowMenu.anchor = event.currentTarget as HTMLElement
+  rowMenu.row = row
   rowMenu.id = row.id
 }
 const onRowMenu = (item: MenuItem) => {
-  const k = rowMenuKey.value
+  const k = rowMenuKey.value ?? rowMenu.row
   rowMenu.id = null
+  rowMenu.row = null
   if (!k) return
   if (item.key === 'use') openUseKeyModal(k)
   else if (item.key === 'edit') editKey(k)
