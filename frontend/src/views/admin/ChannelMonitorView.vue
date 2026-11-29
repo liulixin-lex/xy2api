@@ -126,7 +126,7 @@
           <template #cell-enabled="{ row }">
             <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
             <label class="cm-switch">
-              <Toggle :modelValue="row.enabled" :disabled="!canManage" class="disabled:cursor-not-allowed disabled:opacity-60" @update:modelValue="toggleEnabled(row)" />
+              <UiSwitch :model-value="row.enabled" :disabled="!canManage" :aria-label="t('admin.channelMonitor.columns.enabled')" class="disabled:cursor-not-allowed disabled:opacity-60" @update:model-value="toggleEnabled(row)" />
             </label>
           </template>
 
@@ -232,6 +232,7 @@ import SettingsSaveBar from '@/views/admin/settings/desk/SettingsSaveBar.vue'
 import type { MonitorSettingsState } from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
 import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiChip from '@/components/ui/UiChip.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -253,7 +254,6 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
-import Toggle from '@/components/common/Toggle.vue'
 import MonitorFormDialog from '@/components/admin/monitor/MonitorFormDialog.vue'
 import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemplateManagerDialog.vue'
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'

@@ -81,11 +81,11 @@
           <template #cell-status="{ row }">
             <!-- The label is the switch's 40px touch area (a click on it clicks the switch). -->
             <label class="cv-switch">
-              <Toggle
-                :modelValue="row.status === 'active'"
+              <UiSwitch
+                :model-value="row.status === 'active'"
                 :disabled="!canToggleStatus(row)"
                 class="disabled:cursor-not-allowed disabled:opacity-50"
-                @update:modelValue="toggleChannelStatus(row)"
+                @update:model-value="toggleChannelStatus(row)"
               />
               <span class="cv-switch__w" :class="{ 'ld-muted': row.status !== 'active' }">{{ row.status === 'active' ? t('admin.channels.statusActive') : t('admin.channels.statusDisabled') }}</span>
             </label>
@@ -232,7 +232,7 @@
                 <SettingsHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
               </label>
               <div class="cv-inline">
-                <Toggle v-model="form.restrict_models" />
+                <UiSwitch v-model="form.restrict_models" />
               </div>
             </div>
 
@@ -274,10 +274,10 @@
                 <SettingsHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
               </label>
               <div class="cv-inline">
-                <Toggle
+                <UiSwitch
                   :disabled="pricingLocked"
-                  :modelValue="form.apply_pricing_to_account_stats"
-                  @update:modelValue="form.apply_pricing_to_account_stats = $event"
+                  :model-value="form.apply_pricing_to_account_stats"
+                  @update:model-value="form.apply_pricing_to_account_stats = $event"
                 />
               </div>
             </div>
@@ -335,7 +335,7 @@
             <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="cv-rule">
               <label class="input-label">{{ t('admin.channels.form.webSearchEmulation') }}</label>
               <div class="cv-inline">
-                <Toggle v-model="section.web_search_emulation" />
+                <UiSwitch v-model="section.web_search_emulation" />
                 <p class="cv-warn">{{ t('admin.channels.form.webSearchEmulationHint') }}</p>
               </div>
             </div>
@@ -344,7 +344,7 @@
             <div v-if="section.platform === 'openai'" class="cv-rule">
               <label class="input-label">{{ t('admin.channels.form.codexImageGenerationBridge') }}</label>
               <div class="cv-inline">
-                <Toggle v-model="section.codex_image_generation_bridge" />
+                <UiSwitch v-model="section.codex_image_generation_bridge" />
                 <p class="cv-warn">{{ t('admin.channels.form.codexImageGenerationBridgeHint') }}</p>
               </div>
             </div>
@@ -353,7 +353,7 @@
             <div v-if="section.platform === 'anthropic'" class="cv-rule">
               <label class="input-label">{{ t('admin.channels.form.bedrockCCCompat') }}</label>
               <div class="cv-inline">
-                <Toggle v-model="section.bedrock_cc_compat" />
+                <UiSwitch v-model="section.bedrock_cc_compat" />
                 <p class="cv-warn">{{ t('admin.channels.form.bedrockCCCompatHint') }}</p>
               </div>
             </div>
@@ -634,6 +634,7 @@ import '@/components/admin/listDesk/listDesk.css'
 import '@/components/admin/listDesk/formDialog.css'
 import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
 import UiButton from '@/components/ui/UiButton.vue'
+import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import UiChip from '@/components/ui/UiChip.vue'
@@ -650,7 +651,6 @@ import CellEmpty from '@/components/common/CellEmpty.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useTableViewport } from '@/composables/useTableViewport'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
-import Toggle from '@/components/common/Toggle.vue'
 import PricingEntryCard from '@/components/admin/channel/PricingEntryCard.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { useKeyedDebouncedSearch } from '@/composables/useKeyedDebouncedSearch'
