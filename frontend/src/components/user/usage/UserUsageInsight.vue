@@ -24,7 +24,11 @@
         <Spark :data="sparkData(id)" :cursor="view.pin" :mode="sparkMode" />
       </template>
       <template #sub-dur>
-        <span>{{ t('admin.insight.usage.kpi.allRequests') }} <b>{{ full(stats?.total_requests, 'requests') }}</b></span>
+        <span v-if="statsFailed" class="ux-none" data-testid="uu-stats-failed">
+          {{ t('admin.insight.loadFailed') }}
+          <button type="button" class="uq-retry" data-testid="uu-stats-retry" @click="emit('retry-stats')">{{ t('admin.insight.retry') }}</button>
+        </span>
+        <span v-else>{{ t('admin.insight.usage.kpi.allRequests') }} <b>{{ full(stats?.total_requests, 'requests') }}</b></span>
       </template>
     </KpiBand>
     <div class="ux-kpisub num">
@@ -133,6 +137,8 @@ interface DistItem { id: string; name: string; requests: number; total_tokens: n
 
 const props = defineProps<{
   stats: UsageStatsResponse | null
+  /** The stats of the current filters could not be read (the figures are cleared; the band offers a retry) */
+  statsFailed?: boolean
   trend: TrendDataPoint[]
   yesterday: TrendDataPoint[] | null
   range: RangeId
@@ -155,6 +161,7 @@ const emit = defineEmits<{
   (e: 'update:metric', v: InsightMetric): void
   (e: 'update:gran', v: Gran): void
   (e: 'filter', f: { model?: string; group_id?: number }): void
+  (e: 'retry-stats'): void
 }>()
 
 const i18n = useI18n()
