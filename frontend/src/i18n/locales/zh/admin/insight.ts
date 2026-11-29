@@ -119,18 +119,7 @@ export default {
         none: '这一项没有可定位的贡献记录'
       },
       cell: {
-        subtotal: '小计',
-        read: '读',
-        write: '写',
-        total: '总',
-        standard: '标准',
-        unbilled: '未计费',
-        imageIn: '图入',
-        imageOut: '图出'
-      },
-      cols: {
-        route: '分组 · 账号',
-        firstOutput: '首输出'
+        unbilled: '未计费'
       },
       actions: {
         filter: '筛选',

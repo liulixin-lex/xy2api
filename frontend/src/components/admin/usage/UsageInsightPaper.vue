@@ -172,7 +172,7 @@
         <p v-else-if="!contribUsers?.length" class="d-empty">{{ t('admin.insight.usage.contrib.none') }}</p>
         <div v-else class="d-rank" :style="{ '--c': m.color }">
           <div v-for="(u, i) in contribUsers" :key="u.user_id" class="d-rank__row">
-            <span class="num d-rank__rk">{{ String(i + 1).padStart(2, '0') }}</span>
+            <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ String(i + 1).padStart(2, '0') }}</span>
             <span class="d-rank__nm">{{ u.email || `#${u.user_id}` }}</span>
             <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
             <span class="num d-rank__s">{{ contribUnaligned.length ? '' : share(u[m.field], contribRow?.[m.field]) }}</span>

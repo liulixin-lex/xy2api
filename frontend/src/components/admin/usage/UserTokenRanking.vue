@@ -49,7 +49,7 @@
             @click="$emit('select-user', item.user_id, item.email)"
             @keydown.enter="$emit('select-user', item.user_id, item.email)"
           >
-            <td class="utr__rk num">{{ String(index + 1).padStart(2, '0') }}</td>
+            <td class="utr__rk num" :data-rank="index < 3 ? index + 1 : undefined">{{ String(index + 1).padStart(2, '0') }}</td>
             <td class="utr__user">
               <span class="utr__name">{{ nameHead(item) }}<wbr />{{ nameAt(item) }}</span>
               <span class="utr__id num">#{{ item.user_id }}</span>
