@@ -450,6 +450,18 @@ describe('UiPopover · a phone (820px and below)', () => {
     expect(document.activeElement).toBe(anchor)
   })
 
+  it('gives focus back to its trigger on Esc though the tap that opened it left focus elsewhere', async () => {
+    const { w, anchor, app } = phonePopover('dialog', FIELDS)
+    const elsewhere = app.appendChild(document.createElement('button'))
+    elsewhere.focus()
+    await w.setProps({ open: true })
+    await settle()
+    expect(panel()!.contains(document.activeElement)).toBe(true)
+    escape()
+    await settle()
+    expect(document.activeElement).toBe(anchor)
+  })
+
   it('a menu opened from the keyboard keeps its arrow keys and starts on its first item', async () => {
     const { w, anchor } = phonePopover('menu', '<button class="menu__item" role="menuitem">A</button><button class="menu__item" role="menuitem">B</button>', true)
     anchor.focus()

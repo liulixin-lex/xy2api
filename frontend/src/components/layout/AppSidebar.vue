@@ -988,8 +988,12 @@ useOverlayLayer(sheetOpen, {
   floor: SHEET_Z,
   initialFocus: () => asideRef.value?.querySelector<HTMLElement>('.nav-link.is-active') ?? asideRef.value?.querySelector<HTMLElement>('.nav-link'),
   onEscape: closeMobile,
-  returnFocus: () => tabBarRef.value?.$el?.querySelector<HTMLElement>('[data-tab="__all"]')
+  opener: () => allTab(),
+  returnFocus: () => allTab()
 })
+function allTab() {
+  return tabBarRef.value?.$el?.querySelector<HTMLElement>('[data-tab="__all"]') ?? null
+}
 function onSheetTab(e: KeyboardEvent) {
   if (sheetOpen.value) trapTab(e, asideRef.value)
 }

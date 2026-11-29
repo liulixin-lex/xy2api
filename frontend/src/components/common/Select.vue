@@ -256,6 +256,7 @@ const menuLayer = useOverlayLayer(isOpen, {
     triggerRef.value?.focus()
   },
   onCovered: () => { isOpen.value = false },
+  opener: () => (phone.value ? triggerRef.value : null),
   returnFocus: () => (phone.value ? triggerRef.value : null)
 })
 

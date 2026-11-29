@@ -103,6 +103,8 @@ const { zIndex, insideAbove } = useOverlayLayer(() => props.open, {
     if (!phone.value) props.anchor?.focus({ preventScroll: true })
   },
   onCovered: close,
+  // (a phone: focus comes back to the trigger, however it was tapped)
+  opener: () => (phone.value ? props.anchor : null),
   returnFocus: () => (phone.value ? props.anchor : null)
 })
 

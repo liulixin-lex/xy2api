@@ -25,6 +25,8 @@ interface OverlayLayerOptions {
   onCovered?: () => void
   /** Modal only: false leaves the sub-layers below open (inert) instead of closing them (overlayStack `covers`). */
   covers?: boolean
+  /** The trigger focus goes back to when the layer closes, when it is not the focused element (overlayStack `opener`). */
+  opener?: () => HTMLElement | null | undefined
   /**
    * Where focus goes once the layer has closed when it would otherwise be lost: on the body, gone with the layer, or
    * left in it (a tap on a mist that takes no focus, a trigger a touch never focused). Focus the user has put on
@@ -76,7 +78,7 @@ export function useOverlayLayer(show: WatchSource<boolean>, options: OverlayLaye
       // dialog or popover opened above it (7p-2).
       const switched = previous?.[0] === true && setOverlayModal(token, modal, modal ? undefined : covered)
       if (!switched) {
-        zIndex.value = openOverlay(token, { floor: options.floor, modal, covers: options.covers, root: () => options.root.value, panel, onCovered: modal ? undefined : covered })
+        zIndex.value = openOverlay(token, { floor: options.floor, modal, covers: options.covers, opener: options.opener, root: () => options.root.value, panel, onCovered: modal ? undefined : covered })
         document.addEventListener('keydown', onKeydown)
         attached = true
       }
