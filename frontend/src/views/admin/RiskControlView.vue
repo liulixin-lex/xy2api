@@ -2569,6 +2569,10 @@ onUnmounted(() => {
 .rc-set :deep(.set-sec)::after {
   display: none;
 }
+/* The paper's cells take the paper's fill (dark theme): in the dialog they lie on the dialog's own. */
+.rc-set :deep(.set-sec > *) {
+  background: transparent;
+}
 .rc-set :deep(.set-sec + .set-sec) {
   margin-top: 4px;
   border-top: 1px solid var(--line);
