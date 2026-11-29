@@ -68,7 +68,8 @@
   flex: none;
   border-radius: var(--r-round);
 }
-/* A provider as a small square-cornered tag in its platform hue, its mark in front (the card, the admin list) */
+/* A provider as a small tag in its platform's colours (data-pf, theme/accents.css: the group badge's), its mark in
+   front (the card, the admin list) */
 .mprov {
   display: inline-flex;
   height: 20px;
@@ -76,6 +77,8 @@
   gap: 4px;
   padding: 0 6px;
   border-radius: calc(var(--r-inner, 8px) - 2px);
+  background: var(--pf-fill);
+  color: var(--pf-ink);
   font-size: var(--fs-micro);
   font-weight: var(--fw-medium);
   line-height: 1;

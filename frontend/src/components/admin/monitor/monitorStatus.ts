@@ -3,8 +3,8 @@ import type { MonitorStatus } from '@/api/admin/channelMonitor'
 /**
  * How the monitor pages (the user's channel status, the admin's monitor list and drawer) colour what they show, in the
  * Tailwind ramps the pages used before the redesign (main 949b3a908), so the round-9 palette tunes them in one place:
- * a state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a
- * provider as a tag in its platform hue, a check as a thin bar in the state's fill.
+ * a state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a check
+ * as a thin bar in the state's fill. A provider's tag takes the shared platform colours (data-pf, theme/accents.css).
  */
 
 type Status = MonitorStatus | '' | undefined | null
@@ -89,22 +89,4 @@ export function latencyBand(ms: number | null | undefined, kind: keyof typeof LA
   const b = LATENCY_BANDS_MS[kind]
   if (ms >= b.err) return 'err'
   return ms >= b.warn ? 'warn' : 'ok'
-}
-
-/** A provider's tag in its platform hue (the pre-redesign provider badge; the same hues as the platform colours). */
-const PROVIDER_TAG: Record<string, string> = {
-  openai: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  anthropic: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
-  gemini: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
-  grok: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-500/15 dark:text-zinc-300',
-  antigravity: 'bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300',
-  kimi: 'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-300',
-  zhipu: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300',
-  deepseek: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
-  minimax: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
-  opencode_go: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-}
-
-export function providerTagClass(provider: string | null | undefined): string {
-  return PROVIDER_TAG[provider ?? ''] ?? PILL.none
 }

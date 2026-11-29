@@ -6,10 +6,9 @@ import {
   monitorBand,
   monitorDotClass,
   monitorPillClass,
-  providerTagClass,
 } from '../monitorStatus'
 
-describe('monitorStatus: the monitor pages colour a state, an availability, a latency and a provider', () => {
+describe('monitorStatus: the monitor pages colour a state, an availability, a latency', () => {
   it('puts a state in its capsule and dot: green operational, amber degraded, red failed or error, grey none', () => {
     expect(monitorBand('operational')).toBe('ok')
     expect(monitorBand('degraded')).toBe('warn')
@@ -40,13 +39,5 @@ describe('monitorStatus: the monitor pages colour a state, an availability, a la
     expect(latencyBand(300, 'ping')).toBe('warn')
     expect(latencyBand(1200, 'ping')).toBe('err')
     expect(latencyBand(null, 'ping')).toBe('none')
-  })
-
-  it('tags a provider in its platform hue, an unknown one in the neutral capsule', () => {
-    expect(providerTagClass('openai')).toContain('emerald')
-    expect(providerTagClass('anthropic')).toContain('orange')
-    expect(providerTagClass('gemini')).toContain('sky')
-    expect(providerTagClass('kimi')).toContain('pink')
-    expect(providerTagClass('someone-else')).toBe(monitorPillClass(''))
   })
 })

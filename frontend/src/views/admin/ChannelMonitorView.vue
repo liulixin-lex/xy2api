@@ -101,7 +101,7 @@
           <!-- The provider as a tag in its platform hue, then how it is checked (a quota mode in the info ink, a probe quiet). -->
           <template #cell-provider="{ row }">
             <div class="ld-c provider-cell">
-              <span class="ld-c__p"><span class="mprov" :class="providerTagClass(row.provider)"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span></span>
+              <span class="ld-c__p"><span class="mprov" :data-pf="row.provider"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span></span>
               <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-sky-700 dark:text-sky-300': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
             </div>
           </template>
@@ -254,7 +254,7 @@ import MonitorTemplateManagerDialog from '@/components/admin/monitor/MonitorTemp
 import MonitorRunResultDialog from '@/components/admin/monitor/MonitorRunResultDialog.vue'
 import MonitorPrimaryModelCell from '@/components/admin/monitor/MonitorPrimaryModelCell.vue'
 import MonitorActionsCell from '@/components/admin/monitor/MonitorActionsCell.vue'
-import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand, providerTagClass } from '@/components/admin/monitor/monitorStatus'
+import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand } from '@/components/admin/monitor/monitorStatus'
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import '@/components/user/monitor/monitorDesk.css'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'

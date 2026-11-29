@@ -5,7 +5,7 @@
       <MonitorStatePill :status="item.primary_status" class="mc-state" />
     </span>
     <span class="mc-sub">
-      <span class="mprov" :class="providerTagClass(item.provider)">
+      <span class="mprov" :data-pf="item.provider">
         <ProviderIcon :provider="item.provider" :size="12" />{{ providerLabel(item.provider) }}
       </span>
       <!-- 纯配额模式主模型是占位符 "quota"，展示层替换为本地化「配额」标签 -->
@@ -45,7 +45,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserMonitorView } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { latencyBand, providerTagClass, readingInk } from '@/components/admin/monitor/monitorStatus'
+import { latencyBand, readingInk } from '@/components/admin/monitor/monitorStatus'
 import MonitorStatePill from './MonitorStatePill.vue'
 import '@/components/desk/list/listDesk.css'
 import './monitorDesk.css'

@@ -35,13 +35,13 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     expect(wrapper.classes()).not.toContain('paper')
   })
 
-  it('shows the state as a capsule, the provider as a tag in its hue, and each figure in its band', () => {
+  it('shows the state as a capsule, the provider as a tag in its platform colours, and each figure in its band', () => {
     const wrapper = mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 96.5, countdownSeconds: 30 } })
     const pill = wrapper.get('.mstate')
     expect(pill.attributes('data-band')).toBe('warn')
     expect(pill.classes()).toContain('bg-amber-100')
     expect(pill.get('i').classes()).toContain('bg-amber-500')
-    expect(wrapper.get('.mprov').classes()).toContain('text-orange-700')
+    expect(wrapper.get('.mprov').attributes('data-pf')).toBe('anthropic')
     const values = wrapper.findAll('.mc-fig__v')
     expect(values[0].classes()).toContain('text-amber-600') // 4.2 s response: middling
     expect(values[1].classes()).toContain('text-emerald-600') // 20 ms ping: fast
