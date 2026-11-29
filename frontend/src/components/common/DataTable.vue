@@ -1328,6 +1328,12 @@ defineExpose({
   inset: 0;
   content: '';
 }
+/* The header's label (whatever the header slot puts there) and its arrow sit above that ::after, so a tip on a label
+   still gets its hover; a click on them bubbles to the button and sorts. */
+.dt-sort > :deep(*) {
+  position: relative;
+  z-index: 1;
+}
 .dt-sort:focus {
   outline: none;
 }
