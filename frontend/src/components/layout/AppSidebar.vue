@@ -160,7 +160,16 @@
   </transition>
 
   <!-- A phone: the four main pages and "all" along the bottom edge -->
-  <PhoneTabBar v-if="phone && phoneTabs.length" :items="phoneTabs" :all-open="mobileOpen" :dot="unreadNotice" @all="toggleAll" @navigate="closeMobile" />
+  <!-- (under the bulk dock while accounts are selected: out of reach and out of the tab order too) -->
+  <PhoneTabBar
+    v-if="phone && phoneTabs.length"
+    :items="phoneTabs"
+    :all-open="mobileOpen"
+    :dot="unreadNotice"
+    :inert="shellBar?.state.bulk || undefined"
+    @all="toggleAll"
+    @navigate="closeMobile"
+  />
 </template>
 
 <script setup lang="ts">
@@ -169,7 +178,7 @@
  * rule on its edge. The current entry is ink with a 2px accent bar on its left. 248px, 72px folded; below 1024px a
  * drawer over the page. Entries, order, flags and permissions are unchanged (the script below).
  */
-import { computed, defineAsyncComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useAppearance } from '@/composables/useAppearance'
 import { flattenNav, registerCommandEntries } from '@/composables/useCommandPalette'
@@ -185,6 +194,7 @@ import PhoneTabBar, { type PhoneTab } from './PhoneTabBar.vue'
 // Loaded only on a phone (the tools it holds pull in the language and announcement modules)
 const PhoneNavTools = defineAsyncComponent(() => import('./PhoneNavTools.vue'))
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
+import { SHELL_BAR_KEY } from './shellBar'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { trapTab } from '@/utils/overlayStack'
@@ -282,6 +292,8 @@ const phone = usePhoneShell()
 const sheetOpen = computed(() => phone.value && mobileOpen.value)
 /** The page's metric on a phone: the sheet's and the mist's light (they sit apart from the bars that carry it) */
 const shellMetric = useCurrentShellMetric()
+/** The floating bar's state (AppLayout's): the bulk dock covers the tab bar while it is up */
+const shellBar = inject(SHELL_BAR_KEY, null)
 const asideRef = ref<HTMLElement | null>(null)
 const headRef = ref<HTMLElement | null>(null)
 const unreadNotice = useUnreadNotice(phone)

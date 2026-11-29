@@ -305,9 +305,9 @@
       data-test="page-title"
       :tabindex="pageDescription ? 0 : undefined"
     >{{ title }}</h1>
-    <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place (on body: the column contains fixed
-         positions) -->
-    <Teleport v-if="phone" to="body">
+    <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place: in #app, out of the column (it contains
+         fixed positions), so it stays page content for focus and inert (utils/overlayStack) -->
+    <Teleport v-if="phone" :to="dockHost">
       <div class="m-dock" :class="{ 'is-on': state.bulk }" :data-metric="shellMetric || undefined" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
         <div ref="bulkInDock" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       </div>
@@ -384,6 +384,8 @@ const phone = usePhoneShell()
 const shellMetric = useCurrentShellMetric()
 const barOpen = ref(false)
 const bulkInBar = ref<HTMLElement | null>(null)
+/** The page's root (#app) holds the dock; standing alone (a test) the body does. */
+const dockHost = typeof document !== 'undefined' && document.getElementById('app') ? '#app' : 'body'
 const bulkInDock = ref<HTMLElement | null>(null)
 // The bulk slot follows the bar: in it on the desktop, in the dock on a phone (PageBar's teleport moves along).
 watch([phone, bulkInBar, bulkInDock], () => (targets.bulk.value = phone.value ? bulkInDock.value : bulkInBar.value), { immediate: true, flush: 'post' })

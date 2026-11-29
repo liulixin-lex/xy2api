@@ -249,3 +249,45 @@ describe('Esc with the bulk bar on and a dialog opened from it', () => {
     expect(cleared).toHaveBeenCalledTimes(1)
   })
 })
+
+// Review 2D-5: on body, the dock was outside the page root the overlay stack gives focus back to.
+describe('the bulk dock is page content', () => {
+  it('sits in #app outside the column, and a dialog opened from it gives focus back to its button', async () => {
+    phoneViewport()
+    const { default: BaseDialog } = await import('@/components/common/BaseDialog.vue')
+    const app = document.createElement('div')
+    app.id = 'app'
+    document.body.appendChild(app)
+    const show = ref(false)
+    const Shell = defineComponent({
+      setup() {
+        provide(SHELL_BAR_KEY, createShellBar())
+        return () =>
+          h('div', { class: 'main-col' }, [
+            h(AppHeader),
+            h('main', [
+              h(PageBar, { bulk: true }, { bulk: () => h('button', { class: 'bulk-edit', 'data-test': 'bulk-edit', onClick: () => (show.value = true) }, 'edit') }),
+              show.value ? h(BaseDialog, { show: true, title: 'Bulk edit', onClose: () => (show.value = false) }, () => 'form') : null
+            ])
+          ])
+      }
+    })
+    const w = mount(Shell, { attachTo: app, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+    mounted.push(w)
+    await flushPromises()
+    const dock = document.querySelector<HTMLElement>('[data-test="bulk-dock"]')!
+    expect(dock.parentElement).toBe(app)
+    expect(dock.closest('.main-col')).toBeNull()
+
+    const edit = document.querySelector<HTMLButtonElement>('[data-test="bulk-edit"]')!
+    edit.focus()
+    edit.click()
+    await flushPromises()
+    // the page, dock included, is inert under the dialog
+    expect(app.inert).toBe(true)
+    document.querySelector<HTMLButtonElement>('[data-base-dialog] .dialog-close')!.click()
+    await flushPromises()
+    expect(app.inert).toBe(false)
+    expect(document.activeElement).toBe(edit)
+  })
+})

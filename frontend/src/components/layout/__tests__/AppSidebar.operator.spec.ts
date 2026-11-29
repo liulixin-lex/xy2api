@@ -489,3 +489,33 @@ describe("AppSidebar on a phone takes the page's metric light", () => {
     }
   })
 })
+
+// Review 2D-5: under the dock the tab bar was only faded out and moved; its links stayed in the tab order.
+describe('AppSidebar on a phone under the bulk dock', () => {
+  it('makes the tab bar inert while the dock is up', async () => {
+    const view = liveViewport(390)
+    const { createShellBar, SHELL_BAR_KEY } = await import('../shellBar')
+    const bar = createShellBar()
+    try {
+      routeState.path = '/admin/accounts'
+      getActivePinia()!.state.value.auth = { user: { id: 5, role: 'admin' }, runMode: 'standard' }
+      const wrapper = setup('admin')
+      await flushPromises()
+      wrapper.unmount()
+      const again = mount(AppSidebar, {
+        global: { plugins: [getActivePinia()!], provide: { [SHELL_BAR_KEY as symbol]: bar }, stubs: { RouterLink: RouterLinkStub, Icon: true } }
+      })
+      await flushPromises()
+      expect(again.get('.m-tabbar').attributes('inert')).toBeUndefined()
+      bar.state.bulk = true
+      await flushPromises()
+      expect(again.get('.m-tabbar').attributes('inert')).toBeDefined()
+      bar.state.bulk = false
+      await flushPromises()
+      expect(again.get('.m-tabbar').attributes('inert')).toBeUndefined()
+      again.unmount()
+    } finally {
+      view.restore()
+    }
+  })
+})
