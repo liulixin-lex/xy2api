@@ -144,9 +144,9 @@
         <span class="dash-ctx__line"></span>
         <span v-for="g in ctxGroups" :key="g.id" class="dash-ctx__grp" :data-ctx="g.id">
           <span class="dash-ctx__k">{{ g.label }}</span>
-          <span>{{ t('admin.insight.dash.ctx.requests') }} <b class="num">{{ full(g.requests, 'requests') }}</b></span>
-          <span>{{ t('admin.insight.dash.ctx.tokens') }} <b v-tip="g.tokenTip" class="num ud-tip" tabindex="0">{{ compact(g.tokens, 'tokens') }}</b></span>
-          <span>{{ t('admin.insight.dash.ctx.actual') }} <b class="num">{{ money4(g.actual) }}</b></span>
+          <span>{{ t('admin.insight.dash.ctx.requests') }} <b class="num is-req">{{ full(g.requests, 'requests') }}</b></span>
+          <span>{{ t('admin.insight.dash.ctx.tokens') }} <b v-tip="g.tokenTip" class="num ud-tip is-tok" tabindex="0">{{ compact(g.tokens, 'tokens') }}</b></span>
+          <span>{{ t('admin.insight.dash.ctx.actual') }} <b class="num is-paid">{{ money4(g.actual) }}</b></span>
           <span>{{ t('admin.insight.dash.ctx.standard') }} <b class="num">{{ money4(g.standard) }}</b></span>
         </span>
       </footer>
