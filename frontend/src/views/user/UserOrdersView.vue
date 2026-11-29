@@ -176,7 +176,11 @@ function setFilter(value: string) {
   handlePageChange(1)
 }
 
+/** Status, page and page size are bound to a request number: only the newest request writes rows, total, errors and loading. */
+let ordersSeq = 0
+
 async function fetchOrders() {
+  const seq = ++ordersSeq
   loading.value = true
   try {
     const res = await paymentAPI.getMyOrders({
@@ -184,13 +188,15 @@ async function fetchOrders() {
       page_size: pagination.page_size,
       status: currentFilter.value || undefined,
     })
+    if (seq !== ordersSeq) return
     orders.value = res.data.items || []
     pagination.total = res.data.total || 0
     barStamp.value = stampTime(new Date())
   } catch (err: unknown) {
+    if (seq !== ordersSeq) return
     appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
   } finally {
-    loading.value = false
+    if (seq === ordersSeq) loading.value = false
   }
 }
 
