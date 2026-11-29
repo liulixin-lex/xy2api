@@ -21,6 +21,9 @@ const stores = vi.hoisted(() => ({
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key })
 }))
+// Loaded only in the phone shell: the unread dot's store and the "all" sheet's head (both reach the API client).
+vi.mock('@/stores/announcements', () => ({ useAnnouncementStore: () => ({ unreadCount: 0 }) }))
+vi.mock('@/components/layout/PhoneNavTools.vue', () => ({ __esModule: true, default: { name: 'PhoneNavTools', template: '<div class="m-navtools" />' } }))
 
 vi.mock('vue-router', () => ({
   useRoute: () => routeState,
