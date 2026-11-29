@@ -1,6 +1,19 @@
 // Batch 3G: the prompt audit's event list, configuration desk and dialogs, and the risk control's settings dialog and
 // records list, rebuilt on the page types.
 export default {
+  riskDesk: {
+    connection: '引擎与连接',
+    newKeys: '新增 Key',
+    scope: '适用范围',
+    filterMode: '过滤方式',
+    selectedCount: '已选择 {count} 个分组',
+    queueRecords: '队列与记录',
+    hashes: '风险哈希',
+    hashSet: '哈希集合',
+    blockResponse: '拦截响应',
+    notifyBan: '通知与封禁',
+    lastCleanup: '上次清理'
+  },
   promptDesk: {
     searchPlaceholder: '搜索提示词关键词',
     allRisks: '全部风险',

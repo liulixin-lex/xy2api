@@ -399,6 +399,44 @@ describe('admin RiskControlView', () => {
     expect(showError).not.toHaveBeenCalled()
   })
 
+  it('lays every settings tab out as label | control rows with labelled switches, without the token bridge', async () => {
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
+    for (const tab of ['basic', 'scope', 'runtime', 'response', 'riskThresholds', 'keywords', 'retention']) {
+      await findButtonByText(wrapper, `admin.riskControl.tabs.${tab}`).trigger('click')
+      const panel = wrapper.get(`[data-settings-tab="${tab}"]`)
+      expect(panel.findAll('.set-row').length).toBeGreaterThan(0)
+      expect(panel.findAll('[role="switch"]').every((item) => Boolean(item.attributes('aria-label')))).toBe(true)
+    }
+    expect(wrapper.find('.set-desk').exists()).toBe(false)
+  })
+
+  it('tells an out-of-range block status and an empty model list on their own tab instead of saving', async () => {
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Select: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+    await flushPromises()
+    await findButtonByText(wrapper, 'admin.riskControl.openSettings').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.tabs.response').trigger('click')
+    await wrapper.get('[data-test="risk-block-status"]').setValue('700')
+    await findButtonByText(wrapper, 'admin.riskControl.tabs.basic').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.saveConfig').trigger('click')
+    await flushPromises()
+    expect(updateConfig).not.toHaveBeenCalled()
+    // The check brings its field's tab back; without layout (jsdom) the message falls back to the toast.
+    expect(wrapper.find('[data-settings-tab="response"]').exists()).toBe(true)
+    expect(showError).toHaveBeenLastCalledWith('admin.promptDesk.between')
+
+    await wrapper.get('[data-test="risk-block-status"]').setValue('403')
+    await findButtonByText(wrapper, 'admin.riskControl.tabs.scope').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.modelFilterInclude').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.tabs.basic').trigger('click')
+    await findButtonByText(wrapper, 'admin.riskControl.saveConfig').trigger('click')
+    await flushPromises()
+    expect(updateConfig).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-settings-tab="scope"]').exists()).toBe(true)
+    expect(showError).toHaveBeenLastCalledWith('admin.riskControl.modelFilterModelsRequired')
+  })
+
   it('submits edited risk control thresholds when saving moderation config', async () => {
     const wrapper = mount(RiskControlView, {
       global: {
