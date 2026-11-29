@@ -63,7 +63,7 @@ function tipCard(): TipCard | '' {
 
 <style scoped>
 /* Three lines, label and value (prototype): values in ink, right-aligned; the warn and critical bands take their status
-   ink (the lines are the owner's bands, accountRecent.ts), "—" the faint ink. */
+   ink (the lines are the owner's bands, accountRecent.ts), a fast first token the green, "—" the faint ink. */
 .recent {
   display: grid;
   grid-template-columns: auto auto;
@@ -98,6 +98,10 @@ function tipCard(): TipCard | '' {
   line-height: 18px;
   text-align: right;
   white-space: nowrap;
+}
+/* Round 9: speed reads in its tier, so a fast first token is green; good error and cache figures keep the ink. */
+.recent__v--good[data-dim='ttfo'] {
+  color: var(--tone-ok-ink);
 }
 .recent__v--warn {
   color: var(--warn-ink);
