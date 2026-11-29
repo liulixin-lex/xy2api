@@ -147,13 +147,17 @@ const hoverIndex = ref<number | null>(null)
 const readIndex = ref<number | null>(null)
 let request = 0
 
+/** When the shown answer was asked for: its range ends on that day. */
+let askedAt = Date.now()
 async function load() {
   const id = props.accountId
   const own = ++request
+  const at = Date.now()
   error.value = false
   try {
     const answer = await adminAPI.accounts.getStats(id, days.value)
     if (own !== request) return
+    askedAt = at
     stats.value = answer
   } catch {
     if (own === request) error.value = true
@@ -178,7 +182,7 @@ onBeforeUnmount(() => {
   request++
 })
 
-const view = computed(() => (stats.value ? buildOverview(stats.value, days.value) : null))
+const view = computed(() => (stats.value ? buildOverview(stats.value, days.value, askedAt) : null))
 const today = computed(() => stats.value?.summary.today ?? null)
 
 const metricLabel = (m: OverviewMetric) => t(`admin.accountsDesk.drawer.overview.${m === 'cost' ? 'userCost' : m}`)
@@ -206,13 +210,13 @@ const kpiSub = (field: 'actual_cost' | 'cost') => {
   return v.sums[field]
 }
 
-const pin = computed(() => (view.value ? Math.max(0, view.value.rows.length - 2) : 0))
+const pin = computed(() => (view.value ? Math.max(0, view.value.rows.length - (view.value.partial ? 2 : 1)) : 0))
 const sparkData = (m: OverviewMetric): SparkData => {
   const v = view.value!
   return {
     values: v.rows.map((row) => (row ? row[METRIC_FIELD[m]] : null)),
     slots: v.rows.length,
-    partial: true,
+    partial: v.partial,
     cursor: hoverIndex.value ?? pin.value
   }
 }
@@ -229,7 +233,7 @@ const chartData = computed<AreaChartData>(() => {
     unit: 'day',
     slots: v.rows.length,
     maxTicks: 8,
-    partial: true,
+    partial: v.partial,
     limit: v.rows.length - 1,
     pin: pin.value,
     overlays: m === 'cost' ? [{ values: values('actual_cost'), color: 'var(--ink-2)' }, { values: values('cost'), color: 'var(--m-ghost)', dash: true }] : [],
