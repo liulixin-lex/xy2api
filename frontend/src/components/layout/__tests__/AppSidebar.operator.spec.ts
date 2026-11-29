@@ -376,3 +376,116 @@ describe('AppSidebar phone shell (820px and below)', () => {
     wrapper.unmount()
   })
 })
+
+/** A viewport whose width can change while mounted: every (min-width: Npx) query answers for it and hears the change. */
+function liveViewport(start: number) {
+  let width = start
+  const lists: Array<{ mql: MediaQueryList; fns: Set<(e: { matches: boolean; media: string }) => void> }> = []
+  const real = window.matchMedia
+  window.matchMedia = ((query: string) => {
+    const min = Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? 0)
+    const fns = new Set<(e: { matches: boolean; media: string }) => void>()
+    const mql = {
+      media: query,
+      get matches() {
+        return width >= min
+      },
+      onchange: null,
+      addListener: (fn: never) => fns.add(fn),
+      removeListener: (fn: never) => fns.delete(fn),
+      addEventListener: (_: string, fn: never) => fns.add(fn),
+      removeEventListener: (_: string, fn: never) => fns.delete(fn),
+      dispatchEvent: () => true
+    } as unknown as MediaQueryList
+    lists.push({ mql, fns })
+    return mql
+  }) as typeof window.matchMedia
+  return {
+    resize(next: number) {
+      width = next
+      for (const { mql, fns } of lists) fns.forEach((fn) => fn({ matches: mql.matches, media: mql.media }))
+    },
+    restore: () => (window.matchMedia = real)
+  }
+}
+/** The sidebar wherever it is (in place, or moved to the body on a phone). */
+const asideOf = (wrapper: { find: (s: string) => { exists: () => boolean; element: Element } }) =>
+  (wrapper.find('aside.sidebar').exists() ? wrapper.find('aside.sidebar').element : document.querySelector('aside.sidebar')) as HTMLElement
+
+// Review 2D-6: a sidebar folded on the desktop kept its groups shut in the phone's "all" sheet.
+describe('AppSidebar folded on the desktop, then on a phone', () => {
+  beforeEach(() => {
+    getMeAccessMock.mockReset()
+    routeState.path = '/admin/dashboard'
+  })
+
+  it("opens a group in the phone's sheet, and the desktop finds its folded choice as it left it", async () => {
+    const view = liveViewport(1440)
+    try {
+      const wrapper = setup('admin')
+      ;(stores.app as { sidebarCollapsed: boolean }).sidebarCollapsed = true
+      await flushPromises()
+      const group = () => Array.from(asideOf(wrapper).querySelectorAll<HTMLButtonElement>('button.nav-link')).find((b) => b.textContent?.includes('nav.channelManagement'))!
+      const sublinks = () => Array.from(asideOf(wrapper).querySelectorAll('.nav__sub a')).map((a) => a.getAttribute('href'))
+      // folded on the desktop: the group's children stay hidden and a click does nothing
+      group().click()
+      await flushPromises()
+      expect(sublinks()).toEqual([])
+
+      // down to a phone, the "all" sheet open: the group opens
+      view.resize(390)
+      ;(stores.app as { mobileOpen: boolean }).mobileOpen = true
+      await flushPromises()
+      expect(group().getAttribute('title')).toBeNull()
+      group().click()
+      await flushPromises()
+      expect(sublinks()).toEqual(['/admin/channels/pricing', '/admin/channels/monitor'])
+
+      // back to the desktop: still folded, the choice untouched
+      ;(stores.app as { mobileOpen: boolean }).mobileOpen = false
+      view.resize(1440)
+      await flushPromises()
+      expect((stores.app as { sidebarCollapsed: boolean }).sidebarCollapsed).toBe(true)
+      expect(stores.app!.toggleSidebar).not.toHaveBeenCalled()
+      expect(sublinks()).toEqual([])
+      expect(group().getAttribute('title')).toBe('nav.channelManagement')
+      wrapper.unmount()
+    } finally {
+      view.restore()
+    }
+  })
+})
+
+// Review 2D-13: the tab bar, the sheet and its mist took the root's default light whatever the page's metric.
+describe("AppSidebar on a phone takes the page's metric light", () => {
+  it('writes the normalised metric on the tab bar, the sheet and the mist as it changes', async () => {
+    const view = liveViewport(390)
+    const { effectScope } = await import('vue')
+    const { useShellMetric } = await import('@/composables/useShellMetric')
+    const metric = ref('tokens')
+    const scope = effectScope()
+    scope.run(() => useShellMetric(metric))
+    try {
+      routeState.path = '/admin/dashboard'
+      const wrapper = setup('admin')
+      ;(stores.app as { mobileOpen: boolean }).mobileOpen = true
+      await flushPromises()
+      const read = () => [
+        wrapper.get('.m-tabbar').attributes('data-metric'),
+        asideOf(wrapper).getAttribute('data-metric'),
+        (wrapper.find('.sidebar-scrim').exists() ? wrapper.find('.sidebar-scrim').element : document.querySelector('.sidebar-scrim'))?.getAttribute('data-metric')
+      ]
+      expect(read()).toEqual(['token', 'token', 'token'])
+      metric.value = 'actual_cost'
+      await flushPromises()
+      expect(read()).toEqual(['cost', 'cost', 'cost'])
+      metric.value = 'cache'
+      await flushPromises()
+      expect(read()).toEqual(['cache', 'cache', 'cache'])
+      wrapper.unmount()
+    } finally {
+      scope.stop()
+      view.restore()
+    }
+  })
+})

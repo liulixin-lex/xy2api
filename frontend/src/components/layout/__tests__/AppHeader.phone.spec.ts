@@ -135,4 +135,26 @@ describe('the floating bar on a phone', () => {
     expect(w.find('.cbar .cbar__bulk').exists()).toBe(false)
     expect(w.get('.cbar__main').attributes('inert')).toBeUndefined()
   })
+
+  // Review 2D-13: the dock sits on its own root, away from the bars that carry the page's metric.
+  it("writes the page's normalised metric on the dock as it changes", async () => {
+    phoneViewport()
+    const { effectScope } = await import('vue')
+    const { useShellMetric } = await import('@/composables/useShellMetric')
+    const metric = ref('tokens')
+    const scope = effectScope()
+    scope.run(() => useShellMetric(metric))
+    const w = mountShell(() => h(PageBar, { bulk: true }, { bulk: () => h('div', 'selected') }))
+    mounted.push(w)
+    await flushPromises()
+    const dock = () => document.querySelector<HTMLElement>('[data-test="bulk-dock"]')!
+    expect(dock().dataset.metric).toBe('token')
+    metric.value = 'cost'
+    await flushPromises()
+    expect(dock().dataset.metric).toBe('cost')
+    metric.value = 'cache'
+    await flushPromises()
+    expect(dock().dataset.metric).toBe('cache')
+    scope.stop()
+  })
 })

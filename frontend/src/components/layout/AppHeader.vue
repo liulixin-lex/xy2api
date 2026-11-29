@@ -308,7 +308,7 @@
     <!-- A phone: the bulk bar lands on the bottom edge in the tab bar's place (on body: the column contains fixed
          positions) -->
     <Teleport v-if="phone" to="body">
-      <div class="m-dock" :class="{ 'is-on': state.bulk }" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
+      <div class="m-dock" :class="{ 'is-on': state.bulk }" :data-metric="shellMetric || undefined" role="region" :aria-label="t('nav.bulkActions')" data-test="bulk-dock">
         <div ref="bulkInDock" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       </div>
     </Teleport>

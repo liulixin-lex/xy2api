@@ -3,6 +3,7 @@
     ref="asideRef"
     class="sidebar"
     :class="{ 'is-mobile-open': mobileOpen }"
+    :data-metric="(phone && shellMetric) || undefined"
     :aria-label="t('nav.mainNavigation')"
     :inert="drawerClosed || undefined"
     :role="sheetOpen ? 'dialog' : undefined"
@@ -17,7 +18,7 @@
       <router-link :to="homePath" class="sidebar-logo logo-mark" :aria-label="siteName" @click="handleMenuItemClick(homePath)">
         <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="" class="sidebar-logo__img" />
       </router-link>
-      <div class="sidebar-brand brand" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
+      <div class="sidebar-brand brand" :aria-hidden="folded ? 'true' : 'false'">
         <router-link :to="homePath" class="brand__name" @click="handleMenuItemClick(homePath)">
           {{ brandName.lead }}<em v-if="brandName.accent">{{ brandName.accent }}</em>
         </router-link>
@@ -36,16 +37,16 @@
               <button
                 type="button"
                 class="nav-link"
-                :class="{ 'is-active': isGroupActive(item) && (!isGroupExpanded(item) || sidebarCollapsed) }"
+                :class="{ 'is-active': isGroupActive(item) && (!isGroupExpanded(item) || folded) }"
                 :aria-expanded="isGroupExpanded(item) ? 'true' : 'false'"
-                :title="sidebarCollapsed ? item.label : undefined"
+                :title="folded ? item.label : undefined"
                 @click="handleGroupClick(item)"
               >
                 <component :is="item.icon" class="ic" />
                 <span class="nav-link__label">{{ item.label }}</span>
                 <ChevronDownIcon class="nav-link__caret" />
               </button>
-              <ul v-if="!sidebarCollapsed && isGroupExpanded(item)" class="nav__sub sidebar-sublist">
+              <ul v-if="!folded && isGroupExpanded(item)" class="nav__sub sidebar-sublist">
                 <li v-for="child in item.children" :key="child.path">
                   <router-link
                     :to="child.path"
@@ -66,7 +67,7 @@
               class="nav-link"
               :class="{ 'is-active': isActive(item.path) }"
               :aria-current="isActive(item.path) ? 'page' : undefined"
-              :title="sidebarCollapsed ? item.label : undefined"
+              :title="folded ? item.label : undefined"
               :id="
                 item.path === '/admin/accounts'
                   ? 'sidebar-channel-manage'
@@ -88,7 +89,7 @@
 
         <!-- Personal Section for Admin (hidden in simple mode) -->
         <div v-if="!authStore.isSimpleMode" class="sidebar-section">
-          <div class="nav__section" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
+          <div class="nav__section" :aria-hidden="folded ? 'true' : 'false'">
             <span class="nav__section-text">{{ t('nav.myAccount') }}</span>
           </div>
           <ul class="nav">
@@ -98,7 +99,7 @@
                 class="nav-link"
                 :class="{ 'is-active': isActive(item.path) }"
                 :aria-current="isActive(item.path) ? 'page' : undefined"
-                :title="sidebarCollapsed ? item.label : undefined"
+                :title="folded ? item.label : undefined"
                 :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
                 @click="handleMenuItemClick(item.path)"
               >
@@ -120,7 +121,7 @@
             class="nav-link"
             :class="{ 'is-active': isActive(item.path) }"
             :aria-current="isActive(item.path) ? 'page' : undefined"
-            :title="sidebarCollapsed ? item.label : undefined"
+            :title="folded ? item.label : undefined"
             :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
             @click="handleMenuItemClick(item.path)"
           >
@@ -134,7 +135,7 @@
     </nav>
 
     <div class="sidebar__foot">
-      <button type="button" class="nav-link" :title="sidebarCollapsed ? themeLabel : undefined" @click="toggleTheme">
+      <button type="button" class="nav-link" :title="folded ? themeLabel : undefined" @click="toggleTheme">
         <SunIcon v-if="isDark" class="ic" />
         <MoonIcon v-else class="ic" />
         <span class="nav-link__label">{{ themeLabel }}</span>
@@ -155,7 +156,7 @@
 
   <!-- Below 1024px the sidebar is a drawer: a light scrim closes it -->
   <transition name="fade">
-    <div v-if="mobileOpen" class="sidebar-scrim" @click="closeMobile" @wheel.prevent @touchmove.prevent></div>
+    <div v-if="mobileOpen" class="sidebar-scrim" :data-metric="(phone && shellMetric) || undefined" @click="closeMobile" @wheel.prevent @touchmove.prevent></div>
   </transition>
 
   <!-- A phone: the four main pages and "all" along the bottom edge -->
@@ -185,6 +186,7 @@ import PhoneTabBar, { type PhoneTab } from './PhoneTabBar.vue'
 const PhoneNavTools = defineAsyncComponent(() => import('./PhoneNavTools.vue'))
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { trapTab } from '@/utils/overlayStack'
 import Icon from '@/components/icons/Icon.vue'
 import IsolatedSvg from '@/components/common/IsolatedSvg.vue'
@@ -270,10 +272,16 @@ const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 /** Below 1024px the sidebar is a drawer; closed, it is out of reach (inert, and hidden by the styles). */
 const desktop = useMediaQuery('(min-width: 1024px)')
+/** Folded is the desktop's state alone (AppLayout writes <html class="sidebar-collapsed"> from 1024px): below it the
+ *  drawer and the phone's "all" sheet always show labels and groups, and the desktop's choice is kept for when it
+ *  comes back. */
+const folded = computed(() => desktop.value && sidebarCollapsed.value)
 const drawerClosed = computed(() => !desktop.value && !mobileOpen.value)
 /** A phone (≤820px): the sidebar is the "all" sheet over a bottom tab bar */
 const phone = usePhoneShell()
 const sheetOpen = computed(() => phone.value && mobileOpen.value)
+/** The page's metric on a phone: the sheet's and the mist's light (they sit apart from the bars that carry it) */
+const shellMetric = useCurrentShellMetric()
 const asideRef = ref<HTMLElement | null>(null)
 const headRef = ref<HTMLElement | null>(null)
 const unreadNotice = useUnreadNotice(phone)
@@ -1020,13 +1028,13 @@ function toggleGroup(item: NavItem) {
 
 /**
  * Click handler for collapsible parent items.
- * - When sidebar is collapsed: do nothing (children are not visible).
+ * - When the desktop sidebar is folded: do nothing (children are not visible).
  * - When `expandOnly` is true: only toggle expand state.
  * - Otherwise (default, e.g. /admin/orders): navigate to the parent path
  *   (router-link semantics) and ensure the group is expanded.
  */
 function handleGroupClick(item: NavItem) {
-  if (sidebarCollapsed.value) return
+  if (folded.value) return
   if (item.expandOnly) {
     toggleGroup(item)
     return
