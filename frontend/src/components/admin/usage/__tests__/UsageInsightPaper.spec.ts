@@ -64,6 +64,11 @@ describe('UsageInsightPaper', () => {
     expect(mountPaper({ statsPhase: 'failed' }).get('[data-testid="usage-p50"]').text()).toBe('admin.insight.usage.kpi.unknown')
   })
 
+  it('says the average is loading before the first stats answer, and keeps an earlier answer meanwhile', () => {
+    expect(mountPaper({ stats: null, statsPhase: 'loading' }).get('[data-testid="usage-avg-dur"]').text()).toBe('admin.insight.usage.kpi.loading')
+    expect(mountPaper({ statsPhase: 'loading' }).get('[data-testid="usage-avg-dur"]').text()).toBe('2.40s')
+  })
+
   it('folds the trend under a result filter and says what it leaves out', () => {
     const w = mountPaper({ filters: { result: 3 } })
     expect(w.get('[data-testid="usage-trend-caveat"]').text()).toContain('admin.insight.usage.trend.result')

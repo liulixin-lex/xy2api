@@ -28,6 +28,7 @@
           </span>
           <span class="ux-stat__v t-num2 num" data-testid="usage-avg-dur">
             <template v-if="hasRequests"><span class="n">{{ durationParts(stats?.average_duration_ms).num }}</span><span class="u post">{{ durationParts(stats?.average_duration_ms).unit }}</span></template>
+            <span v-else-if="!stats && statsPhase === 'loading'" class="ux-none">{{ t('admin.insight.usage.kpi.loading') }}</span>
             <span v-else class="ux-none">{{ t('admin.insight.read.noSample') }}</span>
           </span>
         </div>

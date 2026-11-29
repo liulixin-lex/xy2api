@@ -1,5 +1,5 @@
 <template>
-  <section v-if="tasks.length || loading || error || busy" class="rounded-xl border border-gray-200 bg-white px-4 py-4 dark:border-dark-700 dark:bg-dark-800" :aria-label="t('usageExports.title')">
+  <section v-if="tasks.length || error || busy" class="rounded-xl border border-gray-200 bg-white px-4 py-4 dark:border-dark-700 dark:bg-dark-800" :aria-label="t('usageExports.title')">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="font-medium text-gray-900 dark:text-gray-100">{{ t('usageExports.title') }}</h3>
