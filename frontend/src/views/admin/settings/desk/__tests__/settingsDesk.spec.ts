@@ -52,6 +52,19 @@ describe('useSettingsDirty', () => {
     reset()
     expect(dirty.value).toBe(false)
   })
+
+  it('takes a snapshot taken earlier as saved, so later edits stay unsaved (3H-10)', () => {
+    const form = reactive({ name: 'a' })
+    const { dirty, snapshot, markClean } = useSettingsDirty(() => form)
+    markClean()
+    form.name = 'sent'
+    const sent = snapshot()
+    form.name = 'typed after'
+    markClean(sent)
+    expect(dirty.value).toBe(true)
+    form.name = 'sent'
+    expect(dirty.value).toBe(false)
+  })
 })
 
 describe('SettingsRow', () => {

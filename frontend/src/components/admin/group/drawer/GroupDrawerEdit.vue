@@ -69,11 +69,13 @@ watch(() => props.group, () => {
 })
 
 const save = async () => {
-  if (!form.name.trim()) return issues.fail('name', t('admin.groupsDesk.drawer.nameRequired'))
+  // What this save sends: the form as it is now. The saved state becomes this, not the form when the answer comes.
+  const sent = { ...form }
+  if (!sent.name.trim()) return issues.fail('name', t('admin.groupsDesk.drawer.nameRequired'))
   const payload: { name?: string; description?: string; status?: 'active' | 'inactive' } = {}
-  if (form.name !== base.value.name) payload.name = form.name.trim()
-  if (form.description !== base.value.description) payload.description = form.description
-  if (form.active !== base.value.active) payload.status = form.active ? 'active' : 'inactive'
+  if (sent.name !== base.value.name) payload.name = sent.name.trim()
+  if (sent.description !== base.value.description) payload.description = sent.description
+  if (sent.active !== base.value.active) payload.status = sent.active ? 'active' : 'inactive'
   if (!Object.keys(payload).length) return
   saving.value = true
   message.value = ''
@@ -83,8 +85,9 @@ const save = async () => {
     if (payload.name !== undefined) patch.name = updated?.name ?? payload.name
     if (payload.description !== undefined) patch.description = updated?.description ?? payload.description
     if (payload.status !== undefined) patch.status = updated?.status ?? payload.status
-    base.value = { ...form, name: form.name.trim() }
-    form.name = base.value.name
+    base.value = { ...sent, name: sent.name.trim() }
+    // The name shows as sent (trimmed) unless it was typed again meanwhile.
+    if (form.name === sent.name) form.name = base.value.name
     msgTone.value = 'ok'
     message.value = t('admin.groupsDesk.drawer.saved', { time: stampTime(new Date()) })
     emit('saved', patch)
