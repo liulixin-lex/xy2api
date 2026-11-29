@@ -556,7 +556,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   border-radius: inherit;
-  background: var(--ink-3);
+  background: var(--ink-4);
 }
 .pl-meter > i.is-warn {
   background: var(--warn);

@@ -28,5 +28,18 @@ export default {
       revert: '还原',
       saved: '已保存 · {time}'
     }
+  },
+  subscriptionsDesk: {
+    platform: '平台',
+    bulk: { extend: '调整', reset_quota: '重置配额', revoke: '撤销', restore: '恢复' },
+    assign: { mode: '方式' },
+    drawer: {
+      tabs: { overview: '概览' },
+      startsAt: '开始时间',
+      createdAt: '创建时间',
+      revokedAt: '撤销时间',
+      newExpiry: '调整后到期',
+      saved: '已调整 · {time}'
+    }
   }
 }

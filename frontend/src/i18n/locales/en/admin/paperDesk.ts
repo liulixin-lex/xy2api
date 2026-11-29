@@ -28,5 +28,18 @@ export default {
       revert: 'Revert',
       saved: 'Saved · {time}'
     }
+  },
+  subscriptionsDesk: {
+    platform: 'Platform',
+    bulk: { extend: 'Adjust', reset_quota: 'Reset quota', revoke: 'Revoke', restore: 'Restore' },
+    assign: { mode: 'Mode' },
+    drawer: {
+      tabs: { overview: 'Overview' },
+      startsAt: 'Starts',
+      createdAt: 'Created',
+      revokedAt: 'Revoked',
+      newExpiry: 'New expiry',
+      saved: 'Adjusted · {time}'
+    }
   }
 }
