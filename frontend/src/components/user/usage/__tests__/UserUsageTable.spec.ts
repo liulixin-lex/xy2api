@@ -45,16 +45,16 @@ const row = {
 
 const columns = ['api_key', 'model', 'group', 'stream', 'billing_mode', 'tokens', 'cost', 'latency', 'created_at'].map((key) => ({ key, label: key }))
 
-function mountTable(twoLine: boolean) {
+function mountTable() {
   return mount(UsageTable, {
-    props: { data: [row] as never, loading: false, columns, viewer: 'user', twoLine, showAccountBilling: false, showUpstreamEndpoint: false },
+    props: { data: [row] as never, loading: false, columns, viewer: 'user', showAccountBilling: false, showUpstreamEndpoint: false },
     global: { stubs: { Teleport: true, IpGeoCell: true } }
   })
 }
 
 describe('UsageTable two-line cells on the user page', () => {
   it('writes the key over its group and the model over its type and reasoning', () => {
-    const w = mountTable(true)
+    const w = mountTable()
     const key = w.get('[data-testid="usage-key-cell"]')
     expect(key.get('.cell2__main').text()).toBe('workspace')
     expect(key.get('.cell2__sub').text()).toBe('GPT team')
@@ -64,7 +64,7 @@ describe('UsageTable two-line cells on the user page', () => {
   })
 
   it('reads the latency as the first token over the duration, the cost over its standard', () => {
-    const w = mountTable(true)
+    const w = mountTable()
     expect(w.get('[data-testid="usage-latency-first-token"]').text()).toBe('420ms')
     expect(w.get('[data-testid="usage-latency-duration"]').text()).toContain('3.11s')
     expect(w.get('[data-testid="usage-token-cell"]').classes()).toContain('cell2')
@@ -72,9 +72,8 @@ describe('UsageTable two-line cells on the user page', () => {
   })
 
   it('draws no coloured badges for the group, type and billing mode', () => {
-    const w = mountTable(true)
+    const w = mountTable()
     expect(w.find('.bg-indigo-100').exists()).toBe(false)
     expect(w.get('[data-testid="request-type-badge"]').classes()).not.toContain('rounded')
-    expect(mountTable(false).find('.bg-indigo-100').exists()).toBe(true)
   })
 })

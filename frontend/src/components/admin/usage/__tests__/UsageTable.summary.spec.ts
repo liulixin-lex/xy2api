@@ -98,7 +98,7 @@ describe('UsageTable cells', () => {
     const model = cell(admin, 'model').get('[data-testid="usage-model-cell"]')
     expect(model.classes()).toContain('text-xs')
     expect(model.get('[data-testid="usage-model-steps"]').findAll(':scope > div').map((s) => s.text())).toEqual(['gpt-6.1-sol', '↳gpt-6.1'])
-    expect(cell(mountTable(USER), 'model').get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6.1-sol')
+    expect(cell(mountTable(USER), 'model').get('[data-testid="usage-model-steps"] .cell2__main').text()).toBe('gpt-6.1-sol')
     const endpoint = cell(admin, 'endpoint').get('[data-testid="usage-endpoint"]')
     expect(endpoint.findAll(':scope > div').map((d) => d.findAll('span').map((s) => s.text()))).toEqual([
       ['usage.inbound:', '/v1/messages'],
@@ -146,22 +146,18 @@ describe('UsageTable cells', () => {
     expect(wrapper.find('[data-testid="usage-request-detail"]').exists()).toBe(true)
   })
 
-  // The 240px cap is the tablet's (768–1023px): from 1024px the email and the key name show whole, as before the plan.
-  it('caps the user and API key cells at 240px below 1024px only', () => {
+  // The 240px cap is the tablet's (768–1023px): from 1024px the email shows whole, as before the plan.
+  it('caps the user cell at 240px below 1024px only', () => {
     const userCell = cell(mountTable(ADMIN), 'user').get('[data-testid="usage-user-cell"]')
-    const keyCell = cell(mountTable(USER), 'api_key').get('span')
-    for (const el of [userCell, keyCell]) {
-      expect(el.classes()).toContain('max-lg:max-w-[240px]')
-      expect(el.classes()).not.toContain('max-w-[240px]')
-    }
+    expect(userCell.classes()).toContain('max-lg:max-w-[240px]')
+    expect(userCell.classes()).not.toContain('max-w-[240px]')
   })
 
   // The shared empty cell (mobile list plan, copy): one light "—"; an unknown endpoint keeps its label.
   it('shows the shared light dash for an empty account and group, and "—" after an unknown endpoint\'s label', () => {
     const wrapper = mountTable(USER, [{ ...row, account: null, inbound_endpoint: '', group: null, group_id: null, origin_group_id: null }])
-    for (const key of ['account', 'group']) {
-      expect(cell(wrapper, key).get('[data-test="cell-empty"]').text()).toBe('—')
-    }
+    expect(cell(wrapper, 'account').get('[data-test="cell-empty"]').text()).toBe('—')
+    expect(cell(wrapper, 'group').text()).toBe('—')
     expect(cell(wrapper, 'endpoint').text()).toBe('usage.inbound:—')
   })
 })
@@ -453,7 +449,7 @@ describe('UsageTable after review', () => {
       attachTo: document.body,
     })
     const model = wrapper.get('[data-cell="model"]')
-    expect(model.get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6.1-sol')
+    expect(model.get('[data-testid="usage-model-steps"] .cell2__main').text()).toBe('gpt-6.1-sol')
     expect(model.text()).not.toContain('gpt-6.1-x')
     expect(wrapper.get('[data-cell="reasoning_effort"]').text()).not.toContain('→')
     await wrapper.get('[data-cell="created_at"] button').trigger('click')

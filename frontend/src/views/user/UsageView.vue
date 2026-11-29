@@ -198,7 +198,6 @@
       <div v-show="activeTab === 'usage'" class="overflow-clip">
         <UsageTable
           flat
-          two-line
           row-open
           :row-class="usageRowClass"
           :data="usageLogs"

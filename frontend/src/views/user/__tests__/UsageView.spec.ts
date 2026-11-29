@@ -177,7 +177,7 @@ function mountUsageView(extraStubs: Record<string, unknown> = {}) {
         Icon: true,
         UsageTable: {
           ...chartStub,
-          props: { columns: Array, showCacheHitRate: Boolean, showTokenSpeed: Boolean, showFallbackOrigin: { type: Boolean, default: undefined }, viewer: String, twoLine: Boolean, rowOpen: Boolean, data: Array },
+          props: { columns: Array, showCacheHitRate: Boolean, showTokenSpeed: Boolean, showFallbackOrigin: { type: Boolean, default: undefined }, viewer: String, rowOpen: Boolean, data: Array },
           emits: ['open'],
         },
         UserErrorRequestsTable: chartStub,
@@ -282,7 +282,7 @@ describe('user UsageView', () => {
     const wrapper = mountUsageView()
     await flushPromises()
     const table = wrapper.findComponent(UsageTable)
-    expect(table.props('twoLine')).toBe(true)
+    expect(table.props('viewer')).toBe('user')
     expect(table.props('rowOpen')).toBe(true)
     table.vm.$emit('open', usageLog)
     await flushPromises()

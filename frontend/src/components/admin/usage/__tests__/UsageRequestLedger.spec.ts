@@ -30,7 +30,7 @@ describe('UsageTable — request rows', () => {
     </div></div>`
   }
   const mountTable = () => mount(UsageTable, {
-    props: { data: [usageRow, unbilledRow] as never, columns: [] },
+    props: { data: [usageRow, unbilledRow] as never, columns: [], viewer: 'admin' },
     global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } }
   })
 
@@ -46,7 +46,8 @@ describe('UsageTable — request rows', () => {
 
   it('shows a dash instead of zero tokens and cost for a request without a bill, with its result word', () => {
     const [usage, unbilled] = mountTable().findAll('[data-key]')
-    expect(unbilled.get('[data-testid="usage-unbilled"]').text()).toBe('—admin.usage.resultFailed')
+    expect(unbilled.get('[data-testid="usage-unbilled"]').text()).toBe('admin.insight.usage.cell.unbilled')
+    expect(unbilled.text()).toContain('admin.usage.resultFailed')
     expect(unbilled.text()).not.toContain('$0.000000')
     expect(usage.find('[data-testid="usage-unbilled"]').exists()).toBe(false)
     expect(usage.text()).toContain('$0.010000')

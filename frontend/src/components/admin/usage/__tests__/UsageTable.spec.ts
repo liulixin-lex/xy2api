@@ -182,10 +182,10 @@ describe('admin UsageTable tooltip', () => {
     const policyText = /usage\.anthropicCacheTTL\.(?!unknownDetail|partialDetail)/
     expect(wrapper.text()).not.toMatch(policyText)
     for (const id of ['applied', 'off', 'history']) {
-      await wrapper.get(`[data-request-id="${id}"]`).get('.group.relative').trigger('mouseenter')
+      await wrapper.get(`[data-request-id="${id}"]`).get('[data-testid="usage-token-tip"]').trigger('mouseenter')
       expect(wrapper.text()).not.toMatch(policyText)
     }
-    await wrapper.get('[data-request-id="off"]').get('.group.relative').trigger('mouseenter')
+    await wrapper.get('[data-request-id="off"]').get('[data-testid="usage-token-tip"]').trigger('mouseenter')
     expect(wrapper.text()).toContain('usage.anthropicCacheTTL.unknownDetail')
   })
 
@@ -224,9 +224,8 @@ describe('admin UsageTable tooltip', () => {
       },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    // The latency cell's fourth line and the request detail show the same rate.
+    // The latency cell's last line and the request detail show the same rate.
     expect(wrapper.findAll('[data-testid="usage-token-speed"]').map(cell => cell.text())).toEqual(['50.0 t/s', '—'])
-    expect(wrapper.text()).toContain('Avg TPS')
     const speeds: (string | null)[] = []
     for (const id of ['req-admin-image', 'no-duration', 'image']) {
       const detail = await openDetail(wrapper, `[data-request-id="${id}"]`)
@@ -327,6 +326,7 @@ describe('admin UsageTable tooltip', () => {
         ],
         loading: false,
         columns: [],
+        viewer: 'admin',
       },
       global: {
         stubs: {
@@ -355,8 +355,7 @@ describe('admin UsageTable tooltip', () => {
       props: { data: [{ ...baseImageRow, rate_multiplier: rate }], loading: false, columns: [] },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const triggers = wrapper.findAll('.group.relative')
-    await triggers[triggers.length - 1].trigger('mouseenter')
+    await wrapper.get('[data-testid="usage-tier-details"]').trigger('mouseenter')
     const rateLabel = wrapper.get('.fixed').findAll('span').find(span => span.text() === 'Rate')!
     expect(rateLabel.element.parentElement?.textContent).toContain(expected)
     wrapper.unmount()
@@ -432,8 +431,7 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    const tooltipTriggers = wrapper.findAll('.group.relative')
-    await tooltipTriggers[tooltipTriggers.length - 1].trigger('mouseenter')
+    await wrapper.get('[data-testid="usage-tier-details"]').trigger('mouseenter')
     await nextTick()
 
     const text = wrapper.text()
@@ -473,8 +471,7 @@ describe('admin UsageTable tooltip', () => {
       props: { data: [row], loading: false, columns: [] },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const triggers = wrapper.findAll('.group.relative')
-    await triggers[triggers.length - 1].trigger('mouseenter')
+    await wrapper.get('[data-testid="usage-tier-details"]').trigger('mouseenter')
     const amounts = wrapper.get('.fixed').findAll('span').map(span => span.text())
     expect(amounts).toEqual(expect.arrayContaining([
       '$0.000001', '$0.000002', '$0.000003', '$0.000004',
@@ -494,8 +491,7 @@ describe('admin UsageTable tooltip', () => {
       },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const triggers = wrapper.findAll('.group.relative')
-    await triggers[triggers.length - 1].trigger('mouseenter')
+    await wrapper.get('[data-testid="usage-tier-details"]').trigger('mouseenter')
     const amounts = wrapper.get('.fixed').findAll('span').map(span => span.text()).filter(text => text.startsWith('$'))
     expect(amounts).toEqual(['$0.000000', '$0.000000', '$0.000000', '$0.000000'])
     wrapper.unmount()
@@ -725,7 +721,7 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    await wrapper.find('.group.relative').trigger('mouseenter')
+    await wrapper.get('[data-testid="usage-tier-details"]').trigger('mouseenter')
     await nextTick()
 
     const text = wrapper.text()
@@ -768,7 +764,7 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    await wrapper.find('.group.relative').trigger('mouseenter')
+    await wrapper.get('[data-testid="usage-tier-details"]').trigger('mouseenter')
     await nextTick()
 
     const text = wrapper.text()
@@ -977,6 +973,7 @@ describe('admin UsageTable deleted-user badge', () => {
         data: [row],
         loading: false,
         columns: [{ key: 'user', label: 'User' }],
+        viewer: 'admin',
       },
       global: {
         stubs: {
@@ -1011,6 +1008,7 @@ describe('admin UsageTable deleted-user badge', () => {
         data: [row],
         loading: false,
         columns: [{ key: 'user', label: 'User' }],
+        viewer: 'admin',
       },
       global: {
         stubs: {
@@ -1089,39 +1087,28 @@ describe('admin usage metric visibility', () => {
 
 describe('admin usage latency: the user wait first', () => {
   const row = { ...baseImageRow, billing_mode: 'token', image_count: 0, duration_ms: 70_000, first_token_ms: 800, end_to_end_first_output_ms: 51_000 }
+  const ADMIN = { viewer: 'admin', showEndToEnd: true }
   const mountLatency = (props = {}, data: unknown[] = [row]) => mount(UsageTable, {
     props: { data: data as never[], columns: [], ...props },
     global: { stubs: { DataTable: { props: ['data'], template: '<div><template v-for="row in data"><div data-test="latency"><slot name="cell-latency" :row="row"/></div><slot name="cell-created_at" :row="row" :value="row.created_at"/></template></div>' }, Icon: true, Teleport: true } },
   })
   const cell = (w: ReturnType<typeof mountLatency>) => w.get('[data-test="latency"]')
-  // The grid's labels and values in reading order (two per line).
-  const parts = (w: ReturnType<typeof mountLatency>) => cell(w).findAll('[data-testid="usage-latency-cell"] > div > span').map((el) => el.text())
+  const lines = (w: ReturnType<typeof mountLatency>) => cell(w).findAll('[data-testid="usage-latency-cell"] > span').map((el) => el.text().replace(/\s+/g, ' '))
 
-  // Owner, 2026-11-21: the original four lines with short labels. "Wait" and its value in gray; the last attempt's first
-  // token and duration graded; the labels' tips still say they are the last attempt's.
-  it('shows user wait in neutral text and colors the last first token and upper bar by its severity', () => {
-    const wrapper = mountLatency({ showEndToEnd: true })
-    const e2e = wrapper.get('[data-testid="usage-latency-e2e"]')
-    expect(e2e.text()).toBe('51.00s')
-    expect(e2e.classes()).toContain('text-gray-500')
-    expect(e2e.classes().some((c) => /(emerald|amber|orange|red)-/.test(c))).toBe(false)
-    const last = wrapper.get('[data-testid="usage-latency-last-attempt"]')
-    expect(last.text()).toBe('800ms')
-    expect(last.classes()).toContain('text-emerald-600')
-    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-amber-600')
-    expect(parts(wrapper)).toEqual(['usage.latencyWaitShort', '51.00s', 'usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'])
-    expect(cell(wrapper).text()).not.toContain('usage.latencyLastAttempt')
-    const labels = cell(wrapper).findAll('[data-testid="usage-latency-cell"] > div > span:nth-child(odd)')
-    expect(labels.map((l) => l.attributes('title'))).toEqual(['usage.latencyEndToEndHint', 'usage.latencyLastAttemptHint', 'usage.latencyLastAttemptDurationHint'])
-    expect(wrapper.get('span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-emerald-500', 'to-amber-400']))
+  // The admin cell: the end-to-end first output over the last attempt's first token and its duration, each in a status
+  // ink only past its threshold.
+  it('shows the user wait over the last attempt, inked only past the thresholds', () => {
+    const wrapper = mountLatency(ADMIN)
+    expect(lines(wrapper)).toEqual(['51.00s', 'usage.latencyFirstToken 800ms · admin.insight.usage.cell.total 1m 10s'])
+    expect(wrapper.get('[data-testid="usage-latency-e2e"]').classes()).toContain('usage-sev--err')
+    expect(wrapper.get('[data-testid="usage-latency-last-attempt"]').classes()).not.toContain('usage-sev--warn')
+    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('usage-sev--warn')
   })
 
-  it.each([
-    [800, ['from-emerald-500', 'to-gray-400']],
-    [null, ['bg-gray-400']],
-  ] as const)('shows missing duration in neutral colors with first-token value %s', async (firstTokenMs, expectedBar) => {
-    const wrapper = mountLatency({ showEndToEnd: true }, [{ ...row, first_token_ms: firstTokenMs, duration_ms: null }])
-    expect(wrapper.get('span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining([...expectedBar]))
+  it.each([800, null])('shows a missing duration as "—" in the row and the detail (first token %s)', async (firstTokenMs) => {
+    const wrapper = mountLatency(ADMIN, [{ ...row, first_token_ms: firstTokenMs, duration_ms: null }])
+    expect(wrapper.get('[data-testid="usage-latency-duration"]').text()).toBe('admin.insight.usage.cell.total —')
+    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toEqual([])
     const detail = await openDetail(wrapper)
     const duration = detail.get('[data-testid="usage-detail-duration"]')
     expect(duration.element.previousElementSibling?.textContent).toBe('usage.latencyLastAttemptDuration')
@@ -1136,32 +1123,33 @@ describe('admin usage latency: the user wait first', () => {
     ['no last-attempt value', { end_to_end_first_output_ms: 51_000, first_token_ms: null }, { e2e: '51.00s', last: null }],
     ['neither', { end_to_end_first_output_ms: null, first_token_ms: null }, { e2e: null, last: null }]
   ])('shows each value or unknown with why on its own: %s', async (_, patch, expected) => {
-    const wrapper = mountLatency({ showEndToEnd: true }, [{ ...row, ...patch }])
+    const wrapper = mountLatency(ADMIN, [{ ...row, ...patch }])
     const rowCell = cell(wrapper)
+    const e2e = rowCell.get('[data-testid="usage-latency-e2e"]')
+    expect(e2e.text()).toBe(expected.e2e ?? 'usage.latencyUnknown')
+    expect(e2e.attributes('title')).toBe(expected.e2e ? undefined : 'usage.latencyEndToEndUnknownHint')
+    expect(rowCell.get('[data-testid="usage-latency-last-attempt"]').text()).toBe(`usage.latencyFirstToken ${expected.last ?? 'usage.latencyUnknown'}`)
     const detail = await openDetail(wrapper)
     const pairs = [
-      [rowCell.get('[data-testid="usage-latency-e2e"]'), detail.get('[data-testid="usage-detail-e2e"]'), expected.e2e, 'usage.latencyEndToEndUnknownHint'],
-      [rowCell.get('[data-testid="usage-latency-last-attempt"]'), detail.get('[data-testid="usage-detail-first-token"]'), expected.last, 'usage.latencyLastAttemptUnknownHint'],
+      [detail.get('[data-testid="usage-detail-e2e"]'), expected.e2e, 'usage.latencyEndToEndUnknownHint'],
+      [detail.get('[data-testid="usage-detail-first-token"]'), expected.last, 'usage.latencyLastAttemptUnknownHint'],
     ] as const
-    for (const [inRow, inDetail, value, hint] of pairs) {
-      for (const el of [inRow, inDetail]) {
-        if (value) {
-          expect(el.text()).toBe(value)
-          expect(el.attributes('title')).toBeUndefined()
-        } else {
-          expect(el.text()).toBe('usage.latencyUnknown')
-          expect(el.attributes('title')).toBe(hint)
-        }
+    for (const [el, value, hint] of pairs) {
+      if (value) {
+        expect(el.text()).toBe(value)
+        expect(el.attributes('title')).toBeUndefined()
+      } else {
+        expect(el.text()).toBe('usage.latencyUnknown')
+        expect(el.attributes('title')).toBe(hint)
       }
     }
-    if (!expected.last) expect(wrapper.get('span[aria-hidden="true"]').classes()).toContain('bg-amber-400')
     expect(detail.get('[data-testid="usage-detail-duration"]').text()).toBe('1m 10s')
   })
 
   // Browser check #5: duration_ms is the last attempt's; on the admin page, under the user wait, it is named so.
   it('names the duration "last attempt" with why on the admin page, and keeps "total" without a tip on the user page', async () => {
     const label = (detail: Awaited<ReturnType<typeof openDetail>>) => detail.get('[data-testid="usage-detail-duration"]').element.previousElementSibling as HTMLElement
-    const admin = mountLatency({ showEndToEnd: true })
+    const admin = mountLatency(ADMIN)
     const adminLabel = label(await openDetail(admin))
     expect(adminLabel.textContent).toBe('usage.latencyLastAttemptDuration')
     expect(adminLabel.getAttribute('title')).toBe('usage.latencyLastAttemptDurationHint')
@@ -1171,29 +1159,28 @@ describe('admin usage latency: the user wait first', () => {
     expect(userLabel.hasAttribute('title')).toBe(false)
   })
 
-  // The cell has every line itself (no hover tip); the admin page's short labels, the detail's full names.
+  // The cell has every line itself (no hover tip); the detail has the full names.
   it.each([
-    ['admin', { showEndToEnd: true, showTokenSpeed: true },
-      ['usage.latencyWaitShort', '51.00s', 'usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s', 'usage.outputTpsShort', '—'],
+    ['admin', { ...ADMIN, showTokenSpeed: true },
+      ['51.00s', 'usage.latencyFirstToken 800ms · admin.insight.usage.cell.total 1m 10s', '—'],
       ['usage.latencyEndToEnd', '51.00s', 'usage.latencyLastAttempt', '800ms', 'usage.latencyLastAttemptDuration', '1m 10s', 'Avg TPS', '—']],
     ['user', { showTokenSpeed: true },
-      ['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—'],
+      ['800ms', 'admin.insight.usage.cell.total 1m 10s · —'],
       ['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—']],
   ] as const)('lists the %s page\'s latency lines in the cell, with the full names in the detail', async (_, props, inCell, inDetail) => {
     const wrapper = mountLatency(props)
-    expect(parts(wrapper)).toEqual(inCell)
+    expect(lines(wrapper)).toEqual(inCell)
     expect(wrapper.find('[data-testid="usage-latency-tip"]').exists()).toBe(false)
     const detail = await openDetail(wrapper)
     expect(detail.findAll('dt, dd').slice(0, inDetail.length).map((el) => el.text())).toEqual(inDetail)
   })
 
-  // The user page's original lines: first token, total duration (each graded), average TPS; no admin-only figure or tip.
+  // The user page: first token over the total duration (each inked past its threshold); no admin-only figure or tip.
   it('keeps the first token on the shared user page, whose answer has no end-to-end value', async () => {
     const wrapper = mountLatency({ showTokenSpeed: true })
     expect(wrapper.find('[data-testid="usage-latency-e2e"]').exists()).toBe(false)
-    expect(parts(wrapper)).toEqual(['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—'])
-    expect(wrapper.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-emerald-600')
-    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-amber-600')
+    expect(wrapper.get('[data-testid="usage-latency-first-token"]').classes()).not.toContain('usage-sev--warn')
+    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('usage-sev--warn')
     expect(cell(wrapper).find('[title]').exists()).toBe(false)
     const detail = await openDetail(wrapper)
     expect(detail.find('[data-testid="usage-detail-e2e"]').exists()).toBe(false)
