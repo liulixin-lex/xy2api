@@ -123,7 +123,7 @@
                   <!-- Content -->
                   <div class="flex min-w-0 flex-1 items-center justify-between gap-4">
                     <div class="min-w-0 flex-1">
-                      <h3 class="truncate text-sm font-medium text-gray-900 dark:text-white">
+                      <h3 class="wrap-anywhere text-sm font-medium text-gray-900 dark:text-white">
                         {{ item.title }}
                       </h3>
                       <div class="mt-1 flex items-center gap-2">
