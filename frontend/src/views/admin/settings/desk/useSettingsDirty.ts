@@ -9,9 +9,14 @@ export function useSettingsDirty(source: () => unknown) {
   const serialize = () => JSON.stringify(source())
   const dirty = computed(() => baseline.value !== null && serialize() !== baseline.value)
 
-  /** Take the current state as saved (after a load or a successful save) */
-  function markClean() {
-    baseline.value = serialize()
+  /** The state as it reads now (a save keeps what it sent, to take that, not later edits, as saved) */
+  function snapshot() {
+    return serialize()
+  }
+
+  /** Take the current state as saved (after a load or a successful save), or the given snapshot of it */
+  function markClean(saved?: string) {
+    baseline.value = saved ?? serialize()
   }
 
   /** Nothing to compare with (the load failed) */
@@ -19,5 +24,5 @@ export function useSettingsDirty(source: () => unknown) {
     baseline.value = null
   }
 
-  return { dirty, markClean, reset }
+  return { dirty, snapshot, markClean, reset }
 }

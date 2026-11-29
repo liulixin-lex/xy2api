@@ -8010,6 +8010,7 @@ const codexFingerprintRows = ref<FingerprintSignalRow[]>([]);
 // "有未保存修改" in the floating bar: everything the bar's save sends, against what was last loaded or saved
 const {
   dirty: settingsFormDirty,
+  snapshot: settingsSnapshot,
   markClean: markSettingsClean,
   reset: resetSettingsDirty,
 } = useSettingsDirty(() => ({
@@ -8024,6 +8025,35 @@ const {
   claudeOAuthSystemPromptBlocks: claudeOAuthSystemPromptBlocks.value,
   webSearch: webSearchConfig,
 }));
+/**
+ * A save takes the server's answer into the page; edits made while its request ran (between the snapshots `sent` and
+ * `atAnswer`) are put back over it afterwards, field by field, so they stay on screen and read as unsaved.
+ */
+function restoreSettingsEditsSince(sent: string, atAnswer: string) {
+  const before = JSON.parse(sent) as Record<string, unknown>;
+  const after = JSON.parse(atAnswer) as Record<string, unknown>;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const objects: Record<string, Record<string, unknown>> = {
+    form: form as unknown as Record<string, unknown>,
+    authSourceDefaults: authSourceDefaults as unknown as Record<string, unknown>,
+    openaiFastPolicy: openaiFastPolicyForm as unknown as Record<string, unknown>,
+    webSearch: webSearchConfig as unknown as Record<string, unknown>,
+  };
+  for (const [part, target] of Object.entries(objects)) {
+    const was = (before[part] ?? {}) as Record<string, unknown>;
+    const is = (after[part] ?? {}) as Record<string, unknown>;
+    for (const key of Object.keys(is)) if (!same(was[key], is[key])) target[key] = is[key];
+  }
+  const lists: Record<string, { value: unknown }> = {
+    emailSuffixes: registrationEmailSuffixWhitelistTags,
+    pageSizes: tablePageSizeOptionsInput,
+    codexBlacklist: codexBlacklistRows,
+    codexWhitelist: codexWhitelistRows,
+    codexFingerprints: codexFingerprintRows,
+    claudeOAuthSystemPromptBlocks,
+  };
+  for (const [part, target] of Object.entries(lists)) if (!same(before[part], after[part])) target.value = after[part];
+}
 const settingsDirty = computed(
   () => settingsFormDirty.value || Boolean(ttftRuleRef.value?.unsaved),
 );
@@ -8914,9 +8944,12 @@ async function saveSettings() {
     );
     appendAuthSourceDefaultsToUpdateRequest(payload, authSourceDefaults);
 
+    // What this save sends; the saved state becomes this (as the server answers it), not the page when it finishes.
+    const sentSnapshot = settingsSnapshot();
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );
+    const answerSnapshot = settingsSnapshot();
     adminSettingsStore.setUsageMetricsLocal(updated);
     for (const [key, value] of Object.entries(updated)) {
       if (key === "openai_fast_policy_settings") continue;
@@ -8994,6 +9027,12 @@ async function saveSettings() {
         }));
       openaiFastPolicyLoaded.value = true;
     }
+    // The answer taken in (the form's own watchers settle on the next tick) is what was saved; edits made meanwhile
+    // go back over it. The web search part is sent next, as it reads then.
+    await nextTick();
+    const savedSnapshot = JSON.parse(settingsSnapshot()) as Record<string, unknown>;
+    if (answerSnapshot !== sentSnapshot) restoreSettingsEditsSince(sentSnapshot, answerSnapshot);
+    savedSnapshot.webSearch = JSON.parse(JSON.stringify(webSearchConfig));
     // Save web search emulation config separately (errors handled internally)
     const wsOk = await saveWebSearchConfig();
     // 首字线三个数单独保存；放宽时先确认，失败或冲突显示在它自己的位置。
@@ -9012,8 +9051,7 @@ async function saveSettings() {
     await appStore.fetchPublicSettings(true);
     await adminSettingsStore.fetch(true);
     if (wsOk && ttftRuleOk) {
-      await nextTick();
-      markSettingsClean();
+      markSettingsClean(JSON.stringify(savedSnapshot));
       appStore.showSuccess(t("admin.settings.settingsSaved"));
     }
   } catch (error: unknown) {

@@ -15,7 +15,8 @@ export default {
       integer: '需为整数',
       decimals: '最多 {n} 位小数',
       step: '需为 {step} 的倍数'
-    }
+    },
+    revisionConflict: '已被他人修改'
   },
   usersDesk: {
     stampTip: '余额、并发与最近活动每 10 秒更新；用量每 30 秒更新',

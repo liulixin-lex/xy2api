@@ -213,6 +213,26 @@ describe('UsersView row actions by role', () => {
     wrapper.unmount()
   })
 
+  it('walks the drawer only through the rows an operator may read, and keeps an unreadable target closed (3H-4)', async () => {
+    signIn(7, 'operator', { modules: { users: 'view' } })
+    api.list.mockResolvedValue({ items: [user({ id: 42 }), user({ id: 91, role: 'admin' }), user({ id: 43 })], total: 3, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mountView()
+    await flushPromises()
+    const drawer = wrapper.findComponent({ name: 'UserDrawer' })
+    expect(drawer.props('ids')).toEqual([42, 43])
+    // A navigate to the protected row (a stale list, a hand-made event) leaves the drawer on the reader's own target.
+    drawer.vm.$emit('navigate', 42)
+    await flushPromises()
+    expect(drawer.props('user')).toMatchObject({ id: 42 })
+    drawer.vm.$emit('navigate', 91)
+    await flushPromises()
+    expect(drawer.props('user')).toMatchObject({ id: 42 })
+    drawer.vm.$emit('navigate', 43)
+    await flushPromises()
+    expect(drawer.props('user')).toMatchObject({ id: 43 })
+    wrapper.unmount()
+  })
+
   it('skips platform quotas and bulk selection of admin, operator and own rows for an operator', async () => {
     localStorage.setItem('user-hidden-columns', '[]')
     localStorage.setItem('user-column-settings-version', '3')

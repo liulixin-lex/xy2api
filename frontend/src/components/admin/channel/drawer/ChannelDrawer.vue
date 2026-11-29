@@ -93,7 +93,7 @@
           </label>
           <label class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.channels.form.description') }}</span>
-            <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="2" name="description"></textarea>
+            <textarea v-model="form.description" class="input ld-form__in ld-form__ta" rows="2" name="description" data-test="channel-edit-description"></textarea>
           </label>
           <div class="ld-form__row">
             <span class="ld-form__k">{{ t('admin.channels.form.status') }}</span>
@@ -103,7 +103,8 @@
         <div class="ld-form__acts">
           <span class="ld-form__msg" :class="msgTone ? `is-${msgTone}` : ''" aria-live="polite">{{ message }}</span>
           <button type="button" class="btn btn--ghost btn--sm" @click="emit('full-edit', channel)">{{ t('admin.channelsDesk.fullEdit') }}</button>
-          <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !changed" data-test="channel-edit-save">{{ t('common.save') }}</button>
+          <button v-if="conflict" type="button" class="btn btn--secondary btn--sm" :disabled="reloading" data-test="channel-edit-reload" @click="reloadLatest">{{ t('admin.schedQuality.action.reload') }}</button>
+          <button type="submit" class="btn btn--primary btn--sm" :disabled="saving || !changed || conflict" data-test="channel-edit-save">{{ t('common.save') }}</button>
         </div>
       </form>
     </template>
@@ -127,7 +128,7 @@ import { useFormIssues } from '@/composables/useFormIssues'
 import StatusDot from '@/components/common/StatusDot.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
-import { extractApiErrorMessage } from '@/utils/apiError'
+import { extractApiErrorCode, extractApiErrorMessage } from '@/utils/apiError'
 import { formatListDateTime } from '@/utils/format'
 import { stampTime } from '@/components/layout/shellBar'
 import { platformLabel } from '@/utils/platformColors'
@@ -223,19 +224,31 @@ const priceLine = (entry: ChannelModelPricing) => {
   return parts.join(' · ').replace(' · / MTok', ' / MTok')
 }
 
-// ---- Quick edit: the name, the description, the status ----
+// ---- Quick edit: the name, the description, the status; a save carries the revision the edit started from (an older
+// record: its update time), as the full editor does, and a conflict keeps the draft and offers to reload the latest ----
 const form = reactive({ name: '', description: '', status: 'active' as string })
 const loaded = ref({ name: '', description: '', status: 'active' })
-const reset = () => {
-  const channel = props.channel
+const message = ref('')
+const msgTone = ref<'ok' | 'err' | ''>('')
+const revisionOf = (channel: Channel | null | undefined) => channel?.revision || channel?.updated_at || undefined
+const startRevision = ref<string | undefined>()
+const conflict = ref(false)
+const reloading = ref(false)
+/** Counts the forms loaded: a save's answer fills only the form it was sent from (not the next channel's). */
+let formEpoch = 0
+const load = (channel: Channel | null) => {
+  formEpoch++
   loaded.value = { name: channel?.name ?? '', description: channel?.description ?? '', status: channel?.status ?? 'active' }
   Object.assign(form, loaded.value)
+  startRevision.value = revisionOf(channel)
+  conflict.value = false
+  message.value = ''
+  msgTone.value = ''
 }
+const reset = () => load(props.channel)
 watch(() => props.channel?.id, reset, { immediate: true })
 const changed = computed(() => form.name !== loaded.value.name || form.description !== loaded.value.description || form.status !== loaded.value.status)
 const saving = ref(false)
-const message = ref('')
-const msgTone = ref<'ok' | 'err' | ''>('')
 const formRef = ref<HTMLFormElement | null>(null)
 // A field told wrong on its row; were the row not on screen, on the actions' line.
 const issues = useFormIssues({ root: () => formRef.value, fallback: (text) => ((msgTone.value = 'err'), (message.value = text)) })
@@ -244,25 +257,54 @@ const save = async () => {
   if (!channel) return
   if (!form.name.trim()) return issues.fail('name', t('admin.channels.nameRequired'))
   if (!changed.value) return
+  // What this save sends, and from which form: the answer goes to this channel's row, the form only if still the same.
+  const sent = { ...form }
+  const epoch = formEpoch
+  const revision = startRevision.value
   const payload: UpdateChannelRequest = {}
-  if (form.name !== loaded.value.name) payload.name = form.name.trim()
-  if (form.description !== loaded.value.description) payload.description = form.description
-  if (form.status !== loaded.value.status && props.canToggleStatus) payload.status = form.status as Channel['status']
+  if (sent.name !== loaded.value.name) payload.name = sent.name.trim()
+  if (sent.description !== loaded.value.description) payload.description = sent.description
+  if (sent.status !== loaded.value.status && props.canToggleStatus) payload.status = sent.status as Channel['status']
   saving.value = true
   message.value = ''
   try {
-    await adminAPI.channels.update(channel.id, payload)
-    const next = { ...channel, ...payload } as Channel
-    loaded.value = { name: next.name, description: next.description, status: next.status }
-    Object.assign(form, loaded.value)
+    const updated = await adminAPI.channels.update(channel.id, revision ? { ...payload, revision } : payload)
+    // The row takes the answer whole (its new revision, for the full editor too) over what was sent.
+    const next = { ...channel, ...payload, ...(updated ?? {}) } as Channel
+    emit('saved', next)
+    if (epoch !== formEpoch) return
+    startRevision.value = revisionOf(updated) || revision
+    const saved = { name: next.name, description: next.description, status: next.status }
+    // A field typed again while saving keeps what was typed (and reads as unsaved).
+    for (const key of Object.keys(saved) as (keyof typeof saved)[]) if (form[key] === sent[key]) form[key] = saved[key]
+    loaded.value = saved
     msgTone.value = 'ok'
     message.value = t('admin.channelsDesk.saved', { time: stampTime(new Date()) })
-    emit('saved', next)
   } catch (error) {
+    if (epoch !== formEpoch) return
     msgTone.value = 'err'
-    message.value = extractApiErrorMessage(error, t('admin.channels.updateError'))
+    conflict.value = extractApiErrorCode(error) === 'CONFIGURATION_REVISION_CONFLICT'
+    message.value = conflict.value ? t('admin.listDesk.revisionConflict') : extractApiErrorMessage(error, t('admin.channels.updateError'))
   } finally {
     saving.value = false
+  }
+}
+/** After a conflict: the latest channel becomes the form and the row (the draft is let go). */
+const reloadLatest = async () => {
+  const channel = props.channel
+  if (!channel) return
+  const epoch = formEpoch
+  reloading.value = true
+  try {
+    const latest = await adminAPI.channels.getById(channel.id)
+    emit('saved', latest)
+    if (epoch === formEpoch) load(latest)
+  } catch (error) {
+    if (epoch !== formEpoch) return
+    msgTone.value = 'err'
+    message.value = extractApiErrorMessage(error, t('common.error'))
+  } finally {
+    reloading.value = false
   }
 }
 </script>

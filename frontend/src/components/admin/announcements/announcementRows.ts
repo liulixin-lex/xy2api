@@ -41,22 +41,25 @@ export interface AnnouncementDraft {
   targeting: AnnouncementTargeting
 }
 
+/** A time as the datetime-local input shows it (to the minute). */
+const localInput = (iso?: string) => (iso ? formatDateTimeLocalInput(Math.floor(new Date(iso).getTime() / 1000)) : '')
+
 export function draftOf(a: Announcement): AnnouncementDraft {
-  const local = (iso?: string) => (iso ? formatDateTimeLocalInput(Math.floor(new Date(iso).getTime() / 1000)) : '')
   return {
     title: a.title,
     content: a.content,
     status: a.status,
     notify_mode: a.notify_mode || 'silent',
-    starts_at_str: local(a.starts_at),
-    ends_at_str: local(a.ends_at),
+    starts_at_str: localInput(a.starts_at),
+    ends_at_str: localInput(a.ends_at),
     targeting: a.targeting ?? { any_of: [] }
   }
 }
 
 /**
  * The update request for what changed, as the page always sent it: only the changed fields; a time unchanged is left
- * out, a time cleared is 0, a time set is its unix seconds; the targeting compared whole.
+ * out, a time cleared is 0, a time set is its unix seconds; the targeting compared whole. A time counts as changed when
+ * its input differs from how it was first shown: the input holds minutes, the stored time may hold seconds.
  */
 export function announcementPatch(original: Announcement, draft: AnnouncementDraft): Record<string, unknown> {
   const payload: Record<string, unknown> = {}
@@ -64,11 +67,8 @@ export function announcementPatch(original: Announcement, draft: AnnouncementDra
   if (draft.content !== original.content) payload.content = draft.content
   if (draft.status !== original.status) payload.status = draft.status
   if (draft.notify_mode !== (original.notify_mode || 'silent')) payload.notify_mode = draft.notify_mode
-  const seconds = (iso?: string) => (iso ? Math.floor(new Date(iso).getTime() / 1000) : null)
-  const starts = parseDateTimeLocalInput(draft.starts_at_str)
-  const ends = parseDateTimeLocalInput(draft.ends_at_str)
-  if (starts !== seconds(original.starts_at)) payload.starts_at = starts === null ? 0 : starts
-  if (ends !== seconds(original.ends_at)) payload.ends_at = ends === null ? 0 : ends
+  if (draft.starts_at_str !== localInput(original.starts_at)) payload.starts_at = parseDateTimeLocalInput(draft.starts_at_str) ?? 0
+  if (draft.ends_at_str !== localInput(original.ends_at)) payload.ends_at = parseDateTimeLocalInput(draft.ends_at_str) ?? 0
   if (JSON.stringify(draft.targeting ?? {}) !== JSON.stringify(original.targeting ?? {})) payload.targeting = draft.targeting
   return payload
 }

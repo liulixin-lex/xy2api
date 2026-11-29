@@ -693,6 +693,48 @@ describe("admin SettingsView payment visible method controls", () => {
     adminSettingsFetch.mockResolvedValue(undefined);
   });
 
+  it("keeps an edit made while the caches refresh after a save as unsaved (3H-10)", async () => {
+    let refreshed!: () => void;
+    fetchPublicSettings.mockImplementationOnce(() => new Promise<void>((resolve) => (refreshed = resolve)));
+    const wrapper = mountView({ PageBar: { template: "<div><slot name=\"actions\" /></div>" } });
+    await flushPromises();
+    const siteName = wrapper.get<HTMLInputElement>('input[placeholder="admin.settings.site.siteNamePlaceholder"]');
+    await siteName.setValue("A");
+    await wrapper.get("form#settings-form").trigger("submit");
+    await flushPromises();
+    expect(fetchPublicSettings).toHaveBeenCalled();
+    await siteName.setValue("B");
+    refreshed();
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0].site_name).toBe("A");
+    expect(siteName.element.value).toBe("B");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(true);
+    // Back to what was saved: nothing left to save.
+    await siteName.setValue("A");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps an edit made while the save request runs, over the answer, and as unsaved (3H-10)", async () => {
+    let answer!: (value: unknown) => void;
+    updateSettings.mockImplementationOnce((payload) => new Promise((resolve) => (answer = () => resolve({ ...baseSettingsResponse, ...payload }))));
+    const wrapper = mountView({ PageBar: { template: "<div><slot name=\"actions\" /></div>" } });
+    await flushPromises();
+    const siteName = wrapper.get<HTMLInputElement>('input[placeholder="admin.settings.site.siteNamePlaceholder"]');
+    await siteName.setValue("A");
+    await wrapper.get("form#settings-form").trigger("submit");
+    await flushPromises();
+    await siteName.setValue("B");
+    answer(undefined);
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0].site_name).toBe("A");
+    expect(siteName.element.value).toBe("B");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(true);
+    await siteName.setValue("A");
+    expect(wrapper.find('[data-test="settings-dirty"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it.each([[true, true], [true, false], [false, true], [false, false]])("loads and saves admin usage metric switches %s / %s", async (cache, speed) => {
     getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, admin_usage_cache_hit_rate_enabled: cache, admin_usage_token_speed_enabled: speed });
     const wrapper = mountView();

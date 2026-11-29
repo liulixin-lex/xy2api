@@ -64,4 +64,23 @@ describe('UserDrawerEdit', () => {
     await flushPromises()
     expect(update).toHaveBeenCalledWith(5, { notes: 'vip' })
   })
+
+  it('keeps an edit made while saving as unsaved, and takes only what was sent as saved (3H-10)', async () => {
+    let answer!: (value: unknown) => void
+    update.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const wrapper = mountEdit()
+    const notes = () => wrapper.get<HTMLTextAreaElement>('[data-test="edit-notes"]')
+    const save = () => wrapper.get<HTMLButtonElement>('[data-test="edit-save"]').element
+    await notes().setValue('A')
+    await wrapper.get('form').trigger('submit')
+    await notes().setValue('B')
+    answer({ ...user, notes: 'A' })
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith(5, { notes: 'A' })
+    expect(notes().element.value).toBe('B')
+    expect(save().disabled).toBe(false)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(update).toHaveBeenLastCalledWith(5, { notes: 'B' })
+  })
 })

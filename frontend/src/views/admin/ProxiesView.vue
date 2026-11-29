@@ -113,6 +113,7 @@
           :selected-keys="selectedIds"
           :selection-label="proxySelectionLabel"
           :server-side-sort="true"
+          :sort="tableSort"
           default-sort-key="id"
           default-sort-order="desc"
           @sort="handleSort"
@@ -892,8 +893,11 @@ const pageRange = computed(() => {
 const sortHint = computed(() => {
   if (sortState.sort_by === 'id' && sortState.sort_order === 'desc') return null
   if (columns.value.some((column) => column.key === sortState.sort_by)) return null
-  return { label: sortState.sort_by === 'id' ? 'ID' : sortState.sort_by, order: sortState.sort_order }
+  const label = sortState.sort_by === 'id' ? 'ID' : sortState.sort_by === 'created_at' ? t('admin.proxies.columns.createdAt') : sortState.sort_by
+  return { label, order: sortState.sort_order }
 })
+/** The headers show the page's sort: one picked in "more actions" (creation time) has no column and lights none. */
+const tableSort = computed(() => ({ key: sortState.sort_by, order: sortState.sort_order }))
 
 // ---- The paper: from 1024px the page scrolls and the header sticks under the bar while the table fits ----
 const paper = usePaperList({ area: tableAreaRef, scrollBox: () => dataTableRef.value?.tableWrapperEl ?? null, desktop })
@@ -1752,7 +1756,8 @@ const runRowItem = (item: MenuItem) => {
   else if (item.key === 'delete') handleDelete(row)
 }
 
-// ---- "More actions": the checks over every proxy (the ticked ones, when some are), import and export ----
+// ---- "More actions": the checks over every proxy (the ticked ones, when some are), import and export; the order by
+// creation time, whose column moved into the drawer (same request parameters as that column's header) ----
 const toolItems = computed<MenuItem[]>(() => {
   const items: MenuItem[] = []
   if (canManage.value) {
@@ -1763,10 +1768,20 @@ const toolItems = computed<MenuItem[]>(() => {
     items.push({ key: 'import', label: t('admin.proxies.dataImport'), icon: 'upload', separator: items.length > 0 })
     items.push({ key: 'export', label: t('admin.proxies.dataExport'), icon: 'download' })
   }
+  ;(['asc', 'desc'] as const).forEach((order, index) => {
+    items.push({
+      key: `sort-created-${order}`,
+      label: `${t('admin.proxies.columns.createdAt')} · ${t(order === 'asc' ? 'common.table.ascending' : 'common.table.descending')}`,
+      icon: order === 'asc' ? 'arrowUp' : 'arrowDown',
+      checked: sortState.sort_by === 'created_at' && sortState.sort_order === order,
+      separator: index === 0 && items.length > 0
+    })
+  })
   return items
 })
 const runTool = (item: MenuItem) => {
-  if (item.key === 'test') void handleBatchTest(true)
+  if (item.key === 'sort-created-asc' || item.key === 'sort-created-desc') handleSort('created_at', item.key === 'sort-created-asc' ? 'asc' : 'desc')
+  else if (item.key === 'test') void handleBatchTest(true)
   else if (item.key === 'quality') void handleBatchQualityCheck(true)
   else if (item.key === 'import') showImportData.value = true
   else if (item.key === 'export') openExport(true)

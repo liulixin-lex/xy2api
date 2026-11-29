@@ -15,7 +15,8 @@ export default {
       integer: 'Must be a whole number',
       decimals: 'At most {n} decimal places',
       step: 'Must be a multiple of {step}'
-    }
+    },
+    revisionConflict: 'Changed elsewhere'
   },
   usersDesk: {
     stampTip: 'Balance, concurrency and recent activity update every 10 s; usage every 30 s',
