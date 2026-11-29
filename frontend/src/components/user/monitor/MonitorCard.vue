@@ -45,7 +45,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserMonitorView } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { MONITOR_INK, latencyBand, providerTagClass } from '@/components/admin/monitor/monitorStatus'
+import { latencyBand, providerTagClass, readingInk } from '@/components/admin/monitor/monitorStatus'
 import MonitorStatePill from './MonitorStatePill.vue'
 import '@/components/desk/list/listDesk.css'
 import './monitorDesk.css'
@@ -81,8 +81,7 @@ const quotaVisible = computed(
 /** A latency in its band's ink with its unit; with no check yet the empty mark alone, in the quiet ink. */
 function latencyFigure(ms: number | null | undefined, kind: 'response' | 'ping') {
   const band = latencyBand(ms, kind)
-  if (band === 'none') return { value: formatLatency(ms), unit: '', tone: 'is-none' }
-  return { value: formatLatency(ms), unit: 'ms', tone: MONITOR_INK[band] }
+  return { value: formatLatency(ms), unit: band === 'none' ? '' : 'ms', tone: readingInk(band) }
 }
 const response = computed(() => latencyFigure(props.item.primary_latency_ms, 'response'))
 const ping = computed(() => latencyFigure(props.item.primary_ping_latency_ms, 'ping'))

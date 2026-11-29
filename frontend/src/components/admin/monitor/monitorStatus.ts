@@ -41,6 +41,15 @@ export const MONITOR_INK: Record<MonitorBand, string> = {
   none: '',
 }
 
+/**
+ * A reading's ink (a latency, an availability): its band's hue, the quiet ink (.is-none, monitorDesk.css) when there
+ * is no reading. The card's figures and the detail's cells both take it, on the number itself rather than its cell, so
+ * a page rule colouring the cell never covers it.
+ */
+export function readingInk(band: MonitorBand): string {
+  return band === 'none' ? 'is-none' : MONITOR_INK[band]
+}
+
 export function monitorPillClass(status: Status): string {
   return PILL[monitorBand(status)]
 }

@@ -258,3 +258,7 @@
   text-align: right;
   white-space: nowrap;
 }
+/* The cell keeps the body ink; a reading's band ink sits on the number inside it (readingInk) */
+.md-num > .is-none {
+  color: var(--ink-3);
+}

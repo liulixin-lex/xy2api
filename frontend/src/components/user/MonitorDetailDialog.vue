@@ -31,11 +31,9 @@
           >
             <td class="md-model">{{ formatMonitorModel(m.model) }}</td>
             <td><MonitorStatePill :status="m.latest_status" /></td>
-            <td class="md-num" :class="MONITOR_INK[latencyBand(m.latest_latency_ms, 'response')]">{{ formatLatency(m.latest_latency_ms) }}</td>
-            <td class="md-num" :class="MONITOR_INK[availabilityBand(checkedAvailability(m.latest_status, m.availability_7d))]">{{ formatPercent(checkedAvailability(m.latest_status, m.availability_7d)) }}</td>
-            <td class="md-num" :class="MONITOR_INK[availabilityBand(checkedAvailability(m.latest_status, m.availability_15d))]">{{ formatPercent(checkedAvailability(m.latest_status, m.availability_15d)) }}</td>
-            <td class="md-num" :class="MONITOR_INK[availabilityBand(checkedAvailability(m.latest_status, m.availability_30d))]">{{ formatPercent(checkedAvailability(m.latest_status, m.availability_30d)) }}</td>
-            <td class="md-num" :class="MONITOR_INK[latencyBand(m.avg_latency_7d_ms, 'response')]">{{ formatLatency(m.avg_latency_7d_ms) }}</td>
+            <td class="md-num"><span :class="readingInk(latencyBand(m.latest_latency_ms, 'response'))">{{ formatLatency(m.latest_latency_ms) }}</span></td>
+            <td v-for="days in WINDOWS" :key="days" class="md-num"><span :class="readingInk(availabilityBand(availability(m, days)))">{{ formatPercent(availability(m, days)) }}</span></td>
+            <td class="md-num"><span :class="readingInk(latencyBand(m.avg_latency_7d_ms, 'response'))">{{ formatLatency(m.avg_latency_7d_ms) }}</span></td>
           </tr>
         </tbody>
       </table>
@@ -53,7 +51,7 @@
 
 <script setup lang="ts">
 import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
-import { MONITOR_INK, availabilityBand, checkedAvailability, latencyBand } from '@/components/admin/monitor/monitorStatus'
+import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '@/components/admin/monitor/monitorStatus'
 import '@/components/desk/list/listDesk.css'
 import '@/components/user/monitor/monitorDesk.css'
 import { ref, watch } from 'vue'
@@ -63,6 +61,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import {
   status as fetchChannelMonitorDetail,
   type UserMonitorDetail,
+  type UserMonitorModelDetail,
 } from '@/api/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
@@ -80,6 +79,15 @@ defineEmits<{
 const { t } = useI18n()
 const appStore = useAppStore()
 const { formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
+
+/**
+ * Each reading in the card's band colours, through the card's own functions (latencyBand, availabilityBand, readingInk):
+ * a model's availability only once it has been checked.
+ */
+const WINDOWS = ['7d', '15d', '30d'] as const
+function availability(m: UserMonitorModelDetail, days: (typeof WINDOWS)[number]) {
+  return checkedAvailability(m.latest_status, m[`availability_${days}`])
+}
 
 const detail = ref<UserMonitorDetail | null>(null)
 const loading = ref(false)
