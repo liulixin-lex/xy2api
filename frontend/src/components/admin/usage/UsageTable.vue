@@ -38,7 +38,7 @@
         @row-click="(row: AdminUsageLog) => rowOpen && $emit('open', row)"
       >
         <!--
-          手机上第一列冻结为身份列：一行邮箱，超长省略，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
+          手机上第一列冻结为身份列：邮箱写全，放不下时先在 @ 前换行，点邮箱照旧看充值记录（伪元素把可点区域扩到 40px 高）；#编号和“已删除”在明细里。
           从 768px 起编号和“已删除”跟在邮箱后面；768–1023px（平板上也冻结）最宽 240px，邮箱超长省略、悬停看全文；
           从 1024px 起不设上限，与改版前一样整段显示。
         -->
@@ -51,7 +51,7 @@
               class="relative block w-full text-left text-sm font-medium text-primary-600 before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] dark:text-primary-400"
               :title="row.user.email"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
-            ><span class="block whitespace-normal break-all underline decoration-dashed underline-offset-2">{{ row.user.email }}</span></button>
+            ><span class="block whitespace-normal [overflow-wrap:anywhere] underline decoration-dashed underline-offset-2">{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</span></button>
             <CellEmpty v-else />
           </template>
           <div v-else-if="isAdmin" class="cell2 max-lg:max-w-[240px]" data-testid="usage-user-cell">
@@ -715,6 +715,9 @@ const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
+/** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */
+const emailHead = (email: string) => (email.indexOf('@') > 0 ? email.slice(0, email.indexOf('@')) : email)
+const emailAt = (email: string) => (email.indexOf('@') > 0 ? email.slice(email.indexOf('@')) : '')
 /** The row whose request detail dialog is open (a snapshot: a live refresh does not change it under the reader). */
 const detailRow = ref<AdminUsageLog | null>(null)
 const openDetail = (row: AdminUsageLog) => {

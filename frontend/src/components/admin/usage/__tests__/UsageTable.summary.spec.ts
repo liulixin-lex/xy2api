@@ -276,8 +276,9 @@ describe('UsageTable on the shared table layout (B)', () => {
     const email = cell(wrapper, 'user').get('[data-testid="usage-identity-user"]')
     expect(email.text()).toBe('alice@example.com')
     expect(email.classes()).toEqual(expect.arrayContaining(['relative', 'before:absolute', 'before:-inset-y-3']))
-    // Text is never cut (redesign): the whole email wraps in the frozen column.
-    expect(email.get('span').classes()).toContain('break-all')
+    // Text is never cut (redesign): the whole email wraps in the frozen column, before its "@" first.
+    expect(email.get('span').classes()).toContain('[overflow-wrap:anywhere]')
+    expect(email.get('span').html()).toMatch(/alice<wbr>@example\.com/)
     expect(email.get('span').classes()).not.toContain('truncate')
     expect(cell(wrapper, 'user').text()).not.toContain('#12')
     await email.trigger('click')
