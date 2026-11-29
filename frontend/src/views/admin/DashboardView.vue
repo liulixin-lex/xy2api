@@ -191,7 +191,7 @@
               @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && d.top.value.mode === 'lines' && (previewUser = u.id)"
               @click="pickUser(u.id, $event)"
             >
-              <span class="urow__rk num">{{ String(k + 1).padStart(2, '0') }}</span>
+              <span class="urow__rk num" :data-rank="k < 3 ? k + 1 : undefined">{{ String(k + 1).padStart(2, '0') }}</span>
               <span class="urow__nm">{{ nameHead(u.name) }}<wbr /><span v-if="nameAt(u.name)" class="urow__at">{{ nameAt(u.name) }}</span></span>
               <Spark v-if="u.values" variant="row" :data="{ values: u.values, slots: d.view.value.times.length, color: m.color }" :cursor="t12Cursor ?? d.view.value.pin" :max="t12Max" :active="u.id === focusId" />
               <span v-else class="urow__bar"><i :style="{ width: `${((u.value ?? 0) / listMax) * 100}%` }"></i></span>

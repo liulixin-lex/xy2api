@@ -1,5 +1,5 @@
 <template>
-  <div class="plaza-pricing-table overflow-x-auto">
+  <div class="plaza-pricing-table overflow-x-auto" :data-pf="platform || undefined">
     <table class="pz-table">
       <colgroup>
         <col class="w-[25%]" />
@@ -183,15 +183,16 @@
             <span
               v-if="period"
               class="pz-rate pz-rate--own"
+              :class="rateTierClass(periodRate(period))"
               :title="t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate, multiplier: period.multiplier })"
               >{{ rateText(periodRate(period)) }}</span
             >
-            <span v-else-if="usesIndependentMediaRate(m)" class="pz-rate">{{ rateText(requestRate(m)) }}</span>
+            <span v-else-if="usesIndependentMediaRate(m)" class="pz-rate" :class="rateTierClass(requestRate(m))">{{ rateText(requestRate(m)) }}</span>
             <template v-else-if="hasCustomRate">
               <span class="pz-rate pz-rate--was">{{ rateText(rateMultiplier) }}</span>
-              <span class="pz-rate pz-rate--own">{{ rateText(effectiveRate) }}</span>
+              <span class="pz-rate pz-rate--own" :class="rateTierClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
             </template>
-            <span v-else class="pz-rate">{{ rateText(effectiveRate) }}</span>
+            <span v-else class="pz-rate" :class="rateTierClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
           </td>
         </tr>
       </tbody>
@@ -215,6 +216,7 @@ import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
 import PlazaCacheCell, { type PlazaCacheBlock } from './PlazaCacheCell.vue'
 import { formatRate } from './plazaRate'
+import { rateTierClass } from '@/utils/rateTier'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
   const multipliers = model.pricing?.reasoning_effort_multipliers
@@ -520,7 +522,8 @@ function trimZero(n: number): string {
 </script>
 
 <style scoped>
-/* The price table on the group's paper: neutral, the paid zone a faint ink wash, headers as labels, prices in the one
+/* The price table on the group's paper: neutral, the paid zone a faint wash of the platform's colour (round 9, as
+   before the redesign; a faint ink wash without a platform), headers as labels, prices in the one
    number voice (tabular figures) aligned right, the unit "/ 1M token" in the accent italic. Hairline rows, no cell
    boxes. A missing figure is "—"; rates read "0.65×". */
 .plaza-pricing-table {
@@ -556,6 +559,11 @@ function trimZero(n: number): string {
 .pz-official { font-size: 12px; color: var(--ink-2); }
 .pz-official.pz-td--cache { color: var(--ink-2); }
 
+.plaza-pricing-table[data-pf] {
+  --pz-bg: color-mix(in oklab, var(--pf-solid) 6%, transparent);
+  --pz-bg-hover: color-mix(in oklab, var(--pf-solid) 10%, transparent);
+}
+.plaza-pricing-table[data-pf] .pz-zone--paid { color: var(--pf-ink); border-color: var(--pf-line); }
 .pz-bg,
 .pz-cell { background-color: var(--pz-bg); }
 .pz-cell { transition: background-color var(--motion-fast); }
@@ -590,4 +598,6 @@ function trimZero(n: number): string {
 .pz-rate { font-weight: var(--fw-strong); color: var(--ink-2); }
 .pz-rate--own { color: var(--ink-1); }
 .pz-rate--was { margin-right: 4px; font-weight: 400; color: var(--ink-3); text-decoration: line-through; }
+.pz-rate.rate-low { color: var(--rate-low); }
+.pz-rate.rate-high { color: var(--rate-high); }
 </style>

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import OrderStatusBadge from '../OrderStatusBadge.vue'
-import { orderStatus } from '../orderStatus'
+import { orderIsPaid, orderStatus } from '../orderStatus'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 
@@ -27,5 +27,10 @@ describe('order status', () => {
     const wrapper = mount(OrderStatusBadge, { props: { status: 'ON_HOLD' } })
     expect(wrapper.text()).toBe('ON_HOLD')
     expect(wrapper.find('.status-dot--observe').exists()).toBe(true)
+  })
+
+  it('reads the amount as paid only while the order holds the money', () => {
+    expect(['PAID', 'RECHARGING', 'COMPLETED', 'REFUND_REQUESTED', 'PARTIALLY_REFUNDED'].every(orderIsPaid)).toBe(true)
+    expect(['PENDING', 'PROCESSING', 'EXPIRED', 'CANCELLED', 'FAILED', 'REFUNDED', 'ON_HOLD'].some(orderIsPaid)).toBe(false)
   })
 })

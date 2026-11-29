@@ -26,3 +26,10 @@ const STATUS: Record<string, { tone: StatusDotTone; key: string }> = {
 export function orderStatus(status: string): { tone: StatusDotTone; key: string | null } {
   return STATUS[status] ?? { tone: 'observe', key: null }
 }
+
+/** Money the order has taken and still holds: its amount reads in the paid green (round 9). */
+const HELD = new Set(['PAID', 'RECHARGING', 'COMPLETED', 'REFUND_REQUESTED', 'REFUNDING', 'REFUND_PENDING', 'REFUND_FAILED', 'PARTIALLY_REFUNDED'])
+
+export function orderIsPaid(status: string): boolean {
+  return HELD.has(status)
+}

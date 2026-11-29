@@ -44,7 +44,7 @@
         <p v-else-if="!contrib?.length" class="d-empty">{{ t('admin.insight.dash.drawer.noRows') }}</p>
         <div v-else class="d-rank" :style="{ '--c': m.color }">
           <button v-for="(u, i) in contrib" :key="u.user_id" type="button" class="d-rank__row is-link" @click="emit('go-usage', u.user_id)">
-            <span class="num d-rank__rk">{{ pad2(i + 1) }}</span>
+            <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ pad2(i + 1) }}</span>
             <span class="d-rank__nm">{{ nameOf(u.user_id, u.email) }} <small v-if="u.email && nameOf(u.user_id, u.email) !== u.email">{{ u.email }}</small></span>
             <span class="num d-rank__v">{{ compact(u[m.field], m.kind) }}</span>
             <span class="num d-rank__s">{{ share(u[m.field], modelRow?.[m.field]) }}</span>
@@ -109,7 +109,7 @@
         <p v-if="!d.ranking.value" class="d-empty" :role="d.failed.ranking ? undefined : 'status'">{{ d.failed.ranking ? t('admin.insight.loadFailed') : t('admin.insight.usage.kpi.loading') }}</p>
         <div v-else class="d-rank" style="--c: var(--m-cost)">
           <button v-for="(u, i) in d.ranking.value.ranking" :key="u.user_id" type="button" class="d-rank__row is-link" data-testid="dash-ranking-row" @click="emit('go-usage', u.user_id)">
-            <span class="num d-rank__rk">{{ pad2(i + 1) }}</span>
+            <span class="num d-rank__rk" :data-rank="i < 3 ? i + 1 : undefined">{{ pad2(i + 1) }}</span>
             <span class="d-rank__nm">{{ u.username || u.email || `#${u.user_id}` }} <small v-if="u.username">{{ u.email }}</small></span>
             <span class="num d-rank__v">{{ full(u.actual_cost, 'money') }}</span>
             <span class="num d-rank__s">{{ share(u.actual_cost, d.ranking.value.total_actual_cost) }}</span>

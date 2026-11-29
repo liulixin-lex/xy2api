@@ -27,7 +27,7 @@
     <!-- Paid, right-aligned; then what was credited (with its bonus) and the fee when they differ. -->
     <template #cell-pay_amount="{ value, row }">
       <div class="ld-c ld-c--end">
-        <span class="ld-c__p ld-num">{{ paymentAmountSymbol(row) }}{{ value.toFixed(2) }}</span>
+        <span class="ld-c__p ld-num" :class="{ 'amt-paid': orderIsPaid(row.status) }">{{ paymentAmountSymbol(row) }}{{ value.toFixed(2) }}</span>
         <span v-if="paidNote(row)" class="ld-c__s ld-num" data-test="order-paid-note">{{ paidNote(row) }}</span>
       </div>
     </template>
@@ -58,6 +58,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
+import { orderIsPaid } from '@/components/payment/orderStatus'
 import { currencySymbol } from '@/components/payment/currency'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
 import '@/components/desk/list/listDesk.css'
