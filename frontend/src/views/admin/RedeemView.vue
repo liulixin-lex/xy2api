@@ -1196,7 +1196,7 @@ onUnmounted(() => {
   --cd-wrap: 260px;
 }
 .redeem-value {
-  --cd-wrap: 160px;
+  --cd-wrap: 190px;
 }
 .redeem-user {
   --cd-wrap: 180px;
