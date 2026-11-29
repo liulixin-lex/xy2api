@@ -339,3 +339,26 @@ describe('support bubble docks at rest (round 10)', () => {
     expect(css).toMatch(/\.support-bubble\.is-docked:not\(:hover, :focus-visible\) \.support-bubble-halo \{\s*opacity: 0;\s*animation-play-state: paused;/)
   })
 })
+
+// Round 10 (T8): with a classic scrollbar (Windows, Linux, macOS with scrollbars always shown) the window is wider than
+// the page: the bubble lines up with the page's right edge, so a docked half-moon is never under the scrollbar.
+describe('support bubble and a classic scrollbar (round 10)', () => {
+  let width: number
+  beforeEach(() => {
+    width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true, writable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1265, configurable: true })
+  })
+  afterEach(() => {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 0, configurable: true })
+  })
+
+  it('docks at the page\'s edge, left of the scrollbar', async () => {
+    const wrapper = mountWidget()
+    await flushPromises()
+    const style = wrapper.get('[data-testid="support-bubble"]').attributes('style') ?? ''
+    expect(Number(/translate3d\((-?\d+)px/.exec(style)?.[1])).toBe(1265 - 16 - 60)
+    wrapper.unmount()
+  })
+})

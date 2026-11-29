@@ -22,6 +22,14 @@ export const BUBBLE_PEEK_PX = 12
 const SMALL_SCREEN_PX = 640
 const EASE = '200ms cubic-bezier(0.2, 0, 0, 1)'
 
+/**
+ * The width the bubble lives in: the page's own width without a classic scrollbar (Windows, Linux, macOS with scrollbars
+ * always shown), so a bubble at the right edge, and above all a docked half-moon, never sits under the scrollbar.
+ */
+function viewportWidth(): number {
+  return document.documentElement.clientWidth || window.innerWidth
+}
+
 function readSafeAreas(): { top: number; bottom: number } {
   if (typeof document === 'undefined' || !document.body) return { top: 0, bottom: 0 }
   const probe = document.createElement('div')
@@ -136,19 +144,29 @@ export function useFloatingBubble(leftInset: Ref<number>, reserve: Ref<BubbleRes
   }
 
   function onResize() {
-    viewport.value = { width: window.innerWidth, height: window.innerHeight }
+    viewport.value = { width: viewportWidth(), height: window.innerHeight }
   }
+
+  // A scrollbar appearing or going away (the page grew or shrank) changes the width without a resize event.
+  let scrollbarWatch: ResizeObserver | null = null
 
   onMounted(() => {
     safeArea.value = readSafeAreas()
     onResize()
     window.addEventListener('resize', onResize)
     window.addEventListener('orientationchange', onResize)
+    if (typeof ResizeObserver !== 'undefined') {
+      scrollbarWatch = new ResizeObserver(() => {
+        if (viewportWidth() !== viewport.value.width) onResize()
+      })
+      scrollbarWatch.observe(document.documentElement)
+    }
   })
 
   onBeforeUnmount(() => {
     window.removeEventListener('resize', onResize)
     window.removeEventListener('orientationchange', onResize)
+    scrollbarWatch?.disconnect()
   })
 
   return {
