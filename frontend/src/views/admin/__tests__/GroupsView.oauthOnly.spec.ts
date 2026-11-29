@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AdminGroup } from "@/types";
 import GroupsView from "@/views/admin/GroupsView.vue";
+import { PageBarStub } from './groupsViewTestHelpers'
 
 const {
   listGroups,
@@ -170,6 +171,7 @@ const mountView = () =>
     global: {
       plugins: [createPinia()],
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
@@ -195,7 +197,7 @@ async function openEdit(group: AdminGroup) {
   listGroups.mockResolvedValue({ items: [group], total: 1, page: 1, page_size: 20, pages: 1 });
   const wrapper = mountView();
   await flushPromises();
-  await wrapper.findAll("button").find((button) => button.text().includes("common.edit"))!.trigger("click");
+  await wrapper.find('[data-test="group-row-edit"]').trigger("click");
   await flushPromises();
   return wrapper;
 }

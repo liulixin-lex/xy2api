@@ -6,42 +6,42 @@
         ref="menuRef"
         role="menu"
         :aria-label="group.name"
-        class="fixed flex w-52 flex-col overflow-y-auto overscroll-contain rounded-popover border border-line-popover bg-surface-popover py-1 shadow-dropdown [@media(pointer:coarse)]:gap-2"
+        class="pop is-open gmenu menu overflow-y-auto overscroll-contain"
         :style="[menuStyle, { zIndex: (layer.zIndex.value ?? 9998) + 1 }]"
         data-test="group-action-menu"
         @click.stop
         @keydown="onKeydown"
       >
         <button v-if="actions.board" type="button" role="menuitem" :class="ITEM" data-test="menu-board" @click="pick('board')">
-          <Icon name="chart" size="sm" :class="ICON" />{{ t('admin.schedQuality.action.board') }}
+          <Icon name="chart" size="sm" class="menu__icon" />{{ t('admin.schedQuality.action.board') }}
         </button>
         <button v-if="actions.edit" type="button" role="menuitem" :class="ITEM" data-test="menu-edit" @click="pick('edit')">
-          <Icon name="edit" size="sm" :class="ICON" />{{ t('common.edit') }}
+          <Icon name="edit" size="sm" class="menu__icon" />{{ t('common.edit') }}
         </button>
         <button
           v-if="actions.duplicate"
           type="button"
           role="menuitem"
-          :class="[ITEM, 'disabled:cursor-not-allowed disabled:opacity-50']"
+          :class="ITEM"
           :disabled="duplicating"
           data-test="menu-duplicate"
           @click="pick('duplicate')"
         >
-          <Icon name="copy" size="sm" :class="ICON" />{{ duplicating ? t('admin.groups.duplicating') : t('admin.groups.duplicate') }}
+          <Icon name="copy" size="sm" class="menu__icon" />{{ duplicating ? t('admin.groups.duplicating') : t('admin.groups.duplicate') }}
         </button>
         <button v-if="actions.composite" type="button" role="menuitem" :class="ITEM" data-test="menu-composite-routes" @click="pick('composite')">
-          <Icon name="swap" size="sm" :class="ICON" />{{ t('admin.groups.compositeRoutes.action') }}
+          <Icon name="swap" size="sm" class="menu__icon" />{{ t('admin.groups.compositeRoutes.action') }}
         </button>
         <button v-if="actions.rate" type="button" role="menuitem" :class="ITEM" data-test="menu-rate-multipliers" @click="pick('rate')">
-          <Icon name="dollar" size="sm" :class="ICON" />{{ t('admin.groups.rateMultipliers') }}
+          <Icon name="dollar" size="sm" class="menu__icon" />{{ t('admin.groups.rateMultipliers') }}
         </button>
         <button v-if="actions.rpm" type="button" role="menuitem" :class="ITEM" data-test="menu-rpm-overrides" @click="pick('rpm')">
-          <Icon name="bolt" size="sm" :class="ICON" />{{ t('admin.groups.rpmOverrides') }}
+          <Icon name="bolt" size="sm" class="menu__icon" />{{ t('admin.groups.rpmOverrides') }}
         </button>
         <template v-if="actions.delete">
-          <div class="my-1 border-t border-line-popover"></div>
-          <button type="button" role="menuitem" :class="[ITEM, DANGER]" data-test="menu-delete" @click="pick('delete')">
-            <Icon name="trash" size="sm" class="shrink-0" />{{ t('common.delete') }}
+          <div class="menu__sep" role="separator"></div>
+          <button type="button" role="menuitem" :class="[ITEM, 'is-danger']" data-test="menu-delete" @click="pick('delete')">
+            <Icon name="trash" size="sm" class="menu__icon" />{{ t('common.delete') }}
           </button>
         </template>
       </div>
@@ -72,9 +72,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; action: [action: GroupRowAction] }>()
 const { t } = useI18n()
 
-const ITEM = 'gmenu-item flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-700 hover:bg-surface-popover-hover dark:text-gray-200'
-const DANGER = '!text-status-error-text hover:!bg-surface-popover-danger-hover focus-visible:!bg-surface-popover-danger-hover'
-const ICON = 'shrink-0 text-gray-400 dark:text-gray-500'
+// The pop's material and rows (theme/kit.css .pop, .menu): the same as the other row menus of the redesign.
+const ITEM = 'menu__item gmenu-item'
 
 function pick(action: GroupRowAction) {
   emit('action', action)
@@ -138,8 +137,23 @@ const layer = useOverlayLayer(() => props.show && !!props.group && !!props.ancho
 </script>
 
 <style scoped>
+.gmenu {
+  position: fixed;
+  width: 208px;
+  min-width: 0;
+}
+.gmenu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.gmenu-item.is-danger .menu__icon {
+  color: currentColor;
+}
 /* Touch: every item 40px high, 8px apart (the menu's gap, Astra review 2). */
 @media (pointer: coarse) {
+  .gmenu {
+    gap: 8px;
+  }
   .gmenu-item {
     min-height: 40px;
   }

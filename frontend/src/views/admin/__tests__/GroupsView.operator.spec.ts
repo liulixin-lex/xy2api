@@ -6,6 +6,7 @@ import type { AdminGroup } from '@/types'
 import type { AdminFlagId, MeAccess } from '@/types/adminAccess'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import GroupsView from '../GroupsView.vue'
+import { PageBarStub, clickRowAction } from './groupsViewTestHelpers'
 
 const api = vi.hoisted(() => ({
   listGroups: vi.fn(),
@@ -113,6 +114,7 @@ function mountView() {
   return mount(GroupsView, {
     global: {
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: { template: '<div><slot /></div>' },
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: {
@@ -146,7 +148,7 @@ function mountView() {
 async function deleteNonEmptyGroup() {
   const wrapper = mountView()
   await flushPromises()
-  await wrapper.findAll('button').find((button) => button.text() === 'common.delete')!.trigger('click')
+  await clickRowAction(wrapper, 'delete')
   await wrapper.get('[data-test="admin.groups.deleteGroup"]').trigger('click')
   await flushPromises()
   wrapper.unmount()
@@ -188,7 +190,7 @@ describe('GroupsView protected edit prices', () => {
     api.listGroups.mockResolvedValue({ items: [createGroup({ platform: 'openai', openai_tier_policy_version: 2, openai_ultrafast_mode: 'force_on', free_openai_ultrafast: true })], total: 1 })
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
     await wrapper.get('[data-tour="edit-group-form-name"]').setValue('Renamed')
     for (const fieldset of wrapper.findAll('[data-testid="group-protected-pricing"]')) {
@@ -213,7 +215,7 @@ describe('GroupsView OpenAI tier contract', () => {
     api.listGroups.mockResolvedValue({ items: [group], total: 1 })
     const wrapper = mountView()
     await flushPromises()
-    await wrapper.findAll('button').find(b => b.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     const fast = wrapper.get<HTMLSelectElement>('[data-testid="openai_fast_mode"]')
     const ultra = wrapper.get<HTMLSelectElement>('[data-testid="openai_ultrafast_mode"]')
     expect(fast.element.value).toBe('force_on')
@@ -295,7 +297,7 @@ describe('GroupsView account copying', () => {
     else expect(created).not.toHaveProperty('copy_accounts_from_group_ids')
     if (!balance) expect(created.is_exclusive).toBe(true)
 
-    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await wrapper.find('[data-test="group-row-edit"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="group-edit-copy-accounts"]').exists()).toBe(allowed)
     if (allowed) await wrapper.get('[data-testid="group-edit-copy-accounts"] select').setValue('2')

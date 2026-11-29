@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import type { AdminGroup } from '@/types'
 import GroupsView from '../GroupsView.vue'
+import { PageBarStub } from './groupsViewTestHelpers'
 
 const {
   listGroups,
@@ -217,6 +218,7 @@ const mountView = async () => {
   const wrapper = mount(GroupsView, {
     global: {
       stubs: {
+        PageBar: PageBarStub,
         AppLayout: AppLayoutStub,
         TablePageLayout: TablePageLayoutStub,
         DataTable: DataTableStub,
@@ -245,12 +247,15 @@ const openColumnSettings = async (wrapper: ReturnType<typeof mount>) => {
   await wrapper.get('button[aria-label="Column Settings"]').trigger('click')
 }
 
+/** A column's toggle: in the popover on the body from 768px, in the bottom sheet (the page) on a phone. */
 const clickColumnToggle = async (wrapper: ReturnType<typeof mount>, label: string) => {
-  const button = wrapper
-    .findAll('button')
-    .find((item) => item.text().includes(label))
-  expect(button, `column toggle ${label}`).toBeTruthy()
-  await button!.trigger('click')
+  await flushPromises()
+  const inPage = wrapper.findAll('[data-test="group-column-settings"] button').find((item) => item.text().includes(label))
+  // The newest popover: an earlier spec's page may have left its own on the body.
+  const onBody = [...document.body.querySelectorAll<HTMLButtonElement>('[data-test="group-column-settings"] button')].reverse().find((item) => item.textContent?.includes(label))
+  expect(inPage ?? onBody, `column toggle ${label}`).toBeTruthy()
+  if (inPage) await inPage.trigger('click')
+  else onBody!.click()
   await flushPromises()
 }
 
@@ -311,15 +316,13 @@ describe('admin GroupsView column settings', () => {
     localStorage.clear()
   })
 
-  it('hides the id column by default while keeping other group columns visible', async () => {
+  it('hides the id, the platform and the type by default (the name cell has them) and keeps the other columns', async () => {
     const wrapper = await mountView()
 
     expect(columnKeys(wrapper)).toEqual([
       'name',
-      'platform',
       'billing_type',
       'rate_multiplier',
-      'is_exclusive',
       'category',
       'sched_gate',
       'account_count',
@@ -330,7 +333,7 @@ describe('admin GroupsView column settings', () => {
     ])
     // The defaults apply without being written (two column memories, mobile list plan); the version is current.
     expect(localStorage.getItem('group-hidden-columns')).toBeNull()
-    expect(localStorage.getItem('group-column-settings-version')).toBe('2')
+    expect(localStorage.getItem('group-column-settings-version')).toBe('3')
   })
 
   it('applies saved hidden columns on mount and ignores unknown keys', async () => {
@@ -338,7 +341,7 @@ describe('admin GroupsView column settings', () => {
       'group-hidden-columns',
       JSON.stringify(['usage', 'capacity', 'removed_column', 'name', 'actions']),
     )
-    localStorage.setItem('group-column-settings-version', '2')
+    localStorage.setItem('group-column-settings-version', '3')
 
     const wrapper = await mountView()
 
@@ -357,18 +360,16 @@ describe('admin GroupsView column settings', () => {
     ])
   })
 
-  it('auto-hides id for existing saved column prefs after version bump', async () => {
+  it('auto-hides the columns added since the saved prefs (id; platform and type) after the version bumps', async () => {
     localStorage.setItem('group-hidden-columns', JSON.stringify(['usage']))
-    // No version key → treated as version 1, migrate to 2 and hide id.
+    // No version key → treated as version 1, migrate to 3: hide id, then the platform and the type.
 
     const wrapper = await mountView()
 
     expect(columnKeys(wrapper)).toEqual([
       'name',
-      'platform',
       'billing_type',
       'rate_multiplier',
-      'is_exclusive',
       'category',
       'sched_gate',
       'account_count',
@@ -377,9 +378,9 @@ describe('admin GroupsView column settings', () => {
       'actions',
     ])
     expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(
-      expect.arrayContaining(['usage', 'id']),
+      expect.arrayContaining(['usage', 'id', 'platform', 'is_exclusive']),
     )
-    expect(localStorage.getItem('group-column-settings-version')).toBe('2')
+    expect(localStorage.getItem('group-column-settings-version')).toBe('3')
   })
 
   it('toggles a column and persists hidden column keys', async () => {
@@ -390,10 +391,8 @@ describe('admin GroupsView column settings', () => {
 
     expect(columnKeys(wrapper)).toEqual([
       'name',
-      'platform',
       'billing_type',
       'rate_multiplier',
-      'is_exclusive',
       'category',
       'sched_gate',
       'account_count',
@@ -415,10 +414,8 @@ describe('admin GroupsView column settings', () => {
     expect(columnKeys(wrapper)).toEqual([
       'name',
       'id',
-      'platform',
       'billing_type',
       'rate_multiplier',
-      'is_exclusive',
       'category',
       'sched_gate',
       'account_count',
@@ -427,7 +424,7 @@ describe('admin GroupsView column settings', () => {
       'status',
       'actions',
     ])
-    expect(localStorage.getItem('group-hidden-columns')).toBe(JSON.stringify([]))
+    expect(JSON.parse(localStorage.getItem('group-hidden-columns')!)).toEqual(['platform', 'is_exclusive'])
   })
 
   it('skips usage and capacity fetches until consuming columns are shown', async () => {
@@ -460,9 +457,9 @@ describe('admin GroupsView column settings', () => {
     const wrapper = await mountView()
     const text = wrapper.get('[data-test="usage-cell"]').text()
 
-    expect(text).toContain('Today$1.25')
-    expect(text).toContain('Yesterday$2.50')
-    expect(text).toContain('Total$9.75')
+    expect(text.replace(/\s+/g, '')).toContain('Today$1.25')
+    expect(text.replace(/\s+/g, '')).toContain('Yesterday$2.50')
+    expect(text.replace(/\s+/g, '')).toContain('Total$9.75')
     expect(text.indexOf('Today')).toBeLessThan(text.indexOf('Yesterday'))
     expect(text.indexOf('Yesterday')).toBeLessThan(text.indexOf('Total'))
   })
@@ -474,12 +471,13 @@ describe('admin GroupsView column settings', () => {
 
     const wrapper = await mountView()
     const text = wrapper.get('[data-test="usage-cell"]').text()
-    expect(text).toContain('Today$30.1K')
-    expect(text).toContain('Total$1.23M')
+    expect(text.replace(/\s+/g, '')).toContain('Today$30.1K')
+    expect(text.replace(/\s+/g, '')).toContain('Total$1.23M')
 
     document.body.appendChild(wrapper.element)
     vi.useFakeTimers()
-    const today = wrapper.findAll('[data-test="usage-cell"] span').find((span) => span.text() === '$30.1K')!
+    // Today's line holds its amount; the tip has the exact one.
+    const today = wrapper.findAll('[data-test="usage-cell"] span').find((span) => span.text().endsWith('$30.1K') && span.text().startsWith('Today'))!
     today.element.dispatchEvent(new Event('mouseenter'))
     vi.advanceTimersByTime(400)
     expect(document.getElementById('sq-tip')!.textContent).toBe('$30,135.12')
@@ -501,7 +499,7 @@ describe('admin GroupsView column settings', () => {
     ])
 
     const wrapper = await mountView()
-    const lines = wrapper.findAll('[data-test="group-limits"] > div').map((line) => line.text().replace(/\s+/g, ''))
+    const lines = wrapper.findAll('[data-test="billing-cell"] .ld-c__s').map((line) => line.text().replace(/\s+/g, ''))
     expect(lines).toEqual([
       '$12.50/$100.00/admin.groups.limitDay',
       '$500.00/admin.groups.limitWeek',
@@ -612,18 +610,19 @@ describe('admin GroupsView column settings', () => {
     expect(wrapper.get('[data-test="rate-cell"]').text()).toBe('1.5x')
     const accounts = wrapper.get('[data-test="group-account-count"]')
     // Astra review 6: thousands separators, and a right-aligned number column.
-    expect(accounts.findAll(':scope > span').map((el) => el.text())).toEqual(['1,234', '/', '2,234', 'admin.groups.accountsLimitedShort'])
+    expect(accounts.text().replace(/\s+/g, '')).toBe('1,234/2,234admin.groups.accountsLimitedShort')
+    expect(accounts.get('.gd-avail').text()).toBe('1,234')
     expect((wrapper.vm as any).columns.find((col: { key: string }) => col.key === 'account_count').class).toBe('text-right')
   })
 
-  it('keeps the alias pill before the name from 768px', async () => {
+  it('keeps the alias pill before the name from 768px, the platform, the type and the id on the second line', async () => {
     listGroups.mockResolvedValue({
       items: [{ id: 1, name: 'R3 gateway east', alias: 'GW', platform: 'anthropic', rate_multiplier: 1, status: 'active', active_account_count: 1, account_count: 1, subscription_type: 'standard', is_exclusive: false, sort_order: 0 }],
       total: 1, page: 1, page_size: 20, pages: 1,
     })
     const wrapper = await mountView()
     const cell = wrapper.get('[data-test="name-cell"]')
-    expect(cell.get('.table-identity__primary').text()).toBe('GWR3 gateway east')
-    expect(cell.find('.table-identity__secondary').exists()).toBe(false)
+    expect(cell.get('.ld-c__p').text()).toBe('GWR3 gateway east')
+    expect(cell.get('.ld-c__s').text()).toMatch(/ · admin\.groups\.public · #1$/)
   })
 })

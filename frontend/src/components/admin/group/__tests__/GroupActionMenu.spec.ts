@@ -77,13 +77,15 @@ describe('GroupActionMenu keys', () => {
   })
 })
 
-// Astra review 2: on touch the menu's 40px items are 8px apart.
+// Astra review 2: on touch the menu's 40px items are 8px apart (the .gmenu rules under pointer: coarse); batch 3: the
+// menu is the pop's material, its rows the kit's menu items.
 describe('GroupActionMenu on touch', () => {
-  it('spaces its items 8px apart on a coarse pointer', () => {
+  it('is a pop menu whose items carry the touch spacing rules', () => {
     const wrapper = mount(GroupActionMenu, {
       props: { show: true, group: { id: 7, name: 'g' }, anchorRect: new DOMRect(300, 100, 40, 40), actions: groupRowActions({ platform: 'openai' }, full) },
       global: { stubs: { Teleport: true, Icon: true } },
     })
-    expect(wrapper.get('[data-test="group-action-menu"]').classes()).toEqual(expect.arrayContaining(['flex', 'flex-col', '[@media(pointer:coarse)]:gap-2']))
+    expect(wrapper.get('[data-test="group-action-menu"]').classes()).toEqual(expect.arrayContaining(['pop', 'is-open', 'menu', 'gmenu']))
+    for (const item of wrapper.findAll('[role="menuitem"]')) expect(item.classes()).toEqual(expect.arrayContaining(['menu__item', 'gmenu-item']))
   })
 })
