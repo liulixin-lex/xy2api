@@ -61,7 +61,7 @@ describe('AffiliateView', () => {
     })
   })
 
-  it('stacks long values and copy controls on mobile while retaining desktop rows', async () => {
+  it('writes the code and the link whole and says "copied" in place on each button', async () => {
     const wrapper = mount(AffiliateView, {
       global: {
         stubs: {
@@ -75,36 +75,25 @@ describe('AffiliateView', () => {
 
     const values = wrapper.findAll('code')
     expect(values).toHaveLength(2)
+    expect(values[0].text()).toBe(affiliateCode)
     for (const value of values) {
-      expect(value.classes()).toEqual(expect.arrayContaining([
-        'min-w-0',
-        'break-all',
-        'sm:flex-1',
-        'sm:truncate',
-      ]))
-      expect(Array.from(value.element.parentElement?.classList ?? [])).toEqual(expect.arrayContaining([
-        'flex-col',
-        'items-stretch',
-        'sm:flex-row',
-        'sm:items-center',
-      ]))
+      expect(value.classes()).toEqual(['pd-copy__v'])
     }
 
-    const copyButtons = wrapper.findAll('button').filter((button) =>
-      ['affiliate.copyCode', 'affiliate.copyLink'].includes(button.text()),
-    )
-    expect(copyButtons).toHaveLength(2)
-    for (const button of copyButtons) {
-      expect(button.classes()).toEqual(expect.arrayContaining([
-        'w-full',
-        'sm:w-auto',
-        'sm:shrink-0',
-      ]))
-    }
+    const code = wrapper.get('[data-test="affiliate-copy-code"]')
+    const link = wrapper.get('[data-test="affiliate-copy-link"]')
+    expect(code.text()).toBe('affiliate.copyCode')
 
-    await copyButtons[0].trigger('click')
-    await copyButtons[1].trigger('click')
+    await code.trigger('click')
     await flushPromises()
+    expect(code.text()).toBe('common.copied')
+    expect(code.classes()).toContain('is-done')
+    expect(link.text()).toBe('affiliate.copyLink')
+
+    await link.trigger('click')
+    await flushPromises()
+    expect(link.text()).toBe('common.copied')
+    expect(code.text()).toBe('affiliate.copyCode')
 
     expect(copyToClipboard).toHaveBeenNthCalledWith(1, affiliateCode, 'affiliate.codeCopied')
     expect(copyToClipboard).toHaveBeenNthCalledWith(
@@ -112,5 +101,17 @@ describe('AffiliateView', () => {
       `${window.location.origin}/register?aff=${encodeURIComponent(affiliateCode)}`,
       'affiliate.linkCopied',
     )
+  })
+
+  it('keeps the button as it was when the copy fails', async () => {
+    copyToClipboard.mockResolvedValue(false)
+    const wrapper = mount(AffiliateView, {
+      global: { stubs: { AppLayout: { template: '<main><slot /></main>' }, Icon: true } },
+    })
+    await flushPromises()
+    const code = wrapper.get('[data-test="affiliate-copy-code"]')
+    await code.trigger('click')
+    await flushPromises()
+    expect(code.text()).toBe('affiliate.copyCode')
   })
 })

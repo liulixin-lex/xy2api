@@ -286,6 +286,7 @@ async function mountSubscriptionPlanList(planCount: number) {
         AppLayout: {
           template: '<div><slot /></div>',
         },
+        UiSegmented: false,
         Teleport: true,
         Transition: false,
       },
@@ -360,17 +361,18 @@ describe('PaymentView help text', () => {
 })
 
 describe('PaymentView subscription plan grid', () => {
-  it.each([3, 4, 6])('keeps %i plans on the existing mobile/tablet/desktop grid', async (planCount) => {
+  it.each([3, 4, 6])('lays %i plans out three across from 1024px', async (planCount) => {
     const wrapper = await mountSubscriptionPlanList(planCount)
     const cards = wrapper.findAllComponents(SubscriptionPlanCard)
 
     expect(cards).toHaveLength(planCount)
-    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining([
-      'grid',
-      'grid-cols-1',
-      'sm:grid-cols-2',
-      'lg:grid-cols-3',
-    ]))
+    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining(['pd-plans', 'pd-plans--3']))
+  })
+
+  it('lays one or two plans out two across', async () => {
+    const wrapper = await mountSubscriptionPlanList(2)
+    const cards = wrapper.findAllComponents(SubscriptionPlanCard)
+    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(expect.arrayContaining(['pd-plans', 'pd-plans--2']))
   })
 })
 

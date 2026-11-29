@@ -1,154 +1,112 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <div v-if="loading" class="flex justify-center py-12">
-        <div
-          class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
-        ></div>
-      </div>
-
-      <template v-else-if="detail">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="card p-5">
-            <p class="flex items-center gap-1.5 text-sm text-gray-500 dark:text-dark-400">
-              <Icon name="dollar" size="sm" class="text-primary-500" />
-              {{ t('affiliate.stats.rebateRate') }}
-            </p>
-            <p class="mt-2 text-2xl font-semibold text-primary-600 dark:text-primary-400">
-              {{ formattedRebateRate }}<span class="ml-0.5 text-base font-medium">%</span>
-            </p>
-            <p class="mt-1 text-xs text-gray-400 dark:text-dark-500">
-              {{ t('affiliate.stats.rebateRateHint') }}
-            </p>
-          </div>
-          <div class="card p-5">
-            <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.stats.invitedUsers') }}</p>
-            <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-              {{ formatCount(detail.aff_count) }}
-            </p>
-          </div>
-          <div class="card p-5">
-            <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.stats.availableQuota') }}</p>
-            <p class="mt-2 text-2xl font-semibold text-emerald-600 dark:text-emerald-400">
-              {{ formatCurrency(detail.aff_quota) }}
-            </p>
-          </div>
-          <div class="card p-5">
-            <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.stats.totalQuota') }}</p>
-            <p class="mt-2 text-2xl font-semibold text-gray-900 dark:text-white">
-              {{ formatCurrency(detail.aff_history_quota) }}
-            </p>
-            <p v-if="detail.aff_frozen_quota > 0" class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-              {{ t('affiliate.stats.frozenQuota') }}: {{ formatCurrency(detail.aff_frozen_quota) }}
-            </p>
-          </div>
-        </div>
-
-        <div class="card p-6">
-          <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('affiliate.title') }}</h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.description') }}</p>
-
-          <div class="mt-5 grid gap-4 md:grid-cols-2">
-            <div class="space-y-2">
-              <p class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('affiliate.yourCode') }}</p>
-              <div class="flex flex-col items-stretch gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-dark-700 dark:bg-dark-900 sm:flex-row sm:items-center">
-                <code class="min-w-0 break-all text-sm font-semibold text-gray-900 dark:text-white sm:flex-1 sm:truncate">{{ detail.aff_code }}</code>
-                <button class="btn btn-secondary btn-sm w-full sm:w-auto sm:shrink-0" @click="copyCode">
-                  <Icon name="copy" size="sm" />
-                  <span>{{ t('affiliate.copyCode') }}</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <p class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('affiliate.inviteLink') }}</p>
-              <div class="flex flex-col items-stretch gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 dark:border-dark-700 dark:bg-dark-900 sm:flex-row sm:items-center">
-                <code class="min-w-0 break-all text-sm text-gray-700 dark:text-gray-300 sm:flex-1 sm:truncate">{{ inviteLink }}</code>
-                <button class="btn btn-secondary btn-sm w-full sm:w-auto sm:shrink-0" @click="copyInviteLink">
-                  <Icon name="copy" size="sm" />
-                  <span>{{ t('affiliate.copyLink') }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="mt-5 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-900/40 dark:bg-primary-900/20">
-            <p class="text-sm font-medium text-primary-800 dark:text-primary-200">{{ t('affiliate.tips.title') }}</p>
-            <ul class="mt-2 space-y-1 text-sm text-primary-700 dark:text-primary-300">
-              <li>1. {{ t('affiliate.tips.line1') }}</li>
-              <li>2. {{ t('affiliate.tips.line2', { rate: `${formattedRebateRate}%` }) }}</li>
-              <li>3. {{ t('affiliate.tips.line3') }}</li>
-              <li v-if="detail.aff_frozen_quota > 0">4. {{ t('affiliate.tips.line4') }}</li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="card p-6">
-          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('affiliate.transfer.title') }}</h3>
-              <p class="mt-1 text-sm text-gray-500 dark:text-dark-400">{{ t('affiliate.transfer.description') }}</p>
-            </div>
-            <button
-              class="btn btn-primary"
-              :disabled="transferring || detail.aff_quota <= 0"
-              @click="transferQuota"
-            >
-              <Icon v-if="transferring" name="refresh" size="sm" class="animate-spin" />
-              <Icon v-else name="dollar" size="sm" />
-              <span>{{ transferring ? t('affiliate.transfer.transferring') : t('affiliate.transfer.button') }}</span>
-            </button>
-          </div>
-          <p v-if="detail.aff_quota <= 0" class="mt-3 text-sm text-amber-600 dark:text-amber-400">
-            {{ t('affiliate.transfer.empty') }}
-          </p>
-        </div>
-
-        <div class="card p-6">
-          <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('affiliate.invitees.title') }}</h3>
-          <div v-if="detail.invitees.length === 0" class="mt-4 rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-dark-700 dark:text-dark-400">
-            {{ t('affiliate.invitees.empty') }}
-          </div>
-          <div v-else class="mt-4 overflow-x-auto">
-            <table class="w-full min-w-[560px] text-left text-sm">
-              <thead>
-                <tr class="border-b border-gray-200 text-gray-500 dark:border-dark-700 dark:text-dark-400">
-                  <th class="px-3 py-2 font-medium">{{ t('affiliate.invitees.columns.email') }}</th>
-                  <th class="px-3 py-2 font-medium">{{ t('affiliate.invitees.columns.username') }}</th>
-                  <th class="px-3 py-2 font-medium text-right">{{ t('affiliate.invitees.columns.rebate') }}</th>
-                  <th class="px-3 py-2 font-medium">{{ t('affiliate.invitees.columns.joinedAt') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="item in detail.invitees"
-                  :key="item.user_id"
-                  class="border-b border-gray-100 last:border-b-0 dark:border-dark-800"
-                >
-                  <td class="px-3 py-3 text-gray-900 dark:text-white">{{ item.email || '-' }}</td>
-                  <td class="px-3 py-3 text-gray-700 dark:text-gray-300">{{ item.username || '-' }}</td>
-                  <td class="px-3 py-3 text-right font-medium text-emerald-600 dark:text-emerald-400">{{ formatCurrency(item.total_rebate) }}</td>
-                  <td class="px-3 py-3 text-gray-700 dark:text-gray-300">{{ formatDateTime(item.created_at) || '-' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+    <PageBar :stamp="barStamp" :refreshing="refreshing">
+      <template #actions>
+        <UiButton variant="ghost" icon="refresh" icon-only :label="t('common.refresh')" :disabled="loading || refreshing" data-test="affiliate-refresh" @click="refresh" />
       </template>
-    </div>
+    </PageBar>
+
+    <div v-if="loading" class="paper" aria-busy="true"><div class="pd-empty"><PayMark tone="wait" :size="40" /></div></div>
+
+    <template v-else-if="detail">
+      <!-- The operation paper: the totals as its KPI band; then the code and the link to share, and the transfer. -->
+      <section class="paper af-paper">
+        <KpiBand :cells="kpiCells" :values="kpiValues" :columns="phone ? 'repeat(2, minmax(0, 1fr))' : undefined" :aria-label="t('affiliate.title')" data-test="affiliate-kpi">
+          <template v-if="detail.aff_frozen_quota > 0" #sub-totalQuota>
+            <span class="af-frozen">{{ t('affiliate.stats.frozenQuota') }} {{ usd(detail.aff_frozen_quota) }}</span>
+          </template>
+          <template #head-rebateRate><SettingsHint :text="t('affiliate.stats.rebateRateHint')" /></template>
+        </KpiBand>
+
+        <div class="af-ops">
+          <div class="af-share">
+            <div class="af-field">
+              <p class="pd-h">{{ t('affiliate.yourCode') }}<SettingsHint :text="tipsText" /></p>
+              <div class="pd-copy">
+                <code class="pd-copy__v" data-test="affiliate-code">{{ detail.aff_code }}</code>
+                <button type="button" class="btn btn--secondary btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'code' }" data-test="affiliate-copy-code" @click="copyCode">
+                  <Icon :name="copiedKey === 'code' ? 'check' : 'copy'" size="sm" />{{ copiedKey === 'code' ? t('common.copied') : t('affiliate.copyCode') }}
+                </button>
+              </div>
+            </div>
+            <div class="af-field">
+              <p class="pd-h">{{ t('affiliate.inviteLink') }}</p>
+              <div class="pd-copy">
+                <code class="pd-copy__v" data-test="affiliate-link">{{ inviteLink }}</code>
+                <button type="button" class="btn btn--secondary btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'link' }" data-test="affiliate-copy-link" @click="copyInviteLink">
+                  <Icon :name="copiedKey === 'link' ? 'check' : 'copy'" size="sm" />{{ copiedKey === 'link' ? t('common.copied') : t('affiliate.copyLink') }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="af-transfer">
+            <p class="pd-h">{{ t('affiliate.transfer.title') }}</p>
+            <div class="af-transfer__row">
+              <span class="t-num2 af-transfer__v"><span class="u">$</span>{{ detail.aff_quota.toFixed(2) }}</span>
+              <button type="button" class="btn btn--primary" :disabled="transferring || detail.aff_quota <= 0" data-test="affiliate-transfer" @click="transferQuota">
+                <Icon :name="transferring ? 'refresh' : 'arrowRight'" size="sm" :class="{ 'animate-spin': transferring }" />
+                {{ transferring ? t('affiliate.transfer.transferring') : t('affiliate.transfer.button') }}
+              </button>
+            </div>
+            <p v-if="detail.aff_quota <= 0" class="pd-k" data-test="affiliate-transfer-empty">{{ t('affiliate.transfer.empty') }}</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- The invitees: who joined, the rebate they brought, when. -->
+      <section class="paper af-list ld-layout">
+        <div class="pd-tools">
+          <h2 class="pd-tools__t">{{ t('affiliate.invitees.title') }}</h2>
+          <span class="pd-tools__sp"></span>
+          <span class="pd-tools__range ld-num">{{ detail.invitees.length.toLocaleString('en-US') }}</span>
+        </div>
+        <div class="ld-table">
+          <DataTable :scroll-label="t('affiliate.invitees.title')" :columns="inviteeColumns" :data="detail.invitees" :loading="false" row-key="user_id">
+            <template #cell-email="{ row }">
+              <div class="ld-c">
+                <span class="ld-c__p">{{ row.email || '-' }}</span>
+                <span v-if="row.username" class="ld-c__s">{{ row.username }}</span>
+              </div>
+            </template>
+            <template #cell-total_rebate="{ value }">
+              <span class="ld-num af-rebate">{{ usd(value) }}</span>
+            </template>
+            <template #cell-created_at="{ value }">
+              <span class="ld-num ld-muted">{{ formatDateTime(value) || '-' }}</span>
+            </template>
+            <template #empty>
+              <p class="tbl-empty">{{ t('affiliate.invitees.empty') }}</p>
+            </template>
+          </DataTable>
+        </div>
+      </section>
+    </template>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import Icon from '@/components/icons/Icon.vue'
+import UiButton from '@/components/ui/UiButton.vue'
+import KpiBand from '@/components/ui/KpiBand.vue'
+import type { KpiCellDef } from '@/components/ui/types'
+import DataTable from '@/components/common/DataTable.vue'
+import type { Column } from '@/components/common/types'
+import SettingsHint from '@/views/admin/settings/desk/SettingsHint.vue'
+import PayMark from '@/components/payment/PayMark.vue'
+import '@/components/admin/listDesk/listDesk.css'
+import '@/components/payment/payDesk.css'
 import userAPI from '@/api/user'
 import type { UserAffiliateDetail } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useClipboard } from '@/composables/useClipboard'
+import { usePhoneViewport } from '@/composables/useTableViewport'
 import { formatCurrency, formatDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
@@ -156,10 +114,65 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const { copyToClipboard } = useClipboard()
+/** A phone: the four totals two by two (four across would cut their names). */
+const phone = usePhoneViewport()
 
 const loading = ref(true)
+const refreshing = ref(false)
 const transferring = ref(false)
 const detail = ref<UserAffiliateDetail | null>(null)
+/** "Updated at": each answer. */
+const barStamp = ref<string | null>(null)
+/** Which value was just copied: its button says so for a moment, in place. */
+const copiedKey = ref<'code' | 'link' | null>(null)
+let copiedTimer: ReturnType<typeof setTimeout> | null = null
+
+const kpiCells = computed((): KpiCellDef[] => [
+  { id: 'rebateRate', label: t('affiliate.stats.rebateRate'), role: 'static', format: (v) => ({ pre: '', num: v == null ? '—' : formattedRebateRate.value, post: '%' }) },
+  { id: 'invitedUsers', label: t('affiliate.stats.invitedUsers'), role: 'static', numberKind: 'int' },
+  { id: 'availableQuota', label: t('affiliate.stats.availableQuota'), role: 'static', numberKind: 'money' },
+  { id: 'totalQuota', label: t('affiliate.stats.totalQuota'), role: 'static', numberKind: 'money' }
+])
+const kpiValues = computed(() => ({
+  rebateRate: detail.value?.effective_rebate_rate_percent ?? null,
+  invitedUsers: detail.value?.aff_count ?? null,
+  availableQuota: detail.value?.aff_quota ?? null,
+  totalQuota: detail.value?.aff_history_quota ?? null
+}))
+
+/** The steps once shown in their own box, now in the code's ⓘ. */
+const tipsText = computed(() => {
+  const lines = [t('affiliate.tips.line1'), t('affiliate.tips.line2', { rate: `${formattedRebateRate.value}%` }), t('affiliate.tips.line3')]
+  if ((detail.value?.aff_frozen_quota ?? 0) > 0) lines.push(t('affiliate.tips.line4'))
+  return lines.map((line, i) => `${i + 1}. ${line}`).join('\n')
+})
+
+const inviteeColumns = computed((): Column[] => [
+  { key: 'email', label: t('affiliate.invitees.columns.email') },
+  { key: 'total_rebate', label: t('affiliate.invitees.columns.rebate'), class: 'text-right', headerClass: 'text-right' },
+  { key: 'created_at', label: t('affiliate.invitees.columns.joinedAt') }
+])
+
+/** Dollars as the KPI band writes them ("$12.50"), so the band, the frozen note and the table read alike. */
+const usd = (value: number) => '$' + (Number.isFinite(value) ? value : 0).toFixed(2)
+
+function markCopied(key: 'code' | 'link') {
+  copiedKey.value = key
+  if (copiedTimer) clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copiedKey.value = null), 1600)
+}
+onBeforeUnmount(() => {
+  if (copiedTimer) clearTimeout(copiedTimer)
+})
+
+async function refresh(): Promise<void> {
+  refreshing.value = true
+  try {
+    await loadAffiliateDetail(true)
+  } finally {
+    refreshing.value = false
+  }
+}
 
 const inviteLink = computed(() => {
   if (!detail.value) return ''
@@ -175,16 +188,13 @@ const formattedRebateRate = computed(() => {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toString()
 })
 
-function formatCount(value: number): string {
-  return value.toLocaleString()
-}
-
 async function loadAffiliateDetail(silent = false): Promise<void> {
   if (!silent) {
     loading.value = true
   }
   try {
     detail.value = await userAPI.getAffiliateDetail()
+    barStamp.value = stampTime(new Date())
   } catch (error) {
     appStore.showError(extractApiErrorMessage(error, t('affiliate.loadFailed')))
   } finally {
@@ -196,12 +206,12 @@ async function loadAffiliateDetail(silent = false): Promise<void> {
 
 async function copyCode(): Promise<void> {
   if (!detail.value?.aff_code) return
-  await copyToClipboard(detail.value.aff_code, t('affiliate.codeCopied'))
+  if (await copyToClipboard(detail.value.aff_code, t('affiliate.codeCopied'))) markCopied('code')
 }
 
 async function copyInviteLink(): Promise<void> {
   if (!inviteLink.value) return
-  await copyToClipboard(inviteLink.value, t('affiliate.linkCopied'))
+  if (await copyToClipboard(inviteLink.value, t('affiliate.linkCopied'))) markCopied('link')
 }
 
 async function transferQuota(): Promise<void> {
@@ -225,3 +235,78 @@ onMounted(() => {
   void loadAffiliateDetail()
 })
 </script>
+
+<style scoped>
+.af-paper {
+  overflow: hidden;
+}
+.af-frozen {
+  color: var(--warn-ink);
+}
+.af-ops {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+  border-top: 1px solid var(--line);
+}
+:where(:root[data-fx~='space']) .af-ops {
+  border-image: var(--sp-fade-h) 1;
+}
+.af-share {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 22px;
+}
+.af-field {
+  min-width: 0;
+}
+.af-field .pd-h {
+  margin-bottom: 8px;
+}
+.af-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px 22px;
+  border-left: 1px solid var(--line);
+}
+:where(:root[data-fx~='space']) .af-transfer {
+  border-image: var(--sp-fade-v) 1;
+}
+.af-transfer__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 6px;
+}
+.af-transfer__v {
+  color: var(--ink-1);
+  white-space: nowrap;
+}
+.af-list {
+  overflow: hidden;
+}
+.af-rebate {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+@media (max-width: 1023px) {
+  .af-ops {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .af-transfer {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  :where(:root[data-fx~='space']) .af-transfer {
+    border-image: var(--sp-fade-h) 1;
+  }
+}
+@media (max-width: 767px) {
+  .af-share,
+  .af-transfer {
+    padding: 16px;
+  }
+}
+</style>

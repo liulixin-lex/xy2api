@@ -1,48 +1,23 @@
 <template>
   <div>
-    <p :id="labelId" class="mb-3 text-sm font-medium text-gray-700 dark:text-gray-300">
-      {{ t('payment.paymentMethod') }}
-    </p>
+    <p :id="labelId" class="pd-h">{{ t('payment.paymentMethod') }}</p>
     <!-- One radio group: arrow keys move and pick among the usable methods; only the picked one is a Tab stop -->
-    <div
-      data-testid="payment-method-grid"
-      role="radiogroup"
-      :aria-labelledby="labelId"
-      class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-      @keydown="onRadioGroupKeydown"
-    >
+    <div data-testid="payment-method-grid" role="radiogroup" :aria-labelledby="labelId" class="pd-methods" @keydown="onRadioGroupKeydown">
       <button
         v-for="method in sortedMethods"
         :key="method.type"
         type="button"
         role="radio"
-        :title="methodLabel(method)"
+        class="pd-cell pd-method"
         :disabled="!method.available"
         :aria-checked="selected === method.type"
         :tabindex="tabStop === method.type ? 0 : -1"
-        :class="[
-          'relative flex h-14 min-w-0 flex-col items-center justify-center rounded-md border px-3 transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out enabled:active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900',
-          !method.available
-            ? 'cursor-not-allowed border-gray-200 bg-gray-50 opacity-50 dark:border-dark-700 dark:bg-dark-800/50'
-            : selected === method.type
-              ? 'border-primary-500 bg-primary-50/40 text-gray-900 inset-ring inset-ring-primary-500 dark:border-primary-400 dark:bg-primary-900/10 dark:text-gray-100 dark:inset-ring-primary-400'
-              : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200 dark:hover:border-dark-500 dark:hover:bg-dark-700/60',
-        ]"
         @click="method.available && emit('select', method.type)"
       >
-        <span class="flex w-full min-w-0 items-center justify-center gap-2">
-          <img :src="methodIcon(method.type)" alt="" class="h-6 w-6 shrink-0 object-contain" />
-          <span class="flex min-w-0 flex-col items-start leading-none">
-            <span data-testid="payment-method-label" class="block w-full truncate text-sm font-medium leading-tight">
-              {{ methodLabel(method) }}
-            </span>
-            <span
-              v-if="method.fee_rate > 0"
-              class="mt-1 text-xs tabular-nums text-gray-500 dark:text-dark-400"
-            >
-              {{ t('payment.fee') }} {{ method.fee_rate }}%
-            </span>
-          </span>
+        <img :src="methodIcon(method.type)" alt="" class="pd-method__i" />
+        <span class="pd-method__t">
+          <span data-testid="payment-method-label" class="pd-method__n">{{ methodLabel(method) }}</span>
+          <span v-if="method.fee_rate > 0" class="pd-method__fee">{{ t('payment.fee') }} {{ method.fee_rate }}%</span>
         </span>
       </button>
     </div>
@@ -54,6 +29,7 @@ import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { METHOD_ORDER, isBuiltInAlipayMethod, isBuiltInWxpayMethod } from './providerConfig'
 import { onRadioGroupKeydown } from './radioGroupKeys'
+import './payDesk.css'
 import alipayIcon from '@/assets/icons/alipay.svg'
 import wxpayIcon from '@/assets/icons/wxpay.svg'
 import stripeIcon from '@/assets/icons/stripe.svg'
@@ -116,3 +92,51 @@ function methodLabel(method: PaymentMethodOption): string {
   return method.display_name || t(`payment.methods.${method.type}`, method.type)
 }
 </script>
+
+<style scoped>
+/* Methods side by side, each as wide as its name needs (whole, never cut), at least a quarter of the row. */
+.pd-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+.pd-method {
+  min-height: 56px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 14px;
+  text-align: left;
+}
+.pd-method__i {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  object-fit: contain;
+}
+.pd-method__t {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+.pd-method__n {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.pd-method__fee {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+}
+@media (max-width: 479px) {
+  .pd-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+</style>

@@ -135,7 +135,7 @@ describe('quick amounts as one radio group', () => {
     expect(input.attributes('aria-invalid')).toBe('true')
     expect(wrapper.get('[data-testid="amount-error"]').text()).toBe('payment.amountTooLow')
     expect(input.attributes('aria-describedby')).toBe(wrapper.get('[data-testid="amount-error"]').attributes('id'))
-    expect(wrapper.get('[data-testid="amount-field"]').classes()).toContain('border-status-back')
+    expect(wrapper.get('[data-testid="amount-field"]').classes()).toContain('is-invalid')
   })
 })
 

@@ -12,6 +12,7 @@ import misc from './misc'
 import managementMcp from './managementMcp'
 import mcp from './mcp'
 import userInsight from './userInsight'
+import payDesk from './payDesk'
 
 export default {
   ...supportTickets,
@@ -28,4 +29,5 @@ export default {
   managementMcp,
   ...misc,
   ...userInsight,
+  ...payDesk,
 }

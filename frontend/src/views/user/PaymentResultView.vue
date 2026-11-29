@@ -1,106 +1,76 @@
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-gray-50 px-4 dark:bg-dark-900">
-    <div class="w-full max-w-md space-y-6">
-      <!-- Loading -->
-      <div v-if="loading" class="flex items-center justify-center py-20">
-        <div class="h-8 w-8 animate-spin rounded-full border-4 border-primary-500 border-t-transparent"></div>
+  <div class="pd-result">
+    <AmbientBackdrop />
+    <div class="pd-task pd-task--bare">
+      <div class="pd-task__col">
+        <PaySheet v-if="loading" tone="wait" />
+        <PaySheet v-else :tone="statusTone" :title="statusTitle" :lead="isPending ? t('payment.result.processingHint') : ''" stack>
+          <!-- The order's facts: number, amounts (base, fee, paid, bonus, credited), method, status. -->
+          <dl v-if="order" class="pd-kv">
+            <template v-if="hasOrderId(order)">
+              <dt>{{ t('payment.orders.orderId') }}</dt>
+              <dd class="pd-num">#{{ order.id }}</dd>
+            </template>
+            <template v-if="order.out_trade_no">
+              <dt>{{ t('payment.orders.orderNo') }}</dt>
+              <dd class="pd-mono">{{ order.out_trade_no }}</dd>
+            </template>
+            <template v-if="hasAmountFields(order)">
+              <dt>{{ t('payment.orders.baseAmount') }}</dt>
+              <dd>{{ formatGatewayAmount(baseAmount) }}</dd>
+            </template>
+            <template v-if="hasAmountFields(order) && order.fee_rate > 0">
+              <dt>{{ t('payment.orders.fee') }} ({{ order.fee_rate }}%)</dt>
+              <dd>{{ formatGatewayAmount(feeAmount) }}</dd>
+            </template>
+            <template v-if="hasAmountFields(order)">
+              <dt class="is-total">{{ t('payment.orders.payAmount') }}</dt>
+              <dd class="is-total">{{ formatGatewayAmount(order.pay_amount) }}</dd>
+            </template>
+            <template v-if="hasAmountFields(order) && orderBonusAmount(order) > 0">
+              <dt>{{ t('payment.orders.bonusAmount') }}</dt>
+              <dd class="is-plus">+${{ orderBonusAmount(order).toFixed(2) }}</dd>
+            </template>
+            <template v-if="hasAmountFields(order) && (order.amount !== order.pay_amount || orderBonusAmount(order) > 0)">
+              <dt>{{ t('payment.orders.creditedAmount') }}</dt>
+              <dd>{{ order.order_type === 'balance' ? '$' + order.amount.toFixed(2) : formatGatewayAmount(order.amount) }}</dd>
+            </template>
+            <template v-if="hasPaymentType(order)">
+              <dt>{{ t('payment.orders.paymentMethod') }}</dt>
+              <dd>{{ t(paymentMethodI18nKey(order.payment_type), normalizedOrderPaymentType(order.payment_type)) }}</dd>
+            </template>
+            <dt>{{ t('payment.orders.status') }}</dt>
+            <dd><OrderStatusBadge :status="displayOrderStatus(order.status)" /></dd>
+          </dl>
+          <!-- EasyPay return info (when no order loaded) -->
+          <dl v-else-if="returnInfo" class="pd-kv">
+            <template v-if="returnInfo.outTradeNo">
+              <dt>{{ t('payment.orders.orderId') }}</dt>
+              <dd class="pd-mono">{{ returnInfo.outTradeNo }}</dd>
+            </template>
+            <template v-if="returnInfo.money">
+              <dt class="is-total">{{ t('payment.orders.payAmount') }}</dt>
+              <dd class="is-total">{{ formatGatewayAmount(Number(returnInfo.money) || 0) }}</dd>
+            </template>
+            <template v-if="returnInfo.type">
+              <dt>{{ t('payment.orders.paymentMethod') }}</dt>
+              <dd>{{ t(paymentMethodI18nKey(returnInfo.type), normalizedOrderPaymentType(returnInfo.type)) }}</dd>
+            </template>
+          </dl>
+          <p v-if="hostedError" role="alert" class="pd-note is-err">{{ hostedError }}</p>
+          <template #foot>
+            <!-- Stripe's hosted checkout: continue paying, or ask again; then the purchase page and the orders. -->
+            <template v-if="hasPaymentType(order) && order.payment_type === 'stripe_hosted'">
+              <button v-if="order.status === 'PENDING'" type="button" class="btn btn--primary" :disabled="hostedLoading" @click="resumeHosted">{{ t('payment.hostedContinue') }}</button>
+              <button v-if="isPending" type="button" class="btn btn--secondary" :disabled="hostedLoading" @click="refreshHosted">{{ t('payment.hostedRefresh') }}</button>
+            </template>
+            <div class="pd-result__nav">
+              <button type="button" class="btn btn--secondary" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
+              <button type="button" class="btn" :class="hostedPrimary ? 'btn--secondary' : 'btn--primary'" @click="router.push('/orders')">{{ t('payment.result.viewOrders') }}</button>
+            </div>
+          </template>
+        </PaySheet>
       </div>
-      <template v-else>
-        <!-- Status Icon -->
-        <div class="text-center">
-          <div v-if="isSuccess"
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
-            <svg class="h-10 w-10 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"
-              stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <div v-else-if="isPending"
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-yellow-100 dark:bg-yellow-900/30">
-            <div class="h-10 w-10 animate-spin rounded-full border-4 border-yellow-500 border-t-transparent"></div>
-          </div>
-          <div v-else
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
-            <svg class="h-10 w-10 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </div>
-          <h2 class="mt-4 text-2xl font-bold text-gray-900 dark:text-white">
-            {{ statusTitle }}
-          </h2>
-          <p v-if="isPending" class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-            {{ t('payment.result.processingHint') }}
-          </p>
-        </div>
-        <!-- Order Info -->
-        <div v-if="order" class="rounded-xl bg-white p-5 shadow-sm dark:bg-dark-800">
-          <div class="space-y-3 text-sm">
-            <div v-if="hasOrderId(order)" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderId') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">#{{ order.id }}</span>
-            </div>
-            <div v-if="order.out_trade_no" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderNo') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ order.out_trade_no }}</span>
-            </div>
-            <div v-if="hasAmountFields(order)" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.baseAmount') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ formatGatewayAmount(baseAmount) }}</span>
-            </div>
-            <div v-if="hasAmountFields(order) && order.fee_rate > 0" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.fee') }} ({{ order.fee_rate }}%)</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ formatGatewayAmount(feeAmount) }}</span>
-            </div>
-            <div v-if="hasAmountFields(order)" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</span>
-              <span class="font-bold text-primary-600 dark:text-primary-400">{{ formatGatewayAmount(order.pay_amount) }}</span>
-            </div>
-            <div v-if="hasAmountFields(order) && orderBonusAmount(order) > 0" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.bonusAmount') }}</span>
-              <span class="font-medium text-amber-600 dark:text-amber-400">+${{ orderBonusAmount(order).toFixed(2) }}</span>
-            </div>
-            <div v-if="hasAmountFields(order) && (order.amount !== order.pay_amount || orderBonusAmount(order) > 0)" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.creditedAmount') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ order.order_type === 'balance' ? '$' + order.amount.toFixed(2) : formatGatewayAmount(order.amount) }}</span>
-            </div>
-            <div v-if="hasPaymentType(order)" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.paymentMethod') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ t(paymentMethodI18nKey(order.payment_type), normalizedOrderPaymentType(order.payment_type)) }}</span>
-            </div>
-            <div class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.status') }}</span>
-              <OrderStatusBadge :status="displayOrderStatus(order.status)" />
-            </div>
-          </div>
-        </div>
-        <!-- EasyPay return info (when no order loaded) -->
-        <div v-else-if="returnInfo" class="rounded-xl bg-white p-5 shadow-sm dark:bg-dark-800">
-          <div class="space-y-3 text-sm">
-            <div v-if="returnInfo.outTradeNo" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderId') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ returnInfo.outTradeNo }}</span>
-            </div>
-            <div v-if="returnInfo.money" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ formatGatewayAmount(Number(returnInfo.money) || 0) }}</span>
-            </div>
-            <div v-if="returnInfo.type" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.paymentMethod') }}</span>
-              <span class="font-medium text-gray-900 dark:text-white">{{ t(paymentMethodI18nKey(returnInfo.type), normalizedOrderPaymentType(returnInfo.type)) }}</span>
-            </div>
-          </div>
-        </div>
-        <!-- Actions -->
-        <div v-if="hasPaymentType(order) && order.payment_type === 'stripe_hosted'" class="space-y-3">
-          <p v-if="hostedError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ hostedError }}</p>
-          <button v-if="order.status === 'PENDING'" class="btn btn-primary w-full" :disabled="hostedLoading" @click="resumeHosted">{{ t('payment.hostedContinue') }}</button>
-          <button v-if="isPending" class="btn btn-secondary w-full" :disabled="hostedLoading" @click="refreshHosted">{{ t('payment.hostedRefresh') }}</button>
-        </div>
-        <div class="flex gap-3">
-          <button class="btn btn-secondary flex-1" @click="router.push('/purchase')">{{ t('payment.result.backToRecharge') }}</button>
-          <button class="btn btn-primary flex-1" @click="router.push('/orders')">{{ t('payment.result.viewOrders') }}</button>
-        </div>
-      </template>
     </div>
   </div>
 </template>
@@ -110,6 +80,9 @@ import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
+import PaySheet from '@/components/payment/PaySheet.vue'
+import type { PayMarkTone } from '@/components/payment/PayMark.vue'
+import AmbientBackdrop from '@/components/layout/AmbientBackdrop.vue'
 import {
   PAYMENT_RECOVERY_STORAGE_KEY,
   clearPaymentRecoverySnapshot,
@@ -190,6 +163,18 @@ const isPending = computed(() => {
   if (hasPaymentType(order.value) && order.value.payment_type === 'stripe_hosted' && ['PAID', 'RECHARGING'].includes(order.value.status)) return true
   return isPendingStatus(order.value?.status)
 })
+
+// The state's mark: done, waiting, run out, closed without money, or failed.
+const statusTone = computed<PayMarkTone>(() => {
+  if (isSuccess.value) return 'ok'
+  if (isPending.value) return 'wait'
+  const status = order.value?.status
+  if (status === 'EXPIRED') return 'warn'
+  if (status === 'CANCELLED') return 'off'
+  return 'err'
+})
+// "Continue paying" (a pending hosted checkout) is the page's one ink drop; otherwise the orders are.
+const hostedPrimary = computed(() => hasPaymentType(order.value) && order.value.payment_type === 'stripe_hosted' && order.value.status === 'PENDING')
 
 const statusTitle = computed(() => {
   if (hasPaymentType(order.value) && order.value.payment_type === 'stripe_hosted') {
@@ -519,3 +504,17 @@ onBeforeUnmount(() => {
   clearStatusRefreshTimer()
 })
 </script>
+
+<style scoped>
+.pd-result {
+  min-height: 100vh;
+}
+.pd-result__nav {
+  display: flex;
+  gap: 8px;
+}
+.pd-result__nav > .btn {
+  min-height: 40px;
+  flex: 1 1 0;
+}
+</style>

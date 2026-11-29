@@ -33,14 +33,14 @@ describe('PaymentMethodSelector', () => {
     })
 
     const grid = wrapper.get('[data-testid="payment-method-grid"]')
-    expect(grid.classes()).toEqual(expect.arrayContaining(['grid', 'sm:grid-cols-3', 'lg:grid-cols-4']))
-    expect(grid.classes()).not.toContain('sm:flex')
+    expect(grid.classes()).toContain('pd-methods')
 
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(methods.length)
-    expect(buttons.every(button => button.classes().includes('min-w-0'))).toBe(true)
-    expect(buttons.every((button, index) => button.attributes('title') === methods[index].display_name)).toBe(true)
-    expect(wrapper.findAll('[data-testid="payment-method-label"]').every(label => label.classes().includes('truncate'))).toBe(true)
+    // Every name is written whole in its cell (it wraps; nothing is cut or left to a tooltip).
+    const labels = wrapper.findAll('[data-testid="payment-method-label"]')
+    expect(labels.map(label => label.text())).toEqual(methods.map(method => method.display_name))
+    expect(labels.some(label => label.classes().some(c => ['truncate', 'text-ellipsis', 'line-clamp-1'].includes(c)))).toBe(false)
   })
 
   it('shows the configured display name for custom EasyPay methods', () => {
@@ -65,8 +65,8 @@ describe('PaymentMethodSelector', () => {
     })
 
     const button = wrapper.get('button')
-    expect(button.classes()).toContain('border-primary-500')
-    expect(button.classes()).not.toContain('border-[#02A9F1]')
+    expect(button.attributes('aria-checked')).toBe('true')
+    expect(button.classes()).toEqual(['pd-cell', 'pd-method'])
   })
 })
 

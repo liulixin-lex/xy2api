@@ -92,6 +92,8 @@ function mountView() {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
         Icon: true,
+        PaySheet: false,
+        PayDue: false,
       },
     },
   })

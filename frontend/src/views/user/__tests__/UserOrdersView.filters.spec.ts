@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import UserOrdersView from '../UserOrdersView.vue'
-import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
 
 const api = vi.hoisted(() => ({ getMyOrders: vi.fn(), getRefundEligibleProviders: vi.fn() }))
@@ -24,6 +23,8 @@ async function openOrders() {
   const wrapper = mount(UserOrdersView, {
     global: { stubs: {
       AppLayout: { template: '<div><slot /></div>' },
+      // The floating bar's slots render in place (no shell in a unit test).
+      PageBar: { template: '<div><slot name="filters" /><slot name="actions" /></div>' },
       OrderTable: true, BaseDialog: true, Icon: true, Pagination: true, teleport: true
     } }
   })
@@ -36,9 +37,7 @@ async function openOrders() {
 describe('order status filtering', () => {
   it('loads the first page with the selected status', async () => {
     const wrapper = await openOrders()
-    const select = wrapper.getComponent(Select)
-    await select.get('button').trigger('click')
-    await select.findAll('[role="option"]').find(option => option.text() === 'payment.status.pending')!.trigger('click')
+    await wrapper.get('[data-test="orders-status-seg"] [data-value="PENDING"]').trigger('click')
     await flushPromises()
     expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 1, page_size: 20, status: 'PENDING' })
     expect(wrapper.getComponent(Pagination).props('page')).toBe(1)
@@ -47,8 +46,21 @@ describe('order status filtering', () => {
 
   it('keeps the current page on manual refresh', async () => {
     const wrapper = await openOrders()
-    await wrapper.get('[title="common.refresh"]').trigger('click')
+    await wrapper.get('[data-test="orders-refresh"]').trigger('click')
     await flushPromises()
     expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 4, page_size: 20, status: undefined })
+  })
+
+  it('shows the chosen status as a chip that clears it', async () => {
+    const wrapper = await openOrders()
+    expect(wrapper.find('[data-test="orders-chip"]').exists()).toBe(false)
+    await wrapper.get('[data-test="orders-status-seg"] [data-value="COMPLETED"]').trigger('click')
+    await flushPromises()
+    const chip = wrapper.get('[data-test="orders-chip"]')
+    expect(chip.text()).toContain('payment.status.completed')
+    await chip.get('button').trigger('click')
+    await flushPromises()
+    expect(api.getMyOrders).toHaveBeenLastCalledWith({ page: 1, page_size: 20, status: undefined })
+    expect(wrapper.find('[data-test="orders-chip"]').exists()).toBe(false)
   })
 })
