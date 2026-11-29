@@ -1,0 +1,134 @@
+/**
+ * The status strip's counts (prototype accounts §状态条, wiring doc 三·2): for each of the list's own statuses, the
+ * list's total under the same other filters (one lite request with page_size=1 each), and the site-wide overload count
+ * from the dashboard stats, which has no list filter of its own and is shown apart, read only.
+ *
+ * - The status filter is left out of the per-status queries: a segment always counts its own status, so choosing one
+ *   does not empty the others.
+ * - "disabled" is an account status the backend keeps apart from "inactive"; it gets its own count and shows only when
+ *   it has accounts or is the filter.
+ * - Counts follow a filter change (debounced like the search), a manual refresh and a successful write, and refresh
+ *   every 30 s while the page is visible and live; they never follow the rows' 3 s beat. A newer run aborts an older
+ *   one, and an answer for filters that are no longer current is dropped.
+ * - A failed status count keeps its previous value; a failed overload read (no dashboard access) shows "—".
+ * - One more count without any status, `all`: "All" while a status is the filter (the list's own total is then that
+ *   status's), so "All" never reads as one of the segments.
+ */
+import { onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
+import { adminAPI } from '@/api/admin'
+import type { AccountListFilters } from './accountFilters'
+
+export const STRIP_STATUSES = ['active', 'error', 'rate_limited', 'temp_unschedulable', 'unschedulable', 'inactive', 'disabled'] as const
+export type StripStatus = (typeof STRIP_STATUSES)[number]
+export type StatusCounts = Record<StripStatus, number | null>
+
+export const COUNTS_BEAT_MS = 30_000
+const DEBOUNCE_MS = 300
+
+const emptyCounts = (): StatusCounts => Object.fromEntries(STRIP_STATUSES.map((status) => [status, null])) as StatusCounts
+
+/** The filters a count is asked with: every list filter but the status. */
+export function countFilters(filters: AccountListFilters): AccountListFilters {
+  const { status: _status, ...rest } = filters
+  return Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined && value !== '')) as AccountListFilters
+}
+
+export interface StatusCountsOptions {
+  filters: () => AccountListFilters
+  /** Live updates are on (the bar's auto switch): the 30 s beat runs only then. */
+  live: () => boolean
+  /** The overload count needs the dashboard's read permission. */
+  canReadOverload: () => boolean
+}
+
+export function useAccountStatusCounts(options: StatusCountsOptions) {
+  const counts = ref<StatusCounts>(emptyCounts())
+  const all = ref<number | null>(null)
+  const overload = ref<number | null>(null)
+  const loading = ref(false)
+  /** The filters the counts on screen belong to (JSON), so a stale answer is never shown under new filters. */
+  const shownFor = shallowRef('')
+  const visibility = useDocumentVisibility()
+  let controller: AbortController | null = null
+  let debounce: ReturnType<typeof setTimeout> | undefined
+  let beat: ReturnType<typeof setInterval> | undefined
+  let disposed = false
+
+  async function readCounts() {
+    controller?.abort()
+    const own = new AbortController()
+    controller = own
+    const filters = countFilters(options.filters())
+    const key = JSON.stringify(filters)
+    loading.value = true
+    try {
+      const queries: AccountListFilters[] = [...STRIP_STATUSES.map((status) => ({ ...filters, status })), { ...filters }]
+      const results = await Promise.allSettled(queries.map(async (query) => adminAPI.accounts.countAccounts(query, { signal: own.signal })))
+      if (own.signal.aborted || disposed) return
+      const same = key === shownFor.value
+      const next = { ...(same ? counts.value : emptyCounts()) }
+      results.slice(0, STRIP_STATUSES.length).forEach((result, index) => {
+        if (result.status === 'fulfilled' && typeof result.value === 'number') next[STRIP_STATUSES[index]] = result.value
+      })
+      const whole = results[STRIP_STATUSES.length]
+      all.value = whole.status === 'fulfilled' && typeof whole.value === 'number' ? whole.value : same ? all.value : null
+      counts.value = next
+      shownFor.value = key
+    } finally {
+      if (controller === own) {
+        controller = null
+        loading.value = false
+      }
+    }
+  }
+
+  async function readOverload() {
+    if (!options.canReadOverload()) {
+      overload.value = null
+      return
+    }
+    try {
+      const stats = await adminAPI.dashboard?.getStats()
+      if (!disposed) overload.value = typeof stats?.overload_accounts === 'number' ? stats.overload_accounts : null
+    } catch {
+      if (!disposed) overload.value = null
+    }
+  }
+
+  /** Reads everything now (first load, manual refresh, after a write). */
+  function refresh() {
+    clearTimeout(debounce)
+    void readCounts()
+    void readOverload()
+  }
+
+  /** A filter changed: counts again once the input settles. */
+  function filtersChanged() {
+    clearTimeout(debounce)
+    debounce = setTimeout(() => void readCounts(), DEBOUNCE_MS)
+  }
+
+  watch(() => JSON.stringify(countFilters(options.filters())), filtersChanged)
+
+  const startBeat = () => {
+    clearInterval(beat)
+    beat = setInterval(() => {
+      if (visibility.value === 'visible' && options.live()) refresh()
+    }, COUNTS_BEAT_MS)
+  }
+  startBeat()
+  // Back to a visible tab: one catch-up read, then the beat goes on.
+  watch(visibility, (state) => {
+    if (state === 'visible' && options.live()) refresh()
+  })
+
+  onScopeDispose(() => {
+    disposed = true
+    controller?.abort()
+    clearTimeout(debounce)
+    clearInterval(beat)
+  })
+
+  return { counts, all, overload, loading, refresh, filtersChanged }
+}

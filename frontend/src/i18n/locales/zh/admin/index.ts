@@ -12,6 +12,7 @@ import groupCategories from './groupCategories'
 import operatorAccess from './operatorAccess'
 import schedQuality from './schedQuality'
 import insight from './insight'
+import accountsDesk from './accountsDesk'
 
 export default {
   ...overview,
@@ -28,4 +29,5 @@ export default {
   ...operatorAccess,
   ...schedQuality,
   ...insight,
+  ...accountsDesk,
 }

@@ -15,8 +15,8 @@
 
 <script setup lang="ts">
 /**
- * Name column (prototype): the account name, and "platform · type" below it, each cut with "…" at the column's width
- * (on a phone the frozen identity column, mobile list plan). The whole name, email, parent and home page show in the
+ * Name column (prototype): the account name, and "platform · type" below it, each written whole and wrapped within the
+ * column's width (on a phone the frozen identity column, mobile list plan). The whole name, email, parent and home page show in the
  * tip on hover, or at once on a tap or click (touch has no hover). On a touch screen the first tap on a linked name
  * shows the tip, the home page in it; a second tap, with the tip showing, opens the site.
  */
@@ -65,15 +65,15 @@ const reveal = (event: MouseEvent) => {
   display: flex;
   min-width: 0;
   flex-direction: column;
+  gap: 2px;
 }
+/* Written whole (2C): a long name wraps, at its separators first, within its column. */
 .account-name__main {
-  overflow: hidden;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-name);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--line-height-name);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 /* A link without an underline (prototype); hovering shows one (7i-8). */
 .account-name__link {
@@ -98,11 +98,9 @@ const reveal = (event: MouseEvent) => {
   }
 }
 .account-name__sub {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 15px;
+  overflow-wrap: anywhere;
 }
 </style>

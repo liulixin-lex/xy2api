@@ -2,7 +2,7 @@
   <div class="recent sq-focus" :tabindex="quality ? 0 : undefined" data-test="account-recent" v-tip="tipCard" @click="showTipNow($event.currentTarget)">
     <template v-for="line in lines" :key="line.dim">
       <span class="recent__k">{{ line.label }}</span>
-      <span class="recent__v" :class="line.tone ? LATENCY_TEXT_CLASSES[line.tone] : 'recent__v--na'" :data-dim="line.dim">
+      <span class="recent__v num" :class="line.tone ? `recent__v--${line.tone}` : 'recent__v--na'" :data-dim="line.dim">
         <template v-if="line.spoken"><span aria-hidden="true">{{ line.text }}</span><span class="sr-only">{{ line.spoken }}</span></template>
         <template v-else>{{ line.text }}</template>
       </span>
@@ -25,7 +25,6 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { showTipNow, vTip, type TipCard } from '@/utils/tip'
-import { LATENCY_TEXT_CLASSES } from '@/utils/latencyHealth'
 import { RECENT_DIMS, type RecentQuality, firstOutputMedian, recentRows, recentTitle, recentTone } from './accountRecent'
 
 const props = defineProps<{ quality: RecentQuality | null }>()
@@ -63,34 +62,52 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
+/* Three lines, label and value (prototype): values in ink, right-aligned; the warn and critical bands take their status
+   ink (the lines are the owner's bands, accountRecent.ts), "—" the faint ink. */
 .recent {
   display: grid;
-  /* 72px = label ≤ 25 (two 12px characters, or "First") + gap 6 + value ≤ 36.3 ("100%"), measured with the system
-     fonts; were a label still wider, it gives way (ellipsis), never the value. */
-  grid-template-columns: minmax(0, auto) auto;
-  justify-content: space-between;
-  column-gap: 6px;
-  row-gap: 2px;
-  width: 72px;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 1px;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border-radius: var(--r-ctl);
+  cursor: default;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.recent[tabindex] {
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .recent[tabindex]:hover {
+    background: var(--surface-hover);
+  }
 }
 .recent__k {
-  overflow: hidden;
-  color: var(--color-text-muted);
-  text-overflow: ellipsis;
+  color: var(--ink-2);
+  font-size: var(--fs-micro);
+  line-height: 18px;
   white-space: nowrap;
-  font-size: var(--font-size-small);
-  line-height: var(--line-height-body);
 }
-/* No colour of its own: a value takes its band's latency colour (a utility class, which an unlayered colour here would
-   override), "—" the muted one. */
 .recent__v {
-  font-size: var(--font-size-body);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-height-body);
+  min-width: 38px;
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 18px;
   text-align: right;
   white-space: nowrap;
 }
+.recent__v--warn {
+  color: var(--warn-ink);
+  font-weight: var(--fw-medium);
+}
+.recent__v--critical {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
 .recent__v--na {
-  color: var(--color-text-muted);
+  color: var(--ink-4);
 }
 </style>

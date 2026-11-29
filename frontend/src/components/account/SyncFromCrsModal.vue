@@ -89,7 +89,7 @@
             <span
               class="inline-block rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
             >{{ acc.platform }} / {{ acc.type }}</span>
-            <span class="truncate">{{ acc.name }}</span>
+            <span class="min-w-0 [overflow-wrap:anywhere]">{{ acc.name }}</span>
           </div>
         </div>
       </div>
@@ -131,7 +131,7 @@
             <span
               class="inline-block rounded bg-green-100 px-1.5 py-0.5 text-[10px] font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400"
             >{{ acc.platform }} / {{ acc.type }}</span>
-            <span class="truncate text-sm text-gray-700 dark:text-dark-300">{{ acc.name }}</span>
+            <span class="min-w-0 text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-dark-300">{{ acc.name }}</span>
           </label>
         </div>
         <div class="mt-1 text-xs text-gray-400">

@@ -26,7 +26,7 @@
           class="column-toggle flex min-w-0 flex-1 items-center justify-between py-2 pl-1 pr-3 text-sm text-gray-700 dark:text-gray-200"
           @click="emit('toggle', col.key)"
         >
-          <span class="truncate">{{ col.label }}</span>
+          <span class="min-w-0 [overflow-wrap:anywhere]">{{ col.label }}</span>
           <Icon v-if="isVisible(col.key)" name="check" size="sm" class="text-primary-500" />
         </button>
       </div>

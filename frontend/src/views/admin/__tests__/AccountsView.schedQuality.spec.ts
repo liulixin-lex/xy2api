@@ -8,6 +8,7 @@ import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminModuleId, AdminLevel } from '@/types/adminAccess'
 import type { BackendAccountSummary } from '@/api/admin/schedQualityTypes'
 import { closeSchedDrawer, markSchedChanged, useSchedLayers } from '@/composables/useSchedLayers'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listAccounts, getById, backendSummary, sched } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -85,7 +86,7 @@ const ToolbarStub = defineComponent({
   setup(props, { emit, slots }) {
     return () => h('div', [
       h('button', { 'data-test': 'filter-substandard', onClick: () => emit('change', { ...props.filters, sched_quality: 'rear' }) }),
-      slots['more-actions']?.()
+      slots['more-actions']?.(), slots['tools']?.()
     ])
   }
 })
@@ -119,10 +120,12 @@ function mountView(stubs: Record<string, unknown> = {}) {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: DataTableStub,
         AccountActionMenu: true,
         AccountsToolbar: ToolbarStub,
+        AccountsToolRow: ToolbarStub,
         AccountBulkActionsBar: BulkBarStub,
         Pagination: true,
         ConfirmDialog: true,
@@ -183,7 +186,7 @@ describe('AccountsView quality columns', () => {
       'status-dot status-dot--back', 'status-dot status-dot--ok', 'status-dot status-dot--observe', 'status-dot status-dot--off'
     ])
     // The recent values take the owner's bands on the shown value (9.1s yellow), not a group's mark (rear on ttfo).
-    expect(rowCell(1, 'recent').querySelector('[data-dim="ttfo"]')!.className).toBe('recent__v text-amber-600 dark:text-amber-400')
+    expect(rowCell(1, 'recent').querySelector('[data-dim="ttfo"]')!.className).toBe('recent__v num recent__v--warn')
 
     rowCell(1, 'groups').querySelector<HTMLElement>('[data-test="group-pill-dot"]')!.click()
     await flushPromises()

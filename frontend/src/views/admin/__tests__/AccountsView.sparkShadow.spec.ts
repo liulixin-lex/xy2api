@@ -5,6 +5,7 @@ import AccountsView from '../AccountsView.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
 import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 // 外审 F2:AccountActionMenu emit 'create-spark-shadow',但 AccountsView 此前未监听,
 // 导致按钮点击无效。本测试通过真实组件引用 emit 该事件,断言父页面接线调用 API。
@@ -71,6 +72,7 @@ const mountView = () =>
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
@@ -78,6 +80,7 @@ const mountView = () =>
         Pagination: true,
         ConfirmDialog: true,
         AccountsToolbar: true,
+        AccountsToolRow: true,
         AccountBulkActionsBar: true,
         AccountActionMenu: true,
         ImportDataModal: true,
@@ -215,6 +218,7 @@ const mountViewWithRow = () =>
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
@@ -231,6 +235,7 @@ const mountViewWithRow = () =>
         Pagination: true,
         ConfirmDialog: true,
         AccountsToolbar: true,
+        AccountsToolRow: true,
         AccountBulkActionsBar: true,
         AccountActionMenu: true,
         ImportDataModal: true,

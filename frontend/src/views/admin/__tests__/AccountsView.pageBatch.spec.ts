@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listAccounts, getBatchTodayStats } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -54,12 +55,14 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
         DataTable: DataTableStub,
         AccountStatusIndicator: { props: ['account'], template: '<span data-test="status-badge">{{ account.status }}</span>' },
         AccountsToolbar: true,
+        AccountsToolRow: true,
         AccountBulkActionsBar: true,
         Pagination: true,
         ConfirmDialog: true,
@@ -89,6 +92,8 @@ describe('admin AccountsView per-page batches', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    // Today's stats are an optional column since 2C: these cases show it.
+    localStorage.setItem('account-hidden-columns-v2', JSON.stringify(['id', 'platform_type', 'priority', 'usage', 'proxy', 'rate_multiplier', 'upstream_balance', 'last_used_at', 'created_at', 'expires_at', 'notes']))
     getBatchTodayStats.mockReset().mockResolvedValue({ stats: {} })
     listAccounts
       .mockReset()
@@ -130,7 +135,7 @@ describe('admin AccountsView per-page batches', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    wrapper.getComponent({ name: 'AccountsToolbar' }).vm.$emit('change', { platform: 'openai' })
+    wrapper.getComponent({ name: 'AccountsToolRow' }).vm.$emit('change', { platform: 'openai' })
     await flushPromises()
 
     expect(listAccounts).toHaveBeenCalledTimes(2)

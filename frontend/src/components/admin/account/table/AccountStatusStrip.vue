@@ -1,0 +1,280 @@
+<template>
+  <div class="acct-strip kpi-band" :class="{ 'has-disabled': showDisabled }" role="group" :aria-label="t('admin.accountsDesk.strip.ariaLabel')" data-test="status-strip">
+    <button
+      type="button"
+      class="aseg aseg--total kpi-band__cell"
+      :class="{ 'is-selected': !status }"
+      :aria-pressed="!status ? 'true' : 'false'"
+      :aria-label="t('admin.accountsDesk.strip.allStatuses', { n: formatInt(total) })"
+      data-status=""
+      @click="emit('select', '')"
+    >
+      <span class="aseg__lab">
+        <span>{{ t('admin.accountsDesk.strip.total') }}</span>
+        <span v-if="scope" class="aseg__scope">· {{ scope }}</span>
+      </span>
+      <span class="aseg__v t-hero"><NumberRoll class="aseg__n" :value="total" kind="int" :roll="roll" /></span>
+    </button>
+    <button
+      v-for="seg in segments"
+      :key="seg.id"
+      type="button"
+      class="aseg kpi-band__cell"
+      :class="{ 'is-selected': status === seg.id }"
+      :data-status="seg.id"
+      :data-tone="seg.tone"
+      :data-zero="seg.value === 0 ? '' : undefined"
+      :aria-pressed="status === seg.id ? 'true' : 'false'"
+      :aria-label="`${seg.label} ${seg.value == null ? '—' : formatInt(seg.value)}`"
+      @click="emit('select', status === seg.id ? '' : seg.id)"
+    >
+      <span class="aseg__lab"><i class="aseg__dot" aria-hidden="true"></i><span>{{ seg.label }}</span></span>
+      <span class="aseg__v t-num2 num">{{ seg.value == null ? '—' : formatInt(seg.value) }}</span>
+    </button>
+    <div class="aseg aseg--over kpi-band__cell" :data-zero="!overload ? '' : undefined" :aria-label="`${t('admin.accountsDesk.strip.overload')} ${t('admin.accountsDesk.strip.siteWide')} ${overload == null ? '—' : formatInt(overload)}`" data-test="strip-overload">
+      <span class="aseg__lab">
+        <i class="aseg__dot" aria-hidden="true"></i><span>{{ t('admin.accountsDesk.strip.overload') }}</span>
+        <span class="scope-tag">{{ t('admin.accountsDesk.strip.siteWide') }}</span>
+      </span>
+      <span class="aseg__v t-num2 num">{{ overload == null ? '—' : formatInt(overload) }}</span>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+/**
+ * The accounts page's status strip (prototype accounts §状态条): the first block of the page's paper, in the KPI band's
+ * grammar. "All" carries the list's total under the current filters, then one segment per list status with its own
+ * total, then the site-wide overload count, read only (it has no list filter, and the site-wide counts overlap, so it
+ * is not one of the segments). A segment is a toggle: clicking the chosen one goes back to all. The disabled segment
+ * shows only while it has accounts or is chosen. Counts are written whole; a missing one reads "—".
+ */
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import NumberRoll from '@/components/ui/NumberRoll.vue'
+import { STRIP_STATUSES, type StatusCounts, type StripStatus } from './useAccountStatusCounts'
+
+const props = withDefaults(
+  defineProps<{
+    /** The chosen status filter ('' for all) */
+    status: string
+    /** The list's total under every current filter */
+    total: number | null
+    counts: StatusCounts
+    overload: number | null
+    /** The filters other than the status, written after "All" ("OpenAI · 团队") */
+    scope?: string
+    /** Roll the total's digits (an automatic refresh) */
+    roll?: boolean
+  }>(),
+  { scope: '', roll: false }
+)
+const emit = defineEmits<{ select: [status: string] }>()
+const { t } = useI18n()
+
+const TONES: Record<StripStatus, 'ok' | 'err' | 'warn' | 'neutral'> = {
+  active: 'ok',
+  error: 'err',
+  rate_limited: 'warn',
+  temp_unschedulable: 'warn',
+  unschedulable: 'neutral',
+  inactive: 'neutral',
+  disabled: 'neutral'
+}
+
+const showDisabled = computed(() => (props.counts.disabled ?? 0) > 0 || props.status === 'disabled')
+const segments = computed(() =>
+  STRIP_STATUSES.filter((id) => id !== 'disabled' || showDisabled.value).map((id) => ({
+    id,
+    label: t(`admin.accountsDesk.strip.statuses.${id}`),
+    tone: TONES[id],
+    value: props.counts[id]
+  }))
+)
+
+const formatInt = (value: number | null | undefined) => (value == null ? '—' : value.toLocaleString('en-US'))
+</script>
+
+<style scoped>
+/* The strip's grid: "All" wider, the segments equal, the overload cell narrower (prototype). */
+.acct-strip {
+  display: grid;
+  grid-template-columns: minmax(168px, 1.35fr) repeat(6, minmax(0, 1fr)) minmax(128px, 0.9fr);
+}
+.acct-strip.has-disabled {
+  grid-template-columns: minmax(152px, 1.25fr) repeat(7, minmax(0, 1fr)) minmax(128px, 0.95fr);
+}
+.aseg {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 104px;
+  flex-direction: column;
+  padding: 16px 16px 14px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-raised);
+  transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
+}
+button.aseg {
+  cursor: pointer;
+}
+.aseg--total {
+  padding-left: var(--cell-pad-x);
+}
+.aseg--over {
+  border-right: 0;
+  cursor: default;
+}
+button.aseg:hover:not(.is-selected) {
+  background: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
+}
+button.aseg:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.aseg.is-selected {
+  border-bottom-color: transparent;
+  background: var(--surface-base);
+}
+/* The chosen segment's top edge: 2px of the accent (::before belongs to the visual layer). */
+.aseg::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color var(--motion-base) var(--ease-out);
+}
+.aseg.is-selected::after {
+  background: var(--accent);
+}
+/* A label is written whole: a narrow segment wraps it into the room between the label and the figure. */
+.aseg__lab {
+  display: flex;
+  min-width: 0;
+  min-height: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 7px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 18px;
+}
+.aseg__lab > span {
+  min-width: 0;
+}
+.aseg__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--r-round);
+  background: var(--ink-4);
+}
+.aseg[data-tone='ok'] .aseg__dot {
+  background: var(--ok);
+}
+.aseg[data-tone='warn'] .aseg__dot,
+.aseg--over .aseg__dot {
+  background: var(--warn);
+}
+.aseg[data-tone='err'] .aseg__dot {
+  background: var(--err);
+}
+.aseg__scope {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+}
+.aseg__v {
+  margin-top: auto;
+  padding-top: 10px;
+  color: var(--ink-1);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+.aseg--total .aseg__v {
+  padding-top: 6px;
+}
+/* A count of an abnormal status in its status ink; zero falls back to the faint ink. */
+.aseg[data-tone='err']:not([data-zero]) .aseg__v {
+  color: var(--err-ink);
+}
+.aseg[data-tone='warn']:not([data-zero]) .aseg__v,
+.aseg--over:not([data-zero]) .aseg__v {
+  color: var(--warn-ink);
+}
+.aseg[data-zero] .aseg__v {
+  color: var(--ink-4);
+}
+.aseg[data-zero] .aseg__dot {
+  background: var(--ink-4);
+}
+.aseg--over .aseg__lab {
+  color: var(--ink-3);
+}
+.aseg--over .aseg__lab .scope-tag {
+  margin-left: 2px;
+}
+
+/* A narrower desktop: the segments stay on one row, with less padding. */
+@media (max-width: 1365px) {
+  .acct-strip {
+    grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(0, 1fr)) minmax(92px, 0.8fr);
+  }
+  .acct-strip.has-disabled {
+    grid-template-columns: minmax(132px, 1.15fr) repeat(7, minmax(0, 1fr)) minmax(88px, 0.75fr);
+  }
+  .aseg {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+}
+/* A tablet and a phone (phone prototype), where the table region fills the screen under the strip: three compact
+   rows, always three, so the table keeps its room and nothing resizes when the counts arrive. "All" and the overload
+   on the first row (with "Disabled" between them when some are), the six statuses three to a row. */
+@media (max-width: 1023px) {
+  .acct-strip,
+  .acct-strip.has-disabled {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .aseg {
+    min-height: 58px;
+    gap: 4px;
+    padding: 9px 12px 8px;
+  }
+  .aseg .aseg__v {
+    padding-top: 0;
+    font-size: 20px;
+    line-height: 24px;
+  }
+  .aseg--total {
+    grid-row: 1;
+    grid-column: 1 / span 2;
+    min-height: 66px;
+  }
+  .aseg--total .aseg__v {
+    font-size: 28px;
+    line-height: 30px;
+  }
+  .acct-strip.has-disabled .aseg--total {
+    grid-column: 1;
+  }
+  .aseg[data-status='disabled'] {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .aseg--over {
+    grid-row: 1;
+    grid-column: 3;
+    border-left: 1px solid var(--line);
+  }
+  .aseg:nth-child(3n + 1):not(.aseg--total) {
+    border-right: 0;
+  }
+}
+</style>

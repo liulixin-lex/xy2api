@@ -21,7 +21,7 @@ describe('admin platform filters', () => {
 
   it('uses the concrete platform catalog wherever concrete platforms are selected', () => {
     for (const path of [
-      'src/components/admin/account/table/AccountsToolbar.vue',
+      'src/components/admin/account/table/accountFilterOptions.ts',
       'src/components/admin/ErrorPassthroughRulesModal.vue',
       'src/views/admin/ops/components/OpsFilterPopover.vue'
     ]) {

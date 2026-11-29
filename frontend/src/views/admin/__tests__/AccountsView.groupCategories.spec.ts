@@ -4,6 +4,7 @@ import { defineComponent } from 'vue'
 
 import AccountsView from '../AccountsView.vue'
 import { backendSummary } from '@/api/admin/schedQuality'
+import { PageBarStub } from './accountsViewStubs'
 
 const {
   listAccounts,
@@ -110,9 +111,11 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
         DataTable: DataTableStub,
         AccountsToolbar: AccountsToolbarStub,
+        AccountsToolRow: AccountsToolbarStub,
         AccountBulkActionsBar: AccountBulkActionsBarStub,
         BaseDialog: { props: ['show', 'title'], emits: ['close'], template: '<div v-if="show" data-test="base-dialog"><h3>{{ title }}</h3><slot /><slot name="footer" /></div>' },
         Pagination: true,

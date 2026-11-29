@@ -5,6 +5,7 @@ import { getActivePinia } from 'pinia'
 import AccountsView from '../AccountsView.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import type { AdminFlagId, AdminLevel, AdminModuleId } from '@/types/adminAccess'
+import { PageBarStub } from './accountsViewStubs'
 
 const { listAccounts, getUpstreamBalances } = vi.hoisted(() => ({
   listAccounts: vi.fn(),
@@ -69,6 +70,7 @@ function mountView() {
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
+        PageBar: PageBarStub,
         TablePageLayout: {
           template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>'
         },
@@ -78,7 +80,8 @@ function mountView() {
         AccountPriorityCell: true,
         AccountGroupPills: { emits: ['edit-groups'], template: '<button data-test="open-groups" @click="$emit(\'edit-groups\', $event)">groups</button>' },
         AccountGroupPicker: { props: ['account'], template: '<div data-test="group-picker" :data-account-id="account?.id" />' },
-        AccountsToolbar: { template: '<div><slot name="more-actions" /></div>' },
+        AccountsToolbar: { template: '<div><slot name="more-actions" /><slot name="tools" /></div>' },
+        AccountsToolRow: { template: '<div><slot name="tools" /></div>' },
         AccountBulkActionsBar: true,
         Pagination: true,
         ConfirmDialog: true,

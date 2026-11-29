@@ -423,12 +423,10 @@ function moreTip(): TipCard {
 .pill__text {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
   padding-right: 4px;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   font-size: var(--font-size-small);
   text-align: left;
-  text-overflow: clip;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -522,9 +520,8 @@ button.gsheet__item {
   }
 }
 .gsheet__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .gsheet__state {
   color: var(--color-text-secondary);

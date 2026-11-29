@@ -428,9 +428,8 @@ defineExpose({ requestClose })
 .gp-tab {
   min-width: 0;
   max-width: 100%;
-  height: 26px;
+  min-height: 26px;
   flex: 1 1 auto;
-  overflow: hidden;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -438,7 +437,6 @@ defineExpose({ requestClose })
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
   font-weight: var(--font-weight-medium);
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .gp-tab[aria-selected='true'] {
@@ -494,11 +492,9 @@ defineExpose({ requestClose })
 .gp-name {
   min-width: 0;
   flex: 1;
-  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: var(--font-size-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .gp-tag {
   flex: none;

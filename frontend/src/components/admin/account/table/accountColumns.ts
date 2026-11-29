@@ -1,27 +1,25 @@
 /**
- * The accounts table's column widths (prototype, spec 12.5): each column has a fixed width in two sizes, [compact,
- * roomy]; the name column takes what is left, between NAME_MIN and NAME_MAX.
+ * The accounts table's column widths (prototype accounts, batch 2C): each column has a fixed width in two sizes,
+ * [compact, roomy]; the name column takes what is left, between NAME_MIN and NAME_MAX.
  *
- * Compact, the ten default columns take 1105px and the table at least 1281px with the name column. At 1440 with the
- * navigation folded the table's scroll container is 1302px wide, 1287px once a classic scrollbar (15px on Windows)
- * takes its reserved gutter, so nothing scrolls sideways (7i-2, 7m-1); at 1366 the table scrolls, the name and actions
- * frozen. Roomy, they take 1220px: from 1452px (1220 + NAME_MAX) the table switches to the roomy widths, which 1920
- * reaches with the navigation open (1583px with the gutter) or folded.
+ * Compact, the nine default columns besides the name take 968px, the table at least 1144px with the name column. At
+ * 1440 with the navigation open the paper is 1158px wide (measured), so the whole page scrolls and nothing scrolls
+ * sideways; at 1366 the table keeps its bounded region and scrolls, the name and actions frozen. Roomy, they take
+ * 1100px: from 1332px (1100 + NAME_MAX) the table switches to the roomy widths, which 1920 reaches with the navigation
+ * open or folded. Cells have 12px of padding on each side, 20px at the paper's edges (the check box's left, the
+ * actions' right).
  *
- * - Capacity is 152px in either size and takes no share of the room left over: its content and the standard 12px of
- *   padding on each side (11-21). A cost in cents, "窗口 $12.34 / $100", is 124.1px of chip with the system fonts
- *   (Astra review); about 4px more for other platforms' fonts. A wider line ends in "…" and its tip has it whole.
- * - The two rate columns are 88px compact and 96px roomy, with 8px of padding on the left and 6px on the right: the
- *   74px left take "9.9999x" (51.1px at 13px) with the 3px gap and the 18px refresh button (72.1px), or the account
- *   rate's sync mark (12px, 4px gap); longer values end in "…" and the tip has them whole.
- * - The actions column keeps two 28px buttons 4px apart; today's stats keep "用户扣费 $12,345.67" (122.6px of 128px in tabular digits;
- *   mobile list plan: exact amounts) and the English "Requests" / "Acct cost" / "Charged" (52.4px at most) whole;
- *   status "23h 59m 后恢复" (90.2px of 92px); the IQ check "Astra" and "检测中" with its spinner (123.4px of 125px).
+ * - Status 116: "● 临时不可调度" (81px) and "23h 59m 后恢复" (90px) in 92px.
+ * - Scheduling 76: the 28px switch over "优先级 100" (52px at 11px) in 52px.
+ * - Recent 100: "首字 0.84s" (label 22 + gap 10 + value 38) in 76px.
+ * - IQ 172: the 28px switch, 8px, and a pill "● 检测中 · Astra" (about 110px) in 148px; the full name is in its tip.
+ * - Capacity 160: name 22 + value ("$12.34/$100" at most 70px) + a bar of at least 24px, 8px apart, in 136px.
+ * - The two rate columns are 88px compact and 96px roomy, with 8px and 6px of padding: "9.9999x" and its 18px refresh
+ *   button (72px) in 74px.
+ * - Actions 88: the pencil and "⋯" (30px each, 2px apart) inside 4px and 20px of padding.
  *
  * In either size, once the name column has reached NAME_MAX the room left over is shared evenly between the content
- * columns only: the check box, the scheduling switch, capacity, the two rate columns and the actions keep their width. The name
- * column (auto in the table) takes what the others leave, so it stays between NAME_MIN and NAME_MAX at every width,
- * also between the compact minimum and the switch to the roomy widths (12.12-1).
+ * columns only: the check box, the scheduling switch, capacity, the two rate columns and the actions keep their width.
  *
  * Phones and touch (mobile list plan): below 768px the name column is the frozen identity column at
  * clamp(120px, 36vw, 160px) (CSS, --table-identity-width), so the table's minimum is `columns` plus that width, and the
@@ -29,8 +27,8 @@
  * and from 768px the actions column 104px, room for two 40px buttons 8px apart.
  */
 export const COLUMN_WIDTHS: Record<string, [number, number]> = {
-  select: [36, 40], status: [128, 140], schedulable: [52, 60], groups: [176, 176], sq_recent: [96, 120], iq_check: [149, 164],
-  capacity: [152, 152], upstream_billing_rate: [88, 96], today_stats: [152, 168], actions: [76, 104], id: [80, 88],
+  select: [40, 44], status: [116, 136], schedulable: [76, 84], groups: [128, 168], sq_recent: [100, 116], iq_check: [172, 184],
+  capacity: [160, 176], upstream_billing_rate: [88, 96], today_stats: [152, 168], actions: [88, 96], id: [80, 88],
   platform_type: [168, 180], priority: [112, 120], usage: [220, 240], proxy: [160, 176], rate_multiplier: [88, 96],
   upstream_balance: [140, 152], last_used_at: [120, 132], created_at: [150, 160], expires_at: [150, 160], notes: [180, 200]
 }

@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 
 import AccountsView from '../AccountsView.vue'
+import { PageBarStub } from './accountsViewStubs'
 
 // The IQ switch in the list behaves like the scheduling switch: it flips at once, is busy until the answer and goes
 // back on a failure (7e-1).
@@ -46,9 +47,11 @@ const mountView = () => mount(AccountsView, {
   global: {
     stubs: {
       AppLayout: { template: '<div><slot /></div>' },
+      PageBar: PageBarStub,
       TablePageLayout: { template: '<div><slot name="filters" /><slot name="table" /><slot name="pagination" /></div>' },
       DataTable: DataTableStub,
       AccountsToolbar: true,
+      AccountsToolRow: true,
       AccountBulkActionsBar: true,
       Pagination: true,
       ConfirmDialog: true,

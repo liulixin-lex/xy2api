@@ -30,7 +30,7 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.id" :data-sq-batch-row="row.id" :data-sq-batch-result="row.result ?? 'running'">
-          <td class="max-w-[16rem] truncate">{{ row.name }}</td>
+          <td class="max-w-[16rem] [overflow-wrap:anywhere]">{{ row.name }}</td>
           <td class="sq-r">
             <span v-if="row.result === null" class="spinner ml-auto inline-block h-3.5 w-3.5 align-middle text-gray-400" aria-hidden="true" />
             <span v-else :class="RESULT_CLASS[row.result]">{{ t(RESULT_KEY[row.result]) }}</span>
