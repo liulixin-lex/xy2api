@@ -1607,6 +1607,15 @@ func ChatUsageToResponsesUsage(usage *ChatUsage) *ResponsesUsage {
 			out.CacheCreationInputTokens = usage.PromptTokensDetails.CacheCreationTokens
 		}
 	}
+	if details := usage.CompletionTokensDetails; details != nil {
+		out.OutputTokensDetails = &ResponsesOutputTokensDetails{
+			presentFields:            details.presentFields,
+			ReasoningTokens:          details.ReasoningTokens,
+			AudioTokens:              details.AudioTokens,
+			AcceptedPredictionTokens: details.AcceptedPredictionTokens,
+			RejectedPredictionTokens: details.RejectedPredictionTokens,
+		}
+	}
 	return out
 }
 

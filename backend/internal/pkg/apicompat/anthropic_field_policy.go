@@ -176,6 +176,7 @@ func (r *ResponsesRequest) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &aux); err != nil {
 		return err
 	}
+	r.toolsPresence = InspectJSONControlField(data, "tools")
 	r.anthropicN = aux.N
 	r.anthropicChatSource = nil
 	r.anthropicAliases = anthropicRequestAliases{Stop: aux.Stop, ResponseFormat: aux.ResponseFormat, MaxTokens: aux.MaxTokens, MaxCompletionTokens: aux.MaxCompletionTokens, ReasoningEffort: aux.ReasoningEffort}

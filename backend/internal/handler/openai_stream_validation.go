@@ -11,3 +11,13 @@ func parseOpenAICompatibleStream(body []byte) (bool, bool) {
 	}
 	return streamResult.Bool(), true
 }
+
+// Anthropic's existing typed decoder accepts a single null as its false default.
+// Keep that compatibility while rejecting strings/numbers before account dispatch.
+func parseAnthropicCompatibleStream(body []byte) (bool, bool) {
+	value := gjson.GetBytes(body, "stream")
+	if value.Type == gjson.Null {
+		return false, true
+	}
+	return parseOpenAICompatibleStream(body)
+}

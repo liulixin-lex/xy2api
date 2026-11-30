@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/claude"
+	pkghttputil "github.com/liulixin-lex/xy2api/internal/pkg/httputil"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/resilience"
@@ -35,6 +36,18 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	promptCacheKey string,
 	defaultMappedModel string,
 ) (forwardResult *OpenAIForwardResult, forwardErr error) {
+	normalizedBody, streamErr := pkghttputil.NormalizeInferenceStream(body)
+	if streamErr != nil {
+		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", streamErr.Error())
+		return nil, streamErr
+	}
+	body = normalizedBody
+	streamValue := gjson.GetBytes(body, "stream")
+	if streamValue.Exists() && streamValue.Type != gjson.Null && streamValue.Type != gjson.True && streamValue.Type != gjson.False {
+		err := fmt.Errorf("invalid stream field type")
+		writeAnthropicError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return nil, err
+	}
 	ctx, tierAttempt := withOpenAITierAttempt(ctx, body)
 	defer func() {
 		tierAttempt.finish(forwardResult)

@@ -250,6 +250,7 @@ type AnthropicDelta struct {
 
 // ResponsesRequest is the request body for POST /v1/responses.
 type ResponsesRequest struct {
+	toolsPresence    JSONFieldPresence
 	Metadata         json.RawMessage `json:"metadata,omitempty"`
 	User             json.RawMessage `json:"user,omitempty"`
 	conversionTarget string
@@ -663,6 +664,7 @@ type ResponsesInputTokensDetails struct {
 
 // ResponsesOutputTokensDetails breaks down output token usage.
 type ResponsesOutputTokensDetails struct {
+	presentFields            usageDetailPresence
 	ReasoningTokens          int `json:"reasoning_tokens,omitempty"`
 	AudioTokens              int `json:"audio_tokens,omitempty"`
 	AcceptedPredictionTokens int `json:"accepted_prediction_tokens,omitempty"`
@@ -935,6 +937,7 @@ func (u *ChatUsage) UnmarshalJSON(data []byte) error {
 //   - completion_tokens_details: reasoning_tokens, audio_tokens,
 //     accepted_prediction_tokens, rejected_prediction_tokens
 type ChatTokenDetails struct {
+	presentFields            usageDetailPresence
 	CachedTokensPresent      bool `json:"-"`
 	CachedTokens             int  `json:"cached_tokens,omitempty"`
 	AudioTokens              int  `json:"audio_tokens,omitempty"`
@@ -947,13 +950,7 @@ type ChatTokenDetails struct {
 
 func (d ChatTokenDetails) MarshalJSON() ([]byte, error) {
 	type alias ChatTokenDetails
-	if !d.CachedTokensPresent {
-		return json.Marshal(alias(d))
-	}
-	return json.Marshal(struct {
-		alias
-		CachedTokens int `json:"cached_tokens"`
-	}{alias(d), d.CachedTokens})
+	return marshalTokenDetailPresence(alias(d), d.presentFields, d.CachedTokensPresent)
 }
 
 // ChatCompletionsChunk is a single streaming chunk from POST /v1/chat/completions.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/liulixin-lex/xy2api/internal/config"
 	pkghttputil "github.com/liulixin-lex/xy2api/internal/pkg/httputil"
@@ -30,7 +31,15 @@ func buildBodyTooLargeMessage(limit int64) string {
 }
 
 func readLenientJSONRequestBodyWithPrealloc(req *http.Request, cfg *config.Config) ([]byte, error) {
-	return pkghttputil.ReadLenientJSONRequestBodyWithPrealloc(req, gatewayMaxBodySize(cfg))
+	body, err := pkghttputil.ReadLenientJSONRequestBodyWithPrealloc(req, gatewayMaxBodySize(cfg))
+	if err != nil || req == nil || req.URL == nil {
+		return body, err
+	}
+	path := strings.TrimSuffix(req.URL.Path, "/")
+	if strings.HasSuffix(path, "/messages") || strings.HasSuffix(path, "/responses") || strings.HasSuffix(path, "/chat/completions") || strings.HasSuffix(path, "/responses/compact") {
+		return pkghttputil.NormalizeInferenceStream(body)
+	}
+	return body, nil
 }
 
 func gatewayMaxBodySize(cfg *config.Config) int64 {

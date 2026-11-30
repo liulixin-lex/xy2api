@@ -63,6 +63,9 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	// the body, and only its model field.
 	c.Request = c.Request.WithContext(service.WithOpenAIFCOCompatIngressSnapshot(c.Request.Context(), rawBody))
 	body, err := pkghttputil.NormalizeLenientJSONRequestBody(rawBody, gatewayMaxBodySize(h.cfg))
+	if err == nil {
+		body, err = pkghttputil.NormalizeInferenceStream(body)
+	}
 	if err != nil {
 		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolChat)
 		return
