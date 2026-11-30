@@ -82,7 +82,7 @@ html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
 .nav-link__label { flex: 1; min-width: 0; transition: opacity var(--motion-fast); }   /* T1：去掉省略号；展开时导航名都放得下，收起时整段淡出（opacity 0） */
 .nav-link__caret { width: 14px; height: 14px; color: var(--ink-4); transition: transform var(--motion-base) var(--ease-move); }
 .nav-link[aria-expanded="true"] .nav-link__caret { transform: rotate(180deg); }
-.nav-link.is-active { color: var(--brand-ink); font-weight: var(--fw-medium); background: var(--brand-soft); }   /* 第十轮：当前项是品牌橘（字、图标、竖条） */
+.nav-link.is-active { color: var(--brand-ink); font-weight: var(--fw-medium); background: var(--brand-soft); }   /* 当前项是交互色（第十一轮 C3：天蓝；字、图标、淡底） */
 .nav-link.is-active .ic { color: var(--brand); }
 .nav-link.is-active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: var(--r-round); background: var(--accent); }
 .nav-link--sub { height: 34px; padding-left: 44px; font-size: var(--fs-small); }

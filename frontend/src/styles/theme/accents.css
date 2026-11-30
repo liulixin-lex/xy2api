@@ -1,4 +1,4 @@
-/* The accent ramps (round 9, R2; round 10, T1; round 11, C2): Tailwind's hues on the graphite theme.
+/* The accent ramps (round 9, R2; round 10, T1; round 11, C2, C3): Tailwind's hues on the graphite theme.
 
    The pages write the old palette classes (text-emerald-600, bg-orange-50, dark:text-sky-300 …); this file redefines
    those ramps so the same classes sit with the theme's neutrals in both themes (round 11, C2: cool-neutral):
@@ -160,10 +160,10 @@
   --color-red-800: oklch(42.5% 0.171 20.9);
   --color-red-900: oklch(37.0% 0.148 19.7);
   --color-red-950: oklch(27.0% 0.097 20.0);
-  --color-orange-50: oklch(97.5% 0.017 73.7);
-  --color-orange-100: oklch(94.8% 0.04 75.2);
-  --color-orange-200: oklch(90.0% 0.076 70.7);
-  --color-orange-300: oklch(83.0% 0.126 66.3);
+  --color-orange-50: oklch(97.5% 0.017 58.0);
+  --color-orange-100: oklch(94.8% 0.040 56.0);
+  --color-orange-200: oklch(90.0% 0.076 54.0);
+  --color-orange-300: oklch(83.0% 0.126 52.0);
   --color-orange-400: oklch(75.2% 0.173 55.9);
   --color-orange-500: oklch(66.5% 0.182 47.6);
   --color-orange-600: oklch(54.8% 0.168 41.1);
@@ -171,17 +171,32 @@
   --color-orange-800: oklch(42.5% 0.141 37.3);
   --color-orange-900: oklch(37.0% 0.12 38.2);
   --color-orange-950: oklch(27.0% 0.083 36.3);
-  --color-amber-50: oklch(97.5% 0.023 95.3);
-  --color-amber-100: oklch(94.8% 0.062 95.6);
-  --color-amber-200: oklch(90.0% 0.126 95.7);
-  --color-amber-300: oklch(83.0% 0.169 91.6);
-  --color-amber-400: oklch(75.2% 0.153 84.4);
-  --color-amber-500: oklch(66.5% 0.143 70.1);
-  --color-amber-600: oklch(54.8% 0.130 58.3);
-  --color-amber-700: oklch(49.0% 0.131 49.0);
-  --color-amber-800: oklch(42.5% 0.119 46.2);
-  --color-amber-900: oklch(37.0% 0.104 45.9);
-  --color-amber-950: oklch(27.0% 0.077 45.6);
+  /* Round 11 (C3, "no earthy yellow, no amber"): amber and yellow are one soft coral-orange ramp, the warning's hue
+     (--warn, H 42 at 500), leaning red not yellow and kept apart from the rose of errors (H 14). The pages' amber-* and
+     yellow-* classes (warnings, expiring, rate limits) turn coral without touching the pages; light washes start a little
+     peachy (H 48) so a -50 fill never reads cream. Same lightness ladder as every ramp here. */
+  --color-amber-50: oklch(97.5% 0.016 48.0);
+  --color-amber-100: oklch(94.8% 0.038 47.0);
+  --color-amber-200: oklch(90.0% 0.072 46.0);
+  --color-amber-300: oklch(83.0% 0.120 45.0);
+  --color-amber-400: oklch(75.2% 0.165 44.0);
+  --color-amber-500: oklch(66.5% 0.180 42.0);
+  --color-amber-600: oklch(54.8% 0.168 40.0);
+  --color-amber-700: oklch(49.0% 0.159 39.0);
+  --color-amber-800: oklch(42.5% 0.141 38.0);
+  --color-amber-900: oklch(37.0% 0.120 38.0);
+  --color-amber-950: oklch(27.0% 0.083 37.0);
+  --color-yellow-50: oklch(97.5% 0.016 48.0);
+  --color-yellow-100: oklch(94.8% 0.038 47.0);
+  --color-yellow-200: oklch(90.0% 0.072 46.0);
+  --color-yellow-300: oklch(83.0% 0.120 45.0);
+  --color-yellow-400: oklch(75.2% 0.165 44.0);
+  --color-yellow-500: oklch(66.5% 0.180 42.0);
+  --color-yellow-600: oklch(54.8% 0.168 40.0);
+  --color-yellow-700: oklch(49.0% 0.159 39.0);
+  --color-yellow-800: oklch(42.5% 0.141 38.0);
+  --color-yellow-900: oklch(37.0% 0.120 38.0);
+  --color-yellow-950: oklch(27.0% 0.083 37.0);
   --color-zinc-50: oklch(97.5% 0.001 252.0);
   --color-zinc-100: oklch(94.8% 0.002 252.0);
   --color-zinc-200: oklch(90.0% 0.004 252.0);
@@ -197,7 +212,7 @@
 
 /* ---- Where colour carries meaning (round 9; round 10: brighter) ----
    Pages and shared pieces read these names; the frame (bars, paper, lines, navigation, body text) stays in the
-   neutrals, and the brand orange (--brand*) only marks interaction (primary action, current, selected, focus). Light: words at -700 on a -500 wash; dark: words at -300 on a -400 wash. Status tones use the graphite
+   neutrals, and the interaction colour (--brand*, round 11 C3: sky) only marks interaction (primary action, current, selected, focus). Light: words at -700 on a -500 wash; dark: words at -300 on a -400 wash. Status tones use the graphite
    theme's own --ok / --warn / --err so a pill, a dot and a switch of one state are the same colour everywhere. */
 :root {
   /* Status pills: a wash and a word (the dot keeps its own colour). Info is the theme's sky (--info), exempt violet,
@@ -222,16 +237,16 @@
   --amt-paid: var(--color-emerald-700);
   --amt-account: var(--color-orange-700);
 
-  /* Rate multipliers, two-way (rateTierClass): under 1× the discount band's cyan, over 1× the premium band's amber
+  /* Rate multipliers, two-way (rateTierClass): under 1× the discount band's teal, over 1× the premium band's coral
      (round 11: the same inks as the five bands, styles/category.css). */
   --rate-low: var(--tier-2-ink);
   --rate-high: var(--tier-4-ink);
 
-  /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). Their own names: --rank-1 … -5
-     are the charts' ramp from the metric colour (theme/core.css, re-set on every data-rank-scope). */
-  --medal-1: oklch(54% 0.12 86);
+  /* A ranking's first three: mint, silver and coral words (no medal blocks; round 11 C3: no earthy gold, the first is the
+     palette's mint). Their own names: --rank-1 … -5 are the charts' ramp from the metric colour (theme/core.css). */
+  --medal-1: oklch(51% 0.11 166);
   --medal-2: oklch(53% 0.014 252);
-  --medal-3: oklch(53% 0.12 46);
+  --medal-3: oklch(53% 0.15 40);
 }
 .dark {
   --tone-exempt-ink: var(--color-violet-300);
@@ -239,9 +254,9 @@
   --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 9%, transparent);
   --amt-paid: var(--color-emerald-300);
   --amt-account: var(--color-orange-300);
-  --medal-1: oklch(86% 0.12 88);
+  --medal-1: oklch(85% 0.12 166);
   --medal-2: oklch(85% 0.012 252);
-  --medal-3: oklch(80% 0.10 52);
+  --medal-3: oklch(80% 0.11 42);
 }
 
 /* Platform identity: an element with data-pf="<platform>" gets --pf-ink (words), --pf-fill (a wash), --pf-line (a
