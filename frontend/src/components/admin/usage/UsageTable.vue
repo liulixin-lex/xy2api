@@ -31,6 +31,7 @@
         :data="data"
         :row-key="rowKey"
         :row-class="rowClass"
+        :dimmed="dimmed"
         :loading="loading"
         :server-side-sort="serverSideSort"
         :sort="sort"
@@ -582,6 +583,8 @@ interface Props {
   flat?: boolean
   /** Passed to DataTable's rowClass (a stable function from the page's setup). */
   rowClass?: (row: AdminUsageLog, index: number) => unknown
+  /** Passed to DataTable: the rows on screen are about to be replaced (a live page's reload), the body dims. */
+  dimmed?: boolean
   /**
    * Whose page this is. The user page shows the model and reasoning effort asked for only (never an upstream mapping or
    * the upstream's answer), in the cells, tips and detail, and its detail has no user, account or upstream request ID.
@@ -607,6 +610,7 @@ const props = withDefaults(defineProps<Props>(), {
   flat: false,
   viewer: 'user',
   rowOpen: false,
+  dimmed: false,
   ipToolbarTo: undefined
 })
 const emit = defineEmits<{

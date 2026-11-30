@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="item?.title ?? ''"
     :width="560"

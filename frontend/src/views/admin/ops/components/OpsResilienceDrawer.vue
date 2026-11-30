@@ -1,5 +1,5 @@
 <template>
-  <UiDrawer :open="open" :title="title" :sub="windowText" :width="640" @update:open="(v: boolean) => emit('update:open', v)">
+  <UiDrawer :swap-key="tab" :open="open" :title="title" :sub="windowText" :width="640" @update:open="(v: boolean) => emit('update:open', v)">
     <template #tabs>
       <UiSegmented :model-value="tab" :options="tabs" size="sm" :aria-label="title" @update:model-value="(v) => emit('update:tab', v)" />
     </template>

@@ -230,7 +230,9 @@ describe('DataTable sideways scroll state', () => {
     wrapper.unmount()
   })
 
-  it('measures the actions column again only when the wrapper resizes, not the table alone (7g-4)', async () => {
+  // 7g-4 measured the actions column on every resize of the wrapper (opening it and closing it again, two renders of
+  // every row); nothing read the result, and round 11 F1 dropped it: neither resize looks the column up.
+  it('does not measure the actions column on a resize of the table or the wrapper (7g-4, F1)', async () => {
     stubViewport(true)
     const resized = observeResizes()
     const wrapper = mount(DataTable, {
@@ -247,7 +249,7 @@ describe('DataTable sideways scroll state', () => {
     expect(actionsLookups()).toBe(0)
     resized(box)
     await nextTick()
-    expect(actionsLookups()).toBe(1)
+    expect(actionsLookups()).toBe(0)
     wrapper.unmount()
   })
 })

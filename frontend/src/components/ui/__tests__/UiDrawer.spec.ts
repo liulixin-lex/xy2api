@@ -324,3 +324,33 @@ describe('UiDrawer · spring', () => {
     expect(host()).toBeNull()
   })
 })
+
+// F1: a drawer's tabs swapped its body in one frame. A new swap key (the tab) brings the body in as v-swap-in does;
+// nothing when the drawer opens, on the same key, or with reduced motion.
+describe('UiDrawer · tab swap', () => {
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+  afterEach(() => {
+    delete proto.animate
+  })
+
+  it('brings the body in when its swap key changes while open', async () => {
+    html.dataset.motion = 'full'
+    const w = await opened({ swapKey: 'overview' }, { default: '<p>body</p>' })
+    const calls: Element[] = []
+    proto.animate = function (this: Element) {
+      calls.push(this)
+      return { cancel() {}, finished: Promise.resolve(), addEventListener() {}, onfinish: null }
+    }
+    await w.setProps({ swapKey: 'overview' })
+    await settle()
+    expect(calls.filter((el) => el.classList.contains('drawer__body'))).toHaveLength(0)
+    await w.setProps({ swapKey: 'edit' })
+    await settle()
+    expect(calls.filter((el) => el.classList.contains('drawer__body')).length).toBeGreaterThan(0)
+    calls.length = 0
+    html.dataset.motion = 'reduce'
+    await w.setProps({ swapKey: 'overview' })
+    await settle()
+    expect(calls.filter((el) => el.classList.contains('drawer__body'))).toHaveLength(0)
+  })
+})

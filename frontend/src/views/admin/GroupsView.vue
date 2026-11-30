@@ -134,6 +134,7 @@
             :data="groups"
             :loading="loading"
             :row-class="groupRowClass"
+            :dimmed="liveGroups.transitioning.value"
             clickable-rows
             :server-side-sort="true"
             :sort="tableSort"
@@ -4721,7 +4722,8 @@ const { rows: groups, loading, total: groupsTotal, pending, status: liveStatus }
 const changesText = (n: string) => t("common.pendingChanges.changes", { n });
 const groupsTableRef = ref<InstanceType<typeof DataTable> | null>(null);
 const groupRowClass = (row: LiveGroup) => ({
-  "opacity-60": liveGroups.transitioning.value || liveGroups.isDimmed(row.id),
+  // While a reload is on its way the whole body dims (DataTable `dimmed`, F1): the flag is read only by a dimmed row.
+  "opacity-60": liveGroups.isDimmed(row.id) && !liveGroups.transitioning.value,
   "is-active": drawer.open && drawer.id === row.id,
 });
 const showLoadError = (error: unknown) => {

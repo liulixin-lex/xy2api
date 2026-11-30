@@ -3,7 +3,6 @@
     ref="tableWrapperRef"
     class="table-wrapper dt-layout-table"
     :class="{
-      'actions-expanded': actionsExpanded,
       'is-scrollable': isScrollable,
       'dt-builtin-select': selectable
     }"
@@ -114,7 +113,7 @@
           </template>
         </tr>
       </thead>
-      <tbody ref="bodyRef" class="table-body bg-surface">
+      <tbody ref="bodyRef" class="table-body bg-surface" :style="dimmed ? DIMMED_BODY : undefined">
         <!-- Loading skeleton: only while there is nothing to show yet -->
         <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border">
           <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-4', builtinSelectStickyClass]">
@@ -172,7 +171,6 @@
               :selection-disabled="!isRowSelectable(item.row)"
               :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
               :clickable="clickableRows"
-              :expanded="actionsExpanded"
               :cell-slots="$slots"
               :row-class="rowClass"
               @toggle="toggleRowSelection"
@@ -220,7 +218,6 @@ const onWrapperScroll = () => {
   const next = !!el && el.scrollTop > 0
   if (next !== scrolledY.value) scrolledY.value = next
 }
-const actionsColumnNeedsExpanding = ref(false)
 
 // --- 虚拟滚动「整表空白」根治 ---
 // 根因:本组件根 .table-wrapper 为 flex:1 / min-h-0,高度由父级 flex 链决定。@tanstack 虚拟化器
@@ -305,57 +302,6 @@ const checkScrollable = () => {
   }
 }
 
-// 检查操作列是否需要展开
-const checkActionsColumnWidth = () => {
-  if (!props.expandableActions) {
-    actionsColumnNeedsExpanding.value = false
-    actionsExpanded.value = false
-    return
-  }
-  if (!tableWrapperRef.value) return
-
-  // 查找第一行的操作列单元格
-  const firstActionCell = tableWrapperRef.value.querySelector('tbody tr:first-child td:last-child')
-  if (!firstActionCell) return
-
-  // 查找操作列内容的容器div
-  const actionsContainer = firstActionCell.querySelector('div')
-  if (!actionsContainer) return
-
-  // 临时展开以测量完整宽度
-  const wasExpanded = actionsExpanded.value
-  actionsExpanded.value = true
-
-  // 等待DOM更新
-  nextTick(() => {
-    // 测量所有按钮的总宽度
-    const actionItems = actionsContainer.querySelectorAll('button, a, [role="button"]')
-    if (actionItems.length <= 2) {
-      actionsColumnNeedsExpanding.value = false
-      actionsExpanded.value = wasExpanded
-      return
-    }
-
-    // 计算所有按钮的总宽度（包括gap）
-    let totalWidth = 0
-    actionItems.forEach((item, index) => {
-      totalWidth += (item as HTMLElement).offsetWidth
-      if (index < actionItems.length - 1) {
-        totalWidth += 4 // gap-1 = 4px
-      }
-    })
-
-    // 获取单元格可用宽度（减去padding）
-    const cellWidth = (firstActionCell as HTMLElement).clientWidth - 32 // 减去左右padding
-
-    // 如果总宽度超过可用宽度，需要展开功能
-    actionsColumnNeedsExpanding.value = totalWidth > cellWidth
-
-    // 恢复原来的展开状态
-    actionsExpanded.value = wasExpanded
-  })
-}
-
 // 监听尺寸变化
 let resizeObserver: ResizeObserver | null = null
 let resizeHandler: (() => void) | null = null
@@ -382,16 +328,12 @@ const measureHead = () => {
 
 const attachTableTracking = () => {
   checkScrollable()
-  checkActionsColumnWidth()
   measureHead()
   if (tableWrapperRef.value && typeof ResizeObserver !== 'undefined') {
     const wrapper = tableWrapperRef.value
     const head = wrapper.querySelector(':scope > table > thead')
     resizeObserver = new ResizeObserver((entries) => {
       checkScrollable()
-      // Only the wrapper's own size changes the room of the actions column; a change of the table alone just
-      // re-checks the sideways scroll (spec 7g-4).
-      if (entries.some((entry) => entry.target === wrapper)) checkActionsColumnWidth()
       if (head && entries.some((entry) => entry.target === head)) measureHead()
     })
     resizeObserver.observe(wrapper)
@@ -405,7 +347,6 @@ const attachTableTracking = () => {
     // 降级方案：不支持 ResizeObserver 时使用 window resize
     resizeHandler = () => {
       checkScrollable()
-      checkActionsColumnWidth()
       measureHead()
     }
     window.addEventListener('resize', resizeHandler)
@@ -427,8 +368,12 @@ interface Props {
   loading?: boolean
   stickyFirstColumn?: boolean
   stickyActionsColumn?: boolean
+  /**
+   * Kept for the pages that still pass them; they change nothing. The table used to open its actions column for a
+   * measure on every resize and close it again (two renders of every row, round 11 F1), and nothing read the result.
+   */
   expandableActions?: boolean
-  actionsCount?: number // 操作按钮总数，用于判断是否需要展开功能
+  actionsCount?: number
   rowKey?: string | ((row: any) => string | number)
   /**
    * Default sort configuration (only applied when there is no persisted sort state)
@@ -483,6 +428,12 @@ interface Props {
    * parent and re-renders every row.
    */
   rowClass?: (row: any, index: number) => unknown
+  /**
+   * The rows on screen are about to be replaced (a live page's new page, sort or filter on its way): the body dims as a
+   * whole, one inline opacity (round 11, F1). Not a class on the rows or an ancestor: either restyled every cell, and a
+   * flag read in each row's render re-rendered every row.
+   */
+  dimmed?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -490,7 +441,6 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   stickyFirstColumn: true,
   stickyActionsColumn: true,
-  expandableActions: true,
   defaultSortOrder: 'asc',
   serverSideSort: false,
   selectable: false,
@@ -503,6 +453,8 @@ const props = withDefaults(defineProps<Props>(), {
  */
 const tableRegion = inject(TABLE_REGION_KEY, null)
 const windowedHere = computed(() => tableRegion?.value === true)
+
+const DIMMED_BODY = { opacity: 0.6 }
 
 // A reload keeps the rows it already has (same DOM nodes, same scroll position) and shows a thin progress bar; the
 // skeleton is only for a load with nothing on screen yet. The table stays clickable throughout (no inert).
@@ -534,7 +486,6 @@ watch(
 
 const sortKey = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
-const actionsExpanded = ref(false)
 
 type PersistedSortState = {
   key: string
@@ -717,11 +668,10 @@ const observeFrozenCells = () => {
   row?.querySelectorAll('.sticky-col-left, .sticky-col-left-first, .sticky-col-left-second, .sticky-col-right').forEach((th) => resizeObserver?.observe(th))
 }
 
-// The table's size tracking (sideways scroll, the actions column's room), from its first render.
+// The table's size tracking (sideways scroll, the frozen edges, the header's height), from its first render.
 onMounted(attachTableTracking)
 
 // 数据/列变化时重新检查滚动状态
-// 注意：不能监听 actionsExpanded，因为 checkActionsColumnWidth 会临时修改它，会导致无限循环
 // The sideways scroll is read in the ResizeObserver's callback only (after layout, no forced reflow): new rows or
 // columns resize the table, and newly observed frozen cells report at once. Reading scrollWidth here, right after the
 // rows change, made a full-page table lay out twice per filter switch.
@@ -731,16 +681,9 @@ watch(
     await nextTick()
     if (resizeObserver) observeFrozenCells()
     else checkScrollable()
-    checkActionsColumnWidth()
   },
   { flush: 'post' }
 )
-
-// 单独监听展开状态变化，只更新滚动状态
-watch(actionsExpanded, async () => {
-  await nextTick()
-  if (!resizeObserver) checkScrollable()
-})
 
 const handleSort = (key: string) => {
   scrollToTop()

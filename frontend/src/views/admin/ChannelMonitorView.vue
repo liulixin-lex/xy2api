@@ -22,6 +22,7 @@
       </template>
     </PageBar>
 
+    <SwapIn>
     <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" form-id="monitor-v2-form" @state="v2State = $event" />
 
     <TablePageLayout v-else class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
@@ -151,6 +152,7 @@
         <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
     </TablePageLayout>
+    </SwapIn>
 
     <MonitorDrawer
       v-model:open="drawer.open"
@@ -200,6 +202,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

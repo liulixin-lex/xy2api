@@ -29,7 +29,7 @@
     </div>
 
     <!-- active provider list -->
-    <div v-if="!editing" class="space-y-2">
+    <div v-if="!editing" v-swap-in="activeProvider" class="space-y-2">
       <div v-if="canManage" class="flex justify-end">
         <button class="btn btn--primary btn--sm" @click="openCreateForm">
           <Icon name="plus" size="sm" class="mr-1" />
@@ -228,6 +228,7 @@
 </template>
 
 <script setup lang="ts">
+import { vSwapIn } from '@/utils/swapIn'
 import '@/components/desk/list/listDesk.css'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { vRovingTabs } from '@/utils/rovingTabs'

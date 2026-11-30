@@ -33,7 +33,7 @@
         </button>
       </div>
 
-      <section v-if="current" ref="summary" class="mb-3 shrink-0 border-b border-gray-200 pb-3 dark:border-dark-600 sm:pb-4" data-testid="iq-target-summary" :aria-label="current.model">
+      <section v-if="current" ref="summary" v-swap-in="selected" class="mb-3 shrink-0 border-b border-gray-200 pb-3 dark:border-dark-600 sm:pb-4" data-testid="iq-target-summary" :aria-label="current.model">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-1">
             <p class="flex flex-wrap items-center gap-2">
@@ -158,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+import { vSwapIn } from '@/utils/swapIn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { gsap } from 'gsap'

@@ -30,7 +30,6 @@ export default defineComponent({
     selectionDisabled: { type: Boolean, default: false },
     selectionLabel: { type: String, default: '' },
     clickable: { type: Boolean, default: false },
-    expanded: { type: Boolean, default: false },
     cellSlots: { type: Object as PropType<Slots>, required: true },
     /** Called in this row's render: only rows whose classes change re-render. */
     rowClass: { type: Function as PropType<(row: any, index: number) => unknown>, default: undefined }
@@ -44,7 +43,7 @@ export default defineComponent({
       const value = props.row[column.key]
       const slot = props.cellSlots[`cell-${column.key}`]
       if (slot) {
-        const nodes = slot({ row: props.row, value, expanded: props.expanded })
+        const nodes = slot({ row: props.row, value })
         if (hasRenderableContent(nodes)) return nodes
       }
       return toDisplayString(column.formatter ? column.formatter(value, props.row) : value)

@@ -635,17 +635,38 @@ async function fit() {
     if (fits()) return
   }
 }
-/** `full` (the default, also for observers' callbacks): start over from the unfolded bar. */
+/**
+ * `full` (the default, also for observers' callbacks): start over from the unfolded bar, in the next frame. A refresh's
+ * check (not full) waits until that frame is out (F1): on a list page the refresh lands in the frame that brings the new
+ * rows, and reading the bar's width there laid the whole page out on the spot (160–176ms at 4x CPU, admin usage page);
+ * once the frame is out the layout is done and the read is free. Widths do not change on a refresh, so nothing shows
+ * the wait.
+ */
+let checkTimer: ReturnType<typeof setTimeout> | undefined
+let checkFrame = 0
 const fitSoon = (full: unknown = true) => {
   fitFull = fitFull || full !== false
-  if (!fitFrame) fitFrame = requestAnimationFrame(() => void fit())
+  if (fitFull) {
+    if (!fitFrame) fitFrame = requestAnimationFrame(() => void fit())
+    return
+  }
+  if (fitFrame || checkFrame || checkTimer !== undefined) return
+  checkFrame = requestAnimationFrame(() => {
+    checkFrame = 0
+    checkTimer = setTimeout(() => {
+      checkTimer = undefined
+      if (!fitFrame) void fit()
+    }, 0)
+  })
 }
+// Each part on its own (sources compared one by one): one getter returning a new array fired on every update of the
+// page's bar, the same stamp and refresh handed again on each reload of a list page, and refitted it from scratch (F1).
 watch(
-  () => [title.value, state.stamp?.label, state.stamp?.tone, !!state.stamp, !!state.refresh, state.slots.scope, state.slots.filters, state.slots.actions],
+  [() => title.value, () => state.stamp?.label, () => state.stamp?.tone, () => !!state.stamp, () => !!state.refresh, () => state.slots.scope, () => state.slots.filters, () => state.slots.actions],
   () => fitSoon(true)
 )
 watch(
-  () => [state.stamp?.time, state.revision],
+  [() => state.stamp?.time, () => state.revision],
   () => fitSoon(false)
 )
 
@@ -699,6 +720,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onOutside, true)
   window.removeEventListener('scroll', onScroll)
   if (fitFrame) cancelAnimationFrame(fitFrame)
+  if (checkFrame) cancelAnimationFrame(checkFrame)
+  clearTimeout(checkTimer)
 })
 </script>
 

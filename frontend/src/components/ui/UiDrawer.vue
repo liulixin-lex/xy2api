@@ -53,7 +53,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { createSpring, motionAllowed } from '@/utils/interactionSpring'
+import { createSpring, motionAllowed, riseIn } from '@/utils/interactionSpring'
 import Icon from '@/components/icons/Icon.vue'
 import UiSheetGrab from './UiSheetGrab.vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
@@ -73,8 +73,13 @@ const props = withDefaults(
     hasNext?: boolean
     /** "3 / 20" */
     positionText?: string
+    /**
+     * The drawer's view (its tab): when it changes while open, the body comes in as a page's tab does (v-swap-in, F1:
+     * the tabs swapped the body in one frame). Nothing on opening or with reduced motion.
+     */
+    swapKey?: unknown
   }>(),
-  { title: '', sub: undefined, width: 560, navigable: false, hasPrev: false, hasNext: false, positionText: undefined }
+  { title: '', sub: undefined, width: 560, navigable: false, hasPrev: false, hasNext: false, positionText: undefined, swapKey: undefined }
 )
 
 const emit = defineEmits<{
@@ -90,6 +95,15 @@ const EXIT_MS = 190
 const panel = ref<HTMLElement | null>(null)
 const head = ref<HTMLElement | null>(null)
 const body = ref<HTMLElement | null>(null)
+// A new view (tab) of an open drawer comes in once its content is patched (post flush): see `swapKey`.
+watch(
+  () => props.swapKey,
+  (key, old) => {
+    if (!props.open || key === old || !body.value) return
+    riseIn(body.value)
+  },
+  { flush: 'post' }
+)
 /** A phone (≤820px): the drawer rises from the bottom edge (theme/phone.css) */
 const phone = usePhoneShell()
 /** The page's metric: the scrim and the drawer's light take it (mounted on body, away from the page's own) */

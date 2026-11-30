@@ -55,7 +55,7 @@
 
     <UiMenu v-model:open="menuOpen" :anchor="menuAnchor" :items="menuItems" :aria-label="t('admin.ops.board.more')" @select="onMenu" />
 
-    <UiDrawer v-model:open="drawerOpen" :title="t('admin.ops.systemLogs.title')" :width="600">
+    <UiDrawer :swap-key="drawerTab" v-model:open="drawerOpen" :title="t('admin.ops.systemLogs.title')" :width="600">
       <template #tabs>
         <UiSegmented v-model="drawerTab" :options="drawerTabs" size="sm" :aria-label="t('admin.ops.systemLogs.title')" />
       </template>
