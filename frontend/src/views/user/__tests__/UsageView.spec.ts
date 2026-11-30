@@ -355,6 +355,26 @@ describe('user UsageView', () => {
     }
   })
 
+  // Round 11 D1 (the lead's C6): from 1024px the pager writes the total; the list's head does not count the rows again
+  // (the same head as the admin page's).
+  it('does not count the rows in the list head on a desktop', async () => {
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((q: string) => ({
+      matches: true, media: q, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }) as unknown as MediaQueryList)
+    query.mockResolvedValue({ items: Array.from({ length: 7 }, (_, i) => ({ ...usageLog, id: i + 1 })), total: 7, pages: 1 })
+    try {
+      const wrapper = mountUsageView({ Teleport: true })
+      await flushPromises()
+      expect((wrapper.vm as any).pagination.total).toBe(7)
+      expect(wrapper.find('[data-testid="usage-count"]').exists()).toBe(false)
+      expect(wrapper.get('.ux-list__head').text()).not.toContain('common.table.count')
+      wrapper.unmount()
+    } finally {
+      media.mockRestore()
+    }
+  })
+
   // Browser acceptance (step 1), item 1: the user's own list is always counted (the server narrows it to the user), so
   // its count stays even when it looks like "this page's end + 1".
   it('keeps the exact count on the phone info line', async () => {
