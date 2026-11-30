@@ -69,6 +69,22 @@ describe('V1 channel status: no data reports no state', () => {
     expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
   })
 
+  // Round 11, third wave: at 980t the capsule's arrival folded the bar onto two lines and pushed the page 42px (CLS 0.10)
+  it('holds the overall capsule’s place, invisible, while the first list loads, and lets it go when nothing is judged', async () => {
+    let resolve: (v: { items: UserMonitorView[] }) => void = () => {}
+    mocks.list.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const wrapper = mountPage()
+    await wrapper.vm.$nextTick()
+    const hold = wrapper.get('[data-testid="monitor-overall-hold"]')
+    expect(hold.attributes('aria-hidden')).toBe('true')
+    expect(hold.classes()).toContain('mh-hold')
+    expect(hold.text()).toBe('monitorDesk.overall.operational')
+    resolve({ items: [unchecked()] })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="monitor-overall-hold"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
+  })
+
   it('shows no overall capsule while only unchecked channels exist, and judges the checked ones alone', async () => {
     mocks.list.mockResolvedValue({ items: [unchecked()] })
     const wrapper = mountPage()

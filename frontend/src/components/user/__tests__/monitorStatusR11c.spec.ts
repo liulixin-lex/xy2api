@@ -233,3 +233,9 @@ describe('the detail: every check, the card showing only the newest that fit', (
     expect(open(null).find('.md-hist').exists()).toBe(false)
   })
 })
+
+describe('the detail table on a phone', () => {
+  it('keeps the model column wide enough to read, the table scrolling sideways instead (detect-r10 collapsed at 412)', () => {
+    expect(rule('.md-model')).toMatch(/min-width: 14ch/)
+  })
+})

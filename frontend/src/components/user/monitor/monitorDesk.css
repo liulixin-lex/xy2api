@@ -395,6 +395,7 @@
   border-bottom: 0;
 }
 .md-model {
+  min-width: 14ch; /* on a phone the table scrolls sideways before the name is crushed into a column of letters */
   color: var(--ink-1);
   font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-small);
