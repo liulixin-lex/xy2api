@@ -97,7 +97,7 @@
               @clear="clearFilterUser"
             />
           </template>
-          <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
+          <UiSegmented :model-value="filters.status" size="sm" class="seg--tone seg--state" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
           <Select :model-value="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" :aria-label="t('admin.subscriptions.columns.group')" size="sm" class="ld-select ld-select--wide" data-test="subscription-group-filter" @update:model-value="setFilter('group_id', String($event ?? ''))" />
           <Select :model-value="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" :aria-label="t('admin.subscriptionsDesk.platform')" size="sm" class="ld-select" data-test="subscription-platform-filter" @update:model-value="setFilter('platform', String($event ?? ''))" />
           <template #tools>
@@ -152,9 +152,11 @@
           </template>
 
           <template #cell-group="{ row }">
+            <!-- Round 11: the name, then the platform in its colour and the rate in its band (mono figures). Two lines, not a
+                 pill: these group names run long, and a pill would wrap inside itself and widen the column. -->
             <div v-if="row.group" class="ld-c sv-group">
               <span class="ld-c__p">{{ row.group.name }}</span>
-              <span class="ld-c__s">{{ platformName(row.group.platform) }}<span class="ld-sep">·</span><span class="ld-num">×{{ row.group.rate_multiplier }}</span></span>
+              <span class="ld-c__s"><span class="sv-pf" :data-pf="row.group.platform">{{ platformName(row.group.platform) }}</span><span class="ld-sep">·</span><span class="ld-num sv-rate" :class="rateBandClass(row.group.rate_multiplier)">×{{ row.group.rate_multiplier }}</span></span>
             </div>
             <CellEmpty v-else />
           </template>
@@ -536,6 +538,7 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import '@/components/admin/tone.css'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
@@ -544,6 +547,7 @@ import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { GROUP_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { rateBandClass } from '@/utils/rateTier'
 
 const { t } = useI18n()
 const { phone, desktop } = useTableViewport()
@@ -801,6 +805,7 @@ const platformFilterOptions = computed(() => [
   { value: '', label: t('admin.subscriptions.allPlatforms') },
   ...GROUP_PLATFORM_OPTIONS
 ])
+const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
 
 // Group options for assign (only subscription type groups)
 const subscriptionGroupOptions = computed(() =>
@@ -1213,7 +1218,6 @@ const setFilter = (key: FilterKey, value: string) => {
   applyFilters()
 }
 const statusSegments = computed(() => statusOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
-const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
 /** The user's second line: the other name (when it differs) and the id. */
 const userSecondLine = (row: UserSubscription) => {
   const other = userColumnMode.value === 'email' ? row.user?.username : row.user?.email
@@ -1344,6 +1348,12 @@ onUnmounted(() => {
 }
 .sv-group {
   max-width: 200px;
+}
+.sv-pf[data-pf] {
+  color: var(--pf-ink);
+}
+.sv-rate {
+  font-family: var(--font-mono);
 }
 /* The usage windows: the name, the use against the limit and a thin bar, one line each; its reset in its tip. */
 .sv-usage {

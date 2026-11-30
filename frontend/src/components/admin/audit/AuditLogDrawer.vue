@@ -33,7 +33,7 @@
         </div>
         <div>
           <dt>{{ t('admin.audit.filters.method') }}</dt>
-          <dd class="ad-code">{{ log.method }}</dd>
+          <dd class="ad-code cat-ink" :data-cat="httpMethodTone(log.method)">{{ log.method }}</dd>
         </div>
         <div>
           <dt>{{ t('admin.audit.columns.clientIp') }}</dt>
@@ -100,6 +100,8 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/format'
 import { auditAuthLabel, auditResultText, auditStatusTone, breakPoints } from './auditRows'
+import { httpMethodTone } from '@/components/admin/tone'
+import '@/components/admin/tone.css'
 
 const props = defineProps<{
   open: boolean

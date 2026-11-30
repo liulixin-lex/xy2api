@@ -1,0 +1,103 @@
+/*
+ * 第十一轮（P2）：管理端 A 各页的类别着色钩子。只消费 styles/COLOR-TOKENS.md 里的令牌，不写颜色值。
+ *
+ * 1. 类别标签：.cat-tag[data-cat="1…8"] 是淡底加同色饱和字（--cat-N 三件套）；没写 data-cat 时是中性的。
+ *    只给字着色、不要底，写 .cat-ink[data-cat]。
+ * 2. 分段控件按类别着色：UiSegmented 加 class="seg--tone"。
+ *    - 未选的项：字用该项的 --o-ink（页面按 [data-value] 写）。
+ *    - 选中的项：底片换成同色淡底，加一圈 1.5px 的同色描边（选中靠描边和 aria-checked，不只靠颜色）。页面在根上用
+ *      :has(> .seg__opt[aria-checked="true"][data-value="…"]) 写 --seg-o、--seg-o-ink。
+ *    - 「全部」（value 为空）不写颜色，保持品牌橘的选中态。
+ *    平台已经写好：再加 class="seg--pf"（value 就是平台 id）。
+ */
+
+[data-cat='1'] { --ct: var(--cat-1); --ct-ink: var(--cat-1-ink); --ct-soft: var(--cat-1-soft); }
+[data-cat='2'] { --ct: var(--cat-2); --ct-ink: var(--cat-2-ink); --ct-soft: var(--cat-2-soft); }
+[data-cat='3'] { --ct: var(--cat-3); --ct-ink: var(--cat-3-ink); --ct-soft: var(--cat-3-soft); }
+[data-cat='4'] { --ct: var(--cat-4); --ct-ink: var(--cat-4-ink); --ct-soft: var(--cat-4-soft); }
+[data-cat='5'] { --ct: var(--cat-5); --ct-ink: var(--cat-5-ink); --ct-soft: var(--cat-5-soft); }
+[data-cat='6'] { --ct: var(--cat-6); --ct-ink: var(--cat-6-ink); --ct-soft: var(--cat-6-soft); }
+[data-cat='7'] { --ct: var(--cat-7); --ct-ink: var(--cat-7-ink); --ct-soft: var(--cat-7-soft); }
+[data-cat='8'] { --ct: var(--cat-8); --ct-ink: var(--cat-8-ink); --ct-soft: var(--cat-8-soft); }
+[data-cat='err'] { --ct: var(--err); --ct-ink: var(--err-ink); --ct-soft: var(--err-soft); }
+
+.cat-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-round, 999px);
+  background: var(--ct-soft, color-mix(in oklab, var(--ink-4) 12%, transparent));
+  color: var(--ct-ink, var(--ink-2));
+  font-size: 13px;
+  font-weight: var(--fw-medium, 500);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.cat-ink[data-cat] { color: var(--ct-ink); }
+
+/* ---- 分段控件 ---- */
+.seg--tone > .seg__opt:not([aria-checked='true'], [aria-disabled='true']) { color: var(--o-ink, var(--ink-2)); }
+.seg--tone:has(> .seg__opt[aria-checked='true']:not([data-value=''])) {
+  --seg-thumb-bg: color-mix(in oklab, var(--seg-o, var(--brand)) var(--sel-mix), var(--surface-elevated));
+  --seg-thumb-ink: var(--seg-o-ink, var(--brand-ink));
+  --seg-thumb-ring: var(--seg-o, var(--brand));
+}
+/* 深色主题给底片写了一层小影（graphite-dark.css），描边和它叠在一起 */
+:root[data-theme][data-palette] .seg.seg--tone > .seg__thumb { box-shadow: inset 0 0 0 1.5px var(--seg-thumb-ring, transparent); }
+:root[data-theme='dark'][data-palette] .seg.seg--tone > .seg__thumb { box-shadow: inset 0 0 0 1.5px var(--seg-thumb-ring, transparent), 0 1px 2px rgba(0, 0, 0, .4); }
+
+/* 平台：value 是平台 id */
+.seg--pf > .seg__opt[data-value='openai'] { --o-ink: var(--plat-openai-ink); }
+.seg--pf > .seg__opt[data-value='anthropic'] { --o-ink: var(--plat-anthropic-ink); }
+.seg--pf > .seg__opt[data-value='gemini'] { --o-ink: var(--plat-gemini-ink); }
+.seg--pf > .seg__opt[data-value='antigravity'] { --o-ink: var(--plat-antigravity-ink); }
+.seg--pf > .seg__opt[data-value='grok'] { --o-ink: var(--plat-grok-ink); }
+.seg--pf > .seg__opt[data-value='kimi'] { --o-ink: var(--plat-kimi-ink); }
+.seg--pf > .seg__opt[data-value='zhipu'] { --o-ink: var(--plat-zhipu-ink); }
+.seg--pf > .seg__opt[data-value='deepseek'] { --o-ink: var(--plat-deepseek-ink); }
+.seg--pf > .seg__opt[data-value='minimax'] { --o-ink: var(--plat-minimax-ink); }
+.seg--pf > .seg__opt[data-value='composite'] { --o-ink: var(--plat-composite-ink); }
+.seg--pf > .seg__opt[data-value='opencode_go'] { --o-ink: var(--plat-opencode_go-ink); }
+.seg--pf > .seg__opt[data-value='typesafe'] { --o-ink: var(--plat-typesafe-ink); }
+.seg--pf > .seg__opt[data-value='command_code'] { --o-ink: var(--plat-command_code-ink); }
+.seg--pf > .seg__opt[data-value='cline'] { --o-ink: var(--plat-cline-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='openai']) { --seg-o: var(--plat-openai); --seg-o-ink: var(--plat-openai-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='anthropic']) { --seg-o: var(--plat-anthropic); --seg-o-ink: var(--plat-anthropic-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='gemini']) { --seg-o: var(--plat-gemini); --seg-o-ink: var(--plat-gemini-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='antigravity']) { --seg-o: var(--plat-antigravity); --seg-o-ink: var(--plat-antigravity-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='grok']) { --seg-o: var(--plat-grok); --seg-o-ink: var(--plat-grok-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='kimi']) { --seg-o: var(--plat-kimi); --seg-o-ink: var(--plat-kimi-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='zhipu']) { --seg-o: var(--plat-zhipu); --seg-o-ink: var(--plat-zhipu-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='deepseek']) { --seg-o: var(--plat-deepseek); --seg-o-ink: var(--plat-deepseek-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='minimax']) { --seg-o: var(--plat-minimax); --seg-o-ink: var(--plat-minimax-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='composite']) { --seg-o: var(--plat-composite); --seg-o-ink: var(--plat-composite-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='opencode_go']) { --seg-o: var(--plat-opencode_go); --seg-o-ink: var(--plat-opencode_go-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='typesafe']) { --seg-o: var(--plat-typesafe); --seg-o-ink: var(--plat-typesafe-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='command_code']) { --seg-o: var(--plat-command_code); --seg-o-ink: var(--plat-command_code-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='cline']) { --seg-o: var(--plat-cline); --seg-o-ink: var(--plat-cline-ink); }
+
+/* 代理协议：value 是协议（映射同 tone.ts 的 proxyProtocolTone） */
+.seg--proto > .seg__opt[data-value='http'] { --o-ink: var(--cat-1-ink); }
+.seg--proto > .seg__opt[data-value='https'] { --o-ink: var(--cat-3-ink); }
+.seg--proto > .seg__opt[data-value='socks5'] { --o-ink: var(--cat-6-ink); }
+.seg--proto > .seg__opt[data-value='socks5h'] { --o-ink: var(--cat-2-ink); }
+.seg--proto:has(> .seg__opt[aria-checked='true'][data-value='http']) { --seg-o: var(--cat-1); --seg-o-ink: var(--cat-1-ink); }
+.seg--proto:has(> .seg__opt[aria-checked='true'][data-value='https']) { --seg-o: var(--cat-3); --seg-o-ink: var(--cat-3-ink); }
+.seg--proto:has(> .seg__opt[aria-checked='true'][data-value='socks5']) { --seg-o: var(--cat-6); --seg-o-ink: var(--cat-6-ink); }
+.seg--proto:has(> .seg__opt[aria-checked='true'][data-value='socks5h']) { --seg-o: var(--cat-2); --seg-o-ink: var(--cat-2-ink); }
+
+/* 状态：value 是状态。正常 / 启用是绿，过期是琥珀，撤销是红；停用、禁用是中性（和表格里的状态胶囊一致） */
+.seg--state > .seg__opt:is([data-value='active'], [data-value='true']) { --o-ink: var(--ok-ink); }
+.seg--state > .seg__opt[data-value='expired'] { --o-ink: var(--warn-ink); }
+.seg--state > .seg__opt[data-value='revoked'] { --o-ink: var(--err-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true']:is([data-value='active'], [data-value='true'])) { --seg-o: var(--ok); --seg-o-ink: var(--ok-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true'][data-value='expired']) { --seg-o: var(--warn); --seg-o-ink: var(--warn-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true'][data-value='revoked']) { --seg-o: var(--err); --seg-o-ink: var(--err-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true']:is([data-value='disabled'], [data-value='false'])) { --seg-o: var(--ink-3); --seg-o-ink: var(--ink-1); }
+
+/* 结果：成功是绿，失败是红（操作日志） */
+.seg--result > .seg__opt[data-value='true'] { --o-ink: var(--ok-ink); }
+.seg--result > .seg__opt[data-value='false'] { --o-ink: var(--err-ink); }
+.seg--result:has(> .seg__opt[aria-checked='true'][data-value='true']) { --seg-o: var(--ok); --seg-o-ink: var(--ok-ink); }
+.seg--result:has(> .seg__opt[aria-checked='true'][data-value='false']) { --seg-o: var(--err); --seg-o-ink: var(--err-ink); }

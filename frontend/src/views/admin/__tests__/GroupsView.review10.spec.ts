@@ -291,10 +291,12 @@ describe('admin GroupsView, round 10 density', () => {
     expect(wrapper.get('[data-test="accounts-head"] .gd-uh').findAll('span').map((s) => s.text())).toEqual(['Accounts', 'avail / total'])
   })
 
-  it('lays capacity out as one wrapping row (gd-cap) and quiets the standard billing type', async () => {
+  it('lays capacity out as one wrapping row (gd-cap) and colours the billing type by its kind (round 11)', async () => {
     const wrapper = await mountView()
     expect(wrapper.find('[data-test="capacity-cell"] .gd-cap').exists()).toBe(true)
-    expect(wrapper.find('[data-test="billing-cell"] .gd-plain').exists()).toBe(true)
+    const word = wrapper.get('[data-test="billing-cell"] .ld-c__p')
+    expect(word.classes()).toContain('cat-ink')
+    expect(word.attributes('data-cat')).toBe('1')
   })
 
   it('writes the short billing word in the row (the full one is its tip)', async () => {

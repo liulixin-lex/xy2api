@@ -85,14 +85,19 @@
           @update:search="onSearchInput"
           @clear="clearGroupFilters"
         >
-          <UiSegmented
-            size="sm"
-            :model-value="filters.platform"
-            :options="platformSegments"
-            :aria-label="t('admin.groups.columns.platform')"
-            data-test="platform-seg"
-            @update:model-value="setGroupFilter('platform', String($event))"
-          />
+          <!-- Round 11 (A0 P2-01): the platform segments come with their own request; on a narrower main column they
+               take the tool row's second line from the start, so when they fill in nothing below them moves. -->
+          <div class="gd-plat">
+            <UiSegmented
+              size="sm"
+              class="seg--tone seg--pf"
+              :model-value="filters.platform"
+              :options="platformSegments"
+              :aria-label="t('admin.groups.columns.platform')"
+              data-test="platform-seg"
+              @update:model-value="setGroupFilter('platform', String($event))"
+            />
+          </div>
           <Select size="sm" class="gd-status" :model-value="filters.status" :options="statusOptions" :aria-label="t('admin.groups.columns.status')" data-filter="status" @update:model-value="setGroupFilter('status', String($event ?? ''))" />
           <template #more>
             <div class="ld-filter__row" data-filter="platform">
@@ -120,7 +125,7 @@
           </template>
         </ListToolRow>
 
-        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table ld-table--first-line relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
             ref="groupsTableRef"
@@ -161,7 +166,7 @@
             <template #cell-billing_type="{ row }">
               <div class="ld-c">
                 <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
-                <span class="ld-c__p" :class="{ 'gd-plain': row.subscription_type !== 'subscription' }" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
+                <span class="ld-c__p cat-ink" :data-cat="groupBillingTone(row.subscription_type)" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
                 <template v-if="row.subscription_type === 'subscription'">
                   <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
                     <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
@@ -179,11 +184,11 @@
             </template>
 
             <template #cell-rate_multiplier="{ value }">
-              <span class="ld-num" :class="rateTierClass(value)">{{ formatRate(value) }}</span>
+              <span class="ld-num" :class="rateBandClass(value)">{{ formatRate(value) }}</span>
             </template>
 
             <template #cell-is_exclusive="{ value }">
-              <span class="gd-type" :class="{ 'is-exclusive': value }">{{ value ? t('admin.groups.exclusive') : t('admin.groups.public') }}</span>
+              <span class="gd-type" :class="value ? 'cat-tag' : 'gd-plain'" :data-cat="groupExclusiveTone(value)">{{ value ? t('admin.groups.exclusive') : t('admin.groups.public') }}</span>
             </template>
             <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
 
@@ -204,7 +209,10 @@
               <CellEmpty v-else />
             </template>
 
+            <!-- Round 11 (A0 P2-01): capacity and usage arrive after the list; their cells keep the loaded height from
+                 the start (two lines of readings), so a row does not grow when they fill in. -->
             <template #cell-capacity="{ row }">
+              <div class="gd-slot gd-slot--cap">
               <GroupCapacityBadge
                 class="gd-cap"
                 v-if="row.capacity"
@@ -218,6 +226,7 @@
                 :rpm-max="row.capacity.rpmMax"
               />
               <CellEmpty v-else />
+              </div>
             </template>
 
             <!-- Today's cost, then yesterday's and the total (the accounts page's three-significant-digit rule). Round 10:
@@ -227,12 +236,14 @@
               <span class="gd-uh"><span>{{ t('admin.groups.usageHeadToday') }}</span><span class="gd-uh__s">{{ t('admin.groups.usageHeadRest') }}</span></span>
             </template>
             <template #cell-usage="{ row }">
+              <div class="gd-slot gd-slot--usage">
               <CellEmpty v-if="!row.usage_summary" />
               <div v-else class="ld-c ld-c--end">
                 <span class="ld-c__p ld-num gd-cost" v-tip="exactMoneyTip(row.usage_summary.today_cost)"><span class="sr-only">{{ t('admin.groups.usageToday') }} </span>{{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
                 <span class="ld-c__s ld-num">
                   <span class="sr-only">{{ t('admin.groups.usageYesterday') }} </span><b v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{ formatCompactMoney(row.usage_summary.yesterday_cost) }}</b><span class="ld-sep">·</span><span class="sr-only">{{ t('admin.groups.usageTotal') }} </span><b v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{ formatCompactMoney(row.usage_summary.total_cost) }}</b>
                 </span>
+              </div>
               </div>
             </template>
 
@@ -3989,7 +4000,9 @@ import GroupAliasPill from "@/components/common/GroupAliasPill.vue";
 import TableIdentityCell from "@/components/common/TableIdentityCell.vue";
 import CellEmpty from "@/components/common/CellEmpty.vue";
 import { formatRate } from "@/utils/formatters";
-import { rateTierClass } from "@/utils/rateTier";
+import { rateBandClass } from "@/utils/rateTier";
+import { groupBillingTone, groupExclusiveTone } from "@/components/admin/tone";
+import "@/components/admin/tone.css";
 import GroupActionMenu from "@/components/admin/group/GroupActionMenu.vue";
 import { groupRowActions, hasRowActions, type GroupRowAction, type GroupRowActions } from "@/components/admin/group/groupRowActions";
 import { useTableViewport } from "@/composables/useTableViewport";
@@ -7086,6 +7099,42 @@ onUnmounted(() => {
   padding-left: var(--cell-pad-x);
 }
 /* Round 9: the accounts that can take a request in the status green, the rate-limited ones in amber. */
+/* Round 11 (A0 P2-01): the platform segments' wrapper. On a main column narrower than the row needs with the
+   segments filled in, it is the tool row's second line from the first frame (the segments arrive with their own
+   request and would otherwise push the row onto a second line, and the table down, after the page has drawn). */
+.gd-plat {
+  display: flex;
+  min-width: 0;
+}
+/* (a main column under 1040px of content: 980px touch screens, 1024–1280px desktops; from 1440px the row holds them) */
+@container maincol (max-width: 1040px) {
+  .gd-plat {
+    order: 10;
+    flex-basis: 100%;
+  }
+}
+/* Capacity and usage arrive after the list: their cells hold the loaded height (two lines of readings) from the start */
+.gd-slot {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.gd-slot--cap {
+  min-height: 48px;
+}
+.gd-slot--usage {
+  min-height: 36px;
+  align-items: flex-end;
+}
+/* Round 11 (A0 P2-03/P2-04): on a phone a long name wraps to several lines in the frozen column; every other cell
+   of the row sits on the name's first line (the cells' first baselines), not in the middle of a tall row, so the
+   platform, the counts and the status read across in one line. The frozen "⋯" column stays centred (its 40px button
+   reaches past the cell's padding). */
+@media (max-width: 767px) {
+  .ld-layout .ld-table.ld-table--first-line :deep(tbody td:not(.sticky-col-right)) {
+    vertical-align: baseline;
+  }
+}
 .gd-avail {
   color: var(--tone-ok-ink);
 }

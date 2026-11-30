@@ -57,6 +57,10 @@
             </span>
           </li>
         </ul>
+        <!-- Round 11: the primary model's last checks as the same probe strip as the user's channel status page (one
+             shared piece, MonitorTimeline: square bars, colour and height, a reading on tap, focus or hover). The slots
+             are there from the start, empty until the history comes, so nothing in the drawer moves. -->
+        <MonitorTimeline class="md-tl" :buckets="history" :countdown-seconds="countdown" :length="HISTORY_LENGTH" data-test="monitor-drawer-history" />
         <MonitorQuotaView :snapshot="monitor.latest_quota" />
       </section>
       <section class="dsec">
@@ -100,16 +104,17 @@
  * with its last state and latency (a quota monitor's snapshot under them), the check's settings, and the row's actions.
  * The endpoint shows only with the upstream-address permission, as in the editor.
  */
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
+import MonitorTimeline from '@/components/user/monitor/MonitorTimeline.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '../monitorStatus'
-import type { ChannelMonitor } from '@/api/admin/channelMonitor'
+import { listHistory, type ChannelMonitor, type HistoryItem } from '@/api/admin/channelMonitor'
 
 const props = defineProps<{
   open: boolean
@@ -137,9 +142,57 @@ const go = (step: number) => {
   if (id !== undefined) emit('navigate', id)
 }
 const extraModels = computed(() => props.monitor?.extra_models_status ?? [])
+
+/* The primary model's last checks (the admin history API, newest first, as the strip wants them). A newer monitor or a
+   new check asks again; an older answer never overwrites a newer one. */
+const HISTORY_LENGTH = 60
+const history = ref<HistoryItem[]>([])
+let historySeq = 0
+watch(
+  () => [props.open, props.monitor?.id, props.monitor?.primary_model, props.monitor?.last_checked_at] as const,
+  async ([open, id, model], before) => {
+    const seq = ++historySeq
+    if (!open || id == null) return
+    if (before && before[1] !== id) history.value = []
+    try {
+      const answer = await listHistory(id, { model: model || undefined, limit: HISTORY_LENGTH })
+      if (seq === historySeq) history.value = answer.items ?? []
+    } catch {
+      if (seq === historySeq) history.value = []
+    }
+  },
+  { immediate: true }
+)
+/* The strip's "next check in n s": the last check plus the interval, ticking while the drawer is open */
+const now = ref(Date.now())
+let tick: ReturnType<typeof setInterval> | undefined
+watch(
+  () => props.open,
+  (open) => {
+    clearInterval(tick)
+    tick = undefined
+    if (open) {
+      now.value = Date.now()
+      tick = setInterval(() => (now.value = Date.now()), 1000)
+    }
+  },
+  { immediate: true }
+)
+onBeforeUnmount(() => clearInterval(tick))
+const countdown = computed(() => {
+  const monitor = props.monitor
+  if (!monitor) return 0
+  const last = monitor.last_checked_at ? Date.parse(monitor.last_checked_at) : NaN
+  if (!Number.isFinite(last)) return monitor.interval_seconds ?? 0
+  return Math.max(0, Math.round((last + (monitor.interval_seconds ?? 0) * 1000 - now.value) / 1000))
+})
 </script>
 
 <style scoped>
+.md-tl {
+  display: block;
+  margin-top: 12px;
+}
 .md-read {
   display: inline-flex;
   flex: none;

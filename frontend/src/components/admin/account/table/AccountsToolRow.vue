@@ -16,7 +16,7 @@
       />
     </label>
     <UiSegmented
-      class="acct-plat"
+      class="acct-plat seg--tone seg--pf"
       size="sm"
       :model-value="filters.platform ?? ''"
       :options="platformOptions"
@@ -101,6 +101,7 @@ import Select from '@/components/common/Select.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import '@/components/admin/tone.css'
 import { CONCRETE_PLATFORM_OPTIONS } from '@/constants/platforms'
 import { useAuthStore } from '@/stores/auth'
 import { useGroupCategoriesStore } from '@/stores/groupCategories'
