@@ -2613,7 +2613,7 @@
 
                 <div
                   v-if="form.default_subscriptions.length === 0"
-                  class="rounded border border-dashed border-gray-300 px-4 py-3 text-sm text-gray-500 dark:border-dark-600 dark:text-gray-400"
+                  class="set-note set-subs__empty"
                 >
                   {{ t("admin.settings.defaults.defaultSubscriptionsEmpty") }}
                 </div>
@@ -2622,7 +2622,7 @@
                   <div
                     v-for="(item, index) in form.default_subscriptions"
                     :key="`default-sub-${index}`"
-                    class="grid grid-cols-1 gap-3 rounded border border-gray-200 p-3 md:grid-cols-[1fr_160px_auto] dark:border-dark-600"
+                    class="set-subitem grid grid-cols-1 gap-3 md:grid-cols-[1fr_160px_auto]"
                   >
                     <SettingsRow :label='t("admin.settings.defaults.subscriptionGroup")'>
                       <Select
@@ -2705,7 +2705,7 @@
                     <div class="flex items-end">
                       <button
                         type="button"
-                        class="btn btn-secondary default-sub-delete-btn w-full text-red-600 hover:text-red-700 dark:text-red-400"
+                        class="btn btn-secondary default-sub-delete-btn set-danger w-full"
                         @click="removeDefaultSubscription(index)"
                       >
                         {{ t("common.delete") }}
@@ -2716,17 +2716,17 @@
               </div>
 
               <!-- ★ 新增：系统全局默认平台限额矩阵 -->
-              <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+              <div class="set-quota">
                 <SettingsRow :label='t("admin.settings.defaults.defaultPlatformQuotas")' :hint='t("admin.settings.defaults.defaultPlatformQuotasHint")'>
                   
-                  <p class="mt-0.5 text-xs text-amber-600 dark:text-amber-400">
+                  <p class="set-quota__notice">
                     {{ t("admin.settings.defaults.platformQuotaNotice") }}
                   </p>
                 </SettingsRow>
                 <div class="overflow-x-auto">
                   <table class="min-w-full text-sm">
                     <thead>
-                      <tr class="text-left text-xs text-gray-500 dark:text-gray-400">
+                      <tr class="set-quota__head">
                         <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.platform") }}</th>
                         <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.daily") }}</th>
                         <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.weekly") }}</th>
@@ -2734,9 +2734,9 @@
                       </tr>
                     </thead>
                     <tbody class="space-y-2">
-                      <tr v-for="p in platformQuotaRows(form.default_platform_quotas)" :key="p" class="align-top">
+                      <tr v-for="p in platformQuotaRows(form.default_platform_quotas)" :key="p" class="set-quota__row">
                         <td class="pr-4 py-1">
-                          <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ p }}</span>
+                          <span class="hue-tag set-quota__pf" :data-pf="p">{{ p }}</span>
                         </td>
                         <td class="pr-4 py-1">
                           <input
@@ -2776,17 +2776,18 @@
               <!-- /全局平台限额矩阵 -->
           </SettingsSection>
 
-          <SettingsSection :title='t("admin.settings.authSourceDefaults.title")' :hint='t("admin.settings.authSourceDefaults.description")'>
+          <SettingsSection :title='t("admin.settings.authSourceDefaults.title")' :hint='`${t("admin.settings.authSourceDefaults.description")} ${t("admin.settings.authSourceDefaults.enabledHint")}`'>
             
               <SettingsRow :label='t("admin.settings.authSourceDefaults.requireEmailLabel")' :hint='t("admin.settings.authSourceDefaults.requireEmailHint")' control="switch">
                 <Toggle v-model="form.force_email_on_third_party_signup" />
               </SettingsRow>
 
-              <div class="space-y-4">
+              <div class="set-srcs">
                 <div
                   v-for="authSource in authSourceDefaultsMeta"
                   :key="authSource.source"
-                  class="rounded-xl border border-gray-200 p-4 dark:border-dark-700"
+                  class="set-src"
+                  :data-testid="`auth-source-${authSource.source}`"
                 >
                   <SettingsRow :label="authSource.title" :hint="authSource.description" control="switch">
                     <Toggle
@@ -2800,11 +2801,8 @@
                   <div
                     v-if="authSourceDefaults[authSource.source].grant_on_signup"
                     :data-testid="`auth-source-${authSource.source}-panel`"
-                    class="mt-4 space-y-4 border-t border-gray-100 pt-4 dark:border-dark-700"
+                    class="set-nest set-src__panel"
                   >
-                    <p class="text-sm text-gray-500 dark:text-gray-400">
-                      {{ t("admin.settings.authSourceDefaults.enabledHint") }}
-                    </p>
 
                     <div class="set-rows">
                       <SettingsRow :label='t("admin.settings.defaults.defaultBalance")'>
@@ -2861,7 +2859,7 @@
                         authSourceDefaults[authSource.source].subscriptions
                           .length === 0
                       "
-                      class="rounded border border-dashed border-gray-300 px-4 py-3 text-sm text-gray-500 dark:border-dark-600 dark:text-gray-400"
+                      class="set-note set-subs__empty"
                     >
                       {{ t("admin.settings.authSourceDefaults.noSourceSubscriptions") }}
                     </div>
@@ -2872,7 +2870,7 @@
                           authSource.source
                         ].subscriptions"
                         :key="`${authSource.source}-sub-${index}`"
-                        class="grid grid-cols-1 gap-3 rounded border border-gray-200 p-3 md:grid-cols-[1fr_160px_auto] dark:border-dark-600"
+                        class="set-subitem grid grid-cols-1 gap-3 md:grid-cols-[1fr_160px_auto]"
                       >
                         <SettingsRow :label='t("admin.settings.defaults.subscriptionGroup")'>
                           <Select
@@ -2957,7 +2955,7 @@
                         <div class="flex items-end">
                           <button
                             type="button"
-                            class="btn btn-secondary w-full text-red-600 hover:text-red-700 dark:text-red-400"
+                            class="btn btn-secondary default-sub-delete-btn set-danger w-full"
                             @click="
                               removeAuthSourceDefaultSubscription(
                                 authSource.source,
@@ -2972,19 +2970,19 @@
                     </div>
 
                     <!-- ★ 新增：auth source 平台限额覆盖区块 -->
-                    <div class="border-t border-gray-100 pt-4 dark:border-dark-700">
+                    <div class="set-quota">
                       <div class="mb-3">
-                        <label class="font-medium text-gray-900 dark:text-white">
+                        <label class="set-quota__k">
                           {{ t("admin.settings.authSourceDefaults.platformQuotasOverride") }}
                         </label>
-                        <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        <p class="set-quota__hint">
                           {{ t("admin.settings.authSourceDefaults.platformQuotasOverrideHint") }}
                         </p>
                       </div>
                       <div class="overflow-x-auto">
                         <table class="min-w-full text-sm">
                           <thead>
-                            <tr class="text-left text-xs text-gray-500 dark:text-gray-400">
+                            <tr class="set-quota__head">
                               <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.platform") }}</th>
                               <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.daily") }}</th>
                               <th class="pb-2 pr-4 font-medium">{{ t("admin.settings.platformQuota.weekly") }}</th>
@@ -2992,9 +2990,9 @@
                             </tr>
                           </thead>
                           <tbody>
-                            <tr v-for="p in platformQuotaRows(authSourceDefaults[authSource.source].platform_quotas)" :key="`${authSource.source}-pq-${p}`" class="align-top">
+                            <tr v-for="p in platformQuotaRows(authSourceDefaults[authSource.source].platform_quotas)" :key="`${authSource.source}-pq-${p}`" class="set-quota__row">
                               <td class="pr-4 py-1">
-                                <span class="font-mono text-xs text-gray-700 dark:text-gray-300">{{ p }}</span>
+                                <span class="hue-tag set-quota__pf" :data-pf="p">{{ p }}</span>
                               </td>
                               <td class="pr-4 py-1">
                                 <input
@@ -10420,6 +10418,81 @@ watch(
   translate: 0 -50%;
 }
 @reference "../../style.css";
+
+/* Review 11: a repeatable entry of a section (a rule, an endpoint, a menu item, a document, a platform's thresholds)
+   is a block of the section's own sheet under a hairline that fades at both ends, its head (title and the entry's
+   buttons) on the hairline, not a bordered box nested in the paper. The recessed (system prompt) and flush (provider)
+   panels keep their frames: they hold code and a table of their own. */
+.set-panel:not(.set-panel--flush):not(.set-panel--recessed) {
+  margin-top: 8px;
+  padding: 6px 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.set-panel:not(.set-panel--flush):not(.set-panel--recessed)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 10%, var(--line-strong) 90%, transparent);
+  pointer-events: none;
+}
+
+/* Review 11: the user defaults' blocks as rows of the section, not boxes inside it. An auth source is a switch row; on,
+   its defaults step in under it (set-nest's guide). A default subscription is a row under a hairline that fades at both
+   ends; the platform quotas a table with centred rows, each platform a tag in its own colour. */
+.set-src__panel {
+  padding-bottom: 8px;
+}
+.set-subs__empty {
+  margin: 4px 0 8px;
+}
+.set-subitem {
+  position: relative;
+  padding: 12px 0;
+}
+.set-subitem + .set-subitem::before,
+.set-quota::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
+}
+.set-danger {
+  color: var(--err-ink);
+}
+.set-quota {
+  position: relative;
+  padding-top: 16px;
+}
+.set-quota__notice {
+  margin: 4px 0 0;
+  color: var(--warn-ink);
+  font-size: var(--fs-small);
+}
+.set-quota__k {
+  color: var(--ink-1);
+  font-weight: var(--fw-medium);
+}
+.set-quota__hint {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+.set-quota__head {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  text-align: left;
+}
+.set-quota__row > td {
+  vertical-align: middle;
+}
 
 .default-sub-group-select :deep(.select-trigger) {
   @apply h-[42px];
