@@ -219,8 +219,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* ⌘K (round 11): a solid sheet with a fine edge and one soft shadow over the neutral scrim (no glass, no lens); results
-   write their whole name (no ellipsis). */
+/* ⌘K (round 11): an acrylic sheet (C3: the overlays' frost, theme/fx-optics.css; solid with reduced transparency) with
+   a fine edge, a light line along the top and one soft shadow over the neutral scrim (no lens); results write their whole
+   name (no ellipsis). */
 .cp-overlay {
   background: var(--scrim);
 }
@@ -228,8 +229,10 @@ onBeforeUnmount(() => {
   position: relative;
   overflow: hidden;
   border-radius: var(--r-dialog);
-  background: var(--surface-elevated);
-  box-shadow: 0 0 0 1px var(--line-strong), var(--drawer-shadow);
+  background: var(--acrylic-pop-bg, var(--surface-elevated));
+  -webkit-backdrop-filter: var(--acrylic-pop-filter, none);
+  backdrop-filter: var(--acrylic-pop-filter, none);
+  box-shadow: 0 0 0 1px var(--acrylic-line, var(--line-strong)), var(--drawer-shadow), var(--acrylic-glint, 0 0 #0000);
 }
 .cp-input {
   display: flex;

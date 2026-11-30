@@ -21,4 +21,5 @@
 @import './fx-typeset.css' layer(xy);
 @import './fx-liquid.css' layer(xy);
 @import './app.css' layer(xy);
+@import './fx-optics.css' layer(xy);
 @import './phone.css' layer(xy);
