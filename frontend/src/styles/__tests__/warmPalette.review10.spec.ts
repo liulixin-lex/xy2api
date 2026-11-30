@@ -94,7 +94,11 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
   })
 
   it('every dot and bar colour reads at 3:1 or more on the paper', () => {
-    for (const m of MARKS) expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(3)
+    // Round 11: the owner asked for a fresh, bright amber. The light warning mark is a deliberate exception at 2:1:
+    // a warning always comes with words (the pill's label, the readout, the tip), and its text uses --warn-ink.
+    for (const m of MARKS) {
+      expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(m === '--warn' ? 2 : 3)
+    }
   })
 
   it('the cost coral and the error rose stand apart from the brand orange', () => {

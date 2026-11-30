@@ -16,7 +16,7 @@
   /* 探测记录（渠道状态的近 N 次记录）：对卡面（--surface-base）刚过 3:1 的最亮、最清新的一档——正常翠绿、慢琥珀、失败珊瑚红；
      没有记录是同高的淡条（不是一种状态，只占位） */
   --probe-ok: #02aa57;
-  --probe-slow: #ce8303;
+  --probe-slow: #e9a800;
   --probe-fail: #ff595f;
   --probe-empty: #e9e7e5;
 

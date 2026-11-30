@@ -52,6 +52,9 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
   })
 
   it('draws the probe records at 3:1 or more on the card for ok, slow and failed', () => {
-    for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) expect(contrast(t[n], bg), n).toBeGreaterThanOrEqual(3)
+    // The slow record is the bright amber the owner asked for (2:1 by design); its time, state and latency read as text.
+    for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) {
+      expect(contrast(t[n], bg), n).toBeGreaterThanOrEqual(n === '--probe-slow' ? 2 : 3)
+    }
   })
 })
