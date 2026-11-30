@@ -182,7 +182,7 @@
         v-if="user"
         ref="userMenuButtonRef"
         type="button"
-        class="tool tool--avatar"
+        class="tool tool--avatar header-hit"
         :class="{ 'm-unread': phone && unreadNotice }"
         :aria-label="t('common.userMenu')"
         :aria-expanded="dropdownOpen ? 'true' : 'false'"
@@ -680,8 +680,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* Touch (pointer: coarse, mobile list plan): the bar's tools are 40px to hit and 8px apart; the account menu's items
-   40px high and 8px apart. A mouse keeps them as they are. */
+/* Touch (pointer: coarse, mobile list plan): the bar's tools are 40px to hit and 8px apart, the account button too (its
+   28px avatar stays as it is inside; round 11 A0 M-07: it was 36×34 beside 40×40); the account menu's items 40px high
+   and 8px apart. A mouse keeps them as they are. */
 @media (pointer: coarse) {
   .header-tools {
     gap: 8px;

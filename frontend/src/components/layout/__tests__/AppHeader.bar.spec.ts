@@ -187,6 +187,15 @@ describe('the floating bar', () => {
     expect(menu!.textContent).toContain('op@example.com')
   })
 
+  // Round 11 A0 M-07: under a coarse pointer every tool on the bar, the account button too, takes the same 40px hit area.
+  it('gives the account button the same touch hit area as the other tools', () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    const tools = w.findAll('.header-tools > button.tool')
+    expect(tools.length).toBeGreaterThan(2)
+    for (const tool of tools) expect(tool.classes(), tool.attributes('aria-label')).toContain('header-hit')
+  })
+
   // Review 1A-4: a title that does not fit beside the tools even with everything else folded takes a row of its own.
   it('moves the whole title to its own row under the bars when nothing else can give way', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
