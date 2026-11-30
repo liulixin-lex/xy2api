@@ -97,6 +97,112 @@
 [data-tier='4'] { --tr: var(--tier-4); --tr-ink: var(--tier-4-ink); --tr-soft: var(--tier-4-soft); }
 [data-tier='5'] { --tr: var(--tier-5); --tr-ink: var(--tier-5-ink); --tr-soft: var(--tier-5-soft); }
 
+/*
+ * Category colours (round 11, F0): a kind told apart at a glance — a payment method, an order's or a code's type, a
+ * protocol, a request type, a filter's state. The colour comes from the one map, utils/categoryTone.ts, written as
+ * data-cat: 1…8 the general category hues, ok / warn / err the status colours, off the quiet ink. Any element with
+ * data-cat gets the tone as --ct (mark), --ct-ink (words) and --ct-soft (wash). Draw a label with
+ * components/common/CategoryTag.vue (in a hot table, a span with categoryCat(), no component per row): .cat-tag is the wash and the same hue's ink, the height and type of the status
+ * pills beside it; .cat-ink is the word in the hue's ink only, inside a line of text (its size, weight and wrapping
+ * stay the line's). Without a tone the tag is neutral and the word keeps the line's ink.
+ */
+[data-cat='1'] { --ct: var(--cat-1); --ct-ink: var(--cat-1-ink); --ct-soft: var(--cat-1-soft); }
+[data-cat='2'] { --ct: var(--cat-2); --ct-ink: var(--cat-2-ink); --ct-soft: var(--cat-2-soft); }
+[data-cat='3'] { --ct: var(--cat-3); --ct-ink: var(--cat-3-ink); --ct-soft: var(--cat-3-soft); }
+[data-cat='4'] { --ct: var(--cat-4); --ct-ink: var(--cat-4-ink); --ct-soft: var(--cat-4-soft); }
+[data-cat='5'] { --ct: var(--cat-5); --ct-ink: var(--cat-5-ink); --ct-soft: var(--cat-5-soft); }
+[data-cat='6'] { --ct: var(--cat-6); --ct-ink: var(--cat-6-ink); --ct-soft: var(--cat-6-soft); }
+[data-cat='7'] { --ct: var(--cat-7); --ct-ink: var(--cat-7-ink); --ct-soft: var(--cat-7-soft); }
+[data-cat='8'] { --ct: var(--cat-8); --ct-ink: var(--cat-8-ink); --ct-soft: var(--cat-8-soft); }
+[data-cat='ok'] { --ct: var(--ok); --ct-ink: var(--ok-ink); --ct-soft: var(--ok-soft); }
+[data-cat='warn'] { --ct: var(--warn); --ct-ink: var(--warn-ink); --ct-soft: var(--warn-soft); }
+[data-cat='err'] { --ct: var(--err); --ct-ink: var(--err-ink); --ct-soft: var(--err-soft); }
+[data-cat='off'] { --ct: var(--ink-3); }
+
+.cat-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-round, 999px);
+  background: var(--ct-soft, var(--tone-neutral-fill));
+  color: var(--ct-ink, var(--tone-neutral-ink));
+  font-size: var(--fs-small, 13px);
+  font-weight: var(--fw-medium, 500);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.cat-ink[data-cat]:not([data-cat='off']) {
+  color: var(--ct-ink);
+}
+/* A phone's frozen identity column is 120–160px and wraps what is too long for it (DataTable): a tag there wraps too
+   rather than run past the cell ("余额充值（管理员）"), its lines balanced so a word and its bracketed note part
+   ("余额充值" over "（管理员）"), not one character left alone; its corners stay those of a one-line pill (half its
+   22px). */
+@media (max-width: 767px) {
+  :is(.sticky-col-left, .sticky-col-left-second) .cat-tag {
+    max-width: 100%;
+    border-radius: 11px;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+/* A segmented filter in its options' colours: add .seg--tone to UiSegmented and give each option its tone (the
+   option's `tone`, from utils/categoryTone.ts). An unchosen option is written in its tone's ink; the chosen one's thumb
+   takes the same hue's wash and a 1.5px ring of it (chosen by the ring and aria-checked, not by colour alone). "All"
+   (value '') keeps the brand's chosen state. Platforms: .seg--pf, the value is the platform's id. */
+.seg--tone > .seg__opt:not([aria-checked='true'], [aria-disabled='true']) { color: var(--o-ink, var(--ink-2)); }
+.seg--tone > .seg__opt[data-cat]:not([data-cat='off']) { --o-ink: var(--ct-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true']:not([data-value=''])) {
+  --seg-thumb-bg: color-mix(in oklab, var(--seg-o, var(--brand)) var(--sel-mix), var(--surface-elevated));
+  --seg-thumb-ink: var(--seg-o-ink, var(--brand-ink));
+  --seg-thumb-ring: var(--seg-o, var(--brand));
+}
+/* The dark theme gives the thumb a small shadow (graphite-dark.css); the ring sits with it. */
+:root[data-theme][data-palette] .seg.seg--tone > .seg__thumb { box-shadow: inset 0 0 0 1.5px var(--seg-thumb-ring, transparent); }
+:root[data-theme='dark'][data-palette] .seg.seg--tone > .seg__thumb { box-shadow: inset 0 0 0 1.5px var(--seg-thumb-ring, transparent), 0 1px 2px rgba(0, 0, 0, .4); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='1']) { --seg-o: var(--cat-1); --seg-o-ink: var(--cat-1-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='2']) { --seg-o: var(--cat-2); --seg-o-ink: var(--cat-2-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='3']) { --seg-o: var(--cat-3); --seg-o-ink: var(--cat-3-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='4']) { --seg-o: var(--cat-4); --seg-o-ink: var(--cat-4-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='5']) { --seg-o: var(--cat-5); --seg-o-ink: var(--cat-5-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='6']) { --seg-o: var(--cat-6); --seg-o-ink: var(--cat-6-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='7']) { --seg-o: var(--cat-7); --seg-o-ink: var(--cat-7-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='8']) { --seg-o: var(--cat-8); --seg-o-ink: var(--cat-8-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='ok']) { --seg-o: var(--ok); --seg-o-ink: var(--ok-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='warn']) { --seg-o: var(--warn); --seg-o-ink: var(--warn-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='err']) { --seg-o: var(--err); --seg-o-ink: var(--err-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='off']) { --seg-o: var(--ink-3); --seg-o-ink: var(--ink-1); }
+.seg--pf > .seg__opt[data-value='openai'] { --o-ink: var(--plat-openai-ink); }
+.seg--pf > .seg__opt[data-value='anthropic'] { --o-ink: var(--plat-anthropic-ink); }
+.seg--pf > .seg__opt[data-value='gemini'] { --o-ink: var(--plat-gemini-ink); }
+.seg--pf > .seg__opt[data-value='antigravity'] { --o-ink: var(--plat-antigravity-ink); }
+.seg--pf > .seg__opt[data-value='grok'] { --o-ink: var(--plat-grok-ink); }
+.seg--pf > .seg__opt[data-value='kimi'] { --o-ink: var(--plat-kimi-ink); }
+.seg--pf > .seg__opt[data-value='zhipu'] { --o-ink: var(--plat-zhipu-ink); }
+.seg--pf > .seg__opt[data-value='deepseek'] { --o-ink: var(--plat-deepseek-ink); }
+.seg--pf > .seg__opt[data-value='minimax'] { --o-ink: var(--plat-minimax-ink); }
+.seg--pf > .seg__opt[data-value='composite'] { --o-ink: var(--plat-composite-ink); }
+.seg--pf > .seg__opt[data-value='opencode_go'] { --o-ink: var(--plat-opencode_go-ink); }
+.seg--pf > .seg__opt[data-value='typesafe'] { --o-ink: var(--plat-typesafe-ink); }
+.seg--pf > .seg__opt[data-value='command_code'] { --o-ink: var(--plat-command_code-ink); }
+.seg--pf > .seg__opt[data-value='cline'] { --o-ink: var(--plat-cline-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='openai']) { --seg-o: var(--plat-openai); --seg-o-ink: var(--plat-openai-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='anthropic']) { --seg-o: var(--plat-anthropic); --seg-o-ink: var(--plat-anthropic-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='gemini']) { --seg-o: var(--plat-gemini); --seg-o-ink: var(--plat-gemini-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='antigravity']) { --seg-o: var(--plat-antigravity); --seg-o-ink: var(--plat-antigravity-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='grok']) { --seg-o: var(--plat-grok); --seg-o-ink: var(--plat-grok-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='kimi']) { --seg-o: var(--plat-kimi); --seg-o-ink: var(--plat-kimi-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='zhipu']) { --seg-o: var(--plat-zhipu); --seg-o-ink: var(--plat-zhipu-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='deepseek']) { --seg-o: var(--plat-deepseek); --seg-o-ink: var(--plat-deepseek-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='minimax']) { --seg-o: var(--plat-minimax); --seg-o-ink: var(--plat-minimax-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='composite']) { --seg-o: var(--plat-composite); --seg-o-ink: var(--plat-composite-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='opencode_go']) { --seg-o: var(--plat-opencode_go); --seg-o-ink: var(--plat-opencode_go-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='typesafe']) { --seg-o: var(--plat-typesafe); --seg-o-ink: var(--plat-typesafe-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='command_code']) { --seg-o: var(--plat-command_code); --seg-o-ink: var(--plat-command_code-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='cline']) { --seg-o: var(--plat-cline); --seg-o-ink: var(--plat-cline-ink); }
+
 /* Money: a paid, credited or held amount green; an account's own charge (A $…) orange. */
 .amt-paid[class] {
   color: var(--amt-paid);

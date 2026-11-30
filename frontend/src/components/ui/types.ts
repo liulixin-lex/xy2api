@@ -1,6 +1,7 @@
 /** Shared prop types of the redesign's controls (components/ui). */
 import type Icon from '@/components/icons/Icon.vue'
 import type { HeroParts } from './heroNumber'
+import type { CategoryTone } from '@/utils/categoryTone'
 
 /** A name Icon.vue draws */
 export type IconName = InstanceType<typeof Icon>['$props']['name']
@@ -11,6 +12,8 @@ export interface SegmentedOption<V extends string | number = string> {
   disabled?: boolean
   /** Extra detail on hover and focus */
   title?: string
+  /** The option's colour in a .seg--tone control (utils/categoryTone.ts); none keeps the plain ink */
+  tone?: CategoryTone
 }
 
 export interface MenuItem {

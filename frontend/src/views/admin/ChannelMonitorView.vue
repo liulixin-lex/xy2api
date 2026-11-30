@@ -67,7 +67,7 @@
           @update:search="onSearchInput"
         >
           <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="ld-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
-          <UiSegmented :model-value="enabledFilter" size="sm" class="seg--tone seg--state" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
+          <UiSegmented :model-value="enabledFilter" size="sm" class="seg--tone" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
           <template #tools>
             <button type="button" class="ld-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="sm" />{{ t('admin.channelMonitor.template.manageButton') }}
@@ -229,7 +229,7 @@ import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import '@/components/admin/tone.css'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import {
@@ -292,7 +292,7 @@ const enabledFilterOptions = computed(() => [
   { value: 'true', label: t('admin.channelMonitor.onlyEnabled') },
   { value: 'false', label: t('admin.channelMonitor.onlyDisabled') }
 ])
-const enabledSegments = computed(() => enabledFilterOptions.value.map((option) => ({ value: option.value as '' | 'true' | 'false', label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const enabledSegments = computed(() => enabledFilterOptions.value.map((option) => ({ value: option.value as '' | 'true' | 'false', label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('switchState', option.value) })))
 
 const monitors = ref<ChannelMonitor[]>([])
 const loading = ref(false)

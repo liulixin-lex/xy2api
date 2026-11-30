@@ -75,7 +75,7 @@
           @clear="clearMore"
         >
           <UiSegmented v-if="!wide" ref="rowRangeRef" size="sm" :model-value="timeRange" :options="rangeOptions" :aria-label="t('admin.dashboard.timeRange')" data-test="audit-range-seg" @update:model-value="onRange" />
-          <UiSegmented size="sm" class="seg--tone seg--result" :model-value="filters.success" :options="resultSegments" :aria-label="t('admin.audit.filters.result')" data-test="audit-result-seg" @update:model-value="setFilter('success', $event)" />
+          <UiSegmented size="sm" class="seg--tone" :model-value="filters.success" :options="resultSegments" :aria-label="t('admin.audit.filters.result')" data-test="audit-result-seg" @update:model-value="setFilter('success', $event)" />
           <Select size="sm" class="audit-method" :model-value="filters.method" :options="methodOptions" :aria-label="t('admin.audit.filters.method')" data-test="audit-method" @update:model-value="setFilter('method', $event)" />
           <template #more>
             <label v-for="f in textFilters" :key="f.key" class="ld-filter__row" :data-filter="f.key">
@@ -121,7 +121,7 @@
             <template #cell-action="{ row }">
               <div class="ld-c audit-action">
                 <span class="ld-c__p audit-code"><template v-for="(piece, i) in breakPoints(row.action)" :key="i">{{ piece }}<wbr /></template></span>
-                <span class="ld-c__s audit-code"><span class="cat-ink" :data-cat="httpMethodTone(row.method)">{{ row.method }}</span> <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
+                <span class="ld-c__s audit-code"><CategoryTag ink kind="httpMethod" :value="row.method">{{ row.method }}</CategoryTag> <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
               </div>
             </template>
 
@@ -254,8 +254,8 @@ import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatListDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { vTip } from '@/utils/tip'
-import { httpMethodTone } from '@/components/admin/tone'
-import '@/components/admin/tone.css'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import { useAppStore } from '@/stores'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
@@ -341,7 +341,7 @@ const resultOptions = computed(() => [
   { value: 'true', label: t('admin.audit.filters.resultSuccess') },
   { value: 'false', label: t('admin.audit.filters.resultFailure') }
 ])
-const resultSegments = computed(() => resultOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.auditDesk.rangeAll') })))
+const resultSegments = computed(() => resultOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.auditDesk.rangeAll'), tone: categoryTone('outcome', o.value) })))
 const textFilters = computed<Array<{ key: TextKey; label: string }>>(() => [
   { key: 'actor_email', label: t('admin.audit.filters.actorEmail') },
   { key: 'action', label: t('admin.audit.filters.action') },

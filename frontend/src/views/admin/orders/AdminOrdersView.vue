@@ -68,10 +68,10 @@
             <!-- The order: its number and type, then the merchant's trade number. -->
             <template #cell-id="{ row }">
               <TableIdentityCell v-if="phone" :secondary="row.out_trade_no">
-                <template #primary><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><span class="cd-kind cd-kind--text" :data-cat="orderTypeHue(row.order_type)" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span></template>
+                <template #primary><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></template>
               </TableIdentityCell>
               <div v-else class="ld-c">
-                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><span class="cd-kind cd-kind--text" :data-cat="orderTypeHue(row.order_type)" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span></span>
+                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span>
                 <span class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
               </div>
             </template>
@@ -89,7 +89,7 @@
               </div>
             </template>
             <template #cell-payment_type="{ row }">
-              <span class="cd-kind" :data-cat="paymentMethodHue(row.payment_type)" data-test="order-method">{{ t(paymentMethodLabelKey(row.payment_type, true), row.payment_type) }}</span>
+              <CategoryTag kind="paymentMethod" :value="row.payment_type" data-test="order-method">{{ t(paymentMethodLabelKey(row.payment_type, true), row.payment_type) }}</CategoryTag>
             </template>
             <template #cell-status="{ row }">
               <div class="ld-c">
@@ -182,7 +182,7 @@ import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
-import { orderTypeHue, paymentMethodHue } from '@/components/admin/commerceDesk/cdKinds'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { orderIsPaid } from '@/components/payment/orderStatus'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'

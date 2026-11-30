@@ -44,7 +44,7 @@
           :range="pageRange"
           @update:search="onSearchInput"
         >
-          <UiSegmented :model-value="filters.status" size="sm" class="seg--tone seg--state" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
+          <UiSegmented :model-value="filters.status" size="sm" class="seg--tone" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
         </ListToolRow>
 
         <div ref="tableAreaRef" class="ld-table ld-table--first-line relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
@@ -645,7 +645,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import '@/components/admin/tone.css'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import type { MenuItem } from '@/components/ui/types'
 import { vTip } from '@/utils/tip'
@@ -1407,7 +1407,7 @@ const onSearchInput = (value: string) => {
   searchQuery.value = value
   handleSearch()
 }
-const statusSegments = computed(() => statusFilterOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const statusSegments = computed(() => statusFilterOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('recordState', option.value) })))
 const pageRange = computed(() => {
   const count = channels.value.length
   const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0

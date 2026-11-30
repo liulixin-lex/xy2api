@@ -103,7 +103,7 @@
               </div>
             </template>
             <template #cell-payment_type="{ row }">
-              <span v-if="row.payment_type" class="cd-kind" :data-cat="paymentMethodHue(row.payment_type)" data-test="affiliate-method">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</span>
+              <CategoryTag v-if="row.payment_type" kind="paymentMethod" :value="row.payment_type" data-test="affiliate-method">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</CategoryTag>
               <CellEmpty v-else />
             </template>
             <template #cell-order_status="{ row }">
@@ -125,7 +125,7 @@
               <span class="ld-num ld-c__p--strong" :class="{ 'amt-paid': row.rebate_amount > 0 }">{{ money(row.rebate_amount) }}</span>
             </template>
             <template #cell-action="{ row }">
-              <span class="cd-kind" :data-cat="outflowHue(row.action)" data-test="affiliate-outflow">{{ outflowTypeLabel(row.action) }}</span>
+              <CategoryTag kind="affiliateOutflow" :value="row.action" data-test="affiliate-outflow">{{ outflowTypeLabel(row.action) }}</CategoryTag>
             </template>
             <template #cell-amount="{ row }">
               <span class="ld-num ld-c__p--strong">{{ money(row.amount) }}</span>
@@ -194,7 +194,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import { outflowHue, paymentMethodHue } from '@/components/admin/commerceDesk/cdKinds'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import AffiliateOfflineWithdrawDialog from './AffiliateOfflineWithdrawDialog.vue'
 import AffiliateUserCell from './AffiliateUserCell.vue'

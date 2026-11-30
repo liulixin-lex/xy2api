@@ -65,6 +65,6 @@ describe('announcements list (review 11)', () => {
     const w = mountView()
     await flushPromises()
     const tags = w.findAll('[data-test="ann-notify"]')
-    expect(tags.map((t) => [t.classes(), t.attributes('data-cat')])).toEqual([[['cd-kind'], '2'], [['cd-kind'], '1']])
+    expect(tags.map((t) => [t.classes(), t.attributes('data-cat')])).toEqual([[['cat-tag'], '2'], [['cat-tag'], '1']])
   })
 })

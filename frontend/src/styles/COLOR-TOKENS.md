@@ -54,7 +54,13 @@ C2 之后的底色：浅色是纯白卡片放在极浅的冷灰页面底上（`#
   - 分档从冷到暖：`[0, 0.05)` 蓝、`[0.05, 1)` 青、`1` 绿、`(1, 1.25)` 琥珀、`≥ 1.25` 珊瑚红。
   - 只分高低两档的旧写法 `rateTierClass()`（`rate-low` / `rate-high`）仍可用，颜色取第 2 档、第 4 档的字色。
 - 状态胶囊：`.st-pill` 里放 `StatusDot`，或者写 `data-tone="ok|warn|error|info|exempt"`（`styles/status.css`）。
-- 类型标签：`.hue-tag.hue-tag--<色>`，或者 `.hue-tag[data-pf]`。新标签请改用 `--cat-N` 三件套。
+- 类别（F0，唯一一张表）：`utils/categoryTone.ts` 的 `CATEGORY_TONES` 写着每种类别的每个取值取哪个色（支付方式、订单类型、兑换类型、计费方式、协议、账号类型、请求类型等），同一含义（余额、订阅）只定义一次，前台后台同色。
+  - 标签用 `components/common/CategoryTag.vue`：`<CategoryTag kind="paymentMethod" :value="row.payment_type">`；嵌在一行字里只着字的加 `ink`。不认识的值是中性标签。
+  - 一行一个账号、一条请求这类热表格，不为每行多建组件：直接写 `<span class="cat-tag" :data-cat="categoryCat(kind, value)">`（只着字用 `cat-ink`）。
+  - 其他地方要颜色：`categoryCat(kind, value)` 写到元素的 `data-cat` 上，就能拿到 `--ct`、`--ct-ink`、`--ct-soft`（`styles/status.css`）；图形用 `toneMark(categoryTone(kind, value))`。
+  - 分段筛选：`UiSegmented` 加 `seg--tone`，每个选项给 `tone: categoryTone(...)`；平台分段再加 `seg--pf`。
+  - 新的类别加进这张表，不要在页面或组件里另写映射。
+- 旧的类型标签：`.hue-tag.hue-tag--<色>`，或者 `.hue-tag[data-pf]`（运维错误类型、用户角色）。新标签不要再用。
 - 探测：`components/admin/monitor/monitorStatus.ts` 的 `MONITOR_FILL`、`MONITOR_INK`、`monitorPillClass()`。
 
 ## 平台对应的颜色

@@ -150,7 +150,7 @@
             </template>
 
             <template #cell-type="{ value }">
-              <span class="cd-kind" :data-cat="redeemTypeHue(value)" data-test="redeem-type">{{ t('admin.redeem.types.' + value) }}</span>
+              <CategoryTag kind="redeemType" :value="value" data-test="redeem-type">{{ t('admin.redeem.types.' + value) }}</CategoryTag>
             </template>
 
             <!-- The value right-aligned: an amount, a count of days with the group under it, or a concurrency step. -->
@@ -474,7 +474,7 @@ import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import { redeemTypeHue } from '@/components/admin/commerceDesk/cdKinds'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import RedeemDrawer from '@/components/admin/redeem/RedeemDrawer.vue'
 import type { RedeemDrawerTab } from '@/components/admin/redeem/redeemDrawer'
 import { vTip } from '@/utils/tip'

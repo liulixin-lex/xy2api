@@ -143,7 +143,7 @@
         >
           <UiSegmented
             size="sm"
-            class="seg--tone seg--state"
+            class="seg--tone"
             :model-value="filters.status"
             :options="statusSegments"
             :aria-label="t('admin.users.columns.status')"
@@ -582,7 +582,7 @@ import UiChip from '@/components/ui/UiChip.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import '@/components/admin/tone.css'
+import { categoryTone } from '@/utils/categoryTone'
 import type { MenuItem } from '@/components/ui/types'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
@@ -1530,8 +1530,8 @@ const setToolFilter = setSheetFilter
 /** The status as segments on the tool row: all, active, disabled. */
 const statusSegments = computed(() => [
   { value: '', label: t('admin.listDesk.all') },
-  { value: 'active', label: t('common.active') },
-  { value: 'disabled', label: t('admin.users.disabled') }
+  { value: 'active', label: t('common.active'), tone: categoryTone('recordState', 'active') },
+  { value: 'disabled', label: t('admin.users.disabled'), tone: categoryTone('recordState', 'disabled') }
 ])
 /** How many of the popover's filters are set (the authorised group, the key group, the attributes). */
 const moreFilterCount = computed(() => filterTags.value.filter((tag) => tag.key !== 'role' && tag.key !== 'status').length)
