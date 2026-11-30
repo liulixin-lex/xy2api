@@ -2,7 +2,6 @@
   <div
     ref="root"
     class="seg"
-    data-spring-thumb
     :class="{ 'seg--sm': size === 'sm' }"
     role="radiogroup"
     :aria-label="ariaLabel"
@@ -29,13 +28,13 @@
 
 <script setup lang="ts" generic="T extends string | number">
 /*
- * Segmented control (theme/kit.css .seg, fx-liquid.css): a shallow well and one coloured drop under the chosen
- * option. The drop moves its position and width together; with the liquid layer it stretches and settles back, and
- * a press squeezes it. ←/→ move the choice; a disabled option is skipped and only reports the click.
+ * Segmented control (theme/kit.css .seg): a well and one coloured thumb under the chosen option. The thumb slides its
+ * position and width together on the standard spring (utils/interactionSpring.ts); a new choice mid-way carries on from
+ * where it is and how fast it goes. The chosen option's colour changes at once. ←/→ move the choice; a disabled option
+ * is skipped and only reports the click. With reduced motion the thumb is placed at once.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { createSpring } from '@/utils/interactionSpring'
-import { isMotionReduced } from '@/composables/useAppearance'
+import { createSpring, motionAllowed } from '@/utils/interactionSpring'
 import type { SegmentedOption } from './types'
 
 
@@ -105,7 +104,7 @@ function place(animate: boolean) {
   th.style.transform = `translateX(${x}px)`
   placed = { x, w }
   if (!prev || (prev.x === x && prev.w === w)) return
-  if (!animate || isMotionReduced() || typeof th.animate !== 'function') {
+  if (!animate || !motionAllowed() || typeof th.animate !== 'function') {
     slide.cancel()
     return
   }

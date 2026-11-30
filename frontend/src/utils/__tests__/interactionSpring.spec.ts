@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { springSample, springs } from '../interactionSpring'
 
 describe('interaction spring', () => {
@@ -38,4 +38,92 @@ it('preserves the rendered tangent at a mid-frame reversal', async () => {
   const after = read(tracks[1], 0)
   expect(after[0]).toBeCloseTo(before[0], 8)
   expect(after[1]).toBeCloseTo(before[1], 8)
+})
+
+describe('spring easings for CSS', () => {
+  it('samples each profile from 0 to 1 within 5% overshoot', async () => {
+    const { springEasing, springs } = await import('../interactionSpring')
+    for (const profile of Object.keys(springs) as Array<keyof typeof springs>) {
+      const { css, ms } = springEasing(profile)
+      const stops = css.replace(/^linear\(|\)$/g, '').split(',').map(Number)
+      expect(ms).toBe(springs[profile].duration)
+      expect(stops[0]).toBe(0)
+      expect(stops.at(-1)).toBe(1)
+      expect(Math.max(...stops)).toBeGreaterThan(1)
+      expect(Math.max(...stops)).toBeLessThanOrEqual(1.05)
+    }
+  })
+
+  it('writes the tokens and the overlay aliases only where linear() plays', async () => {
+    const { initSpringTokens } = await import('../interactionSpring')
+    const root = document.createElement('div')
+    const supports = vi.spyOn(CSS, 'supports').mockReturnValue(false)
+    initSpringTokens(root)
+    expect(root.style.getPropertyValue('--spring-standard')).toBe('')
+    expect(root.style.getPropertyValue('--fx-ease-pop')).toBe('')
+    supports.mockReturnValue(true)
+    initSpringTokens(root)
+    expect(root.style.getPropertyValue('--spring-standard')).toMatch(/^linear\(0, /)
+    expect(root.style.getPropertyValue('--spring-soft-dur')).toBe('310ms')
+    expect(root.style.getPropertyValue('--fx-ease-pop')).toBe('var(--spring-standard)')
+    expect(root.style.getPropertyValue('--fx-ease-drawer')).toBe('var(--spring-soft)')
+    expect(root.style.getPropertyValue('--fx-dur-press')).toBe('var(--spring-fast-dur)')
+    supports.mockRestore()
+  })
+})
+
+describe('press feedback', () => {
+  async function rig(html: string) {
+    const mod = await import('../interactionSpring')
+    mod.resetPressFeedbackForTests()
+    mod.initPressFeedback()
+    document.documentElement.dataset.motion = 'full'
+    document.body.innerHTML = html
+    const calls: Array<{ el: Element; frames: Keyframe[] }> = []
+    for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
+      el.animate = ((frames: Keyframe[]) => {
+        calls.push({ el, frames })
+        return { currentTime: 1000, cancel() {}, onfinish: null }
+      }) as unknown as HTMLElement['animate']
+    }
+    return { mod, calls }
+  }
+  const press = (el: Element, type: string) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }))
+  afterEach(() => {
+    document.body.innerHTML = ''
+    delete document.documentElement.dataset.motion
+  })
+
+  it('sinks a button to .98 while held and springs it back on release', async () => {
+    const { calls } = await rig('<button class="btn"><span>Save</span></button>')
+    const btn = document.querySelector('.btn') as HTMLElement
+    press(btn.firstElementChild!, 'pointerdown')
+    expect(btn.style.transform).toBe('scale(0.98)')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].frames.at(-1)?.transform).toBe('scale(0.98)')
+    press(btn, 'pointerup')
+    expect(btn.style.transform).toBe('')
+    expect(calls).toHaveLength(2)
+    expect(calls[1].frames.at(-1)?.transform).toBe('scale(1)')
+    const peak = Math.max(...calls[1].frames.map((f) => Number(/scale\(([\d.]+)\)/.exec(String(f.transform))?.[1])))
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThan(1.002)
+  })
+
+  it('covers chips and tools, skips disabled controls, other buttons and reduced motion', async () => {
+    const { calls } = await rig('<button class="pz-chip">A</button><button class="tool">B</button><button class="btn" disabled>C</button><button>D</button>')
+    const [chip, tool, off, plain] = Array.from(document.querySelectorAll('button'))
+    press(chip, 'pointerdown')
+    press(chip, 'pointerup')
+    press(tool, 'pointerdown')
+    press(tool, 'pointerup')
+    expect(calls.map((c) => c.el)).toEqual([chip, chip, tool, tool])
+    press(off, 'pointerdown')
+    press(plain, 'pointerdown')
+    expect(calls).toHaveLength(4)
+    document.documentElement.dataset.motion = 'reduce'
+    press(chip, 'pointerdown')
+    expect(calls).toHaveLength(4)
+    expect(chip.style.transform).toBe('')
+  })
 })
