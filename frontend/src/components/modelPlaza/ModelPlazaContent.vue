@@ -154,7 +154,7 @@ const filteredGroups = computed(() => {
 .plaza__state-body { position: relative; min-height: 200px; display: grid; place-items: center; padding: 40px 24px; }
 /* While the plaza loads its sheet takes the screen's height, so the footer is not first drawn high and then pushed
    down when the groups arrive (round 11: a 836px shift at 1440). */
-.plaza__state--busy .plaza__state-body { min-height: max(200px, calc(100dvh - 240px)); }
+.plaza__state--busy .plaza__state-body { min-height: max(200px, calc(100dvh - 120px)); }
 .plaza__msg { margin: 0; font-size: var(--fs-ui); color: var(--ink-3); text-align: center; }
 .plaza__msg--err { color: var(--err-ink); }
 .plaza__busy { position: absolute; left: 0; right: 0; top: 0; height: 2px; overflow: hidden; }

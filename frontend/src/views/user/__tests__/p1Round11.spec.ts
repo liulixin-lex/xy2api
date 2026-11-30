@@ -64,7 +64,7 @@ describe('first load does not move the page (A0 P1-01, 980t CLS 0.69; /keys 0.31
   it('the plaza’s loading sheet takes the screen’s height, so the footer is not pushed down when groups arrive', () => {
     const plaza = read('components/modelPlaza/ModelPlazaContent.vue')
     expect(plaza).toMatch(/plaza__state--busy/)
-    expect(plaza).toMatch(/\.plaza__state--busy \.plaza__state-body \{ min-height: max\(200px, calc\(100dvh - 240px\)\); \}/)
+    expect(plaza).toMatch(/\.plaza__state--busy \.plaza__state-body \{ min-height: max\(200px, calc\(100dvh - 120px\)\); \}/)
   })
 })
 
