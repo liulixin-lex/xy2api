@@ -2,14 +2,17 @@
   <div
     class="today sq-focus"
     :tabindex="known ? 0 : undefined"
+    :data-stop="known ? '' : undefined"
     v-tip="tipCard"
     data-test="account-today"
     @click="known && showTipNow($event.currentTarget)"
   >
-    <template v-for="line in lines" :key="line.key">
-      <span class="sr-only" :data-label="line.key">{{ line.label }}</span>
-      <span class="today__v num" :class="{ 'today__v--na': line.text === NO_VALUE, 'today__v--zero': line.zero }" :data-key="line.key">{{ line.text }}</span>
-    </template>
+    <span v-for="(pair, row) in pairs" :key="row" class="today__row" :data-row="row ? 'amounts' : 'counts'">
+      <template v-for="line in pair" :key="line.key">
+        <span class="sr-only" :data-label="line.key">{{ line.label }}</span>
+        <span class="today__v num" :class="{ 'today__v--na': line.text === NO_VALUE, 'today__v--zero': line.zero }" :data-key="line.key">{{ line.text }}</span>
+      </template>
+    </span>
   </div>
 </template>
 
@@ -59,6 +62,8 @@ const lines = computed(() => {
     { key: 'user_cost', label: userCost, text: formatExactMoney(s?.user_cost), zero: isZeroMoney(s?.user_cost) }
   ]
 })
+/** The two lines: requests and tokens, then the account cost and the user charge. */
+const pairs = computed(() => [lines.value.slice(0, 2), lines.value.slice(2)])
 /** Stats are in: there is something to show whole. */
 const known = computed(() => {
   const s = props.stats
@@ -74,20 +79,36 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
-/* Two lines of two values, each half right-aligned (the header's names sit over them in the same grid). */
+/* Two lines of two values, each half right-aligned (the header's names sit over them in the same two halves, 10px
+   apart). A pair too wide for its halves (Astra round-10 review #5: "$1,234,567.89" and "$2,345,678.99" are 88px each in
+   a 69px half at 1920) goes onto two lines instead of running into each other: the first value at the left, the second
+   at the right, under their names' sides and in their own inks; the type keeps its size. Each value is at least as wide
+   as its text, so a pair that does not fit the halves wraps (flex-wrap), and the second one's auto margin takes it to
+   the right edge on its own line; side by side there is no room left over for the margin to take. */
 .today {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 10px;
+  display: flex;
+  flex-direction: column;
   row-gap: 2px;
   font-size: var(--font-size-small);
   line-height: 18px;
 }
+.today__row {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  row-gap: 2px;
+}
 .today__v {
+  flex: 0 1 calc(50% - 5px);
+  min-width: max-content;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+.today__v[data-key='tokens'],
+.today__v[data-key='user_cost'] {
+  margin-left: auto;
 }
 .today__v[data-key='requests'] {
   color: var(--m-request-ink);

@@ -1,7 +1,7 @@
 <template>
   <div v-if="eligible" class="ratio" :class="{ 'ratio--stale': dimmed }">
     <!-- Information only, no control in it: the app's plain tip (7c, 7i-6), shown at once on a tap (touch has no hover). -->
-    <span class="ratio__v" :class="tierClass" v-tip="rateTip" data-testid="upstream-billing-rate" @click="showTipNow($event.currentTarget)">{{ primaryValue }}</span>
+    <span class="ratio__v" :class="tierClass" v-tip="rateTip" data-stop data-testid="upstream-billing-rate" @click="showTipNow($event.currentTarget)">{{ primaryValue }}</span>
     <button
       type="button"
       class="ratio__btn"

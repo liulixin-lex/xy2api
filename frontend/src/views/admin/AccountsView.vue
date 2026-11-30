@@ -224,6 +224,11 @@
             <template #cell-today_stats="{ row }">
               <div class="acell"><AccountTodayCell :stats="row.today_stats" /></div>
             </template>
+            <template #header-id="{ column }">
+              <!-- "Account ID" with its sort arrow is 2px wider than the 72px column in English: two lines, as the
+                   balance's. -->
+              <span class="acol-head" data-test="id-head">{{ column.label }}</span>
+            </template>
             <template #cell-id="{ value }">
               <div class="acell"><span class="acc-num text-fg-secondary">#{{ value }}</span></div>
             </template>
@@ -291,6 +296,11 @@
                   <span v-if="row.extra?.upstream_billing_rate_sync_enabled === true" class="inline-flex flex-none cursor-help text-fg-secondary" :aria-label="t('admin.accounts.upstreamBilling.syncedRateTooltip')" :title="t('admin.accounts.upstreamBilling.syncedRateTooltip')" data-testid="account-rate-sync-indicator"><Icon name="sync" size="xs" /></span>
                 </span>
               </div>
+            </template>
+            <template #header-upstream_balance="{ column }">
+              <!-- Two words over a value in 84px (Astra round-10 review #6: "Upstream Balance" is 107px in English): the
+                   rate column's two-line label, each word whole. -->
+              <span class="acol-head" data-test="upstream-balance-head">{{ column.label }}</span>
             </template>
             <template #cell-upstream_balance="{ row }">
               <div class="acell"><UpstreamBalanceCell :item="row.upstream_balance ?? undefined" :now="rowNow" /></div>
@@ -525,7 +535,7 @@ import { RECENT_DIMS } from '@/components/admin/account/table/accountRecent'
 import { lastUsedAge } from '@/components/admin/account/table/accountTime'
 import { rateTierClass } from '@/utils/rateTier'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
-import { vTip } from '@/utils/tip'
+import { hideTip, vTip } from '@/utils/tip'
 import { getAccountPlanType, getAntigravityTier, getOpenAIAuthMode, getOpenAICompactMeta, getOpenAICompactTitle } from './accountRowMeta'
 
 const IQCheckResultsModal = defineLazyComponent(() => import('@/components/admin/account/IQCheckResultsModal.vue'))
@@ -698,16 +708,26 @@ const closeDrawerThen = (next: () => void) => {
   drawer.open = false
   next()
 }
-/** A click on a control in a row (a switch, a pill, a button, a check box) is that control's, not the row's. */
+/**
+ * A click on a control in a row (a switch, a pill, a button, a check box) is that control's, not the row's. So is a
+ * click, tap or key on a value with details (Astra round-10 review #2): it shows its tip card, and the drawer opening
+ * over it hid the card. Those triggers carry `data-stop` while they have details to show (the upstream balance and
+ * rate, today's stats, the usage windows, the recent status); the shared empty cell's "—" with a reason
+ * (CellEmpty, `.cell-empty--why`) tells its reason the same way. A cell's blank part, or a value with nothing more to
+ * tell, still opens the drawer.
+ */
+const ROW_CONTROLS = 'button, a, input, label, select, textarea, [role="switch"], [role="button"], [data-stop], .cell-empty--why'
 let rowClickOnControl = false
 const noteRowClickTarget = (event: MouseEvent) => {
   const target = event.target as Element | null
-  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="switch"], [role="button"], [data-stop], .recent')
+  rowClickOnControl = !!target?.closest(ROW_CONTROLS)
 }
 const onRowClick = (row: LiveAccount) => {
   const onControl = rowClickOnControl
   rowClickOnControl = false
   if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  // The drawer opens over the row: a tip the same press brought up (the name's, on a tap) goes, not left on top of it.
+  hideTip()
   openDrawer(row)
 }
 const changesText = (n: string) => t('common.pendingChanges.changes', { n })
@@ -1991,10 +2011,13 @@ onUnmounted(() => cancelModalPrefetch?.())
   right: 100%;
   background: linear-gradient(270deg, var(--acc-freeze-shade), transparent);
 }
+/* The shade's strength per theme (Astra round-10 review #8). The dark one is a complete global selector, one class
+   stronger than the scoped light one: a scoped `:global(.dark) .account-table` compiles to a bare `.dark` rule on
+   <html>, which the table's own light value then overrode, so the dark theme drew the light shade. */
 .account-table {
   --acc-freeze-shade: rgba(var(--shade), 0.1);
 }
-:global(.dark) .account-table {
+:global(:root.dark .account-table) {
   --acc-freeze-shade: rgba(var(--shade), 0.34);
 }
 /* Last used: within the hour in the body ink, within the week the secondary, older (or never) the faint. */

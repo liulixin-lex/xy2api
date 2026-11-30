@@ -8,6 +8,7 @@
       :class="valueClass"
       tabindex="0"
       v-tip="tipCard"
+      data-stop
       data-testid="upstream-balance-value"
       @click="showTipNow($event.currentTarget)"
     >{{ displayValue }}</span>

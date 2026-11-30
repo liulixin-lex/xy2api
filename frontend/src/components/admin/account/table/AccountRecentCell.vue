@@ -1,5 +1,5 @@
 <template>
-  <div class="recent sq-focus" :tabindex="quality ? 0 : undefined" data-test="account-recent" v-tip="tipCard" @click="showTipNow($event.currentTarget)">
+  <div class="recent sq-focus" :tabindex="quality ? 0 : undefined" :data-stop="quality ? '' : undefined" data-test="account-recent" v-tip="tipCard" @click="showTipNow($event.currentTarget)">
     <template v-for="line in lines" :key="line.dim">
       <span class="recent__k sr-only">{{ line.label }}</span>
       <span class="recent__v num" :class="line.tone ? `recent__v--${line.tone}` : 'recent__v--na'" :data-dim="line.dim">

@@ -1,5 +1,5 @@
 <template>
-  <div class="usage-fit sq-focus" data-test="usage-fit" v-tip="allTip" :tabindex="windows.length ? 0 : undefined" @click="reveal">
+  <div class="usage-fit sq-focus" data-test="usage-fit" v-tip="allTip" :tabindex="windows.length ? 0 : undefined" :data-stop="windows.length ? '' : undefined" @click="reveal">
     <div class="usage-fit__inner"><slot /></div>
     <span v-if="foldedCount" class="usage-fit__more" data-test="usage-more">{{ t('admin.accounts.table.usageMore', { n: foldedCount }) }}</span>
   </div>

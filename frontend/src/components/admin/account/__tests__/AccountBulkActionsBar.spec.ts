@@ -130,3 +130,89 @@ describe('AccountBulkActionsBar', () => {
     }
   })
 })
+
+// Astra round-10 review #1: on a phone's landscape screen showing the desktop site (980×480, touch) the folded menu was
+// 556px tall under "More": IQ check and delete lay below the screen and nothing scrolled. It opens on the side with more
+// room in the visible viewport, as tall as that room, its list scrolling inside; where it fits under "More" (a desktop,
+// a tall screen) it is as before, and the phone shell keeps its own bottom sheet.
+describe('AccountBulkActionsBar: the "More" menu within the visible viewport', () => {
+  /** The panel's padding and border around its list (4px and 1px a side). */
+  const CHROME = 10
+  type Layout = { view: { height: number; offsetTop?: number }; trigger: { top: number; bottom: number }; list: number; phone?: boolean }
+  const layout: Layout = { view: { height: 480 }, trigger: { top: 22, bottom: 50 }, list: 548 }
+  const listOf = (el: HTMLElement) => el.matches('[data-test="bulk-more-list"]')
+  const roomOf = (list: HTMLElement) => {
+    const room = list.closest<HTMLElement>('[data-test="bulk-more-menu"]')?.style.getPropertyValue('--acct-bulk-menu-h')
+    return room ? Math.min(layout.list, parseFloat(room)) : layout.list
+  }
+  const spies: { mockRestore(): void }[] = []
+  const visualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport')
+  const matchMedia = window.matchMedia
+  function stubLayout(next: Layout) {
+    Object.assign(layout, { phone: false, ...next })
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: { offsetTop: layout.view.offsetTop ?? 0, height: layout.view.height, addEventListener() {}, removeEventListener() {} } })
+    window.matchMedia = ((query: string) => ({ matches: query.startsWith('not all') ? !layout.phone : !!layout.phone, media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia
+    spies.push(
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const r = this.matches('[data-test="bulk-more"]') ? { ...layout.trigger, left: 350, right: 420 } : { top: 0, bottom: 0, left: 0, right: 0 }
+        return { ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON() {} } as DOMRect
+      }),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return listOf(this) ? layout.list : 0 }),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return listOf(this) ? roomOf(this) : 0 }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+        const list = this.matches('[data-test="bulk-more-menu"]') ? this.querySelector<HTMLElement>('[data-test="bulk-more-list"]') : null
+        return list ? roomOf(list) + CHROME : 0
+      })
+    )
+  }
+  afterEach(() => {
+    spies.splice(0).forEach((spy) => spy.mockRestore())
+    if (visualViewport) Object.defineProperty(window, 'visualViewport', visualViewport)
+    else delete (window as { visualViewport?: unknown }).visualViewport
+    window.matchMedia = matchMedia
+  })
+  const menu = () => document.body.querySelector<HTMLElement>('[data-test="bulk-more-menu"]')!
+  const room = () => menu().style.getPropertyValue('--acct-bulk-menu-h')
+
+  it('at 980×480 opens under "More" as tall as the room down to the screen\'s foot, the last item in reach', async () => {
+    stubLayout({ view: { height: 480 }, trigger: { top: 22, bottom: 50 }, list: 548 })
+    const wrapper = mountBar()
+    await wrapper.get('[data-test="bulk-more"]').trigger('click')
+    await flushPromises()
+    // 480 − 50 − 6 (gap) − 8 (edge) = 416 for the panel, 406 of it for the list: it ends 8px above the foot.
+    expect({ top: menu().style.top, room: room(), above: menu().classList.contains('is-above') }).toEqual({ top: '56px', room: '406px', above: false })
+    expect(56 + roomOf(menu().querySelector('[data-test="bulk-more-list"]')!) + CHROME).toBeLessThanOrEqual(480 - 8)
+    // The list scrolls (stylesheet: max-height from the room, overflow-y auto), the last item takes focus and acts.
+    const last = menuItems().at(-1)!
+    expect(last.textContent).toContain('admin.accounts.bulkActions.delete')
+    last.focus()
+    expect(document.activeElement).toBe(last)
+    last.click()
+    expect(wrapper.emitted('delete')).toHaveLength(1)
+  })
+
+  it('opens above "More" when there is more room there, inside a zoomed-in visible viewport', async () => {
+    // Pinch-zoomed: the visible part of the page starts 100px down and is 300px tall; "More" sits near its foot.
+    stubLayout({ view: { offsetTop: 100, height: 300 }, trigger: { top: 340, bottom: 368 }, list: 548 })
+    const wrapper = mountBar()
+    await wrapper.get('[data-test="bulk-more"]').trigger('click')
+    await flushPromises()
+    // Above: 340 − 100 − 6 − 8 = 226 (below only 400 − 368 − 14 = 18); the panel ends 6px over the button.
+    expect({ room: room(), above: menu().classList.contains('is-above'), top: menu().style.top }).toEqual({ room: '216px', above: true, top: `${340 - 6 - 226}px` })
+  })
+
+  it('stays as it was where it fits under "More", and leaves the phone shell\'s bottom sheet alone', async () => {
+    stubLayout({ view: { height: 900 }, trigger: { top: 22, bottom: 50 }, list: 226 })
+    const desktop = mountBar()
+    await desktop.get('[data-test="bulk-more"]').trigger('click')
+    await flushPromises()
+    expect({ top: menu().style.top, room: room(), above: menu().classList.contains('is-above') }).toEqual({ top: '56px', room: '', above: false })
+    desktop.unmount()
+
+    stubLayout({ view: { height: 320 }, trigger: { top: 252, bottom: 304 }, list: 548, phone: true })
+    const phone = mountBar()
+    await phone.get('[data-test="bulk-more"]').trigger('click')
+    await flushPromises()
+    expect({ room: room(), above: menu().classList.contains('is-above') }).toEqual({ room: '', above: false })
+  })
+})
