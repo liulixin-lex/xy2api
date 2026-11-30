@@ -565,10 +565,9 @@ async function waitForServiceRestart() {
   height: var(--bar-h); padding: 0 8px; border-radius: var(--bar-radius);
   background: var(--glass-bg); box-shadow: var(--bar-shadow, var(--pop-shadow));
 }
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) .setup-actions__bar {
-  background: color-mix(in oklab, var(--fx-tint, var(--surface-base)) 72%, transparent);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
-  box-shadow: var(--fx-drop-stuck, var(--pop-shadow));
+:root:not([data-transparency="reduce"]) .setup-actions__bar {
+  border: 1px solid var(--bar-border);
+  -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur));
 }
 .setup-actions__bar .btn { min-height: 36px; gap: 6px; }
 

@@ -219,31 +219,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* ⌘K (theme/fx-liquid.css): water glass over a thin, tinted scrim; results write their whole name (no ellipsis). */
+/* ⌘K (round 11): a solid sheet with a fine edge and one soft shadow over the neutral scrim (no glass, no lens); results
+   write their whole name (no ellipsis). */
 .cp-overlay {
-  background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 80%, var(--fx-amb, transparent)) 14%, transparent);
-}
-:root[data-theme='dark'] .cp-overlay {
-  background: color-mix(in oklab, color-mix(in oklab, #080604 88%, var(--fx-amb, transparent)) 58%, transparent);
+  background: var(--scrim);
 }
 .cp-panel {
   position: relative;
   overflow: hidden;
   border-radius: var(--r-dialog);
-  background:
-    radial-gradient(90% 60% at 14% -20%, var(--fx-sheen, transparent) 0%, transparent 62%),
-    color-mix(in oklab, var(--fx-tint, var(--surface-elevated)) 72%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(var(--fx-sat, 1.5));
-  backdrop-filter: blur(20px) saturate(var(--fx-sat, 1.5));
-  box-shadow: var(--fx-drop-stuck, var(--drawer-shadow));
-}
-.cp-panel.fx-lensed {
-  backdrop-filter: var(--fx-lens) saturate(var(--fx-sat, 1.5));
-}
-:root[data-transparency='reduce'] .cp-panel {
   background: var(--surface-elevated);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  box-shadow: 0 0 0 1px var(--line-strong), var(--drawer-shadow);
 }
 .cp-input {
   display: flex;

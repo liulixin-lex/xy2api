@@ -57,4 +57,14 @@ describe('matte content, denser glass (round 11)', () => {
     expect(halo).toMatch(/--glass-blur: 6px;/)
     expect(frost(theme('shell'))).toEqual(['var(--bar-rest-filter)', 'blur(var(--glass-blur))'])
   })
+
+  it('makes the command palette, the auth dialogs and the bell’s buttons solid sheets (no lens, no lit edge, no frost)', () => {
+    const src = (p: string) => strip(readFileSync(resolve(here, '..', '..', p), 'utf8'))
+    const palette = src('components/layout/CommandPalette.vue')
+    expect(palette).not.toMatch(/backdrop-filter|--fx-lens|fx-sheen/)
+    expect(palette).toMatch(/\.cp-panel \{[^}]*background: var\(--surface-elevated\);/)
+    const auth = src('components/auth/auth.css')
+    expect(auth).not.toMatch(/inset 10px 0 14px|--fx-amb|--fx-light/)
+    expect(src('components/common/AnnouncementBell.vue')).not.toMatch(/backdrop-blur/)
+  })
 })
