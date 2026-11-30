@@ -30,3 +30,22 @@ describe('Pagination per-page choices', () => {
     expect(values).toEqual([...values].sort((a, b) => a - b))
   })
 })
+
+// Review 11 (G1 #1): a list whose API caps a page (the risk records: 100) offers no larger size, and a larger size
+// given counts as the cap: the range, the page count and the select all go by it.
+describe('Pagination under a page-size cap', () => {
+  type AppWindow = Window & { __APP_CONFIG__?: Record<string, unknown> }
+  afterEach(() => { delete (window as AppWindow).__APP_CONFIG__ })
+
+  it('drops the sizes above the cap and pages by the cap', () => {
+    ;(window as AppWindow).__APP_CONFIG__ = { table_page_size_options: [20, 100, 200] }
+    const wrapper = mount(Pagination, { props: { page: 1, pageSize: 200, total: 185, maxPageSize: 100 }, global: { stubs: { Icon: true, Select: SelectStub } } })
+    for (const select of wrapper.findAllComponents(SelectStub)) {
+      expect((select.props('options') as { value: number }[]).map((o) => o.value)).toEqual([20, 100])
+      expect(select.props('modelValue')).toBe(100)
+    }
+    expect(wrapper.get('[data-test="pagination-range"]').text()).toContain('"to":"100","total":"185"')
+    expect(wrapper.get('[data-test="pagination-page"]').text()).toContain('"total":2')
+  })
+})
+
