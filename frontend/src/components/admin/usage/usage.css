@@ -36,7 +36,13 @@
   .ux-row { grid-template-columns: minmax(0, 1fr); }
   .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
 }
-.ux-trend__head { min-height: 50px; }
+/* Round 11: the chart's reading fills in once the data has come (the bucket and its figure, then the token parts):
+   its head keeps the height it then takes from the start — two lines; three where the chart's cell is narrow (a main
+   column of 1000–1180px, the chart beside the distribution) or a touch screen stacks the cells — so the chart and
+   everything under it do not drop when the reading appears. Phones (≤820px) lay the head out on their own. */
+.ux-trend__head { min-height: 64px; }
+@container maincol (min-width: 1000px) and (max-width: 1180px) { .ux-trend__head { min-height: 90px; } }
+@media (pointer: coarse) { @container maincol (max-width: 999px) { .ux-trend__head { min-height: 84px; } } }
 .ux-read { gap: 6px 16px; }
 .ux-read > span { white-space: nowrap; }
 .ux-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }

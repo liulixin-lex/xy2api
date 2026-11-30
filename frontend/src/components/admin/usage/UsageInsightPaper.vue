@@ -525,7 +525,20 @@ const distSorted = computed(() => {
   return distItems.value.slice().sort((a, b) => (b[f] ?? 0) - (a[f] ?? 0) || a.name.localeCompare(b.name))
 })
 const distSpace = computed(() => (dist.value === 'model' ? `usage.model.${props.modelSource}` : dist.value === 'group' ? 'usage.group' : `usage.endpoint.${props.endpointSource}`))
+/* Round 11 (A0 P2-02): the flow list re-measures every row (forced layouts of the whole page) whenever it is handed a
+   new array, and this computed re-runs on unrelated updates (a sort or a page of the table below). An answer with
+   the same rows hands back the same array, so the list stays as it is and the click paints at once. */
+let lastDistKey = ''
+let lastDist: FlowRow[] = []
 const distRows = computed<FlowRow[]>(() => {
+  const rows = buildDistRows()
+  const key = JSON.stringify(rows)
+  if (key === lastDistKey) return lastDist
+  lastDistKey = key
+  lastDist = rows
+  return rows
+})
+function buildDistRows(): FlowRow[] {
   const f = m.value.field
   const kind = m.value.kind
   const list = distSorted.value
@@ -570,7 +583,7 @@ const distRows = computed<FlowRow[]>(() => {
     })
   }
   return rows
-})
+}
 /** The row the table is filtered on, or whose drawer is open. */
 const focusId = computed<string | null>(() => {
   if (contrib.value && contrib.value.dist === dist.value) return contrib.value.id

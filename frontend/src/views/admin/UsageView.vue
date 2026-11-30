@@ -258,6 +258,7 @@ import { useTableViewport } from '@/composables/useTableViewport'
 import UsageInsightPaper from '@/components/admin/usage/UsageInsightPaper.vue'
 import UsageRequestDrawer from '@/components/admin/usage/UsageRequestDrawer.vue'
 import '@/components/admin/usage/usage.css'
+import { afterPaint } from '@/components/admin/usage/afterPaint'
 import { useUsageStatsState } from './usageStatsState'
 import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'; import { usageTotalIsExact } from '@/components/admin/usage/usageTotal'; import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
@@ -372,7 +373,7 @@ const setRange = (r: RangeId) => {
   if (r === rangeId.value) return
   insightMode.value = 'morph'
   applyDates(spanOf(r, new Date()))
-  applyFilters()
+  afterPaint(applyFilters)
 }
 const applyCustom = (span: DateSpan) => {
   insightMode.value = 'morph'
@@ -723,7 +724,8 @@ const applyFilters = () => {
     errRows.value = []
   }
 }
-const refreshData = () => {
+const refreshData = () => afterPaint(refreshNow)
+const refreshNow = () => {
   statsCard.retry()
   void adminSettingsStore.fetch(true)
   invalidateModelStatsCache()
@@ -744,13 +746,14 @@ const resetFilters = () => {
   granularity.value = getGranularityForRange(startDate.value, endDate.value)
   applyFilters()
 }
-const handlePageChange = (p: number) => { pagination.page = p; void reloadUsage() }
-const handlePageSizeChange = (s: number) => { pagination.page_size = s; pagination.page = 1; void reloadUsage() }
+// Round 11 (A0 P2-02): the click paints its own answer first (the page, the sort arrow), the reload starts a frame later
+const handlePageChange = (p: number) => { pagination.page = p; afterPaint(() => void reloadUsage()) }
+const handlePageSizeChange = (s: number) => { pagination.page_size = s; pagination.page = 1; afterPaint(() => void reloadUsage()) }
 const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_by = key
   sortState.sort_order = order
   pagination.page = 1
-  void reloadUsage()
+  afterPaint(() => void reloadUsage())
 }
 
 const handleIpGeoBatchFailed = () => {

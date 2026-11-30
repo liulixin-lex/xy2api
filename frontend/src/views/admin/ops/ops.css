@@ -129,6 +129,11 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 
 /* throughput: the split by platform / group under the chart */
 .ops-thr__split { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 0 calc(var(--cell-pad-x) - 8px) 12px; }
+/* Round 11 (load shift): before the first data the split keeps one line of parts' height */
+.ops-thr__split.is-pending { min-height: 40px; }
+/* …and the health score's list, which wraps its readings to a second line once they have values at this width of the
+   main column (1440px screens), keeps its loaded height, so the band does not grow under the page when they come. */
+@container maincol (min-width: 1100px) and (max-width: 1400px) { .ops-page.is-skeleton .ops-health__body { min-height: 163px; } }
 .ops-thr__part {
   all: unset; box-sizing: border-box; cursor: pointer; position: relative; display: inline-flex; align-items: baseline; gap: 6px; height: 28px; padding: 5px 8px;
   border-radius: var(--btn-radius); font-size: var(--fs-small); color: var(--ink-2); transition: background-color var(--motion-fast), color var(--motion-fast);

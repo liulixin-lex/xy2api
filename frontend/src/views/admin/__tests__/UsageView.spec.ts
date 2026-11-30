@@ -11,6 +11,9 @@ import UsageView from '../UsageView.vue'
 
 const metricSettings = vi.hoisted(() => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }))
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => metricSettings }))
+// Round 11: a click's reload starts a frame after it paints (afterPaint, tested on its own); these tests read the reload
+// at once.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
 
 const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, getUsageTrend, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
