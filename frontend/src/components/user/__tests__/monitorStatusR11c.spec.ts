@@ -100,6 +100,14 @@ describe('probe record blocks: as many as fit at the least block width', () => {
     expect(wrapper.get('[data-testid="monitor-strip"]').attributes('aria-valuemax')).toBe('19')
   })
 
+  it('counts in the title the real checks shown, not the slots not yet checked', async () => {
+    const wrapper = withWidth(300, () => mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(7) } }))
+    await nextTick()
+    expect(wrapper.findAll('.mc-tl__bar')).toHaveLength(19)
+    expect(wrapper.findAll('.mc-tl__bar[data-state="none"]')).toHaveLength(12)
+    expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:7')
+  })
+
   it('shows every check in the detail whatever the width, the gap narrowing instead', () => {
     const wrapper = withWidth(300, () => mount(MonitorTimeline, { props: { countdownSeconds: 9, fit: 'all', buckets: checks(60) } }))
     expect(wrapper.findAll('.mc-tl__bar')).toHaveLength(60)

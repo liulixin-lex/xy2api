@@ -1,7 +1,7 @@
 <template>
   <span ref="root" class="mc-tl" :data-fit="fit">
     <span class="mc-tl__head">
-      <span>{{ t('monitorCommon.history60pts', { n: shown }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
+      <span>{{ t('monitorCommon.history60pts', { n: recorded }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
       <span class="num">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
@@ -18,7 +18,7 @@
       :style="{ '--n': shown }"
       role="slider"
       tabindex="0"
-      :aria-label="t('monitorCommon.history60pts', { n: shown })"
+      :aria-label="t('monitorCommon.history60pts', { n: recorded })"
       aria-orientation="horizontal"
       :aria-valuemin="1"
       :aria-valuemax="shown"
@@ -102,6 +102,8 @@ watch(shown, () => (active.value = -1))
 const bars = computed<(StripBar & { fill: string })[]>(() =>
   monitorStrip(props.buckets, shown.value).map((b) => ({ ...b, fill: MONITOR_FILL[b.band] }))
 )
+/** How many real checks the strip shows (the title's count: a channel newer than the strip has fewer than its slots). */
+const recorded = computed(() => bars.value.reduce((n, b) => n + (b.point ? 1 : 0), 0))
 /** The first real check (the slots before it are not yet checked). */
 const firstReal = computed(() => bars.value.findIndex((b) => b.point))
 
@@ -142,7 +144,7 @@ const tip = computed<TipCard | null>(() => {
 
 const valueText = computed(() => {
   const r = reading.value
-  if (!r) return t('monitorCommon.history60pts', { n: shown.value })
+  if (!r) return t('monitorCommon.history60pts', { n: recorded.value })
   return `${r.time}, ${r.state}, ${t('monitorCommon.dialogLatency')} ${r.latency}`
 })
 
