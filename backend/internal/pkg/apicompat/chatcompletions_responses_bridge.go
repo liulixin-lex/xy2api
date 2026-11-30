@@ -176,10 +176,10 @@ func EffectiveResponsesTools(req *ResponsesRequest) ([]ResponsesTool, error) {
 		return nil, fmt.Errorf("encode responses tools for discovery promotion: %w", err)
 	}
 	var rawTools, rawInput []any
-	if err := json.Unmarshal(toolsRaw, &rawTools); err != nil {
+	if err := decodeJSONUseNumber(toolsRaw, &rawTools); err != nil {
 		return nil, fmt.Errorf("decode responses tools for discovery promotion: %w", err)
 	}
-	if err := json.Unmarshal(inputRaw, &rawInput); err != nil {
+	if err := decodeJSONUseNumber(inputRaw, &rawInput); err != nil {
 		return nil, fmt.Errorf("parse responses input for discovery promotion: %w", err)
 	}
 	promoted, err := promotedResponsesToolSearchDiscoveries(rawTools, rawInput)
@@ -1607,7 +1607,7 @@ func ChatUsageToResponsesUsage(usage *ChatUsage) *ResponsesUsage {
 			out.CacheCreationInputTokens = usage.PromptTokensDetails.CacheCreationTokens
 		}
 	}
-	if details := usage.CompletionTokensDetails; details != nil {
+	if details := usage.CompletionTokensDetails; details != nil && (details.presentFields != 0 || details.ReasoningTokens != 0 || details.AudioTokens != 0 || details.AcceptedPredictionTokens != 0 || details.RejectedPredictionTokens != 0) {
 		out.OutputTokensDetails = &ResponsesOutputTokensDetails{
 			presentFields:            details.presentFields,
 			ReasoningTokens:          details.ReasoningTokens,
@@ -1622,6 +1622,7 @@ func ChatUsageToResponsesUsage(usage *ChatUsage) *ResponsesUsage {
 // ChatCompletionsToResponsesStreamState tracks state while converting Chat
 // Completions SSE chunks into Responses SSE events.
 type ChatCompletionsToResponsesStreamState struct {
+	lastLegacyToolSlot  int
 	bridgeRecord        func(ConversionNotice)
 	bridgeParts         []bridgeChatPart
 	bridgePartOpen      bool
@@ -1824,10 +1825,7 @@ func ChatCompletionsChunkToResponsesEvents(
 			}))
 		}
 		for position, toolCall := range choice.Delta.ToolCalls {
-			idx := 0
-			if toolCall.Index != nil {
-				idx = *toolCall.Index
-			}
+			idx := legacyChatToolSlot(state, toolCall)
 			if bridgeEnabled(state.Bridge) {
 				var err error
 				idx, err = ResolveChatToolSlot(choice.Index, position, toolCall.Index, toolCall.ID, &state.bridgeSlots)

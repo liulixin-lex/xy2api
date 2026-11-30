@@ -483,7 +483,7 @@ func RestoreResponsesClientToolPayload(payload []byte, mapping ResponsesClientTo
 		return payload, false, nil
 	}
 	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
+	if err := decodeJSONUseNumber(payload, &value); err != nil {
 		return payload, false, err
 	}
 	changed := restoreClientToolValue(value, &mapping)
@@ -776,7 +776,7 @@ func (r *ResponsesClientToolStreamRestorer) resequenceRaw(payload []byte, sequen
 		return [][]byte{payload}, false, nil
 	}
 	var raw map[string]any
-	if err := json.Unmarshal(payload, &raw); err != nil {
+	if err := decodeJSONUseNumber(payload, &raw); err != nil {
 		return nil, false, err
 	}
 	raw["sequence_number"] = r.nextSeq
