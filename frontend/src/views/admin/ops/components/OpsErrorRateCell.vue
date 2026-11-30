@@ -15,7 +15,6 @@
               <small class="ops-read__part">429/529 <b class="num">{{ fmtInt((cur.e.upstream_429_count ?? 0) + (cur.e.upstream_529_count ?? 0)) }}</b></small>
             </span>
           </template>
-          <span v-for="m in tags" :key="`${m.kind}-${m.id}`" class="ops-read__alert" :data-tone="m.tone"><i></i>{{ m.label }}</span>
         </template>
       </div>
       <span class="cell-head__spacer"></span>
@@ -45,6 +44,8 @@
  * the error-rate ceiling as a threshold (the run over it in the error colour), alert marks. The read-out keeps the old
  * error trend's series as numbers: SLA errors, business-limited, upstream (429/529 apart). The head keeps the old
  * card's two ways into the error lists: client requests and upstream attempts.
+ * Round 11 D1 (less noise): the alerts fired or recovered at the reading are named once, in the throughput head just
+ * above (the two charts read the same moment); here they stay marks on the time axis, a click opening the alert.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -77,12 +78,6 @@ const readIdx = ref(-1)
 const readAt = computed(() => (readIdx.value >= 0 && readIdx.value < props.rows.length ? readIdx.value : props.rows.length - 1))
 const cur = computed(() => props.rows[readAt.value] ?? null)
 const over = computed(() => overMax(cur.value?.err, props.thresholds?.request_error_rate_percent_max))
-const tags = computed(() => {
-  const t0 = props.times[readAt.value]
-  if (t0 == null) return []
-  return props.markers.filter((m) => m.ts >= t0 && m.ts < t0 + props.bucketMs).map((m) => ({ id: m.id, kind: m.kind as string, tone: m.tone, label: m.label }))
-})
-
 const chartData = computed<AreaChartData>(() => {
   const n = props.rows.length
   const max = props.thresholds?.request_error_rate_percent_max
