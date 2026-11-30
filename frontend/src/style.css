@@ -655,27 +655,40 @@
   }
 
   /* ============ 空状态 ============ */
+  /* 第十一轮 D2：一句话加一个动作，不放图标方块 */
   .empty-state {
-    @apply flex flex-col items-center justify-center px-4 py-12;
+    @apply flex flex-col items-center justify-center px-4 py-10;
     @apply text-center;
+    gap: 4px;
+  }
+
+  .empty-state-glyph {
+    display: inline-grid;
+    margin-bottom: 6px;
+    color: var(--ink-4);
   }
 
   .empty-state-icon {
-    @apply mb-4 h-12 w-12;
+    @apply h-6 w-6;
     color: var(--ink-4);
   }
 
   .empty-state-title {
-    @apply mb-1;
-    font-size: 15px;
+    margin: 0;
+    font-size: var(--fs-ui);
     font-weight: var(--fw-medium);
-    color: var(--ink-1);
+    color: var(--ink-2);
   }
 
   .empty-state-description {
     @apply max-w-sm;
-    font-size: var(--fs-ui);
+    margin: 0;
+    font-size: var(--fs-small);
     color: var(--ink-3);
+  }
+
+  .empty-state-action {
+    margin-top: 12px;
   }
 
   /* ============ 加载状态 ============ */
