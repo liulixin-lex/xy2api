@@ -42,10 +42,11 @@
 .ud-plat__meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; font-size: var(--fs-micro); color: var(--ink-3); }
 .ud-plat__meta > span { white-space: nowrap; }
 .ud-plat__meta b { color: var(--ink-2); font-weight: var(--fw-medium); }
-/* Figures in their meaning's colour (round 10): requests sky, Token green, what was charged green. */
-.ud :is(.ud-plat__meta, .dash-ctx) b.is-req { color: var(--m-request-ink); }
-.ud :is(.ud-plat__meta, .dash-ctx) b.is-tok { color: var(--m-token-ink); }
-.ud :is(.ud-plat__meta, .dash-ctx) b.is-paid { color: var(--amt-paid); }
+/* Figures in their meaning's colour (round 10): requests sky, Token green, what was charged green. Not in the platform
+   rows' second line (round 11 F2): there the body ink, the row's colours being its platform and its total. */
+.ud .dash-ctx b.is-req { color: var(--m-request-ink); }
+.ud .dash-ctx b.is-tok { color: var(--m-token-ink); }
+.ud .dash-ctx b.is-paid { color: var(--amt-paid); }
 .ud-quota { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .ud-quota__row {
   display: grid; grid-template-columns: auto minmax(48px, 1fr) auto; grid-template-areas: "k bar v" ". reset reset";
