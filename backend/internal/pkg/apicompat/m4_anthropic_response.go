@@ -4,6 +4,9 @@ package apicompat
 // revised response contract. The original wrapper remains available to other routes.
 func AnthropicToResponsesResponseWithBridgeOptions(resp *AnthropicResponse, opts ConversionOptions) (*ResponsesResponse, error) {
 	out := AnthropicToResponsesResponse(resp)
+	if err := validateAnthropicResponseToolArguments(out, opts.ToolArgumentSchemas); err != nil {
+		return nil, err
+	}
 	if bridgeEnabled(opts.Bridge) {
 		out.Usage.UsagePresenceKnown = resp.Usage.InputTokensPresent || resp.Usage.OutputTokensPresent || resp.Usage.CacheReadInputTokensPresent || resp.Usage.CacheCreationInputTokensPresent
 		out.Usage.InputTokensPresent = resp.Usage.InputTokensPresent
@@ -35,8 +38,30 @@ func AnthropicEventToResponsesEventsWithBridgeOptions(event *AnthropicStreamEven
 	if !state.CreatedSent {
 		state.Bridge = opts.Bridge
 		state.bridgeRecord = opts.Record
+		state.ToolArgumentSchemas = opts.ToolArgumentSchemas
 	}
-	return AnthropicEventToResponsesEvents(event, state)
+	events := AnthropicEventToResponsesEvents(event, state)
+	if state.Err() != nil {
+		return nil
+	}
+	return events
+}
+
+func validateAnthropicResponseToolArguments(resp *ResponsesResponse, schemas map[string]*ToolDeliverySchema) error {
+	if resp == nil || len(schemas) == 0 {
+		return nil
+	}
+	for _, item := range resp.Output {
+		if item.Type != "function_call" {
+			continue
+		}
+		if schema := schemas[item.Name]; schema != nil {
+			if err := schema.ValidateOriginalToolArguments(item.Arguments); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func FinalizeAnthropicResponsesStreamWithBridgeOptions(state *AnthropicEventToResponsesState, opts ConversionOptions) []ResponsesStreamEvent {
@@ -46,8 +71,13 @@ func FinalizeAnthropicResponsesStreamWithBridgeOptions(state *AnthropicEventToRe
 	if !state.CreatedSent {
 		state.Bridge = opts.Bridge
 		state.bridgeRecord = opts.Record
+		state.ToolArgumentSchemas = opts.ToolArgumentSchemas
 	}
-	return FinalizeAnthropicResponsesStream(state)
+	events := FinalizeAnthropicResponsesStream(state)
+	if state.Err() != nil {
+		return nil
+	}
+	return events
 }
 
 func (state *AnthropicEventToResponsesState) Err() error {

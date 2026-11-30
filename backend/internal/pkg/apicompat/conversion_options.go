@@ -11,6 +11,8 @@ type ConversionOptions struct {
 	Record                          func(ConversionNotice)
 	SupportsPlaintextReasoningInput bool
 	Bridge                          *BridgeOptions
+	ChatDelivery                    *ChatToolDeliveryContract      `json:"-"`
+	ToolArgumentSchemas             map[string]*ToolDeliverySchema `json:"-"`
 }
 
 // MarkConversionTarget marks a copied request for the Gemini intermediate path.

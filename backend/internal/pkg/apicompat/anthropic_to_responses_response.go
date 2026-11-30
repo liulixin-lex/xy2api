@@ -169,9 +169,10 @@ func anthropicStopReasonToResponsesStatus(stopReason string, blocks []AnthropicC
 // AnthropicEventToResponsesState tracks state for converting a sequence of
 // Anthropic SSE events into Responses SSE events.
 type AnthropicEventToResponsesState struct {
-	bridgeRecord      func(ConversionNotice)
-	bridgeErr         error
-	bridgeSummaryOpen bool
+	bridgeRecord        func(ConversionNotice)
+	bridgeErr           error
+	ToolArgumentSchemas map[string]*ToolDeliverySchema
+	bridgeSummaryOpen   bool
 
 	Bridge         *BridgeOptions
 	CacheUsage     AnthropicUsage
@@ -420,6 +421,9 @@ func anthToResHandleContentBlockStart(evt *AnthropicStreamEvent, state *Anthropi
 		// as a seed rather than emitting now: a delta, if one follows, is
 		// authoritative and must not be concatenated onto this JSON.
 		state.PendingToolInput = seedToolArguments(evt.ContentBlock.Input)
+		if state.ToolArgumentSchemas[state.CurrentName] != nil && len(evt.ContentBlock.Input) > 0 {
+			state.PendingToolInput = string(evt.ContentBlock.Input)
+		}
 
 		events = append(events, makeResponsesEvent(state, "response.output_item.added", &ResponsesStreamEvent{
 			OutputIndex: state.OutputIndex,
@@ -477,6 +481,12 @@ func anthToResHandleContentBlockDelta(evt *AnthropicStreamEvent, state *Anthropi
 		// both would splice two complete JSON documents together.
 		state.PendingToolInput = ""
 		state.CurrentArgs += evt.Delta.PartialJSON
+		if state.ToolArgumentSchemas[state.CurrentName] != nil {
+			if len(state.CurrentArgs) > maxDeliveryBytes {
+				state.bridgeErr = deliveryError("arguments", "tool output exceeds buffering budget")
+			}
+			return nil
+		}
 		return []ResponsesStreamEvent{makeResponsesEvent(state, "response.function_call_arguments.delta", &ResponsesStreamEvent{
 			OutputIndex: state.OutputIndex,
 			Delta:       evt.Delta.PartialJSON,
@@ -514,10 +524,19 @@ func anthToResHandleContentBlockStop(evt *AnthropicStreamEvent, state *Anthropic
 		return events
 
 	case "function_call":
+		if schema := state.ToolArgumentSchemas[state.CurrentName]; schema != nil {
+			if err := validateAnthropicProjectedCall(state); err != nil {
+				state.bridgeErr = err
+				return nil
+			}
+		}
 		var events []ResponsesStreamEvent
 		// No delta ever arrived, so the arguments the upstream put on
 		// content_block_start are all there is. Emit them as one delta here so
 		// the done event below still repeats exactly what the deltas streamed.
+		if state.ToolArgumentSchemas[state.CurrentName] != nil && state.CurrentArgs != "" {
+			events = append(events, makeResponsesEvent(state, "response.function_call_arguments.delta", &ResponsesStreamEvent{OutputIndex: state.OutputIndex, Delta: state.CurrentArgs, ItemID: state.CurrentItemID, CallID: state.CurrentCallID, Name: state.CurrentName}))
+		}
 		if state.CurrentArgs == "" && state.PendingToolInput != "" {
 			state.CurrentArgs = state.PendingToolInput
 			events = append(events, makeResponsesEvent(state, "response.function_call_arguments.delta", &ResponsesStreamEvent{
@@ -606,6 +625,14 @@ func anthToResHandleMessageStop(state *AnthropicEventToResponsesState) []Respons
 		return nil
 	}
 
+	if state.CurrentItemType == "function_call" {
+		if schema := state.ToolArgumentSchemas[state.CurrentName]; schema != nil {
+			if err := validateAnthropicProjectedCall(state); err != nil {
+				state.bridgeErr = err
+				return nil
+			}
+		}
+	}
 	var events []ResponsesStreamEvent
 	events = append(events, closeCurrentResponsesItem(state)...)
 
@@ -648,6 +675,12 @@ func seedToolArguments(input json.RawMessage) string {
 func closeCurrentResponsesItem(state *AnthropicEventToResponsesState) []ResponsesStreamEvent {
 	if state.CurrentItemType == "" {
 		return nil
+	}
+	if state.CurrentItemType == "function_call" {
+		if err := validateAnthropicProjectedCall(state); err != nil {
+			state.bridgeErr = err
+			return nil
+		}
 	}
 
 	var events []ResponsesStreamEvent

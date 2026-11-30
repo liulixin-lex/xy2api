@@ -494,9 +494,6 @@ func buildChatMessagesFromItems(messages []ChatMessage, rawItems []json.RawMessa
 			continue
 		case "function_call":
 			arguments := rawString(item["arguments"])
-			if strings.TrimSpace(arguments) == "" {
-				arguments = "{}"
-			}
 			callID := rawString(item["call_id"])
 			if !json.Valid([]byte(arguments)) {
 				// A previous streamed turn can leave a truncated function_call in
@@ -1355,24 +1352,21 @@ func responsesToolChoiceToChatToolChoice(raw json.RawMessage, declared map[strin
 // 回传，交由客户端校验、模型重试。
 func extractCustomToolCallInput(arguments string) string {
 	trimmed := strings.TrimSpace(arguments)
-	if trimmed == "" {
-		return ""
-	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(trimmed), &obj); err != nil {
-		return trimmed
+	if len(trimmed) == 0 || trimmed[0] != '{' || json.Unmarshal([]byte(trimmed), &obj) != nil {
+		return arguments
 	}
 	if raw, ok := obj["input"]; ok {
 		var s string
-		if err := json.Unmarshal(raw, &s); err == nil {
+		if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &s) == nil {
 			return s
 		}
-		return trimmed
+		return arguments
 	}
 	if len(obj) == 0 {
 		return ""
 	}
-	return trimmed
+	return arguments
 }
 
 // ChatCompletionsResponseToResponses converts a non-streaming Chat Completions
@@ -1422,6 +1416,12 @@ func ChatCompletionsResponseToResponses(resp *ChatCompletionsResponse, model str
 		if choice.FinishReason == "length" {
 			out.Status = "incomplete"
 			out.IncompleteDetails = &ResponsesIncompleteDetails{Reason: "max_output_tokens"}
+			for i := range out.Output {
+				switch out.Output[i].Type {
+				case "function_call", "custom_tool_call", "tool_search_call":
+					out.Output[i].Status = "incomplete"
+				}
+			}
 		}
 	}
 	if len(out.Output) == 0 {
@@ -1473,9 +1473,6 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 
 	for _, toolCall := range message.ToolCalls {
 		arguments := toolCall.Function.Arguments
-		if strings.TrimSpace(arguments) == "" {
-			arguments = "{}"
-		}
 		if customName, ok := customToolCallName(toolCall.Function.Name, customTools, functionTools, namespaceTools); ok {
 			outputs = append(outputs, ResponsesOutput{
 				Type:   "custom_tool_call",
@@ -1488,6 +1485,9 @@ func chatMessageToResponsesOutput(message ChatMessage, customTools, functionTool
 			continue
 		}
 		if toolSearch && toolCall.Function.Name == toolSearchProxyName {
+			if validateBridgeToolArguments("tool_search", arguments, true) != nil {
+				continue
+			}
 			outputs = append(outputs, ResponsesOutput{
 				Type:      "tool_search_call",
 				ID:        generateItemID(),
@@ -1622,14 +1622,17 @@ func ChatUsageToResponsesUsage(usage *ChatUsage) *ResponsesUsage {
 // ChatCompletionsToResponsesStreamState tracks state while converting Chat
 // Completions SSE chunks into Responses SSE events.
 type ChatCompletionsToResponsesStreamState struct {
-	lastLegacyToolSlot  int
-	bridgeRecord        func(ConversionNotice)
-	bridgeParts         []bridgeChatPart
-	bridgePartOpen      bool
-	bridgeMessageClosed bool
-	bridgeSlots         chatToolSlots
-	bridgeErr           error
-	bridgeLateReasoning strings.Builder
+	ToolContract          *ChatToolDeliveryContract
+	contractArgumentBytes int
+	contractArguments     map[int]*strings.Builder
+	lastLegacyToolSlot    int
+	bridgeRecord          func(ConversionNotice)
+	bridgeParts           []bridgeChatPart
+	bridgePartOpen        bool
+	bridgeMessageClosed   bool
+	bridgeSlots           chatToolSlots
+	bridgeErr             error
+	bridgeLateReasoning   strings.Builder
 
 	Bridge         *BridgeOptions
 	ResponseID     string
@@ -1728,6 +1731,11 @@ func (state *ChatCompletionsToResponsesStreamState) ValidateToolCallArguments() 
 	if state == nil {
 		return nil
 	}
+	if state.ToolContract != nil {
+		if err := state.ToolContract.validateStream(state); err != nil {
+			return err
+		}
+	}
 	if bridgeEnabled(state.Bridge) {
 		return validateBridgeStreamTools(state)
 	}
@@ -1739,9 +1747,6 @@ func (state *ChatCompletionsToResponsesStreamState) ValidateToolCallArguments() 
 			continue
 		}
 		arguments := strings.TrimSpace(toolCall.Function.Arguments)
-		if arguments == "" {
-			continue
-		}
 		if !json.Valid([]byte(arguments)) {
 			return fmt.Errorf("tool call %q (%s) arguments are invalid JSON", toolCall.ID, toolCall.Function.Name)
 		}
@@ -1784,7 +1789,7 @@ func ChatCompletionsChunkToResponsesEvents(
 	events = append(events, ensureChatToResponsesCreated(state)...)
 
 	for _, choice := range chunk.Choices {
-		if bridgeEnabled(state.Bridge) && choice.Index != 0 {
+		if (bridgeEnabled(state.Bridge) || state.ToolContract != nil) && choice.Index != 0 {
 			state.bridgeErr = bridgeConversionError("choices.index", fmt.Errorf("unsupported choice index %d", choice.Index))
 			return events
 		}
@@ -1825,8 +1830,15 @@ func ChatCompletionsChunkToResponsesEvents(
 			}))
 		}
 		for position, toolCall := range choice.Delta.ToolCalls {
+			if state.ToolContract != nil {
+				state.contractArgumentBytes += len(toolCall.Function.Arguments)
+				if state.contractArgumentBytes > maxDeliveryBytes {
+					state.bridgeErr = deliveryError("tool_calls", "tool output exceeds buffering budget")
+					return nil
+				}
+			}
 			idx := legacyChatToolSlot(state, toolCall)
-			if bridgeEnabled(state.Bridge) {
+			if bridgeEnabled(state.Bridge) || state.ToolContract != nil {
 				var err error
 				idx, err = ResolveChatToolSlot(choice.Index, position, toolCall.Index, toolCall.ID, &state.bridgeSlots)
 				if err != nil {
@@ -1836,10 +1848,14 @@ func ChatCompletionsChunkToResponsesEvents(
 			}
 			stored, ok := state.ToolCalls[idx]
 			if !ok {
+				if state.ToolContract != nil && len(state.ToolCalls) >= maxDeliveryCalls {
+					state.bridgeErr = deliveryError("tool_calls", "too many tool calls")
+					return nil
+				}
 				// A tool call closes any open reasoning item first.
 				events = append(events, closeChatReasoningItem(state)...)
 				copyCall := toolCall
-				if copyCall.ID == "" && !bridgeEnabled(state.Bridge) {
+				if copyCall.ID == "" && !bridgeEnabled(state.Bridge) && state.ToolContract == nil {
 					copyCall.ID = generateItemID()
 				}
 				copyCall.Type = "function"
@@ -1855,7 +1871,7 @@ func ChatCompletionsChunkToResponsesEvents(
 				state.ToolItemIDs[idx] = generateItemID()
 				state.ToolOutputIndex[idx] = state.allocOutputIndex()
 			} else {
-				if bridgeEnabled(state.Bridge) && state.toolAnnounced[idx] && ((toolCall.ID != "" && toolCall.ID != stored.ID) || (toolCall.Function.Name != "" && toolCall.Function.Name != stored.Function.Name)) {
+				if (bridgeEnabled(state.Bridge) && state.toolAnnounced[idx] || state.ToolContract != nil) && ((toolCall.ID != "" && stored.ID != "" && toolCall.ID != stored.ID) || (toolCall.Function.Name != "" && stored.Function.Name != "" && toolCall.Function.Name != stored.Function.Name)) {
 					state.bridgeErr = bridgeConversionError("tool_calls", fmt.Errorf("announced tool identity changed"))
 					return events
 				}
@@ -1868,7 +1884,20 @@ func ChatCompletionsChunkToResponsesEvents(
 			}
 			events = append(events, announceChatToolItem(state, idx, stored, false)...)
 			if toolCall.Function.Arguments != "" {
-				stored.Function.Arguments += toolCall.Function.Arguments
+				if state.ToolContract != nil {
+					if state.contractArguments == nil {
+						state.contractArguments = map[int]*strings.Builder{}
+					}
+					b := state.contractArguments[idx]
+					if b == nil {
+						b = &strings.Builder{}
+						state.contractArguments[idx] = b
+					}
+					_, _ = b.WriteString(toolCall.Function.Arguments)
+					stored.Function.Arguments = b.String()
+				} else {
+					stored.Function.Arguments += toolCall.Function.Arguments
+				}
 				// 未宣告（名字未到）时仅累积，宣告时统一补发；custom 调用的
 				// arguments 是包裹 input 的 JSON 片段，无法增量还原为自由文本
 				// 输入，缓冲整份 arguments 收尾时一次性下发（见 closeChatToolItems）；
@@ -1897,7 +1926,7 @@ func FinalizeChatCompletionsResponsesStream(state *ChatCompletionsToResponsesStr
 	if state == nil || state.CompletedSent || state.Err() != nil {
 		return nil
 	}
-	if bridgeEnabled(state.Bridge) {
+	if bridgeEnabled(state.Bridge) || state.ToolContract != nil {
 		if err := state.ValidateToolCallArguments(); err != nil {
 			state.bridgeErr = err
 			return nil
@@ -2138,6 +2167,9 @@ func announceChatToolItem(
 	stored *ChatToolCall,
 	force bool,
 ) []ResponsesStreamEvent {
+	if state.ToolContract != nil && !force {
+		return nil
+	}
 	if state.toolAnnounced[idx] {
 		return nil
 	}
@@ -2203,7 +2235,7 @@ func announceChatToolItem(
 // arguments so codex can deserialize and execute the call. Mirrors cc-switch's
 // finalize_tools.
 func closeChatToolItems(state *ChatCompletionsToResponsesStreamState) []ResponsesStreamEvent {
-	if bridgeEnabled(state.Bridge) && state.FinishReason == "length" {
+	if (bridgeEnabled(state.Bridge) || state.ToolContract != nil) && state.FinishReason == "length" {
 		return nil
 	}
 	if len(state.ToolCalls) == 0 {
@@ -2222,9 +2254,6 @@ func closeChatToolItems(state *ChatCompletionsToResponsesStreamState) []Response
 		// 名字始终未到导致尚未宣告的调用，收尾前按最终名字兜底宣告。
 		events = append(events, announceChatToolItem(state, i, toolCall, true)...)
 		arguments := toolCall.Function.Arguments
-		if strings.TrimSpace(arguments) == "" {
-			arguments = "{}"
-		}
 		outputIndex := state.ToolOutputIndex[i]
 		if state.toolIsCustom[i] {
 			// custom 调用按 custom_tool_call 生命周期收尾：input 在此处一次性下发
@@ -2334,8 +2363,10 @@ func (state *ChatCompletionsToResponsesStreamState) chatOutput() []ResponsesOutp
 			continue
 		}
 		arguments := toolCall.Function.Arguments
-		if strings.TrimSpace(arguments) == "" && (!bridgeEnabled(state.Bridge) || state.FinishReason != "length") {
-			arguments = "{}"
+		if state.ToolContract != nil && state.FinishReason == "length" {
+			// The staged tool was never announced. Keep the readable response
+			// while omitting an unvalidated, potentially misidentified call.
+			continue
 		}
 		if state.toolIsCustom[i] {
 			outputs = append(outputs, ResponsesOutput{

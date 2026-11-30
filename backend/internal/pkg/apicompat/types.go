@@ -491,6 +491,19 @@ type ResponsesOutput struct {
 // 序列化，输出逐字节不变。
 func (o ResponsesOutput) MarshalJSON() ([]byte, error) {
 	type responsesOutputAlias ResponsesOutput
+	if o.Type == "custom_tool_call" {
+		if len(o.encryptedContentRaw) == 0 {
+			return json.Marshal(struct {
+				responsesOutputAlias
+				Input string `json:"input"`
+			}{responsesOutputAlias(o), o.Input})
+		}
+		return json.Marshal(struct {
+			responsesOutputAlias
+			Input            string          `json:"input"`
+			EncryptedContent json.RawMessage `json:"encrypted_content"`
+		}{responsesOutputAlias(o), o.Input, o.encryptedContentRaw})
+	}
 	if o.Type != "tool_search_call" {
 		if len(o.encryptedContentRaw) == 0 {
 			return json.Marshal(responsesOutputAlias(o))

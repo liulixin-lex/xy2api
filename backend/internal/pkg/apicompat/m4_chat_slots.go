@@ -64,6 +64,11 @@ func ResolveChatToolSlot(choice, position int, index *int, callID string, slots 
 		slots.count++
 	}
 	if index != nil {
+		for previous, bound := range slots.indices {
+			if bound == slot && previous != *index {
+				return 0, fmt.Errorf("chat tool index changed")
+			}
+		}
 		slots.indices[*index] = slot
 	}
 	if callID != "" {
