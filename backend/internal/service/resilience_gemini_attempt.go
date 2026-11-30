@@ -32,6 +32,7 @@ func (*geminiStreamStallError) Error() string { return "Gemini stream stalled" }
 type geminiAttemptKey struct{}
 
 type geminiAttempt struct {
+	facts     geminiObservedFacts
 	mu        sync.Mutex
 	ctx       context.Context
 	sendSeq   atomic.Uint64
@@ -239,6 +240,7 @@ func observeGeminiStream(resp *http.Response, payload []byte) error {
 	if inner, err := unwrapGeminiResponse(payload); err == nil {
 		payload = inner
 	}
+	g.observeFacts(payload, "sse")
 	root := gjson.ParseBytes(payload)
 	terminal := string(payload) == "[DONE]" || root.Get("error").Exists() || root.Get("promptFeedback.blockReason").String() != ""
 	content := false
@@ -338,6 +340,9 @@ func geminiJSONStreamReader(c *gin.Context, resp *http.Response, cfg *config.Con
 		return resp.Body, nil
 	}
 	body, err := ReadUpstreamResponseBody(resp.Body, cfg, c, openAITooLargeError)
+	if err == nil {
+		geminiAttemptOf(resp).observeFacts(body, "json")
+	}
 	if err = completeGeminiResponse(resp, err); err != nil {
 		return nil, err
 	}
@@ -372,6 +377,9 @@ func geminiNativeStreamReader(c *gin.Context, resp *http.Response, cfg *config.C
 		return resp.Body, nil
 	}
 	body, err := ReadUpstreamResponseBody(resp.Body, cfg, c, openAITooLargeError)
+	if err == nil {
+		geminiAttemptOf(resp).observeFacts(body, "json")
+	}
 	if err = completeGeminiResponse(resp, err); err != nil {
 		return nil, err
 	}
@@ -381,7 +389,8 @@ func geminiNativeStreamReader(c *gin.Context, resp *http.Response, cfg *config.C
 	return bytes.NewReader(body), nil
 }
 
-func (g *geminiAttempt) finish(c *gin.Context, rl *RateLimitService, account *Account, err error) error {
+func (g *geminiAttempt) finish(c *gin.Context, rl *RateLimitService, account *Account, err error, results ...*ForwardResult) error {
+	g.finishFacts(c, account, results...)
 	if err == nil || g.parent.Err() != nil {
 		return err
 	}

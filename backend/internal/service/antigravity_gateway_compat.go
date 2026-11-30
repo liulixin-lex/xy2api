@@ -301,7 +301,7 @@ func (s *AntigravityGatewayService) buildAntigravityCompatGeminiBody(
 // tools (Codex/agent workflows) and drop the incompatible built-ins.
 func enableMixedGeminiToolInvocations(body []byte) ([]byte, error) {
 	var request map[string]any
-	if err := json.Unmarshal(body, &request); err != nil {
+	if err := decodeOpenAIJSONUseNumber(body, &request); err != nil {
 		return nil, err
 	}
 

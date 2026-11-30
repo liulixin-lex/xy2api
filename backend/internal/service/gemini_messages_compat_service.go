@@ -53,11 +53,6 @@ const (
 	geminiVertexFallbackCooldown = time.Minute
 )
 
-// Gemini tool calling now requires `thoughtSignature` in parts that include `functionCall`.
-// Many clients don't send it; we inject a known dummy signature to satisfy the validator.
-// Ref: https://ai.google.dev/gemini-api/docs/thought-signatures
-const geminiDummyThoughtSignature = "skip_thought_signature_validator"
-
 type GeminiMessagesCompatService struct {
 	accountRepo               AccountRepository
 	groupRepo                 GroupRepository
@@ -763,12 +758,11 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					"model":   mappedModel,
 					"project": projectID,
 				}
-				var inner any
-				if err := json.Unmarshal(geminiReq, &inner); err != nil {
-					return nil, "", fmt.Errorf("failed to parse gemini request: %w", err)
+				wrapped["request"] = json.RawMessage(geminiReq)
+				wrappedBytes, err := json.Marshal(wrapped)
+				if err != nil {
+					return nil, "", fmt.Errorf("failed to wrap gemini request: %w", err)
 				}
-				wrapped["request"] = inner
-				wrappedBytes, _ := json.Marshal(wrapped)
 
 				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
 				if err != nil {
@@ -840,7 +834,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, "generateContent", geminiReq, req.Stream, PreOutputProtocolAnthropic, startTime)
 	attemptGuard.keepalive = StartGeminiUniqueCandidateKeepalive(c, account, req.Stream, attemptGuard.unique, attemptGuard.protocol)
 	defer func() {
-		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr)
+		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr, result)
 		attemptGuard.close()
 	}()
 
@@ -907,6 +901,13 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 					Message:            upstreamMsg,
 					Detail:             upstreamDetail,
 				})
+
+				// The second legacy stage turns tool results into text. Keep the
+				// structured receipt when this history contains attachments.
+				if signatureRetryStage > 0 && geminiHasToolResponseParts(geminiReq) {
+					resp.Body = io.NopCloser(bytes.NewReader(respBody))
+					break
+				}
 
 				var strippedClaudeBody []byte
 				stageName := ""
@@ -1160,7 +1161,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 		firstTokenMs = streamRes.firstTokenMs
 	} else {
 		if useUpstreamStream {
-			collected, usageObj, _, err := collectGeminiSSEObserved(resp.Body, true, nil)
+			collected, usageObj, _, err := collectGeminiSSEObserved(resp.Body, true, func(payload []byte) { attemptGuard.observeFacts(payload, "sse") })
 			err = completeGeminiResponse(resp, err)
 			if err != nil {
 				classified := nonstreamReadError(ctx, resp, err)
@@ -1182,7 +1183,7 @@ func (s *GeminiMessagesCompatService) Forward(ctx context.Context, c *gin.Contex
 				c.JSON(http.StatusOK, claudeResp)
 			}
 			usage = usageObj2
-			if usageObj != nil && (usageObj.InputTokens > 0 || usageObj.OutputTokens > 0) {
+			if usageObj != nil && (usageObj.InputTokensPresent || usageObj.OutputTokensPresent || usageObj.CacheReadInputTokensPresent) {
 				usage = usageObj
 			}
 		} else {
@@ -1252,8 +1253,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		return nil, s.writeGoogleError(c, http.StatusNotFound, "Unsupported action: "+action)
 	}
 
-	// Some Gemini upstreams validate tool call parts strictly; ensure any `functionCall` part includes a
-	// `thoughtSignature` to avoid frequent INVALID_ARGUMENT 400s.
+	// Keep the existing native migration path for the first call of each step.
 	body = ensureGeminiFunctionCallThoughtSignatures(body)
 	countBody := body
 	if action == "countTokens" {
@@ -1354,12 +1354,11 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 					"model":   mappedModel,
 					"project": projectID,
 				}
-				var inner any
-				if err := json.Unmarshal(body, &inner); err != nil {
-					return nil, "", fmt.Errorf("failed to parse gemini request: %w", err)
+				wrapped["request"] = json.RawMessage(body)
+				wrappedBytes, err := json.Marshal(wrapped)
+				if err != nil {
+					return nil, "", fmt.Errorf("failed to wrap gemini request: %w", err)
 				}
-				wrapped["request"] = inner
-				wrappedBytes, _ := json.Marshal(wrapped)
 
 				upstreamReq, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, fullURL, wrappedBytes, GroupPromptGemini)
 				if err != nil {
@@ -1425,7 +1424,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, action, body, stream, "gemini", startTime)
 	attemptGuard.keepalive = StartGeminiUniqueCandidateKeepalive(c, account, stream, attemptGuard.unique, attemptGuard.protocol)
 	defer func() {
-		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr)
+		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr, result)
 		attemptGuard.close()
 	}()
 
@@ -1714,6 +1713,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 		if useUpstreamStream {
 			var best geminiResponseSignal
 			collected, usageObj, stats, err := collectGeminiSSEObserved(resp.Body, isOAuth, func(rawBytes []byte) {
+				attemptGuard.observeFacts(rawBytes, "sse")
 				if sig, ok := detectGeminiResponseSignal(rawBytes); ok && sig.Kind > best.Kind {
 					best = sig
 				}
@@ -2284,11 +2284,12 @@ func (s *GeminiMessagesCompatService) handleNonStreamingResponse(c *gin.Context,
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)
 	}
+	geminiAttemptOf(resp).observeFacts(unwrappedBody, "json")
 	observer.ObserveGemini(unwrappedBody)
 	observeGeminiImageOutputs(c, unwrappedBody)
 
 	var geminiResp map[string]any
-	if err := json.Unmarshal(unwrappedBody, &geminiResp); err != nil {
+	if err := decodeOpenAIJSONUseNumber(unwrappedBody, &geminiResp); err != nil {
 		return nil, s.writeClaudeError(c, http.StatusBadGateway, "upstream_error", "Failed to parse upstream response")
 	}
 
@@ -2420,7 +2421,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 		observeGeminiImageOutputs(c, unwrappedBytes)
 
 		var geminiResp map[string]any
-		if err := json.Unmarshal(unwrappedBytes, &geminiResp); err != nil {
+		if err := decodeOpenAIJSONUseNumber(unwrappedBytes, &geminiResp); err != nil {
 			continue
 		}
 
@@ -2522,7 +2523,8 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 				}
 
 				// If we receive streamed tool args in pieces, keep a single tool block open and emit deltas.
-				if openToolIndex >= 0 && openToolName != name {
+				callID, _ := fc["id"].(string)
+				if openToolIndex >= 0 && (openToolName != name || (callID != "" && callID != openToolID)) {
 					toolArguments = append(toolArguments, seenToolJSON)
 					writeSSE(c.Writer, "content_block_stop", map[string]any{
 						"type":  "content_block_stop",
@@ -2534,21 +2536,17 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 				}
 
 				if openToolIndex < 0 {
-					openToolID = "toolu_" + randomHex(8)
+					toolBlock := geminiToolUseBlock(fc, name, map[string]any{})
+					openToolID = toolBlock["id"].(string)
 					openToolIndex = nextBlockIndex
 					openToolName = name
 					nextBlockIndex++
 					sawToolUse = true
 
 					writeSSE(c.Writer, "content_block_start", map[string]any{
-						"type":  "content_block_start",
-						"index": openToolIndex,
-						"content_block": map[string]any{
-							"type":  "tool_use",
-							"id":    openToolID,
-							"name":  name,
-							"input": map[string]any{},
-						},
+						"type":          "content_block_start",
+						"index":         openToolIndex,
+						"content_block": toolBlock,
 					})
 				}
 
@@ -2736,11 +2734,11 @@ func collectGeminiSSEObserved(body io.Reader, isOAuth bool, observe func(rawByte
 						innerBytes, err := unwrapGeminiResponse([]byte(payload))
 						if err == nil {
 							rawBytes = innerBytes
-							_ = json.Unmarshal(innerBytes, &parsed)
+							_ = decodeOpenAIJSONUseNumber(innerBytes, &parsed)
 						}
 					} else {
 						rawBytes = []byte(payload)
-						_ = json.Unmarshal(rawBytes, &parsed)
+						_ = decodeOpenAIJSONUseNumber(rawBytes, &parsed)
 					}
 					if len(rawBytes) > 0 {
 						stats.dataEvents++
@@ -2963,6 +2961,7 @@ func (s *GeminiMessagesCompatService) handleNativeNonStreamingResponse(c *gin.Co
 	if observer == nil {
 		observer = beginUpstreamResponseModelObservation(c)
 	}
+	geminiAttemptOf(resp).observeFacts(respBody, "json")
 	observer.ObserveGemini(respBody)
 	observeGeminiImageOutputs(c, respBody)
 	if sig, ok := detectGeminiResponseSignalInBody(respBody); ok {
@@ -3264,16 +3263,11 @@ func convertGeminiToClaudeMessage(geminiResp map[string]any, originalModel strin
 								if err := apicompat.ValidateToolArguments("function", raw, true, false); err != nil {
 									return nil, usage, err
 								}
-								if err := json.Unmarshal([]byte(raw), &args); err != nil {
+								if err := decodeOpenAIJSONUseNumber([]byte(raw), &args); err != nil {
 									return nil, usage, err
 								}
 							}
-							contentBlocks = append(contentBlocks, map[string]any{
-								"type":  "tool_use",
-								"id":    "toolu_" + randomHex(8),
-								"name":  name,
-								"input": args,
-							})
+							contentBlocks = append(contentBlocks, geminiToolUseBlock(fc, name, args))
 						}
 					}
 				}
@@ -3564,58 +3558,6 @@ func nextGeminiDailyResetUnix() *int64 {
 	return &ts
 }
 
-func ensureGeminiFunctionCallThoughtSignatures(body []byte) []byte {
-	// Fast path: only run when functionCall is present.
-	if !bytes.Contains(body, []byte(`"functionCall"`)) {
-		return body
-	}
-
-	var payload map[string]any
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return body
-	}
-
-	contentsAny, ok := payload["contents"].([]any)
-	if !ok || len(contentsAny) == 0 {
-		return body
-	}
-
-	modified := false
-	for _, c := range contentsAny {
-		cm, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-		partsAny, ok := cm["parts"].([]any)
-		if !ok || len(partsAny) == 0 {
-			continue
-		}
-		for _, p := range partsAny {
-			pm, ok := p.(map[string]any)
-			if !ok || pm == nil {
-				continue
-			}
-			if fc, ok := pm["functionCall"].(map[string]any); !ok || fc == nil {
-				continue
-			}
-			ts, _ := pm["thoughtSignature"].(string)
-			if strings.TrimSpace(ts) == "" {
-				pm["thoughtSignature"] = geminiDummyThoughtSignature
-				modified = true
-			}
-		}
-	}
-
-	if !modified {
-		return body
-	}
-	b, err := json.Marshal(payload)
-	if err != nil {
-		return body
-	}
-	return b
-}
-
 func extractGeminiFinishReason(geminiResp map[string]any) string {
 	if candidates, ok := geminiResp["candidates"].([]any); ok && len(candidates) > 0 {
 		if cand, ok := candidates[0].(map[string]any); ok {
@@ -3714,7 +3656,7 @@ func convertClaudeMessagesToGeminiGenerateContent(body []byte) ([]byte, error) {
 
 func convertClaudeMessagesToGeminiGenerateContentWithOptions(body []byte, opts geminiContentOptions) ([]byte, error) {
 	var req map[string]any
-	if err := json.Unmarshal(body, &req); err != nil {
+	if err := decodeOpenAIJSONUseNumber(body, &req); err != nil {
 		return nil, err
 	}
 
@@ -3743,38 +3685,7 @@ func convertClaudeMessagesToGeminiGenerateContentWithOptions(body []byte, opts g
 		out["generationConfig"] = generationConfig
 	}
 
-	stripGeminiFunctionIDs(out)
 	return json.Marshal(out)
-}
-
-func stripGeminiFunctionIDs(req map[string]any) {
-	// Defensive cleanup: some upstreams reject unexpected `id` fields in functionCall/functionResponse.
-	contents, ok := req["contents"].([]any)
-	if !ok {
-		return
-	}
-	for _, c := range contents {
-		cm, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-		contentParts, ok := cm["parts"].([]any)
-		if !ok {
-			continue
-		}
-		for _, p := range contentParts {
-			pm, ok := p.(map[string]any)
-			if !ok {
-				continue
-			}
-			if fc, ok := pm["functionCall"].(map[string]any); ok && fc != nil {
-				delete(fc, "id")
-			}
-			if fr, ok := pm["functionResponse"].(map[string]any); ok && fr != nil {
-				delete(fr, "id")
-			}
-		}
-	}
 }
 
 func extractClaudeSystemText(system any) string {
@@ -3808,7 +3719,7 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 	}
 
 	out := make([]any, 0, len(arr))
-	for _, m := range arr {
+	for messageIndex, m := range arr {
 		mm, ok := m.(map[string]any)
 		if !ok {
 			continue
@@ -3829,7 +3740,8 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 			// 如果只有一个 block，不过滤空白（让上游 API 报错）
 			singleBlock := len(content) == 1
 
-			for _, block := range content {
+			firstCall := true
+			for blockIndex, block := range content {
 				bm, ok := block.(map[string]any)
 				if !ok {
 					continue
@@ -3850,32 +3762,36 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 					if strings.TrimSpace(id) != "" && strings.TrimSpace(name) != "" {
 						toolUseIDToName[id] = name
 					}
-					signature, _ := bm["signature"].(string)
-					signature = strings.TrimSpace(signature)
-					if signature == "" {
-						signature = geminiDummyThoughtSignature
+					call := map[string]any{"name": name, "args": bm["input"]}
+					if opts.ToolResponseMedia && id != "" {
+						call["id"] = id
 					}
-					parts = append(parts, map[string]any{
-						"thoughtSignature": signature,
-						"functionCall": map[string]any{
-							"name": name,
-							"args": bm["input"],
-						},
-					})
+					toolPart := map[string]any{"functionCall": call}
+					if signature, _ := bm["signature"].(string); strings.TrimSpace(signature) != "" {
+						toolPart["thoughtSignature"] = signature
+					} else if firstCall {
+						toolPart["thoughtSignature"] = geminiDummyThoughtSignature
+					}
+					firstCall = false
+					parts = append(parts, toolPart)
+				case "document":
+					part, err := geminiDocumentPart(bm, opts, fmt.Sprintf("messages[%d].content[%d]", messageIndex, blockIndex))
+					if err != nil {
+						return nil, err
+					}
+					for _, key := range []string{"title", "context"} {
+						if s, ok := bm[key].(string); ok && s != "" {
+							parts = append(parts, map[string]any{"text": s})
+						}
+					}
+					parts = append(parts, part)
 				case "tool_result":
-					toolUseID, _ := bm["tool_use_id"].(string)
-					name := toolUseIDToName[toolUseID]
-					if name == "" {
-						name = "tool"
+					id, _ := bm["tool_use_id"].(string)
+					part, err := geminiToolResultPart(bm, toolUseIDToName[id], opts, fmt.Sprintf("messages[%d].content[%d]", messageIndex, blockIndex))
+					if err != nil {
+						return nil, err
 					}
-					parts = append(parts, map[string]any{
-						"functionResponse": map[string]any{
-							"name": name,
-							"response": map[string]any{
-								"content": extractClaudeContentText(bm["content"]),
-							},
-						},
-					})
+					parts = append(parts, part)
 				case "image":
 					if src, ok := bm["source"].(map[string]any); ok {
 						if srcType, _ := src["type"].(string); srcType == "base64" {
@@ -3912,30 +3828,6 @@ func convertClaudeMessagesToGeminiContents(messages any, toolUseIDToName map[str
 		})
 	}
 	return out, nil
-}
-
-func extractClaudeContentText(v any) string {
-	switch t := v.(type) {
-	case string:
-		return t
-	case []any:
-		var sb strings.Builder
-		for _, part := range t {
-			pm, ok := part.(map[string]any)
-			if !ok {
-				continue
-			}
-			if pm["type"] == "text" {
-				if text, ok := pm["text"].(string); ok {
-					_, _ = sb.WriteString(text)
-				}
-			}
-		}
-		return sb.String()
-	default:
-		b, _ := json.Marshal(t)
-		return string(b)
-	}
 }
 
 func convertClaudeToolsToGeminiTools(tools any) []any {
@@ -4195,10 +4087,12 @@ func convertClaudeGenerationConfig(req map[string]any) map[string]any {
 	if mt, ok := asInt(req["max_tokens"]); ok && mt > 0 {
 		out["maxOutputTokens"] = mt
 	}
-	if temp, ok := req["temperature"].(float64); ok {
+	switch temp := req["temperature"].(type) {
+	case float64, json.Number:
 		out["temperature"] = temp
 	}
-	if topP, ok := req["top_p"].(float64); ok {
+	switch topP := req["top_p"].(type) {
+	case float64, json.Number:
 		out["topP"] = topP
 	}
 	if stopSeq, ok := req["stop_sequences"].([]any); ok && len(stopSeq) > 0 {
