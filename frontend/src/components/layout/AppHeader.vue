@@ -659,12 +659,14 @@ const fitSoon = (full: unknown = true) => {
     }, 0)
   })
 }
+// Each part on its own (sources compared one by one): one getter returning a new array fired on every update of the
+// page's bar, the same stamp and refresh handed again on each reload of a list page, and refitted it from scratch (F1).
 watch(
-  () => [title.value, state.stamp?.label, state.stamp?.tone, !!state.stamp, !!state.refresh, state.slots.scope, state.slots.filters, state.slots.actions],
+  [() => title.value, () => state.stamp?.label, () => state.stamp?.tone, () => !!state.stamp, () => !!state.refresh, () => state.slots.scope, () => state.slots.filters, () => state.slots.actions],
   () => fitSoon(true)
 )
 watch(
-  () => [state.stamp?.time, state.revision],
+  [() => state.stamp?.time, () => state.revision],
   () => fitSoon(false)
 )
 

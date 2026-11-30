@@ -313,4 +313,40 @@ describe('the floating bar', () => {
       width.mockRestore()
     }
   })
+
+  // Round 11, F1: the bar watched its content through a getter that returned a new array on each run, so every update
+  // of the page's bar (the same stamp and refresh handed again, as a list page does on each reload) refitted the bar from
+  // the unfolded state, reading its width in the frame of the new rows (43–221ms at 4x CPU on the admin usage page).
+  it('does not refit when the page hands the same content again', async () => {
+    let reads = 0
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('cbar__main')) reads++
+      return 0
+    })
+    let bar!: ReturnType<typeof createShellBar>
+    const Shell = defineComponent({
+      setup() {
+        bar = createShellBar()
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main')])
+      }
+    })
+    try {
+      const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+      mounted.push(w)
+      bar.state.title = 'Usage'
+      bar.state.stamp = { time: '21:40', label: 'Updated', tone: undefined } as never
+      bar.state.refresh = { onRefresh: () => {}, autoRefresh: false } as never
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      reads = 0
+      bar.state.stamp = { time: '21:40', label: 'Updated', tone: undefined } as never
+      bar.state.refresh = { onRefresh: () => {}, autoRefresh: true } as never
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(reads).toBe(0)
+    } finally {
+      width.mockRestore()
+    }
+  })
 })
