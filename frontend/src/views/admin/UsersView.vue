@@ -143,6 +143,7 @@
         >
           <UiSegmented
             size="sm"
+            class="seg--tone seg--state"
             :model-value="filters.status"
             :options="statusSegments"
             :aria-label="t('admin.users.columns.status')"
@@ -581,6 +582,7 @@ import UiChip from '@/components/ui/UiChip.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import '@/components/admin/tone.css'
 import type { MenuItem } from '@/components/ui/types'
 import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips.vue'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'

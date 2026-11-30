@@ -86,3 +86,18 @@
 .seg--proto:has(> .seg__opt[aria-checked='true'][data-value='https']) { --seg-o: var(--cat-3); --seg-o-ink: var(--cat-3-ink); }
 .seg--proto:has(> .seg__opt[aria-checked='true'][data-value='socks5']) { --seg-o: var(--cat-6); --seg-o-ink: var(--cat-6-ink); }
 .seg--proto:has(> .seg__opt[aria-checked='true'][data-value='socks5h']) { --seg-o: var(--cat-2); --seg-o-ink: var(--cat-2-ink); }
+
+/* 状态：value 是状态。正常 / 启用是绿，过期是琥珀，撤销是红；停用、禁用是中性（和表格里的状态胶囊一致） */
+.seg--state > .seg__opt:is([data-value='active'], [data-value='true']) { --o-ink: var(--ok-ink); }
+.seg--state > .seg__opt[data-value='expired'] { --o-ink: var(--warn-ink); }
+.seg--state > .seg__opt[data-value='revoked'] { --o-ink: var(--err-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true']:is([data-value='active'], [data-value='true'])) { --seg-o: var(--ok); --seg-o-ink: var(--ok-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true'][data-value='expired']) { --seg-o: var(--warn); --seg-o-ink: var(--warn-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true'][data-value='revoked']) { --seg-o: var(--err); --seg-o-ink: var(--err-ink); }
+.seg--state:has(> .seg__opt[aria-checked='true']:is([data-value='disabled'], [data-value='false'])) { --seg-o: var(--ink-3); --seg-o-ink: var(--ink-1); }
+
+/* 结果：成功是绿，失败是红（操作日志） */
+.seg--result > .seg__opt[data-value='true'] { --o-ink: var(--ok-ink); }
+.seg--result > .seg__opt[data-value='false'] { --o-ink: var(--err-ink); }
+.seg--result:has(> .seg__opt[aria-checked='true'][data-value='true']) { --seg-o: var(--ok); --seg-o-ink: var(--ok-ink); }
+.seg--result:has(> .seg__opt[aria-checked='true'][data-value='false']) { --seg-o: var(--err); --seg-o-ink: var(--err-ink); }

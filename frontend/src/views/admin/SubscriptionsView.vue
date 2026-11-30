@@ -97,7 +97,7 @@
               @clear="clearFilterUser"
             />
           </template>
-          <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
+          <UiSegmented :model-value="filters.status" size="sm" class="seg--tone seg--state" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
           <Select :model-value="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" :aria-label="t('admin.subscriptions.columns.group')" size="sm" class="ld-select ld-select--wide" data-test="subscription-group-filter" @update:model-value="setFilter('group_id', String($event ?? ''))" />
           <Select :model-value="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" :aria-label="t('admin.subscriptionsDesk.platform')" size="sm" class="ld-select" data-test="subscription-platform-filter" @update:model-value="setFilter('platform', String($event ?? ''))" />
           <template #tools>
@@ -536,6 +536,7 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import '@/components/admin/tone.css'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'

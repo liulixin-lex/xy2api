@@ -96,6 +96,19 @@ describe.each<Theme>(['light', 'dark'])('category hooks with the real CSS (%s)',
     expect(sameColor(textColor(opt('openai')), textColor(opt('anthropic')))).toBe(false)
   })
 
+  it('writes the state segments in the states\' colours, a disabled one neutral', async () => {
+    const w = mount(UiSegmented, {
+      props: { modelValue: '', options: [{ value: '', label: 'All' }, { value: 'active', label: 'Active' }, { value: 'expired', label: 'Expired' }, { value: 'disabled', label: 'Disabled' }] },
+      attrs: { class: 'seg--tone seg--state' },
+      attachTo: document.body
+    })
+    wrappers.push(w)
+    await paint()
+    expect(sameColor(textColor(w.get('.seg__opt[data-value="active"]').element), token('--ok-ink'))).toBe(true)
+    expect(sameColor(textColor(w.get('.seg__opt[data-value="expired"]').element), token('--warn-ink'))).toBe(true)
+    expect(sameColor(textColor(w.get('.seg__opt[data-value="disabled"]').element), token('--ink-2'))).toBe(true)
+  })
+
   it('writes the protocol segments in the protocols\' colours', async () => {
     const w = mount(UiSegmented, {
       props: { modelValue: '', options: [{ value: '', label: 'All' }, { value: 'http', label: 'HTTP' }, { value: 'socks5', label: 'SOCKS5' }] },
