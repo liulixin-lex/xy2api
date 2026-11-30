@@ -77,7 +77,7 @@ describe('MonitorDrawer', () => {
     const head = wrapper.get('[data-test="monitor-drawer-head"]')
     expect(head.find('[data-testid="monitor-figures"]').exists()).toBe(true)
     expect(head.get('[data-testid="monitor-availability"]').text()).toBe('97.50%')
-    expect(head.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--warn-display)')
+    expect(head.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--slow-ink)')
     expect(head.get('[data-testid="monitor-latency"]').text()).toBe('812ms')
     expect(head.get('[data-testid="monitor-ping"]').text()).toBe('monitorCommon.latencyEmpty')
     await flushPromises()

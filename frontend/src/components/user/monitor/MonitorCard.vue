@@ -1,5 +1,5 @@
 <template>
-  <article class="mc" :data-status="item.primary_status" data-testid="monitor-card">
+  <article class="mc" :data-status="item.primary_status" data-hover-float data-testid="monitor-card">
     <!-- The card opens its detail: one button laid over the whole card (under the strip, which reads its checks). -->
     <button type="button" class="mc-open" :aria-label="item.name" data-testid="monitor-card-open" @click="emit('click')"></button>
 

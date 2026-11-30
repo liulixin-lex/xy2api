@@ -137,7 +137,7 @@ describe('three readings: a small capital word over a large figure in the code f
     const wrapper = figures({ availabilityValue: 90, latencyMs: 12000, pingMs: 400 })
     expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--err-display)')
     expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-display)')
-    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--warn-display)')
+    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--slow-ink)')
     const none = figures({ availabilityValue: null, latencyMs: null, pingMs: undefined })
     for (const v of none.findAll('.mf-v')) {
       expect(v.text()).toBe('monitorCommon.latencyEmpty')

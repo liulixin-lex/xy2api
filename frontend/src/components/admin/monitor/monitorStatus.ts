@@ -18,10 +18,12 @@ export function monitorBand(status: Status): MonitorBand {
   return 'none'
 }
 
-/** The state capsule: a pale fill and words of the same hue (the pre-redesign status badge). */
+/** The state capsule: a pale fill and words of the same hue (the pre-redesign status badge). The middle band (warn:
+    degraded, a 95–99% availability, a middling latency) is slow, not a warning: the paler mint with its cyan-leaning
+    words (round 11, the owner: light green and blue lead, no amber; the coral warning is for what needs a person). */
 const PILL: Record<MonitorBand, string> = {
   ok: 'bg-(--ok-soft) text-(--ok-ink)',
-  warn: 'bg-(--warn-soft) text-(--warn-ink)',
+  warn: 'bg-(--slow-soft) text-(--slow-ink)',
   err: 'bg-(--err-soft) text-(--err-ink)',
   none: 'bg-(--tone-neutral-fill) text-(--tone-neutral-ink)',
 }
@@ -37,7 +39,7 @@ export const MONITOR_FILL: Record<MonitorBand, string> = {
 /** Words or a figure in the band's ink (an availability, a latency, a V2 rate). */
 export const MONITOR_INK: Record<MonitorBand, string> = {
   ok: 'text-(--ok-ink)',
-  warn: 'text-(--warn-ink)',
+  warn: 'text-(--slow-ink)',
   err: 'text-(--err-ink)',
   none: '',
 }
@@ -56,7 +58,7 @@ export function readingInk(band: MonitorBand): string {
     ink while fast (paintOk false) and is coloured only when slow or failing. No reading is the quiet ink. */
 export const MONITOR_DISPLAY: Record<MonitorBand, string> = {
   ok: 'text-(--ok-display)',
-  warn: 'text-(--warn-display)',
+  warn: 'text-(--slow-ink)',
   err: 'text-(--err-display)',
   none: 'is-none',
 }

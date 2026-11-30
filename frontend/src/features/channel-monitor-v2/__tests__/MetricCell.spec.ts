@@ -46,7 +46,7 @@ describe('MetricCell', () => {
     const warning = mount(MetricCell, {
       props: { label: '错误', value: '10%', detail: '1 次', band: 'warn' },
     })
-    expect(warning.find('strong').classes()).toContain('text-(--warn-display)')
+    expect(warning.find('strong').classes()).toContain('text-(--slow-ink)')
 
     const critical = mount(MetricCell, {
       props: { label: '错误', value: '50%', detail: '5 次', band: 'err' },

@@ -38,18 +38,23 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     expect(wrapper.classes()).not.toContain('paper')
   })
 
+  it('floats on hover as one clickable card (round 11: the shared hover-float hook)', () => {
+    const wrapper = mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 96.5, countdownSeconds: 30 } })
+    expect(wrapper.attributes()).toHaveProperty('data-hover-float')
+  })
+
   it('shows the state as a capsule, the provider as a tag in its platform colours, and each figure in its band', () => {
     const wrapper = mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 96.5, countdownSeconds: 30 } })
     const pill = wrapper.get('.mstate')
     expect(pill.attributes('data-band')).toBe('warn')
-    expect(pill.classes()).toContain('bg-(--warn-soft)')
+    expect(pill.classes()).toContain('bg-(--slow-soft)')
     // the dot takes the capsule's ink (monitorDesk.css: background-color: currentColor), so it reads 3:1+ on the wash
     expect(pill.get('i').classes()).toEqual([])
     expect(wrapper.get('.mc-mark').attributes('data-pf')).toBe('anthropic')
     // the readings are large (22px semibold): the bright display colour of their band; a fast latency stays plain
-    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--warn-display)') // 4.2 s: middling
+    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--slow-ink)') // 4.2 s: middling
     expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toEqual(['mf-v']) // 20 ms ping: fast, plain ink
-    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--warn-display)') // 96.5%
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--slow-ink)') // 96.5%
   })
 
   it('keeps an availability not loaded yet quiet', () => {

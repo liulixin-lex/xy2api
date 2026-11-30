@@ -16,7 +16,7 @@ describe('monitorStatus: the monitor pages colour a state, an availability, a la
     expect(monitorBand('error')).toBe('err')
     expect(monitorBand('')).toBe('none')
     expect(monitorPillClass('operational')).toBe('bg-(--ok-soft) text-(--ok-ink)')
-    expect(monitorPillClass('degraded')).toBe('bg-(--warn-soft) text-(--warn-ink)')
+    expect(monitorPillClass('degraded')).toBe('bg-(--slow-soft) text-(--slow-ink)')
     expect(monitorPillClass('error')).toBe('bg-(--err-soft) text-(--err-ink)')
     expect(monitorPillClass('')).toBe('bg-(--tone-neutral-fill) text-(--tone-neutral-ink)')
     expect(MONITOR_FILL[monitorBand('operational')]).toBe('bg-(--probe-ok)')

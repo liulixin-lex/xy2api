@@ -9,6 +9,7 @@
         type="button"
         role="radio"
         class="pd-cell pd-method"
+        data-hover-float
         :disabled="!method.available"
         :aria-checked="selected === method.type"
         :tabindex="tabStop === method.type ? 0 : -1"

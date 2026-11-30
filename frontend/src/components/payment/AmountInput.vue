@@ -10,6 +10,7 @@
           type="button"
           role="radio"
           class="pd-cell pd-amount__cell"
+          data-hover-float
           :class="{ 'has-bonus': quoteFor(amt).percent > 0 }"
           :aria-checked="modelValue === amt"
           :tabindex="quickTabStop === amt ? 0 : -1"
