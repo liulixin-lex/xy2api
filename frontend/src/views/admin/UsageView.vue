@@ -233,7 +233,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
@@ -1070,6 +1070,9 @@ const stepRequest = (dir: -1 | 1) => {
   if (next) openRow.value = next
 }
 
+let chartTimer = 0
+let unmounted = false
+
 onMounted(() => {
   void adminSettingsStore.fetch(true)
   applyRouteQueryFilters()
@@ -1079,9 +1082,17 @@ onMounted(() => {
   askEndpointStats()
   void reloadUsage()
   loadModelStats(modelDistributionSource.value, true)
-  window.setTimeout(() => {
-    void loadChartData().then(() => requestAnimationFrame(() => (insightMode.value = 'morph')))
+  chartTimer = window.setTimeout(() => {
+    chartTimer = 0
+    void loadChartData().then(() => {
+      if (!unmounted) requestAnimationFrame(() => (insightMode.value = 'morph'))
+    })
   }, 120)
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  window.clearTimeout(chartTimer)
 })
 
 watch(modelDistributionSource, (source) => {
