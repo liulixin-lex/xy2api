@@ -30,6 +30,11 @@
           </th>
           <th rowspan="2" class="pz-th pz-th--rate pz-sep-l">
             {{ t('modelPlaza.table.rate') }}
+            <!-- 卡片内各行倍率相同:只在表头写一次 -->
+            <span v-if="sharedRate" class="pz-th__rate" data-shared-rate>
+              <span v-if="sharedRate.was != null" class="pz-rate pz-rate--was">{{ rateText(sharedRate.was) }}</span>
+              <span class="pz-rate" :class="[{ 'pz-rate--own': sharedRate.own }, rateBandClass(sharedRate.value)]">{{ rateText(sharedRate.value) }}</span>
+            </span>
           </th>
         </tr>
         <tr class="pz-subhead">
@@ -178,21 +183,19 @@
             />
           </td>
 
-          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率) -->
+          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率)。
+               各行相同时只写在表头,格子只留给读屏 -->
           <td class="pz-td pz-td--rate pz-sep-l">
-            <span
-              v-if="period"
-              class="pz-rate pz-rate--own"
-              :class="rateBandClass(periodRate(period))"
-              :title="t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate, multiplier: period.multiplier })"
-              >{{ rateText(periodRate(period)) }}</span
-            >
-            <span v-else-if="usesIndependentMediaRate(m)" class="pz-rate" :class="rateBandClass(requestRate(m))">{{ rateText(requestRate(m)) }}</span>
-            <template v-else-if="hasCustomRate">
-              <span class="pz-rate pz-rate--was">{{ rateText(rateMultiplier) }}</span>
-              <span class="pz-rate pz-rate--own" :class="rateBandClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
+            <span v-if="sharedRate" class="sr-only">{{ rateText(sharedRate.value) }}</span>
+            <template v-else>
+              <span v-if="rateCell(m, period).was != null" class="pz-rate pz-rate--was">{{ rateText(rateCell(m, period).was!) }}</span>
+              <span
+                class="pz-rate"
+                :class="[{ 'pz-rate--own': rateCell(m, period).own }, rateBandClass(rateCell(m, period).value)]"
+                :title="rateCell(m, period).title"
+                >{{ rateText(rateCell(m, period).value) }}</span
+              >
             </template>
-            <span v-else class="pz-rate" :class="rateBandClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
           </td>
         </tr>
       </tbody>
@@ -323,6 +326,44 @@ const rows = computed<PlazaRow[]>(() =>
 function periodRate(period: PlazaTimePricingPeriod): number {
   return Math.round(effectiveRate.value * period.multiplier * 1000) / 1000
 }
+
+/**
+ * 一行的折扣倍率:时段行 = 生效倍率 × 时段倍率(带说明);生图/视频独立倍率行 = 独立倍率;
+ * 用户专属倍率 ≠ 默认时 = 专属倍率,并划线写出原倍率;否则 = 分组倍率。
+ */
+interface RateCell {
+  value: number
+  /** 划线的原倍率(专属倍率行) */
+  was: number | null
+  /** 本行自己的倍率(时段、专属):正色 */
+  own: boolean
+  title?: string
+}
+function rateCell(m: PlazaModel, period: PlazaTimePricingPeriod | null): RateCell {
+  if (period) {
+    return {
+      value: periodRate(period),
+      was: null,
+      own: true,
+      title: t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate.value, multiplier: period.multiplier })
+    }
+  }
+  if (usesIndependentMediaRate(m)) return { value: requestRate(m), was: null, own: false }
+  if (hasCustomRate.value) return { value: effectiveRate.value, was: props.rateMultiplier, own: true }
+  return { value: effectiveRate.value, was: null, own: false }
+}
+
+/**
+ * 卡片内每一行的倍率都相同(值、划线、说明都一样)时,这一列只在表头写一次,格子里不再重复(第十一轮 F2);
+ * 有一行不同就照旧每行写。列本身保留。
+ */
+const sharedRate = computed<RateCell | null>(() => {
+  const cells = rows.value.map((r) => rateCell(r.model, r.period))
+  const [first] = cells
+  if (!first) return null
+  const same = (c: RateCell) => c.value === first.value && c.was === first.was && c.own === first.own && c.title === first.title
+  return cells.every(same) ? first : null
+})
 
 /** 实付价 = 渠道单价 × 生效倍率(时段行再乘时段倍率),按 $/1M token 展示。 */
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
@@ -554,7 +595,9 @@ function trimZero(n: number): string {
 .pz-row:hover { background: var(--surface-hover); }
 .pz-td { padding: 10px 12px; vertical-align: middle; text-align: right; font-family: var(--font-num); white-space: nowrap; }
 .pz-td--model { padding: 10px 16px 10px 20px; text-align: left; font-family: var(--font-ui); white-space: normal; }
-.pz-td--rate { padding: 10px 20px 10px 12px; font-size: 13px; }
+/* The cell holds the screen reader's copy of a shared rate (.sr-only, absolutely placed): it is that copy's containing
+   block, so the copy stays inside the table's sideways scroller instead of widening the page (round 11 F2). */
+.pz-td--rate { position: relative; padding: 10px 20px 10px 12px; font-size: 13px; }
 .pz-td--cache { color: var(--ink-1); }
 .pz-paid { font-weight: var(--fw-strong); color: var(--ink-1); }
 .pz-official { font-size: 13px; color: var(--ink-2); }
@@ -599,6 +642,8 @@ function trimZero(n: number): string {
 .pz-suffix { margin-left: 4px; font-size: 13px; }
 .pz-none { color: var(--ink-3); }
 
+/* A rate every row shares sits once under the column's label, in the figures' own voice and size. */
+.pz-th__rate { display: block; margin-top: 2px; font-family: var(--font-num); font-size: 13px; letter-spacing: 0; white-space: nowrap; }
 .pz-rate { font-weight: var(--fw-strong); color: var(--ink-2); }
 .pz-rate--own { color: var(--ink-1); }
 .pz-rate--was { margin-right: 4px; font-weight: 400; color: var(--ink-3); text-decoration: line-through; }
