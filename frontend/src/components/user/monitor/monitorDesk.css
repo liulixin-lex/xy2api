@@ -138,7 +138,7 @@
   height: 36px;
   flex: none;
   place-items: center;
-  border-radius: calc(var(--r-struct) - 2px);
+  border-radius: var(--r-inner);
   background: var(--pf-fill, var(--tone-neutral-fill));
   color: var(--pf-ink, var(--ink-2));
 }
