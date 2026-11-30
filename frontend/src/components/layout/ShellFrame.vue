@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :data-settling="settled ? undefined : ''">
     <!-- The far layer sits below the app (z-index 0 under the app's 1), as in the prototype: inside the app it would
          cover the page's unpositioned blocks. -->
     <AmbientBackdrop />
@@ -52,6 +52,31 @@ const entrance = usePageEntrance(mainRef)
 const isAdmin = computed(() => authStore.canAccessAdmin)
 
 provide(SHELL_BAR_KEY, createShellBar())
+
+// The first frame's geometry (round 11, M; P2's report §6.3). The sidebar's entries, the brand and the bar's tools
+// depend on the site's public settings. The production server writes them into the page (window.__APP_CONFIG__), so
+// they are there for the first frame; without them (the dev and preview servers, or a page served without them) they
+// arrived a request later and moved the sidebar's sections and the bar's tools by 114–152px on every load. Until the
+// settings are in, those parts are laid out but not shown (visibility only: nothing moves when they appear, and their
+// own changes in the meantime are not layout shifts), at most SETTLE_MS.
+const SETTLE_MS = 1200
+const settled = ref(appStore.publicSettingsLoaded || (typeof window !== 'undefined' && !!window.__APP_CONFIG__))
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+if (!settled.value) {
+  const stop = watch(
+    () => appStore.publicSettingsLoaded,
+    (loaded) => {
+      if (!loaded) return
+      settled.value = true
+      clearTimeout(settleTimer)
+      stop()
+    }
+  )
+  settleTimer = setTimeout(() => {
+    settled.value = true
+    stop()
+  }, SETTLE_MS)
+}
 
 // The frame stays mounted while the router moves between the pages that sit in it (App.vue, meta.shell): only the page
 // in <main> changes. Each such page's <AppLayout> reports itself here once mounted, and its sections come in then. The
@@ -126,7 +151,15 @@ onBeforeUnmount(() => {
   finishSidebarSlide()
   observer?.disconnect()
   clearTimeout(relayoutTimer)
+  clearTimeout(settleTimer)
 })
 
 defineExpose({ replayTour })
 </script>
+
+<style>
+/* See `settled` above: the parts that depend on the public settings wait for them, in place. */
+.app-shell[data-settling] :is(.sidebar__head, .sidebar__nav, .tbar) {
+  visibility: hidden;
+}
+</style>

@@ -288,6 +288,9 @@ describe('the page under a modal layer', () => {
     vi.advanceTimersByTime(PAGE_INERT_DELAY_MS)
     expect(app.inert).toBe(true)
     dialog.close()
+    // released two frames later, once the exit has started
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
     expect(app.inert).toBe(false)
 
     // Closed before its entrance was over: the page never turns inert
@@ -307,5 +310,49 @@ describe('the page under a modal layer', () => {
     expect(app.inert).toBe(true)
     dialog.close()
     expect(app.inert).toBe(false)
+  })
+})
+
+describe('the page under a modal layer · closing', () => {
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+  afterEach(() => {
+    delete proto.animate
+    delete document.documentElement.dataset.motion
+  })
+
+  it('stops being inert two frames after the close, and focus goes back to the opener then', async () => {
+    const { PAGE_INERT_DELAY_MS } = await import('../overlayStack')
+    vi.useFakeTimers()
+    proto.animate = () => ({ cancel() {} })
+    document.documentElement.dataset.motion = 'full'
+    const app = page()
+    // jsdom does not reflect inert to the attribute (Chrome does): what makes the page unfocusable here
+    Object.defineProperty(app, 'inert', {
+      configurable: true,
+      get() {
+        return app.hasAttribute('inert')
+      },
+      set(v: boolean) {
+        app.toggleAttribute('inert', !!v)
+      }
+    })
+    const opener = button(app, 'open')
+    opener.focus()
+    const dialog = layer('dialog')
+    dialog.open()
+    dialog.panel.focus()
+    vi.advanceTimersByTime(PAGE_INERT_DELAY_MS)
+    expect(app.inert).toBe(true)
+    dialog.close()
+    // The exit starts first: the page is still inert, focus still on the leaving panel
+    expect(app.inert).toBe(true)
+    expect(document.activeElement).toBe(dialog.panel)
+    vi.advanceTimersToNextFrame()
+    expect(app.inert).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(app.inert).toBe(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(document.activeElement).toBe(opener)
   })
 })
