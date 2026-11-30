@@ -8,7 +8,7 @@ const ALNUM = /[A-Za-z0-9]/
 
 /**
  * A group's pill text: its alias; or when it has none, its name whole when the name fits the pill as an alias would
- * ("探3", "K图", "02"; round 10: a short name keeps its letters and digits beside its Chinese); or else the first two
+ * ("测5", "Q画", "07"; round 10: a short name keeps its letters and digits beside its Chinese); or else the first two
  * Chinese characters of its name, or its first three letters and digits ("Gemini Ultra" → "Gem"). The tip card has
  * the whole name.
  */

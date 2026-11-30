@@ -515,12 +515,12 @@ describe('AccountGroupPills', () => {
     expect(document.getElementById('sq-tip')!.hidden).toBe(true)
   })
 
-  // Round 10: a short name is written whole ("探3", not "探"); a pill without a dot takes its platform's wash and ink, one
+  // Round 10: a short name is written whole ("测5", not "测"); a pill without a dot takes its platform's wash and ink, one
   // with a dot stays neutral, the dot its colour.
   it('writes a short group name whole, and colours a pill without a dot by its platform', () => {
-    const groups = [{ id: 1, name: '探3', platform: 'anthropic', status: 'active' }, { id: 2, name: 'K图', platform: 'gemini', status: 'active' }] as AdminGroup[]
+    const groups = [{ id: 1, name: '测5', platform: 'anthropic', status: 'active' }, { id: 2, name: 'Q画', platform: 'gemini', status: 'active' }] as AdminGroup[]
     const plain = mount(AccountGroupPills, { props: { account: { id: 7, name: 'acc-7' } as never, groups, quality: null } })
-    expect(plain.findAll('[data-test="group-pill-text"]').map((el) => el.text())).toEqual(['探3', 'K图'])
+    expect(plain.findAll('[data-test="group-pill-text"]').map((el) => el.text())).toEqual(['测5', 'Q画'])
     expect(plain.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-pf'))).toEqual(['anthropic', 'gemini'])
     const dotted = mount(AccountGroupPills, { props: { account: { id: 7, name: 'acc-7' } as never, groups, quality } })
     expect(dotted.findAll('[data-test="group-pill"]').map((el) => el.attributes('data-pf'))).toEqual([undefined, undefined])

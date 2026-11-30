@@ -16,16 +16,16 @@ describe('pill text', () => {
 
   // Round 10 (T2): a short name is the pill's text whole, its digits and letters kept beside its Chinese.
   it('shows a name that fits the pill whole, mixed scripts included', () => {
-    expect(groupPillText({ name: '探3' })).toBe('探3')
-    expect(groupPillText({ name: '谷U' })).toBe('谷U')
-    expect(groupPillText({ name: 'K图' })).toBe('K图')
-    expect(groupPillText({ name: '02' })).toBe('02')
-    expect(groupPillText({ name: '降智' })).toBe('降智')
-    expect(groupPillText({ name: ' Guf ' })).toBe('Guf')
+    expect(groupPillText({ name: '测5' })).toBe('测5')
+    expect(groupPillText({ name: '林V' })).toBe('林V')
+    expect(groupPillText({ name: 'Q画' })).toBe('Q画')
+    expect(groupPillText({ name: '07' })).toBe('07')
+    expect(groupPillText({ name: '备线' })).toBe('备线')
+    expect(groupPillText({ name: ' Zyx ' })).toBe('Zyx')
   })
 
   it('abbreviates only a name too long for the pill', () => {
-    expect(groupPillText({ name: '探索3' })).toBe('探索')
+    expect(groupPillText({ name: '测试5' })).toBe('测试')
     expect(groupPillText({ name: 'GLM4' })).toBe('GLM')
   })
 
