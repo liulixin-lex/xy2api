@@ -180,11 +180,15 @@ const toItem = computed(() => {
   return to > props.total ? props.total : to
 })
 
+// The current page size is always one of the choices (round 11, from P3): a size the request or a saved preference
+// carries that the configured list lacks (12) would otherwise leave the select on its placeholder ("Select").
 const pageSizeSelectOptions = computed(() => {
+  const current = Number(props.pageSize)
   const options = Array.from(
     new Set([
       ...getConfiguredTablePageSizeOptions(),
-      normalizeTablePageSize(props.pageSize)
+      normalizeTablePageSize(props.pageSize),
+      ...(Number.isInteger(current) && current > 0 ? [current] : [])
     ])
   ).sort((a, b) => a - b)
 
