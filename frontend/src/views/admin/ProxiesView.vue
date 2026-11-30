@@ -273,6 +273,7 @@
     <BaseDialog :show="showCreateModal" :title="t('admin.proxies.createProxy')" width="normal" @close="closeCreateModal">
       <UiSegmented v-model="createMode" size="sm" class="px-mode" :options="createModeOptions" :aria-label="t('admin.proxies.createProxy')" data-test="proxy-create-mode" />
 
+      <SwapIn>
       <form v-if="createMode === 'standard'" id="create-proxy-form" class="fd space-y-4" @submit.prevent="handleCreateProxy">
         <div class="fd-row">
           <label class="input-label" for="px-create-name">{{ t('admin.proxies.name') }}</label>
@@ -341,6 +342,7 @@
           </div>
         </div>
       </div>
+      </SwapIn>
 
       <template #footer>
         <div class="flex justify-end gap-3">
@@ -516,6 +518,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'

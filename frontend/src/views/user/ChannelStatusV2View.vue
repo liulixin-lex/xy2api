@@ -135,6 +135,7 @@
           <UiSegmented v-model="activeTab" size="sm" :options="tabs" :aria-label="t('channelMonitorV2.tabs.aria')" data-testid="v2-tabs" />
         </div>
         <div class="v2-tabbody">
+          <SwapIn>
           <div v-if="activeTab === 'models'" class="v2-scroll">
             <table class="v2-table">
               <thead>
@@ -248,6 +249,7 @@
               </tbody>
             </table>
           </div>
+          </SwapIn>
 
           <div v-if="tabLoading" class="v2-state">{{ t('common.loading') }}</div>
           <div v-else-if="activeRowsEmpty" class="v2-state">
@@ -261,6 +263,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 /**
  * 渠道状态 V2 (batch 4 · 4D): the floating bar holds the range, how far the data reaches and refresh; the overview
  * paper the filters and view switches, the KPI band and the pulse matrix or trend; the breakdown paper the models,

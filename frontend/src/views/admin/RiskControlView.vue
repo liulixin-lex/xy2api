@@ -337,6 +337,7 @@
             </button>
           </div>
 
+          <SwapIn>
           <div v-if="activeSettingsTab === 'basic'" data-settings-tab="basic" role="tabpanel">
             <SettingsSection :title="t('admin.riskDesk.connection')">
               <SettingsRow :label="t('admin.riskControl.enabled')" :hint="t('admin.riskControl.enabledHint')" control="switch">
@@ -681,6 +682,7 @@
               </SettingsRow>
             </SettingsSection>
           </div>
+          </SwapIn>
         </div>
 
         <template #footer>
@@ -744,6 +746,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, toRaw } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

@@ -203,7 +203,7 @@
         <!-- Tab Content -->
         <form id="channel-form" @submit.prevent="handleSubmit" class="fd fd--wide flex-1 overflow-y-auto pt-4">
           <!-- Basic Settings Tab -->
-          <div v-show="activeTab === 'basic'" class="space-y-5">
+          <div v-show="activeTab === 'basic'" v-swap-in="activeTab" class="space-y-5">
             <!-- Name -->
             <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.name', 'Name') }} <span class="text-red-500">*</span></label>
@@ -296,6 +296,7 @@
             v-for="(section, sIdx) in form.platforms"
             :key="'tab-' + section.platform"
             v-show="section.enabled && activeTab === section.platform"
+            v-swap-in="activeTab"
             class="space-y-4"
           >
             <!-- Groups -->
@@ -617,6 +618,7 @@
 </template>
 
 <script setup lang="ts">
+import { vSwapIn } from '@/utils/swapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
