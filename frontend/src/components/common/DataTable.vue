@@ -114,7 +114,7 @@
           </template>
         </tr>
       </thead>
-      <tbody class="table-body bg-surface">
+      <tbody ref="bodyRef" class="table-body bg-surface">
         <!-- Loading skeleton: only while there is nothing to show yet -->
         <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border">
           <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-4', builtinSelectStickyClass]">
@@ -198,6 +198,8 @@ import type { Column } from './types'
 import Icon from '@/components/icons/Icon.vue'
 import DataTableRow, { DataTableWindow, type DataTableWindowState } from './DataTableRow'
 import { TABLE_REGION_KEY } from '@/components/layout/tableRegion'
+import { isNewResult } from '@/utils/resultSwap'
+import { motionAllowed } from '@/utils/interactionSpring'
 
 const { t } = useI18n()
 
@@ -507,6 +509,28 @@ const windowedHere = computed(() => tableRegion?.value === true)
 const hasRows = computed(() => (props.data?.length ?? 0) > 0)
 const showSkeleton = computed(() => props.loading && !hasRows.value)
 const refreshing = computed(() => props.loading && hasRows.value)
+
+// The swap (round 11, S-08 / S-20): when the rows that arrive are a new result (another page, filter or order) the
+// body fades in from .5 over 180ms, once, as a block; rows refreshed in place, or one coming in or going, change only
+// themselves. Opacity only (the rows are laid out at once, the scroll position and the bars stay put).
+const bodyRef = ref<HTMLElement | null>(null)
+let shownKeys: string[] = []
+const keysOf = (rows: readonly any[] | null | undefined) => (rows ?? []).map((row, i) => String(resolveRowKey(row, i)))
+onMounted(() => {
+  shownKeys = keysOf(props.data)
+})
+watch(
+  () => props.data,
+  (rows) => {
+    const keys = keysOf(rows)
+    const before = shownKeys
+    shownKeys = keys
+    const body = bodyRef.value
+    if (!body || !isNewResult(before, keys) || !motionAllowed() || typeof body.animate !== 'function') return
+    body.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+  },
+  { flush: 'post' }
+)
 
 const sortKey = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')

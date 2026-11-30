@@ -59,3 +59,47 @@ describe('DataTable reload with rows on screen', () => {
     expect(wrapper.find('[data-test="table-progress"]').exists()).toBe(false)
   })
 })
+
+describe('DataTable swapping in a new result (round 11)', () => {
+  const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: from + i, name: `Row ${from + i}` }))
+  function rig() {
+    stubViewport(true)
+    document.documentElement.dataset.motion = 'full'
+    const calls: Array<{ el: Element; frames: Keyframe[] }> = []
+    const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+    proto.animate = function (this: Element, frames: Keyframe[]) {
+      calls.push({ el: this, frames })
+      return { cancel() {} }
+    }
+    return {
+      calls,
+      done: () => {
+        delete proto.animate
+        delete document.documentElement.dataset.motion
+      }
+    }
+  }
+
+  it('fades the body in once for another page or order, never for the same rows refreshed', async () => {
+    const { calls, done } = rig()
+    const wrapper = mount(DataTable, { props: { columns, data: rows(1, 10), rowKey: 'id' } })
+    await wrapper.vm.$nextTick()
+    const body = wrapper.get('tbody').element
+
+    await wrapper.setProps({ data: rows(1, 10).map((r) => ({ ...r, name: r.name + '!' })) })
+    expect(calls).toHaveLength(0)
+
+    await wrapper.setProps({ data: rows(11, 10) })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].el).toBe(body)
+    expect(calls[0].frames).toEqual([{ opacity: 0.5 }, { opacity: 1 }])
+
+    await wrapper.setProps({ data: rows(11, 10).reverse() })
+    expect(calls).toHaveLength(2)
+
+    document.documentElement.dataset.motion = 'reduce'
+    await wrapper.setProps({ data: rows(30, 10) })
+    expect(calls).toHaveLength(2)
+    done()
+  })
+})
