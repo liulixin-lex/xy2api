@@ -43,8 +43,9 @@ describe('touch targets', () => {
   it('bar: its own tools are 40px, 8px apart', () => {
     const source = read('layout/AppHeader.vue')
     expect(source).toContain('class="tbar header-tools"')
-    // search, docs, model plaza, balance, appearance
-    expect(source.match(/class="tool [^"]*header-hit"/g)).toHaveLength(5)
+    // search, docs, model plaza, balance, appearance, and the account button (round 11, A0 M-07: it was 36×34)
+    expect(source.match(/class="tool [^"]*header-hit"/g)).toHaveLength(6)
+    expect(source).toContain('class="tool tool--avatar header-hit"')
     expect(px(touchRule(source, '.header-tools'), 'gap')).toBe(8)
     const hit = touchRule(source, '.header-hit')
     expect(px(hit, 'min-width')).toBeGreaterThanOrEqual(40)

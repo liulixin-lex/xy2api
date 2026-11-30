@@ -1,8 +1,8 @@
 // Open dialogs, drawers and popovers, in opening order (design spec 0.2).
 // - A newly opened (or reused) layer is drawn above every open one, so the layer on top on screen is the one that
 //   owns focus and Escape.
-// - Below the topmost modal layer, the page (#app) and every lower layer are inert; the body is scroll-locked while
-//   a modal layer is open. Non-modal layers (popovers) neither lock nor make anything inert.
+// - Below the topmost modal layer, the page (#app) and every lower layer are inert (the page once the layer's entrance
+//   has played, see setPageInert); the body is scroll-locked while a modal layer is open. Non-modal layers (popovers) neither lock nor make anything inert.
 // - When the top layer closes, focus goes to: its opener if still usable in the new top layer (or in the page when
 //   no layer is left); else the element with the same data-* attributes there; else the new top layer's panel;
 //   with no layer left, the element that opened the first layer from the page. A layer reused from inside itself
@@ -168,9 +168,36 @@ export function syncOverlays() {
     const root = layer.root()
     if (root) root.inert = index < topModal
   })
-  const app = document.getElementById('app')
-  if (app) app.inert = topModal >= 0
+  setPageInert(topModal >= 0)
   document.body.classList.toggle('modal-open', topModal >= 0)
+}
+
+/*
+ * The page under a modal layer (round 11, M). Turning #app inert restyles every element in it: measured on the
+ * production build with 4x CPU, 196–282ms on the usage page (9.8k elements) and 63–80ms on the accounts page, about a
+ * quarter of that unthrottled; done as the layer opened, that work landed in the click's own frame and stalled the
+ * layer's entrance. While the entrance plays the layer already holds the page off (its scrim takes the pointer, its
+ * Tab trap the keyboard, aria-modal the reader), so the page turns inert once the entrance is over. With reduced
+ * motion, or where nothing animates, it turns inert at once; it always stops being inert at once when the last
+ * modal layer goes.
+ */
+export const PAGE_INERT_DELAY_MS = 320
+let pageInertTimer: ReturnType<typeof setTimeout> | undefined
+
+function setPageInert(on: boolean) {
+  const app = document.getElementById('app')
+  clearTimeout(pageInertTimer)
+  pageInertTimer = undefined
+  if (!app || app.inert === on) return
+  const animated = typeof app.animate === 'function' && document.documentElement.dataset.motion !== 'reduce' && !document.documentElement.hasAttribute('data-static')
+  if (!on || !animated) {
+    app.inert = on
+    return
+  }
+  pageInertTimer = setTimeout(() => {
+    pageInertTimer = undefined
+    if (layers.some((layer) => layer.modal)) app.inert = true
+  }, PAGE_INERT_DELAY_MS)
 }
 
 /**
