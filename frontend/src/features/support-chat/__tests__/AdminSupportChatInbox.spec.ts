@@ -323,3 +323,30 @@ describe('admin chat inbox', () => {
     wrapper.unmount()
   })
 })
+
+describe('admin chat inbox layout (review 11)', () => {
+  // P3-01's rail on the chat side: one sheet, the actions closing it.
+  it('keeps the chat facts, the user and the actions on one sheet, the actions last', async () => {
+    mocks.route!.query = { tab: 'chats', chat: '7' }
+    const wrapper = mount(AdminSupportChatInbox, { global: { stubs } })
+    await flushPromises()
+    const rail = wrapper.get('[data-testid="chat-inbox-rail"]')
+    expect(rail.classes()).toEqual(expect.arrayContaining(['paper', 'td-rail--sheet']))
+    expect(rail.findAll('.paper')).toHaveLength(0)
+    expect(rail.findAll(':scope > .td-sec').map((s) => s.attributes('data-testid'))).toEqual(['chat-facts', 'ticket-user', 'chat-actions'])
+  })
+
+  // P3-04: with no chat the list takes its content's height (a phone showed a tall empty paper); the reserved height
+  // returns once there are rows to scroll.
+  it('reserves the list height only while there are chats or they are loading', async () => {
+    mocks.listAdminChats.mockResolvedValue(listOf())
+    const wrapper = mount(AdminSupportChatInbox, { global: { stubs } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="chat-inbox-empty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="chat-inbox-list"]').classes()).not.toContain('min-h-[24rem]')
+    mocks.listAdminChats.mockResolvedValue(listOf(chat(7)))
+    await wrapper.findAll('[data-testid="chat-filter"]')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="chat-inbox-list"]').classes()).toContain('min-h-[24rem]')
+  })
+})

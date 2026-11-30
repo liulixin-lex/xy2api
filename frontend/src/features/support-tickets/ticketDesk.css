@@ -257,3 +257,40 @@
   color: var(--ink-2);
   font-size: var(--fs-small);
 }
+
+/* Round 11 (P3-01): the staff's rail (the ticket detail's and the chat inbox's) as one matte sheet instead of a stack
+   of cards: the paper is the rail, its parts (.td-sec: the facts, the user, the actions) follow each other under a 1px
+   hairline that fades out at both ends, and the actions close the sheet in one row with the delete at its end. The
+   user's own ticket page keeps its cards (it does not use these classes). */
+:is(.td-rail, .sci-rail).paper.td-rail--sheet {
+  gap: 0;
+  margin-top: 0;
+}
+@media (min-width: 1024px) {
+  .td-rail.td-rail--sheet {
+    position: sticky;
+  }
+}
+.td-rail--sheet > .td-sec {
+  position: relative;
+}
+.td-rail--sheet > .td-sec + .td-sec::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: var(--cell-pad-x, 20px);
+  left: var(--cell-pad-x, 20px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 18%, var(--line-strong) 82%, transparent);
+  pointer-events: none;
+}
+.td-acts--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px var(--cell-pad-x, 20px) 14px;
+}
+.td-acts__end {
+  margin-left: auto;
+}

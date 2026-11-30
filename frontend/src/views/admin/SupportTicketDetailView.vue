@@ -42,9 +42,10 @@
           </div>
         </section>
 
-        <!-- The rail: the ticket's facts, the user, the ticket's actions. -->
-        <aside class="td-rail">
-          <section class="paper" data-testid="ticket-facts"><div class="td-facts">
+        <!-- The rail (review 11): one matte sheet, not three cards. The ticket's facts, the user, then the actions at its
+             end, each a section under a hairline that fades at both ends. -->
+        <aside class="paper td-rail td-rail--sheet" data-testid="ticket-rail">
+          <div class="td-sec td-facts" data-testid="ticket-facts">
             <h3 class="dsec__title">{{ t('supportTickets.columns.ticket') }}</h3>
             <!-- The status is the bar's (it stays in view while the thread scrolls), not repeated here. -->
             <dl class="ld-kv td-kv">
@@ -56,13 +57,13 @@
                 <small class="td-small">{{ detail.ticket.last_message_role === 'user' ? t('supportTickets.admin.lastFromUser') : t('supportTickets.admin.lastFromAdmin') }}</small>
               </dd>
             </dl>
-          </div></section>
+          </div>
           <AdminSupportUserCard :user="user" :user-id="detail.ticket.user_id" />
-          <section v-if="canManage" class="paper"><div class="td-acts">
-            <UiButton v-if="!closed && detail.ticket.status !== 'processing'" variant="secondary" :disabled="busy" :label="t('supportTickets.admin.markProcessing')" data-testid="ticket-mark-processing" @click="setStatus('processing')" />
-            <UiButton v-if="!closed" variant="secondary" :disabled="busy" :label="t('supportTickets.admin.close')" data-testid="ticket-close" @click="setStatus('closed')" />
-            <UiButton variant="ghost" icon="trash" class="td-danger" :disabled="busy" :label="t('supportTickets.admin.delete')" data-testid="ticket-delete" @click="confirmDelete = true" />
-          </div></section>
+          <div v-if="canManage" class="td-sec td-acts td-acts--row" data-testid="ticket-actions">
+            <UiButton v-if="!closed && detail.ticket.status !== 'processing'" variant="secondary" size="sm" :disabled="busy" :label="t('supportTickets.admin.markProcessing')" data-testid="ticket-mark-processing" @click="setStatus('processing')" />
+            <UiButton v-if="!closed" variant="secondary" size="sm" :disabled="busy" :label="t('supportTickets.admin.close')" data-testid="ticket-close" @click="setStatus('closed')" />
+            <UiButton variant="ghost" size="sm" icon="trash" class="td-danger td-acts__end" :disabled="busy" :label="t('supportTickets.admin.delete')" data-testid="ticket-delete" @click="confirmDelete = true" />
+          </div>
         </aside>
       </div>
     </div>
