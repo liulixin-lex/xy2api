@@ -146,24 +146,11 @@ describe('useAppearance · theme', () => {
     expect(html().dataset.theme).toBe('light')
   })
 
-  it('cross-fades colours for 300ms only when the effective theme changes and motion is on', () => {
-    vi.useFakeTimers()
-    installMedia({ [DARK]: true })
+  it('applies a new theme without starting transitions on every descendant', () => {
+    installMedia()
     const a = useAppearance()
-
-    // system (dark) -> dark: same look, no fade
     a.setTheme('dark')
-    expect(html().classList.contains('theme-anim')).toBe(false)
-
-    a.setTheme('light')
-    expect(html().classList.contains('theme-anim')).toBe(true)
-    vi.advanceTimersByTime(299)
-    expect(html().classList.contains('theme-anim')).toBe(true)
-    vi.advanceTimersByTime(1)
-    expect(html().classList.contains('theme-anim')).toBe(false)
-
-    a.setMotionGlass('reduce')
-    a.setTheme('dark')
+    expect(html().dataset.theme).toBe('dark')
     expect(html().classList.contains('theme-anim')).toBe(false)
   })
 

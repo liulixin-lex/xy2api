@@ -2,6 +2,7 @@
   <div
     ref="root"
     class="seg"
+    data-spring-thumb
     :class="{ 'seg--sm': size === 'sm' }"
     role="radiogroup"
     :aria-label="ariaLabel"
@@ -33,7 +34,7 @@
  * a press squeezes it. ←/→ move the choice; a disabled option is skipped and only reports the click.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { moveSegThumb } from '@/utils/liquidGlass'
+import { createSpring } from '@/utils/interactionSpring'
 import { isMotionReduced } from '@/composables/useAppearance'
 import type { SegmentedOption } from './types'
 
@@ -57,7 +58,7 @@ const emit = defineEmits<{
 const root = ref<HTMLElement | null>(null)
 const thumb = ref<HTMLElement | null>(null)
 let placed: { x: number; w: number } | null = null
-let slide: Animation | null = null
+const slide = createSpring()
 let observer: ResizeObserver | null = null
 
 const isOn = (op: SegmentedOption<T>) => op.value === props.modelValue
@@ -103,14 +104,13 @@ function place(animate: boolean) {
   th.style.width = `${w}px`
   th.style.transform = `translateX(${x}px)`
   placed = { x, w }
-  if (!animate || !prev || (prev.x === x && prev.w === w) || isMotionReduced() || typeof th.animate !== 'function') return
-  slide?.cancel()
-  if (moveSegThumb(el, th, prev.x, prev.w, x, w)) return
-  // Without the liquid layer: position and width move together (FLIP on transform), 220ms --ease-move.
-  slide = th.animate(
-    [{ transform: `translateX(${prev.x}px) scaleX(${prev.w / w})` }, { transform: `translateX(${x}px) scaleX(1)` }],
-    { duration: 220, easing: 'cubic-bezier(.77,0,.175,1)' }
-  )
+  if (!prev || (prev.x === x && prev.w === w)) return
+  if (!animate || isMotionReduced() || typeof th.animate !== 'function') {
+    slide.cancel()
+    return
+  }
+  slide.move(th, [prev.x, prev.w], [x, w], 'standard', ([left, width]) =>
+    'translateX(' + left + 'px) scaleX(' + width / w + ')')
 }
 
 /* The thumb is measured in the next frame, with the frame's own layout, never right after the choice changes: a page
@@ -149,7 +149,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   observer?.disconnect()
-  slide?.cancel()
+  slide.cancel()
   if (frame) cancelAnimationFrame(frame)
 })
 </script>

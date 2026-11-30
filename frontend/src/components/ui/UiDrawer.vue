@@ -46,11 +46,12 @@
 <script setup lang="ts">
 /*
  * The detail drawer (theme/kit.css .drawer, fx-liquid.css): one panel on the right for every detail, over a thin
- * smoke scrim (no blur). It comes in on a critically damped spring and leaves in 160ms; nothing behind it moves.
+ * smoke scrim (no blur). The panel travels on a sampled spring while the scrim fades.
  * Previous / next (also K / J) walk the list it was opened from; Esc closes it and focus goes back to the opener.
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { createSpring } from '@/utils/interactionSpring'
 import Icon from '@/components/icons/Icon.vue'
 import UiSheetGrab from './UiSheetGrab.vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
@@ -124,25 +125,45 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+const travel = createSpring()
 watch(
   () => props.open,
-  async (open) => {
+  async (open, _old, onCleanup) => {
+    let stale = false
+    onCleanup(() => { stale = true })
     clearTimeout(exitTimer)
-    if (open) {
-      rendered.value = true
-      await nextTick()
-      if (isMotionReduced()) shown.value = true
-      else requestAnimationFrame(() => requestAnimationFrame(() => (shown.value = props.open)))
-      return
+    if (open) rendered.value = true
+    await nextTick()
+    if (stale || !panel.value) return
+    const el = panel.value
+    if (isMotionReduced()) {
+      travel.cancel()
+      shown.value = open
+      rendered.value = open
+    } else if (typeof el.animate === 'function') {
+      shown.value = open
+      const axis = phone.value ? 'Y' : 'X'
+      const from = open ? 16 : 0
+      const to = open ? 0 : 16
+      el.style.transition = 'opacity ' + (open ? '180ms ease-out' : '140ms ease-in')
+      travel.move(el, [from], [to], open ? 'soft' : 'fast', ([v]) =>
+        'translate' + axis + '(' + v + 'px)', () => {
+        if (!props.open) rendered.value = false
+      })
+    } else if (open) {
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (!stale) shown.value = true }))
+    } else {
+      shown.value = false
+      exitTimer = setTimeout(() => (rendered.value = false), EXIT_MS)
     }
-    shown.value = false
-    if (isMotionReduced()) rendered.value = false
-    else exitTimer = setTimeout(() => (rendered.value = false), EXIT_MS)
   },
   { immediate: true }
 )
 
-onBeforeUnmount(() => clearTimeout(exitTimer))
+onBeforeUnmount(() => {
+  travel.cancel()
+  clearTimeout(exitTimer)
+})
 
 /** Scrolls the body back to the top (after previous / next). */
 function resetScroll() {

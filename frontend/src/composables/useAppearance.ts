@@ -22,16 +22,12 @@ const LEGACY_MOTION_KEY = 'motion_preference'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 const REDUCED_TRANSPARENCY_QUERY = '(prefers-reduced-transparency: reduce)'
-/** How long the colour cross-fade runs after a theme switch (matches --theme-dur). */
-const THEME_FADE_MS = 300
-
 const theme = ref<ThemePreference>('system')
 const motionGlass = ref<MotionGlassPreference>('system')
 const systemDark = ref(false)
 const systemReducedMotion = ref(false)
 const systemReducedTransparency = ref(false)
 let initialized = false
-let fadeTimer: ReturnType<typeof setTimeout> | undefined
 
 const isDark = computed(() => (theme.value === 'system' ? systemDark.value : theme.value === 'dark'))
 const motionReduced = computed(() =>
@@ -88,15 +84,6 @@ export function applyAppearance() {
   root.dataset.transparency = transparencyReduced.value ? 'reduce' : 'full'
 }
 
-/** A user-made theme switch cross-fades colours (only then, and only with motion on). */
-function fadeTheme() {
-  if (typeof document === 'undefined' || motionReduced.value) return
-  const root = document.documentElement
-  root.classList.add('theme-anim')
-  clearTimeout(fadeTimer)
-  fadeTimer = setTimeout(() => root.classList.remove('theme-anim'), THEME_FADE_MS)
-}
-
 /** Call once before the app mounts. */
 export function initAppearance() {
   if (initialized || typeof window === 'undefined') return
@@ -126,10 +113,8 @@ export function initAppearance() {
 
 export function setThemePreference(value: ThemePreference) {
   if (theme.value === value) return
-  const wasDark = isDark.value
   theme.value = value
   write(THEME_STORAGE_KEY, value === 'system' ? null : value)
-  if (wasDark !== isDark.value) fadeTheme()
   applyAppearance()
 }
 

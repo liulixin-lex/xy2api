@@ -174,6 +174,7 @@ let pressed: { thumb: DropEl; w: number } | null = null
 function onPointerDown(e: PointerEvent) {
   if (!liquidMotionOK() || e.button > 0) return
   const seg = (e.target as Element | null)?.closest?.('.seg')
+  if (seg?.hasAttribute('data-spring-thumb')) return
   const thumb = seg?.querySelector<HTMLElement>('.seg__thumb') as DropEl | null
   if (!thumb || typeof thumb.animate !== 'function' || !thumb.offsetWidth) return
   const w = thumb.offsetWidth
