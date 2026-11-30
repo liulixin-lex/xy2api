@@ -195,11 +195,12 @@
               <span class="ld-num" :class="{ 'ld-muted': !(value ?? 0) }">{{ value ?? 0 }}</span>
             </template>
 
-            <!-- Charged today over the 30 days; under them the quota's bar when a quota is set. -->
+            <!-- Charged today, then over the 30 days: two labelled lines (round 11, the owner's reference); under them the
+                 quota's bar when a quota is set. -->
             <template #cell-usage="{ row }">
               <div class="ld-c ld-c--end kd-usage">
-                <span class="ld-c__p ld-num" :class="{ 'amt-paid': (usageStats[row.id]?.today_actual_cost ?? 0) > 0 }">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span>
-                <span class="ld-c__s">{{ t('keys.total') }} <span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
+                <span class="kd-usage__line"><span class="kd-usage__k">{{ t('keys.today') }}</span><span class="ld-num" :class="{ 'amt-paid': (usageStats[row.id]?.today_actual_cost ?? 0) > 0 }">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span></span>
+                <span class="kd-usage__line"><span class="kd-usage__k">{{ t('keys.total') }}</span><span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
                 <span v-if="row.quota > 0" class="kd-bar" data-test="key-quota">
                   <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :tone="healthyTone(row.quota_used, row.quota)" :aria-label="t('keys.quota')" />
                   <span class="ld-num">{{ usd(row.quota_used) }} / {{ usd(row.quota) }}</span>
@@ -254,29 +255,30 @@
               <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
             </template>
 
-            <!-- From 768px: use the key, edit, and "⋯" (CC Switch, enable or disable, delete); a phone: "⋯" alone. -->
+            <!-- From 768px: use the key, edit, and "⋯" (CC Switch, enable or disable, delete), each its icon over its word
+                 (round 11, the owner's reference); a phone: "⋯" alone. -->
             <template #cell-actions="{ row }">
-              <div class="ld-ops">
+              <div class="ld-ops" :class="{ 'kd-ops': !phone }">
                 <template v-if="!phone">
-                  <button type="button" class="ld-op" v-tip="t('keys.useKey')" :aria-label="`${t('keys.useKey')} ${row.name}`" data-test="row-use" @click.stop="openUseKeyModal(row)">
-                    <Icon name="terminal" size="sm" />
+                  <button type="button" class="ld-op kd-op" :aria-label="`${t('keys.useKey')} ${row.name}`" data-test="row-use" @click.stop="openUseKeyModal(row)">
+                    <Icon name="terminal" size="sm" /><span class="kd-op__t" aria-hidden="true">{{ t('keys.useKeyShort') }}</span>
                   </button>
-                  <button type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click.stop="editKey(row)">
-                    <Icon name="edit" size="sm" />
+                  <button type="button" class="ld-op kd-op" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click.stop="editKey(row)">
+                    <Icon name="edit" size="sm" /><span class="kd-op__t" aria-hidden="true">{{ t('common.edit') }}</span>
                   </button>
                 </template>
                 <button
                   type="button"
                   class="ld-op"
-                  :class="{ 'is-open': rowMenu.id === row.id }"
-                  v-tip="t('common.more')"
+                  :class="{ 'is-open': rowMenu.id === row.id, 'kd-op': !phone }"
+                  v-tip="phone ? t('common.more') : undefined"
                   :aria-label="`${t('common.more')} ${row.name}`"
                   aria-haspopup="menu"
                   :aria-expanded="rowMenu.id === row.id ? 'true' : 'false'"
                   data-test="row-more"
                   @click.stop="openRowMenu(row, $event)"
                 >
-                  <Icon name="more" size="sm" />
+                  <Icon name="more" size="sm" /><span v-if="!phone" class="kd-op__t" aria-hidden="true">{{ t('common.more') }}</span>
                 </button>
               </div>
             </template>
@@ -1203,7 +1205,10 @@ const ccsImportKey = ref<ApiKey | null>(null)
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
-const publicSettings = ref<PublicSettings | null>(null)
+// Starts from the settings the app already holds (the backend puts them in the page), so the endpoints sit in the
+// toolbar from the first frame instead of arriving with the fresh copy and wrapping the row under the table's top
+// (round 11: 980t load shift); the fresh copy still replaces them.
+const publicSettings = ref<PublicSettings | null>(appStore.cachedPublicSettings ? { ...appStore.cachedPublicSettings } : null)
 const dropdownRef = ref<HTMLElement | null>(null)
 	// A sub-layer of the overlay stack (design spec 0.2): while open, Escape closes it before the layer or page
 	// below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
