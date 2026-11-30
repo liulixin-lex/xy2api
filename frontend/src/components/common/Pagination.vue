@@ -253,6 +253,13 @@ const visiblePages = computed(() => {
   return pages
 })
 
+/**
+ * Below 1024px the wide row is hidden (the narrow row shows no page buttons): nothing to fit, and reading its width
+ * would still lay the page out in the frame a new list arrives in (round 11, P2: 130ms on a 980t profile). The media
+ * query is read, not the layout.
+ */
+const narrowViewport = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 1024px)').matches
+
 /** Shows as many pages around the current one as the wide row holds without running past its edge. */
 let fitting = false
 let fitAgain = false
@@ -267,6 +274,7 @@ async function fitPages() {
       fitAgain = false
       siblings.value = 2
       wrapRow.value = false
+      if (narrowViewport()) continue
       await nextTick()
       const row = wideRef.value
       // Hidden below 1024px (the narrow row shows no page buttons).
