@@ -194,6 +194,7 @@
 }
 .mc-tl__head {
   display: flex;
+  align-items: baseline; /* the count in the UI face and the countdown in the number face sit on one baseline */
   justify-content: space-between;
   gap: 8px;
   color: var(--ink-3);

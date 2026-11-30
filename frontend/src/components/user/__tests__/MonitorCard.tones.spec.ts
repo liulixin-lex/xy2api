@@ -93,5 +93,7 @@ describe('MonitorTimeline (round 11): the last checks as square bars of one heig
     expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
     expect(bars).toMatch(/gap: min\(2px, 0\.72cqi\)/)
     expect(bar).toMatch(/border-radius: 0/)
+    // the head's two words are in two faces (UI and numbers): one baseline, not two tops (A0 detect-align, 1px)
+    expect(/\.mc-tl__head \{([^}]*)\}/.exec(css)![1]).toMatch(/align-items: baseline/)
   })
 })
