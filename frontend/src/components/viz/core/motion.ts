@@ -23,14 +23,35 @@ export function animOK(): boolean {
 export const easeOut = (t: number) => 1 - (1 - t) ** 4
 export const linear = (t: number) => t
 
+/*
+ * The document's duration tokens are read once per motion setting (round 11, M): every chart update asked
+ * getComputedStyle for them, and right after a click (styles dirty) that recalculated the whole page's style first:
+ * 55ms of one tip's click on the user dashboard, from the sparklines' morphs. The tokens only change with
+ * <html data-motion> (reduced motion sets them to 0ms), which is part of the key.
+ */
+const rootTokens = new Map<string, number | null>()
+
+function readMs(el: Element, name: string): number | null {
+  const v = getComputedStyle(el).getPropertyValue(name).trim()
+  if (!v) return null
+  const n = parseFloat(v)
+  if (Number.isNaN(n)) return null
+  return v.endsWith('ms') ? n : v.endsWith('s') ? n * 1000 : n
+}
+
 /** A duration token in ms (e.g. --motion-slow), falling back when unset. */
 export function cssMs(name: string, fallback: number, el?: Element | null): number {
   if (typeof getComputedStyle !== 'function' || typeof document === 'undefined') return fallback
-  const v = getComputedStyle(el ?? document.documentElement).getPropertyValue(name).trim()
-  if (!v) return fallback
-  const n = parseFloat(v)
-  if (Number.isNaN(n)) return fallback
-  return v.endsWith('ms') ? n : v.endsWith('s') ? n * 1000 : n
+  if (el) return readMs(el, name) ?? fallback
+  const root = document.documentElement
+  const key = `${name}|${root.dataset.motion ?? ''}`
+  if (!rootTokens.has(key)) rootTokens.set(key, readMs(root, name))
+  return rootTokens.get(key) ?? fallback
+}
+
+/** Tests: forget the tokens read so far. */
+export function resetCssMsForTests() {
+  rootTokens.clear()
 }
 
 /**
