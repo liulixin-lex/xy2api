@@ -363,7 +363,7 @@ func FlattenResponsesNamespacesWithBridgeOptions(req map[string]any, opts Conver
 		return nil, false, err
 	}
 	var rawTools []any
-	if err = json.Unmarshal(mergedRaw, &rawTools); err != nil {
+	if err = decodeJSONUseNumber(mergedRaw, &rawTools); err != nil {
 		return nil, false, err
 	}
 	discovered, err := promotedResponsesToolSearchDiscoveries(rawTools, input)
@@ -396,7 +396,7 @@ func FlattenResponsesNamespacesWithBridgeOptions(req map[string]any, opts Conver
 		var result []any
 		for _, raw := range declarations {
 			var tool map[string]any
-			if err := json.Unmarshal(raw, &tool); err != nil {
+			if err := decodeJSONUseNumber(raw, &tool); err != nil {
 				return nil, err
 			}
 			kind, name := stringValue(tool["type"]), stringValue(tool["name"])
@@ -433,14 +433,14 @@ func FlattenResponsesNamespacesWithBridgeOptions(req map[string]any, opts Conver
 	}
 	if len(typed.Input) > 0 {
 		var value any
-		if err = json.Unmarshal(rewritten, &value); err != nil {
+		if err = decodeJSONUseNumber(rewritten, &value); err != nil {
 			return nil, false, err
 		}
 		req["input"] = value
 	}
 	if len(typed.ToolChoice) > 0 {
 		var value any
-		if err = json.Unmarshal(bridgeRewriteChoice(typed.ToolChoice, opts.Bridge.ToolNames), &value); err != nil {
+		if err = decodeJSONUseNumber(bridgeRewriteChoice(typed.ToolChoice, opts.Bridge.ToolNames), &value); err != nil {
 			return nil, false, err
 		}
 		req["tool_choice"] = value
