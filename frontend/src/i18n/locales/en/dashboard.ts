@@ -571,10 +571,13 @@ export default {
     extraModelsEmpty: 'No extra models',
     latencyEmpty: '—',
     availabilityPrefix: 'Availability',
+    availability: 'Availability',
     dialogLatency: 'Response Time',
     endpointPing: 'Endpoint PING',
-    history60pts: 'HISTORY ({n} PTS)',
-    nextUpdateIn: 'NEXT UPDATE IN {n}s',
+    history60pts: 'Last {n} checks',
+    past: 'Past',
+    now: 'Now',
+    nextUpdateIn: 'Next update in {n}s',
     maintenancePaused: 'Maintenance · timeline paused',
     extraModelsCount: '+ {n} models',
     relativeSecondsAgo: '{n}s ago',
@@ -586,6 +589,7 @@ export default {
   // Channel Status (user-facing read-only view)
   channelStatus: {
     providerCount: '{n} channel | {n} channels',
+    userRate: 'Rate',
     loadError: 'Failed to load channel status',
     detailLoadError: 'Failed to load channel detail',
     detailTitle: 'Channel Detail',

@@ -22,7 +22,7 @@ vi.mock('vue-i18n', async () => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => vi.clearAllMocks())
 
-const HUE = /(^|:)text-\(--(ok|warn|err)-ink\)$/
+const HUE = /(^|:)text-\(--(ok|warn|err)-(ink|display)\)$/
 /** The hue classes on an element and everything inside it. */
 const hues = (w: { classes(): string[]; findAll(s: string): Array<{ classes(): string[] }> }) =>
   [w, ...w.findAll('*')].flatMap((e) => e.classes()).filter((c) => HUE.test(c))
@@ -69,6 +69,22 @@ describe('V1 channel status: no data reports no state', () => {
     expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
   })
 
+  // Round 11, third wave: at 980t the capsule's arrival folded the bar onto two lines and pushed the page 42px (CLS 0.10)
+  it('holds the overall capsule’s place, invisible, while the first list loads, and lets it go when nothing is judged', async () => {
+    let resolve: (v: { items: UserMonitorView[] }) => void = () => {}
+    mocks.list.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const wrapper = mountPage()
+    await wrapper.vm.$nextTick()
+    const hold = wrapper.get('[data-testid="monitor-overall-hold"]')
+    expect(hold.attributes('aria-hidden')).toBe('true')
+    expect(hold.classes()).toContain('mh-hold')
+    expect(hold.text()).toBe('monitorDesk.overall.operational')
+    resolve({ items: [unchecked()] })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="monitor-overall-hold"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="monitor-overall"]').exists()).toBe(false)
+  })
+
   it('shows no overall capsule while only unchecked channels exist, and judges the checked ones alone', async () => {
     mocks.list.mockResolvedValue({ items: [unchecked()] })
     const wrapper = mountPage()
@@ -90,11 +106,11 @@ describe('V1 channel status: no data reports no state', () => {
     const wrapper = mount(MonitorCardGrid, {
       props: { items: [unchecked()], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
-    const [response, ping] = wrapper.findAll('.mc-fig__v')
+    const response = wrapper.get('[data-testid="monitor-latency"]')
+    const ping = wrapper.get('[data-testid="monitor-ping"]')
     const availability = wrapper.get('[data-testid="monitor-availability"]')
     for (const fig of [response, ping, availability]) {
-      const sr = fig.find('.sr-only')
-      expect(fig.text().replace(sr.exists() ? sr.text() : '', '').trim()).toBe('—')
+      expect(fig.text().trim()).toBe('—')
       expect(fig.classes()).toContain('is-none')
       expect(hues(fig)).toEqual([])
     }
@@ -109,7 +125,7 @@ describe('V1 channel status: no data reports no state', () => {
       props: { items: [unchecked()], window: '30d', countdownSeconds: 30, loading: false, detailCache: { 1: detail as never } },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
-    expect(availability.text().replace(availability.get('.sr-only').text(), '').trim()).toBe('—')
+    expect(availability.text().trim()).toBe('—')
     expect(availability.classes()).toContain('is-none')
   })
 
@@ -118,8 +134,8 @@ describe('V1 channel status: no data reports no state', () => {
       props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
-    expect(availability.text().replace(availability.get('.sr-only').text(), '').trim()).toBe('0.00%')
-    expect(availability.classes()).toContain('text-(--err-ink)')
+    expect(availability.text().trim()).toBe('0.00%')
+    expect(availability.classes()).toContain('text-(--err-display)')
   })
 
   it('writes an unchecked model’s readings in the detail as the empty mark, and keeps a failed model’s real 0%', async () => {

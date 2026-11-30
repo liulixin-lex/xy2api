@@ -7,7 +7,7 @@
         {{ t('channelMonitorV2.chart.title') }}
         <UiHint :text="t('channelMonitorV2.chart.description')" />
       </h2>
-      <span class="v2-tag num">{{ bucketLabel }}</span>
+      <span class="v2-tag">{{ bucketLabel }}</span>
       <span class="v2-viz__sp"></span>
       <button type="button" class="btn btn-ghost btn-sm" :disabled="!zoomed" @click="resetChartZoom">
         {{ t('channelMonitorV2.chart.resetZoom') }}

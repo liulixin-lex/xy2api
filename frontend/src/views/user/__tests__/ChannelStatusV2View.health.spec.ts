@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
 import type { MonitorHealth, MonitorMetric } from '@/api/channelMonitorV2'
-import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
+import { MONITOR_DISPLAY, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
+import { HEALTH_DOT } from '@/features/channel-monitor-v2/monitorFormat'
 import ChannelStatusV2View from '../ChannelStatusV2View.vue'
 
 const api = vi.hoisted(() => ({
@@ -110,7 +111,7 @@ async function render(metrics: MonitorMetric, health: MonitorHealth) {
 afterEach(() => vi.clearAllMocks())
 
 describe('ChannelStatusV2View: the KPI band and the model rows colour a metric as the backend judged it', () => {
-  it('paints an error rate and a first token that reached the warning threshold amber in both places (the review repro)', async () => {
+  it('paints an error rate and a first token that reached the warning threshold in the warning colour in both places (large on the band, ink in the row) (the review repro)', async () => {
     // 100 requests, 5 errors, first token P50 3000 ms, default thresholds: error 5% >= warning 5% → warning (score 75);
     // first token 3000 >= warning 3000 → warning (score 100, at the target); cache 0/0 floors → healthy (score 100);
     // overall 0.6·75 + 0.2·100 + 0.2·100 = 85 → healthy.
@@ -118,15 +119,15 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'healthy', error_rate: 'warning', ttft: 'warning', cache: 'healthy',
       score: 85, error_rate_score: 75, ttft_score: 100, cache_score: 100, minimum_sample: 50, thresholds: DEFAULTS,
     })
-    expect(kpi.success.classes()).toContain('text-(--warn-ink)')
-    expect(kpi.ttft.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.success.classes()).toContain('text-(--warn-display)')
+    expect(kpi.ttft.classes()).toContain('text-(--warn-display)')
     expect(row.success.classes()).toContain('text-(--warn-ink)')
     expect(row.ttft.classes()).toContain('text-(--warn-ink)')
-    expect(row.dot.classes()).toContain(MONITOR_FILL.ok)
+    expect(row.dot.classes()).toContain(HEALTH_DOT.ok)
     // Zero / zero cache floors: the backend says cache misses never affect health, so neither place rates the cache.
     expect(kpi.cache.classes()).toEqual(['v2-kpi__v'])
     expect(kpi.cache.find('.v2-dot').exists()).toBe(false)
-    expect(row.cache.findAll('*').concat(row.cache).some((w) => w.classes().some((c) => /^text-\(--(ok|warn|err)-ink\)/.test(c)))).toBe(false)
+    expect(row.cache.findAll('*').concat(row.cache).some((w) => w.classes().some((c) => /^text-\(--(ok|warn|err)-(ink|display)\)/.test(c)))).toBe(false)
     wrapper.unmount()
   })
 
@@ -137,7 +138,7 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'healthy', error_rate: 'healthy', ttft: 'healthy', cache: 'warning',
       score: 90.4, error_rate_score: 95, ttft_score: 100, cache_score: 12, minimum_sample: 50, thresholds: floors,
     })
-    expect(kpi.cache.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.cache.classes()).toContain('text-(--warn-display)')
     expect(row.cache.find('.text-\\(--warn-ink\\)').exists()).toBe(true)
     wrapper.unmount()
   })
@@ -148,11 +149,11 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'warning', error_rate: 'healthy', ttft: 'warning', cache: 'unknown',
       score: 78.21, error_rate_score: 90, ttft_score: 42.86, minimum_sample: 50, thresholds: DEFAULTS,
     })
-    expect(row.dot.classes()).toContain(MONITOR_FILL.warn)
+    expect(row.dot.classes()).toContain(HEALTH_DOT.warn)
     expect(row.success.classes()).toContain(MONITOR_INK.ok.split(' ')[0])
-    expect(kpi.success.classes()).toContain(MONITOR_INK.ok.split(' ')[0])
+    expect(kpi.success.classes()).toContain(MONITOR_DISPLAY.ok)
     expect(row.ttft.classes()).toContain('text-(--warn-ink)')
-    expect(kpi.ttft.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.ttft.classes()).toContain('text-(--warn-display)')
     wrapper.unmount()
   })
 
@@ -164,11 +165,11 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'warning', error_rate: 'warning', ttft: 'healthy', cache: 'unknown',
       score: 62.5, error_rate_score: 70, ttft_score: 40, minimum_sample: 50, thresholds: custom,
     })
-    expect(kpi.success.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.success.classes()).toContain('text-(--warn-display)')
     expect(row.success.classes()).toContain('text-(--warn-ink)')
-    expect(kpi.ttft.classes()).toContain('text-(--ok-ink)')
+    expect(kpi.ttft.classes()).toContain('text-(--ok-display)')
     expect(row.ttft.classes()).toContain('text-(--ok-ink)')
-    expect(row.dot.classes()).toContain(MONITOR_FILL.warn)
+    expect(row.dot.classes()).toContain(HEALTH_DOT.warn)
     wrapper.unmount()
   })
 
@@ -177,9 +178,9 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'critical', error_rate: 'critical', ttft: 'healthy', cache: 'unknown',
       score: 25, error_rate_score: 0, ttft_score: 100, minimum_sample: 50, thresholds: DEFAULTS,
     })
-    expect(critical.kpi.success.classes()).toContain('text-(--err-ink)')
+    expect(critical.kpi.success.classes()).toContain('text-(--err-display)')
     expect(critical.row.success.classes()).toContain('text-(--err-ink)')
-    expect(critical.row.dot.classes()).toContain(MONITOR_FILL.err)
+    expect(critical.row.dot.classes()).toContain(HEALTH_DOT.err)
     critical.wrapper.unmount()
 
     // Under the minimum sample the backend judges nothing: no hue anywhere.
@@ -187,9 +188,9 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'unknown', error_rate: 'unknown', ttft: 'unknown', cache: 'unknown', minimum_sample: 50, thresholds: DEFAULTS,
     })
     for (const el of [quiet.kpi.success, quiet.kpi.ttft, quiet.row.success, quiet.row.ttft]) {
-      expect(el.classes().some((c) => /^text-\(--(ok|warn|err)-ink\)/.test(c))).toBe(false)
+      expect(el.classes().some((c) => /^text-\(--(ok|warn|err)-(ink|display)\)/.test(c))).toBe(false)
     }
-    expect(quiet.row.dot.classes()).toContain(MONITOR_FILL.none.split(' ')[0])
+    expect(quiet.row.dot.classes()).toContain(HEALTH_DOT.none)
     quiet.wrapper.unmount()
   })
 })

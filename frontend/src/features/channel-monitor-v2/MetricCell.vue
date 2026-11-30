@@ -1,7 +1,7 @@
 <template>
   <div class="v2-kpi" :title="title || undefined">
     <span class="v2-kpi__k">{{ label }}</span>
-    <strong class="v2-kpi__v" :class="bandClass" :data-band="resolvedBand"><i v-if="resolvedBand" class="v2-dot" :class="MONITOR_FILL[resolvedBand]" aria-hidden="true"></i>{{ value }}</strong>
+    <strong class="v2-kpi__v" :class="bandClass" :data-band="resolvedBand">{{ value }}</strong>
     <span v-if="detailParts.length > 1" class="v2-kpi__parts">
       <span v-for="(part, index) in detailParts" :key="`${index}:${part}`" class="v2-kpi__part">{{ part }}</span>
     </span>
@@ -11,7 +11,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { MONITOR_FILL, MONITOR_INK, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
+import { figureTone, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
 import './statusV2.css'
 
 const props = defineProps<{
@@ -41,10 +41,13 @@ const missingValue = computed(() => {
 
 const resolvedBand = computed(() => (missingValue.value ? undefined : props.band))
 
-/** The value in its band's ink with a dot of its fill (green healthy, amber warning, red critical). */
+/**
+ * The value large in its band's bright display colour (round 11, the owner's third reference: a healthy figure in the
+ * bright mint, a warning or a failure in theirs; large type, so 3:1 holds). An unrated figure keeps the body ink.
+ */
 const bandClass = computed(() => {
   if (missingValue.value) return 'is-none'
   if (!resolvedBand.value) return ''
-  return resolvedBand.value === 'none' ? 'is-none' : MONITOR_INK[resolvedBand.value]
+  return figureTone(resolvedBand.value, true)
 })
 </script>

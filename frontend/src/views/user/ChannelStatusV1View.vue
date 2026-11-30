@@ -25,6 +25,8 @@
       :show="showDetail"
       :monitor-id="detailTarget?.id ?? null"
       :title="detailTitle"
+      :timeline="detailTarget?.timeline ?? null"
+      :countdown-seconds="countdown"
       @close="closeDetail"
     />
   </AppLayout>

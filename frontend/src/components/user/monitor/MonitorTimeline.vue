@@ -1,28 +1,28 @@
 <template>
-  <span class="mc-tl">
+  <span ref="root" class="mc-tl" :data-fit="fit">
     <span class="mc-tl__head">
-      <span>{{ t('monitorCommon.history60pts', { n: length }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
-      <span class="num">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
+      <span>{{ t('monitorCommon.history60pts', { n: recorded }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
+      <span class="mc-tl__next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
-    <!-- The last checks, oldest on the left: one square bar each, its state twice over, in its colour and its height
-         (ok full, slow three fifths, failed a third, a slot not yet checked a low line). One stop for the keyboard: ←/→
-         (Home, End) walk the checks; a hover, a tap or the walk reads the one under it (time, state, latency) in the
-         shared tip card. -->
+    <!-- The last checks, oldest on the left: one block each, its state twice over, in its colour and its height (ok
+         full, slow three fifths, failed a third; a slot not yet checked a very pale full block). A card shows the newest
+         that fit at the least block width, the detail all of them. One stop for the keyboard: ←/→ (Home, End) walk the
+         checks; a hover, a tap or the walk reads the one under it (time, state, latency) in the shared tip card. -->
     <span
       v-else
       ref="strip"
       v-tip="tip"
       class="mc-tl__bars"
       :class="{ 'is-reading': active >= 0 }"
-      :style="{ '--n': length }"
+      :style="{ '--n': shown }"
       role="slider"
       tabindex="0"
-      :aria-label="t('monitorCommon.history60pts', { n: length })"
+      :aria-label="t('monitorCommon.history60pts', { n: recorded })"
       aria-orientation="horizontal"
       :aria-valuemin="1"
-      :aria-valuemax="length"
-      :aria-valuenow="active >= 0 ? active + 1 : length"
+      :aria-valuemax="shown"
+      :aria-valuenow="active >= 0 ? active + 1 : shown"
       :aria-valuetext="valueText"
       data-testid="monitor-strip"
       @pointermove="onPointerMove"
@@ -41,42 +41,69 @@
         :data-state="bar.band"
       ></span>
     </span>
+    <!-- The strip's two ends, as in the reference: the oldest shown on the left, now on the right. -->
+    <span v-if="!maintenance" class="mc-tl__ends" aria-hidden="true"><span>{{ t('monitorCommon.past') }}</span><span>{{ t('monitorCommon.now') }}</span></span>
   </span>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorTimelinePoint } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { MONITOR_FILL, monitorBand, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
 import { vTip, showTipNow, type TipCard, type TipTone } from '@/utils/tip'
-import { monitorStrip, type StripBar } from './monitorStrip'
+import { monitorStrip, stripCapacity, watchStripWidth, type StripBar } from './monitorStrip'
 
 const props = withDefaults(defineProps<{
   buckets?: MonitorTimelinePoint[]
   countdownSeconds: number
+  /** The most checks the strip holds (the API's 60). */
   length?: number
   maintenance?: boolean
   /** A short word after the count (the extra models). */
   note?: string
+  /**
+   * recent: the newest checks that fit at the least block width (a card; the count in the title is the count shown).
+   * all: every one of `length`, the blocks narrowing to fit (the detail dialog, the admin drawer).
+   */
+  fit?: 'recent' | 'all'
 }>(), {
   buckets: () => [],
   length: 60,
   maintenance: false,
   note: '',
+  fit: 'recent',
 })
 
 const { t, locale } = useI18n()
 const { statusLabel, formatLatency, formatRelativeTime } = useChannelMonitorFormat()
 
+const root = ref<HTMLElement | null>(null)
 const strip = ref<HTMLElement | null>(null)
 /** The check being read (an index into bars), -1 when none. */
 const active = ref(-1)
 
+/** The strip's width once laid out (0 before, and in tests: then the whole length shows). */
+const width = ref(0)
+let unwatch: (() => void) | null = null
+onMounted(() => {
+  if (props.fit !== 'recent' || !root.value) return
+  width.value = root.value.clientWidth
+  unwatch = watchStripWidth(root.value, (w) => (width.value = w))
+})
+onBeforeUnmount(() => unwatch?.())
+
+/** How many checks show: all of them in the detail, on a card as many as fit. */
+const shown = computed(() => (props.fit === 'all' ? props.length : stripCapacity(width.value, props.length)))
+// A narrower strip drops the oldest: whatever was being read is no longer where it was.
+watch(shown, () => (active.value = -1))
+
 const bars = computed<(StripBar & { fill: string })[]>(() =>
-  monitorStrip(props.buckets, props.length).map((b) => ({ ...b, fill: MONITOR_FILL[b.band] }))
+  monitorStrip(props.buckets, shown.value).map((b) => ({ ...b, fill: MONITOR_FILL[b.band] }))
 )
+/** How many real checks the strip shows (the title's count: a channel newer than the strip has fewer than its slots). */
+const recorded = computed(() => bars.value.reduce((n, b) => n + (b.point ? 1 : 0), 0))
 /** The first real check (the slots before it are not yet checked). */
 const firstReal = computed(() => bars.value.findIndex((b) => b.point))
 
@@ -117,7 +144,7 @@ const tip = computed<TipCard | null>(() => {
 
 const valueText = computed(() => {
   const r = reading.value
-  if (!r) return t('monitorCommon.history60pts', { n: props.length })
+  if (!r) return t('monitorCommon.history60pts', { n: recorded.value })
   return `${r.time}, ${r.state}, ${t('monitorCommon.dialogLatency')} ${r.latency}`
 })
 
@@ -126,8 +153,8 @@ function indexAt(clientX: number): number {
   if (!el) return -1
   const box = el.getBoundingClientRect()
   if (box.width <= 0) return -1
-  const i = Math.floor(((clientX - box.left) / box.width) * props.length)
-  return Math.min(props.length - 1, Math.max(0, i))
+  const i = Math.floor(((clientX - box.left) / box.width) * shown.value)
+  return Math.min(shown.value - 1, Math.max(0, i))
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -144,10 +171,10 @@ function onPointerLeave(event: PointerEvent) {
 }
 function onFocus() {
   // The keyboard lands on the newest check.
-  if (active.value < 0 && firstReal.value >= 0) active.value = props.length - 1
+  if (active.value < 0 && firstReal.value >= 0) active.value = shown.value - 1
 }
 function onKeydown(event: KeyboardEvent) {
-  const last = props.length - 1
+  const last = shown.value - 1
   const from = firstReal.value < 0 ? last : firstReal.value
   let next = active.value < 0 ? last : active.value
   if (event.key === 'ArrowLeft') next = Math.max(from, next - 1)
