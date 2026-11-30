@@ -183,7 +183,7 @@
         <OpsErrorLogTable
           flat
           :rows="errRows" :total="errTotal" :loading="errLoading"
-          :page="errPage" :page-size="errPageSize"
+          :page="errPage" :page-size="errPageSize" :max-page-size="ERR_PAGE_SIZE_MAX"
           :visible-column-keys="errVisibleColumnKeys"
           :sort-by="errSortBy"
           :sort-order="errSortOrder"
@@ -274,6 +274,7 @@ import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryM
 import OpsErrorLogTable from '@/views/admin/ops/components/OpsErrorLogTable.vue'
 import OpsErrorDetailModal from '@/views/admin/ops/components/OpsErrorDetailModal.vue'
 import { listErrorLogs } from '@/api/admin/ops'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import type { OpsErrorLog } from '@/api/admin/ops'
 import LiveStatusIndicator from '@/components/common/LiveStatusIndicator.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
@@ -941,6 +942,8 @@ const errRows = ref<OpsErrorLog[]>([])
 const errLoading = ref(false)
 const errPage = ref(1)
 const errPageSize = ref(20)
+// The error list API serves at most 500 a page (ops_handler GetErrorLogs): ask for no more and page by the size served.
+const ERR_PAGE_SIZE_MAX = API_PAGE_CAPS.opsErrorLogs
 const errTotal = ref(0)
 const errSortBy = ref('created_at')
 const errSortOrder = ref<'asc' | 'desc'>('desc')
@@ -962,7 +965,7 @@ const loadAdminErrors = async () => {
   try {
     const resp = await listErrorLogs({
       page: errPage.value,
-      page_size: errPageSize.value,
+      page_size: Math.min(errPageSize.value, ERR_PAGE_SIZE_MAX),
       view: 'all',
       start_time: toRFC3339(filters.value.start_date),
       end_time: toRFC3339(filters.value.end_date, true),
@@ -980,6 +983,7 @@ const loadAdminErrors = async () => {
     if (seq !== errSeq) return
     errRows.value = resp.items
     errTotal.value = resp.total
+    if (resp.page_size > 0) errPageSize.value = resp.page_size
   } catch (error) {
     if (seq !== errSeq) return
     console.error('Failed to load admin errors:', error)
