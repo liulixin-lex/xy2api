@@ -75,8 +75,15 @@ describe('UiPopover · opening', () => {
     expect(panel()).toBeNull()
   })
 
-  it('teleports to body when opened and grows in over two frames', async () => {
-    const { w } = popover({ ariaLabel: 'Filters' })
+  it('teleports to body when opened and grows in from its closed layout without waiting frames', async () => {
+    const { w, anchor } = popover({ ariaLabel: 'Filters' })
+    // The panel is measured (position) while still closed: its closed style is the transition's start.
+    const openWhenMeasured: boolean[] = []
+    const at = anchor.getBoundingClientRect
+    anchor.getBoundingClientRect = () => {
+      openWhenMeasured.push(!!panel()?.classList.contains('is-open'))
+      return at()
+    }
     await w.setProps({ open: true })
     await settle()
     const p = panel()
@@ -86,11 +93,8 @@ describe('UiPopover · opening', () => {
     expect(p?.getAttribute('tabindex')).toBe('-1')
     expect(p?.querySelector('.inside')).not.toBeNull()
     expect(Number(p?.style.zIndex)).toBeGreaterThanOrEqual(50)
-    expect(p?.classList.contains('is-open')).toBe(false)
-
-    vi.advanceTimersToNextFrame()
-    vi.advanceTimersToNextFrame()
-    await nextTick()
+    expect(openWhenMeasured[0]).toBe(false)
+    // No animation frames needed (two rAFs used to delay it by ~33ms)
     expect(p?.classList.contains('is-open')).toBe(true)
   })
 

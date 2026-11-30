@@ -46,18 +46,19 @@
 <script setup lang="ts">
 /*
  * The detail drawer (theme/kit.css .drawer, fx-liquid.css): one panel on the right for every detail, over a thin
- * smoke scrim (no blur). The panel travels on a sampled spring while the scrim fades.
+ * smoke scrim (no blur). The panel comes in 16px from the right on the soft spring and leaves on the fast one while it
+ * and the scrim fade (a phone's sheet rises its whole height instead); opened or closed again mid-way it carries on from
+ * where it is (utils/interactionSpring.ts). With reduced motion it is there, or gone, at once.
  * Previous / next (also K / J) walk the list it was opened from; Esc closes it and focus goes back to the opener.
  */
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { createSpring } from '@/utils/interactionSpring'
+import { createSpring, motionAllowed } from '@/utils/interactionSpring'
 import Icon from '@/components/icons/Icon.vue'
 import UiSheetGrab from './UiSheetGrab.vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { usePhoneShell } from '@/components/layout/phoneShell'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
-import { isMotionReduced } from '@/composables/useAppearance'
 
 const props = withDefaults(
   defineProps<{
@@ -125,37 +126,53 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+/** How far the desktop panel travels in from the right; a phone's sheet rises its whole height (plus the gap). */
+const DESKTOP_TRAVEL = 16
 const travel = createSpring()
 watch(
   () => props.open,
   async (open, _old, onCleanup) => {
     let stale = false
-    onCleanup(() => { stale = true })
+    onCleanup(() => {
+      stale = true
+    })
     clearTimeout(exitTimer)
     if (open) rendered.value = true
     await nextTick()
     if (stale || !panel.value) return
     const el = panel.value
-    if (isMotionReduced()) {
+    if (!motionAllowed()) {
       travel.cancel()
       shown.value = open
       rendered.value = open
-    } else if (typeof el.animate === 'function') {
-      shown.value = open
-      const axis = phone.value ? 'Y' : 'X'
-      const from = open ? 16 : 0
-      const to = open ? 0 : 16
-      el.style.transition = 'opacity ' + (open ? '180ms ease-out' : '140ms ease-in')
-      travel.move(el, [from], [to], open ? 'soft' : 'fast', ([v]) =>
-        'translate' + axis + '(' + v + 'px)', () => {
-        if (!props.open) rendered.value = false
-      })
-    } else if (open) {
-      requestAnimationFrame(() => requestAnimationFrame(() => { if (!stale) shown.value = true }))
-    } else {
+      return
+    }
+    // A sheet flicked shut by the finger is already on its way out (useSheetDrag): let it go and only drop the scrim.
+    if (!open && el.classList.contains('is-dragging')) {
+      travel.cancel()
       shown.value = false
       exitTimer = setTimeout(() => (rendered.value = false), EXIT_MS)
+      return
     }
+    if (typeof el.animate !== 'function') {
+      if (open) requestAnimationFrame(() => requestAnimationFrame(() => { if (!stale) shown.value = true }))
+      else {
+        shown.value = false
+        exitTimer = setTimeout(() => (rendered.value = false), EXIT_MS)
+      }
+      return
+    }
+    // The panel's transform is the spring's (in from the side on the soft spring, out on the fast one, a new open or
+    // close mid-way going on from where it is); the stylesheet only fades it, so its own transform must not transition.
+    const axis = phone.value ? 'Y' : 'X'
+    const away = phone.value ? el.offsetHeight + 24 : DESKTOP_TRAVEL
+    el.style.transition = `opacity ${open ? '180ms ease-out' : '140ms ease-in'}`
+    // The closed style has been laid out (the element was just mounted): the fade starts from it.
+    if (open) void el.offsetWidth
+    shown.value = open
+    travel.move(el, [open ? away : 0], [open ? 0 : away], open ? 'soft' : 'fast', ([v]) => `translate${axis}(${v}px)`, () => {
+      if (!props.open) rendered.value = false
+    })
   },
   { immediate: true }
 )

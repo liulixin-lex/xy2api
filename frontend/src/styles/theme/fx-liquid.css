@@ -27,19 +27,31 @@
 :root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral):not([aria-checked="true"]) .tgl__knob::before { opacity: 1; }
 
 /* ---------------------------------------------------------------------
-   2. 弹层、⌘K、抽屉：从触发点「长出来」（弹簧缓动由脚本写在 <html> 上：--fx-ease-pop / --fx-dur-pop 等）
+   2. 弹层、⌘K、抽屉的进出（第十一轮第二波 M：弹簧三档见 utils/interactionSpring.ts，由脚本写在 <html> 上：
+      --spring-fast / -standard / -soft 及其 -dur；旧名 --fx-ease-pop = 标准档，--fx-ease-drawer = 柔档）
+   - 桌面弹层：沿触发边移入 4px 并由 .98 放到 1，标准档；退出 120ms 淡出，位移走快档。
+   - 手机弹层是贴底的面板：上移 16px 淡入，柔档（「大面积短距离的进入」）。
+   - ⌘K：由 .975 放大，标准档。抽屉的位移由脚本按弹簧驱动（UiDrawer.vue），这里只管淡入淡出。
+   不支持 linear() 的浏览器不写这些令牌，var() 退回到后面的 cubic-bezier。
    --------------------------------------------------------------------- */
-:root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop { transform: scale(.965); transform-origin: 16px 0; }
-:root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop.is-above { transform: scale(.965); transform-origin: 16px 100%; }
-:root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop.is-open {
-  transform: none;
-  transition: opacity 140ms var(--ease-out), transform var(--fx-dur-pop, 220ms) var(--fx-ease-pop, var(--ease-out));
+@media (min-width: 821px) {
+  :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop {
+    transform: translateY(-4px) scale(.98); transform-origin: 16px 0;
+    transition: opacity 120ms var(--ease-in), transform var(--spring-fast-dur, 140ms) var(--spring-fast, var(--ease-in));
+  }
+  :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop.is-above { transform: translateY(4px) scale(.98); transform-origin: 16px 100%; }
+  :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop.is-open {
+    transform: none;
+    transition: opacity 160ms var(--ease-out), transform var(--spring-standard-dur, 220ms) var(--spring-standard, var(--ease-out));
+  }
+}
+@media (max-width: 820px) {
+  :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .pop.is-open {
+    transition: opacity 180ms var(--ease-out), transform var(--spring-soft-dur, 260ms) var(--spring-soft, var(--ease-out));
+  }
 }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .palette { transform: scale(.975); transform-origin: 50% 0; }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .palette-host.is-open .palette {
   transform: none;
-  transition: opacity 160ms var(--ease-out), transform var(--fx-dur-pop, 240ms) var(--fx-ease-pop, var(--ease-out));
-}
-:root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .drawer-host.is-open .drawer {
-  transition: opacity var(--motion-drawer-in) var(--ease-out), transform var(--fx-dur-drawer, 260ms) var(--fx-ease-drawer, var(--ease-out));
+  transition: opacity 160ms var(--ease-out), transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out));
 }

@@ -33,7 +33,8 @@
 
 <script setup lang="ts">
 /*
- * critically damped spring. Mounted on body and kept inside the viewport; it flips above when there is no room
+ * A popover (theme/kit.css .pop): a solid sheet that comes out of its trigger's edge, 4px and from .98, on the standard
+ * spring, and leaves on the fast one (theme/fx-liquid.css, utils/interactionSpring.ts). Mounted on body and kept inside the viewport; it flips above when there is no room
  * below. A press outside (but not in a layer opened from it) or Esc closes it; Esc gives focus back to the trigger.
  *
  * The keyboard (the panel lives at the end of body, away from its trigger in the tab order): opened from the keyboard,
@@ -207,11 +208,12 @@ watch(
     if (open) {
       rendered.value = true
       await nextTick()
+      // position() has laid the closed panel out, so the class can change now and the transition still runs from it:
+      // no two frames of nothing before the menu starts to show.
       position()
       listen(true)
       focusInside()
-      if (isMotionReduced()) shown.value = true
-      else requestAnimationFrame(() => requestAnimationFrame(() => (shown.value = props.open)))
+      shown.value = props.open
       return
     }
     listen(false)

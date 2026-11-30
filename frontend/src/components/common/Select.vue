@@ -851,18 +851,20 @@ onUnmounted(() => {
   }
 }
 
-/* Grows from its trigger (the pop's spring, scale and fade only); with reduced motion it appears at once. */
+/* Comes out of its trigger's edge (4px, from .98) on the standard spring and leaves on the fast one, fading in 160ms
+   and out in 120ms (utils/interactionSpring.ts writes the springs; without linear() the cubic-beziers hold). With
+   reduced motion it appears at once. */
 .select-dropdown-enter-active {
-  transition: opacity 140ms var(--ease-out), transform var(--fx-dur-pop, 220ms) var(--fx-ease-pop, var(--ease-out));
+  transition: opacity 160ms var(--ease-out), transform var(--spring-standard-dur, 220ms) var(--spring-standard, var(--ease-out));
 }
 .select-dropdown-leave-active {
-  transition: opacity var(--motion-exit, 120ms) var(--ease-in), transform var(--motion-exit, 120ms) var(--ease-in);
+  transition: opacity 120ms var(--ease-in), transform var(--spring-fast-dur, 120ms) var(--spring-fast, var(--ease-in));
 }
 
 .select-dropdown-enter-from,
 .select-dropdown-leave-to {
   opacity: 0;
-  transform: scale(0.965);
+  transform: translateY(-4px) scale(0.98);
   transform-origin: 16px 0;
 }
 :root[data-motion='reduce'] .select-dropdown-enter-active,
@@ -906,6 +908,9 @@ onUnmounted(() => {
   .select-sheet.select-dropdown-enter-from,
   .select-sheet.select-dropdown-leave-to {
     transform: translateY(16px);
+  }
+  .select-sheet.select-dropdown-enter-active {
+    transition: opacity 180ms var(--ease-out), transform var(--spring-soft-dur, 260ms) var(--spring-soft, var(--ease-out));
   }
 }
 @media (min-width: 601px) and (max-width: 820px) {
