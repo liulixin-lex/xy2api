@@ -630,8 +630,10 @@ describe('admin RiskControlView', () => {
     const syncCard = wrapper.get('[data-test="pre-block-sync-card"]')
     const apiKeyLoadCard = wrapper.get('[data-test="pre-block-api-key-load-card"]')
 
-    // Batch 3: one paper holding the two blocks side by side (the split); each block keeps its title and its tip.
-    expect(runtimeCards.classes()).toContain('paper')
+    // Review 11 (P3-02): the runtime is a section of the overview's paper (one sheet), the two blocks side by side in
+    // it (the split); each block keeps its title and its tip.
+    expect(runtimeCards.classes()).not.toContain('paper')
+    expect(wrapper.get('[data-test="risk-overview"]').element.contains(runtimeCards.element)).toBe(true)
     expect(runtimeCards.element.contains(syncCard.element)).toBe(true)
     expect(runtimeCards.element.contains(apiKeyLoadCard.element)).toBe(true)
     expect(syncCard.element.parentElement).toBe(apiKeyLoadCard.element.parentElement)
@@ -641,5 +643,75 @@ describe('admin RiskControlView', () => {
     expect(hintTexts(apiKeyLoadCard as never)).toContain('admin.riskControl.preBlockAPIKeyLoadHint')
     // Every key's row is in the list, written whole (no scrolling box of its own).
     expect(wrapper.get('[data-test="pre-block-api-key-load-list"]').findAll('li')).toHaveLength(2)
+  })
+})
+
+// Review 11 (P3-02): the state, the sync counters and the key load are one sheet, the records a second paper; with no
+// key load yet the load is one line (its title, the empty word and the summary), not half a column of empty space.
+describe('RiskControlView runtime sheet (review 11)', () => {
+  beforeEach(() => {
+    getConfig.mockReset()
+    getStatus.mockReset()
+    listLogs.mockReset()
+    getGroups.mockReset()
+    getProxies.mockReset()
+    getConfig.mockResolvedValue(baseConfig())
+    getStatus.mockResolvedValue(runtimeStatus())
+    getGroups.mockResolvedValue([])
+    getProxies.mockResolvedValue([])
+  })
+  const mountView = () => mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, Pagination: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } } })
+
+  it('holds the overview and the pre-block runtime in one paper, the empty key load as one line', async () => {
+    listLogs.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
+    const wrapper = mountView()
+    await flushPromises()
+    const sheet = wrapper.get('[data-test="risk-overview"]')
+    expect(sheet.classes()).toContain('paper')
+    expect(sheet.findAll('.paper')).toHaveLength(0)
+    expect(sheet.find('[data-test="pre-block-runtime-cards"]').exists()).toBe(true)
+    expect(wrapper.findAll('.rc > .paper, .rc > section.paper')).toHaveLength(1)
+    const load = wrapper.get('[data-test="pre-block-api-key-load-card"]')
+    expect(load.classes()).toContain('rc-block--line')
+    expect(load.get('header [data-test="pre-block-api-key-load-empty"]').text()).toBe('admin.riskControl.preBlockAPIKeyLoadEmpty')
+    expect(load.find('p.rc-empty').exists()).toBe(false)
+    expect(wrapper.get('.rc-split').classes()).toContain('rc-split--keyless')
+  })
+
+  // P3-03 on the records: a response with a size the select does not offer keeps the size asked for.
+  it('keeps the requested page size when the records come back with another', async () => {
+    listLogs.mockResolvedValue({ items: [], total: 84, page: 1, page_size: 12, pages: 7 })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true, Pagination: { props: ['pageSize'], template: '<div data-test="pager" :data-size="pageSize" />' } } } })
+    await flushPromises()
+    const asked = listLogs.mock.calls[0][0].page_size
+    expect(asked).not.toBe(12)
+    expect(wrapper.get('[data-test="pager"]').attributes('data-size')).toBe(String(asked))
+  })
+
+  it('breaks a category after its slash and an e-mail before its "@", never inside a word', async () => {
+    const record = {
+      id: 1, request_id: 'req-1', user_id: 41, user_email: 'research-lab-oncall@example.test', api_key_id: 3, api_key_name: 'k', group_id: 2, group_name: 'Alpha',
+      endpoint: '/v1/messages', provider: 'anthropic', model: 'claude-test', mode: 'pre_block', action: 'block', flagged: true, highest_category: 'harassment/threatening',
+      highest_score: 0.9, matched_keyword: '', category_scores: {}, threshold_snapshot: {}, input_excerpt: 'x', upstream_latency_ms: 1, error: '',
+      violation_count: 1, auto_banned: false, email_sent: false, user_status: 'active', queue_delay_ms: 0, created_at: '2026-11-28T01:11:00Z', engine_meta: null,
+    }
+    listLogs.mockResolvedValue({ items: [record], total: 1, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mountView()
+    await flushPromises()
+    const strip = (html: string) => html.replace(/ data-v-[a-z0-9]+=""/g, '')
+    expect(strip(wrapper.get('.rc-c-high .ld-c__p').html())).toContain('harassment/<wbr>threatening')
+    expect(wrapper.get('.rc-c-high .ld-c__p').classes()).toContain('rc-path')
+    expect(strip(wrapper.get('.rc-c-user .ld-c__p').html())).toContain('research-lab-oncall<wbr>@example.test')
+  })
+})
+
+// Review 11: the overview and runtime items carried Tailwind colour-scale classes (iconClass, badgeClass, class,
+// valueClass) the page never rendered; colour on this page comes from the tokens only.
+describe('RiskControlView colour source (review 11)', () => {
+  it('writes no Tailwind colour-scale class', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const source = readFileSync(resolve(process.cwd(), 'src/views/admin/RiskControlView.vue'), 'utf8')
+    expect(source.match(/\b(?:bg|text|border)-(?:gray|emerald|sky|violet|amber|rose|red|green)-\d{2,3}\b/g) ?? []).toEqual([])
   })
 })

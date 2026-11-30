@@ -16,8 +16,10 @@
       <div v-if="loading" class="paper"><div class="rc-loading">{{ t('common.loading') }}</div></div>
 
       <template v-else>
-        <!-- The overview band: state, keys, scope, records; the engine in force under it. -->
-        <section class="paper" data-test="risk-overview">
+        <!-- The runtime as one sheet (review 11, P3-02): the overview band (state, keys, scope, records) with the engine in
+             force under it, then the mode's runtime (the pre-block sync and the review keys' load, or the observe
+             workers) under a hairline that fades at both ends, not three cards stacked. -->
+        <section class="paper rc-run" data-test="risk-overview">
           <!-- The configuration did not read: its state is unknown, so no band of defaults, the error and a retry. -->
           <p v-if="configLoad !== 'ok' && configError" class="set-note set-note--err rc-cfgerr" role="alert" data-test="risk-config-error">
             <span>{{ configError }}</span>
@@ -40,11 +42,10 @@
               <StatusDot tone="back" />{{ t('admin.riskControl.engineUnavailable') }}
             </span>
           </div>
-        </section>
-
-        <!-- Pre-block runtime: the sync counters and the review keys' load side by side. -->
-        <section v-if="showPreBlockRuntimeCard" class="paper" data-test="pre-block-runtime-cards">
-          <div class="rc-split">
+          <!-- Pre-block runtime: the sync counters and the review keys' load side by side; with no key load yet the
+               counters take the row and the load is one line under them. -->
+          <div v-if="showPreBlockRuntimeCard" class="rc-sec" data-test="pre-block-runtime-cards">
+          <div class="rc-split" :class="{ 'rc-split--keyless': !preBlockAPIKeyLoads.length }">
             <div data-test="pre-block-sync-card" class="rc-block">
               <header class="rc-head">
                 <h2 class="rc-h">{{ t('admin.riskControl.preBlockSyncStatus') }}</h2>
@@ -59,10 +60,11 @@
               </dl>
             </div>
 
-            <div data-test="pre-block-api-key-load-card" class="rc-block">
+            <div data-test="pre-block-api-key-load-card" class="rc-block" :class="{ 'rc-block--line': !preBlockAPIKeyLoads.length }">
               <header class="rc-head">
                 <h2 class="rc-h">{{ t('admin.riskControl.preBlockAPIKeyLoad') }}</h2>
                 <UiHint :text="t('admin.riskControl.preBlockAPIKeyLoadHint')" />
+                <span v-if="!preBlockAPIKeyLoads.length" class="rc-empty rc-empty--inline" data-test="pre-block-api-key-load-empty">{{ t('admin.riskControl.preBlockAPIKeyLoadEmpty') }}</span>
                 <span class="rc-head__read">{{ preBlockAPIKeyLoadSummaryText }}</span>
               </header>
               <ol v-if="preBlockAPIKeyLoads.length > 0" data-test="pre-block-api-key-load-list" class="rc-keys">
@@ -82,13 +84,11 @@
                   <span class="rc-bar" aria-hidden="true"><span class="rc-bar__fill" :style="{ width: preBlockAPIKeyLoadWidth(item.total) }"></span></span>
                 </li>
               </ol>
-              <p v-else class="rc-empty">{{ t('admin.riskControl.preBlockAPIKeyLoadEmpty') }}</p>
             </div>
           </div>
-        </section>
-
-        <!-- Observe mode: the worker pool. -->
-        <section v-if="showWorkerRuntimeCard" class="paper" data-test="risk-workers">
+          </div>
+          <!-- Observe mode: the worker pool. -->
+          <div v-if="showWorkerRuntimeCard" class="rc-sec" data-test="risk-workers">
           <div class="rc-block">
             <header class="rc-head">
               <h2 class="rc-h">{{ t('admin.riskControl.workerStatus') }}</h2>
@@ -126,6 +126,7 @@
                 </ul>
               </div>
             </div>
+          </div>
           </div>
         </section>
 
@@ -236,7 +237,7 @@
                 </template>
                 <template #cell-user="{ row }">
                   <div class="ld-c rc-c-user">
-                    <span class="ld-c__p">{{ row.user_email || '-' }}</span>
+                    <span class="ld-c__p"><CdEmail v-if="row.user_email" :email="row.user_email" /><template v-else>-</template></span>
                     <span class="ld-c__s">
                       <template v-if="row.user_id">UID {{ row.user_id }}<span class="ld-sep">·</span></template>{{ row.group_name || '-' }}<span class="ld-sep">·</span>{{ row.api_key_name || '-' }}
                     </span>
@@ -253,7 +254,7 @@
                 </template>
                 <template #cell-highest="{ row }">
                   <div class="ld-c rc-c-high">
-                    <span class="ld-c__p">{{ row.highest_category || '-' }}</span>
+                    <span class="ld-c__p rc-path"><template v-for="(piece, i) in breakPoints(row.highest_category || '-')" :key="i">{{ piece }}<wbr /></template></span>
                     <span class="ld-c__s ld-num" :class="{ 'ld-err': overThreshold(row) }" data-test="risk-score">{{ percent(row.highest_score) }}</span>
                     <span v-if="row.matched_keyword" class="ld-c__s rc-hit">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
                   </div>
@@ -761,6 +762,7 @@ import '@/components/desk/list/listDesk.css'
 import { vTip } from '@/utils/tip'
 import Icon from '@/components/icons/Icon.vue'
 import { breakPoints } from '@/components/admin/audit/auditRows'
+import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
 import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -810,9 +812,7 @@ type OverviewItem = {
   value: string
   meta: string
   icon: OverviewIcon
-  iconClass: string
   badge?: string
-  badgeClass?: string
   /** The value's meaning: on (the ok ink) or wanting attention (the warn ink); none keeps the body ink. */
   tone?: 'ok' | 'warn'
 }
@@ -1204,11 +1204,7 @@ const overviewItems = computed<OverviewItem[]>(() => [
     value: configForm.enabled ? t('admin.riskControl.overview.enabled') : t('admin.riskControl.overview.disabled'),
     meta: modeLabel(configForm.mode),
     icon: 'shield',
-    iconClass: configForm.enabled
-      ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20 dark:text-emerald-300'
-      : 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400',
     badge: runtimeBadgeText.value,
-    badgeClass: runtimeBadgeClass.value,
     tone: configForm.enabled ? 'ok' : undefined,
   },
   {
@@ -1217,7 +1213,6 @@ const overviewItems = computed<OverviewItem[]>(() => [
     value: configForm.api_key_configured ? t('admin.riskControl.apiKeyCount', { count: configForm.api_key_count }) : t('admin.riskControl.notConfigured'),
     meta: configForm.api_key_configured ? apiKeyHealthSummary.value || configForm.model || '-' : configForm.model || '-',
     icon: 'key',
-    iconClass: 'bg-sky-50 text-sky-600 dark:bg-sky-900/20 dark:text-sky-300',
     tone: configForm.enabled && !configForm.api_key_configured ? 'warn' : undefined,
   },
   {
@@ -1226,7 +1221,6 @@ const overviewItems = computed<OverviewItem[]>(() => [
     value: configForm.all_groups ? t('admin.riskControl.allGroups') : selectedGroupCount.value,
     meta: modelFilterSummary.value,
     icon: 'users',
-    iconClass: 'bg-violet-50 text-violet-600 dark:bg-violet-900/20 dark:text-violet-300',
   },
   {
     key: 'logs',
@@ -1234,7 +1228,6 @@ const overviewItems = computed<OverviewItem[]>(() => [
     value: formatNumber(pagination.total),
     meta: t('admin.riskControl.overview.currentFilter'),
     icon: 'document',
-    iconClass: 'bg-amber-50 text-amber-600 dark:bg-amber-900/20 dark:text-amber-300',
   },
 ])
 
@@ -1285,48 +1278,36 @@ const preBlockMetricItems = computed(() => [
     label: t('admin.riskControl.preBlockActive'),
     value: formatNumber(status.value?.pre_block_active ?? 0),
     meta: t('admin.riskControl.preBlockActiveHint'),
-    class: 'bg-sky-50 dark:bg-sky-900/10',
-    valueClass: 'text-sky-700 dark:text-sky-300',
   },
   {
     key: 'checked',
     label: t('admin.riskControl.preBlockChecked'),
     value: formatNumber(status.value?.pre_block_checked ?? 0),
     meta: t('admin.riskControl.preBlockCheckedHint'),
-    class: 'bg-gray-50 dark:bg-dark-700/50',
-    valueClass: 'text-gray-900 dark:text-white',
   },
   {
     key: 'allowed',
     label: t('admin.riskControl.preBlockAllowed'),
     value: formatNumber(status.value?.pre_block_allowed ?? 0),
     meta: t('admin.riskControl.preBlockAllowedHint'),
-    class: 'bg-emerald-50 dark:bg-emerald-900/10',
-    valueClass: 'text-emerald-700 dark:text-emerald-300',
   },
   {
     key: 'blocked',
     label: t('admin.riskControl.preBlockBlocked'),
     value: formatNumber(status.value?.pre_block_blocked ?? 0),
     meta: t('admin.riskControl.preBlockBlockedHint'),
-    class: 'bg-rose-50 dark:bg-rose-900/10',
-    valueClass: 'text-rose-700 dark:text-rose-300',
   },
   {
     key: 'errors',
     label: t('admin.riskControl.preBlockErrors'),
     value: formatNumber(status.value?.pre_block_errors ?? 0),
     meta: t('admin.riskControl.preBlockErrorsHint'),
-    class: 'bg-amber-50 dark:bg-amber-900/10',
-    valueClass: 'text-amber-700 dark:text-amber-300',
   },
   {
     key: 'latency',
     label: t('admin.riskControl.preBlockAvgLatency'),
     value: `${formatNumber(status.value?.pre_block_avg_latency_ms ?? 0)} ms`,
     meta: t('admin.riskControl.preBlockAvgLatencyHint'),
-    class: 'bg-violet-50 dark:bg-violet-900/10',
-    valueClass: 'text-violet-700 dark:text-violet-300',
   },
 ])
 
@@ -1369,12 +1350,6 @@ const runtimeBadgeText = computed(() => {
   return t('admin.riskControl.overview.enabled')
 })
 
-const runtimeBadgeClass = computed(() => {
-  if (!status.value?.risk_control_enabled || !configForm.enabled || configForm.mode === 'off') {
-    return 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'
-  }
-  return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
-})
 
 function applyConfig(config: ContentModerationConfig) {
   savedEngine.value = config.engine ?? 'openai'
@@ -1630,7 +1605,7 @@ async function loadLogs() {
     logs.value = result.items
     pagination.total = result.total
     pagination.page = result.page
-    pagination.page_size = result.page_size
+    // The page size stays the one asked for (review 11, P3-03), so the per-page select keeps a value it offers.
     pagination.pages = result.pages
   } catch (err: unknown) {
     if (mine !== logsSeq) return
@@ -2209,9 +2184,28 @@ onUnmounted(() => {
    paper. Square structure, hairlines, colour only for state. */
 .rc {
   display: grid;
-  /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. */
+  /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. Two
+     tasks, two papers: the runtime sheet, then the records, a task's gap (20px) apart. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 20px;
+}
+.rc > .paper + .paper {
+  margin-top: 0;
+}
+/* The runtime sheet (review 11, P3-02): the band, the engine line, then the mode's runtime as a section under a 1px
+   hairline that fades out at both ends. */
+.rc-sec {
+  position: relative;
+}
+.rc-sec::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
+  pointer-events: none;
 }
 .rc-cfgerr {
   display: flex;
@@ -2292,6 +2286,38 @@ onUnmounted(() => {
 }
 .rc-split > .rc-block + .rc-block {
   border-left: 1px solid var(--line);
+}
+/* No key load yet: the counters take the row (six across from 1024px) and the load is one line under them. */
+.rc-split--keyless {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rc-split--keyless > .rc-block + .rc-block {
+  border-left: 0;
+}
+@media (min-width: 1024px) {
+  .rc-split--keyless .rc-nums {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.rc-block--line {
+  position: relative;
+  padding-top: 8px;
+  padding-bottom: 10px;
+}
+.rc-block--line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
+}
+.rc-block--line .rc-head {
+  margin-bottom: 0;
+}
+.rc-empty--inline {
+  padding: 0;
 }
 .rc-block {
   min-width: 0;
@@ -3009,6 +3035,10 @@ onUnmounted(() => {
     border-top: 1px solid var(--line);
     border-left: 0;
   }
+  /* The one-line key load draws its own fading hairline. */
+  .rc-split--keyless > .rc-block + .rc-block {
+    border-top: 0;
+  }
 }
 @media (max-width: 767px) {
   .rc-band {
@@ -3034,6 +3064,11 @@ onUnmounted(() => {
   }
   .rc-key__nums {
     text-align: left;
+  }
+  /* A head's reading wraps under its title on a phone, from the left edge, not pushed to the right. */
+  .rc-head__read {
+    flex-basis: 100%;
+    margin-left: 0;
   }
 }
 </style>

@@ -12,7 +12,7 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="order" class="ld-muted">{{ typeLabel }}<span class="ld-sep">·</span><span class="cd-code__t od-trade" data-test="order-drawer-trade">{{ order.out_trade_no }}</span></span>
+      <span v-if="order" class="ld-muted"><span class="cd-kind cd-kind--text" :data-cat="orderTypeHue(order.order_type)">{{ typeLabel }}</span><span class="ld-sep">·</span><span class="cd-code__t od-trade" data-test="order-drawer-trade">{{ order.out_trade_no }}</span></span>
     </template>
     <template v-if="order" #header>
       <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="order-drawer-head">
@@ -43,7 +43,7 @@
             <dt>{{ t('admin.ordersDesk.user') }}</dt>
             <dd>{{ userText }}</dd>
             <dt>{{ t('payment.orders.paymentMethod') }}</dt>
-            <dd>{{ t(paymentMethodLabelKey(order.payment_type, true), order.payment_type) }}</dd>
+            <dd><span class="cd-kind" :data-cat="paymentMethodHue(order.payment_type)" data-test="order-drawer-method">{{ t(paymentMethodLabelKey(order.payment_type, true), order.payment_type) }}</span></dd>
             <dt>{{ t('payment.admin.feeRate') }}</dt>
             <dd class="num">{{ order.fee_rate }}%</dd>
             <template v-if="(order.bonus_amount ?? 0) > 0">
@@ -120,6 +120,8 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
+import { orderTypeHue, paymentMethodHue } from '@/components/admin/commerceDesk/cdKinds'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { currencySymbol } from '@/components/payment/currency'
 import type { PaymentOrder } from '@/types/payment'
 import type { OrderAction, OrderActionKey } from './orderActions'

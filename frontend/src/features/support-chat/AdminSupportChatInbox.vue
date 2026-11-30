@@ -5,7 +5,7 @@
     <!-- The rail's column only while the rail shows (a chat picked); otherwise the thread takes its room. -->
     <div class="sci-grid grid min-h-0 flex-1 gap-3" :class="detail && (wide || selectedId) ? 'lg:grid-cols-[20rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[20rem_minmax(0,1fr)]'" data-testid="chat-inbox-grid">
       <!-- List -->
-      <section v-show="wide || !selectedId" class="paper sci-paper flex min-h-[24rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-list">
+      <section v-show="wide || !selectedId" class="paper sci-paper flex flex-col overflow-hidden lg:min-h-0" :class="{ 'min-h-[24rem]': chats.length || listLoading }" data-testid="chat-inbox-list">
         <div class="sci-head space-y-3 p-3">
           <div class="flex flex-wrap gap-1" role="group" :aria-label="t('supportChat.admin.filterLabel')">
             <button
@@ -111,9 +111,10 @@
         </div>
       </section>
 
-      <!-- The rail: the chat's facts, its actions, the user. -->
-      <aside v-if="detail && (wide || selectedId)" class="sci-rail" data-testid="chat-inbox-rail">
-        <section class="paper"><div class="td-facts">
+      <!-- The rail (review 11): one matte sheet like the ticket's: the chat's facts, the user, then its actions at the
+           end, each a section under a hairline that fades at both ends. -->
+      <aside v-if="detail && (wide || selectedId)" class="paper sci-rail td-rail--sheet" data-testid="chat-inbox-rail">
+        <div class="td-sec td-facts" data-testid="chat-facts">
           <h3 class="dsec__title">{{ t('chatDesk.chat') }}</h3>
           <dl class="ld-kv td-kv">
             <dt>{{ t('supportTickets.columns.status') }}</dt>
@@ -137,21 +138,22 @@
               <dd class="sci-err sci-reason">{{ detail.blocked_reason || '—' }}</dd>
             </template>
           </dl>
-        </div></section>
-        <section v-if="canManage" class="paper"><div class="td-acts">
-          <UiButton v-if="detail.status === 'open'" variant="secondary" :disabled="busy" :label="t('supportChat.admin.resolve')" data-testid="chat-resolve" @click="resolve" />
-          <UiButton v-else variant="secondary" :disabled="busy" :label="t('supportChat.admin.reopen')" data-testid="chat-reopen" @click="reopen" />
+        </div>
+        <AdminSupportUserCard :user="detail.user" :user-id="detail.user_id" />
+        <div v-if="canManage" class="td-sec td-acts td-acts--row" data-testid="chat-actions">
+          <UiButton v-if="detail.status === 'open'" variant="secondary" size="sm" :disabled="busy" :label="t('supportChat.admin.resolve')" data-testid="chat-resolve" @click="resolve" />
+          <UiButton v-else variant="secondary" size="sm" :disabled="busy" :label="t('supportChat.admin.reopen')" data-testid="chat-reopen" @click="reopen" />
           <UiButton
             variant="secondary"
+            size="sm"
             :disabled="busy"
             :aria-pressed="detail.blocked"
             :label="detail.blocked ? t('supportChat.admin.unblock') : t('supportChat.admin.block')"
             data-testid="chat-block"
             @click="toggleBlocked"
           />
-          <UiButton variant="ghost" icon="trash" class="td-danger" :disabled="busy" :label="t('supportChat.admin.deleteChat')" data-testid="chat-delete" @click="confirm = { kind: 'chat' }" />
-        </div></section>
-        <AdminSupportUserCard :user="detail.user" :user-id="detail.user_id" />
+          <UiButton variant="ghost" size="sm" icon="trash" class="td-danger td-acts__end" :disabled="busy" :label="t('supportChat.admin.deleteChat')" data-testid="chat-delete" @click="confirm = { kind: 'chat' }" />
+        </div>
       </aside>
     </div>
 
@@ -497,9 +499,6 @@ onBeforeUnmount(() => {
     height: calc(100vh - var(--bar-stick-top, 12px) - var(--bar-h, 48px) - 40px);
   }
 }
-.sci-paper {
-  border-radius: 0;
-}
 /* The list and the thread sit side by side in the grid: no paper-after-paper gap above the thread */
 .sci-root .sci-grid > .paper.sci-paper {
   margin-top: 0;
@@ -617,12 +616,11 @@ onBeforeUnmount(() => {
   color: var(--ink-2);
   font-size: var(--fs-small);
 }
-/* The rail: facts, actions and the user, scrolling on its own beside the thread */
+/* The rail: one sheet of facts, the user and the actions (td-rail--sheet), scrolling on its own beside the thread */
 .sci-rail {
   display: grid;
   min-width: 0;
   align-content: start;
-  gap: 12px;
 }
 @media (min-width: 1024px) {
   .sci-rail {

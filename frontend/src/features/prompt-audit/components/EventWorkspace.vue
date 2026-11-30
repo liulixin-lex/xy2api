@@ -137,7 +137,7 @@
           <template #cell-route="{ row }">
             <div class="ld-c pa-events__route">
               <span class="ld-c__p pa-code"><template v-for="(piece, i) in breakPoints(row.snapshot.endpoint || '—')" :key="i">{{ piece }}<wbr /></template></span>
-              <span class="ld-c__s">{{ row.snapshot.model || '—' }}<span class="ld-sep">·</span>{{ row.snapshot.protocol || '—' }}<span class="ld-sep">·</span>{{ row.snapshot.stage || 'http' }}</span>
+              <span class="ld-c__s pa-events__via"><template v-for="(piece, i) in breakPoints(row.snapshot.model || '—')" :key="i">{{ piece }}<wbr /></template><span class="ld-sep">·</span>{{ row.snapshot.protocol || '—' }}<span class="ld-sep">·</span>{{ row.snapshot.stage || 'http' }}</span>
             </div>
           </template>
 
@@ -158,11 +158,11 @@
           <template #cell-actions="{ row }">
             <div class="ld-ops">
               <!-- The row opens the drawer; the super admin's row end deletes it (asks first), an operator's opens it. -->
-              <button v-if="canDelete" type="button" class="ld-op pa-events__del" :aria-label="t('common.delete')" v-tip="t('common.delete')" data-test="event-delete" @click.stop="emit('delete', row.id)">
-                <Icon name="trash" size="sm" />
+              <button v-if="canDelete" type="button" class="ld-op cd-op--text cd-op--stack cd-op--danger pa-events__del" :aria-label="t('common.delete')" data-test="event-delete" @click.stop="emit('delete', row.id)">
+                <Icon name="trash" size="sm" /><span class="cd-op__w">{{ t('common.delete') }}</span>
               </button>
-              <button v-else type="button" class="ld-op" :aria-label="t('admin.auditDesk.open')" v-tip="t('admin.auditDesk.open')" data-test="event-open" @click.stop="emit('view', row.id)">
-                <Icon name="chevronRight" size="sm" />
+              <button v-else type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="t('admin.auditDesk.open')" data-test="event-open" @click.stop="emit('view', row.id)">
+                <Icon name="chevronRight" size="sm" /><span class="cd-op__w">{{ t('admin.auditDesk.open') }}</span>
               </button>
             </div>
           </template>
@@ -214,6 +214,7 @@ import type { MenuItem } from '@/components/ui/types'
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { breakPoints } from '@/components/admin/audit/auditRows'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { formatListDateTime } from '@/utils/format'
@@ -402,6 +403,10 @@ function onMore(item: MenuItem) {
 .pa-events__key {
   min-width: 96px;
   max-width: 140px;
+}
+/* A model name breaks after its hyphens and dots, not inside a word ("gpt-5.2-" / "codex", not "co" / "dex"). */
+.pa-events__via {
+  overflow-wrap: break-word;
 }
 .pa-events__route {
   min-width: 140px;

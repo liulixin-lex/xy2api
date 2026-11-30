@@ -79,7 +79,7 @@
             </template>
 
             <template #cell-notify_mode="{ row }">
-              <span :class="row.notify_mode === 'popup' ? '' : 'ld-muted'">{{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}</span>
+              <span class="cd-kind" :data-cat="notifyModeHue(row.notify_mode)" data-test="ann-notify">{{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}</span>
             </template>
 
             <template #cell-targeting="{ row }">
@@ -103,11 +103,11 @@
             </template>
             <template #cell-actions="{ row }">
               <div class="ld-ops">
-                <button v-if="canManage" type="button" class="ld-op" :aria-label="t('common.edit')" v-tip="t('common.edit')" data-test="ann-edit" @click.stop="openEditDialog(row)">
-                  <Icon name="edit" size="sm" />
+                <button v-if="canManage" type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="t('common.edit')" data-test="ann-edit" @click.stop="openEditDialog(row)">
+                  <Icon name="edit" size="sm" /><span class="cd-op__w">{{ t('common.edit') }}</span>
                 </button>
-                <button type="button" class="ld-op" :class="{ 'is-open': menu.open && menu.id === row.id }" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="menu.open && menu.id === row.id ? 'true' : 'false'" data-test="ann-more" @click.stop="openRowMenu(row, $event)">
-                  <Icon name="more" size="sm" />
+                <button type="button" class="ld-op cd-op--text cd-op--stack" :class="{ 'is-open': menu.open && menu.id === row.id }" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="menu.open && menu.id === row.id ? 'true' : 'false'" data-test="ann-more" @click.stop="openRowMenu(row, $event)">
+                  <Icon name="more" size="sm" /><span class="cd-op__w">{{ t('common.more') }}</span>
                 </button>
               </div>
             </template>
@@ -264,8 +264,9 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/commerceDesk/commerceDesk.css'
+import { notifyModeHue } from '@/components/admin/commerceDesk/cdKinds'
 import { useTableViewport } from '@/composables/useTableViewport'
-import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 import AnnouncementTargetingEditor from '@/components/admin/announcements/AnnouncementTargetingEditor.vue'
@@ -376,7 +377,8 @@ async function loadAnnouncements() {
     pagination.total = res.total
     pagination.pages = res.pages
     pagination.page = res.page
-    pagination.page_size = res.page_size
+    // The page size stays the one asked for (review 11, P3-03): a response with another size (a server cap, a fixture)
+    // must not leave the per-page select on a value it does not offer ("请选择").
   } catch (error: any) {
     if (
       signal.aborted ||
