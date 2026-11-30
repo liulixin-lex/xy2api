@@ -664,7 +664,7 @@ func sanitizeOpsUpstreamErrors(entry *OpsInsertErrorLogInput) error {
 			out.AtUnixMs = 0
 		}
 
-		msg := sanitizeUpstreamErrorMessage(strings.TrimSpace(out.Message))
+		msg := sanitizeUpstreamErrorMessage(redactOpsProtocolJSON(strings.TrimSpace(out.Message)))
 		msg = truncateString(msg, messageMaxLen)
 		out.Message = msg
 
@@ -1164,6 +1164,7 @@ func sanitizeErrorBodyForStorage(raw string, maxBytes int) (sanitized string, tr
 		return "", false
 	}
 
+	raw = redactOpsProtocolJSON(raw)
 	// Prefer JSON-safe sanitization when possible.
 	if out, trunc, _ := sanitizeAndTrimJSONPayload([]byte(raw), maxBytes); out != "" {
 		return out, trunc
