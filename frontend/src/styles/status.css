@@ -81,6 +81,14 @@
   --st-fill: var(--tone-exempt-fill);
 }
 
+/* Round 11 D1 (the lead's C4): the pill's wash and ink already name the state; the dot of the same colour inside it said
+   it a third time and is not drawn (it still gives the pill its tone through the :has() rules above, so no page changes
+   its markup). The one mark kept is the off state's hollow ring: it is what tells "not taking part" from the other
+   neutral states. A dot outside a pill (a list's legend, a worker slot, the status strip) is untouched. */
+:is(.st-pill, .ld-state, .pf-state, .set-state) > .status-dot:not(.status-dot--off) {
+  display: none;
+}
+
 /* Words that carry meaning. [class] lifts each rule over a cell's own ink (.ld-c__p and the like load after this
    file), so the class wins wherever it is put. */
 /* A rate multiplier's tier (utils/rateTier.ts): under 1× teal, over 1× coral; 1× keeps the surrounding ink. */
