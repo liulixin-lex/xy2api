@@ -124,11 +124,11 @@
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('payment.orders.empty') }}</p></template>
           </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && orderPagination.total > 0" class="ld-pager" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && orderPagination.total > 0" class="ld-pager" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" :max-page-size="ORDER_PAGE_SIZE_MAX" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (orderPagination.total > 0 || ordersLoading)" #pagination>
-        <Pagination :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+        <Pagination :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" :max-page-size="ORDER_PAGE_SIZE_MAX" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -160,6 +160,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
 import { formatListDateTime } from '@/utils/format'
@@ -206,6 +207,11 @@ const ordersLoading = ref(false)
 const orders = ref<AdminOrderRow[]>([])
 const orderSearch = ref('')
 const orderFilters = reactive({ status: '', payment_type: '', order_type: '' })
+/**
+ * The orders API serves at most 100 a page and answers with the size asked for: the pager offers no more and the request
+ * asks for no more, so the paging goes by the size served (review 11, G3 #1).
+ */
+const ORDER_PAGE_SIZE_MAX = API_PAGE_CAPS.paymentOrders
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
 /** The drawer's order as its detail request read it (only for the order the drawer is on). */
 const detailOrder = ref<AdminOrderRow | null>(null)
@@ -267,7 +273,7 @@ async function loadOrders() {
   try {
     const res = await adminPaymentAPI.getOrders({
       page: orderPagination.page,
-      page_size: orderPagination.page_size,
+      page_size: Math.min(orderPagination.page_size, ORDER_PAGE_SIZE_MAX),
       keyword: orderSearch.value || undefined,
       status: orderFilters.status || undefined,
       payment_type: orderFilters.payment_type || undefined,
@@ -276,6 +282,7 @@ async function loadOrders() {
     if (mine !== listSeq) return
     orders.value = (res.data.items || []) as AdminOrderRow[]
     orderPagination.total = res.data.total || 0
+    if (res.data.page_size > 0) orderPagination.page_size = res.data.page_size
     syncedAt.value = Date.now()
   } catch (err: unknown) {
     if (mine !== listSeq) return

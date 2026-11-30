@@ -161,11 +161,11 @@
           </DataTable>
         </div>
         <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
-        <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :total="total" :page="page" :page-size="pageSize" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && total > 0" #pagination>
-        <Pagination :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination :total="total" :page="page" :page-size="pageSize" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -254,6 +254,7 @@ import { rangeQuery, shortLocal, type AuditRange } from '@/components/admin/audi
 import { auditAuthLabel, auditResultText, auditStatusTone, breakPoints } from '@/components/admin/audit/auditRows'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { formatListDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { vTip } from '@/utils/tip'
@@ -273,6 +274,8 @@ const loading = ref(false)
 const logs = ref<AuditLog[]>([])
 const total = ref(0)
 const page = ref(1)
+/** The audit log API serves at most 200 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.auditLogs
 const pageSize = ref(getPersistedPageSize())
 const updatedAt = ref<Date | null>(null)
 const barStamp = computed(() => (updatedAt.value ? stampTime(updatedAt.value) : null))
@@ -437,7 +440,7 @@ const authLabel = auditAuthLabel
 function buildQuery() {
   return {
     page: page.value,
-    page_size: pageSize.value,
+    page_size: Math.min(pageSize.value, PAGE_SIZE_MAX),
     q: filters.q.trim() || undefined,
     actor_email: filters.actor_email || undefined,
     action: filters.action || undefined,
@@ -458,6 +461,7 @@ async function fetchLogs() {
     if (mine !== seq) return
     logs.value = res.items
     total.value = res.total
+    if (res.page_size > 0) pageSize.value = res.page_size
     updatedAt.value = new Date()
   } catch (err) {
     if (mine === seq) appStore.showError(extractApiErrorMessage(err, t('admin.audit.loadFailed')))

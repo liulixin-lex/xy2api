@@ -118,6 +118,7 @@
         :page="page"
         :page-size="pageSize"
         :total="total"
+        :max-page-size="maxPageSize"
         @update:page="$emit('update:page', $event)"
         @update:pageSize="$emit('update:pageSize', $event)"
       />
@@ -148,6 +149,8 @@ const props = defineProps<{
   loading: boolean
   page: number
   pageSize: number
+  /** The list API's page-size cap, for the pager (review 11, G3 #1). */
+  maxPageSize?: number
   /** 列设置:仅显示这些 key 的列;不传则全显(key 须与 allColumns 一致) */
   visibleColumnKeys?: string[]
   /** The page's sort as it requests it (API keys): the headers follow it, also while its column is hidden. */

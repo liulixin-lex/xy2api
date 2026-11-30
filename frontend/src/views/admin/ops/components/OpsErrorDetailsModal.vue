@@ -7,6 +7,7 @@ import Icon from '@/components/icons/Icon.vue'
 import '@/components/desk/list/listDesk.css'
 import OpsErrorLogTable from './OpsErrorLogTable.vue'
 import { opsAPI, type OpsErrorLog } from '@/api/admin/ops'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { buildOpsErrorTimeParams } from '../utils/opsErrorParams'
 import { normalizeTablePageSize } from '@/utils/tablePreferences'
 
@@ -34,6 +35,8 @@ const loading = ref(false)
 const rows = ref<OpsErrorLog[]>([])
 const total = ref(0)
 const page = ref(1)
+/** The error list APIs serve at most 500 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.opsErrorLogs
 /** 10 a page, or the nearest size the site offers (the page-size select only lists those) */
 const pageSize = ref(normalizeTablePageSize(10))
 
@@ -113,7 +116,7 @@ async function fetchErrorLogs() {
   try {
     const params: Record<string, any> = {
       page: page.value,
-      page_size: pageSize.value,
+      page_size: Math.min(pageSize.value, PAGE_SIZE_MAX),
       view: viewMode.value,
       sort_by: sortBy.value,
       sort_order: sortOrder.value
@@ -151,6 +154,7 @@ async function fetchErrorLogs() {
       : await opsAPI.listRequestErrors(params)
     rows.value = res.items || []
     total.value = res.total || 0
+    if (res.page_size > 0) pageSize.value = res.page_size
   } catch (err) {
     console.error('[OpsErrorDetailsModal] Failed to fetch error logs', err)
     rows.value = []
@@ -267,6 +271,7 @@ watch(
         :loading="loading"
         :page="page"
         :page-size="pageSize"
+        :max-page-size="PAGE_SIZE_MAX"
         @openErrorDetail="emit('openErrorDetail', $event)"
         @sort="onSort"
         @update:page="page = $event"

@@ -12,6 +12,7 @@ import { normalizeTablePageSize } from '@/utils/tablePreferences'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores'
 import { opsAPI, type OpsRequestDetailsParams, type OpsRequestDetail } from '@/api/admin/ops'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { parseTimeRangeMinutes, formatDateTime } from '../utils/opsFormatters'
 
 export interface OpsRequestDetailsPreset {
@@ -50,6 +51,8 @@ const loading = ref(false)
 const items = ref<OpsRequestDetail[]>([])
 const total = ref(0)
 const page = ref(1)
+/** The request list API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.opsRequestDetails
 /** 10 a page, or the nearest size the site offers (the page-size select only lists those) */
 const pageSize = ref(normalizeTablePageSize(10))
 /** The table's sizes plus the list's own (10), so the size select always names the current one. */
@@ -103,7 +106,7 @@ const fetchData = async () => {
     const params: OpsRequestDetailsParams = {
       ...buildTimeParams(),
       page: page.value,
-      page_size: pageSize.value,
+      page_size: Math.min(pageSize.value, PAGE_SIZE_MAX),
       kind: props.preset.kind ?? 'all',
       sort: props.preset.sort ?? 'created_at_desc'
     }
@@ -119,6 +122,7 @@ const fetchData = async () => {
     if (seq !== fetchSeq) return
     items.value = res.items || []
     total.value = res.total || 0
+    if (res.page_size > 0) pageSize.value = res.page_size
   } catch (e: any) {
     if (seq !== fetchSeq) return
     console.error('[OpsRequestDetailsModal] Failed to fetch request details', e)
@@ -259,7 +263,7 @@ const platformLabel = (platform?: string | null) => (platform || 'unknown').toUp
             </tbody>
           </table>
         </div>
-        <Pagination :total="total" :page="page" :page-size="pageSize" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination :total="total" :page="page" :page-size="pageSize" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </div>
   </BaseDialog>

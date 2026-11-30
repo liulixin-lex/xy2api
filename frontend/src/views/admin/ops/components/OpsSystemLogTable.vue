@@ -50,7 +50,7 @@
           </tbody>
         </table>
       </div>
-      <Pagination v-if="hasData" :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:page-size="onPageSizeChange" />
+      <Pagination v-if="hasData" :total="total" :page="page" :page-size="pageSize" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:page-size="onPageSizeChange" />
     </div>
 
     <UiMenu v-model:open="menuOpen" :anchor="menuAnchor" :items="menuItems" :aria-label="t('admin.ops.board.more')" @select="onMenu" />
@@ -199,6 +199,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LogRetentionSelect from './LogRetentionSelect.vue'
 import { opsAPI, type OpsRuntimeLogConfig, type OpsSystemLog, type OpsSystemLogSinkHealth } from '@/api/admin/ops'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
@@ -231,6 +232,8 @@ const loading = ref(false)
 const logs = ref<OpsSystemLog[]>([])
 const total = ref(0)
 const page = ref(1)
+/** The system log API serves at most 200 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.opsSystemLogs
 const pageSize = ref(20)
 
 const health = ref<OpsSystemLogSinkHealth>({
@@ -448,7 +451,7 @@ let listSeq = 0
 
 const fetchLogs = async (snap: LogSnapshot) => {
   const seq = ++listSeq
-  const at = { page: page.value, pageSize: pageSize.value }
+  const at = { page: page.value, pageSize: Math.min(pageSize.value, PAGE_SIZE_MAX) }
   loading.value = true
   try {
     const res = await opsAPI.listSystemLogs({
@@ -461,6 +464,7 @@ const fetchLogs = async (snap: LogSnapshot) => {
     if (seq !== listSeq) return
     logs.value = res.items || []
     total.value = res.total || 0
+    if (res.page_size > 0) pageSize.value = res.page_size
     shown.value = snap
   } catch (err: any) {
     if (seq !== listSeq) return

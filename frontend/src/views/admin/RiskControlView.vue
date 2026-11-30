@@ -786,6 +786,7 @@ import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useFormIssues } from '@/composables/useFormIssues'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import { adminAPI } from '@/api/admin'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import type {
   ContentModerationAPIKeyLoad,
   ContentModerationAPIKeyStatus,
@@ -984,7 +985,7 @@ function engineDraftPayload(draft: EngineDraft): UpdateModerationEngineConfig {
  * The most records a page of the risk log holds: the API's cap (content_moderation ListLogs serves at most 100). The
  * pager offers no larger size, and the range and the paging go by the size the records come back with (review 11, G1 #1).
  */
-const LOG_PAGE_SIZE_MAX = 100
+const LOG_PAGE_SIZE_MAX = API_PAGE_CAPS.riskLogs
 
 const pagination = reactive({
   page: 1,

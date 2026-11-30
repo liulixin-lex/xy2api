@@ -128,6 +128,7 @@
         :page="historyPage"
         :total="historyTotal"
         :page-size="historyPageSize"
+        :max-page-size="HISTORY_PAGE_SIZE_MAX"
         @update:page="fetchHistory($event)"
         @update:page-size="onPageSize"
       />
@@ -142,6 +143,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { redeemAPI, authAPI, type RedeemHistoryItem } from '@/api'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
 import { stampTime } from '@/components/layout/shellBar'
@@ -182,6 +184,8 @@ const errorMessage = ref('')
 const history = ref<RedeemHistoryItem[]>([])
 const loadingHistory = ref(false)
 const historyPage = ref(1)
+/** The history API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const HISTORY_PAGE_SIZE_MAX = API_PAGE_CAPS.redeemHistory
 const historyPageSize = ref(20)
 const historyTotal = ref(0)
 let historyRequest = 0
@@ -266,7 +270,7 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
 
 const fetchHistory = async (page = 1) => {
   const request = ++historyRequest
-  const pageSize = historyPageSize.value
+  const pageSize = Math.min(historyPageSize.value, HISTORY_PAGE_SIZE_MAX)
   loadingHistory.value = true
   try {
     const result = await redeemAPI.getHistory(page, pageSize)
@@ -274,8 +278,8 @@ const fetchHistory = async (page = 1) => {
     history.value = result.items
     historyTotal.value = result.total
     historyPage.value = page
-    historyPageSize.value = pageSize
-    loadedHistoryPageSize = pageSize
+    historyPageSize.value = result.page_size > 0 ? result.page_size : pageSize
+    loadedHistoryPageSize = historyPageSize.value
     barStamp.value = stampTime(new Date())
   } catch (error) {
     if (request !== historyRequest) return
