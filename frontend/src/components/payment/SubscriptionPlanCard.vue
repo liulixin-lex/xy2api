@@ -4,7 +4,7 @@
     <header class="pd-plan__head">
       <div class="pd-plan__id">
         <h3 class="pd-plan__name">{{ plan.name }}</h3>
-        <span class="pd-plan__plat" data-testid="plan-platform">{{ pLabel }}</span>
+        <span class="pd-plan__plat" :data-pf="platform || undefined" data-testid="plan-platform">{{ pLabel }}</span>
       </div>
       <div class="pd-plan__price" data-testid="plan-price">
         <span class="pd-plan__fig"><span class="t-num2"><span class="u">{{ planCurrencySymbol }}</span>{{ plan.price }}</span><span v-if="plan.currency" class="pd-plan__cur">{{ plan.currency }}</span></span>
@@ -157,6 +157,17 @@ const validitySuffix = computed(() => planValiditySuffix(props.plan, t))
 .pd-plan__plat {
   color: var(--ink-3);
   font-size: var(--fs-small);
+}
+/* The plan's platform as the group badge writes it (round 11): a small tag in its platform's wash and ink */
+.pd-plan__plat[data-pf] {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: var(--r-tag);
+  background: var(--pf-fill);
+  color: var(--pf-ink);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
 }
 .pd-plan__price {
   display: flex;

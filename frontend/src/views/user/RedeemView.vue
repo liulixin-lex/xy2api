@@ -98,8 +98,9 @@
       </div>
       <div class="ld-table">
         <DataTable :scroll-label="t('redeem.recentActivity')" :columns="historyColumns" :data="history" :loading="loadingHistory" row-key="id">
+          <!-- What it gave, in its kind's colour (utils/categoryTone: balance, concurrency, subscription) -->
           <template #cell-type="{ row }">
-            <span class="ld-c__p">{{ getHistoryItemTitle(row) }}</span>
+            <CategoryTag :tone="redeemTypeTone(row.type)" data-test="redeem-type">{{ getHistoryItemTitle(row) }}</CategoryTag>
           </template>
           <template #cell-code="{ row }">
             <span v-if="!isAdminAdjustment(row.type)" class="pd-mono rd-code">{{ row.code }}</span>
@@ -149,6 +150,8 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import type { Column } from '@/components/common/types'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import { redeemTypeTone } from '@/utils/categoryTone'
 import UiHint from '@/components/ui/UiHint.vue'
 import PayMark from '@/components/payment/PayMark.vue'
 import '@/components/desk/list/listDesk.css'

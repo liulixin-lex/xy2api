@@ -47,3 +47,21 @@ describe('OrderTable 实付下的说明', () => {
     expect(note).toBe('payment.orders.creditedAmount $12.00')
   })
 })
+
+/* Round 11: an order's type and its payment method are tags in fixed category colours (utils/categoryTone). */
+const TagStub = {
+  name: 'DataTable',
+  props: { data: Array, columns: Array },
+  template: '<div><div v-for="row in data" :key="row.id" data-test="row"><slot name="cell-id" :row="row" :value="row.id" /><slot name="cell-payment_type" :row="row" :value="row.payment_type" /></div></div>',
+}
+describe('OrderTable category colours (round 11)', () => {
+  it('colours the method by family and the type by kind, the same tone for the same value', () => {
+    const wrapper = mount(OrderTable, {
+      props: { orders: [order({ id: 1 }), order({ id: 2, order_type: 'balance', payment_type: 'wxpay_direct' }), order({ id: 3, payment_type: 'paypal' })] as never, loading: false },
+      global: { stubs: { DataTable: TagStub } },
+    })
+    expect(wrapper.findAll('[data-test="order-method"]').map((t) => t.attributes('data-cat'))).toEqual(['1', '7', undefined])
+    expect(wrapper.findAll('[data-test="order-type"]').map((t) => t.attributes('data-cat'))).toEqual(['2', '3', '2'])
+  })
+})
+
