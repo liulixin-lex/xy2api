@@ -10,7 +10,8 @@
 .roll .n { display: inline-flex; }
 .roll__ch { display: inline-block; }
 .digit { display: inline-block; height: 1lh; overflow: hidden; vertical-align: bottom; }
-.digit__strip { display: block; transform: translateY(calc(var(--d, 0) * -10%)); transition: transform var(--motion-roll) var(--ease-out); }
+/* 第十一轮第二波（M）：逐位滚动改走快档弹簧（约 180ms，轻微过冲后停稳，utils/interactionSpring.ts）；不支持 linear() 时退回 400ms ease-out */
+.digit__strip { display: block; transform: translateY(calc(var(--d, 0) * -10%)); transition: transform var(--spring-fast-dur, var(--motion-roll)) var(--spring-fast, var(--ease-out)); }
 .digit__strip > span { display: block; height: 1lh; text-align: center; }
 .roll--instant .digit__strip { transition: none; }
 

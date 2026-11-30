@@ -438,6 +438,20 @@ const updateTriggerRect = () => {
     triggerRect.value = containerRef.value.getBoundingClientRect()
   }
 }
+// A scroll can fire several times a frame (round 11, M): the trigger is measured once, in the frame's own rAF, so the
+// list follows the page without forcing a layout per event.
+let followFrame = 0
+const followScroll = () => {
+  if (followFrame) return
+  followFrame = requestAnimationFrame(() => {
+    followFrame = 0
+    updateTriggerRect()
+  })
+}
+const stopFollowing = () => {
+  if (followFrame) cancelAnimationFrame(followFrame)
+  followFrame = 0
+}
 
 const calculateDropdownPosition = () => {
   if (!containerRef.value) return
@@ -487,7 +501,7 @@ watch(isOpen, (open) => {
       nextTick(() => dropdownRef.value?.focus())
     }
     // Add scroll listener to update position
-    window.addEventListener('scroll', updateTriggerRect, { capture: true, passive: true })
+    window.addEventListener('scroll', followScroll, { capture: true, passive: true })
     window.addEventListener('resize', calculateDropdownPosition)
   } else {
     searchQuery.value = ''
@@ -497,7 +511,8 @@ watch(isOpen, (open) => {
       clearTimeout(remoteSearchTimer)
       remoteSearchTimer = null
     }
-    window.removeEventListener('scroll', updateTriggerRect, { capture: true })
+    window.removeEventListener('scroll', followScroll, { capture: true })
+    stopFollowing()
     window.removeEventListener('resize', calculateDropdownPosition)
   }
 })
@@ -596,7 +611,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
-  window.removeEventListener('scroll', updateTriggerRect, { capture: true })
+  window.removeEventListener('scroll', followScroll, { capture: true })
+  stopFollowing()
   window.removeEventListener('resize', calculateDropdownPosition)
   if (remoteSearchTimer) {
     clearTimeout(remoteSearchTimer)

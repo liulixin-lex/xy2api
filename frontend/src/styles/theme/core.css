@@ -79,7 +79,6 @@
   --ease-out-soft: cubic-bezier(.22, 1, .36, 1);
   --ease-in: cubic-bezier(.4, 0, 1, 1);
   --ease-move: cubic-bezier(.77, 0, .175, 1);
-  --theme-dur: 240ms;
 }
 
 /* 指标写字色的兜底：配色没给 --m-*-ink 时，由指标色向一级墨色收 28%（浅色变深、深色变亮）。
@@ -163,7 +162,6 @@
   --motion-fade: 0ms;
   --motion-roll: 0ms;
   --motion-swap: 0ms;
-  --theme-dur: 0ms;
 }
 
 :root {

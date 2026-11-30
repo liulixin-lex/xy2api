@@ -189,15 +189,27 @@ function onPointerDown(e: PointerEvent) {
   close()
 }
 
+/* Scroll and resize can fire several times a frame (round 11, M): the panel is placed once per frame, in its rAF. */
+let placeFrame = 0
+function positionSoon() {
+  if (placeFrame) return
+  placeFrame = requestAnimationFrame(() => {
+    placeFrame = 0
+    position()
+  })
+}
+
 function listen(on: boolean) {
   if (on) {
-    window.addEventListener('resize', position)
-    window.addEventListener('scroll', position, { capture: true, passive: true })
+    window.addEventListener('resize', positionSoon)
+    window.addEventListener('scroll', positionSoon, { capture: true, passive: true })
     document.addEventListener('pointerdown', onPointerDown, true)
   } else {
-    window.removeEventListener('resize', position)
-    window.removeEventListener('scroll', position, { capture: true })
+    window.removeEventListener('resize', positionSoon)
+    window.removeEventListener('scroll', positionSoon, { capture: true })
     document.removeEventListener('pointerdown', onPointerDown, true)
+    if (placeFrame) cancelAnimationFrame(placeFrame)
+    placeFrame = 0
   }
 }
 
