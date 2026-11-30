@@ -255,8 +255,9 @@
               <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
             </template>
 
-            <!-- From 768px: use the key, edit, and "⋯" (CC Switch, enable or disable, delete), each its icon over its word
-                 (round 11, the owner's reference); a phone: "⋯" alone. -->
+            <!-- From 768px: use the key and edit, each its icon over its word (round 11, the owner's reference), then "⋯"
+                 (CC Switch, enable or disable, delete): the rare ones, so the glyph alone with its name in the tip (round 11
+                 D2: the word under "⋯" only repeated it). A phone: "⋯" alone. -->
             <template #cell-actions="{ row }">
               <div class="ld-ops" :class="{ 'kd-ops': !phone }">
                 <template v-if="!phone">
@@ -270,15 +271,15 @@
                 <button
                   type="button"
                   class="ld-op"
-                  :class="{ 'is-open': rowMenu.id === row.id, 'kd-op': !phone }"
-                  v-tip="phone ? t('common.more') : undefined"
+                  :class="{ 'is-open': rowMenu.id === row.id, 'kd-op kd-op--glyph': !phone }"
+                  v-tip="t('common.more')"
                   :aria-label="`${t('common.more')} ${row.name}`"
                   aria-haspopup="menu"
                   :aria-expanded="rowMenu.id === row.id ? 'true' : 'false'"
                   data-test="row-more"
                   @click.stop="openRowMenu(row, $event)"
                 >
-                  <Icon name="more" size="sm" /><span v-if="!phone" class="kd-op__t" aria-hidden="true">{{ t('common.more') }}</span>
+                  <Icon name="more" size="sm" />
                 </button>
               </div>
             </template>

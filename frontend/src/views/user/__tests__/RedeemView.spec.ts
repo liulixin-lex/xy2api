@@ -100,6 +100,18 @@ describe('RedeemView refresh after redemption', () => {
     }
   }
 
+  it('writes no "0 / 0" over an empty history, and the range once there are records (round 11 D2)', async () => {
+    getHistory.mockResolvedValue({ items: [], total: 0 })
+    const empty = mount(RedeemView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
+    await flushPromises()
+    expect(empty.find('[data-test="redeem-range"]').exists()).toBe(false)
+    expect(empty.text()).not.toContain('0 / 0')
+    getHistory.mockResolvedValue({ items: [], total: 101 })
+    const full = mount(RedeemView, { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true } } })
+    await flushPromises()
+    expect(full.find('[data-test="redeem-range"]').exists()).toBe(true)
+  })
+
   it('pages on the server, changes size, and resets page and total after redeeming', async () => {
     getHistory.mockResolvedValue({ items: [], total: 101 })
     const wrapper = mount(RedeemView, {

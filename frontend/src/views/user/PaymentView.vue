@@ -208,7 +208,9 @@
             </section>
           </template>
         </template>
-        <section v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan" class="paper" data-testid="payment-help">
+        <!-- The admin's help (a line or two, an image): under the paper on the page's ground, not a paper of its own (round 11
+             D2: a tall box round one line) -->
+        <section v-if="(checkout.help_text || checkout.help_image_url) && paymentPhase === 'select' && !selectedPlan" class="pd-help-note" data-testid="payment-help">
           <div class="pd-help">
           <button v-if="checkout.help_image_url" type="button" class="pd-help__img" :aria-label="t('common.view')" @click="previewImage = checkout.help_image_url">
             <img :src="checkout.help_image_url" alt="" />
@@ -1428,11 +1430,11 @@ const imagePreviewLayer = useOverlayLayer(() => !!previewImage.value, { root: im
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 18px 24px 20px;
+  padding: 0 24px 4px;
 }
 .pd-help .pd-md {
   width: 100%;
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-ui);
   line-height: 1.65;
 }

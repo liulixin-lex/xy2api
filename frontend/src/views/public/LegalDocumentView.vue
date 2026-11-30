@@ -30,8 +30,9 @@
           </div>
 
           <article v-else>
+            <!-- Round 11 D2: the title alone heads the document; the small label above it (the document's kind) only
+                 echoed the title -->
             <header class="legal-head">
-              <p class="legal-kicker">{{ documentTypeLabel }}</p>
               <h1 class="legal-title">{{ currentDocument.title }}</h1>
               <p v-if="updatedAt" class="legal-meta">{{ t('legal.updatedAt', { date: updatedAt }) }}</p>
             </header>
@@ -89,9 +90,6 @@ const siteName = computed(() => settings.value?.site_name || 'XY2API')
 const updatedAt = computed(() =>
   isAdminComplianceDocument.value ? '' : settings.value?.login_agreement_updated_at || ''
 )
-const documentTypeLabel = computed(() =>
-  isAdminComplianceDocument.value ? t('legal.adminCompliance') : t('legal.loginAgreement')
-)
 
 const currentDocument = computed<LoginAgreementDocument | null>(() => {
   if (isAdminComplianceDocument.value) {
@@ -136,7 +134,6 @@ onMounted(async () => {
 .legal-paper { width: 100%; max-width: 820px; }
 .legal-paper__body { position: relative; padding: clamp(28px, 5vw, 64px) clamp(20px, 6vw, 80px) clamp(32px, 5vw, 64px); }
 .legal-head { margin-bottom: 36px; }
-.legal-kicker { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; color: var(--ink-3); }
 .legal-title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); overflow-wrap: anywhere; }
 .legal-meta { margin: 12px 0 0; font-size: var(--fs-small); color: var(--ink-3); line-height: 1.6; }
 .legal-state { display: grid; gap: 12px; }

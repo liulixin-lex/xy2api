@@ -534,8 +534,8 @@ function trimZero(n: number): string {
   --pz-band-gap: 6px;
 }
 .pz-table { width: 100%; min-width: 1000px; table-layout: auto; border-collapse: collapse; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
-.pz-sep-r { border-right: 1px solid var(--line); }
-.pz-sep-l { border-left: 1px solid var(--line); }
+/* Round 11 D2: no column rules between the zones. The paid zone is told by its wash and its heading's underline, the
+   official zone by its own underline; a table keeps its horizontal lines only. (.pz-sep-l / -r stay as hooks.) */
 
 .pz-th { padding: 8px 12px; font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); text-align: right; }
 .pz-th--model { padding: 10px 16px 10px 20px; text-align: left; vertical-align: middle; }

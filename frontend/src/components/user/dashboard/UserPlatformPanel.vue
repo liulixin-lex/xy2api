@@ -2,8 +2,6 @@
   <section class="dash-cell ud-plat" :aria-label="t('dashboard.platformBreakdown')" data-testid="ud-platforms">
     <header class="cell-head">
       <h2 class="cell-head__title">{{ t('dashboard.platformBreakdown') }}</h2>
-      <span class="cell-head__spacer"></span>
-      <span class="dash-days num">{{ t('dashboard.platformCount', { count }) }}</span>
     </header>
     <div class="ud-plat__rows">
       <div
@@ -65,7 +63,6 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const cards = computed(() => props.cards)
-const count = computed(() => cards.value.filter((c) => !c.isOther).length)
 
 const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const usd = (n: number) => `$${usdFmt.format(Number.isFinite(n) ? n : 0)}`

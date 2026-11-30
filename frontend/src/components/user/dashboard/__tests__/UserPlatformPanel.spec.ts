@@ -65,12 +65,13 @@ describe('platformCards', () => {
 })
 
 describe('UserPlatformPanel', () => {
-  it('计数不含「其他」，名称用平台标签', () => {
+  it('名称用平台标签；头部不再写「N 个平台」（第十一轮 D2：行数一眼可见，计数是重复）', () => {
     const w = mountPanel(makeStats({ total_actual_cost: 1, by_platform: [usage('anthropic', 0.4)] }))
     expect(rendered(w)).toEqual(['anthropic', '__other__'])
     expect(w.text()).toContain('Claude')
     expect(w.text()).toContain('dashboard.platformOther')
-    expect(w.text()).toContain('dashboard.platformCount:{"count":1}')
+    expect(w.text()).not.toContain('dashboard.platformCount')
+    expect(w.find('.cell-head .dash-days').exists()).toBe(false)
   })
 
   it('有限额的窗口各画一条，写出已用与上限', () => {

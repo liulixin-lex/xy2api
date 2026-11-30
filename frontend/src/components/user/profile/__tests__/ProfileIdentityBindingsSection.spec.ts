@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ProfileIdentityBindingsSection from '@/components/user/profile/ProfileIdentityBindingsSection.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import { useAppStore, useAuthStore } from '@/stores'
 import type { User } from '@/types'
 
@@ -442,7 +443,11 @@ describe('ProfileIdentityBindingsSection', () => {
 
     expect(wrapper.text().match(/alice@example\.com/g)).toHaveLength(1)
     expect(wrapper.text()).not.toContain('a***e@example.com')
-    expect(wrapper.text()).toContain('Primary email is managed in the profile form')
+    // Round 11 D2: the localized note folds into the ⓘ beside the state (hover, focus, tap), not a third grey line
+    expect(wrapper.text()).not.toContain('Primary email is managed in the profile form')
+    const hint = wrapper.getComponent(UiHint)
+    expect(hint.props('text')).toBe('Primary email is managed in the profile form')
+    expect(hint.attributes('data-testid')).toBe('profile-binding-email-note')
   })
 
   it('keeps the email form available for replacing a bound primary email', async () => {
@@ -730,7 +735,9 @@ describe('ProfileIdentityBindingsSection', () => {
 
     expect(wrapper.text()).toContain('linuxdo-handle')
     expect(wrapper.text()).toContain('lin***3456')
-    expect(wrapper.text()).toContain('Linked from LinuxDo')
+    // The note is the ⓘ's tip beside the state (round 11 D2)
+    expect(wrapper.get('[data-testid="profile-binding-linuxdo-note"]').exists()).toBe(true)
+    expect(wrapper.getComponent(UiHint).props('text')).toBe('Linked from LinuxDo')
 
     await wrapper.get('[data-testid="profile-binding-linuxdo-unbind"]').trigger('click')
 
@@ -764,8 +771,9 @@ describe('ProfileIdentityBindingsSection', () => {
       },
     })
 
-    expect(wrapper.text()).toContain('You can unbind this sign-in method')
-    expect(wrapper.text()).not.toContain('You can unbind this sign-in method.')
+    const note = wrapper.getComponent(UiHint).props('text')
+    expect(note).toContain('You can unbind this sign-in method')
+    expect(note).not.toContain('You can unbind this sign-in method.')
   })
 
   it('hides bind actions when provider details say bindable but the provider is disabled', () => {
