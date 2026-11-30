@@ -381,7 +381,8 @@
                             1,
                           )
                         "
-                        class="btn btn-ghost btn-xs text-red-500 hover:text-red-700"
+                        class="icon-btn icon-btn--sm icon-btn--danger"
+                        :aria-label="t('common.delete')"
                       >
                         <svg
                           class="h-4 w-4"
@@ -3673,7 +3674,8 @@
                         <Toggle v-model="block.enabled" />
                         <button
                           type="button"
-                          class="btn btn-secondary btn-sm px-2 text-red-600 hover:text-red-700 dark:text-red-400"
+                          class="btn btn-secondary btn-sm px-2 icon-btn--danger"
+                          :aria-label="t('common.delete')"
                           @click="removeClaudeOAuthSystemPromptBlock(index)"
                         >
                           <Icon name="trash" size="xs" />
@@ -4697,7 +4699,8 @@
                       </div>
                       <button
                         type="button"
-                        class="rounded-md p-2 text-red-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-red-900/20"
+                        class="icon-btn icon-btn--sm icon-btn--danger"
+                        :aria-label="t('common.delete')"
                         :disabled="
                           form.login_agreement_enabled &&
                           form.login_agreement_documents.length <= 1
