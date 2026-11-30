@@ -37,9 +37,11 @@ const hex = (t: Record<string, string>, name: string): string => {
   expect(v, name).toBeDefined()
   return v.startsWith('var(') ? hex(t, /var\((--[a-z0-9-]+)/.exec(v)![1]) : v
 }
+/** A literal for a RegExp source: every metacharacter, the backslash among them, escaped. */
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** A rule's declaration in monitorDesk.css, resolved through the core tokens (font-size: var(--fs-small) → 13px). */
 const decl = (selector: string, prop: string) => {
-  const body = new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`).exec(desk)![1]
+  const body = new RegExp(`(?:^|\\n)${escapeRe(selector)} \\{([^}]*)\\}`).exec(desk)![1]
   const value = new RegExp(`${prop}:\\s*([^;]+);`).exec(body)![1].trim()
   const m = /^var\((--[a-z0-9-]+)/.exec(value)
   return m ? core[m[1]] : value

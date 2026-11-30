@@ -62,9 +62,23 @@ describe('tab content comes in (F1)', () => {
     }
   })
 
+  /** The first element tag inside each <SwapIn>, past whitespace and comments. */
+  const tagsAfterSwapIn = (text: string): string[] => {
+    const tags: string[] = []
+    for (let at = text.indexOf('<SwapIn>'); at >= 0; at = text.indexOf('<SwapIn>', at + 1)) {
+      let rest = text.slice(at + '<SwapIn>'.length).trimStart()
+      while (rest.startsWith('<!--')) {
+        const end = rest.indexOf('-->')
+        rest = end < 0 ? '' : rest.slice(end + 3).trimStart()
+      }
+      tags.push(rest.slice(0, rest.indexOf('>') + 1))
+    }
+    return tags
+  }
+
   it.each(branches)('%s swaps its tab branches through <SwapIn>', (path) => {
     const text = source(path)
-    expect(text).toMatch(/<SwapIn>\s*(?:<!--[\s\S]*?-->\s*)*<[A-Za-z][^>]*\bv-if=/)
+    expect(tagsAfterSwapIn(text).some((tag) => /^<[A-Za-z][^>]*\bv-if=/.test(tag))).toBe(true)
     expect(text).toContain("import SwapIn from '@/components/ui/SwapIn'")
   })
 })

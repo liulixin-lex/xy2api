@@ -20,6 +20,8 @@ const lightningcss = fromVite('lightningcss') as typeof import('lightningcss')
 const { compileStyle, parse } = fromVue('@vue/compiler-sfc') as typeof import('@vue/compiler-sfc')
 
 const ID = 'data-v-f2shade'
+/** A literal for a RegExp source: every metacharacter, the backslash among them, escaped. */
+const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function targets() {
   const config = readFileSync(resolve(root, 'vite.config.ts'), 'utf8')
@@ -77,7 +79,7 @@ describe('frozen columns: no edge rule, a soft shade while the table scrolls sid
   })
 
   it('shades off the left frozen edge (with or without check boxes) and the right one, past a phone’s touch strip', () => {
-    expect(flat).toMatch(new RegExp(String.raw`\.is-scrollable\[${ID.replace(/-/g, '\\-')}\]\.sticky-col-left:after[,{]`))
+    expect(flat).toMatch(new RegExp(String.raw`\.is-scrollable\[${escapeRe(ID)}\]\.sticky-col-left:after[,{]`))
     const gradient = (sel: string, deg: string) => new RegExp(String.raw`${sel}:after\{[^}]*linear-gradient\(${deg},var\(--dt-freeze-shade\),transparent\)`)
     expect(flat).toMatch(gradient(String.raw`\.sticky-col-left-second`, '90deg'))
     expect(flat).toMatch(gradient(String.raw`\.sticky-col-right`, '270deg'))
@@ -92,7 +94,7 @@ describe('frozen columns: no edge rule, a soft shade while the table scrolls sid
     const phoneAt = flat.search(/@media\([^{]*767px\)and\(pointer:coarse\)\{/)
     expect(phoneAt).toBeGreaterThanOrEqual(0)
     const phone = flat.slice(phoneAt, flat.indexOf('}}', phoneAt) + 2)
-    expect(phone).toMatch(new RegExp(String.raw`\.is-scrollable${S.replace(/[[\]-]/g, '\\$&')}\.sticky-col-right:after\{right:calc\(100%\+8px\)\}`))
+    expect(phone).toMatch(new RegExp(String.raw`\.is-scrollable${escapeRe(S)}\.sticky-col-right:after\{right:calc\(100%\+8px\)\}`))
     expect(phone).toMatch(/\.sticky-col-right:before\{[^}]*width:8px/)
     expect(phone).not.toMatch(/box-shadow/)
   })
