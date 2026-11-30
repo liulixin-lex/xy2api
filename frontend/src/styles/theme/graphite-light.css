@@ -114,6 +114,10 @@
   --wash-top: #e9f5fc;
   --wash-mid: #f0f6fa;
 
+  /* 表头（DataTable 的 bg-surface-header → --color-bg-header）：比白卡片略深一点的中性浅灰，比页面底浅（参考图二的浅表头）。
+     表头字 --ink-3 在上面 7.1:1；行仍是白底，行线 --line、表头底线 --line-strong；不画斑马纹 */
+  --surface-head: #f6f8fa;
+
   /* 侧栏：和卡片一样的纯白，一道细边线和画布分开（参考图二：白色外壳 + 冷灰画布） */
   --shell-side: var(--surface-base);
 

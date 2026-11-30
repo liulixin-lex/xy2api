@@ -95,12 +95,18 @@ describe('crisp base (round 11, C2)', () => {
     expect(parseFloat(catDark['--sel-mix']) - parseFloat(catDark['--soft-mix'])).toBeGreaterThanOrEqual(8)
   })
 
-  it('draws the probe records bright: ok and failed the brightest at 3:1 on the white card, slow a bright amber', () => {
+  it('draws the probe records as bright as the reference: emerald, bright red and bright amber, 2:1 or more on the card', () => {
+    // The controller's exception (COLOR-TOKENS.md): the records carry their state in height and readings too.
     for (const n of ['--probe-ok', '--probe-fail']) {
       const c = contrast(catLight[n], '#ffffff')
-      expect(c, n).toBeGreaterThanOrEqual(3)
-      expect(c, n).toBeLessThanOrEqual(3.4) // no darker than it has to be
+      expect(c, n).toBeGreaterThanOrEqual(2)
+      expect(c, n).toBeLessThan(3) // as bright as the reference, not the 3:1 marks' darker step
+      expect(oklch(catLight[n])[0], n).toBeGreaterThanOrEqual(0.69)
     }
+    // green, amber and red apart at a glance
+    const hues = ['--probe-ok', '--probe-slow', '--probe-fail'].map((n) => oklch(catLight[n])[2])
+    expect(hueGap(hues[0], hues[1])).toBeGreaterThanOrEqual(60)
+    expect(hueGap(hues[1], hues[2])).toBeGreaterThanOrEqual(45)
     const [Ls, Cs, Hs] = oklch(catLight['--probe-slow'])
     expect(Ls).toBeGreaterThanOrEqual(0.77)
     expect(Cs).toBeGreaterThanOrEqual(0.15)
@@ -108,6 +114,18 @@ describe('crisp base (round 11, C2)', () => {
     expect(contrast(catLight['--probe-slow'], '#ffffff')).toBeGreaterThanOrEqual(2)
     // dark: every record well clear of the card
     for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) expect(contrast(catDark[n], D['--surface-base']), n).toBeGreaterThanOrEqual(6)
+  })
+
+  it('gives tables a faint neutral header band: off the white rows, lighter than the page, words at 4.5:1 or more', () => {
+    const head = L['--surface-head'], page = L['--surface-recessed']
+    expect(oklch(head)[0]).toBeLessThan(1)
+    expect(oklch(head)[0]).toBeGreaterThan(oklch(page)[0])
+    expect(oklch(head)[1]).toBeLessThanOrEqual(0.008)
+    for (const ink of ['--ink-1', '--ink-2', '--ink-3']) expect(contrast(L[ink], head), ink).toBeGreaterThanOrEqual(4.5)
+    const dHead = D['--surface-head']
+    expect(oklch(dHead)[0]).toBeGreaterThan(oklch(D['--surface-base'])[0])
+    for (const ink of ['--ink-1', '--ink-2', '--ink-3']) expect(contrast(D[ink], dHead), ink).toBeGreaterThanOrEqual(4.5)
+    expect(read('tokens.css')).toMatch(/--color-bg-header: var\(--surface-head\);/)
   })
 
   it('keeps the light status marks bright (lightness .62 or more) and their words at 4.5:1 on the card', () => {
