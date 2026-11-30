@@ -46,6 +46,30 @@ type openAIWSReplayHistory struct {
 	items []json.RawMessage // nil means the parent may continue natively only
 }
 
+// A live connection already owns its most recent execution scope. A delta may
+// omit its identity metadata; reconnects and explicit identity changes still
+// need their own exact lane match. No other route dimension is inherited.
+func (h openAIWSReplayHistory) inheritLiveExecution(lane openAIWSReplayLane, client []byte) openAIWSReplayLane {
+	id := gjson.GetBytes(client, "previous_response_id").Str
+	if h.id == "" || id != "" && id != h.id {
+		return lane
+	}
+	if metadata := gjson.GetBytes(client, "client_metadata"); metadata.Exists() && !metadata.IsObject() {
+		return lane
+	}
+	for _, field := range gjson.GetManyBytes(client,
+		"prompt_cache_key", "client_metadata.thread_id",
+		"client_metadata."+openAIWSTurnMetadataHeader,
+		"client_metadata."+openAISubagentHeader,
+	) {
+		if field.Exists() {
+			return lane
+		}
+	}
+	lane.execution = h.lane.execution
+	return lane
+}
+
 func (h *openAIWSReplayHistory) bindTurnState(state string) { h.token = sha256.Sum256([]byte(state)) }
 
 func openAIWSParentUnavailable() error {

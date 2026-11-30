@@ -289,7 +289,7 @@ func TestOpenAIWSHTTPBridgeCurrentTurnFailoverKeepsTurnFCOCompatSnapshot(t *test
 	}
 	roundTrip(`{"type":"response.create","model":"gpt-5.6-sol","input":[{"role":"user","content":"first"}]}`)
 	resilience.Publish(*fcoModerationSettings(resilience.FCOCompatModeReactive, "beta_name"))
-	event := roundTrip(`{"type":"response.create","model":"gpt-5.6-sol","previous_response_id":"resp_first","input":[{"type":"function_call_output","namespace":"agent","call_id":"call_1","output":"second","output":"second"}]}`)
+	event := roundTrip(`{"type":"response.create","model":"gpt-5.6-sol","previous_response_id":"resp_first","client_metadata":{"audit":"same","audit":"same"},"input":[{"type":"function_call_output","namespace":"agent","call_id":"call_1","output":"second"}]}`)
 	require.Equal(t, "resp_second", gjson.GetBytes(event, "response.id").String())
 	_ = clientConn.Close(coderws.StatusNormalClosure, "done")
 	select {

@@ -577,7 +577,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		transport = "http-bridge"
 	}
 	laneFor := func(wire, client []byte) openAIWSReplayLane {
-		return s.replayLane(c, account, credential, wire, client, transport)
+		return history.inheritLiveExecution(s.replayLane(c, account, credential, wire, client, transport), client)
 	}
 	sessionHash := ""
 	preferredConnID := ""

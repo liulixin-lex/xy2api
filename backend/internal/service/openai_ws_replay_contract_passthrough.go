@@ -51,6 +51,7 @@ func (s *OpenAIGatewayService) proxyWSWithLaneBinding(ctx context.Context, c *gi
 		mu.Lock()
 		prior := local
 		mu.Unlock()
+		lane = prior.inheritLiveExecution(lane, payload)
 		if _, err := s.wsReplayParent(ctx, c, prior, lane, gjson.GetBytes(payload, "previous_response_id").Str); err != nil {
 			return err
 		}

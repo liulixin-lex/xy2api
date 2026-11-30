@@ -1131,9 +1131,10 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_PassthroughBridg
 			threshold: 1024,
 		},
 		{
-			name:      "continuation response create",
-			payload:   `{"type":"response.create","previous_response_id":"resp_previous","model":"gpt-5.1"}`,
-			threshold: 1,
+			name:            "unissued continuation response create",
+			payload:         `{"type":"response.create","previous_response_id":"resp_previous","model":"gpt-5.1"}`,
+			threshold:       1,
+			wantRelayReject: true,
 		},
 		{
 			name:      "other event type",
@@ -1152,9 +1153,10 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_PassthroughBridg
 			threshold: 1,
 		},
 		{
-			name:      "duplicate previous response id",
-			payload:   `{"type":"response.create","previous_response_id":null,"previous_response_id":null,"model":"gpt-5.1"}`,
-			threshold: 1,
+			name:            "duplicate previous response id",
+			payload:         `{"type":"response.create","previous_response_id":null,"previous_response_id":null,"model":"gpt-5.1"}`,
+			threshold:       1,
+			wantRelayReject: true,
 		},
 	}
 
