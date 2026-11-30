@@ -333,7 +333,10 @@
 }
 .kpi__of { margin-left: .4em !important; }
 .kpi__sub { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 8px; font-size: 12.5px; color: var(--ink-3); line-height: 16px; }
-.kpi__sub > span { white-space: nowrap; }
+/* A part (label, value, qualifier) wraps as a whole; one longer than its cell breaks before the qualifier rather than run
+   past the cell (round 10 review: "Avg time 11.2s site-wide" at 980px in English). */
+.kpi__sub > span { white-space: normal; }
+.kpi__sub > span > b, .kpi__q { white-space: nowrap; }
 .kpi__sub b { color: var(--ink-2); font-weight: var(--fw-medium); }
 /* A reading that does not follow the cursor (the range's own figure while the chart is read): quieter ink, not
    opacity, so its text and any coloured figure in it stay at 4.5:1. */
