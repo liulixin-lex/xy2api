@@ -46,12 +46,14 @@
       <div v-if="moreRect" ref="menuRootRef">
         <div class="fixed inset-0" :style="{ zIndex: layer.zIndex.value }" @click="moreRect = null" />
         <div
+          ref="menuRef"
           role="menu"
           class="pop is-open acct-bulk__menu"
-          :style="{ position: 'fixed', top: `${moreRect.bottom + 6}px`, right: `${Math.max(8, viewportWidth - moreRect.right)}px`, left: 'auto', zIndex: (layer.zIndex.value ?? 9998) + 1 }"
+          :class="{ 'is-above': menuBox.above }"
+          :style="{ position: 'fixed', top: `${menuBox.top}px`, right: `${Math.max(8, viewportWidth - moreRect.right)}px`, left: 'auto', zIndex: (layer.zIndex.value ?? 9998) + 1, '--acct-bulk-menu-h': menuBox.maxHeight === null ? undefined : `${menuBox.maxHeight}px` }"
           data-test="bulk-more-menu"
         >
-          <div class="menu">
+          <div class="menu" data-test="bulk-more-list">
             <!-- Folded (round 10): the bar is too narrow for the quality and scheduling buttons; they come first here. -->
             <template v-if="folded">
               <button
@@ -92,12 +94,13 @@
  * and the rest under "More" (this page, reset status, refresh token, probe the upstream rate, IQ check, delete).
  * Rendered in the bar's bulk slot (PageBar #bulk); the ✕ and Esc clear the selection.
  */
-import { nextTick, ref, shallowRef } from 'vue'
-import { useResizeObserver, useWindowSize } from '@vueuse/core'
+import { nextTick, ref, shallowRef, watch } from 'vue'
+import { useEventListener, useResizeObserver, useWindowSize } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@/components/icons'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
+import { isPhoneShell } from '@/components/layout/phoneShell'
 
 defineProps<{
   selectedIds: number[]
@@ -134,11 +137,62 @@ const { t } = useI18n()
 const { width: viewportWidth } = useWindowSize()
 const moreRef = ref<HTMLElement | null>(null)
 const menuRootRef = ref<HTMLElement | null>(null)
+const menuRef = ref<HTMLElement | null>(null)
 const moreRect = shallowRef<DOMRect | null>(null)
 
-function toggleMore() {
-  moreRect.value = moreRect.value ? null : (moreRef.value?.getBoundingClientRect() ?? null)
+/**
+ * Where the menu opens (Astra round-10 review #1): folded, it holds eleven items, taller than a phone's landscape screen
+ * showing the desktop site (980×480). It opens under "More" while it fits there, as before; otherwise on the side with
+ * more room in the visible viewport (the visual viewport: pinch zoom and an on-screen keyboard leave less of it), as
+ * tall as that room, and its list scrolls inside. The phone shell (820px and below) keeps its bottom sheet
+ * (theme/phone.css), which places and scrolls the menu itself: the room stays unset there.
+ */
+const MENU_GAP = 6
+const MENU_EDGE = 8
+const menuBox = shallowRef<{ top: number; above: boolean; maxHeight: number | null }>({ top: 0, above: false, maxHeight: null })
+function placeMenu() {
+  const trigger = moreRef.value
+  if (!trigger || !moreRect.value) return
+  const rect = trigger.getBoundingClientRect()
+  const vv = window.visualViewport
+  const viewTop = vv?.offsetTop ?? 0
+  const viewBottom = viewTop + (vv?.height ?? window.innerHeight)
+  const below = Math.max(0, Math.floor(viewBottom - rect.bottom - MENU_GAP - MENU_EDGE))
+  const above = Math.max(0, Math.floor(rect.top - viewTop - MENU_GAP - MENU_EDGE))
+  const menu = menuRef.value
+  // The menu's whole height: its list's full height and the panel's own padding and border around it.
+  const list = menu?.querySelector<HTMLElement>('.menu')
+  const natural = menu && list ? list.scrollHeight + (menu.offsetHeight - list.clientHeight) : 0
+  if (isPhoneShell() || natural <= below) {
+    menuBox.value = { top: rect.bottom + MENU_GAP, above: false, maxHeight: null }
+    return
+  }
+  const up = above > below
+  const room = up ? above : below
+  const height = Math.min(natural, room)
+  // The list's own room: the panel's padding and border stay outside it.
+  const chrome = menu && list ? menu.offsetHeight - list.clientHeight : 0
+  menuBox.value = { top: up ? rect.top - MENU_GAP - height : rect.bottom + MENU_GAP, above: up, maxHeight: Math.max(0, room - chrome) }
 }
+
+function toggleMore() {
+  if (moreRect.value) {
+    moreRect.value = null
+    return
+  }
+  const rect = moreRef.value?.getBoundingClientRect() ?? null
+  menuBox.value = { top: (rect?.bottom ?? 0) + MENU_GAP, above: false, maxHeight: null }
+  moreRect.value = rect
+}
+// Measured once the menu is rendered (before it is painted), and again when the window or the visible viewport changes.
+watch(menuRef, (menu) => { if (menu) placeMenu() }, { flush: 'post' })
+const replace = () => {
+  if (!moreRect.value) return
+  moreRect.value = moreRef.value?.getBoundingClientRect() ?? moreRect.value
+  placeMenu()
+}
+useEventListener(window, 'resize', replace, { passive: true })
+useEventListener(() => (typeof window === 'undefined' ? null : window.visualViewport), 'resize', replace, { passive: true })
 
 function pick(action: MoreAction) {
   moreRect.value = null
@@ -240,5 +294,11 @@ const layer = useOverlayLayer(() => moreRect.value !== null, { root: menuRootRef
 .acct-bulk__menu {
   min-width: 188px;
   padding: 4px;
+}
+/* Taller than the room on its side (placeMenu): the list scrolls inside the panel, which keeps its edge and glass. */
+.acct-bulk__menu > .menu {
+  max-height: var(--acct-bulk-menu-h, none);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 </style>
