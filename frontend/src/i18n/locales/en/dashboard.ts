@@ -704,6 +704,8 @@ export default {
       paidPrice: 'Your Price (Discounted)',
       officialPrice: 'Official Price',
       rate: 'Rate',
+      rateCaption: 'Rate {rate}',
+      rateCaptionWas: 'Rate {rate}, was {was}',
       unitPerMillion: '$ / 1M tokens',
       perUnitRequest: '/ request',
       perUnitImage: '/ image',
