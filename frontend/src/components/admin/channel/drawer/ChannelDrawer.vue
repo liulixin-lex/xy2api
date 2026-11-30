@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="channel?.name ?? ''"
     :width="600"

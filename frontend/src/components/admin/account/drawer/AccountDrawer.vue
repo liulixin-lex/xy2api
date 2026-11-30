@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="shownTab"
     :open="open"
     :title="account?.name ?? ''"
     :width="640"

@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="view"
     :open="open"
     :title="title"
     :sub="sub"
