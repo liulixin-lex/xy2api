@@ -2,7 +2,7 @@
   <span ref="root" class="mc-tl" :data-fit="fit">
     <span class="mc-tl__head">
       <span>{{ t('monitorCommon.history60pts', { n: recorded }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
-      <span class="num">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
+      <span class="mc-tl__next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
     <!-- The last checks, oldest on the left: one block each, its state twice over, in its colour and its height (ok

@@ -17,10 +17,11 @@
   gap: 14px;
   min-width: 0;
 }
-/* The provider's name in capitals in the second ink, how many in a small block of figures beside it. */
+/* The provider's name in capitals in the second ink, how many in a small block of figures beside it; the block's
+   figure sits on the name's baseline (two sizes: one line, not two centres). */
 .mg-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   margin: 0;
   color: var(--ink-2);
@@ -54,7 +55,7 @@
   gap: clamp(14px, 1.25vw, 20px);
 }
 .mg-skel {
-  min-height: 292px;
+  min-height: 276px;
 }
 .mc {
   position: relative;
@@ -62,7 +63,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  padding: 20px 22px;
+  padding: 18px 20px;
   border: 1px solid var(--sp-edge, var(--line-strong));
   border-radius: var(--r-struct);
   background: var(--sp-paper, var(--surface-base));
@@ -145,8 +146,8 @@
 /* A provider's mark in a pale block of its platform's colour with a fine edge of the same hue (data-pf) */
 .mc-mark {
   display: inline-grid;
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   flex: none;
   place-items: center;
   border-radius: var(--r-inner);
@@ -157,7 +158,7 @@
 .mc-id {
   display: grid;
   min-width: 0;
-  gap: 6px;
+  gap: 5px;
 }
 .mc-name {
   min-width: 0;
@@ -215,8 +216,8 @@
 /* A band of the card under a fine rule (the readings, the last checks). The middle band takes the spare height, so in
    a row of cards the last checks line up at the foot. */
 .mc-sec {
-  margin-top: 18px;
-  padding-top: 18px;
+  margin-top: 16px;
+  padding-top: 16px;
   border-top: 1px solid var(--sp-div, var(--line));
 }
 .mc-mid {
@@ -284,7 +285,7 @@
 }
 .mc-tl__head {
   display: flex;
-  align-items: baseline; /* the count in the UI face and the countdown in the number face sit on one baseline */
+  align-items: baseline; /* the count and the countdown in one face, on one baseline (as in the reference) */
   justify-content: space-between;
   gap: 8px;
   color: var(--ink-3);
@@ -292,6 +293,9 @@
   font-weight: var(--fw-medium);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+.mc-tl__next {
+  font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
 }
 /* One column per check shown (--n): on a card the newest that fit at 12px or more with a 4px gap (MonitorTimeline
    counts them, monitorStrip's STRIP_BLOCK), in the detail all of them, the gap narrowing first. A check's state is
