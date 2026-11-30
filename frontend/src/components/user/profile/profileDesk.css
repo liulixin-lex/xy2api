@@ -334,6 +334,8 @@
   min-width: 0;
   flex: 1 1 220px;
   gap: 3px;
+  /* Each line at its own width: the state capsule as wide as its word, not drawn across the row (round 11). */
+  justify-items: start;
 }
 .pf-bind__main .pf-item__p {
   font-weight: var(--fw-regular, 400);

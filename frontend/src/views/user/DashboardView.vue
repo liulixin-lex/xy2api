@@ -34,7 +34,7 @@
       </template>
     </PageBar>
 
-    <UiPaper class="dash ud" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="ud-paper">
+    <UiPaper class="dash ud" :class="{ 'is-first': d.loading.first }" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="ud-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
       <KpiBand
         class="dash-kpis"
@@ -127,6 +127,8 @@
             @more="openModelMore"
           />
           <div v-else-if="!d.loading.first && !d.loading.range" class="empty"><p class="empty__t">{{ t('admin.insight.dash.models.empty') }}</p></div>
+          <!-- First load: the flow's rows held open (the most it shows), so what is under the cell stays put when they arrive -->
+          <div v-else-if="d.loading.first" class="ud-models-hold" aria-hidden="true" data-testid="ud-models-hold"></div>
           <UiMenu v-model:open="restOpen" :anchor="restAnchor" :items="restItems" @select="(item: MenuItem) => goUsage({ model: item.key })" />
         </section>
       </div>
@@ -185,6 +187,7 @@ import UserRecentList from '@/components/user/dashboard/UserRecentList.vue'
 import UserPlatformPanel from '@/components/user/dashboard/UserPlatformPanel.vue'
 import { useUserDashboard } from '@/components/user/dashboard/useUserDashboard'
 import { platformCards } from '@/components/user/dashboard/platformCards'
+import { STAMP_PENDING } from '@/components/user/pagePending'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { isMotionReduced } from '@/composables/useAppearance'
 import { useAuthStore } from '@/stores/auth'
@@ -303,7 +306,9 @@ const granOptions = computed(() => [
 ])
 
 /* ---------------- bar ---------------- */
-const stamp = computed(() => (d.generatedAt.value ? { time: hhmm(d.generatedAt.value) ?? '', tip: t('admin.insight.stampTip') } : null))
+// Before the first answer the stamp already holds its place ("--:--"): the bar is laid out once, with the stamp in it,
+// instead of re-flowing (on a narrow screen into more rows) and pushing the page down when the time arrives.
+const stamp = computed(() => ({ time: d.generatedAt.value ? (hhmm(d.generatedAt.value) ?? '') : STAMP_PENDING, tip: t('admin.insight.stampTip') }))
 const auto = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 let dueWhileHidden = false

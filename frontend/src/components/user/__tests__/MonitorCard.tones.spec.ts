@@ -45,16 +45,16 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     expect(pill.classes()).toContain('bg-(--warn-soft)')
     // the dot takes the capsule's ink (monitorDesk.css: background-color: currentColor), so it reads 3:1+ on the wash
     expect(pill.get('i').classes()).toEqual([])
-    expect(wrapper.get('.mprov').attributes('data-pf')).toBe('anthropic')
+    expect(wrapper.get('.mc-mark').attributes('data-pf')).toBe('anthropic')
     const values = wrapper.findAll('.mc-fig__v')
     expect(values[0].classes()).toContain('text-(--warn-ink)') // 4.2 s response: middling
     expect(values[1].classes()).toContain('text-(--ok-ink)') // 20 ms ping: fast
-    expect(values[2].classes()).toContain('text-(--warn-ink)') // 96.5% availability
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--warn-ink)') // 96.5% availability
   })
 
   it('keeps an availability not loaded yet quiet', () => {
     const wrapper = mount(MonitorCard, { props: { item: item(), window: '15d', availabilityValue: null, countdownSeconds: 30 } })
-    expect(wrapper.findAll('.mc-fig__v')[2].classes()).toContain('is-none')
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('is-none')
   })
 })
 
@@ -80,18 +80,20 @@ describe('MonitorTimeline (round 11): the last checks as square bars of one heig
     expect(bars[3]).toContain('bg-(--probe-ok)')
   })
 
-  it('gives every bar the same height (no per-state height) and lays one column per check', () => {
+  it('marks each bar with its state for the height (no inline height) and lays one column per check', () => {
     const wrapper = mountTimeline()
     for (const bar of wrapper.findAll('.mc-tl__bar')) expect(bar.attributes('style') ?? '').not.toMatch(/height/)
+    expect(wrapper.findAll('.mc-tl__bar').map((b) => b.attributes('data-state'))).toEqual(['none', 'warn', 'err', 'ok'])
     expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 4')
   })
 
-  it('draws the bars square, in a grid whose gap is 2px at most and narrows with the card', () => {
+  it('draws the bars square, 28px high, in a grid whose gap is 1.5px at most and narrows with the card', () => {
     const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../monitor/monitorDesk.css'), 'utf8')
     const bars = /\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]
     const bar = /\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]
     expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
-    expect(bars).toMatch(/gap: min\(2px, 0\.72cqi\)/)
+    expect(bars).toMatch(/gap: min\(1\.5px, 0\.5cqi\)/)
+    expect(bars).toMatch(/height: 28px/)
     expect(bar).toMatch(/border-radius: 0/)
     // the head's two words are in two faces (UI and numbers): one baseline, not two tops (A0 detect-align, 1px)
     expect(/\.mc-tl__head \{([^}]*)\}/.exec(css)![1]).toMatch(/align-items: baseline/)

@@ -90,9 +90,11 @@ describe('V1 channel status: no data reports no state', () => {
     const wrapper = mount(MonitorCardGrid, {
       props: { items: [unchecked()], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
-    const [response, ping, availability] = wrapper.findAll('.mc-fig__v')
+    const [response, ping] = wrapper.findAll('.mc-fig__v')
+    const availability = wrapper.get('[data-testid="monitor-availability"]')
     for (const fig of [response, ping, availability]) {
-      expect(fig.text()).toBe('—')
+      const sr = fig.find('.sr-only')
+      expect(fig.text().replace(sr.exists() ? sr.text() : '', '').trim()).toBe('—')
       expect(fig.classes()).toContain('is-none')
       expect(hues(fig)).toEqual([])
     }
@@ -106,8 +108,8 @@ describe('V1 channel status: no data reports no state', () => {
     const wrapper = mount(MonitorCardGrid, {
       props: { items: [unchecked()], window: '30d', countdownSeconds: 30, loading: false, detailCache: { 1: detail as never } },
     })
-    const availability = wrapper.findAll('.mc-fig__v')[2]
-    expect(availability.text()).toBe('—')
+    const availability = wrapper.get('[data-testid="monitor-availability"]')
+    expect(availability.text().replace(availability.get('.sr-only').text(), '').trim()).toBe('—')
     expect(availability.classes()).toContain('is-none')
   })
 
@@ -115,8 +117,8 @@ describe('V1 channel status: no data reports no state', () => {
     const wrapper = mount(MonitorCardGrid, {
       props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
-    const availability = wrapper.findAll('.mc-fig__v')[2]
-    expect(availability.text()).toBe('0.00%')
+    const availability = wrapper.get('[data-testid="monitor-availability"]')
+    expect(availability.text().replace(availability.get('.sr-only').text(), '').trim()).toBe('0.00%')
     expect(availability.classes()).toContain('text-(--err-ink)')
   })
 

@@ -3,13 +3,20 @@
     <PageBar :stamp="barStamp" :refreshing="loading">
       <template #actions>
         <UiButton variant="ghost" icon="refresh" icon-only :label="t('common.refresh')" :disabled="loading" data-test="subs-refresh" @click="loadSubscriptions" />
-        <UiButton variant="primary" class="btn--foldable" icon="plus" :label="t('payment.subscribeNow')" data-test="subs-buy" @click="router.push({ path: '/purchase', query: { tab: 'subscription' } })" />
+        <UiButton v-if="!emptyLoaded" variant="primary" class="btn--foldable" icon="plus" :label="t('payment.subscribeNow')" data-test="subs-buy" @click="goSubscribe" />
       </template>
     </PageBar>
 
     <div v-if="loading && subscriptions.length === 0" class="paper" aria-busy="true"><div class="pd-empty"><PayMark tone="wait" :size="40" /></div></div>
 
-    <div v-else-if="subscriptions.length === 0" class="paper"><p class="pd-empty" data-test="subs-empty">{{ t('userSubscriptions.noActiveSubscriptions') }}</p></div>
+    <!-- Nothing active: one light row, the state and the way to subscribe beside it (round 11, A0 P1-09: not a line
+         centred in a tall card with the action far off in the bar; the bar's own button steps aside meanwhile). -->
+    <div v-else-if="subscriptions.length === 0" class="paper" data-test="subs-empty-block">
+      <div class="sb-empty">
+        <p class="sb-empty__t" data-test="subs-empty">{{ t('userSubscriptions.noActiveSubscriptions') }}</p>
+        <UiButton variant="primary" icon="plus" :label="t('payment.subscribeNow')" data-test="subs-empty-buy" @click="goSubscribe" />
+      </div>
+    </div>
 
     <!-- One paper, one block per subscription: the group, its expiry written out, the limited windows (use against
          limit and a thin bar, when it resets), its state and the renewal. -->
@@ -73,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -105,6 +112,9 @@ const appStore = useAppStore()
 
 const subscriptions = ref<UserSubscription[]>([])
 const loading = ref(true)
+/** Loaded with nothing active: the empty row carries the way to subscribe, so the bar's button steps aside. */
+const emptyLoaded = computed(() => !loading.value && subscriptions.value.length === 0)
+const goSubscribe = () => router.push({ path: '/purchase', query: { tab: 'subscription' } })
 /** "Updated at": each list answer. */
 const barStamp = ref<string | null>(null)
 
@@ -216,6 +226,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.sb-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 16px var(--cell-pad-x, 20px); }
+.sb-empty__t { margin: 0; color: var(--ink-2); font-size: var(--fs-ui); }
 .sb-list {
   display: flex;
   flex-direction: column;

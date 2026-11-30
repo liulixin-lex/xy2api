@@ -125,6 +125,7 @@ export default {
     lastUsedAt: 'Last Used',
     lastUsedIP: 'Last Used IP',
     useKey: 'Use Key',
+    useKeyShort: 'Use',
     useKeyModal: {
       title: 'Use API Key',
       description:
@@ -584,6 +585,7 @@ export default {
 
   // Channel Status (user-facing read-only view)
   channelStatus: {
+    providerCount: '{n} channel | {n} channels',
     loadError: 'Failed to load channel status',
     detailLoadError: 'Failed to load channel detail',
     detailTitle: 'Channel Detail',

@@ -66,16 +66,16 @@ const card = (provider: string) =>
   })
 
 describe('monitor provider tag: the shared platform colours, as the group badge', () => {
-  it('tags a card’s provider with data-pf and paints it from --pf-ink / --pf-fill, no ramp of its own', () => {
-    const tag = card('antigravity').get('.mprov')
+  it('marks a card’s provider in a block with data-pf, painted from --pf-ink / --pf-fill, no ramp of its own', () => {
+    const tag = card('antigravity').get('.mc-mark')
     expect(tag.attributes('data-pf')).toBe('antigravity')
     expect(tag.classes().filter((c) => HUE_UTILITY.test(c))).toEqual([])
-    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'color').at(-1)).toBe('var(--pf-ink)')
-    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'background').at(-1)).toBe('var(--pf-fill)')
+    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'color').at(-1)).toBe('var(--pf-ink, var(--ink-2))')
+    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'background').at(-1)).toBe('var(--pf-fill, var(--tone-neutral-fill))')
   })
 
   it('reads the same tokens as the group badge, so Antigravity is its own platform colour on both', () => {
-    const tag = card('antigravity').get('.mprov')
+    const tag = card('antigravity').get('.mc-mark')
     const badge = mount(GroupBadge, { props: { name: 'AG', platform: 'antigravity' } }).get('.group-badge')
     expect(badge.attributes('data-pf')).toBe(tag.attributes('data-pf'))
     expect(ramp('antigravity')).toBe('antigravity')

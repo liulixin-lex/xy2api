@@ -13,7 +13,7 @@
     <!-- The order: its number and type, then the merchant's trade number (whole, wrapping at any character). -->
     <template #cell-id="{ row }">
       <div class="ld-c" data-test="order-id">
-        <span class="ld-c__p"><span class="ld-num ld-c__p--strong">#{{ row.id }}</span><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
+        <span class="ld-c__p pd-order-id"><span class="ld-num ld-c__p--strong">#{{ row.id }}</span><CategoryTag :tone="orderTypeTone(row.order_type)" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span>
         <!-- The cell keeps its lines (nowrap); the trade number alone wraps, at any character, so the frozen column shows it whole. -->
         <span class="ld-c__s pd-mono whitespace-normal">{{ row.out_trade_no }}</span>
       </div>
@@ -31,8 +31,9 @@
         <span v-if="paidNote(row)" class="ld-c__s ld-num" data-test="order-paid-note">{{ paidNote(row) }}</span>
       </div>
     </template>
+    <!-- The method in its family's colour (utils/categoryTone), the same on every page that lists orders -->
     <template #cell-payment_type="{ value }">
-      <span>{{ t(paymentMethodLabelKey(value, showCheckoutMode), value) }}</span>
+      <CategoryTag :tone="paymentMethodTone(value)" data-test="order-method">{{ t(paymentMethodLabelKey(value, showCheckoutMode), value) }}</CategoryTag>
     </template>
     <template #cell-status="{ value }">
       <OrderStatusBadge :status="value" />
@@ -51,6 +52,8 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import { orderTypeTone, paymentMethodTone } from '@/utils/categoryTone'
 import { useI18n } from 'vue-i18n'
 import type { PaymentOrder } from '@/types/payment'
 import type { Column } from '@/components/common/types'

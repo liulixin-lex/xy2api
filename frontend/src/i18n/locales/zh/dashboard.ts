@@ -125,6 +125,7 @@ export default {
     lastUsedAt: '上次使用时间',
     lastUsedIP: '最近使用 IP',
     useKey: '使用密钥',
+    useKeyShort: '使用',
     useKeyModal: {
       title: '使用 API 密钥',
       description: '将以下环境变量添加到您的终端配置文件或直接在终端中运行。',
@@ -588,6 +589,7 @@ export default {
 
   // Channel Status (user-facing read-only view)
   channelStatus: {
+    providerCount: '{n} 项',
     loadError: '加载渠道状态失败',
     detailLoadError: '加载渠道详情失败',
     detailTitle: '渠道详情',

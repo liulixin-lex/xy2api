@@ -1,5 +1,5 @@
 <template>
-  <div class="set-desk">
+  <div class="set-desk" :class="{ 'set-desk--sheet': sheet }">
     <nav class="set-nav" :aria-label="ariaLabel">
       <ul class="set-nav__list">
         <template v-if="groups">
@@ -67,8 +67,13 @@ const props = withDefaults(
     /** v-model:group — the group shown */
     group?: string | null
     ariaLabel?: string
+    /**
+     * One sheet (round 11): the sections on one surface, parted by rules fading at both ends, instead of a sheet of
+     * paper each (desk.css .set-desk--sheet). For a page whose sections are one task (the profile, the MCP page).
+     */
+    sheet?: boolean
   }>(),
-  { groups: null, group: null, ariaLabel: undefined }
+  { groups: null, group: null, ariaLabel: undefined, sheet: false }
 )
 
 const emit = defineEmits<{ (e: 'update:group', value: string): void }>()

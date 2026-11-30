@@ -5,11 +5,15 @@
  */
 
 /* ---- The tool row is the list desk's (ListToolRow, with an open range: the list counts by cursor); its filters' widths ---- */
+/* At least the usual width, wider when the chosen option's words need it: a fixed 128px folded "全部下载状态" onto two
+   lines (round 11). */
 .bd-filter {
-  width: 128px;
+  width: max-content;
+  min-width: 128px;
+  max-width: 100%;
 }
 .bd-filter--key {
-  width: 160px;
+  min-width: 160px;
 }
 .bd-sheet__field {
   display: grid;

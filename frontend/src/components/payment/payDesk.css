@@ -577,3 +577,6 @@
 :where(:root[data-fx~='space']) .pd-sum {
   border-image: var(--sp-fade-h) 1;
 }
+
+/* ---- An order's number and its type tag on one line (round 11: the type in its category colour) ---- */
+.pd-order-id { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }

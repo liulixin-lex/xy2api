@@ -83,3 +83,23 @@ describe('Pagination fits its pages to the wide row', () => {
     expect(narrow.get('.pager-wide').classes()).toContain('pager-wide--wrap')
   })
 })
+
+describe('Pagination leaves the hidden wide row alone below 1024px (round 11, P2: a layout read on 980t)', () => {
+  it('does not read the row’s width while the viewport is narrow', async () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: !query.includes('min-width: 1024px'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia
+    try {
+      let reads = 0
+      const wrapper = mountWide({ total: 200_000, page: 5000 })
+      const row = wrapper.get('.pager-wide').element as HTMLElement
+      Object.defineProperty(row, 'clientWidth', { configurable: true, get: () => (reads++, ROW) })
+      Object.defineProperty(row, 'scrollWidth', { configurable: true, get: () => (reads++, 0) })
+      await settle()
+      await wrapper.setProps({ total: 300_000 })
+      await settle()
+      expect(reads).toBe(0)
+    } finally {
+      window.matchMedia = original
+    }
+  })
+})

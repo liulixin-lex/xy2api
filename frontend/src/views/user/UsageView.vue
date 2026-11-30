@@ -31,6 +31,9 @@
       </template>
     </PageBar>
 
+    <!-- One sheet (round 11 A0 P1-04): the range's figures and trend, then its records, joined by a fading rule, not two
+         boxes each with its own edge and shadow. -->
+    <div class="uu-sheet">
     <UserUsageInsight
       :stats="usageStats"
       :stats-failed="statsFailed"
@@ -245,6 +248,7 @@
         />
       </div>
     </section>
+    </div>
 
     <UserRequestDrawer
       :row="openRow"
@@ -297,6 +301,7 @@ import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
+import { STAMP_PENDING } from '@/components/user/pagePending'
 import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
@@ -750,7 +755,8 @@ const exportToCSV = async () => {
 }
 
 /* ---------------- bar: stamp, auto refresh, filters popover, more ---------------- */
-const stamp = computed(() => (generatedAt.value ? { time: hhmm(generatedAt.value) ?? '', tip: t('admin.insight.stampTip') } : null))
+// The stamp holds its place from the first frame ("--:--"), so the bar is laid out once (pagePending.ts).
+const stamp = computed(() => ({ time: generatedAt.value ? (hhmm(generatedAt.value) ?? '') : STAMP_PENDING, tip: t('admin.insight.stampTip') }))
 const auto = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 /** A list the automatic refresh skipped while its tab was hidden reads again when the tab shows. */
