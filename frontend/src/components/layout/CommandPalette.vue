@@ -89,7 +89,6 @@ import { usePhoneShell } from './phoneShell'
 import { searchEntries, useCommandPalette, type CommandEntry } from '@/composables/useCommandPalette'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
-import { watchLens } from '@/utils/liquidGlass'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -119,17 +118,12 @@ watch(query, () => {
   activeIndex.value = 0
 })
 
-// The palette is the same water glass as the bars (theme/fx-liquid.css): its lens is drawn for its size once open.
-let unlens: (() => void) | null = null
 watch(open, async (isOpen) => {
-  unlens?.()
-  unlens = null
   if (!isOpen) return
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   query.value = ''
   activeIndex.value = 0
   await nextTick()
-  if (panelRef.value) unlens = watchLens(panelRef.value, 'pop')
   inputRef.value?.focus()
 })
 
@@ -214,7 +208,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   // 布局随路由重建；打开状态是模块级的，卸载时收起，免得新页面带着未聚焦的面板出现
   closePalette()
-  unlens?.()
 })
 </script>
 

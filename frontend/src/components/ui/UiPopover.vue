@@ -33,7 +33,6 @@
 
 <script setup lang="ts">
 /*
- * A popover (theme/kit.css .pop, fx-liquid.css): the same water glass as the bars, growing out of its trigger on a
  * critically damped spring. Mounted on body and kept inside the viewport; it flips above when there is no room
  * below. A press outside (but not in a layer opened from it) or Esc closes it; Esc gives focus back to the trigger.
  *
@@ -51,7 +50,6 @@ import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { trapTab } from '@/utils/overlayStack'
 import { isMotionReduced } from '@/composables/useAppearance'
-import { watchLens } from '@/utils/liquidGlass'
 import UiSheetGrab from './UiSheetGrab.vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { usePhoneShell } from '@/components/layout/phoneShell'
@@ -87,7 +85,6 @@ const shown = ref(false)
 const above = ref(false)
 const pos = reactive({ left: 0, top: 0 })
 let exitTimer: ReturnType<typeof setTimeout> | undefined
-let unlens: (() => void) | null = null
 
 const close = () => emit('update:open', false)
 
@@ -211,7 +208,6 @@ watch(
       rendered.value = true
       await nextTick()
       position()
-      if (panel.value) unlens = watchLens(panel.value, 'pop')
       listen(true)
       focusInside()
       if (isMotionReduced()) shown.value = true
@@ -221,8 +217,6 @@ watch(
     listen(false)
     shown.value = false
     const finish = () => {
-      unlens?.()
-      unlens = null
       rendered.value = false
     }
     if (isMotionReduced()) finish()
@@ -234,7 +228,6 @@ watch(
 onBeforeUnmount(() => {
   listen(false)
   clearTimeout(exitTimer)
-  unlens?.()
 })
 
 defineExpose({ position, panel })

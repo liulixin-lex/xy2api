@@ -80,7 +80,6 @@
       </button>
       <div v-if="!phone" ref="bulkInBar" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       <span class="cbar__progress" aria-hidden="true"></span>
-      <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
 
     <div ref="tbarRef" class="tbar header-tools" role="toolbar" :aria-label="t('nav.tools')">
@@ -298,7 +297,6 @@
           </button>
         </div>
       </UiPopover>
-      <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
     <!-- Too narrow for the title beside the tools (a phone, a long English title): the whole title on its own row. -->
     <h1
@@ -345,7 +343,6 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { vTip } from '@/utils/tip'
-import { bindGlint, sheen, watchLens } from '@/utils/liquidGlass'
 import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { RELAYOUT_EVENT } from './shellLayout'
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
@@ -629,14 +626,6 @@ const fitSoon = () => {
 }
 watch(() => [title.value, state.stamp?.time, !!state.refresh, state.revision, state.slots.scope, state.slots.filters, state.slots.actions], fitSoon)
 
-/* ---- The bulk bar: a sheen across the glass as it comes in ---- */
-watch(
-  () => state.bulk,
-  (on) => {
-    if (on && cbarRef.value) sheen(cbarRef.value)
-  }
-)
-
 /** Esc clears the selection only once nothing is open over the page: the first Esc is the top layer's (a dialog opened
  *  from the bulk bar, a menu, a drawer), whichever registered its key handler first. */
 function onKeydown(e: KeyboardEvent) {
@@ -644,7 +633,6 @@ function onKeydown(e: KeyboardEvent) {
   state.onBulkClear()
 }
 
-const cleanups: Array<() => void> = []
 let resizeObserver: ResizeObserver | null = null
 let chipObserver: MutationObserver | null = null
 
@@ -666,10 +654,6 @@ onMounted(() => {
     barsObserver = new ResizeObserver(publishBarsHeight)
     barsObserver.observe(barsRef.value)
   }
-  for (const [bar, kind] of [[cbarRef.value, 'bar'], [tbarRef.value, 'bar']] as const) {
-    if (!bar) continue
-    cleanups.push(watchLens(bar, kind), bindGlint(bar))
-  }
   if (typeof ResizeObserver !== 'undefined' && cbarRef.value) {
     resizeObserver = new ResizeObserver(fitSoon)
     resizeObserver.observe(cbarRef.value)
@@ -684,7 +668,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  cleanups.forEach((fn) => fn())
   resizeObserver?.disconnect()
   chipObserver?.disconnect()
   barsObserver?.disconnect()
