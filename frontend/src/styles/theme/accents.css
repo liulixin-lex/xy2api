@@ -1,7 +1,7 @@
-/* The accent ramps (round 9, R2; round 10, T1): Tailwind's hues on the warm graphite theme.
+/* The accent ramps (round 9, R2; round 10, T1; round 11, C2): Tailwind's hues on the graphite theme.
 
    The pages write the old palette classes (text-emerald-600, bg-orange-50, dark:text-sky-300 …); this file redefines
-   those ramps so the same classes sit with the warm neutrals in both themes:
+   those ramps so the same classes sit with the theme's neutrals in both themes (round 11, C2: cool-neutral):
    - one lightness ladder for every hue, so a -700 word or a -50 fill carries the same weight whatever the hue (a green
      status pill and an orange platform badge read as equals), -600 and -700 words pass 4.5:1 on the light paper and
      -300 and -400 on the dark one. The ladder: 50 .975 · 100 .948 · 200 .900 · 300 .830 · 400 .752 · 500 .665 ·
@@ -9,8 +9,8 @@
    - each hue's own chroma curve from Tailwind v4, at 105% (round 9 had 80%; the owner, round 10: warm, bright, high
      contrast, high saturation), fitted into sRGB; round 11 (C1, "fresh, bright, more saturated"): steps 300 to 800
      another 20–25% more chroma, up to the sRGB edge, so a word or a dot never reads dull teal or brown;
-   - zinc (Grok, the neutral platform) takes the warm neutrals' hue (66) and stone's chroma, so it reads as part of the
-     page's greys; emerald turns 4° toward the status green (--ok, 170) and red 6° toward the error rose (--err, 15–17),
+   - zinc (Grok, the neutral platform) takes the neutrals' hue (round 11, C2: the cool 252 of the page ground and the
+     inks) and a little chroma, so it reads as part of the page's greys; emerald turns 4° toward the status green (--ok, 170) and red 6° toward the error rose (--err, 15–17),
      so a paid amount and a status pill read as one green, an error word and a red class as one red.
 
    Each value is Tailwind v4's oklch() for that step with L replaced by the ladder and C scaled, then lowered until the
@@ -182,21 +182,21 @@
   --color-amber-800: oklch(42.5% 0.119 46.2);
   --color-amber-900: oklch(37.0% 0.104 45.9);
   --color-amber-950: oklch(27.0% 0.077 45.6);
-  --color-zinc-50: oklch(97.5% 0.001 66.0);
-  --color-zinc-100: oklch(94.8% 0.001 66.0);
-  --color-zinc-200: oklch(90.0% 0.003 66.0);
-  --color-zinc-300: oklch(83.0% 0.005 66.0);
-  --color-zinc-400: oklch(75.2% 0.01 66.0);
-  --color-zinc-500: oklch(66.5% 0.013 66.0);
-  --color-zinc-600: oklch(54.8% 0.011 66.0);
-  --color-zinc-700: oklch(49.0% 0.01 66.0);
-  --color-zinc-800: oklch(42.5% 0.007 66.0);
-  --color-zinc-900: oklch(37.0% 0.006 66.0);
-  --color-zinc-950: oklch(27.0% 0.004 66.0);
+  --color-zinc-50: oklch(97.5% 0.001 252.0);
+  --color-zinc-100: oklch(94.8% 0.002 252.0);
+  --color-zinc-200: oklch(90.0% 0.004 252.0);
+  --color-zinc-300: oklch(83.0% 0.006 252.0);
+  --color-zinc-400: oklch(75.2% 0.012 252.0);
+  --color-zinc-500: oklch(66.5% 0.015 252.0);
+  --color-zinc-600: oklch(54.8% 0.013 252.0);
+  --color-zinc-700: oklch(49.0% 0.012 252.0);
+  --color-zinc-800: oklch(42.5% 0.009 252.0);
+  --color-zinc-900: oklch(37.0% 0.007 252.0);
+  --color-zinc-950: oklch(27.0% 0.005 252.0);
 }
 
 /* ---- Where colour carries meaning (round 9; round 10: brighter) ----
-   Pages and shared pieces read these names; the frame (bars, paper, lines, navigation, body text) stays in the warm
+   Pages and shared pieces read these names; the frame (bars, paper, lines, navigation, body text) stays in the
    neutrals, and the brand orange (--brand*) only marks interaction (primary action, current, selected, focus). Light: words at -700 on a -500 wash; dark: words at -300 on a -400 wash. Status tones use the graphite
    theme's own --ok / --warn / --err so a pill, a dot and a switch of one state are the same colour everywhere. */
 :root {
@@ -230,7 +230,7 @@
   /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). Their own names: --rank-1 … -5
      are the charts' ramp from the metric colour (theme/core.css, re-set on every data-rank-scope). */
   --medal-1: oklch(54% 0.12 86);
-  --medal-2: oklch(53% 0.014 66);
+  --medal-2: oklch(53% 0.014 252);
   --medal-3: oklch(53% 0.12 46);
 }
 .dark {
@@ -240,7 +240,7 @@
   --amt-paid: var(--color-emerald-300);
   --amt-account: var(--color-orange-300);
   --medal-1: oklch(86% 0.12 88);
-  --medal-2: oklch(85% 0.012 66);
+  --medal-2: oklch(85% 0.012 252);
   --medal-3: oklch(80% 0.10 52);
 }
 

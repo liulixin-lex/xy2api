@@ -1,55 +1,55 @@
 /* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-light.css). Keep token names and selectors in step with it. */
 /* =====================================================================
-   石墨 graphite · 浅色配色（第十一轮 C1 · 2026-11-30：清新、明亮、实心哑光）
-   负责人：「色调需要亮色调不要阴沉暗色调。应该是清新的新兴初创现代公司风格」；补充：「减弱其空间立体感，玻璃效果等……
-   增加其饱和感和对比度……采用现在最流行的前端设计风格和材质质感，不要用AI感的风格」。
+   石墨 graphite · 浅色配色（第十一轮 C2 · 2026-11-30：清爽的冷白底、纯白卡片、更亮的状态色）
+   负责人（第十一轮补充二，附两张别家中转站的截图）：「适当参考这类材质和风格。界面清爽一些。」
 
-   思路（候选比较见 设计规划/开发/C1/报告.md，选的是 B「净白」）：
-   - 中性色更干净：页面底 #f7f6f4，纸 #fefefd，几乎不带色，只留一丝暖意；不再是米黄、桃色的暖白。
-   - 墨更黑、阶梯更开：对纸 19.1 / 12.5 / 7.9 / 4.3:1（第十轮 17.8 / 10.6 / 6.8 / 3.4）；次要字不发灰。
-   - 线更清楚：发丝线 10%、强线 16%，纸有一道 13% 的细边线（--paper-line，fx-space.css §3）。
-   - 一个品牌色：橘 oklch(.675 .173 52)，只用在交互状态（主按钮、导航当前项、选中、焦点环、链接、排序）。
-   - 状态色更清新：成功薄荷绿 H 162、警告琥珀 H 78、错误珊瑚红 H 18、信息天蓝 H 236。点和条对纸 ≥ 3.2:1，字对纸 ≥ 5.8:1，
-     字在自己的淡底（12%）上 ≥ 5.1:1、在选中的深一档底（22%）上 ≥ 4.6:1。
-   - 没有光晕、天光和渐变的页面底：页面是实色。
+   思路（候选比较见 设计规划/开发/C2/报告.md，选的是 F「净冷白」）：
+   - 卡片纯白 #ffffff，页面底是极浅的中性偏冷灰 #f3f7fa（oklch .9735 .006 252）。不再是米白、暖灰；
+     页面底顶部有一层几乎察觉不到的天蓝晕染，只铺在页面底上（fx-space.css §2）。
+   - 墨是中性偏冷的近黑，阶梯不变：对卡片 18.8 / 12.2 / 7.6 / 4.4:1，次要字不发灰。
+   - 线更淡：发丝线 9.5%、强线 15%，纸的边线 7.5%（极淡）；层次主要靠一层柔和扩散的影。
+   - 一个品牌色：橘 oklch(.675 .173 52)，只用在交互状态（主按钮、导航当前项、选中、焦点环、链接、排序），不变。
+   - 状态色更亮：正常亮绿 H 155、慢亮琥珀黄 H 80（比品牌橘 52 黄 28°）、失败亮红 H 20、信息天蓝 H 238。
+     点和条对卡片 ≥ 3.2:1（琥珀是有意的例外，约 2:1，警告都另有文字）；字对卡片 ≥ 5.8:1，在淡底（8%）和选中底（15%）上 ≥ 4.6:1。
+   - 大号数字（可用率、KPI 主数字）用 --ok-display 等「大字用」的令牌：对卡片刚过 3:1 的最亮一档。
    类别色（平台、倍率分档、通用类别、探测）在 styles/category.css，说明在 styles/COLOR-TOKENS.md。
    ===================================================================== */
 :root[data-palette="graphite"]:not([data-theme="dark"]) {
   color-scheme: light;
-  /* 投影与线的底色：近中性的深墨 */
-  --shade: 30, 27, 23;
+  /* 投影与线的底色：中性偏冷的深墨 oklch(.25 .036 252) */
+  --shade: 21, 35, 50;
   --palette-backdrop: var(--surface-recessed);
 
-  /* 表面：页面底 #f7f6f4（S 调研 01 的起点，比 oklch(.968) 再干净一点），纸 (.997)，抬起 (.982)，浮层 (.999) */
-  --surface-recessed: #f7f6f4;
-  --surface-base: #fefefd;
-  --surface-raised: #f9f9f8;
-  --surface-elevated: #fffffe;
-  --surface-hover: rgba(30, 27, 23, .045);
-  --surface-press: rgba(30, 27, 23, .075);
+  /* 表面：页面底 #f3f7fa，卡片和浮层纯白，抬起（KPI 未选中格、退后的行、表格浅表头）比卡片低半档 */
+  --surface-recessed: #f3f7fa;
+  --surface-base: #ffffff;
+  --surface-raised: #f9fafc;
+  --surface-elevated: #ffffff;
+  --surface-hover: rgba(21, 35, 50, .04);
+  --surface-press: rgba(21, 35, 50, .07);
 
-  /* 线：近中性的墨的透明度。纸的细边线 13% */
-  --line-rgb: 52, 48, 43;
-  --line: rgba(var(--line-rgb), .10);
-  --line-strong: rgba(var(--line-rgb), .16);
-  --paper-line: rgba(var(--line-rgb), .13);
-  --grid: rgba(var(--line-rgb), .065);
-  --mark: rgba(var(--line-rgb), .32);
+  /* 线：中性偏冷的墨的透明度。纸的边线极淡（7.5%） */
+  --line-rgb: 39, 47, 55;
+  --line: rgba(var(--line-rgb), .095);
+  --line-strong: rgba(var(--line-rgb), .15);
+  --paper-line: rgba(var(--line-rgb), .075);
+  --grid: rgba(var(--line-rgb), .06);
+  --mark: rgba(var(--line-rgb), .30);
 
-  /* 墨：oklch(.165 .006 78) / (.32 .006 85) / (.435) / (.575) */
-  --ink-1: #100e0b;
-  --ink-2: #35322f;
-  --ink-3: #54504c;
-  --ink-4: #7c7874;
-  /* 输入提示：在 ink-3 和 ink-4 之间，对纸 5.9:1、对页面底 5.5:1 */
-  --ink-placeholder: #66625e;
-  --ink-inverse: #fffffe;
+  /* 墨：oklch(.18 .012 254) / (.33 .015 252) / (.445 .014 252) / (.575 .013 252) */
+  --ink-1: #0e1217;
+  --ink-2: #30363d;
+  --ink-3: #4e555c;
+  --ink-4: #747980;
+  /* 输入提示：在 ink-3 和 ink-4 之间，对卡片 5.6:1、对页面底 5.2:1 */
+  --ink-placeholder: #62686f;
+  --ink-inverse: #ffffff;
 
-  /* 品牌橘（第十轮）：--brand 点、条、底（对纸 3.1:1）；--brand-ink 中性底上的字（5.3:1）；--brand-soft 淡底；--on-brand 橘底上的字 */
+  /* 品牌橘（第十轮）：--brand 点、条、底（对卡片 3.1:1）；--brand-ink 中性底上的字（5.3:1）；--brand-soft 淡底；--on-brand 橘底上的字 */
   --brand: #e67102;
   --brand-ink: #ad5002;
   --brand-soft: rgba(230, 113, 2, .12);
-  --on-brand: #100e0b;
+  --on-brand: #0e1217;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);
@@ -72,8 +72,8 @@
   --m-request-ink: #036eae;
   --m-cost-ink: #cf3706;
   --m-cache-ink: #6d3bcd;
-  /* 图表中性色：「其他」是浅石，对照虚线、背景线用墨的透明度（纸上有指标时由 graphite.css 换成指标色） */
-  --m-other: #dcdad7;
+  /* 图表中性色：「其他」是浅冷灰，对照虚线、背景线用墨的透明度（纸上有指标时由 graphite.css 换成指标色） */
+  --m-other: #dbdee3;
   --m-ghost: rgba(var(--line-rgb), .32);
   --m-spaghetti: rgba(var(--line-rgb), .11);
   --area-top: .24;
@@ -81,29 +81,41 @@
   --ribbon-a: .40;
   --ribbon-b: .12;
 
-  /* 状态色（第十一轮：更清新）：成功薄荷绿 H 162、警告琥珀 H 78（比品牌橘 52 更黄，两者分得开）、错误珊瑚红 H 18、
-     信息天蓝 H 236。淡底 12% */
-  --ok: #01a26f;
-  --ok-ink: #03724d;
-  --ok-soft: rgba(1, 162, 111, .12);
-  --warn: #e9a800;
-  --warn-ink: #865c02;
-  --warn-soft: rgba(232, 160, 3, .16);
-  --err: #ff4760;
-  --err-ink: #c60139;
-  --err-soft: rgba(255, 71, 96, .12);
-  --info: #0497d3;
-  --info-ink: #026a96;
-  --info-soft: rgba(4, 151, 211, .12);
+  /* 状态色（第十一轮 C2：更亮）：正常亮绿 H 155、慢亮琥珀黄 H 80、失败亮红 H 20、信息天蓝 H 238。
+     淡底 8%（--soft-mix，styles/category.css）；琥珀明度高，淡底取 12%，和别的颜色读起来一样浓 */
+  --ok: #03a35d;
+  --ok-ink: #027441;
+  --ok-soft: color-mix(in oklab, var(--ok) var(--soft-mix), transparent);
+  --warn: #eca902;
+  --warn-ink: #8e6001;
+  --warn-soft: color-mix(in oklab, var(--warn) 12%, transparent);
+  --err: #ff4c5d;
+  --err-ink: #c9013a;
+  --err-soft: color-mix(in oklab, var(--err) var(--soft-mix), transparent);
+  --info: #0397d8;
+  --info-ink: #016b9b;
+  --info-soft: color-mix(in oklab, var(--info) var(--soft-mix), transparent);
+  /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档。琥珀在这里收到 3:1（--warn 是 2:1，不能当字） */
+  --ok-display: #03a54c;
+  --warn-display: #c48001;
+  --err-display: #ff4c5d;
+  --info-display: #0397d8;
 
-  /* 纸：一层柔和的影（S 调研 01），细边线由 fx-space.css §3 画 */
-  --paper-shadow: 0 2px 8px rgba(46, 34, 24, .06);
+  /* 纸：极淡的边线（--paper-line，fx-space.css §3）+ 一层柔和扩散的影，带一点冷色 */
+  --paper-shadow: 0 3px 14px -4px rgba(21, 35, 50, .09);
 
   /* 浮层：一层柔和的影（细边线由各自的 border 或 0 0 0 1px 画） */
-  --scrim: rgba(30, 27, 23, .28);
-  --pop-shadow: 0 2px 6px -2px rgba(30, 27, 23, .08), 0 14px 32px -12px rgba(30, 27, 23, .18);
-  --drawer-shadow: 0 4px 12px -4px rgba(30, 27, 23, .08), 0 24px 48px -20px rgba(30, 27, 23, .22);
-  --bar-shadow: 0 1px 2px rgba(30, 27, 23, .06), 0 8px 20px -12px rgba(30, 27, 23, .20);
+  --scrim: rgba(21, 35, 50, .30);
+  --pop-shadow: 0 2px 6px -2px rgba(21, 35, 50, .08), 0 14px 32px -12px rgba(21, 35, 50, .18);
+  --drawer-shadow: 0 4px 12px -4px rgba(21, 35, 50, .08), 0 24px 48px -20px rgba(21, 35, 50, .22);
+  --bar-shadow: 0 1px 2px rgba(21, 35, 50, .05), 0 8px 20px -12px rgba(21, 35, 50, .18);
+
+  /* 页面底顶部的晕染（fx-space.css §2）：天蓝，淡到几乎察觉不到，400px 内散尽，只铺在页面底上 */
+  --wash-top: #e9f5fc;
+  --wash-mid: #f0f6fa;
+
+  /* 侧栏：和卡片一样的纯白，一道细边线和画布分开（参考图二：白色外壳 + 冷灰画布） */
+  --shell-side: var(--surface-base);
 
   /* 未读提示点：珊瑚 */
   --notify: #f55f3e;

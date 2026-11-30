@@ -1,33 +1,44 @@
-# 颜色令牌（第十一轮 C1）
+# 颜色令牌（第十一轮 C1，C2 照参考图调清爽）
 
 页面只用令牌，不写十六进制，也不再新写 Tailwind 色阶类（`text-emerald-600` 之类）。颜色只出现在有含义的地方：页面框架（浮条、纸、线、导航）是中性色，品牌橘只用在交互状态上。
+
+C2 之后的底色：浅色是纯白卡片放在极浅的冷灰页面底上（`#ffffff` / `#f3f7fa`），深色是中性炭黑（`#17181a` / `#0f1012`），都不带米色和棕调。令牌名一个没改，页面不用跟着改。
 
 ## 角色
 
 | 角色 | 令牌 | 用在 |
 |---|---|---|
-| 中性 | `--surface-recessed / base / raised / elevated`、`--ink-1…4`、`--line`、`--line-strong`、`--paper-line` | 页面底、纸、抬起的格、浮层；字的四级；线 |
+| 中性 | `--surface-recessed / base / raised / elevated`、`--ink-1…4`、`--line`、`--line-strong`、`--paper-line` | 页面底、纸（卡片）、抬起的格（KPI 未选中格、退后的行、表格的浅表头）、浮层；字的四级；线 |
 | 品牌橘（交互） | `--brand`、`--brand-ink`、`--brand-soft`、`--on-brand`、`--focus-ring` | 主按钮、导航当前项、选中、焦点环、链接、当前页码 |
 | 状态 | `--ok / --warn / --err / --info`，各带 `-ink`、`-soft` | 状态胶囊、状态点、状态字 |
+| 大号数字 | `--ok-display / --warn-display / --err-display / --info-display` | 可用率、KPI 主数字这类大字（≥ 24px，或 ≥ 18.66px 粗体）按状态着色。对卡片 ≥ 3:1 的最亮一档；小字仍用 `-ink` |
 | 指标 | `--m-token / request / cost / cache`，各带 `-ink` | 图表和指标数字 |
 | 平台 | `--plat-<id>`、`--plat-<id>-ink`、`--plat-<id>-soft` | 平台徽章、分组（随所属平台）、平台图标 |
 | 倍率分档 | `--tier-1 … --tier-5`，各带 `-ink`、`-soft` | 倍率数字和倍率胶囊 |
 | 通用类别 | `--cat-1 … --cat-8`，各带 `-ink`、`-soft` | 角色、类型、方式这类没有顺序的标签 |
 | 探测 | `--probe-ok / slow / fail / empty` | 渠道状态的探测条、健康点 |
 
-值在 `theme/graphite-light.css`、`theme/graphite-dark.css`（中性、品牌、状态、指标）和 `category.css`（平台、分档、类别、探测）里，深浅两色各一套，页面不用写 `dark:`。
+值在 `theme/graphite-light.css`、`theme/graphite-dark.css`（中性、品牌、状态、指标、材质）和 `category.css`（平台、分档、类别、探测）里，深浅两色各一套，页面不用写 `dark:`。
 
 ## 三件套怎么用
 
-- `--x`：点、条、图标、描边。对纸 ≥ 3:1。
-  - 例外：浅色的 `--warn` 和 `--probe-slow` 是负责人要的清新亮琥珀 `#e9a800`，对纸约 2.1:1。
-  - 警告都另有文字：胶囊字、读数或提示卡，字用 `--warn-ink`。
-  - 色相离品牌橘 ≥ 25°，两者不会混。
-- `--x-ink`：字。对纸 ≥ 4.5:1，在自己的淡底和选中的深一档底上也 ≥ 4.5:1。
-- `--x-soft`：淡底（浅色 12%，深色 16%）。
+- `--x`：点、条、图标、描边。对纸 ≥ 3:1（浅色的类别色对页面底也 ≥ 3:1，选中描边落在页面底上也看得清）。
+  - 例外：浅色的 `--warn` 和 `--probe-slow` 是负责人要的清新亮琥珀 `#eca902`，对纸约 2:1。
+  - 警告都另有文字：胶囊字、读数或提示卡，字用 `--warn-ink`；大字用 `--warn-display`。
+  - 色相离品牌橘 28°，两者不会混。
+- `--x-ink`：字。对纸 ≥ 4.5:1，在自己的淡底和选中的深一档底上也 ≥ 4.5:1（卡片上、页面底上都算）。
+- `--x-soft`：淡底。C2 照参考图调淡：浅色 8%，深色 15%（`--soft-mix`）；琥珀明度高，浅色淡底取 12%，读起来和别的颜色一样浓。
 
 胶囊默认：`background: var(--x-soft); color: var(--x-ink)`。
 选中：`background: color-mix(in oklab, var(--x) var(--sel-mix), transparent); box-shadow: inset 0 0 0 1.5px var(--x)`，同时设 `aria-pressed="true"` 或 `aria-selected`。选中靠描边和属性表达，不能只靠颜色。
+
+## 材质（C2）
+
+- **卡片**（纸、表格容器、KPI 带）：纯白实心面，`--r-struct` 12px 圆角，一道极淡的边线 `--paper-line`（浅色 7.5%），一层柔和扩散的影 `--paper-shadow`。层次靠影，不靠框。页面不用自己再画边框和阴影。
+- **页面底**：`--surface-recessed`。浅色顶部有一层几乎察觉不到的天蓝晕染（`--wash-top`、`--wash-mid`，400px 内散尽），只铺在页面底上（`fx-space.css` §2），卡片和浮条上没有。深色没有晕染。
+- **侧栏**：`--shell-side`。浅色是纯白（白色外壳 + 冷灰画布），深色和页面底同一层。
+- **表格的浅表头**：用 `--surface-raised`（浅色 `#f9fafc`，深色 `#1d1e21`），行线用 `--line`。
+- **中性胶囊**（密钥、模型名这类等宽小胶囊）：`--tone-neutral-fill` 加 `--ink-2`，或者 `--color-bg-pill`。
 
 ## 现成的钩子
 
