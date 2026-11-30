@@ -408,3 +408,33 @@ describe('support bubble moves only (round 10 review #9)', () => {
     }
   })
 })
+
+// Round 10 review #9: the lane spans what a fixed box can (left of a classic scrollbar, or of the gutter
+// scrollbar-gutter: stable keeps); the bubble's width is measured the same way, so a docked half-moon shows its
+// full 12px inside the lane even where the root's clientWidth counts that gutter in.
+describe('support bubble and a stable scrollbar gutter (round 10 review #9)', () => {
+  let width: number
+  beforeEach(() => {
+    width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true, writable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 1440, configurable: true })
+    const rect = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.style.position === 'fixed' && this.style.right === '0px' ? ({ width: 1432 } as DOMRect) : rect.call(this)
+    })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true, writable: true })
+    Object.defineProperty(document.documentElement, 'clientWidth', { value: 0, configurable: true })
+  })
+
+  it('sits and docks by the width a fixed box has, not the root\'s clientWidth', async () => {
+    const wrapper = mountWidget()
+    await flushPromises()
+    const style = wrapper.get('[data-testid="support-bubble"]').attributes('style') ?? ''
+    expect(Number(/translate3d\((-?\d+)px/.exec(style)?.[1])).toBe(1432 - 16 - 60)
+    expect(document.body.querySelectorAll('div[style*="visibility: hidden"]').length).toBe(0)
+    wrapper.unmount()
+  })
+})

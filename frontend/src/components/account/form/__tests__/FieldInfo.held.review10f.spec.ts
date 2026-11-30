@@ -162,6 +162,23 @@ describe('a long ⓘ description is held open (review 10 #3)', () => {
     expect(tip().style.top).toBe('8px')
   })
 
+  it('with the ⓘ in the middle of that screen, it narrows to the wider side\'s room and still leaves the ⓘ uncovered', () => {
+    vi.stubGlobal('innerWidth', 568)
+    vi.stubGlobal('innerHeight', 320)
+    // the browser sizes the tip to the room it is given, 320px at most
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return Math.min(320, Number.parseFloat(this.style.getPropertyValue('--tip-room-w')) || 320)
+    })
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(304)
+    const { button } = mountInfo()
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ top: 150, bottom: 166, left: 238, right: 254, width: 16, height: 16 } as DOMRect)
+    tap(button)
+    // right of the ⓘ: 568 - 8 - (254 + 6) = 300px
+    expect(tip().style.getPropertyValue('--tip-room-w')).toBe('300px')
+    expect(tip().style.left).toBe('260px')
+    expect(tip().style.top).toBe('8px')
+  })
+
   it('a short one keeps the tapped tip\'s four seconds', () => {
     vi.useFakeTimers()
     const { button } = mountInfo('一句短说明')

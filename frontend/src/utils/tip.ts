@@ -20,6 +20,8 @@ const TIP_ID = 'sq-tip'
 const HOVER_DELAY_MS = 400
 const GAP = 6
 const EDGE = 8
+/** The narrowest a held tip goes beside its ⓘ (place): narrower than this it lies against the edge as any tip. */
+const SIDE_MIN = 200
 
 export type TipTone = 'ok' | 'back' | 'exempt' | 'observe' | 'stopped' | 'error' | 'info' | 'muted'
 export interface TipCell { text: string; tone?: TipTone; dot?: boolean }
@@ -153,14 +155,21 @@ function place(target: HTMLElement, el: HTMLElement) {
   let top = above >= EDGE ? above : below + height <= window.innerHeight - EDGE ? below : Math.max(EDGE, window.innerHeight - height - EDGE)
   let x = left
   // A held tip that fits neither above nor below would lie over its ⓘ, which then could not be pressed again: it goes
-  // beside it instead (right, else left) when there is room, its middle level with the target's as far as it can.
+  // beside it instead, on the side with more room, narrowed to that room when it is narrower than the tip (taller then,
+  // and scrolling inside), its middle level with the target's as far as it can.
   if (held === target && above < EDGE && below + height > window.innerHeight - EDGE) {
-    const right = rect.right + GAP
-    const leftSide = rect.left - GAP - width
-    const side = right + width <= window.innerWidth - EDGE ? right : leftSide >= EDGE ? leftSide : null
-    if (side !== null) {
-      x = side
-      top = Math.max(EDGE, Math.min(rect.top + rect.height / 2 - height / 2, window.innerHeight - height - EDGE))
+    const roomRight = window.innerWidth - EDGE - (rect.right + GAP)
+    const roomLeft = rect.left - GAP - EDGE
+    const room = Math.max(roomRight, roomLeft)
+    if (room >= SIDE_MIN) {
+      if (room < width) {
+        el.style.setProperty('--tip-room-w', `${room}px`)
+        el.style.left = '0px'
+      }
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      x = roomRight >= roomLeft ? rect.right + GAP : rect.left - GAP - w
+      top = Math.max(EDGE, Math.min(rect.top + rect.height / 2 - h / 2, window.innerHeight - h - EDGE))
     }
   }
   el.style.left = `${x}px`
