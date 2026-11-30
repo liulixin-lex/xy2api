@@ -17,15 +17,20 @@
       <KpiBand class="pd-kpis" :cells="cells" :model-value="metric" :values="kpiValues" :aria-label="t('payment.admin.dailyRevenue')" @update:model-value="metric = $event as PayMetric">
         <template #at-revenue>{{ t('admin.payDesk.days', { n: days }) }}</template>
         <template #at-orders>{{ t('admin.payDesk.days', { n: days }) }}</template>
+        <!-- Each sub line holds its line before the first answer (review 11): the band keeps its height when the
+             figures arrive, so the chart and the breakdowns under it do not jump (980t load CLS). -->
         <template #sub-revenue>
-          <span v-if="stats && otherAmounts(stats.total_amount, lead)">{{ otherAmounts(stats.total_amount, lead) }}</span>
-          <span v-else-if="stats">{{ t('admin.payDesk.ordersN', { n: stats.total_count.toLocaleString() }) }}</span>
+          <span v-if="!stats" class="pd-hold" aria-hidden="true" data-test="pay-sub-hold">&#8203;</span>
+          <span v-else-if="otherAmounts(stats.total_amount, lead)">{{ otherAmounts(stats.total_amount, lead) }}</span>
+          <span v-else>{{ t('admin.payDesk.ordersN', { n: stats.total_count.toLocaleString() }) }}</span>
         </template>
         <template #sub-orders>
-          <span v-if="stats">{{ t('admin.payDesk.today') }} {{ stats.today_count.toLocaleString() }}</span>
+          <span v-if="!stats" class="pd-hold" aria-hidden="true" data-test="pay-sub-hold">&#8203;</span>
+          <span v-else>{{ t('admin.payDesk.today') }} {{ stats.today_count.toLocaleString() }}</span>
         </template>
         <template #sub-today>
-          <span v-if="stats">{{ [t('admin.payDesk.ordersN', { n: stats.today_count.toLocaleString() }), otherAmounts(stats.today_amount, lead)].filter(Boolean).join(' · ') }}</span>
+          <span v-if="!stats" class="pd-hold" aria-hidden="true" data-test="pay-sub-hold">&#8203;</span>
+          <span v-else>{{ [t('admin.payDesk.ordersN', { n: stats.today_count.toLocaleString() }), otherAmounts(stats.today_amount, lead)].filter(Boolean).join(' · ') }}</span>
         </template>
         <template #sub-avg>
           <span v-if="stats && otherAmounts(stats.avg_amount, lead)">{{ otherAmounts(stats.avg_amount, lead) }}</span>
