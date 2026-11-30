@@ -50,4 +50,14 @@ describe('ShellFrame · the first frame', () => {
     expect(late.get('.app-shell').attributes('data-settling')).toBeUndefined()
     late.unmount()
   })
+
+  // Hiding only the sidebar and the bar's tools was not enough at 980t: their growing pushed the title onto a row of its
+  // own and the page down 48px. The whole app waits, laid out in place.
+  it('keeps the whole app laid out but unseen while it waits, the ground showing', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const source = readFileSync(resolve(process.cwd(), 'src/components/layout/ShellFrame.vue'), 'utf8')
+    expect(source).toMatch(/\.app-shell\[data-settling\] > \.app \{\s*visibility: hidden;\s*\}/)
+    expect(source).not.toMatch(/data-settling\][^{]*\{[^}]*display:\s*none/)
+  })
 })

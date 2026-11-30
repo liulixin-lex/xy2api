@@ -56,9 +56,10 @@ provide(SHELL_BAR_KEY, createShellBar())
 // The first frame's geometry (round 11, M; P2's report §6.3). The sidebar's entries, the brand and the bar's tools
 // depend on the site's public settings. The production server writes them into the page (window.__APP_CONFIG__), so
 // they are there for the first frame; without them (the dev and preview servers, or a page served without them) they
-// arrived a request later and moved the sidebar's sections and the bar's tools by 114–152px on every load. Until the
-// settings are in, those parts are laid out but not shown (visibility only: nothing moves when they appear, and their
-// own changes in the meantime are not layout shifts), at most SETTLE_MS.
+// arrived a request later and moved the sidebar's sections and the bar's tools by 114–152px on every load, and at 980t
+// pushed the page 48px down (the title taking a row of its own beside more tools): CLS 0.18–0.33 on the user pages
+// (P1, P2). Until the settings are in, the app is laid out but not shown (visibility only: nothing counts as moving
+// when it appears, and what changes in the meantime is not a layout shift), at most SETTLE_MS.
 const SETTLE_MS = 1200
 const settled = ref(appStore.publicSettingsLoaded || (typeof window !== 'undefined' && !!window.__APP_CONFIG__))
 let settleTimer: ReturnType<typeof setTimeout> | undefined
@@ -158,8 +159,10 @@ defineExpose({ replayTour })
 </script>
 
 <style>
-/* See `settled` above: the parts that depend on the public settings wait for them, in place. */
-.app-shell[data-settling] :is(.sidebar__head, .sidebar__nav, .tbar) {
+/* See `settled` above: the app waits for the public settings, laid out in place but not shown (the ground shows).
+   Hiding only the parts that depend on them was not enough: the bar's tools growing pushed the title onto a row of its
+   own and the page down with it (980t, 48px). */
+.app-shell[data-settling] > .app {
   visibility: hidden;
 }
 </style>
