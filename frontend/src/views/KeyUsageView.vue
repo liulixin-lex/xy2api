@@ -174,6 +174,7 @@
               <span class="cell-head__spacer"></span>
               <span class="kq-lists__scope num">{{ listTab === 'daily' ? daysText : rangeText }}</span>
             </header>
+            <SwapIn>
             <div v-if="listTab === 'daily'" class="kq-scroll">
               <table v-if="dailyUsageRows.length" class="kq-table" data-testid="kq-daily">
                 <thead>
@@ -230,6 +231,7 @@
               </table>
               <div v-else class="empty"><p class="empty__t">{{ t('userInsight.keyUsage.noModels') }}</p></div>
             </div>
+            </SwapIn>
           </section>
         </template>
       </template>
@@ -244,6 +246,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 /*
  * The public key usage page (batch 4, after the user dashboard): no shell. The key in one field; then the key's state
  * and the range the model list reads; one paper with the KPI band (requests, Token, charge over the daily window, with

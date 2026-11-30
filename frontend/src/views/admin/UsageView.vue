@@ -143,7 +143,7 @@
       <UsageExportTasks v-if="has('data.export')" ref="exportPanel" scope="admin" @busy="exporting = $event" />
 
       <!-- overflow-clip, not hidden: the sticky anchor below must follow the page scroll -->
-      <div v-show="activeTab === 'usage'" class="overflow-clip">
+      <div v-show="activeTab === 'usage'" v-swap-in="activeTab" class="overflow-clip">
         <UsageTable
           ref="usageTableRef"
           flat
@@ -178,7 +178,7 @@
         </UsageTable>
         <Pagination v-if="usageTotal > 0" :page="pagination.page" :total="usagePaginationTotal" :total-exact="usageTotalExact" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </div>
-      <div v-show="activeTab === 'errors'" class="overflow-hidden">
+      <div v-show="activeTab === 'errors'" v-swap-in="activeTab" class="overflow-hidden">
         <OpsErrorLogTable
           flat
           :rows="errRows" :total="errTotal" :loading="errLoading"
@@ -196,7 +196,7 @@
           @ipGeoBatchFailed="handleIpGeoBatchFailed" />
       </div>
       <!-- 懒挂载：首次切到该 tab 才请求排行数据，之后随筛选自动刷新 -->
-      <div v-if="rankingMounted" v-show="activeTab === 'ranking'" class="overflow-hidden">
+      <div v-if="rankingMounted" v-show="activeTab === 'ranking'" v-swap-in="activeTab" class="overflow-hidden">
         <UserTokenRanking
           ref="rankingRef"
           :start-date="startDate"
@@ -260,6 +260,7 @@ import UsageInsightPaper from '@/components/admin/usage/UsageInsightPaper.vue'
 import UsageRequestDrawer from '@/components/admin/usage/UsageRequestDrawer.vue'
 import '@/components/admin/usage/usage.css'
 import { afterPaint } from '@/components/admin/usage/afterPaint'
+import { vSwapIn } from '@/utils/swapIn'
 import { useUsageStatsState } from './usageStatsState'
 import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'; import { usageTotalIsExact } from '@/components/admin/usage/usageTotal'; import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'

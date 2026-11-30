@@ -45,8 +45,10 @@
         <div class="sw-tabs">
           <UiSegmented :model-value="tab" size="sm" :options="tabs" :aria-label="t('supportTickets.title')" data-testid="support-panel-tabs" @update:model-value="setTab" />
         </div>
+        <SwapIn>
         <SupportChatConversation v-if="tab === 'chat'" :active="open && tab === 'chat'" />
         <SupportWidgetTickets v-else :active="open && tab === 'tickets'" @navigate="emit('close')" />
+        </SwapIn>
       </template>
 
       <div v-else class="sw-guest flex-1 overflow-y-auto" data-testid="support-guest">
@@ -70,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

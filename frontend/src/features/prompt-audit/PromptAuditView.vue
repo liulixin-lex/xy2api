@@ -49,7 +49,7 @@
       </div></div>
 
       <template v-else>
-        <div v-show="activeTab === 'config'" class="pa-panel pa-panel--desk" data-test="tab-panel-config">
+        <div v-show="activeTab === 'config'" v-swap-in="activeTab" class="pa-panel pa-panel--desk" data-test="tab-panel-config">
           <!-- The settings desk (3B): the run switches, then the runtime, the node pool and the policy, a paper each. -->
           <SettingsSection v-if="draft" :title="t('admin.promptAudit.tabs.config')" class="pa-switches">
             <template #actions>
@@ -85,7 +85,7 @@
 
         </div>
 
-        <div v-show="activeTab === 'events'" class="pa-panel" data-test="tab-panel-events">
+        <div v-show="activeTab === 'events'" v-swap-in="activeTab" class="pa-panel" data-test="tab-panel-events">
           <div v-if="draft?.enabled && !draft.store_pass_events" data-test="pass-events-disabled-notice" role="status" class="paper"><div class="pa-sec pa-notice">
             <span class="ld-state"><StatusDot tone="back" />{{ t('admin.promptAudit.events.passEventsDisabled') }}</span>
             <UiButton variant="secondary" size="sm" :label="t('admin.promptAudit.events.openConfiguration')" @click="activeTab = 'config'" />
@@ -158,6 +158,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
+import { vSwapIn } from '@/utils/swapIn'
 import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'

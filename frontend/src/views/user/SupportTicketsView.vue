@@ -12,14 +12,17 @@
       </template>
     </PageBar>
 
+    <SwapIn>
     <div v-if="tab === 'chat'" class="paper sc-page" data-testid="support-chat-tab">
       <SupportChatConversation :active="tab === 'chat'" />
     </div>
     <MyTicketList v-else ref="listRef" @synced="(at: Date) => (syncedAt = at)" @update:loading="(v: boolean) => (listLoading = v)" />
+    </SwapIn>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 /**
  * 客户服务 for a user (batch 4 · 4D): the chat with support and their tickets, switched in the floating bar
  * (?tab=chat|tickets) with the unread count on each, sharing data with the floating widget. The chat is one paper as
