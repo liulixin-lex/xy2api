@@ -8,7 +8,7 @@
   /* Surfaces */
   --color-bg-page: var(--surface-recessed);
   --color-bg-surface: var(--surface-base);
-  --color-bg-header: var(--surface-base);   /* tables have no grey header band */
+  --color-bg-header: var(--surface-head);   /* round 11 (C2, reference 2): a faint neutral header band, one step off the white rows */
   --color-bg-row-hover: color-mix(in oklab, var(--surface-base) 96%, var(--ink-1));
   --color-bg-raised: var(--surface-elevated);
   --color-bg-control: var(--surface-base);

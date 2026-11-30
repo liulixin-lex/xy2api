@@ -51,10 +51,13 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     }
   })
 
-  it('draws the probe records at 3:1 or more on the card for ok, slow and failed', () => {
-    // The slow record is the bright amber the owner asked for (2:1 by design); its time, state and latency read as text.
+  it('draws the probe records clear of the card: 2:1 or more in light (a deliberate exception), 6:1 or more in dark', () => {
+    // Round 11 (C2, the controller's decision): in light the owner asked for the reference's fresh, bright records, so the
+    // ok, slow and failed records sit at 2.5, 2.05 and 2.8:1 on the white card. Colour is not the only cue: a record's
+    // state is also its height (full, about 60%, about 35%) and a tap or focus reads its time, state and latency; no
+    // words are drawn on the probe colours (the readings use -ink or -display tokens).
     for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) {
-      expect(contrast(t[n], bg), n).toBeGreaterThanOrEqual(n === '--probe-slow' ? 2 : 3)
+      expect(contrast(t[n], bg), n).toBeGreaterThanOrEqual(_theme === 'light' ? 2 : 6)
     }
   })
 })

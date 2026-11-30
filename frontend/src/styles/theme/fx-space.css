@@ -5,8 +5,11 @@
 
    第十一轮（负责人 11-30）：「减弱其空间立体感，玻璃效果等，使各模块衔接更加流畅顺滑……采用现在最流行的前端设计风格和材质质感，
    不要用AI感的风格」。研究5 的「空间感」（远景光场、天光回光、磨砂透明的纸、空气透视、雾带）减弱为：
-   - 远景：干净的实色页面底（浅色暖白、深色暖炭），没有光场、没有大片柔和渐变；
-   - 中景：纸、KPI 带、上下文行、分页都是不透明的实心哑光面；纸有一道清楚的 1px 细边线（::before 画，不占版面）和一层柔和的影；
+   - 远景：干净的实色页面底（第十一轮 C2：浅色中性偏冷的灰、深色中性炭黑），没有光场；浅色页面底顶部只有一层几乎察觉不到的
+     天蓝晕染（400px 内散尽），不是大片柔和渐变；
+   - 中景：纸、KPI 带、上下文行、分页都是不透明的实心哑光面；纸是纯白，有一道极淡的 1px 边线（::before 画，不占版面）和一层
+     柔和扩散的影（C2 照参考图：白卡片浮在冷灰画布上，层次靠影，不靠框）；
+   - 外壳：浅色侧栏是和卡片一样的纯白，一道细边线和画布分开；深色侧栏和页面底同一层；
    - 衔接仍在：纸内的分隔是两端渐隐的细线，KPI 选中格和主图之间的弯月面、纸与纸之间的一段空白都保留；
    - 吸顶：内容滚到浮条上方时被页面底色盖住（实色 + 渐隐遮罩），不再用 backdrop-filter。
    近景（浮条、控件、弹层）归 fx-liquid / halo，本层不碰。
@@ -23,6 +26,8 @@
    --------------------------------------------------------------------- */
 :root[data-fx~="space"] {
   --sp-air: var(--surface-recessed);                       /* 页面底：实色 */
+  --sp-wash: none;                                         /* 页面底顶部的晕染（浅色才有，见下） */
+  --sp-side: var(--shell-side, var(--sp-air));             /* 侧栏：浅色纯白，深色同页面底 */
   --sp-paper: var(--surface-base);                         /* 纸：实色 */
   --sp-paper-solid: var(--surface-base);                   /* 吸顶表头、冻结列 */
   --sp-band: var(--band-bg);                               /* KPI 未选中格：比纸低半档的实色 */
@@ -41,10 +46,17 @@
 :root[data-fx~="space"]:is([data-motion="reduce"], [data-static]) { --sp-sel-dur: 0ms; }
 
 /* ---------------------------------------------------------------------
-   2. 远景：干净的实色页面底（html 也铺一层：滚动条槽位里不露出别的颜色）。没有光场、天光和回光
+   2. 远景：干净的实色页面底（html 也铺一层：滚动条槽位里不露出别的颜色）。没有光场、天光和回光。
+   第十一轮 C2（负责人补充二：「界面清爽一些」）：浅色页面底的最上面有一层天蓝晕染，淡到几乎察觉不到（顶端对页面底只差
+   oklch .01），竖直方向 400px 内按缓动散尽，左右均匀。它铺在固定的 .bg-1 上（跟视口走，不随内容滚动，不重绘）；
+   吸顶时盖住滚过内容的 .bars::before 也从视口顶端开始，所以给它同一段渐变，两层对得严丝合缝。深色没有晕染。
    --------------------------------------------------------------------- */
-:root[data-fx~="space"] .app-bg .bg-1,
+:root[data-fx~="space"]:not([data-theme="dark"]) {
+  --sp-wash: linear-gradient(180deg, var(--wash-top) 0, var(--wash-mid) 150px,
+    color-mix(in oklab, var(--wash-mid) 40%, var(--sp-air)) 260px, var(--sp-air) 400px);
+}
 :root[data-fx~="space"] { background: var(--sp-air); }
+:root[data-fx~="space"] .app-bg .bg-1 { background: var(--sp-wash), var(--sp-air); }
 :root[data-fx~="space"] body { background: transparent; }
 
 /* ---------------------------------------------------------------------
@@ -180,10 +192,11 @@
 :root[data-fx~="space"] .tbl.has-overflow-x :is(.is-sticky-r, .is-sticky-l) { background-color: var(--sp-paper-solid); }
 
 /* ---------------------------------------------------------------------
-   5. 侧栏：和页面同一个实色底，一道细边线和主列分开
+   5. 侧栏：浅色是纯白的外壳（C2，参考图二），深色和页面同一个实色底；一道细边线和主列分开。
+   桌面上底色画在 .sidebar__panel 上（app.css「Folding」），这里给它和窄屏的 .sidebar 同一个令牌
    --------------------------------------------------------------------- */
 :root[data-fx~="space"][data-material] .sidebar {
-  background: var(--sp-air);
+  background: var(--sp-side);
   border-right-color: var(--line);
 }
 :where(:root[data-fx~="space"]) .sidebar__foot { border-top-color: transparent; border-image: linear-gradient(90deg, transparent 0, var(--line) 24px, var(--line) 60%, transparent 100%) 1; }
@@ -191,9 +204,10 @@
 /* ---------------------------------------------------------------------
    6. 吸顶（.bars::before）：内容滚到浮条上方时被页面底色盖住——实色，遮罩按缓动曲线取多个停点（ease-in-out），
    没有线性渐变两端那道看得见的「折痕」。第十一轮：不再画光场，也不再用 backdrop-filter（同屏少一块）。
+   C2：吸顶时它的顶边就在视口顶端，和 .bg-1 的晕染同一个原点，铺同一段渐变（§2），盖住的地方看不出接缝。
    --------------------------------------------------------------------- */
 :root[data-fx~="space"] .bars::before {
-  background: var(--sp-air);
+  background: var(--sp-wash), var(--sp-air);
   -webkit-backdrop-filter: none; backdrop-filter: none;
   height: calc(var(--bar-stick-top) + var(--bar-h) * .9);
   -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(var(--bar-stick-top) - 2px),

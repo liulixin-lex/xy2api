@@ -1154,8 +1154,8 @@ defineExpose({
 }
 
 /* 表头容器，确保在滚动时覆盖表体内容。颜色全部来自 styles/tokens.css 与 theme/ 的令牌。
-   表头没有灰底：静止时透明，落在纸上；表体滚过它时（is-scrolled-y）换成实心的纸面色，盖住滚过去的行。用实色而不是
-   原型的 95%：真实表格的格子密，5% 的透出会在固定列下面留一层看得见的残字；纸本身 80% 叠在天光上，和实色几乎看不出差别 */
+   第十一轮 C2（参考图二「白底、浅表头」）：表头格铺一层实心的浅表头色 --color-bg-header（比白色的行略深的中性浅灰），
+   静止和表体滚过它时（is-scrolled-y）都是这一色，实色盖住滚过去的行；固定列的表头格同色。行仍是白底，不画斑马纹 */
 .table-wrapper {
   --dt-solid: var(--surface-base);
   --dt-line: var(--color-line-row);
@@ -1227,6 +1227,7 @@ defineExpose({
   color: var(--ink-3);
   text-transform: none;
   letter-spacing: var(--tp-track-cjk, .02em);
+  background-color: var(--color-bg-header);
   background-image: linear-gradient(var(--dt-line-head), var(--dt-line-head));
   background-position: left bottom;
   background-size: 100% 1px;
@@ -1239,7 +1240,16 @@ defineExpose({
   background-image: linear-gradient(270deg, transparent 0, transparent 12px, var(--dt-line-head) 40px);
 }
 .table-wrapper .table-header.is-scrolled-y .sticky-header-cell {
-  background-color: var(--dt-solid);
+  background-color: var(--color-bg-header);
+}
+/* Inside the header the solid fill is the header band: the pages' own stuck-header rules (desk/list/listDesk.css, the
+   accounts page) paint var(--dt-solid) on the header cells, and the 9px strip they draw above the header (::before)
+   stays the paper, as the air it fills is. */
+.table-wrapper .sticky-header-cell {
+  --dt-solid: var(--color-bg-header);
+}
+.table-wrapper .sticky-header-cell::before {
+  --dt-solid: var(--surface-base);
 }
 
 /* Sticky 列基础样式（表体单元格由 DataTableRow 渲染，需 :deep 才能命中） */
@@ -1277,9 +1287,11 @@ defineExpose({
 .table-wrapper :deep(tbody .sticky-col) {
   background-color: transparent;
 }
-.table-wrapper.is-scrollable :deep(tbody .sticky-col),
-.table-wrapper.is-scrollable .sticky-header-cell.sticky-col {
+.table-wrapper.is-scrollable :deep(tbody .sticky-col) {
   background-color: var(--dt-solid);
+}
+.table-wrapper.is-scrollable .sticky-header-cell.sticky-col {
+  background-color: var(--color-bg-header);
 }
 
 /* hover 状态保持 */

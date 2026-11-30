@@ -1,0 +1,137 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+/* Round 11, C2 (owner, with two reference screenshots of another relay console): 「适当参考这类材质和风格。界面清爽一些。」
+   - pure white cards on a very light cool grey page, a barely-there sky wash at the top of the page ground only;
+   - cards: a very faint edge and one soft, spread shadow (the shadow carries the elevation, not a frame);
+   - a white sidebar in light (white shell, grey canvas), the page ground in dark;
+   - pills: lighter washes (8% light, 15% dark) with the same saturated words;
+   - brighter probe records: green and red the brightest that still pass 3:1 on the card, the slow record a bright amber.
+   These read the theme files; the browser-measured table is in 设计规划/开发/C2/报告.md. */
+const here = dirname(fileURLToPath(import.meta.url))
+const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
+const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+const light = strip(read('theme/graphite-light.css'))
+const dark = strip(read('theme/graphite-dark.css'))
+const category = strip(read('category.css'))
+const space = strip(read('theme/fx-space.css'))
+
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+const block = (css: string, head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head)))
+const L = tokens(light), D = tokens(dark)
+const catLight = tokens(block(category, ':root {'))
+const catDark = { ...catLight, ...tokens(block(category, ':root.dark {')) }
+
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
+const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+const lum = (h: string) => { const [r, g, b] = rgb(h).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+function oklch(h: string): [number, number, number] {
+  const [r, g, b] = rgb(h).map(lin)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const Lk = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  return [Lk, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360]
+}
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
+/** The alpha of an rgba() colour, the last argument (works with rgba(var(--line-rgb), .075) too). */
+const alpha = (v: string) => Number(/,\s*([\d.]+)\)\s*$/.exec(v)![1])
+
+describe('crisp base (round 11, C2)', () => {
+  it('cards are pure white on a light cool grey page; the elevated sheets are white too', () => {
+    expect(L['--surface-base']).toBe('#ffffff')
+    expect(L['--surface-elevated']).toBe('#ffffff')
+    const [Lp, Cp, Hp] = oklch(L['--surface-recessed'])
+    expect(Lp).toBeGreaterThan(0.965)
+    expect(Cp).toBeGreaterThan(0.003) // cool, not a flat grey
+    expect(Hp).toBeGreaterThan(230)
+    expect(Hp).toBeLessThan(270)
+  })
+
+  it('draws the card edge very faint in light, and lets one soft spread shadow carry the elevation', () => {
+    expect(alpha(L['--paper-line'])).toBeLessThanOrEqual(0.08)
+    for (const t of [L, D]) {
+      const shadow = t['--paper-shadow']
+      expect(shadow.split(/,(?![^(]*\))/)).toHaveLength(1)
+      const [, , y, blur] = /^(\d+)px (\d+)px (\d+)px/.exec(shadow.replace(/^0 /, '0px '))!.map(Number)
+      expect(y).toBeGreaterThan(0)
+      expect(blur).toBeGreaterThanOrEqual(12)
+    }
+    expect(alpha(L['--paper-shadow'])).toBeLessThanOrEqual(0.12)
+  })
+
+  it('has a barely-there sky wash on the light page ground only, gone within 400px', () => {
+    const [Lp] = oklch(L['--surface-recessed'])
+    for (const t of ['--wash-top', '--wash-mid']) {
+      const [Lw, Cw, Hw] = oklch(L[t])
+      expect(Math.abs(Lw - Lp), t).toBeLessThanOrEqual(0.015)
+      expect(Cw, t).toBeLessThanOrEqual(0.02)
+      expect(Hw, t).toBeGreaterThan(200)
+      expect(Hw, t).toBeLessThan(250)
+    }
+    expect(D['--wash-top']).toBeUndefined()
+    expect(space).toMatch(/--sp-wash: none;/)
+    expect(space).toMatch(/var\(--sp-air\) 400px\)/)
+    expect(space).toMatch(/\.app-bg \.bg-1 \{ background: var\(--sp-wash\), var\(--sp-air\); \}/)
+  })
+
+  it('gives the light theme a white sidebar and the dark theme one on the page ground', () => {
+    expect(L['--shell-side']).toBe('var(--surface-base)')
+    expect(D['--shell-side']).toBe('var(--surface-recessed)')
+    expect(space).toMatch(/--sp-side: var\(--shell-side, var\(--sp-air\)\);/)
+    expect(space).toMatch(/\.sidebar \{\s*background: var\(--sp-side\);/)
+  })
+
+  it('washes pills lighter than round 11’s first pass (12% / 16%), as in the reference', () => {
+    expect(parseFloat(catLight['--soft-mix'])).toBeLessThanOrEqual(10)
+    expect(parseFloat(catDark['--soft-mix'])).toBeLessThanOrEqual(15)
+    // the chosen wash stays clearly deeper than the resting one
+    expect(parseFloat(catLight['--sel-mix']) - parseFloat(catLight['--soft-mix'])).toBeGreaterThanOrEqual(6)
+    expect(parseFloat(catDark['--sel-mix']) - parseFloat(catDark['--soft-mix'])).toBeGreaterThanOrEqual(8)
+  })
+
+  it('draws the probe records as bright as the reference: emerald, bright red and bright amber, 2:1 or more on the card', () => {
+    // The controller's exception (COLOR-TOKENS.md): the records carry their state in height and readings too.
+    for (const n of ['--probe-ok', '--probe-fail']) {
+      const c = contrast(catLight[n], '#ffffff')
+      expect(c, n).toBeGreaterThanOrEqual(2)
+      expect(c, n).toBeLessThan(3) // as bright as the reference, not the 3:1 marks' darker step
+      expect(oklch(catLight[n])[0], n).toBeGreaterThanOrEqual(0.69)
+    }
+    // green, amber and red apart at a glance
+    const hues = ['--probe-ok', '--probe-slow', '--probe-fail'].map((n) => oklch(catLight[n])[2])
+    expect(hueGap(hues[0], hues[1])).toBeGreaterThanOrEqual(60)
+    expect(hueGap(hues[1], hues[2])).toBeGreaterThanOrEqual(45)
+    const [Ls, Cs, Hs] = oklch(catLight['--probe-slow'])
+    expect(Ls).toBeGreaterThanOrEqual(0.77)
+    expect(Cs).toBeGreaterThanOrEqual(0.15)
+    expect(hueGap(Hs, oklch(L['--brand'])[2])).toBeGreaterThanOrEqual(25)
+    expect(contrast(catLight['--probe-slow'], '#ffffff')).toBeGreaterThanOrEqual(2)
+    // dark: every record well clear of the card
+    for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) expect(contrast(catDark[n], D['--surface-base']), n).toBeGreaterThanOrEqual(6)
+  })
+
+  it('gives tables a faint neutral header band: off the white rows, lighter than the page, words at 4.5:1 or more', () => {
+    const head = L['--surface-head'], page = L['--surface-recessed']
+    expect(oklch(head)[0]).toBeLessThan(1)
+    expect(oklch(head)[0]).toBeGreaterThan(oklch(page)[0])
+    expect(oklch(head)[1]).toBeLessThanOrEqual(0.008)
+    for (const ink of ['--ink-1', '--ink-2', '--ink-3']) expect(contrast(L[ink], head), ink).toBeGreaterThanOrEqual(4.5)
+    const dHead = D['--surface-head']
+    expect(oklch(dHead)[0]).toBeGreaterThan(oklch(D['--surface-base'])[0])
+    for (const ink of ['--ink-1', '--ink-2', '--ink-3']) expect(contrast(D[ink], dHead), ink).toBeGreaterThanOrEqual(4.5)
+    expect(read('tokens.css')).toMatch(/--color-bg-header: var\(--surface-head\);/)
+  })
+
+  it('keeps the light status marks bright (lightness .62 or more) and their words at 4.5:1 on the card', () => {
+    for (const s of ['--ok', '--err', '--info']) {
+      expect(oklch(L[s])[0], s).toBeGreaterThanOrEqual(0.62)
+      expect(contrast(L[`${s}-ink`], '#ffffff'), `${s}-ink`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

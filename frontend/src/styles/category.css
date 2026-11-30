@@ -1,24 +1,26 @@
 /*
- * 类别色（第十一轮 C1）：凡是需要一眼区分的类别都着色——平台（分组随所属平台）、倍率分档、通用类别（角色、类型、方式）、探测。
- * 说明和用法：styles/COLOR-TOKENS.md。数值由 设计规划/开发/C1/_work/gen2.mjs 按对比度算出，改色先改那里。
+ * 类别色（第十一轮 C1；C2 照参考图调清爽）：凡是需要一眼区分的类别都着色——平台（分组随所属平台）、倍率分档、通用类别（角色、类型、方式）、探测。
+ * 说明和用法：styles/COLOR-TOKENS.md。数值由 设计规划/开发/C2/_work/gen-c2.mjs 按对比度算出（底是 C2 的白卡片和冷灰页面底），改色先改那里。
  *
  * 每个类别三个令牌：
- *   --<名>        点、条、图标、描边（浅色对纸 ≥ 3.2:1，深色 ≥ 7.6:1）
- *   --<名>-ink    字（浅色对纸 ≥ 5.8:1，在自己的淡底、选中的深一档底上 ≥ 4.5:1——纸上和页面底上都算；深色 ≥ 11:1）
- *   --<名>-soft   淡底（浅色 12%、深色 16%；琥珀在浅色里用更亮的琥珀铺底，不发土）
+ *   --<名>        点、条、图标、描边（浅色对卡片 ≥ 3.2:1、对页面底 ≥ 3:1，深色 ≥ 8:1）
+ *   --<名>-ink    字（浅色对卡片 ≥ 5.7:1，在自己的淡底、选中的深一档底上 ≥ 4.6:1——卡片上和页面底上都算；深色 ≥ 11:1）
+ *   --<名>-soft   淡底（C2：浅色 8%、深色 15%，像参考图那样淡；琥珀明度高，浅色用更亮的琥珀铺 12%，和别的颜色一样浓）
  * 选中：底换成 color-mix(in oklab, var(--<名>) var(--sel-mix), transparent)，再加一圈 1.5px 的 var(--<名>) 内描边。
  * 颜色只出现在有含义的地方；页面框架（浮条、纸、线、导航）保持中性。
  */
 :root {
-  --soft-mix: 12%;
-  --sel-mix: 17%;
+  --soft-mix: 8%;
+  --sel-mix: 15%;
 
-  /* 探测记录（渠道状态的近 N 次记录）：对卡面（--surface-base）刚过 3:1 的最亮、最清新的一档——正常翠绿、慢琥珀、失败珊瑚红；
-     没有记录是同高的淡条（不是一种状态，只占位） */
-  --probe-ok: #02aa57;
-  --probe-slow: #e9a800;
-  --probe-fail: #ff595f;
-  --probe-empty: #e9e7e5;
+  /* 探测记录（渠道状态的近 N 次记录）：清新明亮的翠绿、亮琥珀黄、亮红，和参考图一样亮。浅色三种都是有意的例外
+     （对白卡片 2.5 / 2.05 / 2.8:1，主控 11-30 定）：负责人要清新明亮；记录的状态另有高度（正常满高、慢约 60%、失败约 35%）
+     和点按、聚焦时的读数，不只靠颜色；探测色只画条、点、色块，不压字，字用 -ink 或 -display 令牌。
+     没有记录是一道浅冷灰（不是一种状态，只占位） */
+  --probe-ok: #02bb7b;
+  --probe-slow: #eca902;
+  --probe-fail: #ff6a6c;
+  --probe-empty: #e1e7ed;
 
   /* 平台：Grok（xAI）是墨色；Command Code 和未登记的平台用中性 */
   --plat-grok: var(--ink-2);
@@ -31,168 +33,168 @@
   --plat-default-ink: var(--ink-2);
   --plat-default-soft: color-mix(in oklab, var(--ink-1) 6%, transparent);
   /* OpenAI 绿 */
-  --plat-openai: #04a44b;
-  --plat-openai-ink: #017333;
+  --plat-openai: #03a453;
+  --plat-openai-ink: #02753a;
   --plat-openai-soft: color-mix(in oklab, var(--plat-openai) var(--soft-mix), transparent);
   /* Anthropic 珊瑚橙（比品牌橘红 17°） */
-  --plat-anthropic: #fc552a;
-  --plat-anthropic-ink: #ba2e01;
+  --plat-anthropic: #ff5019;
+  --plat-anthropic-ink: #ba3201;
   --plat-anthropic-soft: color-mix(in oklab, var(--plat-anthropic) var(--soft-mix), transparent);
   /* Gemini 蓝 */
-  --plat-gemini: #2b8efe;
-  --plat-gemini-ink: #0162c0;
+  --plat-gemini: #338eff;
+  --plat-gemini-ink: #0063c8;
   --plat-gemini-soft: color-mix(in oklab, var(--plat-gemini) var(--soft-mix), transparent);
   /* Antigravity 品红 */
-  --plat-antigravity: #c766e4;
-  --plat-antigravity-ink: #963bb0;
+  --plat-antigravity: #d258f5;
+  --plat-antigravity-ink: #9e2ebd;
   --plat-antigravity-soft: color-mix(in oklab, var(--plat-antigravity) var(--soft-mix), transparent);
   /* Kimi 粉 */
-  --plat-kimi: #ed52ad;
-  --plat-kimi-ink: #b5207e;
+  --plat-kimi: #fb40ac;
+  --plat-kimi-ink: #bf057e;
   --plat-kimi-soft: color-mix(in oklab, var(--plat-kimi) var(--soft-mix), transparent);
   /* 智谱 靛蓝 */
   --plat-zhipu: #7b81ff;
-  --plat-zhipu-ink: #5552d9;
+  --plat-zhipu-ink: #564ee5;
   --plat-zhipu-soft: color-mix(in oklab, var(--plat-zhipu) var(--soft-mix), transparent);
   /* DeepSeek 青 */
-  --plat-deepseek: #03a097;
-  --plat-deepseek-ink: #03706a;
+  --plat-deepseek: #059f99;
+  --plat-deepseek-ink: #03716d;
   --plat-deepseek-soft: color-mix(in oklab, var(--plat-deepseek) var(--soft-mix), transparent);
   /* MiniMax 玫红 */
-  --plat-minimax: #fb4d79;
-  --plat-minimax-ink: #c0144f;
+  --plat-minimax: #ff4878;
+  --plat-minimax-ink: #c7014f;
   --plat-minimax-soft: color-mix(in oklab, var(--plat-minimax) var(--soft-mix), transparent);
   /* 组合 湖蓝 */
-  --plat-composite: #049db3;
-  --plat-composite-ink: #016e7e;
+  --plat-composite: #079cb2;
+  --plat-composite-ink: #036f7f;
   --plat-composite-soft: color-mix(in oklab, var(--plat-composite) var(--soft-mix), transparent);
   /* OpenCode Go 琥珀 */
-  --plat-opencode_go: #bd8400;
-  --plat-opencode_go-ink: #865c02;
-  --plat-opencode_go-soft: color-mix(in oklab, #efa810 16%, transparent);
+  --plat-opencode_go: #be8204;
+  --plat-opencode_go-ink: #895d02;
+  --plat-opencode_go-soft: color-mix(in oklab, #efa810 12%, transparent);
   /* Typesafe 天蓝 */
-  --plat-typesafe: #0297d8;
-  --plat-typesafe-ink: #026998;
+  --plat-typesafe: #0196dc;
+  --plat-typesafe-ink: #026a9d;
   --plat-typesafe-soft: color-mix(in oklab, var(--plat-typesafe) var(--soft-mix), transparent);
   /* Cline 紫 */
-  --plat-cline: #a274ff;
-  --plat-cline-ink: #7946ce;
+  --plat-cline: #a273ff;
+  --plat-cline-ink: #7d41da;
   --plat-cline-soft: color-mix(in oklab, var(--plat-cline) var(--soft-mix), transparent);
   /* 倍率 [0, 0.05)：超值，蓝（冷） */
-  --tier-1: #3e8dff;
-  --tier-1-ink: #015fce;
+  --tier-1: #3e8dfe;
+  --tier-1-ink: #0161d1;
   --tier-1-soft: color-mix(in oklab, var(--tier-1) var(--soft-mix), transparent);
   /* 倍率 [0.05, 1)：优惠，青 */
-  --tier-2: #029db0;
-  --tier-2-ink: #016e7c;
+  --tier-2: #039db0;
+  --tier-2-ink: #02707e;
   --tier-2-soft: color-mix(in oklab, var(--tier-2) var(--soft-mix), transparent);
   /* 倍率 = 1：标准，绿 */
-  --tier-3: #04a44b;
-  --tier-3-ink: #017333;
+  --tier-3: #03a453;
+  --tier-3-ink: #02753a;
   --tier-3-soft: color-mix(in oklab, var(--tier-3) var(--soft-mix), transparent);
   /* 倍率 (1, 1.25)：溢价，琥珀 */
-  --tier-4: #c18101;
-  --tier-4-ink: #8a5b00;
-  --tier-4-soft: color-mix(in oklab, #f3a51b 16%, transparent);
+  --tier-4: #c18102;
+  --tier-4-ink: #8b5c02;
+  --tier-4-soft: color-mix(in oklab, #f3a51b 12%, transparent);
   /* 倍率 ≥ 1.25：高价，珊瑚红（暖） */
-  --tier-5: #fd504c;
-  --tier-5-ink: #c21821;
+  --tier-5: #ff4e4a;
+  --tier-5-ink: #cb021c;
   --tier-5-soft: color-mix(in oklab, var(--tier-5) var(--soft-mix), transparent);
   /* 通用类别 1：天蓝 */
-  --cat-1: #0193f2;
-  --cat-1-ink: #0266aa;
+  --cat-1: #0294ec;
+  --cat-1-ink: #0369a9;
   --cat-1-soft: color-mix(in oklab, var(--cat-1) var(--soft-mix), transparent);
   /* 通用类别 2：紫 */
-  --cat-2: #a274ff;
-  --cat-2-ink: #7946ce;
+  --cat-2: #a273ff;
+  --cat-2-ink: #7d41da;
   --cat-2-soft: color-mix(in oklab, var(--cat-2) var(--soft-mix), transparent);
   /* 通用类别 3：青绿 */
-  --cat-3: #05a090;
-  --cat-3-ink: #037064;
+  --cat-3: #04a08f;
+  --cat-3-ink: #047266;
   --cat-3-soft: color-mix(in oklab, var(--cat-3) var(--soft-mix), transparent);
   /* 通用类别 4：粉 */
-  --cat-4: #ec54b2;
-  --cat-4-ink: #b42383;
+  --cat-4: #f743b7;
+  --cat-4-ink: #bc0d87;
   --cat-4-soft: color-mix(in oklab, var(--cat-4) var(--soft-mix), transparent);
   /* 通用类别 5：琥珀 */
-  --cat-5: #c18101;
-  --cat-5-ink: #8a5b00;
-  --cat-5-soft: color-mix(in oklab, #f3a51b 16%, transparent);
+  --cat-5: #c18102;
+  --cat-5-ink: #8b5c02;
+  --cat-5-soft: color-mix(in oklab, #f3a51b 12%, transparent);
   /* 通用类别 6：靛蓝 */
-  --cat-6: #6d85fe;
-  --cat-6-ink: #4556d9;
+  --cat-6: #6d85ff;
+  --cat-6-ink: #4553e7;
   --cat-6-soft: color-mix(in oklab, var(--cat-6) var(--soft-mix), transparent);
   /* 通用类别 7：绿 */
-  --cat-7: #04a44b;
-  --cat-7-ink: #017333;
+  --cat-7: #03a453;
+  --cat-7-ink: #02753a;
   --cat-7-soft: color-mix(in oklab, var(--cat-7) var(--soft-mix), transparent);
   /* 通用类别 8：珊瑚 */
-  --cat-8: #fd523e;
-  --cat-8-ink: #c21c0e;
+  --cat-8: #ff4f3c;
+  --cat-8-ink: #c90f01;
   --cat-8-soft: color-mix(in oklab, var(--cat-8) var(--soft-mix), transparent);
 }
 :root.dark {
-  --soft-mix: 16%;
-  --sel-mix: 28%;
-  --probe-ok: #26e085;
-  --probe-slow: #ffb843;
-  --probe-fail: #ff7777;
-  --probe-empty: #383531;
+  --soft-mix: 15%;
+  --sel-mix: 26%;
+  --probe-ok: #22de6c;
+  --probe-slow: #f9b306;
+  --probe-fail: #ff6971;
+  --probe-empty: #343539;
   --plat-grok: var(--ink-2);
   --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);
   --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
   --plat-default-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
-  --plat-openai: #46d172;
-  --plat-openai-ink: #94eaa7;
-  --plat-anthropic: #ff8f74;
-  --plat-anthropic-ink: #ffc2b3;
-  --plat-gemini: #7cb6ff;
-  --plat-gemini-ink: #b6d5ff;
-  --plat-antigravity: #e18afc;
-  --plat-antigravity-ink: #efbdff;
-  --plat-kimi: #ff81c6;
-  --plat-kimi-ink: #ffbbdd;
-  --plat-zhipu: #a1abff;
-  --plat-zhipu-ink: #c8cffe;
-  --plat-deepseek: #00cdc2;
-  --plat-deepseek-ink: #5bede2;
-  --plat-minimax: #ff899e;
-  --plat-minimax-ink: #ffbfc7;
-  --plat-composite: #03c8e4;
-  --plat-composite-ink: #69e7ff;
-  --plat-opencode_go: #e9a403;
-  --plat-opencode_go-ink: #ffc870;
+  --plat-openai: #30d776;
+  --plat-openai-ink: #8fedaa;
+  --plat-anthropic: #ff9579;
+  --plat-anthropic-ink: #ffc4b4;
+  --plat-gemini: #84b8fe;
+  --plat-gemini-ink: #b9d7ff;
+  --plat-antigravity: #e48dff;
+  --plat-antigravity-ink: #f0c0ff;
+  --plat-kimi: #ff89c4;
+  --plat-kimi-ink: #ffbfdc;
+  --plat-zhipu: #a5aeff;
+  --plat-zhipu-ink: #cad1ff;
+  --plat-deepseek: #09d0c9;
+  --plat-deepseek-ink: #52efe7;
+  --plat-minimax: #ff8fa2;
+  --plat-minimax-ink: #ffc2c9;
+  --plat-composite: #00cce8;
+  --plat-composite-ink: #71e8ff;
+  --plat-opencode_go: #f0a505;
+  --plat-opencode_go-ink: #ffca7d;
   --plat-opencode_go-soft: color-mix(in oklab, var(--plat-opencode_go) var(--soft-mix), transparent);
-  --plat-typesafe: #50beff;
-  --plat-typesafe-ink: #a4dbff;
-  --plat-cline: #baa0ff;
-  --plat-cline-ink: #d6c9ff;
-  --tier-1: #82b4fe;
-  --tier-1-ink: #b8d5ff;
-  --tier-2: #03c9e1;
-  --tier-2-ink: #5ee8ff;
-  --tier-3: #46d172;
-  --tier-3-ink: #94eaa7;
-  --tier-4: #efa001;
-  --tier-4-ink: #ffc87d;
+  --plat-typesafe: #60c0ff;
+  --plat-typesafe-ink: #aadbff;
+  --plat-cline: #bda4ff;
+  --plat-cline-ink: #d8cbfe;
+  --tier-1: #87b8ff;
+  --tier-1-ink: #bbd6ff;
+  --tier-2: #00cce5;
+  --tier-2-ink: #66e9ff;
+  --tier-3: #30d776;
+  --tier-3-ink: #8fedaa;
+  --tier-4: #f3a302;
+  --tier-4-ink: #ffca82;
   --tier-4-soft: color-mix(in oklab, var(--tier-4) var(--soft-mix), transparent);
-  --tier-5: #ff8d83;
-  --tier-5-ink: #ffc1ba;
-  --cat-1: #6db9ff;
-  --cat-1-ink: #afd7fe;
-  --cat-2: #baa0ff;
-  --cat-2-ink: #d6c9ff;
-  --cat-3: #00ceb9;
-  --cat-3-ink: #61edd9;
-  --cat-4: #ff80ca;
-  --cat-4-ink: #ffbbdf;
-  --cat-5: #efa001;
-  --cat-5-ink: #ffc87d;
+  --tier-5: #ff9389;
+  --tier-5-ink: #ffc3bd;
+  --cat-1: #70bdff;
+  --cat-1-ink: #b0daff;
+  --cat-2: #bda4ff;
+  --cat-2-ink: #d8cbfe;
+  --cat-3: #09d2bc;
+  --cat-3-ink: #5bf0db;
+  --cat-4: #ff87cc;
+  --cat-4-ink: #ffbee0;
+  --cat-5: #f3a302;
+  --cat-5-ink: #ffca82;
   --cat-5-soft: color-mix(in oklab, var(--cat-5) var(--soft-mix), transparent);
-  --cat-6: #98aeff;
-  --cat-6-ink: #c3d1ff;
-  --cat-7: #46d172;
-  --cat-7-ink: #94eaa7;
-  --cat-8: #ff8e7d;
-  --cat-8-ink: #ffc2b7;
+  --cat-6: #9cb1ff;
+  --cat-6-ink: #c5d3ff;
+  --cat-7: #30d776;
+  --cat-7-ink: #8fedaa;
+  --cat-8: #ff9483;
+  --cat-8-ink: #ffc4ba;
 }

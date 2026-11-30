@@ -25,7 +25,7 @@
   --glass-bg: color-mix(in oklab, var(--surface-base) 96%, transparent);
   --glass-blur: 6px;
   --glass-solid: var(--surface-base);
-  --sidebar-bg: var(--surface-recessed);
+  --sidebar-bg: var(--shell-side, var(--surface-recessed));
   --sidebar-border: var(--line);
 
   --paper-edge: none;
@@ -39,7 +39,7 @@
 }
 :root[data-material="halo"][data-theme="dark"] {
   --bar-rest-shadow: 0 2px 8px rgba(0, 0, 0, .28);
-  --sidebar-bg: var(--surface-recessed);
+  --sidebar-bg: var(--shell-side, var(--surface-recessed));
   --paper-edge: none;
 }
 /* 透明度降级：浮条也是实色 */
