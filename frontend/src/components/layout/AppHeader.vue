@@ -606,25 +606,48 @@ const fitClasses = computed(() => steps.value[Math.min(fitLevel.value, steps.val
 const titleRow = computed(() => fitClasses.value.includes('fit-title'))
 const wrapped = computed(() => fitClasses.value.includes('fit-wrap'))
 let fitFrame = 0
+/** Whether the next fit starts over from the unfolded bar (its content or size changed), or only checks the level it is at. */
+let fitFull = false
 async function fit() {
   fitFrame = 0
+  const full = fitFull
+  fitFull = false
   const main = mainRef.value
   if (!main) return
   // Open on a phone the bar wraps and holds everything: keep the folded level it had.
   if (phone.value && barOpen.value) return
   // The filter chips shrink inside the bar and clip rather than push it wider: a clipped chip does not fit either.
   const filters = targets.filters.value
+  const fits = () => main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)
   const list = steps.value
-  for (let level = 0; level < list.length; level++) {
+  let from = 0
+  if (!full) {
+    // A refresh (a new time in the same stamp, the ring starting over) changes no width: the bar keeps its level while
+    // it still fits, one measure. Starting over from the unfolded bar laid the page out once per level, on every table
+    // page and every auto-refresh: 140ms with 4x CPU on the user usage page's page change.
+    from = Math.min(fitLevel.value, list.length - 1)
+    if (fits()) return
+    from++
+  }
+  for (let level = from; level < list.length; level++) {
     fitLevel.value = level
     await nextTick()
-    if (main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)) return
+    if (fits()) return
   }
 }
-const fitSoon = () => {
+/** `full` (the default, also for observers' callbacks): start over from the unfolded bar. */
+const fitSoon = (full: unknown = true) => {
+  fitFull = fitFull || full !== false
   if (!fitFrame) fitFrame = requestAnimationFrame(() => void fit())
 }
-watch(() => [title.value, state.stamp?.time, !!state.refresh, state.revision, state.slots.scope, state.slots.filters, state.slots.actions], fitSoon)
+watch(
+  () => [title.value, state.stamp?.label, state.stamp?.tone, !!state.stamp, !!state.refresh, state.slots.scope, state.slots.filters, state.slots.actions],
+  () => fitSoon(true)
+)
+watch(
+  () => [state.stamp?.time, state.revision],
+  () => fitSoon(false)
+)
 
 /** Esc clears the selection only once nothing is open over the page: the first Esc is the top layer's (a dialog opened
  *  from the bulk bar, a menu, a drawer), whichever registered its key handler first. */

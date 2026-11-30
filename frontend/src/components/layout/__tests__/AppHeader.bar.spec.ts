@@ -228,4 +228,49 @@ describe('the floating bar', () => {
     expect(w.find('.bars__title').exists()).toBe(false)
     expect(w.get('.cbar__title').text()).toBe('nav.accounts')
   })
+
+  // Round 11 (M): a refresh (a new time in the stamp, the ring starting over) keeps the bar at the level it is folded to
+  // while that still fits: one measure, instead of unfolding it and laying the page out once per level again.
+  it('re-checks only its own fold level on a refresh, and starts over when the content changes', async () => {
+    let reads = 0
+    // The bar overflows unless at least the first fold step is on
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (!this.classList.contains('cbar__main')) return 0
+      reads++
+      return this.closest('.cbar')?.classList.contains('fit-1') ? 150 : 260
+    })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('cbar__main') ? 200 : 0
+    })
+    let bar!: ReturnType<typeof createShellBar>
+    const Shell = defineComponent({
+      setup() {
+        bar = createShellBar()
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main')])
+      }
+    })
+    try {
+      const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+      mounted.push(w)
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(w.get('.cbar').classes()).toContain('fit-1')
+      reads = 0
+      bar.state.revision++
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(reads).toBe(1)
+      expect(w.get('.cbar').classes()).toContain('fit-1')
+      reads = 0
+      bar.state.title = 'A different title'
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(reads).toBe(2)
+      expect(w.get('.cbar').classes()).toContain('fit-1')
+    } finally {
+      width.mockRestore()
+      client.mockRestore()
+    }
+  })
 })
