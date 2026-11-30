@@ -394,7 +394,7 @@ describe('UpstreamBillingRateCell', () => {
 
   // Round 10: the rate in force in its tier's colour (utils/rateTier.ts), under 1× green, over 1× amber; a stale one
   // stays faint, without a tier.
-  it('colours the rate in force by its tier, a stale one not', async () => {
+  it('colours the rate in force by its band (round 11: five bands), a stale one not', async () => {
     const probe = (resolved: number) => ({
       upstream_billing_probe_enabled: true,
       upstream_billing_probe: {
@@ -407,10 +407,10 @@ describe('UpstreamBillingRateCell', () => {
       }
     })
     const wrapper = mount(UpstreamBillingRateCell, { props: { account: makeAccount({ extra: probe(0.6) }), now: Date.now() } })
-    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('rate-low')
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('rate-t2')
     await wrapper.setProps({ account: makeAccount({ extra: probe(1.5) }) })
-    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('rate-high')
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).toContain('rate-t5')
     await wrapper.setProps({ now: Date.parse('2026-07-15T00:00:00Z') })
-    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).not.toContain('rate-high')
+    expect(wrapper.get('[data-testid="upstream-billing-rate"]').classes()).not.toContain('rate-t5')
   })
 })

@@ -25,7 +25,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { formatShortTime } from '@/components/admin/account/table/accountTime'
 import { showTipNow, vTip } from '@/utils/tip'
 import { probeFailureText, upstreamRateView } from './upstreamBillingRate'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBandClass } from '@/utils/rateTier'
 import type { Account, UpstreamBillingProbeSnapshot } from '@/types'
 
 const props = withDefaults(defineProps<{
@@ -77,7 +77,7 @@ const primaryValue = computed(() => {
 })
 const dimmed = computed(() => view.value.dimmed)
 /** The rate in force in its tier's colour (round 10, utils/rateTier.ts): under 1× green, over 1× amber; a stale one faint. */
-const tierClass = computed(() => (dimmed.value ? '' : rateTierClass(currentEffectiveRate.value)))
+const tierClass = computed(() => (dimmed.value ? '' : rateBandClass(currentEffectiveRate.value)))
 const failureText = computed(() => probeFailureText(view.value.failure, t))
 /** A time as the tip cards give it: HH:MM today, else MM-DD HH:MM, whatever the interface language (12.12-13). */
 const probeTime = (value?: string) => (value ? formatShortTime(value) : '-')

@@ -120,7 +120,8 @@ describe('UsageTable cells', () => {
     expect(account.text()).toBe('acc-1admin.usage.resultRescuedadmin.usage.switches:{"n":1}')
     expect(cell(wrapper, 'group').get('div').classes()).toEqual(expect.arrayContaining(['flex', 'items-center']))
     expect(cell(wrapper, 'group').text()).toContain('Main')
-    expect(cell(wrapper, 'group').get('span').classes()).toEqual(expect.arrayContaining(['bg-indigo-100', 'text-indigo-800']))
+    // round 11 (reference two): the group is one pill — the platform's icon and colour, the name, the rate block
+    expect(cell(wrapper, 'group').get('span').classes()).toContain('group-badge')
   })
 
   it('shows this year\'s time without the year, next to the row\'s Details button on a touch-first desktop', () => {

@@ -32,6 +32,7 @@
     </PageBar>
 
     <UsageInsightPaper
+      class="ux--joined"
       :stats="usageStats"
       :stats-phase="usageStatsState"
       :trend="trendData"
@@ -58,7 +59,7 @@
       @filter="filterFromInsight"
     />
 
-    <section class="paper ux-list" data-testid="usage-list-paper">
+    <section class="paper ux-list ux-list--joined" data-testid="usage-list-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
       <header class="ux-list__head">
         <UiSegmented

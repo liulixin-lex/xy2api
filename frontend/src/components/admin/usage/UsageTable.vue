@@ -159,10 +159,17 @@
         </template>
 
         <template #cell-group="{ row }">
-          <div class="flex items-center gap-1.5">
-            <span v-if="groupLabel(row, showFallbackOrigin)" class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
-              {{ groupLabel(row, showFallbackOrigin) }}
-            </span>
+          <div class="ut-group flex items-center gap-1.5">
+            <!-- Round 11 (reference two): the group as one pill — its platform's icon, the name, the rate in its band. An
+                 original group of a fallback has its name only (the row carries no more of it). -->
+            <GroupBadge
+              v-if="groupLabel(row, showFallbackOrigin)"
+              :name="groupLabel(row, showFallbackOrigin)"
+              :platform="servedGroupShown(row, showFallbackOrigin) ? row.group?.platform : undefined"
+              :subscription-type="servedGroupShown(row, showFallbackOrigin) ? row.group?.subscription_type : undefined"
+              :rate-multiplier="servedGroupShown(row, showFallbackOrigin) ? row.group?.rate_multiplier : undefined"
+              always-show-rate
+            />
             <CellEmpty v-else />
             <span
               v-if="crossGroup(row, showFallbackOrigin)"
@@ -177,7 +184,7 @@
 
         <template #cell-stream="{ row }">
           <div class="flex items-center gap-1">
-            <span data-testid="request-type-badge" class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
+            <span data-testid="request-type-badge" class="cat-tag" :data-cat="requestTypeTone(resolveUsageRequestType(row))">
               {{ requestTypeLabel(row, t) }}
             </span>
             <span
@@ -191,7 +198,7 @@
         </template>
 
         <template #cell-billing_mode="{ row }">
-          <span class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium" :class="getBillingModeBadgeClass(getDisplayBillingMode(row))">
+          <span class="cat-tag" :data-cat="billingModeTone(getDisplayBillingMode(row))">
             {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
           </span>
         </template>
@@ -514,7 +521,6 @@ import {
 } from '@/utils/latencyHealth'
 import {
   getBillingModeLabel,
-  getBillingModeBadgeClass,
   isImageUsage,
   getDisplayBillingMode,
 } from '@/utils/billingMode'
@@ -522,9 +528,12 @@ import { formatImageBillingSize, hasImageInputTokens, hasImageOutputTokens } fro
 import { formatCacheTokens } from '@/utils/formatters'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
+import { billingModeTone, requestTypeTone } from '@/components/admin/tone'
+import '@/components/admin/tone.css'
 import DataTable from '@/components/common/DataTable.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import GroupBadge from '@/components/common/GroupBadge.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -538,6 +547,7 @@ import {
   crossGroup,
   formatLatency,
   groupLabel,
+  servedGroupShown,
   hasModelAudit,
   hasReasoningEffortMapping,
   isLikelyModelVariant,
@@ -726,15 +736,6 @@ const tokenTip = ref<TipPlace>({ x: 0, y: 0, side: 'right' })
 const tokenTipEl = ref<HTMLElement | null>(null)
 const tokenTooltipData = ref<AdminUsageLog | null>(null)
 
-const getRequestTypeBadgeClass = (row: AdminUsageLog): string => {
-  const requestType = resolveUsageRequestType(row)
-  if (requestType === 'cyber') return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-  if (requestType === 'live') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200'
-  if (requestType === 'ws_v2') return 'bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200'
-  if (requestType === 'stream') return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-  if (requestType === 'sync') return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
-  return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200'
-}
 
 function latencyBarClasses(row: AdminUsageLog) {
   const duration = row.duration_ms == null ? null : durationSeverity(row.duration_ms)
@@ -776,6 +777,21 @@ const hideTokenTooltip = () => {
 </script>
 
 <style>
+/* Round 11: the group pill (GroupBadge) — a long name wraps inside the pill (the cell is nowrap), the rate block keeps
+   its line, so the cell never runs into the next one. */
+.ut-group {
+  max-width: 240px;
+  white-space: normal;
+}
+.ut-group .group-badge {
+  max-width: 100%;
+}
+.ut-group .group-badge__name {
+  min-width: 0;
+}
+.ut-group .group-badge__label {
+  flex: none;
+}
 /* The keyboard's detail button on a mouse-first desktop (review item 16): it lies over the time cell, takes no room
    and no clicks (a row click is the mouse's way in), and when focused rings the time it opens, covering nothing. */
 .usage-detail-quiet {

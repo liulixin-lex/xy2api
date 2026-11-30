@@ -87,6 +87,7 @@
         >
           <UiSegmented
             size="sm"
+            class="seg--tone seg--pf"
             :model-value="filters.platform"
             :options="platformSegments"
             :aria-label="t('admin.groups.columns.platform')"
@@ -120,7 +121,7 @@
           </template>
         </ListToolRow>
 
-        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table ld-table--first-line relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
           <PendingChangesPill :count="pending" :label="changesText" :tip="t('common.pendingChanges.tip')" @merge="applyPending" />
           <DataTable
             ref="groupsTableRef"
@@ -149,7 +150,7 @@
             </template>
 
             <template #cell-id="{ value }">
-              <span class="ld-num ld-muted">#{{ value }}</span>
+              <span class="ld-num ld-muted gd-mono">#{{ value }}</span>
             </template>
 
             <template #cell-platform="{ value }">
@@ -161,7 +162,7 @@
             <template #cell-billing_type="{ row }">
               <div class="ld-c">
                 <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
-                <span class="ld-c__p" :class="{ 'gd-plain': row.subscription_type !== 'subscription' }" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
+                <span class="ld-c__p cat-ink" :data-cat="groupBillingTone(row.subscription_type)" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
                 <template v-if="row.subscription_type === 'subscription'">
                   <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
                     <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
@@ -179,11 +180,11 @@
             </template>
 
             <template #cell-rate_multiplier="{ value }">
-              <span class="ld-num" :class="rateTierClass(value)">{{ formatRate(value) }}</span>
+              <span class="ld-num gd-mono" :class="rateBandClass(value)">{{ formatRate(value) }}</span>
             </template>
 
             <template #cell-is_exclusive="{ value }">
-              <span class="gd-type" :class="{ 'is-exclusive': value }">{{ value ? t('admin.groups.exclusive') : t('admin.groups.public') }}</span>
+              <span class="gd-type" :class="value ? 'cat-tag' : 'gd-plain'" :data-cat="groupExclusiveTone(value)">{{ value ? t('admin.groups.exclusive') : t('admin.groups.public') }}</span>
             </template>
             <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
 
@@ -3989,7 +3990,9 @@ import GroupAliasPill from "@/components/common/GroupAliasPill.vue";
 import TableIdentityCell from "@/components/common/TableIdentityCell.vue";
 import CellEmpty from "@/components/common/CellEmpty.vue";
 import { formatRate } from "@/utils/formatters";
-import { rateTierClass } from "@/utils/rateTier";
+import { rateBandClass } from "@/utils/rateTier";
+import { groupBillingTone, groupExclusiveTone } from "@/components/admin/tone";
+import "@/components/admin/tone.css";
 import GroupActionMenu from "@/components/admin/group/GroupActionMenu.vue";
 import { groupRowActions, hasRowActions, type GroupRowAction, type GroupRowActions } from "@/components/admin/group/groupRowActions";
 import { useTableViewport } from "@/composables/useTableViewport";
@@ -7086,8 +7089,20 @@ onUnmounted(() => {
   padding-left: var(--cell-pad-x);
 }
 /* Round 9: the accounts that can take a request in the status green, the rate-limited ones in amber. */
+/* Round 11 (A0 P2-03/P2-04): on a phone a long name wraps to several lines in the frozen column; every other cell
+   of the row sits on the name's first line (the cells' first baselines), not in the middle of a tall row, so the
+   platform, the counts and the status read across in one line. */
+@media (max-width: 767px) {
+  .ld-layout .ld-table.ld-table--first-line :deep(tbody td) {
+    vertical-align: baseline;
+  }
+}
 .gd-avail {
   color: var(--tone-ok-ink);
+}
+/* Round 11 (reference two): a rate and an id are figure labels in mono numerals */
+.gd-mono {
+  font-family: var(--font-mono);
 }
 .gd-limited {
   color: var(--warn-ink);

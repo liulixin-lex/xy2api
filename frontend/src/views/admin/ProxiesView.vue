@@ -89,7 +89,7 @@
           :sort-hint="sortHint"
           @update:search="onSearchInput"
         >
-          <UiSegmented :model-value="filters.protocol" size="sm" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
+          <UiSegmented :model-value="filters.protocol" size="sm" class="seg--tone seg--proto" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
           <Select :model-value="filters.status" :options="statusOptions" :placeholder="t('admin.proxies.allStatus')" :aria-label="t('admin.proxies.columns.status')" size="sm" class="ld-select" data-test="proxy-status-filter" @update:model-value="setFilter('status', String($event ?? ''))" />
           <template v-if="toolItems.length" #tools>
             <button ref="moreButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="moreMenuOpen ? 'true' : 'false'" data-test="proxy-more-actions" @click.stop="moreMenuOpen = !moreMenuOpen">
@@ -130,7 +130,7 @@
           </template>
 
           <template #cell-protocol="{ value }">
-            <span v-if="value" class="px-proto" :class="{ 'is-socks': value.startsWith('socks5') }">{{ value.toUpperCase() }}</span>
+            <span v-if="value" class="px-proto cat-tag" :data-cat="proxyProtocolTone(value)">{{ value.toUpperCase() }}</span>
             <CellEmpty v-else />
           </template>
 
@@ -545,6 +545,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import { proxyProtocolTone } from '@/components/admin/tone'
+import '@/components/admin/tone.css'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
@@ -1858,16 +1860,11 @@ onUnmounted(() => {
   max-width: 11em;
   white-space: normal;
 }
-/* The protocol: its name in small caps of the secondary ink; SOCKS in the body ink. No coloured chip. */
+/* Round 11: the protocol is a tag in its category colour (components/admin/tone.ts), the same in the tool row's
+   segments, so a column of HTTP / HTTPS / SOCKS5 reads at a glance. */
 .px-proto {
-  color: var(--ink-2);
   font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-.px-proto.is-socks {
-  color: var(--ink-1);
+  letter-spacing: 0.04em;
 }
 .px-addr {
   display: inline-flex;

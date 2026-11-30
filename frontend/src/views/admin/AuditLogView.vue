@@ -121,7 +121,7 @@
             <template #cell-action="{ row }">
               <div class="ld-c audit-action">
                 <span class="ld-c__p audit-code"><template v-for="(piece, i) in breakPoints(row.action)" :key="i">{{ piece }}<wbr /></template></span>
-                <span class="ld-c__s audit-code">{{ row.method }} <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
+                <span class="ld-c__s audit-code"><span class="cat-ink" :data-cat="httpMethodTone(row.method)">{{ row.method }}</span> <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
               </div>
             </template>
 
@@ -254,6 +254,8 @@ import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatListDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { vTip } from '@/utils/tip'
+import { httpMethodTone } from '@/components/admin/tone'
+import '@/components/admin/tone.css'
 import { useAppStore } from '@/stores'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 

@@ -152,9 +152,9 @@
           </template>
 
           <template #cell-group="{ row }">
-            <div v-if="row.group" class="ld-c sv-group">
-              <span class="ld-c__p">{{ row.group.name }}</span>
-              <span class="ld-c__s">{{ platformName(row.group.platform) }}<span class="ld-sep">·</span><span class="ld-num">×{{ row.group.rate_multiplier }}</span></span>
+            <!-- Round 11 (reference two): the group as one pill — its platform's icon, the name, the rate in its band -->
+            <div v-if="row.group" class="sv-group">
+              <GroupBadge :name="row.group.name" :platform="row.group.platform" subscription-type="subscription" :rate-multiplier="row.group.rate_multiplier" always-show-rate />
             </div>
             <CellEmpty v-else />
           </template>
@@ -1213,7 +1213,6 @@ const setFilter = (key: FilterKey, value: string) => {
   applyFilters()
 }
 const statusSegments = computed(() => statusOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
-const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
 /** The user's second line: the other name (when it differs) and the id. */
 const userSecondLine = (row: UserSubscription) => {
   const other = userColumnMode.value === 'email' ? row.user?.username : row.user?.email
@@ -1342,8 +1341,19 @@ onUnmounted(() => {
   flex: none;
   text-decoration: none;
 }
+/* The group pill (GroupBadge): a long name wraps inside the pill (the cell is nowrap), the rate block keeps its line */
 .sv-group {
-  max-width: 200px;
+  max-width: 220px;
+  white-space: normal;
+}
+.sv-group :deep(.group-badge) {
+  max-width: 100%;
+}
+.sv-group :deep(.group-badge__name) {
+  min-width: 0;
+}
+.sv-group :deep(.group-badge__label) {
+  flex: none;
 }
 /* The usage windows: the name, the use against the limit and a thin bar, one line each; its reset in its tip. */
 .sv-usage {

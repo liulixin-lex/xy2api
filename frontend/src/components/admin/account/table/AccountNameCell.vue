@@ -9,7 +9,7 @@
       data-test="account-name"
     >{{ account.name }}</a>
     <span v-else class="account-name__main" data-test="account-name">{{ account.name }}</span>
-    <span class="account-name__sub">{{ sub.before }}<span class="account-name__pf" :data-pf="account.platform">{{ platformLabel(account.platform) }}</span>{{ sub.after }}</span>
+    <span class="account-name__sub">{{ sub.before }}<span class="account-name__pf" :data-pf="account.platform">{{ platformLabel(account.platform) }}</span>{{ sub.mid }}<span class="cat-ink" :data-cat="typeTone">{{ typeLabel }}</span>{{ sub.after }}</span>
   </div>
 </template>
 
@@ -28,18 +28,22 @@ import { sanitizeUrl } from '@/utils/url'
 import { usePointerCoarse } from '@/composables/usePointerCoarse'
 import { isTipShowing, showTipNow, vTip } from '@/utils/tip'
 import { accountTypeLabel } from './accountLabels'
+import { accountTypeTone } from '@/components/admin/tone'
+import '@/components/admin/tone.css'
 
 const props = defineProps<{ account: Account }>()
 const { t } = useI18n()
 
 const typeLabel = computed(() => accountTypeLabel(props.account.type, t))
 
-/** "platform · type" with the platform word in its own colour (round 9, data-pf): the locale's line split where the
- *  platform goes. */
+/** "platform · type" with the platform word in its own colour (round 9, data-pf) and the type in its category colour
+ *  (round 11, components/admin/tone.ts): the locale's line split where the two go. */
 const sub = computed(() => {
-  const [before = '', after = ''] = t('admin.accounts.table.nameSub', { platform: '\u0000', type: typeLabel.value }).split('\u0000')
-  return { before, after }
+  const [before = '', rest = ''] = t('admin.accounts.table.nameSub', { platform: '\u0000', type: '\u0001' }).split('\u0000')
+  const [mid = '', after = ''] = rest.split('\u0001')
+  return { before, mid, after }
 })
+const typeTone = computed(() => accountTypeTone(props.account.type))
 
 /** An API key account with a safe base URL links its name to the site's home page. */
 const homepage = computed(() => {

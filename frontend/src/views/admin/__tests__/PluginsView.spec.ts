@@ -226,3 +226,35 @@ describe('管理员插件页二次验证', () => {
     expect(uploadPlugin).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('plugins page with nothing installed (round 11, A0 P2-06)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('is one sheet: the empty state is the rules section\'s first row, not a card of its own', async () => {
+    listPlugins.mockResolvedValue([])
+    const wrapper = mountView()
+    await flushPromises()
+    const sections = wrapper.findAll('section')
+    expect(sections).toHaveLength(1)
+    const installed = wrapper.get('[data-test="plugins-installed"]')
+    expect(installed.text()).toContain('admin.plugins.empty')
+    expect(installed.text()).toContain('admin.plugins.emptyHint')
+    expect(sections[0].text()).toContain('admin.plugins.onlyOpenAI')
+  })
+
+  it('says it is loading in that row while the first list loads, so nothing moves when it arrives', async () => {
+    let resolve: (value: unknown[]) => void = () => {}
+    listPlugins.mockReturnValue(new Promise((r) => (resolve = r)))
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.find('.set-loading').exists()).toBe(false)
+    expect(wrapper.findAll('section')).toHaveLength(1)
+    expect(wrapper.get('[data-test="plugins-installed"] [role="status"]').text()).toBe('common.loading')
+    resolve([])
+    await flushPromises()
+    expect(wrapper.findAll('section')).toHaveLength(1)
+    expect(wrapper.get('[data-test="plugins-installed"]').text()).toContain('admin.plugins.empty')
+  })
+})
