@@ -273,4 +273,44 @@ describe('the floating bar', () => {
       client.mockRestore()
     }
   })
+
+  // Round 11, F1: the refresh check read the bar's width in the animation frame of the change that caused it, which on
+  // a list page is the frame that brings the new rows: the read laid the whole page out there and then (160–176ms at 4x
+  // CPU on the admin usage page). It waits until that frame is out, when the layout is done and the read costs nothing.
+  it('checks its fold level on a refresh after the frame is out, not inside it', async () => {
+    let reads = 0
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('cbar__main')) reads++
+      return 0
+    })
+    let bar!: ReturnType<typeof createShellBar>
+    const Shell = defineComponent({
+      setup() {
+        bar = createShellBar()
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main')])
+      }
+    })
+    try {
+      const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+      mounted.push(w)
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      const frames: FrameRequestCallback[] = []
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => (frames.push(cb), frames.length))
+      try {
+        reads = 0
+        bar.state.revision++
+        await nextTick()
+        while (frames.length) frames.shift()!(0)
+        expect(reads).toBe(0)
+        await new Promise((r) => setTimeout(r, 0))
+        expect(reads).toBe(1)
+      } finally {
+        raf.mockRestore()
+      }
+    } finally {
+      width.mockRestore()
+    }
+  })
 })
