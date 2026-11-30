@@ -15,6 +15,7 @@
       role="radio"
       class="seg__opt"
       :data-value="String(op.value)"
+      :data-cat="op.tone || undefined"
       :aria-checked="isOn(op) ? 'true' : 'false'"
       :aria-disabled="op.disabled ? 'true' : undefined"
       :tabindex="op === tabStop ? 0 : -1"

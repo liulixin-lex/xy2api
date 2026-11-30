@@ -219,7 +219,7 @@ describe('AdminAffiliateRecordsTable kinds (review 11)', () => {
     const wrapper = mountTable('rebates')
     await flushPromises()
     const tags = wrapper.findAll('[data-test="affiliate-method"]')
-    expect(tags.map((t) => [t.classes(), t.attributes('data-cat')])).toEqual([[['cd-kind'], '7'], [['cd-kind'], '1']])
+    expect(tags.map((t) => [t.classes(), t.attributes('data-cat')])).toEqual([[['cat-tag'], '7'], [['cat-tag'], '1']])
   })
   it('tags a transfer into the balance and an offline withdrawal apart', async () => {
     listTransferRecords.mockResolvedValue(page([

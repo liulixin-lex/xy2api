@@ -184,7 +184,7 @@
 
         <template #cell-stream="{ row }">
           <div class="flex items-center gap-1">
-            <span data-testid="request-type-badge" class="cat-tag" :data-cat="requestTypeTone(resolveUsageRequestType(row))">
+            <span data-testid="request-type-badge" class="cat-tag" :data-cat="categoryCat('requestType', resolveUsageRequestType(row))">
               {{ requestTypeLabel(row, t) }}
             </span>
             <span
@@ -198,7 +198,7 @@
         </template>
 
         <template #cell-billing_mode="{ row }">
-          <span class="cat-tag" :data-cat="billingModeTone(getDisplayBillingMode(row))">
+          <span class="cat-tag" :data-cat="categoryCat('billingMode', getDisplayBillingMode(row))">
             {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
           </span>
         </template>
@@ -528,8 +528,8 @@ import { formatImageBillingSize, hasImageInputTokens, hasImageOutputTokens } fro
 import { formatCacheTokens } from '@/utils/formatters'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
-import { billingModeTone, requestTypeTone } from '@/components/admin/tone'
-import '@/components/admin/tone.css'
+// The kinds' colours from the one map; spans, not CategoryTag, so a page of records adds no component per row
+import { categoryCat } from '@/utils/categoryTone'
 import DataTable from '@/components/common/DataTable.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'

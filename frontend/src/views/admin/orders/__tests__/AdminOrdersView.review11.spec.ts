@@ -24,8 +24,8 @@ const DataTable = {
   template: '<div><div v-for="row in data" :key="row.id" data-test="row"><slot name="cell-id" :row="row" /><slot name="cell-payment_type" :row="row" /></div></div>'
 }
 
-// Review 11 (P3-06): the payment method is a tag in its hue, the order's type a word in its hue; the drawer repeats
-// both in the same hues.
+// Review 11 (P3-06, F0): the payment method is a tag in its hue, the order's type a word in its hue, both from the one
+// map (utils/categoryTone.ts) the user's orders use too; the drawer repeats both in the same hues.
 describe('orders list kinds (review 11)', () => {
   it('tags each payment method and type in its hue', async () => {
     api.getOrders.mockResolvedValue({ data: { items: orders, total: 3 } })
@@ -34,11 +34,11 @@ describe('orders list kinds (review 11)', () => {
     })
     await flushPromises()
     const methods = w.findAll('[data-test="order-method"]')
-    expect(methods.map((m) => m.classes())).toEqual(Array(3).fill(['cd-kind']))
-    expect(methods.map((m) => m.attributes('data-cat'))).toEqual(['1', '7', '2'])
+    expect(methods.map((m) => m.classes())).toEqual(Array(3).fill(['cat-tag']))
+    expect(methods.map((m) => m.attributes('data-cat'))).toEqual(['1', '7', '6'])
     const types = w.findAll('[data-test="order-type"]')
-    expect(types.map((m) => m.attributes('data-cat'))).toEqual(['3', '4', '3'])
-    expect(types[0].classes()).toEqual(expect.arrayContaining(['cd-kind', 'cd-kind--text']))
+    expect(types.map((m) => m.attributes('data-cat'))).toEqual(['3', '2', '3'])
+    expect(types[0].classes()).toEqual(['cat-ink'])
   })
 
   it('repeats the method in its hue in the drawer', () => {

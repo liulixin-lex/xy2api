@@ -1,38 +1,19 @@
 <template>
-  <span class="cat-tag" :data-cat="tone || undefined"><slot /></span>
+  <span :class="ink ? 'cat-ink' : 'cat-tag'" :data-cat="cat"><slot /></span>
 </template>
 
 <script setup lang="ts">
 /**
- * A small label in a category colour (utils/categoryTone.ts → --cat-N, --cat-N-ink, --cat-N-soft): the pale wash and
- * the same hue's ink, words whole. Tone 0 is the neutral tag. For kinds with no order (a payment method, an order's
- * type); states keep their status capsules, rates their bands.
+ * A label in its category colour, taken from the one map (utils/categoryTone.ts): give it the kind and the raw value,
+ * and the same value is the same colour on every page. The tag is the pale wash with the same hue's ink, the height
+ * and type of the status pills beside it; `ink` writes the word in the hue's ink only, for a kind inside a line of
+ * text ("#9000 · 余额充值", "OpenAI · OAuth"). An unknown value is the neutral tag. Styles: styles/status.css. In a
+ * hot table (a row per account or per request) write the span with categoryCat() instead: no component per row.
  */
-import type { CategoryTone } from '@/utils/categoryTone'
+import { computed } from 'vue'
+import { categoryCat, type CategoryKind, type CategoryValue } from '@/utils/categoryTone'
 
-defineProps<{ tone: CategoryTone }>()
+const props = defineProps<{ kind: CategoryKind; value: CategoryValue; ink?: boolean }>()
+
+const cat = computed(() => categoryCat(props.kind, props.value))
 </script>
-
-<style>
-.cat-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 1px 7px;
-  border-radius: var(--r-tag);
-  background: var(--tone-neutral-fill);
-  color: var(--ink-2);
-  font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 1.35;
-  white-space: nowrap;
-}
-.cat-tag[data-cat='1'] { background: var(--cat-1-soft); color: var(--cat-1-ink); }
-.cat-tag[data-cat='2'] { background: var(--cat-2-soft); color: var(--cat-2-ink); }
-.cat-tag[data-cat='3'] { background: var(--cat-3-soft); color: var(--cat-3-ink); }
-.cat-tag[data-cat='4'] { background: var(--cat-4-soft); color: var(--cat-4-ink); }
-.cat-tag[data-cat='5'] { background: var(--cat-5-soft); color: var(--cat-5-ink); }
-.cat-tag[data-cat='6'] { background: var(--cat-6-soft); color: var(--cat-6-ink); }
-.cat-tag[data-cat='7'] { background: var(--cat-7-soft); color: var(--cat-7-ink); }
-.cat-tag[data-cat='8'] { background: var(--cat-8-soft); color: var(--cat-8-ink); }
-</style>

@@ -79,7 +79,7 @@
             </template>
 
             <template #cell-notify_mode="{ row }">
-              <span class="cd-kind" :data-cat="notifyModeHue(row.notify_mode)" data-test="ann-notify">{{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}</span>
+              <CategoryTag kind="notifyMode" :value="row.notify_mode" data-test="ann-notify">{{ row.notify_mode === 'popup' ? t('admin.announcements.notifyModeLabels.popup') : t('admin.announcements.notifyModeLabels.silent') }}</CategoryTag>
             </template>
 
             <template #cell-targeting="{ row }">
@@ -265,7 +265,7 @@ import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
-import { notifyModeHue } from '@/components/admin/commerceDesk/cdKinds'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 

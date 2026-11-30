@@ -24,7 +24,8 @@ const DataTable = {
 }
 const row = (id: number, type: string) => ({ id, code: `CODE-${id}`, type, value: 1, status: 'unused', used_by: null, used_at: null, created_at: '2026-01-01T00:00:00Z', expires_at: null })
 
-// Review 11 (P3): a code's type is a tag in its hue (balance teal and subscription pink, as on the orders).
+// Review 11 (P3, F0): a code's type is a tag in its hue (balance teal and subscription violet, as on the orders and the
+// user's redeem history).
 describe('redeem code types (review 11)', () => {
   it('tags each type in its hue', async () => {
     list.mockResolvedValue({ items: [row(1, 'balance'), row(2, 'concurrency'), row(3, 'subscription'), row(4, 'invitation'), row(5, 'admin_balance')], total: 5, page: 1, page_size: 20, pages: 1 })
@@ -33,7 +34,7 @@ describe('redeem code types (review 11)', () => {
     })
     await flushPromises()
     const tags = w.findAll('[data-test="redeem-type"]')
-    expect(tags.map((t) => t.classes())).toEqual(Array(5).fill(['cd-kind']))
-    expect(tags.map((t) => t.attributes('data-cat'))).toEqual(['3', '6', '4', '2', '3'])
+    expect(tags.map((t) => t.classes())).toEqual(Array(5).fill(['cat-tag']))
+    expect(tags.map((t) => t.attributes('data-cat'))).toEqual(['3', '1', '2', '4', '3'])
   })
 })

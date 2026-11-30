@@ -48,7 +48,7 @@
             <div class="pz-model">
               <span class="pz-model__name">{{ m.name }}</span>
               <!-- 时段徽章紧跟模型名,其余徽章排在后面,空间不足时先换行的是它们 -->
-              <span v-if="period" class="pz-flag pz-flag--period" data-cat="1" :title="timePricingRowHint(m)">
+              <span v-if="period" class="pz-flag pz-flag--period" :data-cat="categoryTone('pricingWindow', 'period')" :title="timePricingRowHint(m)">
                 <span v-if="m.time_pricing?.weekdays_only" class="pz-flag__lead">{{
                   t('modelPlaza.table.timePricingWeekdays')
                 }}</span>
@@ -60,7 +60,7 @@
               >
                 {{ platformLabel(m.platform) }}
               </span>
-              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag" data-cat="2">
+              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag" :data-cat="categoryTone('billingMode', billingMode(m)) || undefined">
                 {{ billingModeLabel(m) }}
               </span>
               <span
@@ -205,6 +205,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import { categoryTone } from '@/utils/categoryTone'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -584,9 +585,9 @@ function trimZero(n: number): string {
 .pz-flag--period { font-family: var(--font-mono); padding: 2px 4px; }
 .pz-flag__lead { margin-right: 4px; font-family: var(--font-ui); }
 .pz-flag--warn { color: var(--warn-ink); background: var(--warn-soft); }
-/* A kind (the time window, the billing mode) in a category colour (styles/category.css) */
-.pz-flag[data-cat='1'] { color: var(--cat-1-ink); background: var(--cat-1-soft); }
-.pz-flag[data-cat='2'] { color: var(--cat-2-ink); background: var(--cat-2-soft); }
+/* A kind (the time window, the billing mode) in its category colour (utils/categoryTone.ts; a billing mode the same as
+   in the usage records) */
+.pz-flag[data-cat] { color: var(--ct-ink); background: var(--ct-soft); }
 
 .pz-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .pz-chip {

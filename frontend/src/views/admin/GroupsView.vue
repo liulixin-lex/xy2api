@@ -166,7 +166,7 @@
             <template #cell-billing_type="{ row }">
               <div class="ld-c">
                 <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
-                <span class="ld-c__p cat-ink" :data-cat="groupBillingTone(row.subscription_type)" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
+                <CategoryTag ink kind="groupBilling" :value="row.subscription_type" class="ld-c__p" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</CategoryTag>
                 <template v-if="row.subscription_type === 'subscription'">
                   <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
                     <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
@@ -188,7 +188,8 @@
             </template>
 
             <template #cell-is_exclusive="{ value }">
-              <span class="gd-type" :class="value ? 'cat-tag' : 'gd-plain'" :data-cat="groupExclusiveTone(value)">{{ value ? t('admin.groups.exclusive') : t('admin.groups.public') }}</span>
+              <CategoryTag v-if="value" kind="groupExclusive" :value="value" class="gd-type">{{ t('admin.groups.exclusive') }}</CategoryTag>
+              <span v-else class="gd-type gd-plain">{{ t('admin.groups.public') }}</span>
             </template>
             <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
 
@@ -4001,8 +4002,7 @@ import TableIdentityCell from "@/components/common/TableIdentityCell.vue";
 import CellEmpty from "@/components/common/CellEmpty.vue";
 import { formatRate } from "@/utils/formatters";
 import { rateBandClass } from "@/utils/rateTier";
-import { groupBillingTone, groupExclusiveTone } from "@/components/admin/tone";
-import "@/components/admin/tone.css";
+import CategoryTag from "@/components/common/CategoryTag.vue";
 import GroupActionMenu from "@/components/admin/group/GroupActionMenu.vue";
 import { groupRowActions, hasRowActions, type GroupRowAction, type GroupRowActions } from "@/components/admin/group/groupRowActions";
 import { useTableViewport } from "@/composables/useTableViewport";

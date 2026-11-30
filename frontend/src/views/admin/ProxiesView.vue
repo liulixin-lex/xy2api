@@ -89,7 +89,7 @@
           :sort-hint="sortHint"
           @update:search="onSearchInput"
         >
-          <UiSegmented :model-value="filters.protocol" size="sm" class="seg--tone seg--proto" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
+          <UiSegmented :model-value="filters.protocol" size="sm" class="seg--tone" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
           <Select :model-value="filters.status" :options="statusOptions" :placeholder="t('admin.proxies.allStatus')" :aria-label="t('admin.proxies.columns.status')" size="sm" class="ld-select" data-test="proxy-status-filter" @update:model-value="setFilter('status', String($event ?? ''))" />
           <template v-if="toolItems.length" #tools>
             <button ref="moreButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="moreMenuOpen ? 'true' : 'false'" data-test="proxy-more-actions" @click.stop="moreMenuOpen = !moreMenuOpen">
@@ -130,7 +130,7 @@
           </template>
 
           <template #cell-protocol="{ value }">
-            <span v-if="value" class="px-proto cat-tag" :data-cat="proxyProtocolTone(value)">{{ value.toUpperCase() }}</span>
+            <CategoryTag v-if="value" kind="proxyProtocol" :value="value" class="px-proto">{{ value.toUpperCase() }}</CategoryTag>
             <CellEmpty v-else />
           </template>
 
@@ -545,8 +545,8 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
-import { proxyProtocolTone } from '@/components/admin/tone'
-import '@/components/admin/tone.css'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
@@ -885,7 +885,7 @@ const onSearchInput = (value: string) => {
   handleSearch()
 }
 /** The protocol as the tool row's segments: all, then each protocol. */
-const protocolSegments = computed(() => protocolOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const protocolSegments = computed(() => protocolOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('proxyProtocol', option.value) })))
 /** The page's rows on the tool row: "21–40 / 128". */
 const pageRange = computed(() => {
   const count = proxies.value.length
@@ -1860,7 +1860,7 @@ onUnmounted(() => {
   max-width: 11em;
   white-space: normal;
 }
-/* Round 11: the protocol is a tag in its category colour (components/admin/tone.ts), the same in the tool row's
+/* Round 11: the protocol is a tag in its category colour (utils/categoryTone.ts), the same in the tool row's
    segments, so a column of HTTP / HTTPS / SOCKS5 reads at a glance. */
 .px-proto {
   font-size: var(--fs-micro);

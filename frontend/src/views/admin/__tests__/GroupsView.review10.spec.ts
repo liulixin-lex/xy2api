@@ -296,7 +296,8 @@ describe('admin GroupsView, round 10 density', () => {
     expect(wrapper.find('[data-test="capacity-cell"] .gd-cap').exists()).toBe(true)
     const word = wrapper.get('[data-test="billing-cell"] .ld-c__p')
     expect(word.classes()).toContain('cat-ink')
-    expect(word.attributes('data-cat')).toBe('1')
+    // a balance-billed group: the balance's teal, as on an order or a redeem code (utils/categoryTone.ts)
+    expect(word.attributes('data-cat')).toBe('3')
   })
 
   it('writes the short billing word in the row (the full one is its tip)', async () => {
