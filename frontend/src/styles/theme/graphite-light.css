@@ -103,8 +103,8 @@
   --slow: #42e5af;
   --slow-ink: #04796c;
   --slow-soft: color-mix(in oklab, #72ffd3 22%, transparent);
-  --warn: #f55d01;
-  --warn-ink: #b14101;
+  --warn: #eb6529;
+  --warn-ink: #b24100;
   --warn-soft: color-mix(in oklab, #ffd3c3 27%, transparent);
   --err: #ff4a6d;
   --err-ink: #ca0246;
@@ -114,7 +114,7 @@
   --info-soft: color-mix(in oklab, #80f7ff 27%, transparent);
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #05a96f;
-  --warn-display: #fe6103;
+  --warn-display: #f5692a;
   --err-display: #ff5976;
   --info-display: #00a4b1;
 
@@ -147,5 +147,5 @@
   --shell-side: var(--surface-base);
 
   /* 未读提示点：警告的橙珊瑚 */
-  --notify: #f55d01;
+  --notify: #eb6529;
 }
