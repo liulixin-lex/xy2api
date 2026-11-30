@@ -3,6 +3,7 @@ package apicompat
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 )
@@ -47,9 +48,20 @@ func BuildBridgeToolNames(tools []ResponsesTool, input json.RawMessage, target s
 			}
 		}
 	}
+	return allocateBridgeToolNames(identities, nil), nil
+}
+
+func allocateBridgeToolNames(identities map[ToolNameIdentity]bool, prior *BridgeToolNameMap) *BridgeToolNameMap {
+	result := &BridgeToolNameMap{Forward: make(map[ToolNameIdentity]string), Reverse: make(map[string]ToolNameIdentity)}
+	if prior != nil {
+		maps.Copy(result.Forward, prior.Forward)
+		maps.Copy(result.Reverse, prior.Reverse)
+	}
 	ordered := make([]ToolNameIdentity, 0, len(identities))
 	for identity := range identities {
-		ordered = append(ordered, identity)
+		if _, ok := result.Forward[identity]; !ok {
+			ordered = append(ordered, identity)
+		}
 	}
 	key := func(id ToolNameIdentity) string { raw, _ := json.Marshal(id); return string(raw) }
 	sort.Slice(ordered, func(i, j int) bool {
@@ -68,6 +80,9 @@ func BuildBridgeToolNames(tools []ResponsesTool, input json.RawMessage, target s
 		return id.Name
 	}
 	occupied := make(map[string]string)
+	for alias, id := range result.Reverse {
+		occupied[alias] = key(id)
+	}
 	for _, id := range ordered {
 		name := preferred(id)
 		if validBridgeToolName(name, 64) {
@@ -76,13 +91,12 @@ func BuildBridgeToolNames(tools []ResponsesTool, input json.RawMessage, target s
 			}
 		}
 	}
-	result := &BridgeToolNameMap{Forward: make(map[ToolNameIdentity]string), Reverse: make(map[string]ToolNameIdentity)}
 	for _, id := range ordered {
 		alias := bridgeToolAlias(key(id), preferred(id), 64, occupied)
 		result.Forward[id] = alias
 		result.Reverse[alias] = id
 	}
-	return result, nil
+	return result
 }
 
 func bridgeFlattenTypedTools(tools []ResponsesTool, namespace string, names *BridgeToolNameMap) []ResponsesTool {
@@ -165,54 +179,13 @@ func bridgeRewriteChoice(raw json.RawMessage, names *BridgeToolNameMap) json.Raw
 	return raw
 }
 
-func prepareBridgeRequest(req *ResponsesRequest, opts ConversionOptions, target string) (*ResponsesRequest, error) {
-	tools, err := effectiveBridgeTools(req, opts)
-	if err != nil {
-		return nil, err
-	}
-	if opts.Bridge.ToolNames == nil {
-		opts.Bridge.ToolNames, err = BuildBridgeToolNames(tools, req.Input, target)
-		if err != nil {
-			return nil, err
-		}
-	}
-	copyReq := *req
-	copyReq.Tools = bridgeFlattenTypedTools(tools, "", opts.Bridge.ToolNames)
-	copyReq.Input, err = bridgeRewriteInput(req.Input, opts.Bridge.ToolNames)
-	if err != nil {
-		return nil, err
-	}
-	copyReq.ToolChoice = bridgeRewriteChoice(req.ToolChoice, opts.Bridge.ToolNames)
-	return &copyReq, nil
+func responsesToChatBridgeRequest(req *ResponsesRequest, opts *ResponsesToChatOptions) (*ChatCompletionsRequest, error) {
+	out, _, err := ResponsesToChatWithCatalog(req, opts)
+	return out, err
 }
 
-func responsesToChatBridgeRequest(req *ResponsesRequest, opts *ResponsesToChatOptions) (*ChatCompletionsRequest, error) {
-	prepared, err := prepareBridgeRequest(req, ConversionOptions{Bridge: opts.Bridge, Record: opts.Record}, "chat")
-	if err != nil {
-		return nil, err
-	}
-	selectionOpts := ConversionOptions{Bridge: opts.Bridge, Record: opts.Record}
-	if allowed := anthropicAllowedToolIdentities(prepared, prepared.Tools, selectionOpts); allowed != nil {
-		selected := make([]ResponsesTool, 0, len(prepared.Tools))
-		for _, tool := range prepared.Tools {
-			if allowed[anthropicToolIdentity(tool, selectionOpts)] {
-				selected = append(selected, tool)
-			}
-		}
-		prepared.Tools = selected
-		var choice struct {
-			Mode string `json:"mode"`
-		}
-		_ = json.Unmarshal(prepared.ToolChoice, &choice)
-		if choice.Mode == "required" {
-			prepared.ToolChoice = json.RawMessage(`"required"`)
-		} else {
-			prepared.ToolChoice = json.RawMessage(`"auto"`)
-		}
-		if len(selected) == 0 && (choice.Mode == "" || choice.Mode == "auto") {
-			prepared.ToolChoice = json.RawMessage(`"none"`)
-		}
-	}
+func convertPreparedChat(req, prepared *ResponsesRequest, opts *ResponsesToChatOptions) (*ChatCompletionsRequest, error) {
+	var err error
 	prepared.Input, err = bridgeReasoningHistory(prepared.Input)
 	if err != nil {
 		return nil, err
@@ -312,6 +285,9 @@ func restoreBridgeOutputIdentity(item *ResponsesOutput, names *BridgeToolNameMap
 func FlattenResponsesNamespacesWithBridgeOptions(req map[string]any, opts ConversionOptions) (map[string]ResponsesNamespaceName, bool, error) {
 	if !bridgeEnabled(opts.Bridge) {
 		return FlattenResponsesNamespaces(req)
+	}
+	if opts.Bridge.Catalog != nil {
+		return nil, false, fmt.Errorf("catalog binding supports direct Chat only")
 	}
 	if req == nil {
 		return nil, false, nil
