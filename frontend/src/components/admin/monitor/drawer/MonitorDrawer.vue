@@ -14,25 +14,20 @@
     <template #sub>
       <span v-if="monitor">{{ providerLabel(monitor.provider) }} · {{ checkModeLabel(monitor.check_mode) }}<template v-if="monitor.group_name"> · {{ monitor.group_name }}</template></span>
     </template>
+    <!-- The status, as on the user's channel card (one shared piece each, round 11 after the owner's third reference):
+         the three readings, then under a fine rule the primary model's last checks, all sixty here (the drawer is the
+         detail; the blocks narrow to fit). The slots are there from the start, empty until the history comes, so
+         nothing in the drawer moves. -->
     <template v-if="monitor" #header>
-      <dl class="dkv ld-dhead" style="--dkv-cols: 4" data-test="monitor-drawer-head">
-        <div>
-          <dt>{{ t('admin.channelMonitor.columns.primaryModel') }}</dt>
-          <dd><MonitorStatePill :status="monitor.primary_status" /></dd>
-        </div>
-        <div>
-          <dt>{{ t('admin.channelMonitor.columns.availability7d') }}</dt>
-          <dd class="ld-num"><span :class="readingInk(availabilityBand(checkedAvailability(monitor.primary_status, monitor.availability_7d)))">{{ formatAvailability(monitor) }}</span></dd>
-        </div>
-        <div>
-          <dt>{{ t('admin.channelMonitor.columns.latency') }}</dt>
-          <dd class="ld-num"><span :class="readingInk(latencyBand(monitor.primary_latency_ms, 'response'))">{{ formatLatency(monitor.primary_latency_ms) }}</span></dd>
-        </div>
-        <div>
-          <dt>{{ t('admin.channelMonitor.columns.enabled') }}</dt>
-          <dd>{{ monitor.enabled ? t('common.enabled') : t('common.disabled') }}</dd>
-        </div>
-      </dl>
+      <div class="md-status" data-test="monitor-drawer-head">
+        <MonitorFigures
+          :availability-value="checkedAvailability(monitor.primary_status, monitor.availability_7d)"
+          :availability-label="t('admin.channelMonitor.columns.availability7d')"
+          :latency-ms="monitor.primary_latency_ms"
+          :ping-ms="latestPing"
+        />
+        <MonitorTimeline class="md-tl" fit="all" :buckets="history" :countdown-seconds="countdown" :length="HISTORY_LENGTH" data-test="monitor-drawer-history" />
+      </div>
       <p v-if="monitor.api_key_decrypt_failed" class="ld-dnote ld-err">{{ t('admin.channelMonitor.apiKeyDecryptFailed') }}</p>
     </template>
     <template v-if="monitor">
@@ -57,10 +52,6 @@
             </span>
           </li>
         </ul>
-        <!-- Round 11: the primary model's last checks as the same probe strip as the user's channel status page (one
-             shared piece, MonitorTimeline: square bars, colour and height, a reading on tap, focus or hover). The slots
-             are there from the start, empty until the history comes, so nothing in the drawer moves. -->
-        <MonitorTimeline class="md-tl" :buckets="history" :countdown-seconds="countdown" :length="HISTORY_LENGTH" data-test="monitor-drawer-history" />
         <MonitorQuotaView :snapshot="monitor.latest_quota" />
       </section>
       <section class="dsec">
@@ -71,6 +62,8 @@
           </template>
           <dt>{{ t('admin.channelMonitor.form.apiKey') }}</dt>
           <dd class="ld-code">{{ monitor.api_key_masked || '—' }}</dd>
+          <dt>{{ t('admin.channelMonitor.columns.enabled') }}</dt>
+          <dd>{{ monitor.enabled ? t('common.enabled') : t('common.disabled') }}</dd>
           <dt>{{ t('admin.channelMonitor.form.intervalSeconds') }}</dt>
           <dd class="ld-num">{{ monitor.interval_seconds }} s<template v-if="monitor.jitter_seconds"> ± {{ monitor.jitter_seconds }} s</template></dd>
           <dt>{{ t('admin.monitorDesk.lastChecked') }}</dt>
@@ -100,8 +93,10 @@
 <script setup lang="ts">
 /**
  * A channel monitor's drawer (batch 3 page guide §1): the row opens it, previous / next (K / J) walk the page's rows.
- * The head reads the primary model's state, the 7-day availability, the latency and whether it runs; then each model
- * with its last state and latency (a quota monitor's snapshot under them), the check's settings, and the row's actions.
+ * The head is the channel's status as the user's card shows it (MonitorFigures, MonitorTimeline): the 7-day
+ * availability, the latency and the endpoint ping of the latest check, and the primary model's last sixty checks;
+ * then each model with its last state and latency (a quota monitor's snapshot under them), the check's settings
+ * (whether it runs among them), and the row's actions.
  * The endpoint shows only with the upstream-address permission, as in the editor.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -109,11 +104,12 @@ import { useI18n } from 'vue-i18n'
 import UiDrawer from '@/components/ui/UiDrawer.vue'
 import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
 import MonitorTimeline from '@/components/user/monitor/MonitorTimeline.vue'
+import MonitorFigures from '@/components/user/monitor/MonitorFigures.vue'
 import MonitorQuotaView from '@/components/common/MonitorQuotaView.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatListDateTime } from '@/utils/format'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
-import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '../monitorStatus'
+import { checkedAvailability, latencyBand, readingInk } from '../monitorStatus'
 import { listHistory, type ChannelMonitor, type HistoryItem } from '@/api/admin/channelMonitor'
 
 const props = defineProps<{
@@ -134,7 +130,7 @@ const emit = defineEmits<{
   delete: [monitor: ChannelMonitor]
 }>()
 const { t } = useI18n()
-const { providerLabel, checkModeLabel, formatMonitorModel, formatLatency, formatAvailability } = useChannelMonitorFormat()
+const { providerLabel, checkModeLabel, formatMonitorModel, formatLatency } = useChannelMonitorFormat()
 
 const index = computed(() => (props.monitor ? props.ids.indexOf(props.monitor.id) : -1))
 const go = (step: number) => {
@@ -147,6 +143,8 @@ const extraModels = computed(() => props.monitor?.extra_models_status ?? [])
    new check asks again; an older answer never overwrites a newer one. */
 const HISTORY_LENGTH = 60
 const history = ref<HistoryItem[]>([])
+/** The endpoint's ping at the latest check (the list does not carry it; the history's newest does). */
+const latestPing = computed(() => history.value[0]?.ping_latency_ms ?? null)
 let historySeq = 0
 watch(
   () => [props.open, props.monitor?.id, props.monitor?.primary_model, props.monitor?.last_checked_at] as const,
@@ -189,9 +187,14 @@ const countdown = computed(() => {
 </script>
 
 <style scoped>
+.md-status {
+  display: grid;
+  padding: 16px var(--cell-pad-x) 14px;
+}
 .md-tl {
-  display: block;
-  margin-top: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sp-div, var(--line));
 }
 .md-read {
   display: inline-flex;

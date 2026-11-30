@@ -151,7 +151,7 @@
                 <tr v-for="row in modelRows" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
                   <td>
                     <div class="v2-model">
-                      <i class="v2-dot" :class="MONITOR_FILL[healthMetricBand(row.health, 'overall')]" aria-hidden="true"></i>
+                      <i class="v2-dot" :class="HEALTH_DOT[healthMetricBand(row.health, 'overall')]" aria-hidden="true"></i>
                       <div class="ld-c">
                         <span class="ld-c__p ld-c__p--strong v2-mono">{{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}</span>
                         <span class="ld-c__s">{{ row.platform }}</span>
@@ -314,8 +314,9 @@ import {
   monitorErrorCategoryLabel,
   cacheRated,
   healthMetricBand,
+  HEALTH_DOT,
 } from '@/features/channel-monitor-v2/monitorFormat'
-import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
+import { MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'

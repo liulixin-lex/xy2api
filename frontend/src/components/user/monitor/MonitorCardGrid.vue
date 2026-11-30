@@ -11,14 +11,13 @@
       />
     </div>
 
-    <!-- The channels by provider, in the order the list first names them: each a heading (the provider's mark in a
-         pale block of its colour, its name, how many) over its cards. -->
+    <!-- The channels by provider, in the order the list first names them (the owner's third reference): each a
+         heading (the provider's name in capitals and how many in a small figure block) over its cards. -->
     <template v-else>
       <section v-for="g in groups" :key="g.provider" class="mg-sec" :aria-labelledby="`mg-${g.provider}`" data-testid="monitor-provider">
         <h2 :id="`mg-${g.provider}`" class="mg-head">
-          <span class="mg-head__mark mc-mark" :data-pf="g.provider" aria-hidden="true"><ProviderIcon :provider="g.provider" :size="16" /></span>
           <span class="mg-head__name">{{ providerLabel(g.provider) }}</span>
-          <span class="mg-head__n num">{{ t('channelStatus.providerCount', { n: g.items.length }, g.items.length) }}</span>
+          <span class="mg-head__n"><span aria-hidden="true">{{ g.items.length }}</span><span class="sr-only">{{ t('channelStatus.providerCount', { n: g.items.length }, g.items.length) }}</span></span>
         </h2>
         <div class="mg-grid">
           <MonitorCard
@@ -44,7 +43,6 @@ import { useI18n } from 'vue-i18n'
 import type { UserMonitorView, UserMonitorDetail } from '@/api/channelMonitor'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MonitorCard from './MonitorCard.vue'
-import ProviderIcon from './ProviderIcon.vue'
 import { checkedAvailability } from '@/components/admin/monitor/monitorStatus'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 

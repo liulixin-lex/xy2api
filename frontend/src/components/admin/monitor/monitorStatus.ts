@@ -51,6 +51,21 @@ export function readingInk(band: MonitorBand): string {
   return band === 'none' ? 'is-none' : MONITOR_INK[band]
 }
 
+/** A large figure in its band's bright display colour (the status cards' readings: 22px semibold, large type, so
+    3:1 is enough). The availability is the health figure and takes the ok colour too; a latency stays in the plain
+    ink while fast (paintOk false) and is coloured only when slow or failing. No reading is the quiet ink. */
+export const MONITOR_DISPLAY: Record<MonitorBand, string> = {
+  ok: 'text-(--ok-display)',
+  warn: 'text-(--warn-display)',
+  err: 'text-(--err-display)',
+  none: 'is-none',
+}
+
+export function figureTone(band: MonitorBand, paintOk: boolean): string {
+  if (band === 'ok' && !paintOk) return ''
+  return MONITOR_DISPLAY[band]
+}
+
 export function monitorPillClass(status: Status): string {
   return PILL[monitorBand(status)]
 }

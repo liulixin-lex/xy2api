@@ -47,7 +47,8 @@ describe('MonitorDrawer', () => {
     expect(mountDrawer({ canManage: false }).find('[data-test="drawer-run"]').exists()).toBe(false)
   })
 
-  // Round 11: the primary model's last checks as the shared probe strip (the same piece as the user's status page)
+  // Round 11: the primary model's last checks as the shared probe strip (the same piece as the user's status page);
+  // third wave: in the drawer's head, all sixty (the drawer is the detail), after the shared three readings
   it('shows the primary model\'s last checks as the probe strip, its slots there before the history comes', async () => {
     let resolve: (value: { items: unknown[] }) => void = () => {}
     api.listHistory.mockReturnValueOnce(new Promise((r) => (resolve = r)))
@@ -65,5 +66,27 @@ describe('MonitorDrawer', () => {
     // newest on the right: the failed check last, the operational one before it
     expect(bars[59].classes().join(' ')).toContain('--probe-fail')
     expect(bars[58].classes().join(' ')).toContain('--probe-ok')
+  })
+
+  it('heads the drawer with the user card\'s readings and all sixty checks, the ping from the newest check', async () => {
+    api.listHistory.mockResolvedValueOnce({ items: [
+      { id: 2, model: 'gpt-x', status: 'degraded', latency_ms: 812, ping_latency_ms: 420, message: '', checked_at: '2026-11-30T10:05:00Z' },
+      { id: 1, model: 'gpt-x', status: 'operational', latency_ms: 640, ping_latency_ms: 20, message: '', checked_at: '2026-11-30T10:00:00Z' }
+    ] })
+    const wrapper = mountDrawer()
+    const head = wrapper.get('[data-test="monitor-drawer-head"]')
+    expect(head.find('[data-testid="monitor-figures"]').exists()).toBe(true)
+    expect(head.get('[data-testid="monitor-availability"]').text()).toBe('97.50%')
+    expect(head.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--warn-display)')
+    expect(head.get('[data-testid="monitor-latency"]').text()).toBe('812ms')
+    expect(head.get('[data-testid="monitor-ping"]').text()).toBe('monitorCommon.latencyEmpty')
+    await flushPromises()
+    expect(head.get('[data-testid="monitor-ping"]').text()).toBe('420ms')
+    const strip = head.get('[data-test="monitor-drawer-history"]')
+    expect(strip.attributes('data-fit')).toBe('all')
+    expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
+    // whether it runs moved from the old head into the settings list
+    expect(wrapper.get('.ld-kv').text()).toContain('admin.channelMonitor.columns.enabled')
+    expect(wrapper.get('.ld-kv').text()).toContain('common.enabled')
   })
 })

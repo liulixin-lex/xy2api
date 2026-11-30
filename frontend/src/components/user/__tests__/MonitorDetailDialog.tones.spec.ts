@@ -19,7 +19,8 @@ enableAutoUnmount(afterEach)
 const src = resolve(__dirname, '../../..')
 /** The page's own stylesheets: plain CSS outside Tailwind's layers, so any colour they set on an element beats a utility. */
 const UNLAYERED = ['components/user/monitor/monitorDesk.css', 'components/desk/list/listDesk.css']
-const HUE = /^text-\(--(ok|warn|err)-ink\)$/
+/** A band's hue on a reading: the small ink in the table, the bright display colour on the card's large figures. */
+const HUE = /^text-\(--(ok|warn|err)-(ink|display)\)$/
 
 /** Unlayered rules that set a colour on this very element: each would cover the band's utility on it. */
 function colourRulesOn(el: Element): string[] {
@@ -47,7 +48,7 @@ function colourRulesOn(el: Element): string[] {
 function inked(cell: DOMWrapper<Element>) {
   const all = [cell, ...cell.findAll('*')]
   const el = all.find((w) => w.classes().some((c) => HUE.test(c)))
-  return { el, hue: el?.classes().find((c) => HUE.test(c)) }
+  return { el, hue: el?.classes().map((c) => HUE.exec(c)?.[1]).find(Boolean) }
 }
 
 describe('MonitorDetailDialog: the five readings keep the card’s band colours', () => {
@@ -62,7 +63,7 @@ describe('MonitorDetailDialog: the five readings keep the card’s band colours'
     })
     await flushPromises()
     const cells = wrapper.findAll('tbody td.md-num')
-    expect(cells.map((c) => inked(c).hue)).toEqual(['text-(--warn-ink)', 'text-(--err-ink)', 'text-(--warn-ink)', 'text-(--ok-ink)', 'text-(--err-ink)'])
+    expect(cells.map((c) => inked(c).hue)).toEqual(['warn', 'err', 'warn', 'ok', 'err'])
     for (const cell of cells) expect(colourRulesOn(inked(cell).el!.element)).toEqual([])
   })
 
@@ -83,7 +84,7 @@ describe('MonitorDetailDialog: the five readings keep the card’s band colours'
         window: '7d', availabilityValue: reading.availability, countdownSeconds: 30,
       },
     })
-    const [cardLatency] = card.findAll('.mc-fig__v')
+    const cardLatency = card.get('[data-testid="monitor-latency"]')
     const cardAvailability = card.get('[data-testid="monitor-availability"]')
     const [dialogLatency, dialogAvailability] = dialog.findAll('tbody td.md-num')
     expect(inked(dialogLatency).hue).toBe(inked(cardLatency).hue)

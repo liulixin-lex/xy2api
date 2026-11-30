@@ -22,7 +22,7 @@ vi.mock('vue-i18n', async () => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => vi.clearAllMocks())
 
-const HUE = /(^|:)text-\(--(ok|warn|err)-ink\)$/
+const HUE = /(^|:)text-\(--(ok|warn|err)-(ink|display)\)$/
 /** The hue classes on an element and everything inside it. */
 const hues = (w: { classes(): string[]; findAll(s: string): Array<{ classes(): string[] }> }) =>
   [w, ...w.findAll('*')].flatMap((e) => e.classes()).filter((c) => HUE.test(c))
@@ -90,11 +90,11 @@ describe('V1 channel status: no data reports no state', () => {
     const wrapper = mount(MonitorCardGrid, {
       props: { items: [unchecked()], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
-    const [response, ping] = wrapper.findAll('.mc-fig__v')
+    const response = wrapper.get('[data-testid="monitor-latency"]')
+    const ping = wrapper.get('[data-testid="monitor-ping"]')
     const availability = wrapper.get('[data-testid="monitor-availability"]')
     for (const fig of [response, ping, availability]) {
-      const sr = fig.find('.sr-only')
-      expect(fig.text().replace(sr.exists() ? sr.text() : '', '').trim()).toBe('—')
+      expect(fig.text().trim()).toBe('—')
       expect(fig.classes()).toContain('is-none')
       expect(hues(fig)).toEqual([])
     }
@@ -109,7 +109,7 @@ describe('V1 channel status: no data reports no state', () => {
       props: { items: [unchecked()], window: '30d', countdownSeconds: 30, loading: false, detailCache: { 1: detail as never } },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
-    expect(availability.text().replace(availability.get('.sr-only').text(), '').trim()).toBe('—')
+    expect(availability.text().trim()).toBe('—')
     expect(availability.classes()).toContain('is-none')
   })
 
@@ -118,8 +118,8 @@ describe('V1 channel status: no data reports no state', () => {
       props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
-    expect(availability.text().replace(availability.get('.sr-only').text(), '').trim()).toBe('0.00%')
-    expect(availability.classes()).toContain('text-(--err-ink)')
+    expect(availability.text().trim()).toBe('0.00%')
+    expect(availability.classes()).toContain('text-(--err-display)')
   })
 
   it('writes an unchecked model’s readings in the detail as the empty mark, and keeps a failed model’s real 0%', async () => {

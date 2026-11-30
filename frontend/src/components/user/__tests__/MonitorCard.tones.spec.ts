@@ -46,10 +46,10 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     // the dot takes the capsule's ink (monitorDesk.css: background-color: currentColor), so it reads 3:1+ on the wash
     expect(pill.get('i').classes()).toEqual([])
     expect(wrapper.get('.mc-mark').attributes('data-pf')).toBe('anthropic')
-    const values = wrapper.findAll('.mc-fig__v')
-    expect(values[0].classes()).toContain('text-(--warn-ink)') // 4.2 s response: middling
-    expect(values[1].classes()).toContain('text-(--ok-ink)') // 20 ms ping: fast
-    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--warn-ink)') // 96.5% availability
+    // the readings are large (22px semibold): the bright display colour of their band; a fast latency stays plain
+    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--warn-display)') // 4.2 s: middling
+    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toEqual(['mf-v']) // 20 ms ping: fast, plain ink
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--warn-display)') // 96.5%
   })
 
   it('keeps an availability not loaded yet quiet', () => {
@@ -58,7 +58,7 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
   })
 })
 
-describe('MonitorTimeline (round 11): the last checks as square bars of one height in the probe colours', () => {
+describe('MonitorTimeline (round 11): the last checks as blocks in the probe colours', () => {
   const mountTimeline = () =>
     mount(MonitorTimeline, {
       props: {
@@ -72,7 +72,7 @@ describe('MonitorTimeline (round 11): the last checks as square bars of one heig
       },
     })
 
-  it('fills each check by its state (oldest left, newest right) and pads the unchecked slots with the pale empty bar', () => {
+  it('fills each check by its state (oldest left, newest right) and pads the unchecked slots with the pale empty block', () => {
     const bars = mountTimeline().findAll('.mc-tl__bar').map((b) => b.classes())
     expect(bars[0]).toContain('bg-(--probe-empty)')
     expect(bars[1]).toContain('bg-(--probe-slow)')
@@ -87,14 +87,17 @@ describe('MonitorTimeline (round 11): the last checks as square bars of one heig
     expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 4')
   })
 
-  it('draws the bars square, 28px high, in a grid whose gap is 1.5px at most and narrows with the card', () => {
+  // Round 11, the owner's third reference: wide blocks with a small radius and a 4px gap (the card counts how many fit
+  // at 12px or more); the detail's full strip narrows the gap first.
+  it('draws the blocks 28px high with the probe radius and a 4px gap, narrower in the full detail strip', () => {
     const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../monitor/monitorDesk.css'), 'utf8')
     const bars = /\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]
     const bar = /\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]
     expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
-    expect(bars).toMatch(/gap: min\(1\.5px, 0\.5cqi\)/)
+    expect(bars).toMatch(/gap: 4px/)
     expect(bars).toMatch(/height: 28px/)
-    expect(bar).toMatch(/border-radius: 0/)
+    expect(bar).toMatch(/border-radius: var\(--r-probe, 2px\)/)
+    expect(/\.mc-tl\[data-fit='all'\] \.mc-tl__bars \{([^}]*)\}/.exec(css)![1]).toMatch(/gap: min\(4px, 0\.45cqi\)/)
     // the head's two words are in two faces (UI and numbers): one baseline, not two tops (A0 detect-align, 1px)
     expect(/\.mc-tl__head \{([^}]*)\}/.exec(css)![1]).toMatch(/align-items: baseline/)
   })

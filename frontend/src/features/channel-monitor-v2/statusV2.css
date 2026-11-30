@@ -1,8 +1,9 @@
 /*
  * 渠道状态 V2 (batch 4 · 4D; round 9 · R4), the user side: the overview paper (tool row, KPI band, matrix or trend) and
- * the breakdown paper (models, error categories, user ranking). Health is coloured as before the redesign, in the
- * Tailwind ramps the round-9 palette tunes: a value in its band's ink with a dot of its fill, the matrix's score from
- * red through amber to green, the error bars red, the top three ranks in faint medal inks.
+ * the breakdown paper (models, error categories, user ranking). Health is coloured in the theme's tokens: a KPI large
+ * in its band's bright colour, a model row's dot in the matrix's anchors, the matrix's score from rose through the
+ * warning colour, then the paler mint into mint (monitorFormat's healthFillClass), the error bars red, the top three
+ * ranks in faint medal inks.
  */
 .v2 {
   display: grid;
@@ -101,18 +102,24 @@
 .v2-kpi-skel {
   min-height: 96px;
 }
+/* A KPI as on the channel cards (round 11, the owner's third reference): a small quiet capital word over a large
+   figure in the code face, the figure in its band's bright colour when the backend rates it (MetricCell). */
 .v2-kpi__k {
   color: var(--ink-3);
-  font-size: var(--fs-small);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-transform: uppercase;
 }
 .v2-kpi__v {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: var(--font-num);
+  font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-num-2, 24px);
-  font-weight: var(--fw-hero, 500);
-  letter-spacing: -0.015em;
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.02em;
   line-height: 1.15;
   font-variant-numeric: tabular-nums lining-nums;
   overflow-wrap: anywhere;

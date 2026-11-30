@@ -53,11 +53,12 @@ describe('probe strip (round 11, the owner’s reference): state as colour and h
     expect(bars[4].point?.status).toBe('operational')
   })
 
-  it('draws ok full height, slow 60%, failed 35% and an unchecked slot as a low line', () => {
-    expect(STRIP_HEIGHT).toEqual({ ok: 1, warn: 0.6, err: 0.35, none: 0 })
+  it('draws ok full height, slow 60%, failed 35% and an unchecked slot as a full, very pale block', () => {
+    // Round 11, the third reference: the empty slots are pale blocks of the full height (no low line any more)
+    expect(STRIP_HEIGHT).toEqual({ ok: 1, warn: 0.6, err: 0.35, none: 1 })
     expect(css).toMatch(/\.mc-tl__bar\[data-state='warn'\] \{ height: 60%; \}/)
     expect(css).toMatch(/\.mc-tl__bar\[data-state='err'\] \{ height: 35%; \}/)
-    expect(css).toMatch(/\.mc-tl__bar\[data-state='none'\] \{ height: 3px; \}/)
+    expect(css).not.toMatch(/\.mc-tl__bar\[data-state='none'\]/)
     expect(/\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]).toMatch(/align-items: end/)
   })
 })
@@ -111,17 +112,19 @@ describe('channel card (round 11): mark, name over model, rate and state, readin
     expect(wrapper.emitted('click')).toHaveLength(1)
   })
 
-  it('shows the group’s rate as a capsule in its band, and none without a rate', () => {
+  it('shows the user’s rate as a tag in its band (its word, then the figure), and none without a rate', () => {
     expect(mountCard({ rate: 0.85 }).get('[data-testid="monitor-rate"]').attributes('data-tier')).toBe('2')
-    expect(mountCard({ rate: 1.3 }).get('[data-testid="monitor-rate"]').text()).toBe('1.3×')
+    const rate = mountCard({ rate: 1.3 }).get('[data-testid="monitor-rate"]')
+    expect(rate.get('.mc-rate__k').text()).toBe('channelStatus.userRate')
+    expect(rate.get('.mc-rate__v').text()).toBe('1.3×')
     expect(mountCard().find('[data-testid="monitor-rate"]').exists()).toBe(false)
   })
 
-  it('writes the availability large in its band, its window for assistive tech only', () => {
+  it('writes the availability large in its band’s bright colour under its own word', () => {
     const avail = mountCard().get('[data-testid="monitor-availability"]')
-    expect(avail.classes()).toContain('text-(--ok-ink)')
-    expect(avail.text()).toContain('99.20')
-    expect(avail.get('.sr-only').text()).toContain('monitorCommon.availabilityPrefix')
+    expect(avail.classes()).toContain('text-(--ok-display)')
+    expect(avail.text()).toBe('99.20%')
+    expect(avail.element.previousElementSibling?.textContent).toBe('monitorCommon.availability')
   })
 
   it('names the group beside the model unless it is the channel’s own name', () => {
@@ -142,7 +145,8 @@ describe('channel grid (round 11): the channels by provider under a heading with
     })
     const sections = wrapper.findAll('[data-testid="monitor-provider"]')
     expect(sections.map((s) => s.get('.mc-mark').attributes('data-pf'))).toEqual(['anthropic', 'openai'])
-    expect(sections[0].get('.mg-head__n').text()).toBe('channelStatus.providerCount:2')
+    expect(sections[0].get('.mg-head__n [aria-hidden="true"]').text()).toBe('2')
+    expect(sections[0].get('.mg-head__n .sr-only').text()).toBe('channelStatus.providerCount:2')
     expect(sections[0].findAll('[data-testid="monitor-card"]')).toHaveLength(2)
     expect(sections[0].findAll('[data-testid="monitor-rate"]').map((r) => r.attributes('data-tier'))).toEqual(['2', '5'])
     expect(sections[1].find('[data-testid="monitor-rate"]').exists()).toBe(false)

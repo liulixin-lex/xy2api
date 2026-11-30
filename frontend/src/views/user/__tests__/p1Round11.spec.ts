@@ -138,11 +138,12 @@ describe('alignment and fit (A0 P1-08, P1-10, the profile’s state capsule, the
     expect(rule(row, '.set-row--switch .set-row__v')).toMatch(/min-height: 32px/)
   })
 
-  it('an order’s number and its type tag, and a provider’s name and its count, share one baseline', () => {
+  it('an order’s number and its type tag share one baseline; a provider’s name and its count block one centre line', () => {
     expect(read('components/payment/payDesk.css')).toMatch(/\.pd-order-id \{[^}]*align-items: baseline/)
+    // Round 11, the third reference: the count is a small block now (a box, not a word), centred on the name's line
     const monitor = read('components/user/monitor/monitorDesk.css')
-    expect(rule(monitor, '.mg-head')).toMatch(/align-items: baseline/)
-    expect(rule(monitor, '.mg-head__mark.mc-mark')).toMatch(/align-self: center/)
+    expect(rule(monitor, '.mg-head')).toMatch(/align-items: center/)
+    expect(rule(monitor, '.mg-head__n')).toMatch(/place-items: center/)
   })
 
   it('a batch filter grows to its chosen words instead of folding them onto two lines', () => {

@@ -55,9 +55,10 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|rgb\(/)
     expect(src).toContain('healthFillClass(')
-    expect(src).toMatch(/from-\(--probe-fail\) via-\(--probe-slow\) to-\(--probe-ok\)/)
-    // a bucket is a square bar, as the probe records everywhere (round 11)
-    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: 0;/)
+    // the legend runs the cells' ramp: rose into the warning colour, a step, the paler mint into mint
+    expect(src).toContain('bg-[linear-gradient(90deg,var(--probe-fail),var(--warn)_75%,var(--probe-slow)_75%,var(--probe-ok))]')
+    // a bucket is a block with the probe records' small radius, as everywhere (round 11, the third reference)
+    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: var\(--r-probe, 2px\);/)
   })
 
   it('MetricCell is a KPI band cell: label, value, detail; no card shell', () => {

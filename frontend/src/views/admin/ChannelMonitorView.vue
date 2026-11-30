@@ -102,7 +102,7 @@
           <template #cell-provider="{ row }">
             <div class="ld-c provider-cell">
               <span class="ld-c__p"><span class="mprov" :data-pf="row.provider"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span></span>
-              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-sky-700 dark:text-sky-300': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
+              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-(--info-ink)': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
             </div>
           </template>
 
