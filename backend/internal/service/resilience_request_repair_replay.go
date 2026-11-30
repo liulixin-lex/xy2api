@@ -171,6 +171,9 @@ func openAIRequestRepairErrorObject(payload []byte) []byte {
 // newOpenAIRequestRepairSignal prepares a same-account replay for an in-band
 // rejection. It performs all local validation before changing attempt state.
 func newOpenAIRequestRepairSignal(ctx context.Context, c *gin.Context, account *Account, payload []byte, message string, wrappedStatus int) error {
+	if openAIStreamClientOutputStarted(c, false) {
+		return nil
+	}
 	if signal := collabPreemptLossless(ctx, c, account, payload, wrappedStatus, "error"); signal != nil {
 		return signal
 	}
@@ -229,7 +232,7 @@ func newOpenAIRejectedFieldRepairSignal(ctx context.Context, r *openAIRequestRep
 
 func (s *OpenAIGatewayService) openAIRequestRepairAfterSignal(ctx context.Context, c *gin.Context, account *Account, resp *http.Response, err error) ([]byte, string, bool) {
 	var signal *openAIRequestRepairSignal
-	if account == nil || !errors.As(err, &signal) || signal == nil || len(signal.next) == 0 {
+	if openAIStreamClientOutputStarted(c, false) || account == nil || !errors.As(err, &signal) || signal == nil || len(signal.next) == 0 {
 		return nil, "", false
 	}
 	r := openAIRequestRepairFrom(c)

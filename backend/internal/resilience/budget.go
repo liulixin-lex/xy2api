@@ -178,6 +178,17 @@ func (b *Budget) MaxAttempts() int {
 	return b.maxAttempts
 }
 
+// LocalDispatchBudgetAvailable checks the transport observation independently of
+// the legacy attempt counter. One logical attempt can perform several HTTP sends.
+func (s *RequestState) LocalDispatchBudgetAvailable() bool {
+	if s == nil {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.budget == nil || s.timing.dispatchCount < int64(s.budget.maxAttempts)
+}
+
 // Attempts returns the number of finished attempts.
 func (b *Budget) Attempts() int {
 	if b == nil {
