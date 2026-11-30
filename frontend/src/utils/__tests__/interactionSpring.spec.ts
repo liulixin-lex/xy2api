@@ -127,3 +127,18 @@ describe('press feedback', () => {
     expect(chip.style.transform).toBe('')
   })
 })
+
+it('starts each move on the current frame, not after a pending phase that would hold the element still', async () => {
+  const { createSpring } = await import('../interactionSpring')
+  const original = Object.getOwnPropertyDescriptor(Document.prototype, 'timeline') ?? Object.getOwnPropertyDescriptor(document, 'timeline')
+  Object.defineProperty(document, 'timeline', { configurable: true, value: { currentTime: 1234 } })
+  try {
+    const anim = { currentTime: 0, startTime: null as number | null, cancel() {}, onfinish: null }
+    const el = { animate: () => anim } as unknown as HTMLElement
+    createSpring().move(el, [0], [10], 'fast', ([x]) => `translateX(${x}px)`)
+    expect(anim.startTime).toBe(1234)
+  } finally {
+    if (original) Object.defineProperty(document, 'timeline', original)
+    else delete (document as unknown as { timeline?: unknown }).timeline
+  }
+})

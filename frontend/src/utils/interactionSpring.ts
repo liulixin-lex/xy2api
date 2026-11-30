@@ -106,6 +106,10 @@ export function createSpring(): SpringControl {
     points.push({ ms: duration, values: to })
     const frames = points.map(p => ({ transform: transform(p.values), offset: p.ms / duration }))
     const animation = el.animate(frames, { duration, easing: 'linear' })
+    // Started on this frame's clock, not after the pending phase: a new target mid-way would otherwise hold the element
+    // still for a frame or two (measured on the switch: three equal frames at each quick reversal).
+    const now = typeof document !== 'undefined' ? document.timeline?.currentTime : null
+    if (now != null) animation.startTime = now
     running = { animation, points }
     animation.onfinish = () => {
       if (running?.animation !== animation) return
