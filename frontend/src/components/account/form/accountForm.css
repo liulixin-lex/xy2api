@@ -377,6 +377,14 @@
   color: var(--ink-1);
   box-shadow: inset 0 0 0 1px var(--line);
 }
+/* …except the chosen one of a set of option chips (the markup marks it bg-primary-600: the message-queue mode, …): the
+   brand's tint and edge, as the chosen platform and type. Without this the quiet look above drew chosen and unchosen
+   chips alike (round 10 review). */
+:where(.afd, .afd-skin) button[class*='bg-primary-']:not(.btn):not(.border-2):not(.afd-switch):not(.flex-1) {
+  background-color: var(--brand-soft);
+  color: var(--brand-ink);
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
 :where(.afd, .afd-skin) :is(.rounded, .rounded-md, .rounded-lg) {
   border-radius: var(--r-ctl);
 }
