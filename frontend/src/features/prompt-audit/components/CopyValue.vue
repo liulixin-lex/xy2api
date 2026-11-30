@@ -1,6 +1,8 @@
 <template>
   <span class="pa-copy">
-    <span class="pa-copy__v" :class="valueClass">{{ value }}</span>
+    <!-- The value breaks between its parts (after a dot, an underscore, a slash or a hyphen, before an "@") rather than
+         inside a word when its cell is narrow (review 11). -->
+    <span class="pa-copy__v" :class="valueClass"><template v-for="(piece, i) in pieces" :key="i"><wbr v-if="i" />{{ piece }}</template></span>
     <button
       v-if="value"
       v-tip="done ? t('admin.promptDesk.copied') : t('common.copy')"
@@ -23,7 +25,7 @@
  * moment where it was pressed, instead of a toast across the page. A browser that refuses the clipboard says so in
  * the app's toast.
  */
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import Icon from '@/components/icons/Icon.vue'
@@ -37,6 +39,8 @@ const props = defineProps<{
   valueClass?: string
 }>()
 const { t } = useI18n()
+/** The value's parts: after its dots, underscores, slashes and hyphens, and before an "@". */
+const pieces = computed(() => (props.value ?? '').split(/(?<=[._/-])|(?=@)/))
 const appStore = useAppStore()
 const done = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +64,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   display: inline;
 }
 .pa-copy__v {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .pa-copy__btn {
   position: relative;
