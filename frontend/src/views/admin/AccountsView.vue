@@ -116,6 +116,7 @@
             :loading="loading"
             row-key="id"
             :row-class="accountRowClass"
+            :dimmed="transitioning"
             clickable-rows
             @row-click="onRowClick"
             :server-side-sort="true"
@@ -683,11 +684,12 @@ const live = useAccountsLiveTable({
 })
 const table = live.table
 schedLayers.bind(table)
-const { rows, loading, total, pending, status: liveStatus } = table
+const { rows, loading, total, pending, status: liveStatus, transitioning } = table
 // A ticked account reads in the shared table's selected background (12.1-3), at every width.
 const accountRowClass = (row: LiveAccount) => [
   {
-    'opacity-60': table.transitioning.value || table.isDimmed(row.id),
+    // While a reload is on its way the whole body dims (DataTable `dimmed`, F1): the flag is read only by a dimmed row.
+    'opacity-60': table.isDimmed(row.id) && !transitioning.value,
     'is-selected': isSelected(row.id),
     'is-active': drawer.open && drawer.id === row.id,
     // The recent error rate above a group's line: the summary's own judgement (prototype: a 2px red edge on the left).

@@ -113,7 +113,7 @@
           </template>
         </tr>
       </thead>
-      <tbody ref="bodyRef" class="table-body bg-surface">
+      <tbody ref="bodyRef" class="table-body bg-surface" :style="dimmed ? DIMMED_BODY : undefined">
         <!-- Loading skeleton: only while there is nothing to show yet -->
         <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border">
           <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-4', builtinSelectStickyClass]">
@@ -428,6 +428,12 @@ interface Props {
    * parent and re-renders every row.
    */
   rowClass?: (row: any, index: number) => unknown
+  /**
+   * The rows on screen are about to be replaced (a live page's new page, sort or filter on its way): the body dims as a
+   * whole, one inline opacity (round 11, F1). Not a class on the rows or an ancestor: either restyled every cell, and a
+   * flag read in each row's render re-rendered every row.
+   */
+  dimmed?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -447,6 +453,8 @@ const props = withDefaults(defineProps<Props>(), {
  */
 const tableRegion = inject(TABLE_REGION_KEY, null)
 const windowedHere = computed(() => tableRegion?.value === true)
+
+const DIMMED_BODY = { opacity: 0.6 }
 
 // A reload keeps the rows it already has (same DOM nodes, same scroll position) and shows a thin progress bar; the
 // skeleton is only for a load with nothing on screen yet. The table stays clickable throughout (no inert).

@@ -225,6 +225,7 @@
             :data="users"
             :loading="loading"
             :row-class="userRowClass"
+            :dimmed="liveUsers.transitioning.value"
             row-key="id"
             clickable-rows
             selectable
@@ -1261,7 +1262,8 @@ const {
 const usersTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 
 const userRowClass = (row: LiveUser) => ({
-  'opacity-60': liveUsers.transitioning.value || liveUsers.isDimmed(row.id),
+  // While a reload is on its way the whole body dims (DataTable `dimmed`, F1): the flag is read only by a dimmed row.
+  'opacity-60': liveUsers.isDimmed(row.id) && !liveUsers.transitioning.value,
   'is-active': drawer.open && drawer.id === row.id
 })
 

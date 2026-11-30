@@ -38,14 +38,14 @@
       :trend="trendData"
       :yesterday="yesterdayTrend"
       :range="rangeId"
-      :span="{ start: startDate, end: endDate }"
+      :span="insightSpan"
       :gran="granularity"
       :now="loadedAt"
       :range-text="rangeText"
-      :models="{ requested: requestedModelStats, upstream: upstreamModelStats, mapping: mappingModelStats }"
+      :models="insightModels"
       :models-loading="modelStatsLoading"
       :groups="groupStats"
-      :endpoints="{ inbound: inboundEndpointStats, upstream: upstreamEndpointStats, path: endpointPathStats }"
+      :endpoints="insightEndpoints"
       :filters="filters"
       :metric="insightMetric"
       :model-source="modelDistributionSource"
@@ -150,6 +150,7 @@
           viewer="admin"
           row-open
           :row-class="usageRowClass"
+          :dimmed="usageTransitioning"
           :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
           :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
           show-fallback-origin
@@ -209,7 +210,7 @@
     <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="'request'" />
     <UsageRequestDrawer
       :row="openRow"
-      :list="usageRows.map(usageRowId)"
+      :list="openList"
       :index="openIndex"
       :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
       :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
@@ -526,7 +527,7 @@ const liveUsage = useLiveTable<AdminUsageLog>({
   },
   tasks: [{ name: 'stats', intervalMs: 30_000, run: (signal) => runStatsTask(signal) }]
 })
-const { rows: usageRows, loading: usageLoading, total: usageTotal, pending, pendingMore, status: liveStatus } = liveUsage
+const { rows: usageRows, loading: usageLoading, total: usageTotal, pending, pendingMore, status: liveStatus, transitioning: usageTransitioning } = liveUsage
 /** The answer for the query on screen; none while a new page, filter or sort is on its way, or after it failed. */
 const currentUsageAnswer = computed(() => (usageAnswer.value?.query === usageQuery() ? usageAnswer.value : null))
 /**
@@ -558,8 +559,10 @@ watch(currentUsageAnswer, (answer) => {
   void reloadUsage()
 })
 const newRecordsText = (n: string) => t('admin.usage.newRecords', { n })
+// While a reload is on its way the whole body dims (UsageTable's `dimmed`, F1); a row reads the reload flag only when it
+// is dimmed itself, so the flag re-renders no other row.
 const usageRowClass = (row: AdminUsageLog) => [
-  liveUsage.transitioning.value || liveUsage.isDimmed(usageRowId(row)) ? 'opacity-60' : '',
+  liveUsage.isDimmed(usageRowId(row)) && !usageTransitioning.value ? 'opacity-60' : '',
   openRow.value && usageRowId(openRow.value) === usageRowId(row) ? 'is-active' : ''
 ].filter(Boolean).join(' ') || undefined
 const logLoadError = (error: unknown) => console.error('Failed to load usage logs:', error)
@@ -1064,6 +1067,16 @@ const onMore = (item: MenuItem) => {
   else if (item.key === 'reset') resetFilters()
   else if (item.key === 'cleanup') openCleanupDialog()
 }
+
+/*
+ * What the insight paper and the request drawer are handed, as values that change only with their contents (F1): a
+ * page change, a sort or a refresh re-renders this page (the loading state, the new rows), and a new object literal in
+ * the template re-rendered the paper and all its charts each time.
+ */
+const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value }))
+const insightModels = computed(() => ({ requested: requestedModelStats.value, upstream: upstreamModelStats.value, mapping: mappingModelStats.value }))
+const insightEndpoints = computed(() => ({ inbound: inboundEndpointStats.value, upstream: upstreamEndpointStats.value, path: endpointPathStats.value }))
+const openList = computed(() => usageRows.value.map(usageRowId))
 
 /* The request drawer: the row as the list returned it; J / K walk the page. */
 const openRow = ref<AdminUsageLog | null>(null)

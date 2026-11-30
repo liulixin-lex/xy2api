@@ -76,4 +76,21 @@ describe('DataTable · a resize re-renders no row', () => {
     expect(renders() - settled).toBe(1)
     wrapper.unmount()
   })
+
+  // The live pages dimmed every row while a new page, sort or filter loaded (a class read in each row's render): the
+  // loading flag re-rendered all rows and restyled each one's cells. The whole body dims instead, one inline opacity.
+  it('dims the body while a reload is on its way, rendering no row again', async () => {
+    const { wrapper, renders } = mountCounting()
+    await nextTick()
+    await nextTick()
+    const settled = renders()
+    const body = wrapper.get('tbody').element as HTMLElement
+    expect(body.style.opacity).toBe('')
+    await wrapper.setProps({ dimmed: true })
+    expect(body.style.opacity).toBe('0.6')
+    await wrapper.setProps({ dimmed: false })
+    expect(body.style.opacity).toBe('')
+    expect(renders()).toBe(settled)
+    wrapper.unmount()
+  })
 })
