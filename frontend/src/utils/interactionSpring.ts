@@ -20,26 +20,52 @@ export function springSample(from: number, velocity: number, to: number, time: n
   return { value: to + displacement, velocity: envelope * frequency * (b * cos - a * sin) - decay * displacement }
 }
 
-/** Sample once per retarget. WAAPI owns playback; currentTime follows the compositor's timeline. */
+interface Point {
+  ms: number
+  values: number[]
+}
+
+/** Interpolate the same line segments as WAAPI to resume the position and its incoming derivative. */
+function atTime(points: Point[], ms: number) {
+  const end = points[points.length - 1]
+  if (ms >= end.ms) return end.values.map(value => ({ value, velocity: 0 }))
+  const i = Math.max(1, points.findIndex(point => point.ms >= ms))
+  const a = points[i - 1]
+  const b = points[i]
+  return a.values.map((value, j) => {
+    const rate = (b.values[j] - value) / (b.ms - a.ms)
+    return { value: value + rate * (ms - a.ms), velocity: rate * 1000 }
+  })
+}
+
+/** Generate keyframes only when the target changes. The browser clocks the animation. */
 export function createSpring() {
-  type Sample = ReturnType<typeof springSample>
-  let running: { animation: Animation; sample: (time: number) => Sample[] } | undefined
+  let running: { animation: Animation; points: Point[] } | undefined
   function cancel() {
     running?.animation.cancel()
     running = undefined
   }
   function move(el: HTMLElement, from: number[], to: number[], profile: Profile,
     transform: (values: number[]) => string, finish?: () => void) {
-    const previous = running?.sample(Number(running.animation.currentTime ?? 0) / 1000)
+    const start = running ? atTime(running.points, Number(running.animation.currentTime ?? 0))
+      : from.map(value => ({ value, velocity: 0 }))
     cancel()
     const duration = springs[profile].duration
-    const sample = (time: number) => to.map((target, i) => springSample(previous?.[i].value ?? from[i], previous?.[i].velocity ?? 0, target, time, profile))
     const count = Math.ceil(duration / 8)
-    const frames = Array.from({ length: count + 1 }, (_, i) => ({
-      transform: transform(i === count ? to : sample(duration * i / count / 1000).map(s => s.value))
-    }))
+    // A one-millisecond lead segment continues the old tangent before the new force bends it.
+    const points: Point[] = [
+      { ms: 0, values: start.map(s => s.value) },
+      { ms: 1, values: start.map(s => s.value + s.velocity / 1000) }
+    ]
+    for (let i = 1; i < count; i++) {
+      const ms = duration * i / count
+      const values = to.map((target, j) => springSample(start[j].value, start[j].velocity, target, ms / 1000, profile).value)
+      points.push({ ms, values })
+    }
+    points.push({ ms: duration, values: to })
+    const frames = points.map(p => ({ transform: transform(p.values), offset: p.ms / duration }))
     const animation = el.animate(frames, { duration, easing: 'linear' })
-    running = { animation, sample }
+    running = { animation, points }
     animation.onfinish = () => {
       if (running?.animation !== animation) return
       running = undefined
