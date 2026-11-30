@@ -53,3 +53,13 @@ describe('toast material', () => {
     expect(matches).not.toContain('xy-glass-pop')
   })
 })
+
+// Round 11 (M): the toasts below one that goes slide up on the standard spring rather than jump once it is gone.
+describe('Toast · leaving', () => {
+  it('takes a leaving toast out of the flow and moves the rest on the spring', () => {
+    const source = readFileSync(resolve(process.cwd(), 'src/components/common/Toast.vue'), 'utf8')
+    expect(source).toContain('move-class="toast-move"')
+    expect(source).toMatch(/\.toast-leave-active \{\s*position: absolute;\s*right: 0;\s*\}/)
+    expect(source).toMatch(/\.toast-move \{\s*transition: transform var\(--spring-standard-dur, 240ms\) var\(--spring-standard, var\(--ease-out\)\);/)
+  })
+})
