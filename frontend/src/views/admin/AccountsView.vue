@@ -1994,34 +1994,6 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(th.acol-today_stats > div > *) {
   width: 100%;
 }
-/* Frozen columns while the table scrolls sideways (round 10): a soft shade off the frozen edge, over the cells that
-   pass under it, rather than a hard line; the frozen cells are solid (DataTable), so nothing shows through them. */
-.account-table :deep(.is-scrollable .sticky-col-left-second::after),
-.account-table :deep(.is-scrollable .sticky-col-right::before) {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 14px;
-  content: '';
-  pointer-events: none;
-}
-.account-table :deep(.is-scrollable .sticky-col-left-second::after) {
-  left: 100%;
-  background: linear-gradient(90deg, var(--acc-freeze-shade), transparent);
-}
-.account-table :deep(.is-scrollable .sticky-col-right::before) {
-  right: 100%;
-  background: linear-gradient(270deg, var(--acc-freeze-shade), transparent);
-}
-/* The shade's strength per theme (Astra round-10 review #8). The dark one is a complete global selector, one class
-   stronger than the scoped light one: a scoped `:global(.dark) .account-table` compiles to a bare `.dark` rule on
-   <html>, which the table's own light value then overrode, so the dark theme drew the light shade. */
-.account-table {
-  --acc-freeze-shade: rgba(var(--shade), 0.1);
-}
-:global(:root.dark .account-table) {
-  --acc-freeze-shade: rgba(var(--shade), 0.34);
-}
 /* Last used: within the hour in the body ink, within the week the secondary, older (or never) the faint. */
 .acc-age {
   color: var(--ink-2);

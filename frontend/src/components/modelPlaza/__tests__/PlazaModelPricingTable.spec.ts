@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import PlazaModelPricingTable from '../PlazaModelPricingTable.vue'
@@ -154,8 +156,8 @@ describe('PlazaModelPricingTable', () => {
     // 实付按 0.8:3 × 0.8 = 2.4
     expect(text).toContain('$2.40')
     expect(text).toContain('$12.00')
-    // 倍率列:原倍率划线 + 专属倍率
-    const struck = wrapper.find('td .pz-rate--was')
+    // 倍率列:原倍率划线 + 专属倍率(只有一行,倍率写在表头一次)
+    const struck = wrapper.find('thead [data-shared-rate] .pz-rate--was')
     expect(struck.exists()).toBe(true)
     expect(struck.text()).toBe('1×')
     expect(text).toContain('0.8×')
@@ -755,5 +757,68 @@ describe('PlazaModelPricingTable 分时计价', () => {
     const wrapper = mountTable([tokenModel()], 1)
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
     expect(wrapper.find('[title*="modelPlaza.table.timePricingRowHint"]').exists()).toBe(false)
+  })
+})
+
+/*
+ * 第十一轮 F2(界面减噪):同一张卡片里每一行的折扣倍率都相同时,这一列只在表头写一次,格子里不再重复;
+ * 有一行不同(时段行、生图/视频独立倍率)就照旧每行写。列本身保留,格子里留一份给读屏的文字。
+ */
+describe('PlazaModelPricingTable 折扣倍率列(各行相同时只写在表头)', () => {
+  const rateCells = (w: ReturnType<typeof mountTable>) => w.findAll('tbody tr').map((tr) => tr.findAll('td').at(-1)!)
+  const shared = (w: ReturnType<typeof mountTable>) => w.find('thead th.pz-th--rate [data-shared-rate]')
+
+  it('各行倍率相同:表头写一次(带倍率分档色),行里不再画倍率,只留读屏文字', () => {
+    const w = mountTable([tokenModel({ name: 'a' }), tokenModel({ name: 'b' }), tokenModel({ name: 'c' })], 0.65)
+    const head = w.get('thead th.pz-th--rate')
+    expect(head.text()).toContain('modelPlaza.table.rate')
+    expect(shared(w).text()).toBe('0.65×')
+    expect(shared(w).find('.pz-rate').classes().some((c) => /^rate-t\d$/.test(c))).toBe(true)
+    const cells = rateCells(w)
+    expect(cells).toHaveLength(3)
+    for (const td of cells) {
+      expect(td.find('.pz-rate').exists()).toBe(false)
+      expect(td.get('.sr-only').text()).toBe('0.65×')
+    }
+    // 列还在:每行 8 格,表头 8 列
+    expect(w.findAll('tbody tr')[0].findAll('td')).toHaveLength(8)
+    expect(w.findAll('colgroup col')).toHaveLength(8)
+  })
+
+  it('读屏文字在倍率格里定位(格子是它的包含块),不会撑出横向滚动区、把页面撑宽', () => {
+    const w = mountTable([tokenModel({ name: 'a' }), tokenModel({ name: 'b' })], 0.65)
+    for (const td of rateCells(w)) expect(td.get('.sr-only').element.parentElement).toBe(td.element)
+    const sfc = readFileSync(resolve(__dirname, '../PlazaModelPricingTable.vue'), 'utf8')
+    expect(sfc).toMatch(/\.pz-td--rate \{ position: relative;/)
+  })
+
+  it('专属倍率相同:表头写划线的原倍率和专属倍率,行里不重复', () => {
+    const w = mountTable([tokenModel({ name: 'a' }), tokenModel({ name: 'b' })], 1, 0.8)
+    expect(shared(w).get('.pz-rate--was').text()).toBe('1×')
+    expect(shared(w).get('.pz-rate--own').text()).toBe('0.8×')
+    expect(w.find('tbody .pz-rate').exists()).toBe(false)
+  })
+
+  it('有时段行(倍率不同):表头只写列名,每行照旧写自己的倍率', () => {
+    const model = tokenModel({
+      name: 'deepseek-chat',
+      platform: 'deepseek',
+      time_pricing: { timezone: 'Asia/Shanghai', periods: [{ start_time: '00:30', end_time: '08:30', multiplier: 0.5 }] }
+    })
+    const w = mountTable([tokenModel({ name: 'a' }), model], 0.8)
+    expect(shared(w).exists()).toBe(false)
+    // 同价按名称降序:deepseek-chat 标准行、它的时段行、a
+    expect(rateCells(w).map((td) => td.get('.pz-rate').text())).toEqual(['0.8×', '0.4×', '0.8×'])
+    expect(rateCells(w)[1].get('.pz-rate').attributes('title')).toBe('modelPlaza.table.timePricingRateHint')
+  })
+
+  it('生图独立倍率与分组倍率不同:每行照旧写;相同则仍只写一次', () => {
+    const image = tokenModel({ name: 'img', pricing: { ...tokenModel().pricing!, billing_mode: 'image', per_request_price: 0.04 } })
+    const differ = mountTable([tokenModel({ name: 'a' }), image], 0.5, null, { imageRateIndependent: true, imageRateMultiplier: 2 })
+    expect(shared(differ).exists()).toBe(false)
+    expect(rateCells(differ).map((td) => td.get('.pz-rate').text())).toEqual(['0.5×', '2×'])
+    const same = mountTable([tokenModel({ name: 'a' }), image], 0.5, null, { imageRateIndependent: true, imageRateMultiplier: 0.5 })
+    expect(shared(same).text()).toBe('0.5×')
+    expect(same.find('tbody .pz-rate').exists()).toBe(false)
   })
 })

@@ -91,7 +91,9 @@ describe('words: just over the line, full colour (round 11, C4)', () => {
     const grounds = [PAPER.light, PAGE.light, over(base, a, PAPER.light), over(base, a, PAGE.light), over(mark, sel, PAPER.light), over(mark, sel, PAGE.light)]
     const min = Math.min(...grounds.map((g) => contrast(ink, g)))
     expect(min, n).toBeGreaterThanOrEqual(4.5)
-    // the plaza chip's hover is the mark at 15% over the page: the words carry it too, and that is the only reason they are this deep
+    // the words were set (C4) to carry the plaza chip's hover when it was the mark at 15% over the page, the reason they
+    // are this deep; since round 11 F2 that hover is the --sel-mix wash, so this bound records the calibration (the words
+    // could now step lighter, a token change left to the lead)
     const hard = Math.min(min, contrast(ink, over(mark, 0.15, PAGE.light)))
     expect(hard, n).toBeGreaterThanOrEqual(4.5)
     expect(hard, n).toBeLessThanOrEqual(n === 'slow' ? 5 : 4.75)

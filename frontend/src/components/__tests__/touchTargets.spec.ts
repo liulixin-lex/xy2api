@@ -139,7 +139,9 @@ describe('touch targets', () => {
     const source = read('common/DataTable.vue')
     const block = mediaBlocks(source, '(max-width: 767px) and (pointer: coarse)')
     expect(block).toMatch(/\.dt-layout-table :deep\(\.sticky-col-right\)::before \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: -8px;\s*width: 8px;\s*background: inherit;/)
-    expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::before \{\s*box-shadow: inset 1px 0 0 var\(--color-line-row\);/)
+    // Round 11 F2: the strip draws no edge line; the frozen column's soft shade starts past it.
+    expect(block).not.toMatch(/box-shadow/)
+    expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::after \{\s*right: calc\(100% \+ 8px\);/)
     // Keyboard focus keeps clear of the strip too.
     expect(source).toContain("right: Math.round(rightCell ? width(rightCell) + stripWidth : 0)")
   })
