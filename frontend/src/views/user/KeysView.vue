@@ -1377,12 +1377,18 @@ const filteredGroupOptions = computed(() => {
   })
 })
 
+// Timers that outlive a click; cleared on unmount so none fires after the page has gone.
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+let ccsFocusTimer: ReturnType<typeof setTimeout> | undefined
+
 /** The key's copy button (and the drawer's) answer in place for a moment; no toast. */
 const copyToClipboard = async (text: string, keyId: number) => {
   const success = await clipboardCopy(text)
   if (success) {
     copiedKeyId.value = keyId
-    setTimeout(() => {
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copiedTimer = undefined
       if (copiedKeyId.value === keyId) copiedKeyId.value = null
     }, COPY_FEEDBACK_MS)
   }
@@ -1847,7 +1853,9 @@ const executeCcsImport = (row: ApiKey, options: CcSwitchImportOptions) => {
     window.open(deeplink, '_self')
 
     // Check if the protocol handler worked by detecting if we're still focused
-    setTimeout(() => {
+    clearTimeout(ccsFocusTimer)
+    ccsFocusTimer = setTimeout(() => {
+      ccsFocusTimer = undefined
       if (document.hasFocus()) {
         // Still focused means the protocol handler likely failed
         appStore.showError(t('keys.ccSwitchNotInstalled'))
@@ -2037,6 +2045,8 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(autoTimer)
   clearTimeout(searchTimer)
+  clearTimeout(copiedTimer)
+  clearTimeout(ccsFocusTimer)
   document.removeEventListener('click', closeGroupSelector)
   if (resetTimer) clearInterval(resetTimer)
 })
