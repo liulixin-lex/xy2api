@@ -1,14 +1,10 @@
 import { onMounted, type Ref } from 'vue'
-import { motionAllowed, springEasing, supportsLinearEasing } from '@/utils/interactionSpring'
+import { motionAllowed, riseIn } from '@/utils/interactionSpring'
 
 const MAX_SECTIONS = 4
 const STAGGER_MS = 30
-const FADE_MS = 200
-const RISE_PX = 6
-const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
-// 起始透明度不设为 0：内容从第一帧起就看得清，只是略淡并在下方 6px；
+// 起始透明度不设为 0（riseIn 从 0.4 起）：内容从第一帧起就看得清，只是略淡并在下方 6px；
 // 从 0 淡入时，Chromium 要等动画结束才记录 LCP，实测仪表盘晚了约 500ms。
-const START_OPACITY = 0.4
 
 /**
  * 页面区块入场（第十一轮第二波 M 缩短）：对容器下第二层的前 4 个区块做一次短入场——由 0.4 淡到 1（200ms，ease-out），
@@ -34,19 +30,7 @@ export function usePageEntrance(containerRef: Ref<HTMLElement | null>) {
         if (child instanceof HTMLElement && child.tagName !== 'DIALOG') sections.push(child)
       }
     }
-    const rise = supportsLinearEasing() ? springEasing('soft') : { css: EASE_OUT, ms: 260 }
-    sections.forEach((section, index) => {
-      const delay = index * STAGGER_MS
-      running.push(
-        section.animate([{ opacity: START_OPACITY }, { opacity: 1 }], { duration: FADE_MS, delay, easing: EASE_OUT, fill: 'backwards' }),
-        section.animate([{ transform: `translate3d(0, ${RISE_PX}px, 0)` }, { transform: 'none' }], {
-          duration: rise.ms,
-          delay,
-          easing: rise.css,
-          fill: 'backwards'
-        })
-      )
-    })
+    sections.forEach((section, index) => running.push(...riseIn(section, { delay: index * STAGGER_MS })))
   }
 
   onMounted(play)

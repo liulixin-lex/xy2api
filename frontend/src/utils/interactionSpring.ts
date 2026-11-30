@@ -158,6 +158,21 @@ export function initSpringTokens(root: HTMLElement = document.documentElement) {
   }
 }
 
+/**
+ * A block that has just been put on screen (a page's section, a settings group, a tab's content) comes in once: it
+ * fades from `from` to 1 over 200ms (ease-out) while it rises `rise` px on the soft spring. Content is readable from the
+ * first frame (it never starts transparent). Returns the animations so a caller can cancel them; none with reduced
+ * motion or without WAAPI.
+ */
+export function riseIn(el: Element, { delay = 0, rise = 6, from = 0.4 }: { delay?: number; rise?: number; from?: number } = {}): Animation[] {
+  if (!motionAllowed() || typeof (el as HTMLElement).animate !== 'function') return []
+  const spring = supportsLinearEasing() ? springEasing('soft') : { css: 'cubic-bezier(0.16, 1, 0.3, 1)', ms: 260 }
+  return [
+    el.animate([{ opacity: from }, { opacity: 1 }], { duration: 200, delay, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'backwards' }),
+    el.animate([{ transform: `translate3d(0, ${rise}px, 0)` }, { transform: 'none' }], { duration: spring.ms, delay, easing: spring.css, fill: 'backwards' })
+  ]
+}
+
 /** Animations may play: the appearance's motion setting (<html data-motion>) and not a static (screenshot) page. */
 export function motionAllowed(): boolean {
   if (typeof document === 'undefined') return false
