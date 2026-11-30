@@ -16,8 +16,10 @@
       <div v-if="loading" class="paper"><div class="rc-loading">{{ t('common.loading') }}</div></div>
 
       <template v-else>
-        <!-- The overview band: state, keys, scope, records; the engine in force under it. -->
-        <section class="paper" data-test="risk-overview">
+        <!-- The runtime as one sheet (review 11, P3-02): the overview band (state, keys, scope, records) with the engine in
+             force under it, then the mode's runtime (the pre-block sync and the review keys' load, or the observe
+             workers) under a hairline that fades at both ends, not three cards stacked. -->
+        <section class="paper rc-run" data-test="risk-overview">
           <!-- The configuration did not read: its state is unknown, so no band of defaults, the error and a retry. -->
           <p v-if="configLoad !== 'ok' && configError" class="set-note set-note--err rc-cfgerr" role="alert" data-test="risk-config-error">
             <span>{{ configError }}</span>
@@ -40,11 +42,10 @@
               <StatusDot tone="back" />{{ t('admin.riskControl.engineUnavailable') }}
             </span>
           </div>
-        </section>
-
-        <!-- Pre-block runtime: the sync counters and the review keys' load side by side. -->
-        <section v-if="showPreBlockRuntimeCard" class="paper" data-test="pre-block-runtime-cards">
-          <div class="rc-split">
+          <!-- Pre-block runtime: the sync counters and the review keys' load side by side; with no key load yet the
+               counters take the row and the load is one line under them. -->
+          <div v-if="showPreBlockRuntimeCard" class="rc-sec" data-test="pre-block-runtime-cards">
+          <div class="rc-split" :class="{ 'rc-split--keyless': !preBlockAPIKeyLoads.length }">
             <div data-test="pre-block-sync-card" class="rc-block">
               <header class="rc-head">
                 <h2 class="rc-h">{{ t('admin.riskControl.preBlockSyncStatus') }}</h2>
@@ -59,10 +60,11 @@
               </dl>
             </div>
 
-            <div data-test="pre-block-api-key-load-card" class="rc-block">
+            <div data-test="pre-block-api-key-load-card" class="rc-block" :class="{ 'rc-block--line': !preBlockAPIKeyLoads.length }">
               <header class="rc-head">
                 <h2 class="rc-h">{{ t('admin.riskControl.preBlockAPIKeyLoad') }}</h2>
                 <UiHint :text="t('admin.riskControl.preBlockAPIKeyLoadHint')" />
+                <span v-if="!preBlockAPIKeyLoads.length" class="rc-empty rc-empty--inline" data-test="pre-block-api-key-load-empty">{{ t('admin.riskControl.preBlockAPIKeyLoadEmpty') }}</span>
                 <span class="rc-head__read">{{ preBlockAPIKeyLoadSummaryText }}</span>
               </header>
               <ol v-if="preBlockAPIKeyLoads.length > 0" data-test="pre-block-api-key-load-list" class="rc-keys">
@@ -82,13 +84,11 @@
                   <span class="rc-bar" aria-hidden="true"><span class="rc-bar__fill" :style="{ width: preBlockAPIKeyLoadWidth(item.total) }"></span></span>
                 </li>
               </ol>
-              <p v-else class="rc-empty">{{ t('admin.riskControl.preBlockAPIKeyLoadEmpty') }}</p>
             </div>
           </div>
-        </section>
-
-        <!-- Observe mode: the worker pool. -->
-        <section v-if="showWorkerRuntimeCard" class="paper" data-test="risk-workers">
+          </div>
+          <!-- Observe mode: the worker pool. -->
+          <div v-if="showWorkerRuntimeCard" class="rc-sec" data-test="risk-workers">
           <div class="rc-block">
             <header class="rc-head">
               <h2 class="rc-h">{{ t('admin.riskControl.workerStatus') }}</h2>
@@ -126,6 +126,7 @@
                 </ul>
               </div>
             </div>
+          </div>
           </div>
         </section>
 
@@ -236,7 +237,7 @@
                 </template>
                 <template #cell-user="{ row }">
                   <div class="ld-c rc-c-user">
-                    <span class="ld-c__p">{{ row.user_email || '-' }}</span>
+                    <span class="ld-c__p"><CdEmail v-if="row.user_email" :email="row.user_email" /><template v-else>-</template></span>
                     <span class="ld-c__s">
                       <template v-if="row.user_id">UID {{ row.user_id }}<span class="ld-sep">·</span></template>{{ row.group_name || '-' }}<span class="ld-sep">·</span>{{ row.api_key_name || '-' }}
                     </span>
@@ -253,7 +254,7 @@
                 </template>
                 <template #cell-highest="{ row }">
                   <div class="ld-c rc-c-high">
-                    <span class="ld-c__p">{{ row.highest_category || '-' }}</span>
+                    <span class="ld-c__p rc-path"><template v-for="(piece, i) in breakPoints(row.highest_category || '-')" :key="i">{{ piece }}<wbr /></template></span>
                     <span class="ld-c__s ld-num" :class="{ 'ld-err': overThreshold(row) }" data-test="risk-score">{{ percent(row.highest_score) }}</span>
                     <span v-if="row.matched_keyword" class="ld-c__s rc-hit">{{ t('admin.riskControl.matchedKeyword') }}: {{ row.matched_keyword }}</span>
                   </div>
@@ -761,6 +762,7 @@ import '@/components/desk/list/listDesk.css'
 import { vTip } from '@/utils/tip'
 import Icon from '@/components/icons/Icon.vue'
 import { breakPoints } from '@/components/admin/audit/auditRows'
+import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
 import Select from '@/components/common/Select.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import DataTable from '@/components/common/DataTable.vue'
@@ -1630,7 +1632,7 @@ async function loadLogs() {
     logs.value = result.items
     pagination.total = result.total
     pagination.page = result.page
-    pagination.page_size = result.page_size
+    // The page size stays the one asked for (review 11, P3-03), so the per-page select keeps a value it offers.
     pagination.pages = result.pages
   } catch (err: unknown) {
     if (mine !== logsSeq) return
@@ -2209,9 +2211,28 @@ onUnmounted(() => {
    paper. Square structure, hairlines, colour only for state. */
 .rc {
   display: grid;
-  /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. */
+  /* One column no wider than the page: the records table scrolls inside its paper (.rc-scroll), never the page. Two
+     tasks, two papers: the runtime sheet, then the records, a task's gap (20px) apart. */
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 20px;
+}
+.rc > .paper + .paper {
+  margin-top: 0;
+}
+/* The runtime sheet (review 11, P3-02): the band, the engine line, then the mode's runtime as a section under a 1px
+   hairline that fades out at both ends. */
+.rc-sec {
+  position: relative;
+}
+.rc-sec::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
+  pointer-events: none;
 }
 .rc-cfgerr {
   display: flex;
@@ -2292,6 +2313,38 @@ onUnmounted(() => {
 }
 .rc-split > .rc-block + .rc-block {
   border-left: 1px solid var(--line);
+}
+/* No key load yet: the counters take the row (six across from 1024px) and the load is one line under them. */
+.rc-split--keyless {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rc-split--keyless > .rc-block + .rc-block {
+  border-left: 0;
+}
+@media (min-width: 1024px) {
+  .rc-split--keyless .rc-nums {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.rc-block--line {
+  position: relative;
+  padding-top: 8px;
+  padding-bottom: 10px;
+}
+.rc-block--line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent);
+}
+.rc-block--line .rc-head {
+  margin-bottom: 0;
+}
+.rc-empty--inline {
+  padding: 0;
 }
 .rc-block {
   min-width: 0;
@@ -3009,6 +3062,10 @@ onUnmounted(() => {
     border-top: 1px solid var(--line);
     border-left: 0;
   }
+  /* The one-line key load draws its own fading hairline. */
+  .rc-split--keyless > .rc-block + .rc-block {
+    border-top: 0;
+  }
 }
 @media (max-width: 767px) {
   .rc-band {
@@ -3034,6 +3091,11 @@ onUnmounted(() => {
   }
   .rc-key__nums {
     text-align: left;
+  }
+  /* A head's reading wraps under its title on a phone, from the left edge, not pushed to the right. */
+  .rc-head__read {
+    flex-basis: 100%;
+    margin-left: 0;
   }
 }
 </style>
