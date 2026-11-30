@@ -987,3 +987,54 @@ textarea.set-autogrow {
 :where(.set-desk) :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
   border-radius: var(--r-float);
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   One sheet (round 11, A0 P1-06 / P1-07: "one task, one sheet"): with SettingsDesk's `sheet`, the main column is the
+   surface (the paper's own fill, edge, radius and shadow tokens) and its sections lie flat on it, each after the first
+   parted from the one before by a 1px rule fading at both ends, in the section's own side padding. The sections keep
+   their headings, rows, feet and anchors (the directory still scrolls to them).
+   --------------------------------------------------------------------------------------------------------------- */
+.set-desk--sheet > .set-desk__main {
+  position: relative;
+  border: 1px solid var(--sp-edge, var(--line-strong));
+  border-radius: var(--r-struct);
+  background: var(--sp-paper, var(--surface-base));
+  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
+}
+/* The sections flat on the sheet (the theme's paper rules are :root-scoped, hence the :root and the main column here) */
+:root .set-desk--sheet > .set-desk__main .set-sec.paper {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper > *,
+:root .set-desk--sheet > .set-desk__main .set-sec.paper::after {
+  background-color: transparent;
+  box-shadow: none;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper ~ .set-sec.paper {
+  margin-top: 0;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper::before {
+  content: none;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper ~ .set-sec.paper::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--set-pad-x, 28px) auto;
+  z-index: 0;
+  height: 1px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
+  pointer-events: none;
+}
+/* Nothing in a list on the sheet: one quiet line where the rows would start, not a dashed box of its own */
+:root .set-desk--sheet > .set-desk__main .set-empty {
+  padding: 2px 0 8px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+

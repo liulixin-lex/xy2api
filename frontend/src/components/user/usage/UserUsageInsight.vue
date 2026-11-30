@@ -104,6 +104,8 @@
           @more="openMore"
         />
         <div v-else-if="!(dist === 'model' && modelsLoading)" class="empty"><p class="empty__t">{{ t('admin.insight.usage.dist.empty') }}</p></div>
+        <!-- The models still loading: the flow's room held open, so the records under it stay put when they arrive -->
+        <div v-else class="uu-dist-hold" aria-hidden="true" data-testid="uu-dist-hold"></div>
         <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" placement="bottom-end" @select="pickMore" />
       </section>
     </div>

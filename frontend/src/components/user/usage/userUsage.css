@@ -45,3 +45,35 @@
   .uu .ux-kpis > [data-kpi="dur"] .kpi__sub { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0 0 4px; }
 }
 
+/* ---------- one sheet (round 11, A0 P1-04) ----------
+   The range's figures and trend, then its records: one sheet with one edge and one shadow, the two parts joined by a
+   rule fading at both ends (UsageView's .uu-sheet around the two papers), instead of two boxes each with its own edge
+   and drop shadow read as two reports. */
+.uu-sheet { position: relative; border-radius: var(--r-struct); box-shadow: var(--sp-paper-shadow, var(--paper-shadow)); }
+.uu-sheet > .paper { box-shadow: none; }
+:root .uu-sheet > .uu.paper + .ux-list.paper { margin-top: 0; }
+.uu-sheet > .uu { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-width: 0; }
+.uu-sheet > .ux-list { border-top-left-radius: 0; border-top-right-radius: 0; border-top-width: 0; }
+:root .uu-sheet > .uu.paper::before { border-bottom-width: 0; }
+:root .uu-sheet > .ux-list.paper::before { border-top-width: 0; }
+.uu-sheet > .ux-list > .ux-list__head {
+  background-image: linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent);
+  background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 0;
+}
+
+/* ---------- the first load does not move the page (round 11) ----------
+   The models' flow: its room (FlowList: 6 rows × 46px, 4px above and below, its 2px/10px margin) while they load. */
+.uu-dist-hold { height: calc(6 * 46px + 2 * 4px + 12px); }
+/* The band's second lines ("Token / req 7.30K  Charged / req $0.01") read "—" until the figures come and then, wider,
+   wrap in a narrow cell: on a main column under 1216px (cells under ~230px) the two lines are held from the start. */
+@container maincol (max-width: 1215px) {
+  .uu .ux-kpis > .kpi[data-kpi="requests"] .kpi__sub,
+  .uu .ux-kpis > .kpi[data-kpi="tokens"] .kpi__sub { min-height: calc(2lh + 2px); }
+}
+/* The trend's reading: with Token chosen it runs to two lines on a column this wide (time, figure, yesterday, input,
+   output, cache read and write, hit rate); its head keeps that height from the start instead of growing when the
+   reading arrives. */
+@container maincol (min-width: 1000px) and (max-width: 1499px) {
+  .uu[data-metric="token"] .ux-trend__head { min-height: 82px; }
+}
+

@@ -23,6 +23,16 @@
       </div>
     </div>
     <div v-else-if="rows" class="empty"><p class="empty__t">{{ t('dashboard.noUsageRecords') }}</p></div>
+    <!-- Not loaded yet: the rows' room, laid out as rows (time, model and key, figures) with nothing shown, so the
+         cells under the list stay where they are when the records arrive. No skeleton flashes. -->
+    <div v-else class="ud-rec__rows ud-rec__rows--hold" aria-hidden="true" data-testid="ud-recent-hold">
+      <div v-for="i in RECENT_ROWS" :key="i" class="ud-rec__row">
+        <span class="ud-rec__t num">&nbsp;</span>
+        <span class="ud-rec__nm"><span class="ud-rec__model">&nbsp;</span><span class="ud-rec__key">&nbsp;</span></span>
+        <span class="ud-rec__tok num">&nbsp;</span>
+        <span class="ud-rec__cost num"><b>&nbsp;</b><span>&nbsp;</span></span>
+      </div>
+    </div>
   </section>
 </template>
 
@@ -36,6 +46,7 @@ import Icon from '@/components/icons/Icon.vue'
 import type { UsageLog } from '@/types'
 import { compact } from '@/components/admin/insight/insightFormat'
 import { formatShortTime } from '@/components/admin/account/table/accountTime'
+import { RECENT_ROWS } from './useUserDashboard'
 
 defineProps<{
   rows: UsageLog[] | null
