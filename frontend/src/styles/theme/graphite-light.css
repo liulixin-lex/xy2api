@@ -9,7 +9,7 @@
    - 墨是中性偏冷的近黑，阶梯不变：对卡片 18.8 / 12.2 / 7.6 / 4.4:1，次要字不发灰。
    - 线更淡：发丝线 9.5%、强线 15%，纸的边线 7.5%（极淡）；层次主要靠一层柔和扩散的影。
    - 一个品牌色：橘 oklch(.675 .173 52)，只用在交互状态（主按钮、导航当前项、选中、焦点环、链接、排序），不变。
-   - 状态色更亮：正常亮绿 H 155、慢亮琥珀黄 H 80（比品牌橘 52 黄 28°）、失败亮红 H 20、信息天蓝 H 238。
+   - 状态色更亮：正常翠绿 H 160、慢亮琥珀黄 H 80（比品牌橘 52 黄 28°）、失败亮红 H 20、信息天蓝 H 238。
      点和条对卡片 ≥ 3.2:1（琥珀是有意的例外，约 2:1，警告都另有文字）；字对卡片 ≥ 5.8:1，在淡底（8%）和选中底（15%）上 ≥ 4.6:1。
    - 大号数字（可用率、KPI 主数字）用 --ok-display 等「大字用」的令牌：对卡片刚过 3:1 的最亮一档。
    类别色（平台、倍率分档、通用类别、探测）在 styles/category.css，说明在 styles/COLOR-TOKENS.md。
@@ -81,10 +81,10 @@
   --ribbon-a: .40;
   --ribbon-b: .12;
 
-  /* 状态色（第十一轮 C2：更亮）：正常亮绿 H 155、慢亮琥珀黄 H 80、失败亮红 H 20、信息天蓝 H 238。
+  /* 状态色（第十一轮 C2：更亮）：正常翠绿 H 160、慢亮琥珀黄 H 80、失败亮红 H 20、信息天蓝 H 238。
      淡底 8%（--soft-mix，styles/category.css）；琥珀明度高，淡底取 12%，和别的颜色读起来一样浓 */
-  --ok: #03a35d;
-  --ok-ink: #027441;
+  --ok: #00a36b;
+  --ok-ink: #01744a;
   --ok-soft: color-mix(in oklab, var(--ok) var(--soft-mix), transparent);
   --warn: #eca902;
   --warn-ink: #8e6001;
@@ -96,10 +96,10 @@
   --info-ink: #016b9b;
   --info-soft: color-mix(in oklab, var(--info) var(--soft-mix), transparent);
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档。琥珀在这里收到 3:1（--warn 是 2:1，不能当字） */
-  --ok-display: #03a54c;
-  --warn-display: #c48001;
-  --err-display: #ff4c5d;
-  --info-display: #0397d8;
+  --ok-display: #04ab4f;
+  --warn-display: #cc8502;
+  --err-display: #ff5b67;
+  --info-display: #049de1;
 
   /* 纸：极淡的边线（--paper-line，fx-space.css §3）+ 一层柔和扩散的影，带一点冷色 */
   --paper-shadow: 0 3px 14px -4px rgba(21, 35, 50, .09);

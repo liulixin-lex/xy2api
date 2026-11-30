@@ -15,9 +15,9 @@
 
   /* 探测记录（渠道状态的近 N 次记录）：卡片（纯白）上最亮的一档——正常亮绿、失败亮红对卡片刚过 3:1；慢是亮琥珀黄（约 2:1，
      有意的例外：慢的记录同时矮一截，读数另有文字）；没有记录是一道浅冷灰（不是一种状态，只占位） */
-  --probe-ok: #03a54c;
+  --probe-ok: #04ab4f;
   --probe-slow: #eca902;
-  --probe-fail: #ff4c5d;
+  --probe-fail: #ff5b67;
   --probe-empty: #e1e7ed;
 
   /* 平台：Grok（xAI）是墨色；Command Code 和未登记的平台用中性 */
@@ -134,9 +134,9 @@
 :root.dark {
   --soft-mix: 15%;
   --sel-mix: 26%;
-  --probe-ok: #0cd87e;
+  --probe-ok: #22de6c;
   --probe-slow: #f9b306;
-  --probe-fail: #ff626b;
+  --probe-fail: #ff6971;
   --probe-empty: #343539;
   --plat-grok: var(--ink-2);
   --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);

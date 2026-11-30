@@ -76,9 +76,9 @@
   --ribbon-b: .15;
   --rank-mix: #b5b7bb;            /* 名次阶梯往中性的银收 */
 
-  /* 状态色（第十一轮 C2：更亮）：正常亮绿 155、慢亮琥珀 80、失败亮红 20、信息天蓝 238。淡底 15%（--soft-mix） */
-  --ok: #0cd87e;
-  --ok-ink: #89eeaf;
+  /* 状态色（第十一轮 C2：更亮）：正常翠绿 160、慢亮琥珀 80、失败亮红 20、信息天蓝 238。淡底 15%（--soft-mix） */
+  --ok: #03d78e;
+  --ok-ink: #80efb7;
   --ok-soft: color-mix(in oklab, var(--ok) var(--soft-mix), transparent);
   --warn: #f9b306;
   --warn-ink: #ffcf7e;
@@ -89,10 +89,10 @@
   --info: #5ac1ff;
   --info-ink: #a8dcff;
   --info-soft: color-mix(in oklab, var(--info) var(--soft-mix), transparent);
-  /* 大号数字：深色里亮色本身就够亮（对纸 ≥ 6:1） */
-  --ok-display: var(--ok);
+  /* 大号数字：和探测条同一种亮绿、亮红（对纸 ≥ 6:1）；琥珀和天蓝就是状态色本身 */
+  --ok-display: #22de6c;
   --warn-display: var(--warn);
-  --err-display: var(--err);
+  --err-display: #ff6971;
   --info-display: var(--info);
 
   /* 纸：一层柔和的影，细边线由 fx-space.css §3 画 */
