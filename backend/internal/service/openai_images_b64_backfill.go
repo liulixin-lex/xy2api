@@ -5,14 +5,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
-	"github.com/liulixin-lex/xy2api/internal/util/urlvalidator"
+	"github.com/liulixin-lex/xy2api/internal/pkg/proxyurl"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
@@ -40,6 +39,22 @@ func (s *OpenAIGatewayService) backfillOpenAIImagesB64JSON(
 	parsed *OpenAIImagesRequest,
 	body []byte,
 ) []byte {
+	var proxyURL *url.URL
+	if account != nil && account.ProxyID != nil {
+		if account.Proxy == nil {
+			return body
+		}
+		var err error
+		_, proxyURL, err = proxyurl.Parse(account.Proxy.URL())
+		if err != nil {
+			return body
+		}
+	}
+	client := &http.Client{Transport: imageAssetProxySelector(http.ProxyURL(proxyURL))}
+	return s.backfillImagesWithClient(ctx, account, parsed, body, client)
+}
+
+func (s *OpenAIGatewayService) backfillImagesWithClient(ctx context.Context, account *Account, parsed *OpenAIImagesRequest, body []byte, client *http.Client) []byte {
 	if !ImagesURLToB64JSONEnabled(account) {
 		return body
 	}
@@ -53,7 +68,13 @@ func (s *OpenAIGatewayService) backfillOpenAIImagesB64JSON(
 	if !items.IsArray() {
 		return body
 	}
+	ctx, cancel := context.WithTimeout(ctx, openAIImageURLDownloadTimeout)
+	defer cancel()
+	maxBody := resolveUpstreamResponseReadLimit(s.cfg)
 	for index, item := range items.Array() {
+		if ctx.Err() != nil {
+			break
+		}
 		if !item.IsObject() {
 			continue
 		}
@@ -64,7 +85,13 @@ func (s *OpenAIGatewayService) backfillOpenAIImagesB64JSON(
 		if rawURL == "" {
 			continue
 		}
-		encoded, err := s.fetchOpenAIImageURLBase64(ctx, account, rawURL)
+		// Reserve space for the JSON field and its canonical encoding.
+		remaining := maxBody - int64(len(body)) - int64(len(`,"b64_json":""`))
+		limit := min(int64(openAIImageMaxDownloadBytes), remaining/4*3)
+		if limit <= 0 {
+			break
+		}
+		encoded, err := s.fetchOpenAIImageURLBase64(ctx, client, rawURL, limit)
 		if err != nil {
 			logger.LegacyPrintf(
 				"service.openai_gateway",
@@ -91,86 +118,34 @@ func (s *OpenAIGatewayService) backfillOpenAIImagesB64JSON(
 	return body
 }
 
-// fetchOpenAIImageURLBase64 取得图片 url 内容的标准 base64 编码。
-// data: 形式的 url 直接取其 base64 载荷；其余 url 先沿用 base_url 的出站 URL 策略校验，
-// 再无条件拒绝回环、私网、链路本地等目的地（含重定向的每一跳），经账户代理下载，
-// 大小上限与 OAuth 路径的单图下载一致，且前 512 字节须嗅探为 png/jpeg/webp/gif。
-func (s *OpenAIGatewayService) fetchOpenAIImageURLBase64(ctx context.Context, account *Account, rawURL string) (string, error) {
+// Inline assets and downloaded assets share byte limits and image validation.
+func (s *OpenAIGatewayService) fetchOpenAIImageURLBase64(ctx context.Context, client *http.Client, rawURL string, limit int64) (string, error) {
+	var data []byte
+	var err error
 	if strings.HasPrefix(strings.ToLower(rawURL), "data:") {
-		if encoded := normalizeOpenAIImageBase64(rawURL); encoded != "" {
-			return encoded, nil
+		data, _, err = decodeImageDataURL(rawURL, limit)
+	} else {
+		check := func(raw string) error { _, err := s.validateOutboundURL(raw); return err }
+		resp, err := imageAssetGET(ctx, client, rawURL, http.Header{"Accept": {"image/*,*/*;q=0.8"}}, check)
+		if err != nil {
+			return "", err
 		}
-		return "", errors.New("data url payload is not valid base64")
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return "", fmt.Errorf("unexpected image download status %d", resp.StatusCode)
+		}
+		data, err = readUpstreamResponseBodyLimited(resp.Body, limit)
+		if err != nil {
+			return "", err
+		}
+		if !isBackfillImageContent(data) {
+			return "", errors.New("download is not a supported image")
+		}
 	}
-	if s == nil || s.httpUpstream == nil {
-		return "", errors.New("http upstream is not configured")
-	}
-	downloadURL, err := s.validateOutboundURL(rawURL)
 	if err != nil {
-		return "", fmt.Errorf("invalid image url: %w", err)
-	}
-	if err := rejectPrivateImageHost(downloadURL); err != nil {
 		return "", err
-	}
-	ctx, cancel := context.WithTimeout(WithHTTPUpstreamPublicHostsOnly(ctx), openAIImageURLDownloadTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
-	if err != nil {
-		return "", fmt.Errorf("build image download request: %w", err)
-	}
-	req.Header.Set("Accept", "image/*,*/*;q=0.8")
-	proxyURL := ""
-	if account.ProxyID != nil && account.Proxy != nil {
-		proxyURL = account.Proxy.URL()
-	}
-	resp, err := s.httpUpstream.Do(req, proxyURL, account.ID, account.Concurrency)
-	if err != nil {
-		return "", fmt.Errorf("download image: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return "", fmt.Errorf("download image: unexpected status %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, openAIImageMaxDownloadBytes+1))
-	if err != nil {
-		return "", fmt.Errorf("read image body: %w", err)
-	}
-	if int64(len(data)) > openAIImageMaxDownloadBytes {
-		return "", fmt.Errorf("downloaded image exceeds %d bytes", openAIImageMaxDownloadBytes)
-	}
-	if len(data) == 0 {
-		return "", errors.New("download image: empty body")
-	}
-	if !isBackfillImageContent(data) {
-		return "", errors.New("download image: content is not an allowed image format")
 	}
 	return base64.StdEncoding.EncodeToString(data), nil
 }
 
-// rejectPrivateImageHost 拒绝主机为 localhost 或回环、私网、链路本地、未指定地址字面量的下载 URL。
-// 不受 security.url_allowlist 配置影响；域名的解析结果与重定向的每一跳由上游客户端按
-// WithHTTPUpstreamPublicHostsOnly 标记校验。
-func rejectPrivateImageHost(downloadURL string) error {
-	parsed, err := url.Parse(downloadURL)
-	if err != nil {
-		return fmt.Errorf("invalid image url: %w", err)
-	}
-	if host := parsed.Hostname(); urlvalidator.IsBlockedHost(host) {
-		return fmt.Errorf("image url host is not allowed: %s", host)
-	}
-	return nil
-}
-
-// openAIImageBackfillContentTypes 是允许回填的图片格式，以字节嗅探结果为准，响应头不作为依据。
-var openAIImageBackfillContentTypes = map[string]struct{}{
-	"image/png":  {},
-	"image/jpeg": {},
-	"image/webp": {},
-	"image/gif":  {},
-}
-
-// isBackfillImageContent 报告 data 的前 512 字节是否嗅探为允许回填的图片格式。
-func isBackfillImageContent(data []byte) bool {
-	_, ok := openAIImageBackfillContentTypes[detectedImageContentType(data)]
-	return ok
-}
+func isBackfillImageContent(data []byte) bool { _, _, err := imageAssetBytes(data); return err == nil }

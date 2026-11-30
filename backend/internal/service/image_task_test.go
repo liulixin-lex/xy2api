@@ -548,7 +548,7 @@ func TestImageTaskServiceStorageFailureKeepsPartialUploadsForDelete(t *testing.T
 	task, err := svc.CreateTask(context.Background(), ImageTaskSpec{Owner: owner, RequestID: "client:partial"})
 	require.NoError(t, err)
 	b64 := base64.StdEncoding.EncodeToString(pngBytes)
-	// The first object is stored on every attempt; decoding the second fails.
+	// The first object stays stored while decoding the second fails.
 	require.NoError(t, svc.Complete(context.Background(), task.ID, http.StatusOK,
 		json.RawMessage(`{"data":[{"b64_json":"`+b64+`"},{"b64_json":"not-base64!"}]}`)))
 	got, err := svc.Get(context.Background(), owner, task.ID)
@@ -559,7 +559,7 @@ func TestImageTaskServiceStorageFailureKeepsPartialUploadsForDelete(t *testing.T
 	stored, err := store.Get(context.Background(), task.ID)
 	require.NoError(t, err)
 	require.Equal(t, []string{"images/" + task.ID + "-0.png"}, stored.ObjectKeys)
-	require.Len(t, storage.saved, 4)
+	require.Len(t, storage.saved, 1)
 	require.NoError(t, svc.Delete(context.Background(), owner, task.ID))
 	require.Equal(t, stored.ObjectKeys, storage.deleted)
 	_, err = store.Get(context.Background(), task.ID)

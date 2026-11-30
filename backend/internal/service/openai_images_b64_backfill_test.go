@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -16,8 +19,9 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-// 8 字节 PNG 魔数足以让字节嗅探判定为 image/png。
-var b64BackfillPNGBytes = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
+func recorderImageClient(r *httpUpstreamRecorder) *http.Client {
+	return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) { return r.Do(req, "", 0, 0) })}
+}
 
 func b64BackfillImageResponse(status int, contentType string, payload []byte) *http.Response {
 	header := http.Header{}
@@ -57,7 +61,7 @@ func TestImagesURLToB64JSONEnabled(t *testing.T) {
 }
 
 func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
-	wantB64 := base64.StdEncoding.EncodeToString(b64BackfillPNGBytes)
+	wantB64 := base64.StdEncoding.EncodeToString(pngBytes)
 
 	tests := []struct {
 		name          string
@@ -72,7 +76,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "开关关闭时原样返回",
 			enabled:       false,
 			body:          `{"created":1,"data":[{"url":"https://cdn.example.com/a.png"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{""},
 			wantDownloads: 0,
 		},
@@ -80,7 +84,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "缺少 b64_json 且有 url 时下载回填并保留 url",
 			enabled:       true,
 			body:          `{"created":1,"data":[{"url":"https://cdn.example.com/a.png","revised_prompt":"a cat"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{wantB64},
 			wantDownloads: 1,
 		},
@@ -88,7 +92,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "b64_json 为空串时同样回填",
 			enabled:       true,
 			body:          `{"created":1,"data":[{"b64_json":"","url":"https://cdn.example.com/a.png"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{wantB64},
 			wantDownloads: 1,
 		},
@@ -96,7 +100,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "b64_json 已有值时不下载",
 			enabled:       true,
 			body:          `{"created":1,"data":[{"b64_json":"aW1n","url":"https://cdn.example.com/a.png"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{"aW1n"},
 			wantDownloads: 0,
 		},
@@ -104,7 +108,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "多项混合时只回填缺失项",
 			enabled:       true,
 			body:          `{"created":1,"data":[{"b64_json":"aW1n"},{"url":"https://cdn.example.com/b.png"},{"revised_prompt":"none"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{"aW1n", wantB64, ""},
 			wantDownloads: 1,
 		},
@@ -121,7 +125,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			enabled:       true,
 			parsed:        &OpenAIImagesRequest{ResponseFormat: "url"},
 			body:          `{"created":1,"data":[{"url":"https://cdn.example.com/a.png"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{""},
 			wantDownloads: 0,
 		},
@@ -145,7 +149,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "响应头未声明图片类型但字节嗅探为图片时回填",
 			enabled:       true,
 			body:          `{"created":1,"data":[{"url":"https://cdn.example.com/a"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "application/octet-stream", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "application/octet-stream", pngBytes)},
 			wantB64:       []string{wantB64},
 			wantDownloads: 1,
 		},
@@ -161,7 +165,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 			name:          "非 http(s) 协议的 url 不下载",
 			enabled:       true,
 			body:          `{"created":1,"data":[{"url":"ftp://cdn.example.com/a.png"}]}`,
-			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)},
+			upstream:      &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)},
 			wantB64:       []string{""},
 			wantDownloads: 0,
 		},
@@ -170,7 +174,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: tt.upstream}
-			got := svc.backfillOpenAIImagesB64JSON(context.Background(), b64BackfillAccount(tt.enabled), tt.parsed, []byte(tt.body))
+			got := svc.backfillImagesWithClient(t.Context(), b64BackfillAccount(tt.enabled), tt.parsed, []byte(tt.body), recorderImageClient(tt.upstream))
 			require.True(t, gjson.ValidBytes(got))
 			items := gjson.GetBytes(got, "data").Array()
 			require.Len(t, items, len(tt.wantB64))
@@ -196,7 +200,7 @@ func TestBackfillOpenAIImagesB64JSON(t *testing.T) {
 }
 
 func TestBackfillOpenAIImagesB64JSON_DownloadRequestShape(t *testing.T) {
-	upstream := &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)}
+	upstream := &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)}
 	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
 	account := b64BackfillAccount(true)
 	proxyID := int64(3)
@@ -204,23 +208,21 @@ func TestBackfillOpenAIImagesB64JSON_DownloadRequestShape(t *testing.T) {
 	account.Proxy = &Proxy{Protocol: "http", Host: "127.0.0.1", Port: 7890}
 
 	body := []byte(`{"created":1,"data":[{"url":"https://cdn.example.com/a.png?sig=abc"}]}`)
-	got := svc.backfillOpenAIImagesB64JSON(context.Background(), account, nil, body)
-	require.Equal(t, base64.StdEncoding.EncodeToString(b64BackfillPNGBytes), gjson.GetBytes(got, "data.0.b64_json").String())
+	got := svc.backfillImagesWithClient(context.Background(), account, nil, body, recorderImageClient(upstream))
+	require.Equal(t, base64.StdEncoding.EncodeToString(pngBytes), gjson.GetBytes(got, "data.0.b64_json").String())
 
 	require.Len(t, upstream.requests, 1)
 	req := upstream.requests[0]
 	require.Equal(t, http.MethodGet, req.Method)
 	require.Equal(t, "https://cdn.example.com/a.png?sig=abc", req.URL.String())
-	require.Equal(t, "http://127.0.0.1:7890", upstream.lastProxyURL)
+	require.Empty(t, req.Header.Get("Authorization"))
 	_, hasDeadline := req.Context().Deadline()
 	require.True(t, hasDeadline)
-	// 目的地与重定向各跳都必须解析到公网地址；重定向本身保持跟随。
-	require.True(t, HTTPUpstreamPublicHostsOnly(req.Context()))
-	require.False(t, HTTPUpstreamRedirectsDisabled(req.Context()))
+
 }
 
 func TestBackfillOpenAIImagesB64JSON_RejectsPrivateHosts(t *testing.T) {
-	upstream := &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)}
+	upstream := &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)}
 	cfg := &config.Config{}
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
 	svc := &OpenAIGatewayService{cfg: cfg, httpUpstream: upstream}
@@ -241,28 +243,34 @@ func TestBackfillOpenAIImagesB64JSON_RejectsPrivateHosts(t *testing.T) {
 		"http://[::ffff:127.0.0.1]/a.png",
 	} {
 		body := `{"created":1,"data":[{"url":"` + rawURL + `"}]}`
-		got := svc.backfillOpenAIImagesB64JSON(context.Background(), account, nil, []byte(body))
+		got := svc.backfillImagesWithClient(context.Background(), account, nil, []byte(body), recorderImageClient(upstream))
 		require.Equal(t, body, string(got), "url=%s", rawURL)
 	}
 	require.Empty(t, upstream.requests, "private destinations must never be requested")
 
 	// 同一配置下公网主机照常下载，证明拒绝依据是目的地而非协议。
-	got := svc.backfillOpenAIImagesB64JSON(context.Background(), account, nil, []byte(`{"created":1,"data":[{"url":"http://cdn.example.com/a.png"}]}`))
-	require.Equal(t, base64.StdEncoding.EncodeToString(b64BackfillPNGBytes), gjson.GetBytes(got, "data.0.b64_json").String())
+	got := svc.backfillImagesWithClient(context.Background(), account, nil, []byte(`{"created":1,"data":[{"url":"http://cdn.example.com/a.png"}]}`), recorderImageClient(upstream))
+	require.Equal(t, base64.StdEncoding.EncodeToString(pngBytes), gjson.GetBytes(got, "data.0.b64_json").String())
 	require.Len(t, upstream.requests, 1)
 }
 
 func TestIsBackfillImageContent(t *testing.T) {
-	webp := append([]byte("RIFF\x24\x00\x00\x00WEBPVP8 "), make([]byte, 8)...)
+	webp, err := base64.StdEncoding.DecodeString("UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQpbLUv/+BiOh/AAA=")
+	require.NoError(t, err)
+	var jpg, gifData bytes.Buffer
+	pic, err := png.Decode(bytes.NewReader(pngBytes))
+	require.NoError(t, err)
+	require.NoError(t, jpeg.Encode(&jpg, pic, nil))
+	require.NoError(t, gif.Encode(&gifData, pic, nil))
 	tests := []struct {
 		name string
 		data []byte
 		want bool
 	}{
-		{name: "png", data: b64BackfillPNGBytes, want: true},
-		{name: "jpeg", data: []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, want: true},
+		{name: "png", data: pngBytes, want: true},
+		{name: "jpeg", data: jpg.Bytes(), want: true},
 		{name: "webp", data: webp, want: true},
-		{name: "gif", data: []byte("GIF89a\x01\x00\x01\x00"), want: true},
+		{name: "gif", data: gifData.Bytes(), want: true},
 		{name: "bmp 不在允许列表", data: []byte("BM\x00\x00\x00\x00\x00\x00\x00\x00"), want: false},
 		{name: "ico 不在允许列表", data: []byte{0x00, 0x00, 0x01, 0x00, 0x01, 0x00}, want: false},
 		{name: "svg 文本", data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), want: false},
@@ -278,18 +286,18 @@ func TestIsBackfillImageContent(t *testing.T) {
 }
 
 func TestBackfillOpenAIImagesB64JSON_NonObjectBodies(t *testing.T) {
-	upstream := &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes)}
+	upstream := &httpUpstreamRecorder{resp: b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes)}
 	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
 	account := b64BackfillAccount(true)
 
 	for _, body := range []string{``, `not json`, `{"created":1}`, `{"created":1,"data":{}}`, `{"created":1,"data":[]}`, `{"created":1,"data":["x"]}`} {
-		got := svc.backfillOpenAIImagesB64JSON(context.Background(), account, nil, []byte(body))
+		got := svc.backfillImagesWithClient(context.Background(), account, nil, []byte(body), recorderImageClient(upstream))
 		require.Equal(t, body, string(got), "body=%q", body)
 	}
 	require.Empty(t, upstream.requests)
 }
 
-func TestOpenAIGatewayServiceForwardImages_APIKeyBackfillsB64JSONFromURL(t *testing.T) {
+func TestOpenAIGatewayServiceForwardImages_APIKeyBackfillsB64JSONFromDataURL(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	body := []byte(`{"model":"gpt-image-2","prompt":"draw a cat","size":"1024x1024"}`)
 
@@ -304,6 +312,7 @@ func TestOpenAIGatewayServiceForwardImages_APIKeyBackfillsB64JSONFromURL(t *test
 	parsed, err := svc.ParseOpenAIImagesRequest(c, body)
 	require.NoError(t, err)
 
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
 	upstream := &httpUpstreamRecorder{
 		responses: []*http.Response{
 			{
@@ -313,10 +322,9 @@ func TestOpenAIGatewayServiceForwardImages_APIKeyBackfillsB64JSONFromURL(t *test
 					"X-Request-Id": []string{"req_img_url"},
 				},
 				Body: io.NopCloser(strings.NewReader(
-					`{"created":1710000000,"data":[{"url":"https://cdn.example.com/cat.png","revised_prompt":"a cat"}],"usage":{"input_tokens":10,"output_tokens":20}}`,
+					`{"created":1710000000,"data":[{"url":"` + dataURL + `","revised_prompt":"a cat"}],"usage":{"input_tokens":10,"output_tokens":20}}`,
 				)),
 			},
-			b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes),
 		},
 	}
 	svc.httpUpstream = upstream
@@ -327,17 +335,12 @@ func TestOpenAIGatewayServiceForwardImages_APIKeyBackfillsB64JSONFromURL(t *test
 	require.Equal(t, 1, result.ImageCount)
 	require.False(t, result.Stream)
 
-	require.Len(t, upstream.requests, 2)
+	require.Len(t, upstream.requests, 1)
 	require.Equal(t, http.MethodPost, upstream.requests[0].Method)
-	require.Equal(t, "https://relay.example.com/v1/images/generations", upstream.requests[0].URL.String())
-	require.Equal(t, http.MethodGet, upstream.requests[1].Method)
-	require.Equal(t, "https://cdn.example.com/cat.png", upstream.requests[1].URL.String())
-	require.True(t, HTTPUpstreamPublicHostsOnly(upstream.requests[1].Context()))
-
 	require.Equal(t, http.StatusOK, rec.Code)
-	wantB64 := base64.StdEncoding.EncodeToString(b64BackfillPNGBytes)
+	wantB64 := base64.StdEncoding.EncodeToString(pngBytes)
 	require.Equal(t, wantB64, gjson.Get(rec.Body.String(), "data.0.b64_json").String())
-	require.Equal(t, "https://cdn.example.com/cat.png", gjson.Get(rec.Body.String(), "data.0.url").String())
+	require.Equal(t, dataURL, gjson.Get(rec.Body.String(), "data.0.url").String())
 	require.Equal(t, "a cat", gjson.Get(rec.Body.String(), "data.0.revised_prompt").String())
 	require.Equal(t, int64(1710000000), gjson.Get(rec.Body.String(), "created").Int())
 }
@@ -365,7 +368,7 @@ func TestOpenAIGatewayServiceForwardImages_APIKeyLeavesURLOnlyResponseWhenDisabl
 				Header:     http.Header{"Content-Type": []string{"application/json"}},
 				Body:       io.NopCloser(strings.NewReader(upstreamBody)),
 			},
-			b64BackfillImageResponse(http.StatusOK, "image/png", b64BackfillPNGBytes),
+			b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes),
 		},
 	}
 	svc.httpUpstream = upstream

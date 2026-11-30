@@ -8,7 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"slices"
+
 	"strings"
 	"sync"
 	"time"
@@ -657,25 +657,16 @@ func (s *ImageTaskService) Complete(ctx context.Context, id string, statusCode i
 	if uploader != nil {
 		var rewritten json.RawMessage
 		var err error
-		for attempt := 0; ; attempt++ {
-			var attemptKeys []string
-			rewritten, attemptKeys, err = uploader.RewriteWithKeys(ctx, id, result)
-			for _, key := range attemptKeys {
-				if !slices.Contains(keys, key) {
-					keys = append(keys, key)
-				}
+		attempt := 0
+		rewritten, keys, err = uploader.rewriteWithRetry(ctx, id, result, func(cause error) bool {
+			if attempt >= len(s.offloadBackoff) || ctx.Err() != nil {
+				return false
 			}
-			if err == nil {
-				break
-			}
-			if attempt >= len(s.offloadBackoff) {
-				break
-			}
-			logger.L().Warn("image_task.offload_retry", zap.String("task_id", id), zap.Int("attempt", attempt+1), zap.Error(err))
-			if sleepErr := s.sleep(ctx, s.offloadBackoff[attempt]); sleepErr != nil {
-				break
-			}
-		}
+			delay := s.offloadBackoff[attempt]
+			attempt++
+			logger.L().Warn("image_task.offload_retry", zap.String("task_id", id), zap.Int("attempt", attempt), zap.Error(cause))
+			return s.sleep(ctx, delay) == nil
+		})
 		if err != nil {
 			// 转存失败不回退存 base64，避免大 blob 撑爆 Redis：直接把任务标记为失败。
 			logger.L().Error("image_task.offload_failed", zap.String("task_id", id), zap.Error(err))
