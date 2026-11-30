@@ -1277,14 +1277,28 @@ defineExpose({
   background-color: var(--color-bg-selected-hover);
 }
 
-/* 固定列的分隔线只在确实可以横向滚动时显示（规格 7b）：靠滚动区一侧 1px，表头与表体连成一条 */
-.is-scrollable :deep(.sticky-col-left),
-.is-scrollable :deep(.sticky-col-left-second) {
-  box-shadow: inset -1px 0 0 var(--color-line-row);
+/* Frozen columns while the table can scroll sideways (spec 7b): no rule on their edge (a table keeps its horizontal
+   lines only), a soft shade off it over the cells that pass under, header and body in one (round 11 F2: the round-10
+   accounts shade, now every table's). The frozen cells are solid then, so nothing shows through them. ::after, as the
+   phone's touch strip on the actions column is its ::before. */
+.is-scrollable :deep(.sticky-col-left)::after,
+.is-scrollable :deep(.sticky-col-left-second)::after,
+.is-scrollable :deep(.sticky-col-right)::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  content: '';
+  pointer-events: none;
 }
-
-.is-scrollable :deep(.sticky-col-right) {
-  box-shadow: inset 1px 0 0 var(--color-line-row);
+.is-scrollable :deep(.sticky-col-left)::after,
+.is-scrollable :deep(.sticky-col-left-second)::after {
+  left: 100%;
+  background: linear-gradient(90deg, var(--dt-freeze-shade), transparent);
+}
+.is-scrollable :deep(.sticky-col-right)::after {
+  right: 100%;
+  background: linear-gradient(270deg, var(--dt-freeze-shade), transparent);
 }
 /* The scroll area itself takes keyboard focus while it scrolls sideways (scrollLabel): its ring is drawn inside. */
 .table-wrapper:focus-visible {
@@ -1389,7 +1403,7 @@ defineExpose({
 }
 /* Touch on a phone: the frozen right column starts with an 8px opaque strip that takes a tap, so a control scrolled
    half under it (an account's scheduling switch) stays 8px clear of "⋯" and a tap beside "⋯" cannot reach it
-   (step 2 acceptance, plan item 17). The strip carries the column's edge line. */
+   (step 2 acceptance, plan item 17). The column's shade starts past the strip. */
 @media (max-width: 767px) and (pointer: coarse) {
   .dt-layout-table :deep(.sticky-col-right)::before {
     position: absolute;
@@ -1400,11 +1414,8 @@ defineExpose({
     background: inherit;
     content: '';
   }
-  .is-scrollable :deep(.sticky-col-right) {
-    box-shadow: none;
-  }
-  .is-scrollable :deep(.sticky-col-right)::before {
-    box-shadow: inset 1px 0 0 var(--color-line-row);
+  .is-scrollable :deep(.sticky-col-right)::after {
+    right: calc(100% + 8px);
   }
 }
 /* Touch (pointer: coarse): rows at least 48px, the header 40px, a check box's hit area 40px (the box itself keeps
@@ -1460,6 +1471,15 @@ defineExpose({
 </style>
 
 <style>
+/* The frozen columns' edge shade per theme (round 10 strengths: light .1, dark .34 of the theme's shade colour). Unscoped
+   so the dark value is a whole selector, a class stronger than the light one. */
+.table-wrapper {
+  --dt-freeze-shade: rgba(var(--shade), 0.1);
+}
+:root.dark .table-wrapper {
+  --dt-freeze-shade: rgba(var(--shade), 0.34);
+}
+
 /* ==========================================================================
    终极悬浮滚动条防丢器 (Sledgehammer Override)
    绕过 style.css 中 `* { scrollbar-color: transparent }` 的全局悬停隐身诅咒！
