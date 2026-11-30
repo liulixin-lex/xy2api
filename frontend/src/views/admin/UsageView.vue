@@ -504,6 +504,8 @@ const usageQuery = () => JSON.stringify([usageList(), pagination.page])
 const usageAnswer = ref<{ list: string; query: string; filters: AdminUsageQueryParams; page: number; pageSize: number; rows: number; total: number } | null>(null)
 const liveUsage = useLiveTable<AdminUsageLog>({
   getId: usageRowId,
+  // Read-only records whose nested values are only replaced whole (round 11, G4): reactive by top-level field.
+  shallowRows: true,
   fetchPage: async (signal) => {
     // The stats run only after an active list load succeeds: its failure means the current filter's stats are not
     // asked. The 5 s membership check uses the same request but starts no stats, so its failure says nothing about

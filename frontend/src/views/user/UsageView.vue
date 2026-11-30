@@ -270,7 +270,7 @@
  * list paper (usage and, when the site allows, error requests; columns; the request drawer). Every filter is the
  * page's as before; below 1024px the filters sit in the list's bottom sheet.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -330,7 +330,9 @@ const route = useRoute()
 
 const REFRESH_MS = 30_000
 const usageStats = ref<UsageStatsResponse | null>(null)
-const usageLogs = ref<UsageLog[]>([])
+// Rows are read-only and only ever replaced as a page (round 11, G4): not deeply reactive, so a page of 100 renders
+// without a proxy for each record and each nested object it reads.
+const usageLogs = shallowRef<UsageLog[]>([])
 const trendData = ref<TrendDataPoint[]>([])
 const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 const requestedModelStats = ref<ModelStat[]>([])

@@ -31,6 +31,7 @@
         :data="data"
         :row-key="rowKey"
         :row-class="rowClass"
+        reuse-rows
         :dimmed="dimmed"
         :loading="loading"
         :server-side-sort="serverSideSort"
@@ -373,7 +374,7 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="relative rounded text-xs font-medium text-primary-600 underline decoration-dashed underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
-              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
+              :aria-label="wordWith('usage.requestDetail.open', 'time', formatListDateTime(value))"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
             >{{ word('usage.requestDetail.button') }}</button>
@@ -384,7 +385,7 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="usage-detail-quiet"
-              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
+              :aria-label="wordWith('usage.requestDetail.open', 'time', formatListDateTime(value))"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
             ></button>
@@ -405,7 +406,7 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(row.created_at) })"
+              :aria-label="wordWith('usage.requestDetail.open', 'time', formatListDateTime(row.created_at))"
               :title="word('usage.requestDetail.button')"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
@@ -521,7 +522,7 @@
 
 <script setup lang="ts">
 import { useClipboard } from '@/composables/useClipboard'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatListDateTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import {
@@ -649,6 +650,17 @@ function word(key: string): string {
   let found = words.get(key)
   if (found === undefined) words.set(key, (found = t(key)))
   return found
+}
+/**
+ * A word with one named parameter (every row's detail button names its time): translated once with a marker in the
+ * parameter's place, then each row puts its value there (round 11, G4: 100 such translations a sort or page).
+ */
+function wordWith(key: string, param: string, value: string): string {
+  const words = wordMap.value
+  const id = `${key}\uE000${param}`
+  let shape = words.get(id)
+  if (shape === undefined) words.set(id, (shape = t(key, { [param]: '\uE000' })))
+  return shape.split('\uE000').join(value)
 }
 
 const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
@@ -819,6 +831,16 @@ const hideTokenTooltip = () => {
   tokenTooltipVisible.value = false
   tokenTooltipData.value = null
 }
+
+// The table reuses its rows (round 11, G4): after a sort, a page or new rows, the icon a tip was shown for may hold
+// another record, so the tips go; pointing at an icon again shows its record's.
+watch(
+  () => props.data,
+  () => {
+    if (tooltipVisible.value) hideTooltip()
+    if (tokenTooltipVisible.value) hideTokenTooltip()
+  }
+)
 </script>
 
 <style>
