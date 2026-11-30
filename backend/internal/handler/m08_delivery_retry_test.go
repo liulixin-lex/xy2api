@@ -42,7 +42,7 @@ func TestM08RecoveryReceiver(t *testing.T) {
 				resp, err := client.Do(req)
 				require.NoError(t, err)
 				_, _ = io.Copy(io.Discard, resp.Body)
-				resp.Body.Close()
+				_ = resp.Body.Close()
 				got = resp.StatusCode
 				if got == 200 {
 					break

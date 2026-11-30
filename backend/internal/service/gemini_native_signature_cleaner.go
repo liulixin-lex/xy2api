@@ -54,15 +54,15 @@ func rewriteGeminiPartSignatures(body []byte, fillMissing bool) []byte {
 				continue
 			}
 			if sig.Exists() {
-				out.Write(body[end:sig.Index])
-				out.WriteString(replacement)
+				_, _ = out.Write(body[end:sig.Index])
+				_, _ = out.WriteString(replacement)
 				end = sig.Index + len(sig.Raw)
 			} else {
 				// A functionCall part already has at least one member.
 				closeBrace := part.Index + len(part.Raw) - 1
-				out.Write(body[end:closeBrace])
-				out.WriteString(`,"thoughtSignature":`)
-				out.WriteString(replacement)
+				_, _ = out.Write(body[end:closeBrace])
+				_, _ = out.WriteString(`,"thoughtSignature":`)
+				_, _ = out.WriteString(replacement)
 				end = closeBrace
 			}
 		}
@@ -70,6 +70,6 @@ func rewriteGeminiPartSignatures(body []byte, fillMissing bool) []byte {
 	if end == 0 {
 		return body
 	}
-	out.Write(body[end:])
+	_, _ = out.Write(body[end:])
 	return out.Bytes()
 }

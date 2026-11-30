@@ -120,6 +120,11 @@ func imageAssetGET(ctx context.Context, client *http.Client, raw string, headers
 		if len(via) >= 10 {
 			return errors.New("too many image redirects")
 		}
+		if client.CheckRedirect != nil {
+			if err := client.CheckRedirect(next, via); err != nil {
+				return err
+			}
+		}
 		if err := check(next.URL); err != nil {
 			return err
 		}
@@ -136,15 +141,14 @@ func imageAssetGET(ctx context.Context, client *http.Client, raw string, headers
 			keep = keep && sameOrigin(hop.URL)
 		}
 		if !keep {
-			next.Header = make(http.Header)
+			// Rebuild an empty public header set after the custom callback.
+			next.Header = make(http.Header) // #nosec G119 -- drops every credential/header across origins; never copies prior headers.
 			next.Header.Set("Accept", "image/*")
-		}
-		if client.CheckRedirect != nil {
-			return client.CheckRedirect(next, via)
+			next.Host = ""
 		}
 		return nil
 	}
-	resp, err := clone.Do(r)
+	resp, err := doObservedHTTP(&clone, r, "image_asset")
 	if err != nil {
 		return nil, fmt.Errorf("image download failed: %w", errors.Unwrap(err))
 	}

@@ -1626,7 +1626,7 @@ func validImagePointerID(id string) bool {
 		return false
 	}
 	for _, ch := range id {
-		if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
+		if (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') && ch != '-' && ch != '_' {
 			return false
 		}
 	}
@@ -1671,7 +1671,7 @@ func fetchOpenAIImageDownloadURL(
 			lastErr = err
 		} else if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			raw, readErr := readUpstreamResponseBodyLimited(resp.Body, openAIImageMaxDownloadBytes)
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			if readErr != nil {
 				return "", readErr
 			}
@@ -1731,7 +1731,7 @@ func downloadOpenAIImageBytes(ctx context.Context, client *http.Client, headers 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, newOpenAIImageStatusError(&req.Response{Response: resp}, "download image bytes failed", errorBodyReadLimit)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	data, err := readUpstreamResponseBodyLimited(resp.Body, openAIImageMaxDownloadBytes)
 	if err != nil {
 		return nil, err

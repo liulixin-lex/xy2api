@@ -1430,6 +1430,7 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 
 	var resp *http.Response
 	inPlaceRetries := 0
+	signatureRepaired := false
 	for attempt := 1; attempt <= geminiMaxRetries; attempt++ {
 		upstreamReq, idHeader, err := buildReq(attemptGuard.ctx)
 		if err != nil {
@@ -1479,6 +1480,22 @@ func (s *GeminiMessagesCompatService) ForwardNative(ctx context.Context, c *gin.
 			break
 		} else {
 			resp = rebuilt
+		}
+
+		// Preserve same-source signatures on the first send. An explicit
+		// provider rejection permits at most one Part-only repair before output.
+		if action != "countTokens" && resp.StatusCode == http.StatusBadRequest && !signatureRepaired {
+			respBody := s.readUpstreamErrorBody(resp)
+			_ = resp.Body.Close()
+			next, changed := rejectedGeminiNativeSignatureRepair(body, respBody)
+			if changed && attempt < geminiMaxRetries && !openAIStreamClientOutputStarted(c, false) &&
+				attemptGuard.ctx.Err() == nil && geminiInPlaceRetryAllowed(attemptGuard.ctx, &inPlaceRetries) {
+				body = next
+				signatureRepaired = true
+				resilience.RecordConversionNotices(ctx, apicompat.ConversionNotice{Field: "contents.parts.thoughtSignature", Action: "map"})
+				continue
+			}
+			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 		}
 
 		if resp.StatusCode >= 400 && s.shouldRetryGeminiUpstreamError(account, resp.StatusCode) {
@@ -2537,7 +2554,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 
 				if openToolIndex < 0 {
 					toolBlock := geminiToolUseBlock(fc, name, map[string]any{})
-					openToolID = toolBlock["id"].(string)
+					openToolID, _ = toolBlock["id"].(string)
 					openToolIndex = nextBlockIndex
 					openToolName = name
 					nextBlockIndex++

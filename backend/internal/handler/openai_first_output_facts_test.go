@@ -27,6 +27,14 @@ type ownerFactsCache struct {
 	service.OpenAIStickyVersionedCache
 }
 
+func (c *ownerFactsCache) GetSessionAccountID(ctx context.Context, group int64, key string) (int64, error) {
+	// This fixture proves a warm session owner, not a separate response affinity.
+	if strings.HasPrefix(key, "openai:response:") {
+		return 0, service.ErrStickySessionNotFound
+	}
+	return c.capturePinnedCache.GetSessionAccountID(ctx, group, key)
+}
+
 func (c *ownerFactsCache) GetSessionBinding(context.Context, int64, string) (service.StickySessionBinding, error) {
 	return service.StickySessionBinding{AccountID: c.owner, Generation: "g1"}, nil
 }
@@ -103,6 +111,9 @@ func TestOwnerCutoffFromHTTPIngress(t *testing.T) {
 				return nil, req.Context().Err()
 			}}
 			h, _, router := captureFixture(t, account, up, captureOptions{repo: repo, cache: &ownerFactsCache{capturePinnedCache: capturePinnedCache{owner: account.ID}}})
+			if tc.name == "chat_continuation" {
+				require.NoError(t, h.gatewayService.BindOpenAIHTTPResponseOwner(context.Background(), 4201, "resp_continuation", 1701, 1801))
+			}
 			previous := service.Resilience()
 			rt := service.ProvideResilienceService(nil, ownerFactsStore{}, nil, nil, repo, nil, nil, &service.GatewayService{}, h.gatewayService)
 			t.Cleanup(func() { rt.Stop(); service.SetResilienceInstance(previous) })

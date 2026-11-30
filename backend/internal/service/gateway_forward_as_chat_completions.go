@@ -523,6 +523,9 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 
 	// Finalize both state machines, then the [DONE] marker.
 	finalizeStream := func() []string {
+		if firstConversionFailure(anthState.Err(), bridgeRestorer.Err(), ccState.Err()) != nil {
+			return nil
+		}
 		if !stream.sawStop || stream.sawFailure {
 			apicompat.FinalizeResponsesChatStreamWithTerminal(ccState, false)
 			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", "Upstream stream ended without a terminal event", nil)
@@ -531,6 +534,9 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		var frames []string
 		for _, resEvt := range m7RestoreBridgeEvents(apicompat.FinalizeAnthropicResponsesStreamWithBridgeOptions(anthState, opts), bridgeRestorer) {
 			frames = append(frames, chunkFrames(&resEvt, false)...)
+		}
+		if firstConversionFailure(anthState.Err(), bridgeRestorer.Err(), ccState.Err()) != nil {
+			return nil
 		}
 		for _, chunk := range apicompat.FinalizeResponsesChatStreamWithTerminal(ccState, stream.sawStop && !stream.sawFailure) {
 			if sse, err := apicompat.ChatChunkToSSE(chunk); err == nil {
@@ -559,6 +565,9 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		convert:                processAnthropicEvent,
 		terminalMappingHandled: opts.Bridge != nil,
 		conversionError: func() error {
+			if err := bridgeRestorer.Err(); err != nil {
+				return err
+			}
 			if err := anthState.Err(); err != nil {
 				return err
 			}

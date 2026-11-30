@@ -564,14 +564,18 @@ func TestFCOE2EWSHTTPBridgeTurnReplay(t *testing.T) {
 	}
 	// Reading captures after handler completion also synchronizes the transport
 	// recorder; no sleeps or polling are needed to inspect either turn.
-	require.Len(t, up.bodies, 4, "each turn has an independent same-account replay")
-	for _, pair := range [][2]int{{0, 1}, {2, 3}} {
-		requireFCOE2ERewrite(t, up.bodies[pair[0]], up.bodies[pair[1]], 1, "browser_info", fcoE2EOutput)
-		require.Equal(t, up.accounts[0], up.accounts[pair[1]])
-	}
+	require.Len(t, up.bodies, 3)
+	requireFCOE2ERewrite(t, up.bodies[0], up.bodies[1], 1, "browser_info", fcoE2EOutput)
+	require.Equal(t, up.accounts[0], up.accounts[1])
+	require.Equal(t, up.accounts[0], up.accounts[2])
 	require.False(t, gjson.GetBytes(up.bodies[2], "previous_response_id").Exists())
-	require.Len(t, gjson.GetBytes(up.bodies[2], "input").Array(), 3)
-	require.Equal(t, "follow-up question", gjson.GetBytes(up.bodies[2], "input.2.content").String())
+	input := gjson.GetBytes(up.bodies[2], "input").Array()
+	require.Len(t, input, 4)
+	require.JSONEq(t, gjson.GetBytes(up.bodies[1], "input.0").Raw, input[0].Raw)
+	require.JSONEq(t, gjson.GetBytes(up.bodies[1], "input.1").Raw, input[1].Raw)
+	require.Equal(t, "assistant", input[2].Get("role").Str)
+	require.Equal(t, "fixture answer", input[2].Get("content.0.text").Str)
+	require.Equal(t, "follow-up question", input[3].Get("content").Str)
 	require.Len(t, audit.snapshotCalls(), 2)
 	require.Equal(t, []string{"first_turn", "subsequent_turn"}, []string{audit.snapshotCalls()[0].stage, audit.snapshotCalls()[1].stage})
 	require.Equal(t, []string{strings.Join(strings.Fields("hello "+fcoE2EWrapped("browser_info", fcoE2EOutput)), " "), "follow-up question"}, audit.snapshotKeywords())

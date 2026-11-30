@@ -462,50 +462,6 @@ func bridgeConversionError(field string, err error) error {
 	return &UpstreamConversionError{Field: field, Reason: fmt.Sprint(err), SourceProtocol: "chat"}
 }
 
-func restoreBridgeRawValue(value any, names *BridgeToolNameMap) bool {
-	if names == nil {
-		return false
-	}
-	changed := false
-	switch v := value.(type) {
-	case []any:
-		for _, child := range v {
-			changed = restoreBridgeRawValue(child, names) || changed
-		}
-	case map[string]any:
-		typ := stringValue(v["type"])
-		if typ == "function_call" || typ == "custom_tool_call" {
-			if id, ok := names.Reverse[stringValue(v["name"])]; ok {
-				v["name"] = id.Name
-				if id.Namespace != "" {
-					v["namespace"] = id.Namespace
-				} else {
-					delete(v, "namespace")
-				}
-				if id.Kind == "tool_search" {
-					v["type"] = "tool_search_call"
-					v["execution"] = "client"
-					v["arguments"] = json.RawMessage(toolSearchCallArgumentsJSON(rawObjectString(v["arguments"])))
-					retypeResponsesToolCallItemID(v, "tool_search_call")
-					delete(v, "name")
-					delete(v, "namespace")
-				}
-				if id.Kind == "custom" && typ == "function_call" {
-					v["type"] = "custom_tool_call"
-					retypeResponsesToolCallItemID(v, "custom_tool_call")
-					v["input"] = extractCustomToolCallInput(rawObjectString(v["arguments"]))
-					delete(v, "arguments")
-				}
-				changed = true
-			}
-		}
-		for _, child := range v {
-			changed = restoreBridgeRawValue(child, names) || changed
-		}
-	}
-	return changed
-}
-
 func bridgeChatNameIndexes(names *BridgeToolNameMap) (map[string]bool, map[string]bool, map[string]NamespacedToolName) {
 	custom, functions := make(map[string]bool), make(map[string]bool)
 	namespaces := make(map[string]NamespacedToolName)

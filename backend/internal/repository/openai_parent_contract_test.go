@@ -36,9 +36,10 @@ func TestOpenAIParentReaderAuthority(t *testing.T) {
 	ctx := context.Background()
 	fixture := miniredis.RunT(t)
 	db := redis.NewClient(&redis.Options{Addr: fixture.Addr()})
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	cache := NewGatewayCache(db)
-	s := service.NewOpenAIWSStateStore(cache).(parentTestStore)
+	s, ok := service.NewOpenAIWSStateStore(cache).(parentTestStore)
+	require.True(t, ok)
 	owner := parentOwner
 	parentTestBind(t, s, "resp_old", owner)
 	owner.Key++
@@ -99,10 +100,14 @@ func TestOpenAIParentThreeBuilds(t *testing.T) {
 		}
 		db = redis.NewClient(&redis.Options{Network: "unix", Addr: filepath.Join(dir, "redis.sock")})
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	ctx := context.Background()
 	cache := NewGatewayCache(db)
-	newStore := func() parentTestStore { return service.NewOpenAIWSStateStore(cache).(parentTestStore) }
+	newStore := func() parentTestStore {
+		s, ok := service.NewOpenAIWSStateStore(cache).(parentTestStore)
+		require.True(t, ok)
+		return s
+	}
 	s := newStore()
 	owner := parentOwner
 	rotated := owner

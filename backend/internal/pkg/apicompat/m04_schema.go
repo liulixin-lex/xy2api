@@ -500,7 +500,7 @@ func (s *ToolDeliverySchema) matches(v any, work *int) (bool, error) {
 	case bool:
 		kind = "boolean"
 	}
-	if s.types != nil && !s.types[kind] && !(kind == "integer" && s.types["number"]) {
+	if s.types != nil && !s.types[kind] && (kind != "integer" || !s.types["number"]) {
 		return false, nil
 	}
 	for _, c := range s.constants {

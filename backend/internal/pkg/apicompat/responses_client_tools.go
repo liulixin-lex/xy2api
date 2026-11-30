@@ -986,7 +986,12 @@ func (r *ResponsesClientToolStreamRestorer) validateCall(call *responsesClientTo
 	return r.err == nil
 }
 
-func (r *ResponsesClientToolStreamRestorer) Err() error { return r.err }
+func (r *ResponsesClientToolStreamRestorer) Err() error {
+	if r == nil {
+		return nil
+	}
+	return r.err
+}
 
 func (r *ResponsesClientToolStreamRestorer) callFor(event ResponsesStreamEvent) *responsesClientToolStreamCall {
 	found := r.calls[event.ItemID]

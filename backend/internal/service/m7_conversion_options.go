@@ -18,6 +18,7 @@ func m7ConversionOptions(ctx context.Context) apicompat.ConversionOptions {
 // Each API-key bridge keeps one mutable identity table for its entire attempt.
 func m7BridgeConversionOptions(ctx context.Context, account *Account) apicompat.ConversionOptions {
 	opts := m7ConversionOptions(ctx)
+	opts.ToolArgumentSchemas = make(map[string]*apicompat.ToolDeliverySchema)
 	if account != nil && account.Type == AccountTypeAPIKey && account.Platform != PlatformGrok {
 		opts.Bridge = &apicompat.BridgeOptions{Enabled: true}
 	}
@@ -31,7 +32,12 @@ func m7SelectedConversionOptions(options []apicompat.ConversionOptions) apicompa
 	return apicompat.ConversionOptions{}
 }
 
-func m7ResponsesToAnthropicRequest(req *apicompat.ResponsesRequest, opts apicompat.ConversionOptions) (*apicompat.AnthropicRequest, error) {
+func m7ResponsesToAnthropicRequest(req *apicompat.ResponsesRequest, opts apicompat.ConversionOptions) (result *apicompat.AnthropicRequest, resultErr error) {
+	defer func() {
+		if resultErr == nil {
+			resultErr = apicompat.BindAnthropicProjectedSchemas(req, result, opts)
+		}
+	}()
 	if opts.Bridge == nil {
 		return apicompat.ResponsesToAnthropicRequest(req)
 	}

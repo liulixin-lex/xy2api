@@ -11,6 +11,13 @@ import (
 type openAIHTTPParentContextKey struct{}
 type openAIHTTPParentRefreshContextKey struct{}
 
+const openAIHTTPParentAliasContextKey = "xy_authorized_parent_alias"
+
+type openAIHTTPParentAlias struct {
+	from, to string
+	account  int64
+}
+
 // WithOpenAIHTTPParentContext accepts only a parent obtained from the trusted
 // store after authentication. No public header or request field creates it.
 func WithOpenAIHTTPParentContext(ctx context.Context, parent *OpenAIHTTPParent) context.Context {
@@ -55,19 +62,23 @@ func validateOpenAIHTTPParentRoute(ctx context.Context, c *gin.Context, account 
 	_, model := resolveOpenAIForwardMappedModels(account, gjson.GetBytes(body, "model").String(), isOpenAIResponsesCompactPath(c))
 	if len(finalModel) > 0 {
 		model = finalModel[0]
-		if refresh, ok := ctx.Value(openAIHTTPParentRefreshContextKey{}).(func(context.Context) (*OpenAIHTTPParent, error)); ok {
-			fresh, err := refresh(ctx)
-			if err != nil || fresh == nil {
+		pointer := strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String())
+		if pointer == "" {
+			failure := NewHTTPContinuationUnsupportedError()
+			WriteHTTPContinuationError(c, nil, failure)
+			return failure
+		}
+		if pointer != parent.record.ID {
+			var value any
+			if c != nil {
+				value, _ = c.Get(openAIHTTPParentAliasContextKey)
+			}
+			alias, ok := value.(openAIHTTPParentAlias)
+			if !ok || account == nil || alias.account != account.ID || alias.from != parent.record.ID || alias.to != pointer {
 				failure := NewHTTPContinuationOwnerMismatchError()
 				WriteHTTPContinuationError(c, nil, failure)
 				return failure
 			}
-			parent = fresh
-		}
-		if strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) == "" {
-			failure := NewHTTPContinuationUnsupportedError()
-			WriteHTTPContinuationError(c, nil, failure)
-			return failure
 		}
 	}
 	if !parent.MatchRoute(OpenAIHTTPParentRouteForAccount(account, model)) {

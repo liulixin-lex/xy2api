@@ -36,6 +36,12 @@ func (s *GatewayService) ForwardAsResponses(
 	body []byte,
 	parsed *ParsedRequest,
 ) (result *ForwardResult, err error) {
+	if err := validateProviderResourceBridge(c, body); err != nil {
+		return nil, err
+	}
+	if err := validateOpenAIResponsesBridgeState(c, body); err != nil {
+		return nil, err
+	}
 	ctx = WithFinalReasoningEffortRequest(ctx, body)
 	opts := m7BridgeConversionOptions(ctx, account)
 	defer func() { copyAnthropicUpstreamTarget(ctx, err) }()
@@ -166,6 +172,14 @@ func (s *GatewayService) ForwardAsResponses(
 	if err != nil {
 		return nil, fmt.Errorf("build upstream request: %w", err)
 	}
+	// Bind client-call authority to this attempt's final wire declarations.
+	var forwardedTools struct {
+		Tools []apicompat.AnthropicTool `json:"tools"`
+	}
+	if err := json.Unmarshal(forwardedBody, &forwardedTools); err != nil {
+		return nil, fmt.Errorf("read forwarded Anthropic tools: %w", err)
+	}
+	opts.AnthropicToolDeclarations = apicompat.NewAnthropicToolDeclarations(forwardedTools.Tools)
 	// Bill the final Anthropic effort after conversion and account normalization.
 	// For example, OpenAI xhigh is forwarded as output_config.effort=max.
 	reasoningEffort := NormalizeClaudeOutputEffort(gjson.GetBytes(forwardedBody, "output_config.effort").String())
@@ -640,6 +654,7 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		}
 	}
 
+	var restorationErr error
 	// processEvent converts a single parsed Anthropic SSE event into the
 	// Responses SSE frames for the client.
 	processEvent := func(event *apicompat.AnthropicStreamEvent) []string {
@@ -665,7 +680,8 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 					zap.Error(err),
 					zap.String("request_id", requestID),
 				)
-				continue
+				restorationErr = err
+				return nil
 			}
 			payload = reverseToolNamesIfPresent(c, payload)
 			payloads, _, err := clientToolRestorer.RestoreEvent(payload)
@@ -674,7 +690,8 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 					zap.Error(err),
 					zap.String("request_id", requestID),
 				)
-				continue
+				restorationErr = err
+				return nil
 			}
 			for _, restored := range payloads {
 				eventType := gjson.GetBytes(restored, "type").String()
@@ -685,13 +702,24 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 	}
 
 	finalizeStream := func() []string {
+		if restorationErr != nil || clientToolRestorer.Err() != nil || state.Err() != nil {
+			return nil
+		}
 		var frames []string
 		for _, evt := range apicompat.FinalizeAnthropicResponsesStreamWithBridgeOptions(state, opts) {
-			sse, err := apicompat.ResponsesEventToSSE(evt)
+			payload, err := json.Marshal(evt)
 			if err != nil {
-				continue
+				restorationErr = err
+				return nil
 			}
-			frames = append(frames, string(reverseToolNamesIfPresent(c, []byte(sse))))
+			payloads, _, err := clientToolRestorer.RestoreEvent(reverseToolNamesIfPresent(c, payload))
+			if err != nil {
+				restorationErr = err
+				return nil
+			}
+			for _, restored := range payloads {
+				frames = append(frames, fmt.Sprintf("event: %s\ndata: %s\n\n", gjson.GetBytes(restored, "type").String(), restored))
+			}
 		}
 		return frames
 	}
@@ -713,7 +741,15 @@ func (s *GatewayService) handleResponsesStreamingResponse(
 		convert:                func(event *apicompat.AnthropicStreamEvent, _ string, _ bool) []string { return processEvent(event) },
 		finalize:               finalizeStream,
 		terminalMappingHandled: opts.Bridge != nil,
-		conversionError:        state.Err,
+		conversionError: func() error {
+			if restorationErr != nil {
+				return restorationErr
+			}
+			if err := clientToolRestorer.Err(); err != nil {
+				return err
+			}
+			return state.Err()
+		},
 		failure: func(source []byte) []string {
 			return gatewayResponsesFailedFrames(stream.ctx(), state, originalModel, source)
 		},

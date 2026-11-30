@@ -87,7 +87,7 @@ func (u *twoHopTransport) Do(req *http.Request, proxy string, accountID int64, c
 		return nil, fmt.Errorf("unexpected fixture destination %s", req.URL.Redacted())
 	}
 	b, err := io.ReadAll(req.Body)
-	req.Body.Close()
+	_ = req.Body.Close()
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +128,7 @@ func TestUnifiedTwoHopPinnedIngress(t *testing.T) {
 		t.Helper()
 		r, err := client.Get(counter.String())
 		require.NoError(t, err)
-		defer r.Body.Close()
+		defer func() { _ = r.Body.Close() }()
 		require.Equal(t, 200, r.StatusCode)
 		b, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
@@ -209,7 +209,7 @@ func TestUnifiedTwoHopPinnedIngress(t *testing.T) {
 			start, outer, health := count(t), up.sends.Load(), accounts.healthWrites.Load()
 			reply, err := client.Do(req)
 			require.NoError(t, err)
-			defer reply.Body.Close()
+			defer func() { _ = reply.Body.Close() }()
 			out, err := io.ReadAll(reply.Body)
 			require.NoError(t, err)
 			provider := count(t) - start

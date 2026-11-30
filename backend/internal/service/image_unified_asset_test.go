@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -255,7 +257,7 @@ func TestImageUnifiedDownloadControls(t *testing.T) {
 	})}
 	resp, err := imageAssetGET(t.Context(), client, "https://first.example/a", http.Header{"Authorization": {"Bearer fixture"}, "Cookie": {"fixture=1"}, "X-Asset-Key": {"fixture"}}, nil)
 	require.NoError(t, err)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	require.Equal(t, 2, calls)
 	dialCalls := 0
 	dial := func(_ context.Context, _, addr string) (net.Conn, error) {
@@ -299,5 +301,205 @@ func TestImageUnifiedFallbackAndBudgets(t *testing.T) {
 		u := NewImageResultUploader(&fakeImageStorage{}, "", 0, nil)
 		_, err := u.Rewrite(t.Context(), "id", json.RawMessage(body))
 		require.Error(t, err)
+	}
+}
+
+// A configured callback may tighten redirects, but cannot undo the final
+// destination and credential checks performed immediately before transport.
+func TestImageUnifiedRedirectCallbackCannotBypassControls(t *testing.T) {
+	for _, tc := range []struct{ name, rewrite string }{
+		{"private destination", "https://127.0.0.1/asset"},
+		{"downgrade", "http://second.example/asset"},
+		{"userinfo", "https://fixture:secret@second.example/asset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sends, callbacks := 0, 0
+			client := &http.Client{
+				Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					sends++
+					response := b64BackfillImageResponse(http.StatusFound, "", nil)
+					response.Header.Set("Location", "https://second.example/asset")
+					return response, nil
+				}),
+				CheckRedirect: func(next *http.Request, _ []*http.Request) error {
+					callbacks++
+					u, err := url.Parse(tc.rewrite)
+					if err != nil {
+						return err
+					}
+					next.URL = u
+					return nil
+				},
+			}
+			response, err := imageAssetGET(t.Context(), client, "https://first.example/asset", nil, nil)
+			require.Error(t, err)
+			require.Nil(t, response)
+			require.Equal(t, 1, callbacks)
+			require.Equal(t, 1, sends)
+		})
+	}
+	t.Run("credentials cannot return after crossing origin", func(t *testing.T) {
+		sends, callbacks := 0, 0
+		client := &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				sends++
+				if sends == 1 {
+					require.Equal(t, "Bearer original-fixture", r.Header.Get("Authorization"))
+				} else {
+					for _, header := range []string{"Authorization", "Cookie", "X-Asset-Key", "Referer"} {
+						require.Empty(t, r.Header.Get(header), header)
+					}
+					require.Empty(t, r.Host)
+					require.Equal(t, "image/*", r.Header.Get("Accept"))
+				}
+				if sends < 3 {
+					response := b64BackfillImageResponse(http.StatusTemporaryRedirect, "", nil)
+					destination := "https://second.example/p%2Fn?sig=fixture"
+					if sends == 2 {
+						destination = "https://first.example/back"
+					}
+					response.Header.Set("Location", destination)
+					return response, nil
+				}
+				return b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes), nil
+			}),
+			CheckRedirect: func(next *http.Request, _ []*http.Request) error {
+				callbacks++
+				next.Host = "credential-origin.example"
+				next.Header.Set("Authorization", "Bearer callback-fixture")
+				next.Header.Set("Cookie", "fixture=1")
+				next.Header.Set("X-Asset-Key", "fixture")
+				next.Header.Set("Referer", "https://first.example/secret")
+				return nil
+			},
+		}
+		response, err := imageAssetGET(t.Context(), client, "https://first.example/asset", http.Header{"Authorization": {"Bearer original-fixture"}}, nil)
+		require.NoError(t, err)
+		require.NoError(t, response.Body.Close())
+		require.Equal(t, 3, sends)
+		require.Equal(t, 2, callbacks)
+	})
+	t.Run("stricter caller policy stays effective", func(t *testing.T) {
+		sends := 0
+		rejected := errors.New("fixture redirect policy")
+		client := &http.Client{
+			Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				sends++
+				response := b64BackfillImageResponse(http.StatusFound, "", nil)
+				response.Header.Set("Location", "https://first.example/next")
+				return response, nil
+			}),
+			CheckRedirect: func(*http.Request, []*http.Request) error { return rejected },
+		}
+		_, err := imageAssetGET(t.Context(), client, "https://first.example/asset", nil, nil)
+		require.ErrorIs(t, err, rejected)
+		require.Equal(t, 1, sends)
+	})
+}
+
+func TestImageUnifiedGIFWebPAssetOutcome(t *testing.T) {
+	fixture := func(s string) []byte {
+		t.Helper()
+		b, err := base64.StdEncoding.DecodeString(s)
+		require.NoError(t, err)
+		return b
+	}
+	gif := fixture("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAkQBADs=")
+	// The image descriptor follows the two-entry global palette at byte 19.
+	gifFrame := gif[19 : len(gif)-1]
+	gifAnimation := append(bytes.Clone(gif[:len(gif)-1]), gif[19:]...)
+	badGIFPixels := bytes.Clone(gifAnimation)
+	badGIFPixels[len(badGIFPixels)-4] = 0xff
+	tooManyGIFFrames := append(bytes.Clone(gif[:19]), bytes.Repeat(gifFrame, maxAssetFrames+1)...)
+	tooManyGIFFrames = append(tooManyGIFFrames, 0x3b)
+
+	// Two 2x2 solid-color PNGs, encoded by cwebp and img2webp. The
+	// animation contains two ANMF chunks with independently coded images.
+	lossy := fixture("UklGRjwAAABXRUJQVlA4IDAAAADQAQCdASoCAAIAAgA0JaACdLoB+AADsAD+8MQL/yC5YXXI1/8gP+QH/ID/+PIAAAA=")
+	lossless := fixture("UklGRhwAAABXRUJQVlA4TA8AAAAvAUAAAAcQ/Y/+ByKi/wEA")
+	alpha := fixture("UklGRlgAAABXRUJQVlA4WAoAAAAQAAAAAQAAAQAAQUxQSAUAAAAAf39/fwBWUDggLAAAAJABAJ0BKgIAAgACADQloAJ0ugADmAD++ZNv/5Af/5Af/5Af/yA/4hd7IDAA")
+	animation := fixture("UklGRoQAAABXRUJQVlA4WAoAAAASAAAAAQAAAQAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMDwAAAC8BQAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAEAAAEAAGQAAAJWUDhMDwAAAC8BQAAQBxDR//4FIqL/AQA=")
+
+	// Repair the outer RIFF length when isolating a malformed inner chunk.
+	riff := func(b []byte) []byte {
+		out := bytes.Clone(b)
+		binary.LittleEndian.PutUint32(out[4:8], uint32(len(out)-8))
+		return out
+	}
+	shortVP8 := riff(lossy[:30])
+	binary.LittleEndian.PutUint32(shortVP8[16:20], 10)
+	shortVP8L := riff(lossless[:26])
+	binary.LittleEndian.PutUint32(shortVP8L[16:20], 6)
+	lastFrame := bytes.LastIndex(animation, []byte("ANMF"))
+	require.Positive(t, lastFrame)
+	emptyLastFrame := riff(animation[:lastFrame+24])
+	binary.LittleEndian.PutUint32(emptyLastFrame[lastFrame+4:], 16)
+	badInnerSize := bytes.Clone(animation)
+	binary.LittleEndian.PutUint32(badInnerSize[lastFrame+24+4:], 1000)
+	badOffset := bytes.Clone(animation)
+	badOffset[lastFrame+8] = 1
+	badDimensions := bytes.Clone(alpha)
+	badDimensions[24]++
+	badAlpha := bytes.Clone(alpha)
+	badAlpha[38] = 1 // Interpret the raw alpha bytes as a compressed alpha plane.
+	hugeVP8L := bytes.Clone(lossless)
+	binary.LittleEndian.PutUint32(hugeVP8L[21:], (1<<28)-1)
+	const gifMIME, webpMIME = "image/gif", "image/webp"
+	for _, tc := range []struct {
+		name string
+		data []byte
+		mime string // empty for rejected assets
+	}{
+		{"gif", gif, gifMIME},
+		{"animated GIF", gifAnimation, gifMIME},
+		{"GIF separator only", gif[:20], ""},
+		{"GIF separator in comment", append(bytes.Clone(gif[:19]), 0x21, 0xfe, 1, 0x2c, 0, 0x3b), ""},
+		{"GIF truncated data block", gif[:len(gif)-3], ""},
+		{"GIF missing trailer", gif[:len(gif)-1], ""},
+		{"GIF damaged second frame", badGIFPixels, ""},
+		{"GIF frame count budget", tooManyGIFFrames, ""},
+		{"VP8", lossy, webpMIME},
+		{"VP8L", lossless, webpMIME},
+		{"VP8X with alpha and VP8", alpha, webpMIME},
+		{"animated WebP", animation, webpMIME},
+		{"VP8X only", riff(alpha[:30]), ""},
+		{"VP8X and alpha only", riff(alpha[:44]), ""},
+		{"VP8 header only", shortVP8, ""},
+		{"truncated VP8L bitstream", shortVP8L, ""},
+		{"VP8L missing RIFF pad", riff(lossless[:len(lossless)-1]), ""},
+		{"incomplete chunk after valid VP8", riff(append(bytes.Clone(lossy), 'X', 'M')), ""},
+		{"WebP canvas mismatch", badDimensions, ""},
+		{"WebP damaged alpha", badAlpha, ""},
+		{"WebP frame pixel budget", hugeVP8L, ""},
+		{"ANIM without frames", riff(animation[:bytes.Index(animation, []byte("ANMF"))]), ""},
+		{"ANMF with empty second frame", emptyLastFrame, ""},
+		{"ANMF truncated second frame", animation[:len(animation)-5], ""},
+		{"ANMF nested chunk overrun", badInnerSize, ""},
+		{"ANMF outside canvas", badOffset, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeImageStorage{}
+			svc, _, _, _, _, _ := newV2ImageTaskService(t, NewImageResultUploader(store, "images/", 0, nil))
+			owner := ImageTaskOwner{UserID: 1, APIKeyID: 2}
+			task, err := svc.Create(t.Context(), owner)
+			require.NoError(t, err)
+			body, err := json.Marshal(map[string]any{"data": []map[string][]byte{{"b64_json": tc.data}}})
+			require.NoError(t, err)
+			require.NoError(t, svc.Complete(t.Context(), task.ID, 200, body))
+			got, err := svc.Get(t.Context(), owner, task.ID)
+			require.NoError(t, err)
+			if tc.mime == "" {
+				require.Equal(t, ImageTaskStatusFailed, got.Status)
+				require.Empty(t, got.Result)
+				require.Empty(t, store.saved)
+				return
+			}
+			require.Equal(t, ImageTaskStatusCompleted, got.Status)
+			require.Len(t, store.saved, 1)
+			saved := store.saved[0]
+			require.Equal(t, tc.data, saved.data)
+			require.Equal(t, tc.mime, saved.contentType)
+			require.Equal(t, "."+strings.TrimPrefix(tc.mime, "image/"), filepath.Ext(saved.key))
+		})
 	}
 }

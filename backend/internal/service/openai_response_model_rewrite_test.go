@@ -51,7 +51,7 @@ func TestMappedResponseModelForwarding(t *testing.T) {
 						if mapped != "public" {
 							model = "public"
 						}
-						payload := `{"model":"` + returned + `","choices":[{"delta":{"content":"keep alias","tool_calls":[{"function":{"arguments":"{\"model\":\"alias\"}"}}]}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`
+						payload := `{"model":"` + returned + `","choices":[{"index":0,"finish_reason":"stop","delta":{"content":"keep alias","tool_calls":[{"function":{"arguments":"{\"model\":\"alias\"}"}}]}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`
 						want := strings.Replace(payload, `"model":"`+returned+`"`, `"model":"`+model+`"`, 1)
 						contentType := "application/json"
 						body := payload

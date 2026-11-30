@@ -19,7 +19,7 @@ func TestOpenAIParentLegacyProbe(t *testing.T) {
 	ctx := context.Background()
 	fixture := miniredis.RunT(t)
 	client := redis.NewClient(&redis.Options{Addr: fixture.Addr()})
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	cache := NewGatewayCache(client)
 	const group = 4
 	const id = "resp_old"

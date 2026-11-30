@@ -75,6 +75,20 @@ func (s *RequestState) InitDelivery(client context.Context, started time.Time, p
 	s.d.mu.Unlock()
 }
 
+// EnsureDelivery supplies the client context when a direct handler invocation
+// already has retry state but did not pass through delivery middleware. It never
+// replaces the middleware probe or an earlier authenticated request context.
+func (s *RequestState) EnsureDelivery(client context.Context, started time.Time) {
+	if s == nil {
+		return
+	}
+	s.d.mu.Lock()
+	defer s.d.mu.Unlock()
+	if s.d.client == nil {
+		s.d.client, s.d.started, s.d.stage = client, started, StageSelect
+	}
+}
+
 // SetAPIKey records the authenticated API key.
 func (s *RequestState) SetAPIKey(id int64) {
 	if s == nil {
@@ -185,17 +199,35 @@ func (s *RequestState) Finished() bool {
 // requests, whether the key exceeded its abuse allowance. It returns
 // disconnected=false when the request had already finished.
 func (s *RequestState) ResolveDisconnect() (disconnected, delivered, abuse bool) {
+	return s.resolveDisconnect(false)
+}
+
+// ResolveUndeliveredWriteFailure records a failed downstream write when the
+// caller has confirmed that no semantic content bytes reached the client. A
+// live request context can lag the writer's error; provider usage still survives.
+func (s *RequestState) ResolveUndeliveredWriteFailure() (disconnected, delivered, abuse bool) {
+	return s.resolveDisconnect(true)
+}
+
+func (s *RequestState) resolveDisconnect(confirmedWriteFailure bool) (disconnected, delivered, abuse bool) {
 	if s != nil && s.collabParent != nil {
-		return s.collabParent.ResolveDisconnect()
+		return s.collabParent.resolveDisconnect(confirmedWriteFailure)
 	}
 	if s == nil {
 		return false, false, false
 	}
+	// A speculative check must not consume the once before disconnection.
+	if !confirmedWriteFailure && !s.ClientGone() {
+		return s.Disconnect()
+	}
 	s.d.once.Do(func() {
-		if s.Finished() || !Current().DisconnectOn() || !s.ClientGone() {
+		if s.Finished() || !Current().DisconnectOn() {
 			return
 		}
-		deliveredBytes := s.DeliveredBytes()
+		var deliveredBytes int64
+		if !confirmedWriteFailure {
+			deliveredBytes = s.DeliveredBytes()
+		}
 		s.d.mu.Lock()
 		s.d.disconnected = true
 		s.d.disconnectAt = time.Now()

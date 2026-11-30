@@ -166,6 +166,9 @@ func (s *OpenAIGatewayService) restoreCollabContinuation(ctx context.Context, c 
 	if account == nil || alias.Account != account.ID {
 		return nil, errors.New("response alias account mismatch")
 	}
+	if c != nil && openAIHTTPParentFromContext(ctx) != nil {
+		c.Set(openAIHTTPParentAliasContextKey, openAIHTTPParentAlias{from: id, to: alias.Upstream, account: account.ID})
+	}
 	return sjson.SetBytes(body, "previous_response_id", alias.Upstream)
 }
 

@@ -9,6 +9,8 @@ import (
 
 func TestUnifiedStreamControls(t *testing.T) {
 	for _, body := range []string{
+		`{"Stream":true,"n":9007199254740993,"tools":[{"stream":"business"}]}`,
+		`{"STREAM":false,"n":9007199254740993,"tools":[{"stream":"business"}]}`,
 		`{"stream":false,"stream":true,"n":9007199254740993,"tools":[{"stream":"business"}]}`,
 		`{"stream":true,"stream":false,"n":9007199254740993,"tools":[{"stream":"business"}]}`,
 		`{"stream":false,"Stream":true,"n":9007199254740993,"tools":[{"stream":"business"}]}`,
@@ -26,6 +28,14 @@ func TestUnifiedStreamControls(t *testing.T) {
 		again, err := NormalizeInferenceStream(got)
 		require.NoError(t, err)
 		require.Equal(t, got, again)
+	}
+}
+
+func TestUnifiedStreamSingleAliasKeepsEndpointTypePolicy(t *testing.T) {
+	for _, value := range []string{`null`, `"true"`, `1`, `{}`} {
+		got, err := NormalizeInferenceStream([]byte(`{"Stream":` + value + `}`))
+		require.NoError(t, err)
+		require.Equal(t, `{"stream":`+value+`}`, string(got))
 	}
 }
 

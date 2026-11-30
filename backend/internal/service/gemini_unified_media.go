@@ -38,7 +38,7 @@ func geminiDocumentPart(block map[string]any, opts geminiContentOptions, field s
 		var text strings.Builder
 		switch content := source["content"].(type) {
 		case string:
-			text.WriteString(content)
+			_, _ = text.WriteString(content)
 		case []any:
 			for _, item := range content {
 				b, _ := item.(map[string]any)
@@ -46,7 +46,7 @@ func geminiDocumentPart(block map[string]any, opts geminiContentOptions, field s
 				if b["type"] != "text" || !ok {
 					return nil, geminiContentError(field+".source.content", "expected a plain text document")
 				}
-				text.WriteString(s)
+				_, _ = text.WriteString(s)
 			}
 		default:
 			return nil, geminiContentError(field+".source.content", "expected a plain text document")
@@ -82,7 +82,7 @@ func geminiToolResultPart(block map[string]any, name string, opts geminiContentO
 	switch c := block["content"].(type) {
 	case nil:
 	case string:
-		text.WriteString(c)
+		_, _ = text.WriteString(c)
 	case []any:
 		for i, item := range c {
 			b, _ := item.(map[string]any)
@@ -92,7 +92,7 @@ func geminiToolResultPart(block map[string]any, name string, opts geminiContentO
 				if !ok {
 					return nil, geminiContentError(partField, "expected tool result text")
 				}
-				text.WriteString(s)
+				_, _ = text.WriteString(s)
 				continue
 			}
 			if !opts.ToolResponseMedia {
@@ -116,7 +116,7 @@ func geminiToolResultPart(block map[string]any, name string, opts geminiContentO
 				attachments = append(attachments, part)
 				for _, key := range []string{"title", "context"} {
 					if s, ok := b[key].(string); ok && s != "" {
-						text.WriteString(s + "\n")
+						_, _ = text.WriteString(s + "\n")
 					}
 				}
 			default:

@@ -35,7 +35,9 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	attempt int,
 	lastFailureReason string,
 	agentTaskRecoveryTried *bool,
+	replayDispatch ...openAIWSReplayHistory,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	beginResponsesSourceObservation(c)
 	var schedCapture *schedAttemptCapture
 	var learnCapability *capabilityStreamFailure
 	learningFinal := capabilityStreamFinish{}
@@ -85,7 +87,11 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			}
 		}
 	}
-	payloadStrategy, removedKeys := applyOpenAIWSRetryPayloadStrategy(payload, attempt)
+	strategyAttempt := attempt
+	if lastFailureReason == "previous_response_not_found" {
+		strategyAttempt = 1
+	}
+	payloadStrategy, removedKeys := applyOpenAIWSRetryPayloadStrategy(payload, strategyAttempt)
 	turnState := ""
 	turnMetadata := ""
 	if c != nil && c.Request != nil {
@@ -154,7 +160,9 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		sessionHash = executionScope
 	}
 	sessionHash = s.qualityConnectionScope(ctx, account, sessionHash)
-	if turnState == "" && stateStore != nil && sessionHash != "" {
+	if lastFailureReason == "previous_response_not_found" {
+		turnState = ""
+	} else if turnState == "" && stateStore != nil && sessionHash != "" {
 		if savedTurnState, ok := stateStore.GetSessionTurnState(groupID, sessionHash); ok {
 			turnState = savedTurnState
 		}
@@ -418,6 +426,9 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	var firstTokenMs *int
 	responseID := ""
 	var finalResponse []byte
+	var replayCollector openAIWSToolCallReplayCollector
+	var replayOutput []json.RawMessage
+	var replayID string
 	wroteDownstream := false
 	needModelReplace := originalModel != mappedModel
 	var mappedModelBytes []byte
@@ -666,6 +677,8 @@ readLoop:
 		}
 
 		eventType, eventResponseID, responseField := parseOpenAIWSEventEnvelope(message)
+		recordResponsesSourceObservation(c, message, eventType)
+		replayCollector.AddEvent(eventType, message)
 
 		if eventType == "" {
 			continue
@@ -844,6 +857,10 @@ readLoop:
 			// Ignore any tail for the completed client turn, but never reuse the
 			// ambiguous upstream connection for another request.
 			cleanExit = len(pendingJSONDocuments) == 0
+			if cleanExit && gjson.GetBytes(message, "stream_id").Raw == gjson.GetBytes(wireBody, "stream_id").Raw {
+				replayID = wsReplayCompletedID(message, responseID)
+				replayOutput, _ = openAIWSCompletedOutput(message, responseID, replayCollector.AllItems())
+			}
 			break
 		}
 	}
@@ -921,6 +938,12 @@ readLoop:
 	)
 
 	result := resultWithUsage()
+	if len(replayDispatch) == 1 && replayID != "" && !clientDisconnected {
+		dispatch := replayDispatch[0]
+		history := dispatch.completed(dispatch.lane, wireBody, replayID, replayOutput)
+		history.bindTurnState(handshakeTurnState)
+		s.rememberWSNativeParent(ctx, history, !storeDisabled)
+	}
 	result.ImageCount = imageCounter.Count()
 	result.ImageOutputSizes = imageCounter.Sizes()
 	return result, nil

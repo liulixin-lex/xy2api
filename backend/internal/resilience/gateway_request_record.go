@@ -142,6 +142,7 @@ func (s *RequestState) BeginGatewayTurn(at time.Time) {
 	}
 	s.mu.Lock()
 	s.requestID = uuid.NewString()
+	s.resetDiagnosticTurnLocked()
 	s.stickyChange = nil
 	s.voluntarySwitchVetoLogged = false
 	// A WebSocket turn remains pinned to the account selected for its
@@ -493,6 +494,7 @@ func (s *RequestState) SetGatewayResponseFacts(accountID int64, known, usagePres
 	}
 	r.UsageObserved, r.UsageSource = &usagePresent, &usageSource
 	r.TerminalEventSeen, r.TerminalEventValid, r.ResponseBodyType = &terminalSeen, &terminalValid, &bodyKind
+	s.noteDiagnosticFactsLocked(usageSource, terminalSeen, terminalValid, bodyKind)
 	return true
 }
 

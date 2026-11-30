@@ -697,7 +697,11 @@ func TestFCOChatResponses404FallsBackWithOriginalChatBody(t *testing.T) {
 			require.Equal(t, "gpt-5.1", result.Model)
 			require.Equal(t, []string{"/v1/responses", "/v1/chat/completions"}, up.paths)
 			require.Equal(t, "gpt-5.1", gjson.GetBytes(req.rec.Body.Bytes(), "model").String())
-			require.Equal(t, "fixture", gjson.GetBytes(up.bodies[1], "instructions").String())
+			require.False(t, gjson.GetBytes(up.bodies[1], "input").Exists())
+			require.False(t, gjson.GetBytes(up.bodies[1], "instructions").Exists())
+			require.Contains(t, gjson.GetBytes(up.bodies[1], "messages").Raw, "fixture")
+			require.Contains(t, gjson.GetBytes(up.bodies[1], "messages").Raw, "hello")
+			require.Contains(t, gjson.GetBytes(up.bodies[1], "messages").Raw, "fixture context")
 			require.Equal(t, 1, strings.Count(string(up.bodies[1]), "group fixture"))
 		})
 	}

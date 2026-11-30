@@ -737,6 +737,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	beginResponsesSourceObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 	outcome := openAICompatBufferedOutcome{}
 	facts := &outcome.facts
@@ -1130,6 +1131,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	beginResponsesSourceObservation(c)
 	facts := OpenAIForwardResult{ResponseFactsKnown: true, UsageSource: "missing", ResponseBodyKind: "sse"}
 	var conversionErr error
 	conversionBeforeOutput := false
@@ -1502,6 +1504,11 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 	// finalizeStream sends any remaining Anthropic events and returns the result.
 	finalizeStream := func() (*OpenAIForwardResult, error) {
 		if err := canceledPrelude(); err != nil {
+			if facts.UsagePresent {
+				resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+				clientDisconnected = true
+				return resultWithUsage(), err
+			}
 			return nil, err
 		}
 		if streamFailoverErr != nil {
@@ -1558,6 +1565,11 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			return resultWithUsage(), conversionErr
 		}
 		if err := canceledPrelude(); err != nil {
+			if facts.UsagePresent {
+				resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+				clientDisconnected = true
+				return resultWithUsage(), err
+			}
 			return nil, err
 		}
 		// Closing the body under the reader may also end the scan cleanly.
@@ -1622,6 +1634,11 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		if err := scanner.Err(); err != nil {
 			noteSchedError(c, err)
 			if cancelErr := canceledPrelude(); cancelErr != nil {
+				if facts.UsagePresent {
+					resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+					clientDisconnected = true
+					return resultWithUsage(), cancelErr
+				}
 				return nil, cancelErr
 			}
 			if canceledAfterOutput() {
@@ -1712,6 +1729,11 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 			if ev.err != nil {
 				noteSchedError(c, ev.err)
 				if cancelErr := canceledPrelude(); cancelErr != nil {
+					if facts.UsagePresent {
+						resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+						clientDisconnected = true
+						return resultWithUsage(), cancelErr
+					}
 					return nil, cancelErr
 				}
 				if canceledAfterOutput() {

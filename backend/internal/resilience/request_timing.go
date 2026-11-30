@@ -1,6 +1,7 @@
 package resilience
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 )
@@ -344,6 +345,10 @@ func (s *RequestState) DispatchCountExact() bool {
 // It never admits an attempt, consumes budget, or changes a deadline. A request
 // state is sufficient: non-text and requests without budgets count sends too.
 func (s *RequestState) NoteDispatch(at time.Time, path string) {
+	s.noteDispatch(at, path, nil)
+}
+
+func (s *RequestState) noteDispatch(at time.Time, path string, ctx context.Context) {
 	if s == nil {
 		return
 	}
@@ -361,6 +366,7 @@ func (s *RequestState) NoteDispatch(at time.Time, path string) {
 		s.timing.firstDispatch, s.timing.minRemaining = at, rem
 	}
 	s.timing.dispatchCount++
+	s.noteDiagnosticDispatchLocked(ctx, path)
 	s.timing.minRemaining = min(s.timing.minRemaining, rem)
 	bytes, committed := s.bodyBytes, !s.timing.keepaliveCommit.IsZero()
 	s.mu.Unlock()

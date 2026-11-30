@@ -108,6 +108,7 @@ func TestM08FieldsAtReceiver(t *testing.T) {
 				settings := resilience.Defaults()
 				settings.Budget.MaxAttempts = 2
 				st.SetBudget(resilience.NewBudget(ctx, &settings, resilience.KindText, time.Now()))
+				st.SetPhysicalDispatchLimit(2)
 			}
 			InstallDeliveryTracking(c, time.Now())
 			var bodies [][]byte
@@ -125,7 +126,7 @@ func TestM08FieldsAtReceiver(t *testing.T) {
 						return
 					}
 				}
-				io.WriteString(w, `{"object":"response","id":"resp_m08","status":"completed","output":[],"usage":{"input_tokens":1}}`)
+				_, _ = io.WriteString(w, `{"object":"response","id":"resp_m08","status":"completed","output":[],"usage":{"input_tokens":1}}`)
 			}))
 			defer receiver.Close()
 			u, _ := url.Parse(receiver.URL)
@@ -151,17 +152,18 @@ func TestM08FieldsAtReceiver(t *testing.T) {
 			t.Logf("receipts=%q dispatch=%d err=%v", bodies, *st.Timing().DispatchCount, err)
 			require.True(t, bytes.Equal([]byte(request), body))
 			require.EqualValues(t, len(bodies), *st.Timing().DispatchCount)
-			if stage == "plain" || stage == "heartbeat" {
+			switch stage {
+			case "plain", "heartbeat":
 				require.NoError(t, err)
 				require.Len(t, bodies, 3)
 				require.True(t, gjson.GetBytes(bodies[0], "top_p").Exists())
 				require.False(t, gjson.GetBytes(bodies[1], "top_p").Exists())
 				require.True(t, gjson.GetBytes(bodies[1], "metadata").Exists())
 				require.False(t, gjson.GetBytes(bodies[2], "metadata").Exists())
-			} else if stage == "budget_two" {
+			case "budget_two":
 				require.Len(t, bodies, 2)
 				require.Error(t, err)
-			} else {
+			default:
 				require.Len(t, bodies, 1)
 				require.Error(t, err)
 			}

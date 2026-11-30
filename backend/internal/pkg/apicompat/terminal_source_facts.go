@@ -52,8 +52,10 @@ func (f *ResponsesSourceFacts) Observe(data []byte, event, terminal string) {
 	case "response.output_item.done", "response.output_item.added":
 		f.noteItem(root.Get("item"))
 	}
-	if terminal == "" {
-		return
+	switch terminal {
+	case "completed", "failed", "incomplete", "cancelled", "canceled":
+	default:
+		return // queued/in_progress are lifecycle observations, not terminals.
 	}
 	f.SourceTerminal = terminal
 	reason := response.Get("incomplete_details.reason")

@@ -171,6 +171,7 @@ func anthropicStopReasonToResponsesStatus(stopReason string, blocks []AnthropicC
 type AnthropicEventToResponsesState struct {
 	bridgeRecord        func(ConversionNotice)
 	bridgeErr           error
+	toolDeclarations    *AnthropicToolDeclarations
 	ToolArgumentSchemas map[string]*ToolDeliverySchema
 	bridgeSummaryOpen   bool
 
@@ -244,10 +245,28 @@ func AnthropicEventToResponsesEvents(
 	evt *AnthropicStreamEvent,
 	state *AnthropicEventToResponsesState,
 ) []ResponsesStreamEvent {
+	if state.bridgeErr != nil {
+		// Output is closed. A later message_delta can still contain final usage.
+		if evt.Type == "message_delta" {
+			anthToResHandleMessageDelta(evt, state)
+		}
+		return nil
+	}
 	switch evt.Type {
 	case "message_start":
-		return anthToResHandleMessageStart(evt, state)
+		events := anthToResHandleMessageStart(evt, state)
+		if evt.Message != nil {
+			if err := state.toolDeclarations.validateContent(evt.Message.Content); err != nil {
+				state.bridgeErr = err
+				return nil
+			}
+		}
+		return events
 	case "content_block_start":
+		if err := state.toolDeclarations.validate(evt.ContentBlock); err != nil {
+			state.bridgeErr = err
+			return nil
+		}
 		return anthToResHandleContentBlockStart(evt, state)
 	case "content_block_delta":
 		return anthToResHandleContentBlockDelta(evt, state)
@@ -265,7 +284,7 @@ func AnthropicEventToResponsesEvents(
 // FinalizeAnthropicResponsesStream emits synthetic termination events if the
 // stream ended without a proper message_stop.
 func FinalizeAnthropicResponsesStream(state *AnthropicEventToResponsesState) []ResponsesStreamEvent {
-	if !state.CreatedSent || state.CompletedSent {
+	if !state.CreatedSent || state.CompletedSent || state.bridgeErr != nil {
 		return nil
 	}
 

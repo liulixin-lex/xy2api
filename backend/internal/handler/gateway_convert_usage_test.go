@@ -18,6 +18,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/config"
 	"github.com/liulixin-lex/xy2api/internal/pkg/ctxkey"
 	"github.com/liulixin-lex/xy2api/internal/pkg/tlsfingerprint"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	middleware "github.com/liulixin-lex/xy2api/internal/server/middleware"
 	"github.com/liulixin-lex/xy2api/internal/service"
 	"github.com/stretchr/testify/require"
@@ -266,6 +267,14 @@ func TestGatewayConvertCancelBeforeOutputBillsNothing(t *testing.T) {
 				t.Fatal("cancelled upstream body was not closed")
 			}
 			time.Sleep(100 * time.Millisecond)
+			state := resilience.StateFrom(c.Request.Context())
+			disconnected, delivered, abuse := state.Disconnect()
+			t.Logf("cancel facts: state=%t gone=%t finished=%t disconnected=%t delivered=%t abuse=%t", state != nil, state.ClientGone(), state.Finished(), disconnected, delivered, abuse)
+			require.True(t, disconnected)
+			require.False(t, delivered)
+			usage, _, billed := state.UndeliveredUsage()
+			require.NotEmpty(t, usage)
+			require.False(t, billed)
 			require.Empty(t, usageRepo.recorded())
 			require.NotContains(t, recorder.Body.String(), "msg_cancel")
 		})
