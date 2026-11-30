@@ -121,7 +121,8 @@ export function createSpring(): SpringControl {
     move,
     cancel,
     get running() {
-      return !!running
+      // An animation cancelled from elsewhere (idle) never finishes: it is not running.
+      return !!running && running.animation.playState !== 'idle'
     }
   }
 }
@@ -218,8 +219,10 @@ function sink(el: HTMLElement) {
   if (!motionAllowed() || typeof el.animate !== 'function') return
   if (el.matches(':disabled, [aria-disabled="true"]') || el.matches(PRESS_SKIP)) return
   // An element that is placed, turned or lifted by its own transform keeps it: scaling over it would move it. (The only
-  // inline transform this writes is the held scale.)
-  if (el.style.transform !== `scale(${PRESSED})` && getComputedStyle(el).transform !== 'none') return
+  // inline transform this writes is the held scale.) Its own spring back from the last press is not such a transform:
+  // pressed again before it is up (a quick double press), it turns round from where it is and how fast it is going.
+  const ownSpring = springsByElement.get(el)?.running === true
+  if (!ownSpring && el.style.transform !== `scale(${PRESSED})` && getComputedStyle(el).transform !== 'none') return
   const spring = springOf(el)
   pressed = { el, spring }
   el.style.transform = `scale(${PRESSED})`
