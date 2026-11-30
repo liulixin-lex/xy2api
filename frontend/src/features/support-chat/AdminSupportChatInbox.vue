@@ -34,7 +34,8 @@
           <div v-if="listLoading && !chats.length" class="space-y-2 p-3" aria-busy="true">
             <div v-for="index in 4" :key="index" class="sci-skel h-14 animate-pulse"></div>
           </div>
-          <p v-else-if="!chats.length" class="sci-muted p-6 text-center text-sm" data-testid="chat-inbox-empty">
+          <!-- Side by side, the empty inbox says so once, in the thread's room (round 11 D1); a phone shows the list alone. -->
+          <p v-else-if="!chats.length && !wide" class="sci-muted p-6 text-center text-sm" data-testid="chat-inbox-empty">
             {{ t('supportChat.admin.empty') }}
           </p>
           <ul v-else>
@@ -106,8 +107,13 @@
           />
           <SupportChatComposer v-if="canManage" :placeholder="t('supportChat.admin.replyPlaceholder')" @send="onSend" />
         </template>
-        <div v-else class="sci-muted flex flex-1 items-center justify-center p-6 text-sm" data-testid="chat-inbox-placeholder">
+        <!-- "Pick one on the left" only while there is one to pick: an empty inbox has one sentence, here, not one beside
+             the filters and a contradicting one in the big pane. -->
+        <div v-else-if="chats.length || listLoading" class="sci-muted flex flex-1 items-center justify-center p-6 text-sm" data-testid="chat-inbox-placeholder">
           {{ t('supportChat.admin.pick') }}
+        </div>
+        <div v-else class="sci-muted flex flex-1 items-center justify-center p-6 text-sm" data-testid="chat-inbox-empty">
+          {{ t('supportChat.admin.empty') }}
         </div>
       </section>
 

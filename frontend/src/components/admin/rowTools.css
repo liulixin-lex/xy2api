@@ -1,0 +1,22 @@
+/*
+ * Round 11 D1 (less noise): a row's secondary inline tools (the copy button beside a code, an address, a request id or
+ * a name; the eye beside a masked password; the shortcut to a user's usage records) stay out of sight until the row is
+ * pointed at, or a control in it holds keyboard focus. A table of 100 rows then shows its data, not 100 copy icons.
+ *
+ * Only where the primary pointer can hover (a mouse): on touch they stay as they were, there is no hover to find them
+ * by. Opacity only, so nothing in the row moves when they appear, and the button keeps its place, its name and its tip
+ * for a screen reader. A button that has just copied (`is-done`) or whose menu is open (`is-open`) stays shown.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .row-tool {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  tr:hover .row-tool,
+  tr:focus-within .row-tool,
+  .row-tool:focus-visible,
+  .row-tool.is-done,
+  .row-tool.is-open {
+    opacity: 1;
+  }
+}

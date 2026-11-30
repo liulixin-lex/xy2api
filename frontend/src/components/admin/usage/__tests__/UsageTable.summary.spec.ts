@@ -113,6 +113,18 @@ describe('UsageTable cells', () => {
     expect(user.findAll(':scope > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages'])
   })
 
+  // Round 11 D1 (less noise): most requests go upstream on the path they came in on; the cell then writes the path once
+  // under a label naming both, not the same path on two lines.
+  it('writes an endpoint once when the request went upstream on the same path', () => {
+    const same = mountTable(ADMIN, [{ ...row, upstream_endpoint: ' /v1/messages ' }])
+    const endpoint = cell(same, 'endpoint').get('[data-testid="usage-endpoint"]')
+    expect(endpoint.findAll(':scope > div').map((d) => d.findAll('span').map((s) => s.text()))).toEqual([
+      ['usage.inbound / usage.upstream:', '/v1/messages'],
+    ])
+    const unknown = mountTable(ADMIN, [{ ...row, upstream_endpoint: '' }])
+    expect(cell(unknown, 'endpoint').findAll('[data-testid="usage-endpoint"] > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages', 'usage.upstream:—'])
+  })
+
   it('keeps the account and its rescue marks, and the group badge and its fallback, on one line', () => {
     const wrapper = mountTable(ADMIN, [{ ...row, result: 2, switches: 1 }])
     const account = cell(wrapper, 'account')

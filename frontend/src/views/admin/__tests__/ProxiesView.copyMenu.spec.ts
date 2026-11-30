@@ -70,4 +70,19 @@ describe('ProxiesView copy-format menu', () => {
     await flushPromises()
     expect(document.querySelector('.menu__item')).toBeNull()
   })
+
+  // Round 11 D1 (less noise): the copy and show-password buttons are the row's quiet tools (shown on the row's hover or
+  // focus with a mouse, rowTools.css); the copy button stays shown while its format menu is open.
+  it('marks the address and password buttons as quiet row tools, the copy one held open with its menu', async () => {
+    wrapper = mountView()
+    await flushPromises()
+    const [copy, reveal] = wrapper.findAll('[data-test="address"] button')
+    expect(copy.classes()).toContain('row-tool')
+    expect(reveal.classes()).toContain('row-tool')
+    expect(copy.classes()).not.toContain('is-open')
+    await copy.trigger('contextmenu')
+    await flushPromises()
+    expect(wrapper.get('[data-test="address"] button').classes()).toContain('is-open')
+  })
 })
+

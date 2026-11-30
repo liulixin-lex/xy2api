@@ -145,9 +145,15 @@
           </span>
         </template>
 
-        <!-- 两行“入站: … / 上游: …”（上游只有管理端有） -->
+        <!-- 两行“入站: … / 上游: …”（上游只有管理端有）。Round 11 D1: where the two are the same path (most rows), the path
+             once under a label naming both, not the same path twice. -->
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
+            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="wrap-anywhere text-gray-700 dark:text-gray-300">
+              <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }} / {{ t('usage.upstream') }}:</span>
+              <span class="ml-1">{{ row.inbound_endpoint?.trim() }}</span>
+            </div>
+            <template v-else>
             <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
@@ -156,6 +162,7 @@
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
             </div>
+            </template>
           </div>
         </template>
 
@@ -410,8 +417,8 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.request_id ? 'text-green-500 hover:text-green-500' : ''"
+              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              :class="copiedRequestId === row.request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               @click.stop="copyRequestId(row.request_id)"
             >
@@ -428,8 +435,8 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.upstream_request_id ? 'text-green-500 hover:text-green-500' : ''"
+              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              :class="copiedRequestId === row.upstream_request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.upstream_request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               @click.stop="copyUpstreamRequestId(row.upstream_request_id)"
             >
@@ -561,6 +568,7 @@ import {
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import type { AdminUsageLog } from '@/types'
 import type { Column } from '@/components/common/types'
+import '@/components/admin/rowTools.css'
 
 interface Props {
   data: AdminUsageLog[]
@@ -624,6 +632,11 @@ const { t } = useI18n()
 const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
+/** The request went upstream on the path it came in on (both known): the cell writes it once. */
+function sameEndpoint(row: AdminUsageLog): boolean {
+  const inbound = row.inbound_endpoint?.trim()
+  return !!inbound && inbound === row.upstream_endpoint?.trim()
+}
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
 /** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */

@@ -81,7 +81,7 @@
                   <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
                   <button
                     type="button"
-                    class="cd-copy"
+                    class="cd-copy row-tool"
                     :class="{ 'is-done': copiedCode === row.code }"
                     :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')"
                     v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
@@ -315,6 +315,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/rowTools.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import PromoDrawer from '@/components/admin/promo/PromoDrawer.vue'
 import { promoRegisterLink, promoState, type PromoDrawerTab } from '@/components/admin/promo/promoState'

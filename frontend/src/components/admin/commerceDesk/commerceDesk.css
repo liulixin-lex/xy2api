@@ -164,11 +164,11 @@
    ground, the way a key is shown; and a row action is its icon with its word (编辑, 删除, 更多), lined up at the
    row's end. On a phone the word folds away (the action keeps its name for assistive tech) so the frozen column stays
    narrow. */
+/* Round 11 D1: the recessed ground alone marks the code; a hairline around a filled tag drew its edge twice. */
 .cd-code--pill .cd-code__t {
   padding: 1px 7px;
   border-radius: var(--r-tag, 6px);
   background: var(--surface-recessed);
-  box-shadow: inset 0 0 0 1px var(--line);
   line-height: 20px;
 }
 .ld-op.cd-op--text svg {

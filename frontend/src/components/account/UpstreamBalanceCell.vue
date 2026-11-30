@@ -175,6 +175,12 @@ const updatedLabel = computed(() => {
 .ubal--none {
   color: var(--ink-3);
 }
+/* Round 11 D1: a dash under a dotted line in every row of a column that has no balance yet was a hundred underlines
+   saying "nothing here". The dash keeps its tip (why there is none) on hover, focus and a tap; only a figure keeps the
+   underline that says there is more to it. */
+.ubal--none {
+  border-bottom-color: transparent;
+}
 .ubal--neg {
   color: var(--err-ink);
 }
