@@ -339,12 +339,12 @@
           :class="[
             'flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all',
             !canStartTest
-              ? 'cursor-not-allowed bg-primary-400 text-white'
+              ? 'cursor-not-allowed bg-[var(--brand)] text-[var(--on-brand)] opacity-50'
               : status === 'success'
                 ? 'bg-green-500 text-white hover:bg-green-600'
                 : status === 'error'
                   ? 'bg-orange-500 text-white hover:bg-orange-600'
-                  : 'bg-primary-500 text-white hover:bg-primary-600'
+                  : 'bg-[var(--brand)] text-[var(--on-brand)] hover:bg-[color-mix(in_oklab,var(--brand)_86%,var(--surface-base))]'
           ]"
         >
           <Icon

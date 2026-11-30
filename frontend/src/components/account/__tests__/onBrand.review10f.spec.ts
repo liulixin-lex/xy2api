@@ -124,17 +124,7 @@ describe('white words on the brand orange, across src/ (review 10 #7)', () => {
     expect(FILL.test('bg-primary-600')).toBe(false)
   })
 
-  // Two buttons in the account test dialogs belong to the account table's lane this round; their patch
-  // (R10F/_work-F2/on-brand-F1-files.patch) removes them from this list.
-  const PENDING = ['components/admin/account/AccountTestModal.vue', 'components/admin/account/ScheduledTestsPanel.vue', 'components/admin/account/ScheduledTestsPanel.vue']
-
   it('no element pairs white words with a primary-300/400/500 fill', () => {
-    const found = whiteOnBrand(resolve(process.cwd(), 'src')).filter((file) => {
-      const at = PENDING.indexOf(file)
-      if (at < 0) return true
-      PENDING.splice(at, 1)
-      return false
-    })
-    expect(found).toEqual([])
+    expect(whiteOnBrand(resolve(process.cwd(), 'src'))).toEqual([])
   })
 })
