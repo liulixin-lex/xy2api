@@ -707,6 +707,8 @@ export default {
       paidPrice: '实付价格(折后)',
       officialPrice: '官方价格',
       rate: '折扣倍率',
+      rateCaption: '折扣倍率 {rate}',
+      rateCaptionWas: '折扣倍率 {rate}，原倍率 {was}',
       unitPerMillion: '$ / 1M token',
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',

@@ -12,7 +12,7 @@
 .ud-rec__all { margin-left: 0; margin-right: -8px; }
 .ud-rec__rows { padding: 4px 0 12px; }
 .ud-rec__row {
-  display: grid; grid-template-columns: 92px minmax(0, 1fr) 76px 132px; align-items: baseline; column-gap: 12px;
+  display: grid; grid-template-columns: minmax(92px, max-content) minmax(0, 1fr) 76px 132px; align-items: baseline; column-gap: 12px;
   min-height: 44px; padding: 7px var(--cell-pad-x); border-top: 1px solid var(--line);
 }
 .ud-rec__row:first-child { border-top: 0; }
@@ -20,7 +20,10 @@
 .ud-rec__rows--hold { visibility: hidden; }
 /* First load: the model flow's room (FlowList: 6 rows × 46px, 6px above and below, its 2px/10px margin) */
 .ud-models-hold { height: calc(6 * 46px + 2 * 6px + 12px); }
-.ud-rec__t { font-size: var(--fs-small); color: var(--ink-3); white-space: nowrap; }
+/* The time keeps the room of its longest form, "MM-DD HH:MM" for a record of another day (accountTime.formatShortTime):
+   eleven figures in its own face (no separator is wider than a figure). Its column is sized by it, so the time is never
+   cut and never runs into the model; every row's cell is that wide, so the columns line up (round 11 F3). */
+.ud-rec__t { min-width: 11ch; font-size: var(--fs-small); color: var(--ink-3); white-space: nowrap; }
 .ud-rec__nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ud-rec__model { font-size: var(--fs-ui); color: var(--ink-1); font-weight: var(--fw-medium); overflow-wrap: anywhere; line-height: 18px; }
 .ud-rec__key { font-size: var(--fs-micro); color: var(--ink-3); overflow-wrap: anywhere; line-height: 15px; }
@@ -61,7 +64,7 @@
 /* ---------- phone ---------- */
 @media (max-width: 820px) {
   .ud .dash-kpis > [data-kpi="acct"] .kpi__sub { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0 0 4px; flex-wrap: wrap; }
-  .ud-rec__row { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: "t nm cost" "t tok cost"; row-gap: 2px; }
+  .ud-rec__row { grid-template-columns: max-content minmax(0, 1fr) auto; grid-template-areas: "t nm cost" "t tok cost"; row-gap: 2px; }
   .ud-rec__t { grid-area: t; }
   .ud-rec__nm { grid-area: nm; }
   .ud-rec__tok { grid-area: tok; text-align: left; font-size: var(--fs-micro); color: var(--ink-3); }

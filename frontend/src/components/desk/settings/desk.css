@@ -320,12 +320,16 @@
   outline-offset: 2px;
 }
 
-/* A destructive action: the error ink on a ghost button, no red block */
-.btn.set-danger-btn {
+/* A destructive action in words (remove, delete, revoke, uninstall): at rest the ink of the buttons beside it; the error
+   ink and wash only under the pointer or keyboard focus, like a remove icon (round 11 F3, after F2's icons). The one in
+   a page's danger section (it weakens the whole account, set apart in a block of its own) keeps the error ink at rest.
+   The confirmation after the click keeps its red button. */
+.btn.set-danger-btn:hover:not(:disabled),
+.btn.set-danger-btn:focus-visible {
+  background: var(--err-soft);
   color: var(--err-ink);
 }
-.btn.set-danger-btn:hover:not(:disabled) {
-  background: var(--err-soft);
+.set-sec--danger .btn.set-danger-btn {
   color: var(--err-ink);
 }
 

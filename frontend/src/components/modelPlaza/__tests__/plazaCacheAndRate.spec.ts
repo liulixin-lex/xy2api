@@ -95,8 +95,10 @@ describe('模型广场缓存列', () => {
 
 describe('模型广场倍率写法', () => {
   it('价格表倍率列写成「0.65×」', () => {
-    const wrapper = mount(PlazaModelPricingTable, { props: { models: [model('m', {})], rateMultiplier: 0.65 } })
-    expect(wrapper.findAll('tbody td').at(-1)!.text()).toBe('0.65×')
+    // 有时段行,各行倍率不同,倍率列每行照写(都是分组倍率时不画这一列,倍率在分组胶囊里)
+    const timed = { ...model('m', {}), time_pricing: { timezone: 'UTC', periods: [{ start_time: '00:00', end_time: '08:00', multiplier: 0.5 }] } }
+    const wrapper = mount(PlazaModelPricingTable, { props: { models: [timed], rateMultiplier: 0.65 } })
+    expect(wrapper.findAll('tbody tr').map((tr) => tr.findAll('td').at(-1)!.text())).toEqual(['0.65×', '0.325×'])
   })
 
   // 第九轮:徽章取平台色(data-pf);第十一轮:倍率按五档着色(冷到暖)
