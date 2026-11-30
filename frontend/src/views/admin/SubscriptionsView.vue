@@ -152,9 +152,11 @@
           </template>
 
           <template #cell-group="{ row }">
-            <!-- Round 11 (reference two): the group as one pill — its platform's icon, the name, the rate in its band -->
-            <div v-if="row.group" class="sv-group">
-              <GroupBadge :name="row.group.name" :platform="row.group.platform" subscription-type="subscription" :rate-multiplier="row.group.rate_multiplier" always-show-rate />
+            <!-- Round 11: the name, then the platform in its colour and the rate in its band (mono figures). Two lines, not a
+                 pill: these group names run long, and a pill would wrap inside itself and widen the column. -->
+            <div v-if="row.group" class="ld-c sv-group">
+              <span class="ld-c__p">{{ row.group.name }}</span>
+              <span class="ld-c__s"><span class="sv-pf" :data-pf="row.group.platform">{{ platformName(row.group.platform) }}</span><span class="ld-sep">·</span><span class="ld-num sv-rate" :class="rateBandClass(row.group.rate_multiplier)">×{{ row.group.rate_multiplier }}</span></span>
             </div>
             <CellEmpty v-else />
           </template>
@@ -545,6 +547,7 @@ import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { GROUP_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { rateBandClass } from '@/utils/rateTier'
 
 const { t } = useI18n()
 const { phone, desktop } = useTableViewport()
@@ -802,6 +805,7 @@ const platformFilterOptions = computed(() => [
   { value: '', label: t('admin.subscriptions.allPlatforms') },
   ...GROUP_PLATFORM_OPTIONS
 ])
+const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
 
 // Group options for assign (only subscription type groups)
 const subscriptionGroupOptions = computed(() =>
@@ -1342,19 +1346,14 @@ onUnmounted(() => {
   flex: none;
   text-decoration: none;
 }
-/* The group pill (GroupBadge): a long name wraps inside the pill (the cell is nowrap), the rate block keeps its line */
 .sv-group {
-  max-width: 220px;
-  white-space: normal;
+  max-width: 200px;
 }
-.sv-group :deep(.group-badge) {
-  max-width: 100%;
+.sv-pf[data-pf] {
+  color: var(--pf-ink);
 }
-.sv-group :deep(.group-badge__name) {
-  min-width: 0;
-}
-.sv-group :deep(.group-badge__label) {
-  flex: none;
+.sv-rate {
+  font-family: var(--font-mono);
 }
 /* The usage windows: the name, the use against the limit and a thin bar, one line each; its reset in its tip. */
 .sv-usage {

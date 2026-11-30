@@ -11,7 +11,7 @@ describe('groups page (980t load shift 0.55 → 0.03)', () => {
   const vue = src('views/admin/GroupsView.vue')
   it('puts the platform segments on the tool row\'s second line on a narrower main column, from the first frame', () => {
     expect(vue).toMatch(/<div class="gd-plat">\s*<UiSegmented/)
-    expect(vue).toMatch(/@container maincol \(max-width: 1180px\) \{\s*\.gd-plat \{\s*order: 10;\s*flex-basis: 100%;/)
+    expect(vue).toMatch(/@container maincol \(max-width: 1040px\) \{\s*\.gd-plat \{\s*order: 10;\s*flex-basis: 100%;/)
   })
   it('keeps the capacity and usage cells at their loaded height before their data comes', () => {
     expect(vue).toMatch(/<div class="gd-slot gd-slot--cap">\s*<GroupCapacityBadge/)
@@ -32,6 +32,7 @@ describe('usage page', () => {
   it('keeps the chart reading\'s loaded height from the start', () => {
     const css = src('components/admin/usage/usage.css')
     expect(css).toMatch(/\.ux-trend__head \{ min-height: 64px; \}/)
-    expect(css).toMatch(/@container maincol \(min-width: 1000px\) and \(max-width: 1180px\) \{ \.ux-trend__head \{ min-height: 90px; \} \}/)
+    expect(css).toMatch(/@container maincol \(min-width: 1000px\) and \(max-width: 1060px\) \{ \.ux-trend__head \{ min-height: 90px; \} \}/)
+    expect(css).toMatch(/@container maincol \(min-width: 1500px\) \{ \.ux-trend__head \{ min-height: 50px; \} \}/)
   })
 })

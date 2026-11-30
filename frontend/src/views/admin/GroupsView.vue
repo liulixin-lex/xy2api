@@ -154,7 +154,7 @@
             </template>
 
             <template #cell-id="{ value }">
-              <span class="ld-num ld-muted gd-mono">#{{ value }}</span>
+              <span class="ld-num ld-muted">#{{ value }}</span>
             </template>
 
             <template #cell-platform="{ value }">
@@ -184,7 +184,7 @@
             </template>
 
             <template #cell-rate_multiplier="{ value }">
-              <span class="ld-num gd-mono" :class="rateBandClass(value)">{{ formatRate(value) }}</span>
+              <span class="ld-num" :class="rateBandClass(value)">{{ formatRate(value) }}</span>
             </template>
 
             <template #cell-is_exclusive="{ value }">
@@ -7106,7 +7106,8 @@ onUnmounted(() => {
   display: flex;
   min-width: 0;
 }
-@container maincol (max-width: 1180px) {
+/* (a main column under 1040px of content: 980px touch screens, 1024–1280px desktops; from 1440px the row holds them) */
+@container maincol (max-width: 1040px) {
   .gd-plat {
     order: 10;
     flex-basis: 100%;
@@ -7127,18 +7128,15 @@ onUnmounted(() => {
 }
 /* Round 11 (A0 P2-03/P2-04): on a phone a long name wraps to several lines in the frozen column; every other cell
    of the row sits on the name's first line (the cells' first baselines), not in the middle of a tall row, so the
-   platform, the counts and the status read across in one line. */
+   platform, the counts and the status read across in one line. The frozen "⋯" column stays centred (its 40px button
+   reaches past the cell's padding). */
 @media (max-width: 767px) {
-  .ld-layout .ld-table.ld-table--first-line :deep(tbody td) {
+  .ld-layout .ld-table.ld-table--first-line :deep(tbody td:not(.sticky-col-right)) {
     vertical-align: baseline;
   }
 }
 .gd-avail {
   color: var(--tone-ok-ink);
-}
-/* Round 11 (reference two): a rate and an id are figure labels in mono numerals */
-.gd-mono {
-  font-family: var(--font-mono);
 }
 .gd-limited {
   color: var(--warn-ink);

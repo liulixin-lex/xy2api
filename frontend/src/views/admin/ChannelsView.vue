@@ -1869,9 +1869,10 @@ onUnmounted(() => {
 /* ---- The cells ---- */
 /* Round 11 (A0 P2-03/P2-04): on a phone a long name wraps to several lines in the frozen column; every other cell
    of the row sits on the name's first line (the cells' first baselines), not in the middle of a tall row, so the
-   platform, the counts and the status read across in one line. */
+   platform, the counts and the status read across in one line. The frozen "⋯" column stays centred (its 40px button
+   reaches past the cell's padding). */
 @media (max-width: 767px) {
-  .ld-layout .ld-table.ld-table--first-line :deep(tbody td) {
+  .ld-layout .ld-table.ld-table--first-line :deep(tbody td:not(.sticky-col-right)) {
     vertical-align: baseline;
   }
 }
