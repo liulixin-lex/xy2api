@@ -35,7 +35,7 @@
     </button>
     <span class="ld-tools__sp"></span>
     <TableSortHint v-if="sortHint" :label="sortHint.label" :order="sortHint.order" />
-    <span class="ld-tools__range num" data-test="list-range">{{ rangeText }}</span>
+    <span class="ld-tools__range num" :class="{ 'is-empty': rangeEmpty }" :aria-hidden="rangeEmpty ? 'true' : undefined" data-test="list-range">{{ rangeText }}</span>
     <slot name="tools" />
 
     <UiPopover
@@ -109,6 +109,9 @@ const rangeText = computed(() => {
   if (total === null) return to > 0 ? `${n(from)}–${n(to)}` : '0'
   return total > 0 ? t('admin.listDesk.range', { from: n(from), to: n(to), total: n(total) }) : '0 / 0'
 })
+/** Over an empty list the count stays unseen (round 11 D2: the table's one line says so); it keeps its room, so the row
+    does not reflow when the first page lands. */
+const rangeEmpty = computed(() => (props.range.total === null ? props.range.to <= 0 : props.range.total <= 0))
 
 const moreRef = ref<HTMLElement | null>(null)
 const moreOpen = ref(false)
@@ -231,6 +234,9 @@ defineExpose({ focusSearch: () => searchRef.value?.focus(), closeMore: () => (mo
   color: var(--ink-2);
   font-size: var(--fs-small);
   white-space: nowrap;
+}
+.ld-tools__range.is-empty {
+  visibility: hidden;
 }
 /* The filter popover: one row per filter, its name and its control (the page's rows use .ld-filter__row). */
 .ld-filter {

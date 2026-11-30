@@ -38,7 +38,7 @@
         <div v-if="!phone" class="pd-tools">
           <UiSegmented size="sm" :model-value="currentFilter" :options="statusSegments" :aria-label="t('payment.orders.status')" data-test="orders-status-seg" @update:model-value="setFilter(String($event))" />
           <span class="pd-tools__sp"></span>
-          <span class="pd-tools__range ld-num" data-test="orders-range">{{ rangeText }}</span>
+          <span v-if="pagination.total" class="pd-tools__range ld-num" data-test="orders-range">{{ rangeText }}</span>
         </div>
         <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col">
           <OrderTable ref="orderTableRef" :orders="orders" :loading="loading" :scroll-label="t('nav.myOrders')">
@@ -164,7 +164,6 @@ const statusSegments = computed(() => statusFilters.value.map((option) => ({ val
 const statusLabel = (value: string) => statusFilters.value.find((option) => option.value === value)?.label ?? value
 const rangeText = computed(() => {
   const { page, page_size: size, total } = pagination
-  if (!total) return '0 / 0'
   const n = (value: number) => value.toLocaleString('en-US')
   return t('admin.listDesk.range', { from: n((page - 1) * size + 1), to: n(Math.min(page * size, total)), total: n(total) })
 })

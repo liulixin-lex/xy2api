@@ -61,6 +61,12 @@ describe('AffiliateView', () => {
     })
   })
 
+  it('writes no "0" over an empty invitee list (round 11 D2: its one line says so)', async () => {
+    const wrapper = mount(AffiliateView, { global: { stubs: { AppLayout: { template: '<main><slot /></main>' }, Icon: true } } })
+    await flushPromises()
+    expect(wrapper.find('[data-test="affiliate-invitee-count"]').exists()).toBe(false)
+  })
+
   it('writes the code and the link whole and says "copied" in place on each button', async () => {
     const wrapper = mount(AffiliateView, {
       global: {

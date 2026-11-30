@@ -44,7 +44,7 @@
    repeat it as "1–20 / 128" above the table; a list without a pager, and a narrower screen (whose pager says only
    "第 1/7 页"), keep the tool row's count. */
 @media (min-width: 1024px) {
-  .ld-layout:has(.pager-bar) .ld-tools__range {
+  .ld-layout:has(.pager-bar) :is(.ld-tools__range, .pd-tools__range) {
     display: none;
   }
 }

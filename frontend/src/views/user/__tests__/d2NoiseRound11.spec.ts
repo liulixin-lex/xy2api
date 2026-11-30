@@ -92,7 +92,7 @@ describe('tables keep their horizontal lines only', () => {
 describe('the list desk', () => {
   const css = read('components/desk/list/listDesk.css')
   it('from 1024px the tool row does not repeat the range the pager writes in full', () => {
-    const at = css.indexOf('@media (min-width: 1024px) {\n  .ld-layout:has(.pager-bar) .ld-tools__range')
+    const at = css.indexOf('@media (min-width: 1024px) {\n  .ld-layout:has(.pager-bar) :is(.ld-tools__range, .pd-tools__range)')
     expect(at).toBeGreaterThanOrEqual(0)
     expect(css.slice(at, css.indexOf('}', at))).toMatch(/display: none/)
   })
@@ -119,5 +119,25 @@ describe('one line, one place', () => {
     const ver = css.slice(css.indexOf('.brand__ver {'), css.indexOf('}', css.indexOf('.brand__ver {')))
     expect(ver).toMatch(/border: 1px solid transparent/)
     expect(read('components/common/VersionBadge.vue')).toMatch(/\.version-badge:hover \{[^}]*border-color: var\(--ink-4\)/)
+  })
+})
+
+describe('a heading speaks for itself', () => {
+  it('the legal page’s title has no small label above it', () => {
+    const sfc = read('views/public/LegalDocumentView.vue')
+    expect(sfc).not.toMatch(/legal-kicker/)
+    expect(sfc).toMatch(/<header class="legal-head">\s*<h1 class="legal-title">/)
+  })
+})
+
+describe('the purchase desk’s lists', () => {
+  it('from 1024px their tool row does not repeat the range the pager writes in full either', () => {
+    expect(read('components/desk/list/listDesk.css')).toMatch(/\.ld-layout:has\(\.pager-bar\) :is\(\.ld-tools__range, \.pd-tools__range\)/)
+  })
+
+  it('the orders list writes no "0 / 0" over an empty list', () => {
+    const view = read('views/user/UserOrdersView.vue')
+    expect(view).toMatch(/<span v-if="pagination\.total" class="pd-tools__range ld-num" data-test="orders-range">/)
+    expect(view).not.toMatch(/'0 \/ 0'/)
   })
 })
