@@ -18,6 +18,8 @@ const OVERLAY_BASE_Z = 50
 interface FocusRef {
   el: HTMLElement | null
   data: Record<string, string>
+  /** The table row (its record's key, data-row-id) the element was in: focus goes back into that record's row only. */
+  row: string | null
 }
 
 interface Layer {
@@ -79,6 +81,14 @@ if (typeof window !== 'undefined') {
 export const pressedOutside = (root: Element | null | undefined) =>
   press instanceof Node && press.isConnected && !root?.contains(press)
 
+/**
+ * The record a table row shows (DataTable's data-row-id). A table that reuses its rows (DataTable reuseRows) writes
+ * another record into the same elements after a sort or a page: an opener in a row is that record's only while the row
+ * still shows it, and its copy is looked for in the record's row only, never in another record's.
+ */
+const rowOf = (el: Element | null) => el?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null
+const inRow = (el: Element, row: string | null) => row === null || rowOf(el) === row
+
 // data-* attributes identify a re-rendered opener; Vue's scoped-style attributes (data-v-*) are not identifying.
 const snapshot = (el: Element | null): FocusRef => {
   const element = el instanceof HTMLElement && el !== document.body ? el : null
@@ -86,7 +96,7 @@ const snapshot = (el: Element | null): FocusRef => {
   for (const attr of element?.attributes ?? []) {
     if (attr.name.startsWith('data-') && !attr.name.startsWith('data-v-')) data[attr.name] = attr.value
   }
-  return { el: element, data }
+  return { el: element, data, row: rowOf(element) }
 }
 
 const visible = (el: HTMLElement) => el.checkVisibility?.({ checkVisibilityCSS: true }) ?? true
@@ -108,17 +118,17 @@ function usable(el: HTMLElement | null, scope: HTMLElement | null, leaving?: HTM
   return (!page || page.contains(el)) && !insideLayer(el)
 }
 
-function findByData(data: Record<string, string>, scope: HTMLElement | null, leaving?: HTMLElement | null): HTMLElement | null {
+function findByData(data: Record<string, string>, scope: HTMLElement | null, leaving?: HTMLElement | null, row: string | null = null): HTMLElement | null {
   const entries = Object.entries(data)
   if (!entries.length) return null
   const selector = entries.map(([name, value]) => `[${name}="${value.replace(/["\\]/g, '\\$&')}"]`).join('')
   const found = Array.from((scope ?? pageRoot() ?? document).querySelectorAll<HTMLElement>(selector))
-  return found.find((el) => usable(el, scope, leaving)) ?? null
+  return found.find((el) => inRow(el, row) && usable(el, scope, leaving)) ?? null
 }
 
-/** The element itself when still usable, else its re-rendered copy (same data-*) in `scope`. */
+/** The element itself when still usable (and in its record's row), else its re-rendered copy (same data-*) in `scope`. */
 const resolve = (ref: FocusRef, scope: HTMLElement | null, leaving?: HTMLElement | null) =>
-  (usable(ref.el, scope, leaving) ? ref.el : null) ?? findByData(ref.data, scope, leaving)
+  (usable(ref.el, scope, leaving) && inRow(ref.el, ref.row) ? ref.el : null) ?? findByData(ref.data, scope, leaving, ref.row)
 
 /** Where focus goes once `closed` has left the stack; null while nothing is usable. */
 function focusTarget(closed: Layer, page: FocusRef | null): HTMLElement | null {

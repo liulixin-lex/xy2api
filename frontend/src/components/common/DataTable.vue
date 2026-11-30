@@ -14,8 +14,9 @@
     @scroll.passive="onWrapperScroll"
     :aria-busy="loading ? 'true' : undefined"
   >
-    <!-- Reload with rows on screen: a thin bar on the top edge of the table; it takes no layout space. -->
-    <div v-if="refreshing" class="table-progress table-progress--table" aria-hidden="true" data-test="table-progress">
+    <!-- Reload with rows on screen: a thin bar on the top edge of the table; it takes no layout space. Always there and
+         shown or hidden (round 11, G4): inserted before the table, it restyled every row of it (6ms on 100 rows). -->
+    <div v-show="refreshing" class="table-progress table-progress--table" aria-hidden="true" data-test="table-progress">
       <div class="table-progress__bar"></div>
     </div>
     <table class="w-full min-w-max">
@@ -156,16 +157,15 @@
             </tr>
             <DataTableRow
               v-for="item in windowRows"
-              :key="resolveRowKey(item.row, item.index)"
+              :key="reuseRows ? item.index : resolveRowKey(item.row, item.index)"
               :ref="item.measure ? measureRowComponent : undefined"
               :data-row-id="resolveRowKey(item.row, item.index)"
               :data-index="item.index"
               :row="item.row"
               :index="item.index"
               :columns="columns"
-              :sticky-classes="stickyColumnClasses"
+              :cell-classes="cellClasses"
               :select-class="builtinSelectStickyClass"
-              :padding-class="adaptivePaddingClass"
               :selectable="selectable"
               :selected="selectable && isRowSelected(item.row, item.index)"
               :selection-disabled="!isRowSelectable(item.row)"
@@ -189,7 +189,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, onMounted, onUnmounted, watch, nextTick, type ComponentPublicInstance } from 'vue'
+import { computed, inject, ref, onMounted, onUnmounted, watch, nextTick, normalizeClass, type ComponentPublicInstance } from 'vue'
 import { useVirtualizer, observeElementRect as observeElementRectDefault, type Virtualizer } from '@tanstack/vue-virtual'
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
@@ -434,6 +434,14 @@ interface Props {
    * flag read in each row's render re-rendered every row.
    */
   dimmed?: boolean
+  /**
+   * Rows are kept by their place, not their record (round 11, G4): a sort or a new page writes the new records into the
+   * rows already there instead of unmounting every row and mounting new ones (a page of 100 usage records: 80–110ms
+   * of mounting and laying out from scratch). Only for a read-only table whose cells follow their props: no row
+   * selection, no state of their own. A row that takes another record gives up the focus it holds (as a replaced row
+   * would), and a layer opened from it returns focus to its record's row (utils/overlayStack, data-row-id).
+   */
+  reuseRows?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -972,6 +980,23 @@ const renderRows = computed<Array<{ index: number; row: any; measure: boolean }>
 /** Read by the window of rows in its own render, so only it follows the scroll (one stable function for its prop). */
 const windowSource = (): DataTableWindowState => ({ rows: renderRows.value, top: virtualPaddingTop.value, bottom: virtualPaddingBottom.value })
 
+// Reused rows (reuseRows): before the rows are patched, focus inside a row that is about to show another record is
+// let go, as a replaced row's would be: it never stays on a control that now belongs to a different record.
+watch(
+  () => (props.reuseRows ? sortedData.value : null),
+  (rows) => {
+    const body = bodyRef.value
+    const active = typeof document === 'undefined' ? null : document.activeElement
+    if (!rows || !body || !(active instanceof HTMLElement) || !body.contains(active)) return
+    const tr = active.closest<HTMLElement>('tr[data-index]')
+    if (!tr || !body.contains(tr)) return
+    const index = Number(tr.dataset.index)
+    const next = rows[index]
+    if (next == null || String(resolveRowKey(next, index)) !== tr.dataset.rowId) active.blur()
+  },
+  { flush: 'pre' }
+)
+
 
 const hasSelectColumn = computed(() => {
   return props.columns.length > 0 && props.columns[0].key === 'select'
@@ -1032,6 +1057,12 @@ const getAdaptivePaddingClass = () => {
 // 传给行组件的派生值保持引用稳定，避免滚动时整窗口的行因 props 变化而重渲染
 const adaptivePaddingClass = computed(() => getAdaptivePaddingClass())
 const stickyColumnClasses = computed(() => props.columns.map((column, index) => getStickyColumnClass(column, index)))
+/** A body cell's classes per column, joined here once: a row renders them as they are. */
+const cellClasses = computed(() =>
+  props.columns.map((column, index) =>
+    normalizeClass(['whitespace-nowrap py-4 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], column.class])
+  )
+)
 
 // Init + keep the sort consistent with the current columns (a sort the table owns)
 /** The page owns the sort: the headers follow it, whatever columns are shown. */
