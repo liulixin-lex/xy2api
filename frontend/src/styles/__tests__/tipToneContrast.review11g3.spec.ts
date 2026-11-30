@@ -41,8 +41,9 @@ const THEMES: Record<'light' | 'dark', Record<string, string>> = {
     ...tokens(block(base, ':root {')), ...tokens(block(base, '\n.dark {')),
     ...tokens(block(darkTheme, ROOT_DARK)),
     ...tokens(block(sq, '.sq-tip {')),
-    // The dark theme's own rule for the tip, when it has one.
-    ...(darkTheme.includes(DARK_TIP) ? tokens(block(darkTheme, DARK_TIP)) : {}),
+    // The dark theme's own rule for the tip, when it has one: beside the tip's (unlayered, like it; a theme file's rule
+    // sits in a cascade layer, which the tip's own declarations outrank).
+    ...(sq.includes(DARK_TIP) ? tokens(block(sq, DARK_TIP)) : {}),
   },
 }
 
@@ -117,6 +118,8 @@ describe('tip card state colours on both tips (review 11, G3 #2)', () => {
 
   it('keeps the light theme’s tip as it was: no theme rule of its own, its words still the mixes', () => {
     expect(lightTheme).not.toContain('.sq-tip')
+    // A rule for the tip in a theme file (a cascade layer) would lose to the tip's own unlayered tokens.
+    expect(darkTheme).not.toContain('.sq-tip')
     for (const tone of ['ok', 'back', 'error', 'info', 'exempt']) {
       expect(THEMES.light[`--tip-${tone}`]).toMatch(/^color-mix\(in oklab, var\(--[a-z-]+\) 70%, var\(--ink-inverse\)\)$/)
     }
