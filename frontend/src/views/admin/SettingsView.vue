@@ -2706,7 +2706,7 @@
                     <div class="flex items-end">
                       <button
                         type="button"
-                        class="btn btn-secondary default-sub-delete-btn set-danger w-full"
+                        class="btn btn-secondary default-sub-delete-btn set-danger-btn w-full"
                         @click="removeDefaultSubscription(index)"
                       >
                         {{ t("common.delete") }}
@@ -2956,7 +2956,7 @@
                         <div class="flex items-end">
                           <button
                             type="button"
-                            class="btn btn-secondary default-sub-delete-btn set-danger w-full"
+                            class="btn btn-secondary default-sub-delete-btn set-danger-btn w-full"
                             @click="
                               removeAuthSourceDefaultSubscription(
                                 authSource.source,
@@ -3916,7 +3916,7 @@
                     </div>
                     <button
                       type="button"
-                      class="text-red-500 hover:text-red-700 text-xs"
+                      class="btn btn-ghost btn-sm set-danger-btn"
                       @click.stop="removeWebSearchProvider(pIdx)"
                     >
                       {{
@@ -10470,9 +10470,6 @@ watch(
   left: 0;
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--line-strong) 12%, var(--line-strong) 88%, transparent);
-}
-.set-danger {
-  color: var(--err-ink);
 }
 .set-quota {
   position: relative;
