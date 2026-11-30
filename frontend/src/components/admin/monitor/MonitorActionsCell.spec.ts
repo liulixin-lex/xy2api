@@ -40,40 +40,58 @@ function makeMonitor(overrides: Partial<ChannelMonitor> = {}): ChannelMonitor {
   }
 }
 
+const mountCell = (props: { row: ChannelMonitor; running: boolean; duplicating: boolean }) =>
+  mount(MonitorActionsCell, { props, attachTo: document.body, global: { stubs: { Teleport: false } } })
+const menuItem = (key: string) => document.querySelector<HTMLButtonElement>(`.menu__item[data-key="${key}"]`)
+
+// Round 11 D1 (less noise): check now and edit are the row's buttons; duplicate and delete wait in its "⋯" menu, as on
+// the other lists (four icons on every row before).
 describe('MonitorActionsCell duplicate action', () => {
-  it('emits the selected monitor when duplicate is clicked', async () => {
+  it('shows check now, edit and the menu on the row, duplicate and delete in the menu', async () => {
+    const wrapper = mountCell({ row: makeMonitor(), running: false, duplicating: false })
+    expect(wrapper.findAll('.ld-ops > button').map((b) => b.attributes('data-testid'))).toEqual(['monitor-run', 'monitor-edit', 'monitor-more'])
+    expect(menuItem('duplicate')).toBeNull()
+    await wrapper.get('[data-testid="monitor-more"]').trigger('click')
+    expect(wrapper.get('[data-testid="monitor-more"]').classes()).toContain('is-open')
+    expect([...document.querySelectorAll('.menu__item')].map((b) => b.getAttribute('data-key'))).toEqual(['duplicate', 'delete'])
+    expect(menuItem('delete')!.classList.contains('is-danger')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('emits the selected monitor when duplicate is picked, and closes the menu', async () => {
     const row = makeMonitor()
-    const wrapper = mount(MonitorActionsCell, {
-      props: { row, running: false, duplicating: false },
-    })
-
-    await wrapper.get('[data-testid="monitor-duplicate"]').trigger('click')
-
+    const wrapper = mountCell({ row, running: false, duplicating: false })
+    await wrapper.get('[data-testid="monitor-more"]').trigger('click')
+    menuItem('duplicate')!.click()
+    await wrapper.vm.$nextTick()
     expect(wrapper.emitted('duplicate')).toEqual([[row]])
+    expect(wrapper.get('[data-testid="monitor-more"]').classes()).not.toContain('is-open')
+    wrapper.unmount()
   })
 
-  it('disables the action while the same monitor is being duplicated', () => {
-    const wrapper = mount(MonitorActionsCell, {
-      props: { row: makeMonitor(), running: false, duplicating: true },
-    })
-    const button = wrapper.get('[data-testid="monitor-duplicate"]')
-
-    expect(button.attributes('disabled')).toBeDefined()
-    expect(button.attributes('title')).toBe('admin.channelMonitor.duplicating')
-    expect(button.text()).toContain('admin.channelMonitor.duplicating')
+  it('emits the selected monitor when delete is picked', async () => {
+    const row = makeMonitor()
+    const wrapper = mountCell({ row, running: false, duplicating: false })
+    await wrapper.get('[data-testid="monitor-more"]').trigger('click')
+    menuItem('delete')!.click()
+    expect(wrapper.emitted('delete')).toEqual([[row]])
+    wrapper.unmount()
   })
 
-  it('disables the action when the stored API key cannot be decrypted', () => {
-    const wrapper = mount(MonitorActionsCell, {
-      props: {
-        row: makeMonitor({ api_key_decrypt_failed: true }),
-        running: false,
-        duplicating: false,
-      },
-    })
-    const button = wrapper.get('[data-testid="monitor-duplicate"]')
+  it('disables duplicate while the same monitor is being duplicated, under its running word', async () => {
+    const wrapper = mountCell({ row: makeMonitor(), running: false, duplicating: true })
+    await wrapper.get('[data-testid="monitor-more"]').trigger('click')
+    const item = menuItem('duplicate')!
+    expect(item.disabled).toBe(true)
+    expect(item.textContent).toContain('admin.channelMonitor.duplicating')
+    wrapper.unmount()
+  })
 
-    expect(button.attributes('disabled')).toBeDefined()
-    expect(button.attributes('title')).toBe('admin.channelMonitor.duplicateKeyUnavailable')
+  it('disables duplicate when the stored API key cannot be decrypted, and says why in the menu', async () => {
+    const wrapper = mountCell({ row: makeMonitor({ api_key_decrypt_failed: true }), running: false, duplicating: false })
+    await wrapper.get('[data-testid="monitor-more"]').trigger('click')
+    expect(menuItem('duplicate')!.disabled).toBe(true)
+    expect(document.querySelector('[data-testid="monitor-duplicate-note"]')!.textContent).toBe('admin.channelMonitor.duplicateKeyUnavailable')
+    wrapper.unmount()
   })
 })

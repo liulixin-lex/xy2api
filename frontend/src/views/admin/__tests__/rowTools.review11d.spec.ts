@@ -5,14 +5,16 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import RedeemView from '../RedeemView.vue'
 import PromoCodesView from '../PromoCodesView.vue'
+import AuditLogView from '../AuditLogView.vue'
 import CopyValue from '@/features/prompt-audit/components/CopyValue.vue'
 import { PageBarStub } from './accountsViewStubs'
 
-const { redeemList, promoList } = vi.hoisted(() => ({ redeemList: vi.fn(), promoList: vi.fn() }))
+const { redeemList, promoList, auditList } = vi.hoisted(() => ({ redeemList: vi.fn(), promoList: vi.fn(), auditList: vi.fn() }))
 vi.mock('@/api/admin', () => ({
   adminAPI: {
     redeem: { list: redeemList, generate: vi.fn(), delete: vi.fn(), batchDelete: vi.fn(), batchUpdate: vi.fn(), exportCodes: vi.fn() },
     promo: { list: promoList, create: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    audit: { list: auditList, clear: vi.fn() },
     groups: { getAll: vi.fn().mockResolvedValue([]) }
   }
 }))
@@ -26,7 +28,7 @@ vi.mock('vue-i18n', async () => {
 const css = readFileSync(resolve(__dirname, '../../../components/admin/rowTools.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 const DataTable = {
   props: ['columns', 'data'],
-  template: '<table><tbody><tr v-for="row in data" :key="row.id" data-test="row"><td><slot name="cell-code" :row="row" :value="row.code" /></td></tr></tbody></table>'
+  template: '<table><tbody><tr v-for="row in data" :key="row.id" data-test="row"><td><slot name="cell-code" :row="row" :value="row.code" /></td><td><slot name="cell-actions" :row="row" /></td></tr></tbody></table>'
 }
 const stubs = { AppLayout: { template: '<div><slot /></div>' }, PageBar: PageBarStub, TablePageLayout: { template: '<div><slot name="table" /></div>' }, DataTable, Pagination: true, RedeemDrawer: true, PromoDrawer: true, BaseDialog: true, ConfirmDialog: true }
 
@@ -69,4 +71,12 @@ describe('quiet row tools (round 11 D1)', () => {
     await flushPromises()
     expect(w.get('[data-test="copy-value"]').classes()).toEqual(expect.arrayContaining(['row-tool', 'is-done']))
   })
+
+  it('makes the audit log\'s open arrow a row tool: the whole row opens the entry', async () => {
+    auditList.mockResolvedValue({ items: [{ id: 5, created_at: '2026-01-01T00:00:00Z', method: 'POST', path: '/api/v1/auth/login', action: 'auth.login', status_code: 200, duration_ms: 12, client_ip: '127.0.0.1', success: true }], total: 1, page: 1, page_size: 20, pages: 1 })
+    const w = mount(AuditLogView, { global: { stubs } })
+    await flushPromises()
+    expect(w.get('[data-test="audit-open"]').classes()).toEqual(expect.arrayContaining(['ld-op', 'row-tool']))
+  })
 })
+
