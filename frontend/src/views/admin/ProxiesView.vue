@@ -141,7 +141,8 @@
                 <code class="ld-code px-addr__v">{{ row.host }}:{{ row.port }}</code>
                 <button
                   type="button"
-                  class="ld-op ld-op--inline"
+                  class="ld-op ld-op--inline row-tool"
+                  :class="{ 'is-done': copiedKey === `url:${row.id}`, 'is-open': copyMenu?.row.id === row.id }"
                   :aria-label="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
                   v-tip="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
                   data-test="proxy-copy"
@@ -158,7 +159,8 @@
                 <button
                   v-if="row.password"
                   type="button"
-                  class="ld-op ld-op--inline"
+                  class="ld-op ld-op--inline row-tool"
+                  :class="{ 'is-open': visiblePasswordIds.has(row.id) }"
                   :aria-label="t(visiblePasswordIds.has(row.id) ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')"
                   @click.stop="visiblePasswordIds.has(row.id) ? visiblePasswordIds.delete(row.id) : visiblePasswordIds.add(row.id)"
                 >
@@ -542,6 +544,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/rowTools.css'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'

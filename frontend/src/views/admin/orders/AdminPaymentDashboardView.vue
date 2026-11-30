@@ -59,7 +59,7 @@
           <p v-if="!stats?.payment_methods?.length" class="pd-empty pd-empty--cell">{{ t('payment.admin.noData') }}</p>
           <ul v-else class="pd-methods">
             <li v-for="method in methods" :key="method.type" class="pd-methods__row">
-              <CategoryTag ink kind="paymentMethod" :value="method.type" class="pd-methods__name" data-test="pay-method-name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</CategoryTag>
+              <span class="pd-methods__name" data-test="pay-method-name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
               <HBar class="pd-methods__bar" :value="method.share" :max="1" :color="toneMark(categoryTone('paymentMethod', method.type))" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
               <span class="pd-methods__v num">
                 <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt amt-paid">{{ money(currency, amount) }}</span>
@@ -94,7 +94,6 @@ import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
-import CategoryTag from '@/components/common/CategoryTag.vue'
 import { categoryTone, toneMark } from '@/utils/categoryTone'
 import type { DashboardStats, DailyPaymentStats } from '@/types/payment'
 import type { KpiCellDef, SegmentedOption } from '@/components/ui/types'
@@ -303,9 +302,11 @@ onMounted(() => loadDashboard())
 .pd-methods__row:last-child {
   border-bottom: 0;
 }
-/* The method's name in its hue's ink (utils/categoryTone.ts: Alipay sky, WeChat green, Stripe indigo …), its share bar in the hue. */
+/* The method's share bar in its hue (utils/categoryTone.ts: Alipay sky, WeChat green, Stripe indigo …); its name beside the
+   bar in the body ink (round 11 D1: the name in the same hue said the method twice on one line). */
 .pd-methods__name {
   justify-self: start;
+  color: var(--ink-1);
   font-weight: var(--fw-medium);
 }
 .pd-methods__v {

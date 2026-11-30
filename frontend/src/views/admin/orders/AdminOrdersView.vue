@@ -67,8 +67,11 @@
           >
             <!-- The order: its number and type, then the merchant's trade number. -->
             <template #cell-id="{ row }">
+              <!-- A phone's frozen column is narrow: the number and the type are two boxes in a wrapping row, side by side
+                   where both fit, the type dropping whole to the next line where not (it wraps inside its own box only
+                   when a word is wider than the column). Inline, "余额充值" broke across the lines over the number. -->
               <TableIdentityCell v-if="phone" :secondary="row.out_trade_no">
-                <template #primary><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></template>
+                <template #primary><span class="ord-ph-id" data-test="order-id-phone"><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span></template>
               </TableIdentityCell>
               <div v-else class="ld-c">
                 <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span>
@@ -559,6 +562,19 @@ onMounted(() => void loadOrders())
 </script>
 
 <style scoped>
+/* The phone's order number and type (see the cell): a wrapping row of two boxes, never one inline run broken across
+   lines. */
+.ord-ph-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+.ord-ph-id > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .orders-filter {
   width: 136px;
 }

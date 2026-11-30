@@ -146,7 +146,9 @@
             </template>
             <template #cell-actions="{ row }">
               <div class="ld-ops">
-                <button type="button" class="ld-op" :aria-label="t('admin.auditDesk.open')" v-tip="t('admin.auditDesk.open')" data-test="audit-open" @click.stop="openDrawer(row)">
+                <!-- The whole row opens the entry; its arrow is the keyboard's way in and shows on the row's hover or
+                     focus with a mouse (round 11 D1), not a hundred arrows down the edge of the table. -->
+                <button type="button" class="ld-op row-tool" :aria-label="t('admin.auditDesk.open')" v-tip="t('admin.auditDesk.open')" data-test="audit-open" @click.stop="openDrawer(row)">
                   <Icon name="chevronRight" size="sm" />
                 </button>
               </div>
@@ -245,6 +247,7 @@ import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
+import '@/components/admin/rowTools.css'
 import AuditLogDrawer from '@/components/admin/audit/AuditLogDrawer.vue'
 import AuditRangePopover from '@/components/admin/audit/AuditRangePopover.vue'
 import { rangeQuery, shortLocal, type AuditRange } from '@/components/admin/audit/auditRange'

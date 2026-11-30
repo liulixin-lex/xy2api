@@ -133,9 +133,10 @@
           @update:model-value="($event as string) === 'errors' ? switchToErrors() : switchToUsage()"
         />
         <h2 v-else class="uu-list__title">{{ t('usage.tabs.usage') }}</h2>
-        <span v-if="!toolbarSheet" class="ux-list__info">
-          <span class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
-          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        <!-- The pager under the list writes the total: the head does not count the rows again (round 11 D1, the lead's
+             C6, the same head as the admin page's); the hidden sort's hint stays. -->
+        <span v-if="!toolbarSheet && hiddenSort" class="ux-list__info" data-testid="usage-head-info">
+          <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="!toolbarSheet" class="ux-list__tools">
           <UsageColumnSettings

@@ -71,10 +71,11 @@
           data-testid="usage-detail-tabs"
           @update:model-value="switchTab($event as DetailTab)"
         />
-        <!-- Desktop only: below 1024px the toolbar's own info row carries the count and the sort hint. -->
-        <span v-if="desktopView && activeTab !== 'ranking'" class="ux-list__info">
-          <span v-if="countShown" class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
-          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        <!-- Desktop only: below 1024px the toolbar's own info row carries the count and the sort hint. From 1024px the
+             pager under the list writes the total, so the head no longer counts the rows too (round 11 D1, the lead's
+             C6, as D2's S1 for the other lists); the hidden sort's hint stays. -->
+        <span v-if="desktopView && activeTab !== 'ranking' && hiddenSort" class="ux-list__info" data-testid="usage-head-info">
+          <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="desktopView" class="ux-list__tools">
           <span v-show="activeTab === 'usage'" id="ux-ipgeo-slot" class="ux-list__ip" data-testid="usage-ipgeo-slot"></span>

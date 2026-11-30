@@ -414,6 +414,28 @@ describe('admin UsageView columns per width', () => {
     w.unmount()
   })
 
+  // Round 11 D1 (the lead's C6): from 1024px the pager under the list writes the total, so the list's head does not
+  // count the rows again (usage or errors); the phone keeps its info line's count (below).
+  it('does not count the rows in the list head on a desktop, the pager has the total', async () => {
+    setPhone(false)
+    const rows = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, source: 'usage', created_at: '2026-11-20T00:00:00Z' }))
+    list.mockResolvedValue({ items: rows, total: 7, pages: 1 })
+    const w = mountView()
+    await flushPromises()
+    ;(w.vm as any).filters = { ...(w.vm as any).filters, model: 'gpt-6.1' }
+    ;(w.vm as any).applyFilters()
+    await flushPromises()
+    expect(w.findComponent({ name: 'Pagination' }).props('totalExact')).toBe(true)
+    // (The filter bar's stub here renders its phone info slot at every width; the head is what this checks.)
+    expect(w.get('.ux-list__head').find('[data-testid="usage-count"]').exists()).toBe(false)
+    expect(w.get('.ux-list__head').text()).not.toContain('common.table.count')
+    listErrorLogs.mockReset().mockResolvedValue({ items: [], total: 21 })
+    ;(w.vm as any).switchTab('errors')
+    await flushPromises()
+    expect(w.get('.ux-list__head').find('[data-testid="usage-count"]').exists()).toBe(false)
+    w.unmount()
+  })
+
   // Browser acceptance (step 1), item 1: without a user, key or account filter the list's total is "this page's end + 1"
   // while more rows follow: the phone info line shows no count then; a narrowed list or the last page shows it.
   it('shows the usage count only when it is exact', async () => {

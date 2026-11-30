@@ -143,7 +143,7 @@
               <RouterLink
                 v-if="!phone"
                 :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
-                class="ld-op sv-user__link"
+                class="ld-op sv-user__link row-tool"
                 :aria-label="`${t('admin.usage.title')} · ${subscriptionUserName(row)}`"
                 v-tip="t('admin.usage.title')"
                 data-test="subscription-user-link"
@@ -161,12 +161,13 @@
             <CellEmpty v-else />
           </template>
 
-          <!-- One line per limited window: its name, the use against the limit, a thin bar; when it resets, in its tip. -->
+          <!-- One line per limited window: its name, the use against the limit, a thin bar; when it resets, in its tip.
+               The bar alone carries how full the window is (round 11 D1): the figure beside it in the same hue said it twice. -->
           <template #cell-usage="{ row }">
             <div v-if="windows(row).length" class="sv-usage">
               <div v-for="window in windows(row)" :key="window.key" class="sv-win" v-tip="window.reset" tabindex="0">
                 <span class="sv-win__k">{{ window.label }}</span>
-                <span class="sv-win__v ld-num"><span :class="window.tone ? `ld-${window.tone}` : ''">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
+                <span class="sv-win__v ld-num"><span data-test="sv-win-used">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
                 <span class="ld-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
               </div>
             </div>
@@ -515,6 +516,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/rowTools.css'
 import UiHint from '@/components/ui/UiHint.vue'
 import type { Column } from '@/components/common/types'
 import type { IconName, MenuItem } from '@/components/ui/types'

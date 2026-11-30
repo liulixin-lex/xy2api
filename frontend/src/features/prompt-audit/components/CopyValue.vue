@@ -7,7 +7,7 @@
       v-if="value"
       v-tip="done ? t('admin.promptDesk.copied') : t('common.copy')"
       type="button"
-      class="pa-copy__btn"
+      class="pa-copy__btn row-tool"
       :class="{ 'is-done': done }"
       :aria-label="`${t('common.copy')} ${label}`"
       data-test="copy-value"
@@ -31,6 +31,7 @@ import { COPY_FEEDBACK_MS } from '@/utils/copyFeedback'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
 import { vTip } from '@/utils/tip'
+import '@/components/admin/rowTools.css'
 
 const props = defineProps<{
   value: string

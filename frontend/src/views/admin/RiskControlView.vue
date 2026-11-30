@@ -2348,12 +2348,13 @@ onUnmounted(() => {
 .rc-tag {
   margin-left: auto;
 }
+/* Round 11 D1: the counters stand open on the sheet, a label over its figure, spaced like the band above them; the
+   grid of boxed cells drew a table's lines around six numbers inside a sheet that is already one frame. */
 .rc-nums {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 24px;
   margin: 0;
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
 }
 .rc-nums--2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2361,9 +2362,6 @@ onUnmounted(() => {
 }
 .rc-nums__cell {
   min-width: 0;
-  padding: 10px 12px;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 .rc-nums__cell dt {
   display: flex;

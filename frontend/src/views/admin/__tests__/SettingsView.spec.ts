@@ -853,6 +853,27 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
+  // Round 11 D1 (less noise): the iframe warning is about a link as the home page; it shows only while the content is
+  // one (it stood under every empty or Markdown home page before), and it carries no emoji.
+  it("shows the home page's iframe warning only while the content is a link", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, home_content: "# Welcome" });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="home-content-iframe-warning"]').exists()).toBe(false);
+    const textarea = wrapper.findAll("textarea").find((t) => (t.element as HTMLTextAreaElement).value === "# Welcome")!;
+    await textarea.setValue("  https://docs.example.com/home ");
+    const warning = wrapper.get('[data-testid="home-content-iframe-warning"]');
+    expect(warning.text()).toBe("admin.settings.site.homeContentIframeWarning");
+    await textarea.setValue("<p>hello</p>");
+    expect(wrapper.find('[data-testid="home-content-iframe-warning"]').exists()).toBe(false);
+  });
+
+  it("writes the iframe warning without an emoji in both locales", async () => {
+    const zh = (await import("@/i18n/locales/zh/admin/settings")).default as unknown as { admin: { settings: { site: { homeContentIframeWarning: string } } } };
+    const en = (await import("@/i18n/locales/en/admin/settings")).default as unknown as { admin: { settings: { site: { homeContentIframeWarning: string } } } };
+    for (const text of [zh, en].map((l) => JSON.stringify(l))) expect(text).not.toMatch(/\u26a0|⚠/);
+  });
+
   it("submits the compact home page toggle", async () => {
     const wrapper = mountView();
     await flushPromises();

@@ -4408,8 +4408,9 @@
                   :placeholder="t('admin.settings.site.homeContentPlaceholder')"
                 ></textarea>
                 
-                <!-- iframe CSP Warning -->
-                <p class="set-note set-note--warn">
+                <!-- iframe CSP Warning: only while the content is a link, the case it is about (round 11 D1: a long warning
+                     under every empty or Markdown home page was noise). -->
+                <p v-if="homeContentIsLink" class="set-note set-note--warn" data-testid="home-content-iframe-warning">
                   {{ t("admin.settings.site.homeContentIframeWarning") }}
                 </p>
               </SettingsRow>
@@ -7205,6 +7206,9 @@ const form = reactive<SettingsForm>({
   // Allow user view error requests
   allow_user_view_error_requests: false,
 });
+
+/** The home page content is a link (the home page then shows it in an iframe): the iframe warning applies. */
+const homeContentIsLink = computed(() => /^https?:\/\//i.test((form.home_content || "").trim()));
 
 // 人机验证 UI 状态：单卡片「总开关 + 服务商单选」，落库仍是三个独立
 // enabled 键（与上游一致），由下面的映射保证同一时间至多一家启用。

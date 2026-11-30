@@ -104,6 +104,13 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-banner { margin: 0 0 12px; padding: 10px var(--cell-pad-x); font-size: var(--fs-small); color: var(--err-ink); background: var(--err-soft); border-radius: var(--r-ctl); }
 /* the head's read-out (never a floating tip) */
 .ops-read { gap: 6px 16px; }
+/* Round 11 D1: from 1280px the read-out takes the head's free width and wraps inside it, so the head's own buttons stay
+   together at the end of its first line (the chart download fell alone onto a second line, the error buttons onto a
+   third). Narrower, the read-out has its own line below (the rule under 1280px). */
+@media (min-width: 1280px) {
+  :is(.ops-thr, .ops-errc, .ops-swc) > .cell-head > .cell-head__read { flex: 1 1 0; }
+  :is(.ops-thr, .ops-errc, .ops-swc) > .cell-head > .cell-head__spacer { display: none; }
+}
 .ops-read > span { white-space: nowrap; }
 .ops-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
 .ops-read__v { font-size: var(--fs-ui); font-weight: var(--fw-strong); color: var(--ink-1); }

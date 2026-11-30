@@ -37,12 +37,15 @@ describe('payment overview (review 11)', () => {
     expect(w.get('.cell[data-id="orders"] .kpi__sub').text()).toContain('admin.payDesk.today')
   })
 
-  // The methods' share bars and names take the method's hue (the same as its tag on the orders list).
-  it('colours each payment method in its hue', async () => {
+  // The methods' share bars take the method's hue (the same as its tag on the orders list); round 11 D1: the name beside
+  // the bar stays in the body ink, the hue said once per line.
+  it('colours each payment method in its hue, on its bar alone', async () => {
     api.getDashboard.mockResolvedValue({ data: stats })
     const w = mount(AdminPaymentDashboardView, { global: { stubs } })
     await flushPromises()
-    expect(w.findAll('[data-test="pay-method-name"]').map((n) => n.attributes('data-cat'))).toEqual(['1', '7'])
+    const names = w.findAll('[data-test="pay-method-name"]')
+    expect(names.map((n) => n.attributes('data-cat'))).toEqual([undefined, undefined])
+    expect(names.map((n) => n.classes())).toEqual([['pd-methods__name'], ['pd-methods__name']])
     expect(w.findAll('.hbar').map((b) => b.attributes('data-color'))).toEqual(['var(--cat-1)', 'var(--cat-7)'])
   })
 })

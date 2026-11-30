@@ -145,9 +145,15 @@
           </span>
         </template>
 
-        <!-- 两行“入站: … / 上游: …”（上游只有管理端有） -->
+        <!-- 两行“入站: … / 上游: …”（上游只有管理端有）。Round 11 D1: where the two are the same path (most rows), the path
+             once under a label naming both, not the same path twice. -->
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
+            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="wrap-anywhere text-gray-700 dark:text-gray-300">
+              <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }} / {{ t('usage.upstream') }}:</span>
+              <span class="ml-1">{{ row.inbound_endpoint?.trim() }}</span>
+            </div>
+            <template v-else>
             <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
@@ -156,6 +162,7 @@
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
             </div>
+            </template>
           </div>
         </template>
 
@@ -198,15 +205,18 @@
           </div>
         </template>
 
+        <!-- Round 11 D1 (the lead's C3): the default (by token) is a neutral tag; only a mode that differs from it (per
+             request, image, video) takes its hue, so the column's colour marks the exceptions, not every row. -->
         <template #cell-billing_mode="{ row }">
-          <span class="cat-tag" :data-cat="categoryCat('billingMode', getDisplayBillingMode(row))">
+          <span class="cat-tag" :data-cat="billingModeCat(row)" data-testid="usage-billing-mode">
             {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
           </span>
         </template>
 
         <!--
-          照改版前：输入（绿色↓）/ 输出（紫色↑）一行，缓存读取（天蓝）/ 写入（琥珀，带 1h、TTL 已改）一行，缓存读取占比、图片 Token
+          照改版前：输入（↓）/ 输出（↑）一行，缓存读取（天蓝）/ 写入（琥珀，带 1h、TTL 已改）一行，缓存读取占比、图片 Token
           各占一行；右侧小图标悬停看 Token 明细。数字等宽，整格靠右，各行的数字右缘对齐。
+          Round 11 D1 (the lead's C3): the in / out arrows keep their shape in the quiet ink, the figures in the body ink.
         -->
         <template #cell-tokens="{ row }">
           <!-- 无账单请求未观测到用量：不编造 0 -->
@@ -224,11 +234,11 @@
             <div class="space-y-1 text-sm tabular-nums">
               <div class="flex items-center justify-end gap-2">
                 <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-emerald-500" />
+                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500" data-testid="usage-token-in-arrow" />
                   <span class="font-medium text-gray-900 dark:text-white">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
                 </div>
                 <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowUp" size="sm" class="h-3.5 w-3.5 text-violet-500" />
+                  <Icon name="arrowUp" size="sm" class="h-3.5 w-3.5 text-gray-400 dark:text-gray-500" data-testid="usage-token-out-arrow" />
                   <span class="font-medium text-gray-900 dark:text-white">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
                 </div>
               </div>
@@ -410,8 +420,8 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.request_id ? 'text-green-500 hover:text-green-500' : ''"
+              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              :class="copiedRequestId === row.request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               @click.stop="copyRequestId(row.request_id)"
             >
@@ -428,8 +438,8 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.upstream_request_id ? 'text-green-500 hover:text-green-500' : ''"
+              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              :class="copiedRequestId === row.upstream_request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
               :title="copiedRequestId === row.upstream_request_id ? t('keys.copied') : t('keys.copyToClipboard')"
               @click.stop="copyUpstreamRequestId(row.upstream_request_id)"
             >
@@ -521,6 +531,7 @@ import {
   firstTokenSeverity,
 } from '@/utils/latencyHealth'
 import {
+  BILLING_MODE_TOKEN,
   getBillingModeLabel,
   isImageUsage,
   getDisplayBillingMode,
@@ -561,6 +572,7 @@ import {
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import type { AdminUsageLog } from '@/types'
 import type { Column } from '@/components/common/types'
+import '@/components/admin/rowTools.css'
 
 interface Props {
   data: AdminUsageLog[]
@@ -624,6 +636,17 @@ const { t } = useI18n()
 const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
+/** The billing mode's hue, none for the default (by token): the column colours the exceptions only. */
+function billingModeCat(row: AdminUsageLog) {
+  const mode = getDisplayBillingMode(row) || BILLING_MODE_TOKEN
+  return mode === BILLING_MODE_TOKEN ? undefined : categoryCat('billingMode', mode)
+}
+
+/** The request went upstream on the path it came in on (both known): the cell writes it once. */
+function sameEndpoint(row: AdminUsageLog): boolean {
+  const inbound = row.inbound_endpoint?.trim()
+  return !!inbound && inbound === row.upstream_endpoint?.trim()
+}
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
 /** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */

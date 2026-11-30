@@ -349,4 +349,23 @@ describe('admin chat inbox layout (review 11)', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="chat-inbox-list"]').classes()).toContain('min-h-[24rem]')
   })
+
+  // Round 11 D1 (less noise): side by side, an empty inbox says so once, in the thread's room; "pick one on the left"
+  // appears only while there is one to pick (it stood beside "no matching chats" before).
+  it('says an empty inbox once, in the thread pane, and asks to pick only when there is a chat', async () => {
+    mocks.listAdminChats.mockResolvedValue(listOf())
+    const wrapper = mount(AdminSupportChatInbox, { global: { stubs } })
+    await flushPromises()
+    const empty = wrapper.findAll('[data-testid="chat-inbox-empty"]')
+    expect(empty).toHaveLength(1)
+    expect(wrapper.get('[data-testid="chat-inbox-thread"]').find('[data-testid="chat-inbox-empty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="chat-inbox-list"]').text()).not.toContain('supportChat.admin.empty')
+    expect(wrapper.find('[data-testid="chat-inbox-placeholder"]').exists()).toBe(false)
+    mocks.listAdminChats.mockResolvedValue(listOf(chat(7)))
+    await wrapper.findAll('[data-testid="chat-filter"]')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="chat-inbox-empty"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="chat-inbox-placeholder"]').text()).toBe('supportChat.admin.pick')
+  })
 })
+
