@@ -94,7 +94,8 @@
       <div class="pd-tools">
         <h2 class="pd-tools__t">{{ t('redeem.recentActivity') }}</h2>
         <span class="pd-tools__sp"></span>
-        <span class="pd-tools__range ld-num">{{ rangeText }}</span>
+        <!-- No "0 / 0" over an empty list: its one line below says so (round 11 D2) -->
+        <span v-if="historyTotal > 0" class="pd-tools__range ld-num" data-test="redeem-range">{{ rangeText }}</span>
       </div>
       <div class="ld-table">
         <DataTable :scroll-label="t('redeem.recentActivity')" :columns="historyColumns" :data="history" :loading="loadingHistory" row-key="id">
@@ -210,7 +211,6 @@ const historyColumns = computed((): Column[] => [
 
 const rangeText = computed(() => {
   const total = historyTotal.value
-  if (!total) return '0 / 0'
   const from = (historyPage.value - 1) * historyPageSize.value + 1
   const to = Math.min(historyPage.value * historyPageSize.value, total)
   return t('admin.listDesk.range', { from: from.toLocaleString('en-US'), to: to.toLocaleString('en-US'), total: total.toLocaleString('en-US') })

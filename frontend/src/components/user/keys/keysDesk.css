@@ -18,18 +18,20 @@
   padding: 2px 6px; border-radius: var(--r-tag); background: var(--tone-neutral-fill);
   font-family: var(--tp-code, var(--font-mono)); font-size: var(--fs-micro); line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere;
 }
+/* Round 11 D2: the copy beside the key's capsule is a quiet word, not a second framed box; the hover wash shows it is a
+   button. */
 .kd-copy {
   position: relative; display: inline-flex; align-items: center; gap: 4px; flex: none;
-  height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-tag);
-  background: transparent; color: var(--ink-2); font-size: var(--fs-micro); line-height: 1; cursor: pointer;
+  height: 22px; padding: 0 6px; border: 0; border-radius: var(--r-tag);
+  background: transparent; color: var(--ink-3); font-size: var(--fs-micro); line-height: 1; cursor: pointer;
 }
 .kd-copy::after { content: ''; position: absolute; inset: -9px -4px; }
 .kd-copy svg { width: 12px; height: 12px; }
 @media (hover: hover) {
-  .kd-copy:hover { background: var(--surface-hover); color: var(--ink-1); border-color: var(--line-strong); }
+  .kd-copy:hover { background: var(--surface-hover); color: var(--ink-1); }
 }
 .kd-copy:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
-.kd-copy.is-done { color: var(--ok-ink); border-color: color-mix(in oklab, var(--ok) 40%, var(--line)); }
+.kd-copy.is-done { color: var(--ok-ink); }
 @media (pointer: coarse) {
   .kd-copy { height: 32px; padding: 0 10px; }
 }
@@ -61,6 +63,12 @@
 .ld-op.kd-op { width: auto; min-width: 44px; height: auto; min-height: 44px; padding: 4px 6px; grid-auto-flow: row; gap: 3px; align-content: center; }
 .ld-op.kd-op svg { width: 15px; height: 15px; }
 .kd-op__t { font-size: var(--fs-micro); line-height: 1.2; white-space: nowrap; color: inherit; }
+/* "⋯" without a word: its glyph on the line of its neighbours' icons; with a mouse the button no wider than it needs,
+   on touch it keeps the 44px square */
+.ld-op.kd-op--glyph { align-content: start; padding-top: 6px; }
+@media (pointer: fine) {
+  .ld-op.kd-op--glyph { min-width: 32px; }
+}
 .kd-bar { display: grid; grid-template-columns: minmax(48px, 1fr) auto; align-items: center; column-gap: 8px; width: 100%; margin-top: 4px; font-size: var(--fs-micro); color: var(--ink-2); }
 
 /* ---- rate windows ---- */

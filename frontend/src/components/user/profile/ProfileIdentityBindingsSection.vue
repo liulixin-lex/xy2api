@@ -5,21 +5,28 @@
     <SettingsRow v-for="item in providerItems" :key="item.provider" :label="item.label" :data-provider="item.provider">
       <div class="pf-bind">
         <div class="pf-bind__main">
-          <span
-            :data-testid="`profile-binding-${item.provider}-status`"
-            class="pf-state"
-            :class="{ 'is-quiet': !item.bound }"
-          ><StatusDot :tone="item.bound ? 'ok' : 'off'" />{{
-            item.bound
-              ? t('profile.authBindings.status.bound')
-              : t('profile.authBindings.status.notBound')
-          }}</span>
+          <span class="pf-bind__state">
+            <span
+              :data-testid="`profile-binding-${item.provider}-status`"
+              class="pf-state"
+              :class="{ 'is-quiet': !item.bound }"
+            ><StatusDot :tone="item.bound ? 'ok' : 'off'" />{{
+              item.bound
+                ? t('profile.authBindings.status.bound')
+                : t('profile.authBindings.status.notBound')
+            }}</span>
+            <!-- The method's note (who manages it, what unbinding needs) folds into ⓘ (round 11 D2: a third grey line) -->
+            <UiHint
+              v-if="hasBindingDetails(item.provider, item.details) && bindingNote(item.details)"
+              :text="bindingNote(item.details)"
+              :data-testid="`profile-binding-${item.provider}-note`"
+            />
+          </span>
           <span v-if="providerSummary(item.provider)" class="pf-item__p">{{ providerSummary(item.provider) }}</span>
           <template v-if="hasBindingDetails(item.provider, item.details)">
             <span v-if="item.provider !== 'email' && item.details?.display_name" class="pf-item__p">{{ item.details.display_name }}</span>
             <span v-if="item.provider !== 'email' && item.details?.subject_hint" class="pf-item__s">{{ item.details.subject_hint }}</span>
             <span v-if="bindingCountLabel(item.details)" class="pf-item__s">{{ bindingCountLabel(item.details) }}</span>
-            <span v-if="bindingNote(item.details)" class="pf-item__s">{{ bindingNote(item.details) }}</span>
           </template>
         </div>
         <div class="pf-item__acts">
@@ -141,6 +148,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import StatusDot from '@/components/common/StatusDot.vue'
+import UiHint from '@/components/ui/UiHint.vue'
 import SettingsRow from '@/components/desk/settings/SettingsRow.vue'
 import '@/components/desk/list/listDesk.css'
 import './profileDesk.css'

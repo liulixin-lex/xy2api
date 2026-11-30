@@ -1027,6 +1027,8 @@ describe('PaymentView recharge form details', () => {
     await flushPromises()
 
     const notice = wrapper.get('[data-testid="recharge-bonus-notice"] button')
+    // Round 11 D2: the help is a quiet block under the paper, not a paper of its own round a line or two
+    expect(wrapper.get('[data-testid="payment-help"]').classes()).not.toContain('paper')
     const help = wrapper.get('[data-testid="payment-help"] button')
     expect(notice.element.closest('form')).toBeNull()
     expect(help.element.closest('form')).toBeNull()

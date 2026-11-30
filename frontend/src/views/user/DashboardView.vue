@@ -111,7 +111,9 @@
           <header class="cell-head">
             <h2 class="cell-head__title">{{ t('admin.insight.dash.models.label') }}</h2>
             <span class="cell-head__spacer"></span>
-            <span class="dash-days num" data-testid="ud-models-days">{{ dayText || rangeText }}</span>
+            <!-- Round 11 D2: the range is said once, in the bar; a block names its days only when they differ from it (the
+                 last 24 hours: the whole dates its endpoint reads) -->
+            <span v-if="dayText" class="dash-days num" data-testid="ud-models-days">{{ dayText }}</span>
           </header>
           <FlowList
             v-if="modelRows.length"
@@ -134,7 +136,7 @@
       </div>
 
       <div class="dash-row dash-row--top" :class="{ 'ud-row--solo': !plats.length }">
-        <UserRecentList :rows="d.recent.value" :range-text="dayText || rangeText" @all="goUsage()" />
+        <UserRecentList :rows="d.recent.value" :range-text="dayText" @all="goUsage()" />
         <UserPlatformPanel v-if="plats.length" :cards="plats" />
       </div>
 
@@ -293,7 +295,6 @@ const customText = computed(() => {
   if (!c) return ''
   return c.start === c.end ? shortDay(c.start) : `${shortDay(c.start)} – ${shortDay(c.end)}`
 })
-const rangeText = computed(() => (d.S.range === 'custom' ? customText.value : t(`admin.insight.range.${d.S.range}`)))
 /*
  * The models, the newest records and "view all" read whole dates (their endpoints take no hours): on the last 24 hours
  * that is yesterday and today, written beside them; the chart and the KPIs are the 24 whole hours (as the admin

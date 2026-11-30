@@ -90,7 +90,12 @@ describe('no amber, no yellow (round 11, C3)', () => {
     const h = [1, 2, 3, 4, 5].map((i) => hexOklch(hex(`--tier-${i}`))[2])
     expect(h[0]).toBeGreaterThanOrEqual(135); expect(h[0]).toBeLessThanOrEqual(160) // green
     expect(h[1]).toBeGreaterThanOrEqual(170); expect(h[1]).toBeLessThanOrEqual(195) // teal
-    expect(hexOklch(hex('--tier-3'))[1]).toBeLessThanOrEqual(0.07) // the middle is quiet (steel blue)
+    // the middle (1×) is a clean light lavender (round 11 C4: 「去掉发灰发脏的含义色，例如倍率 1× 的钢蓝灰」): a real hue,
+    // not grey, on the far side of the wheel from both the cheap greens and the dear corals, and calmer than its neighbours
+    const [, c3, h3] = hexOklch(hex('--tier-3'))
+    expect(c3).toBeGreaterThanOrEqual(0.09)
+    expect(h3).toBeGreaterThanOrEqual(265); expect(h3).toBeLessThanOrEqual(295)
+    expect(c3).toBeLessThan(hexOklch(hex('--tier-4'))[1])
     expect(h[3]).toBeGreaterThanOrEqual(35); expect(h[3]).toBeLessThanOrEqual(52) // coral
     expect(h[4] <= 25 || h[4] >= 350).toBe(true) // rose
   })
