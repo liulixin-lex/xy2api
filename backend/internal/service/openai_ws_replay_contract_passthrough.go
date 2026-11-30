@@ -9,6 +9,20 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+// wsReplaySuccessfulPassthroughID accepts only a validated successful terminal
+// event whose response ID matches the relay's observed request ID.
+func wsReplaySuccessfulPassthroughID(result *OpenAIForwardResult, relayErr error) string {
+	if relayErr != nil || result == nil || result.PartialFailure {
+		return ""
+	}
+	switch result.UpstreamTerminalEvent {
+	case "response.completed", "response.done":
+	default:
+		return ""
+	}
+	return wsReplayCompletedID(result.UpstreamTerminalPayload, result.RequestID)
+}
+
 // Passthrough owns native continuation only. Bind its completed IDs to the
 // authenticated lane, and validate each subsequent pointer before admission.
 func (s *OpenAIGatewayService) proxyWSWithLaneBinding(ctx context.Context, c *gin.Context, client *ws.Conn, account *Account, token string, first []byte, hooks *OpenAIWSIngressHooks, decision OpenAIWSProtocolDecision) error {
@@ -50,11 +64,12 @@ func (s *OpenAIGatewayService) proxyWSWithLaneBinding(ctx context.Context, c *gi
 		return nil
 	}
 	guarded.AfterTurn = func(turn int, result *OpenAIForwardResult, err error) {
+		completedID := wsReplaySuccessfulPassthroughID(result, err)
 		mu.Lock()
 		lane, ok := lanes[turn]
 		delete(lanes, turn)
-		if ok && err == nil && result != nil && !result.PartialFailure && (result.UpstreamTerminalEvent == "response.completed" || result.UpstreamTerminalEvent == "response.done") {
-			local = openAIWSReplayHistory{id: result.RequestID, lane: lane}
+		if ok && completedID != "" {
+			local = openAIWSReplayHistory{id: completedID, lane: lane}
 			local.bindTurnState(result.ResponseHeaders.Get(openAIWSTurnStateHeader))
 			s.saveWSReplay(local)
 			if local.id != "" {
