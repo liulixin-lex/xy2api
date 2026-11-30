@@ -66,6 +66,9 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	if err == nil {
 		body, err = pkghttputil.NormalizeInferenceStream(body)
 	}
+	if err == nil {
+		body, err = pkghttputil.NormalizeContinuationControl(body)
+	}
 	if err != nil {
 		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolChat)
 		return
@@ -119,6 +122,13 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	c.Request = c.Request.WithContext(service.WithOpenAIConversionRetry(c.Request.Context()))
 	c.Request = c.Request.WithContext(service.WithOpenAIEncryptedContentMigrationGuard(c.Request.Context(), body))
 	imageIntent := service.IsExplicitImageGenerationIntent("/v1/chat/completions", reqModel, body)
+	if previous := strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()); previous != "" && !gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists() {
+		parent, err := h.resolveAndBindHTTPParent(c, apiKey, subject.UserID, previous)
+		if err != nil || parent == nil {
+			service.WriteTargetProtocolError(c, service.PreOutputProtocolChat, http.StatusBadRequest, "invalid_request_error", "previous_response_owner_mismatch", "previous_response_id", "previous_response_id is not available for this user")
+			return
+		}
+	}
 	// Responses-shaped Chat requests can forward the original continuation ID.
 	if imageIntent || strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != "" &&
 		!gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists() {

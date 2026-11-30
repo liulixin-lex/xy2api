@@ -138,8 +138,8 @@ func TestNativeHTTPContinuationRoutesLikeBaseline(t *testing.T) {
 			{ID: 1, Name: "oauth", Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Status: service.StatusActive, Schedulable: true, Priority: 0, Concurrency: 1, Credentials: map[string]any{"access_token": "fixture-oauth-token"}},
 			apiKeyAccount(2, 1, nil),
 		}, 2, true},
-		// (b) API-key accounts whose upstream speaks Chat Completions convert the
-		// request; the pointer does not reach the upstream.
+		// (b) A Chat-only account cannot preserve this parent. Reject before
+		// sending rather than accepting the historical pointer-dropping result.
 		{"chat_protocol_api_key", []service.Account{apiKeyAccount(1, 0, map[string]any{"openai_responses_supported": false})}, 1, false},
 	} {
 		for _, store := range []string{"", `,"store":false`, `,"store":true`} {
@@ -166,14 +166,15 @@ func TestNativeHTTPContinuationRoutesLikeBaseline(t *testing.T) {
 
 				h.Responses(c)
 
+				if !tc.pointer {
+					require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+					require.Empty(t, upstream.accountIDs)
+					require.Empty(t, upstream.bodies)
+					return
+				}
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 				require.Equal(t, []int64{tc.sentTo}, upstream.accountIDs)
 				wire := upstream.bodies[0]
-				if !tc.pointer {
-					require.True(t, strings.HasSuffix(upstream.paths[0], "/chat/completions"), upstream.paths[0])
-					require.False(t, gjson.GetBytes(wire, "previous_response_id").Exists())
-					return
-				}
 				require.Equal(t, "resp_owned", gjson.GetBytes(wire, "previous_response_id").String())
 				require.Equal(t, gjson.Get(`{"x":0`+store+`}`, "store").Raw, gjson.GetBytes(wire, "store").Raw)
 			})

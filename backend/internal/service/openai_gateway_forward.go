@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai_compat"
@@ -112,6 +113,13 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if cacheControlErr != nil {
 		return nil, cacheControlErr
 	}
+	if normalized, changed, err := normalizeKnownToolSearchArguments(body); err != nil {
+		WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadRequest, "invalid_request_error", "", "input", err.Error())
+		return nil, err
+	} else if changed {
+		body = normalized
+		resilience.RecordConversionNotices(ctx, apicompat.ConversionNotice{Field: "input.tool_search_call.arguments", Action: "map"})
+	}
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
 	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
@@ -154,7 +162,15 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if normalized {
 		body = normalizedBody
 	}
+	if err := validateOpenAIHTTPParentRoute(ctx, c, account, body); err != nil {
+		return nil, err
+	}
 	legacyUsesNativeResponses := s.resolveUpstreamProtocolFor(ctx, account, APIProtocolResponses, upstreamRoutingModel(account, body, "")) == APIProtocolResponses
+	if !legacyUsesNativeResponses && account.Platform != PlatformGrok {
+		if err := validateOpenAIResponsesBridgeState(c, body); err != nil {
+			return nil, err
+		}
+	}
 	legacyIngressBody, legacyIngressChanged, legacyIngressErr := normalizeResponsesLegacyIngressForTarget(body, legacyUsesNativeResponses, m7ConversionOptions(ctx))
 	if legacyIngressErr != nil {
 		return nil, legacyIngressErr
@@ -213,6 +229,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		keepToolCallNamespaces := shouldKeepOpenAIResponsesToolCallNamespaces(
 			account, wsDecision.Transport, passthroughEnabled, compactPath, body,
 		)
+		if !compactPath && legacyUsesNativeResponses && !shouldFlattenOpenAIResponsesNamespaces(account, wsDecision.Transport, passthroughEnabled, compactPath) {
+			keepToolCallNamespaces = keepToolCallNamespaces || authorizedHTTPParentKeepsNamespaces(ctx, account, body)
+		}
 		body, err = stripOpenAIResponsesInputNamespaces(body, keepToolCallNamespaces)
 		if err != nil {
 			setOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
@@ -1747,6 +1766,9 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithBody(ctx context.Context,
 
 	wire, err := ApplyGroupSystemPrompt(ctx, body, groupPromptProtocol)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateOpenAIHTTPParentRoute(ctx, c, account, wire, gjson.GetBytes(wire, "model").String()); err != nil {
 		return nil, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(wire))
