@@ -99,7 +99,7 @@ function sources(dir: string): string[] {
 }
 
 /** Opening tags (quote-aware: a :class's ternary may hold ">"), and string literals for scripts. */
-const TAG = /<[a-zA-Z][\w.-]*(?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*\s*\/?>/g
+const TAG = /<[a-zA-Z][\w.-]*(?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/g
 const LITERAL = /[`'"][^`'"\n]*[`'"]/g
 const FILL = /(?<![\w-])(?:[\w-]+:)*(?:bg|from|via|to)-primary-(?:300|400|500)(?:\/\d+)?(?![\w-])/
 const WHITE = /(?<![\w-])(?:[\w-]+:)*text-(?:white|gray-50)(?![\w-])/
