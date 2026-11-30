@@ -11,4 +11,7 @@ type BridgeToolNameMap struct {
 type BridgeOptions struct {
 	Enabled   bool
 	ToolNames *BridgeToolNameMap
+	// Catalog is supplied only by a trusted direct-Chat route after verifying
+	// this request, its owner, parent, complete event history and authorization.
+	Catalog func(*ResponsesRequest) (CatalogBinding, error) `json:"-"`
 }

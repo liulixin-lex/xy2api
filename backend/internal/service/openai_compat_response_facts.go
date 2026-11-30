@@ -20,6 +20,7 @@ type openAICompatBufferedOutcome struct {
 
 func observeOpenAICompatFrame(c *gin.Context, resp *http.Response, frame openAICompatSSEFrame, usage *OpenAIUsage, facts *OpenAIForwardResult) OpenAIResponsesTerminal {
 	data := []byte(frame.Data)
+	recordResponsesSourceObservation(c, data, frame.EventType)
 	terminal := ClassifyOpenAIResponsesTerminal(frame.EventType, data)
 	// A transport event name such as "message" does not override the payload.
 	if terminal.Reason == "type_status_conflict" && !ClassifyOpenAIResponsesTerminal(frame.EventType, nil).Seen {

@@ -144,6 +144,12 @@ func namespaceToolAnthropicStream() string {
 	}, "\n")
 }
 
+// Text-only policy fixtures do not synthesize undeclared client calls.
+func policyTextAnthropicStream() string {
+	s := strings.Replace(namespaceToolAnthropicStream(), "\"type\":\"tool_use\",\"id\":\"toolu_namespace\",\"name\":\"codex_app__read_thread\",\"input\":{\"thread_id\":\"123\"}", "\"type\":\"text\",\"text\":\"ok\"", 1)
+	return strings.Replace(s, "\"stop_reason\":\"tool_use\"", "\"stop_reason\":\"end_turn\"", 1)
+}
+
 func namespaceToolMapping() apicompat.ResponsesClientToolMapping {
 	return apicompat.ResponsesClientToolMapping{NamespaceTools: map[string]apicompat.ResponsesNamespaceName{
 		"codex_app__read_thread": {Namespace: "codex_app", Name: "read_thread"},
@@ -604,7 +610,7 @@ func TestClaude55BridgeUsesMappedModelBeforeThinkingConversion(t *testing.T) {
 					body = body[:len(body)-1] + `,"tool_choice":"required","tools":[{"type":"function","name":"lookup","function":{"name":"lookup"}}]}`
 				}
 				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(body))
-				upstream := &anthropicHTTPUpstreamRecorder{resp: &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(namespaceToolAnthropicStream()))}}
+				upstream := &anthropicHTTPUpstreamRecorder{resp: &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(policyTextAnthropicStream()))}}
 				svc := &GatewayService{cfg: &config.Config{}, httpUpstream: upstream}
 				account := &Account{ID: 1, Platform: PlatformAnthropic, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "fixture-key", "model_mapping": map[string]any{"public-claude": model}}}
 				var err error

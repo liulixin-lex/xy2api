@@ -575,7 +575,7 @@ func extractTextFromSSEResponse(respBody []byte) string {
 // 如果请求中已包含 "You are Antigravity" 则不重复注入
 func injectIdentityPatchToGeminiRequest(body []byte) ([]byte, error) {
 	var request map[string]any
-	if err := json.Unmarshal(body, &request); err != nil {
+	if err := decodeOpenAIJSONUseNumber(body, &request); err != nil {
 		return nil, fmt.Errorf("解析 Gemini 请求失败: %w", err)
 	}
 
@@ -620,7 +620,7 @@ func injectIdentityPatchToGeminiRequest(body []byte) ([]byte, error) {
 
 // wrapV1InternalRequest 包装请求为 v1internal 格式
 func (s *AntigravityGatewayService) wrapV1InternalRequest(projectID, model string, originalBody []byte) ([]byte, error) {
-	var request any
+	var request json.RawMessage
 	if err := json.Unmarshal(originalBody, &request); err != nil {
 		return nil, fmt.Errorf("解析请求体失败: %w", err)
 	}

@@ -1,6 +1,7 @@
 package apicompat
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -194,8 +195,11 @@ func bridgeSchemaEqual(left, right json.RawMessage) bool {
 	if len(left) == 0 || len(right) == 0 {
 		return len(left) == len(right)
 	}
-	if json.Unmarshal(left, &a) != nil || json.Unmarshal(right, &b) != nil {
+	if bytes.Equal(left, right) {
+		return json.Valid(left)
+	}
+	if decodeJSONUseNumber(left, &a) != nil || decodeJSONUseNumber(right, &b) != nil {
 		return false
 	}
-	return reflect.DeepEqual(a, b)
+	return reflect.DeepEqual(normalizeCatalogNumbers(a), normalizeCatalogNumbers(b))
 }

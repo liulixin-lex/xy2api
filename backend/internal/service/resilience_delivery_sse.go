@@ -114,18 +114,25 @@ func sseBlockEnd(p []byte) (int, int) {
 // sseBlockFields is shared by billing delivery and semantic observation;
 // their content predicates and stopping conditions remain independent.
 func sseBlockFields(block []byte) (event string, data []byte) {
-	for _, raw := range bytes.Split(block, []byte("\n")) {
-		line := bytes.TrimRight(raw, "\r")
-		switch {
-		case len(bytes.TrimSpace(line)) == 0, line[0] == ':':
-			continue
-		case bytes.HasPrefix(line, []byte("event:")):
-			event = strings.TrimSpace(string(line[len("event:"):]))
-		case bytes.HasPrefix(line, []byte("data:")):
-			data = append(data, bytes.TrimSpace(line[len("data:"):])...)
-		default:
-			// id:, retry: and unknown fields carry no content of their own.
-			continue
+	// Each data field contributes one line, including empty fields. SSE strips
+	// exactly one optional space after the colon. JSON tokens must never fuse.
+	var haveData bool
+	if bytes.ContainsRune(block, '\r') {
+		block = bytes.ReplaceAll(block, []byte("\r\n"), []byte("\n"))
+		block = bytes.ReplaceAll(block, []byte("\r"), []byte("\n"))
+	}
+	for line := range bytes.SplitSeq(block, []byte("\n")) {
+		field, value, _ := bytes.Cut(line, []byte(":"))
+		value = bytes.TrimPrefix(value, []byte(" "))
+		switch string(field) {
+		case "event":
+			event = string(value)
+		case "data":
+			if haveData {
+				data = append(data, '\n')
+			}
+			haveData = true
+			data = append(data, value...)
 		}
 	}
 	return event, data

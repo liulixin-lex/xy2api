@@ -97,6 +97,7 @@ func (s *OpenAIGatewayService) handleStreamingResponse(ctx context.Context, resp
 }
 
 func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, startTime time.Time, originalModel, mappedModel, reasoningEffort string) (schedResult *openaiStreamingResult, schedErr error) {
+	beginResponsesSourceObservation(c)
 	usageSource := "missing"
 	responsesObserved := false
 	var currentTerminal, observedTerminal OpenAIResponsesTerminal
@@ -247,6 +248,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 
 	usage := &OpenAIUsage{}
 	tailMetered := false
+	var tailEvidence openAIStreamTailEvidence
 	var finishResponsesFrame func()
 	var releaseFrameScan func()
 	responsesEOF := false
@@ -468,6 +470,9 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	streamSearchSeen := make(map[string]struct{})
 	cleanEOF := false
 	resultWithUsage := func() *openaiStreamingResult {
+		if a := openAIParentTerminalFrom(c); a != nil && clientDisconnected {
+			a.invalid = true
+		}
 		return &openaiStreamingResult{
 			TerminalSeen:     observedTerminal.Seen,
 			TerminalValid:    observedTerminal.Valid,
@@ -581,6 +586,11 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			result, err := finalizeStream()
 			return result, err, true
 		}
+		// A canceled client or failed downstream write is not a new provider
+		// failure. Preserve progressive usage and stop without a failover signal.
+		if clientDisconnected || ctx.Err() != nil || resilience.StateFrom(ctx).ClientGone() {
+			return resultWithUsage(), fmt.Errorf("stream usage incomplete after disconnect: %w", scanErr), true
+		}
 		schedCapture.noteNetworkError(scanErr)
 		// 客户端断开/取消请求时，上游读取往往会返回 context canceled。
 		// /v1/responses 的 SSE 事件必须符合 OpenAI 协议；这里不注入自定义 error event，避免下游 SDK 解析失败。
@@ -625,6 +635,11 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 		if data, ok := extractOpenAISSEDataLine(line); ok {
 			restoreFailureEventLine := false
 			dataBytes := []byte(data)
+			if err := s.observeBackground(c, dataBytes, pendingSSEEventType, true); err != nil {
+				streamEarlyErr = err
+				sendErrorEvent(err.Error())
+				return
+			}
 			if seq := gjson.GetBytes(dataBytes, "sequence_number"); seq.Exists() && seq.Int() >= nextFailureSequence {
 				nextFailureSequence = seq.Int() + 1
 			}
@@ -681,7 +696,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			if codexFailureTerminal && sawBareError && !sawResponseFailed && eventType != "response.failed" {
 				suppressCurrentEvent = true
 			}
-			commitsOutput := openAIStreamCommitsOutput(pendingSSEEventType, dataBytes, currentTerminal)
+			commitsOutput := openAIStreamCommitsOutput(pendingSSEEventType, dataBytes, currentTerminal) || backgroundIdentityEvent(c, dataBytes)
 			validOutput := resilience.ClassifyOutput("", pendingSSEEventType, dataBytes).Valid
 			observeSchedPayload(c, dataBytes, pendingSSEEventType)
 
@@ -1090,7 +1105,19 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			frameExtras = nil
 			responsesFrameBytes = 0
 		}()
+		if strings.TrimSpace(frame.Data) == "[DONE]" && !observedTerminal.Valid && !sawFailedEvent && !tailEvidence.complete() && !tailMetered {
+			streamEarlyErr = newOpenAIUpstreamStreamReadError(ErrOpenAIUpstreamStreamTruncated)
+			if !clientDisconnected {
+				WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", "Upstream response stream ended before completion")
+			}
+			return
+		}
 		currentTerminal = ClassifyOpenAIResponsesTerminal(frame.EventType, []byte(frame.Data))
+		if currentTerminal.Seen {
+			openAIParentTerminalFrom(c).observe([]byte(frame.Data), &currentTerminal)
+		}
+		tailEvidence.observe([]byte(frame.Data), effectiveOpenAISSEEventType([]byte(frame.Data), frame.EventType))
+		recordResponsesSourceObservation(c, []byte(frame.Data), frame.EventType)
 		if currentTerminal.Failure {
 			if !observedTerminal.Failure {
 				typedBareErrorRecoverable = currentTerminal.Valid && openAIResponsesTypedBareError([]byte(frame.Data))
@@ -2010,7 +2037,8 @@ func (s *OpenAIGatewayService) bindHTTPResponseAccount(ctx context.Context, c *g
 
 	groupID := getOpenAIGroupIDFromContext(c)
 	ttl := s.openAIWSResponseStickyTTL()
-	logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, store.BindResponseAccount(bindCtx, groupID, responseID, account.ID, ttl))
+	accountErr := store.BindResponseAccount(bindCtx, groupID, responseID, account.ID, ttl)
+	logOpenAIWSBindResponseAccountWarn(groupID, account.ID, responseID, accountErr)
 	if rawOwner, ok := c.Get(openAIHTTPResponseOwnerContextKey); ok {
 		if owner, ok := rawOwner.(openAIHTTPResponseOwner); ok && owner.userID > 0 && owner.apiKeyID > 0 {
 			if err := s.BindOpenAIHTTPResponseOwner(bindCtx, groupID, responseID, owner.userID, owner.apiKeyID); err != nil {
@@ -2023,6 +2051,11 @@ func (s *OpenAIGatewayService) bindHTTPResponseAccount(ctx context.Context, c *g
 					zap.String("response_id", truncateOpenAIWSLogValue(responseID, openAIWSIDValueMaxLen)),
 					zap.Error(err),
 				)
+			} else if openAIHTTPParentWriter && accountErr == nil {
+				auth := OpenAIHTTPParentOwner{Group: groupID, User: owner.userID, Key: owner.apiKeyID}
+				if err := s.publishOpenAIParentTerminal(bindCtx, c, auth, account, responseID); err != nil {
+					logger.L().Warn("openai.http_parent_snapshot_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+				}
 			}
 		}
 	}
@@ -2083,6 +2116,7 @@ func openAICacheCreationTokensFromUsage(value gjson.Result) int {
 }
 
 func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, resp *http.Response, c *gin.Context, account *Account, originalModel, mappedModel string) (schedResult *openaiNonStreamingResult, schedErr error) {
+	beginResponsesSourceObservation(c)
 	bodyKind, usageSource := "", "missing"
 	var observedUsage *OpenAIUsage
 	observedBody := false
@@ -2127,6 +2161,10 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 
 	// A complete JSON object is authoritative even when the upstream labels it SSE.
 	bodyLooksLikeSSE := bodyHasSSEFraming(body)
+	if err := s.observeBackground(c, body, "", false); err != nil {
+		WriteBackgroundError(c, err)
+		return nil, err
+	}
 	if !isOpenAIResponseJSONObject(body) {
 		if bodyLooksLikeSSE || isEventStreamResponse(resp.Header) {
 			observedBody = false
@@ -2142,6 +2180,8 @@ func (s *OpenAIGatewayService) handleNonStreamingResponse(ctx context.Context, r
 	}
 
 	bodyKind = "json"
+	openAIParentTerminalFrom(c).observe(body, nil)
+	recordResponsesSourceObservation(c, body, "")
 	usageValue, present := openAIResponsesUsageEvidence(body, "upstream_json")
 	usage := &usageValue
 	observedUsage = usage
@@ -2252,9 +2292,12 @@ func bodyHasSSEFraming(body []byte) bool {
 }
 
 func (s *OpenAIGatewayService) handleSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel, mappedModel string) (result *openaiNonStreamingResult, resultErr error) {
+	beginResponsesSourceObservation(c)
 	bodyText := string(body)
 	usage, usageSource := s.openAIResponsesUsageFromBody(bodyText)
 	terminal, terminalSSEEvent, terminalPayload := extractOpenAISSETerminalEvent(bodyText)
+	openAIParentTerminalFrom(c).observe(terminalPayload, &terminal)
+	forEachOpenAISSEFrame(bodyText, func(event string, data []byte) { recordResponsesSourceObservation(c, data, event) })
 	defer func() {
 		if result == nil {
 			result = &openaiNonStreamingResult{OpenAIUsage: usage, usage: usage}

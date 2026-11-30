@@ -554,7 +554,7 @@ func TestAsyncImageV2HeartbeatCoversResultStorage(t *testing.T) {
 		hr.tasks.Configure(service.ImageTaskDependencies{Coordinator: newAsyncImageMemoryCoordinator()})
 		hr.handler.tasks = hr.tasks
 		hr.respond = func(c *gin.Context) {
-			c.JSON(http.StatusOK, gin.H{"data": []gin.H{{"b64_json": "aW1hZ2U="}}})
+			c.JSON(http.StatusOK, gin.H{"data": []gin.H{{"b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPQ8foHAAIaAXX5Jpf4AAAAAElFTkSuQmCC"}}})
 		}
 		close(hr.release)
 		w := hr.do(http.MethodPost, "/v1/images/generations/async", asyncV2Body, nil)

@@ -536,7 +536,7 @@ func openAIResponsesJSONStringObjectArguments(arguments gjson.Result) (json.RawM
 	if !strings.HasPrefix(trimmed, "{") {
 		return nil, false
 	}
-	var object map[string]any
+	var object map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(trimmed), &object); err != nil || object == nil {
 		return nil, false
 	}

@@ -72,7 +72,7 @@ func TestGatewayAnthropicCompatReasoningPricingUsesForwardedEffort(t *testing.T)
 					upstream := &queuedHTTPUpstreamStub{responses: []*http.Response{{
 						StatusCode: http.StatusOK,
 						Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
-						Body:       io.NopCloser(strings.NewReader(namespaceToolAnthropicStream())),
+						Body:       io.NopCloser(strings.NewReader(policyTextAnthropicStream())),
 					}}}
 					svc := &GatewayService{
 						cfg: &config.Config{}, httpUpstream: upstream,

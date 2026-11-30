@@ -21,6 +21,67 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+const openAIWSForwardFixtureParentPrefix = "ws-forward-fixture:"
+
+func configureOpenAIWSForwardFixtureContext(c *gin.Context, account *Account) {
+	groupID := account.ID + 10000
+	c.Request.Header.Set("session-id", "ws-forward-parent-fixture")
+	apiKeyID := account.ID + 20000
+	c.Set("api_key", &APIKey{ID: apiKeyID, UserID: 1, GroupID: &groupID})
+}
+
+func newOpenAIWSForwardFixtureContext(account *Account) *gin.Context {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
+	c.Request.Header.Set("User-Agent", "custom-client/1.0")
+	configureOpenAIWSForwardFixtureContext(c, account)
+	return c
+}
+
+func issueOpenAIWSForwardFixtureParent(t *testing.T, svc *OpenAIGatewayService, account *Account, responseID, model string) {
+	t.Helper()
+	if svc.cfg.JWT.Secret == "" {
+		svc.cfg.JWT.Secret = "ws-forward-fixture-secret"
+	}
+	body := []byte(`{"model":"` + model + `","stream":false,"input":[{"role":"user","content":"` + openAIWSForwardFixtureParentPrefix + responseID + `"}]}`)
+	result, err := svc.Forward(context.Background(), newOpenAIWSForwardFixtureContext(account), account, body)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.Equal(t, responseID, result.RequestID, "fixture parent must be issued by a successful local WS turn")
+}
+
+func openAIWSForwardFixtureParentID(request map[string]any) string {
+	requestJSON, err := json.Marshal(request)
+	if err != nil {
+		return ""
+	}
+	if len(gjson.GetBytes(requestJSON, "input").Array()) != 1 || gjson.GetBytes(requestJSON, "previous_response_id").Str != "" {
+		return ""
+	}
+	text := gjson.GetBytes(requestJSON, "input.0.content").String()
+	if !strings.HasPrefix(text, openAIWSForwardFixtureParentPrefix) {
+		return ""
+	}
+	return strings.TrimPrefix(text, openAIWSForwardFixtureParentPrefix)
+}
+
+func writeOpenAIWSForwardFixtureParent(conn *websocket.Conn, request map[string]any, responseID string) error {
+	requestJSON, err := json.Marshal(request)
+	if err != nil {
+		return err
+	}
+	return conn.WriteJSON(map[string]any{
+		"type": "response.completed",
+		"response": map[string]any{
+			"id":     responseID,
+			"model":  gjson.GetBytes(requestJSON, "model").String(),
+			"status": "completed",
+			"output": []any{},
+			"usage":  map[string]any{"input_tokens": 1, "output_tokens": 1},
+		},
+	})
+}
+
 type httpUpstreamSequenceRecorder struct {
 	mu     sync.Mutex
 	bodies [][]byte
@@ -414,9 +475,33 @@ func TestOpenAIGatewayService_Forward_APIKeyHTTPPreservesPreviousResponseIDWhenW
 
 func TestOpenAIGatewayService_Forward_WSv2Dial426FallbackHTTP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
+	var wsDials atomic.Int32
+	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	ws426Server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusUpgradeRequired)
-		_, _ = w.Write([]byte(`upgrade required`))
+		if wsDials.Add(1) > 1 {
+			w.WriteHeader(http.StatusUpgradeRequired)
+			_, _ = w.Write([]byte(`upgrade required`))
+			return
+		}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("upgrade fixture-parent websocket failed: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		var request map[string]any
+		if err := conn.ReadJSON(&request); err != nil {
+			t.Errorf("read fixture-parent request failed: %v", err)
+			return
+		}
+		parentID := openAIWSForwardFixtureParentID(request)
+		if parentID == "" {
+			t.Error("expected a parent-issuing local WS request")
+			return
+		}
+		if err := writeOpenAIWSForwardFixtureParent(conn, request, parentID); err != nil {
+			t.Errorf("write fixture parent failed: %v", err)
+		}
 	}))
 	defer ws426Server.Close()
 
@@ -443,6 +528,9 @@ func TestOpenAIGatewayService_Forward_WSv2Dial426FallbackHTTP(t *testing.T) {
 	cfg.Gateway.OpenAIWS.APIKeyEnabled = true
 	cfg.Gateway.OpenAIWS.ResponsesWebsocketsV2 = true
 	cfg.Gateway.OpenAIWS.FallbackCooldownSeconds = 1
+	cfg.Gateway.OpenAIWS.MaxConnsPerAccount = 1
+	cfg.Gateway.OpenAIWS.MinIdlePerAccount = 0
+	cfg.Gateway.OpenAIWS.MaxIdlePerAccount = 0
 
 	svc := &OpenAIGatewayService{
 		cfg:              cfg,
@@ -464,6 +552,11 @@ func TestOpenAIGatewayService_Forward_WSv2Dial426FallbackHTTP(t *testing.T) {
 			"responses_websockets_v2_enabled": true,
 		},
 	}
+
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_426", "gpt-5.1")
+	svc.getOpenAIWSConnPool().Close()
+	svc.openaiWSPool = newOpenAIWSConnPool(cfg)
 
 	body := []byte(`{"model":"gpt-5.1","stream":false,"previous_response_id":"resp_426","input":[{"type":"input_text","text":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
@@ -1036,7 +1129,6 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDrop
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		attempt := wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1047,11 +1139,22 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDrop
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		attempt := wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1127,7 +1230,10 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDrop
 		},
 	}
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_missing","input":[{"type":"input_text","text":"hello"}]}`)
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_missing", "gpt-5.3-codex")
+
+	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_missing","input":[{"role":"user","content":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -1143,6 +1249,9 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundRecoversByDrop
 	require.Len(t, requests, 2)
 	require.True(t, gjson.GetBytes(requests[0], "previous_response_id").Exists(), "首轮请求应保留 previous_response_id")
 	require.False(t, gjson.GetBytes(requests[1], "previous_response_id").Exists(), "恢复重试应移除 previous_response_id")
+	require.Len(t, gjson.GetBytes(requests[1], "input").Array(), 2, "recovery must send the complete issued history once")
+	require.Equal(t, openAIWSForwardFixtureParentPrefix+"resp_prev_missing", gjson.GetBytes(requests[1], "input.0.content").Str)
+	require.Equal(t, "hello", gjson.GetBytes(requests[1], "input.1.content").Str)
 }
 
 func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundSkipsRecoveryForFunctionCallOutput(t *testing.T) {
@@ -1153,7 +1262,6 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundSkipsRecoveryF
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1164,11 +1272,22 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundSkipsRecoveryF
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1226,6 +1345,9 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundSkipsRecoveryF
 			"responses_websockets_v2_enabled": true,
 		},
 	}
+
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_missing", "gpt-5.3-codex")
 
 	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_missing","input":[{"type":"function_call_output","call_id":"call_1","output":"ok"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
@@ -1348,7 +1470,6 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundOnlyRecoversOn
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1359,11 +1480,22 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundOnlyRecoversOn
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1422,7 +1554,10 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundOnlyRecoversOn
 		},
 	}
 
-	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_missing","input":[{"type":"input_text","text":"hello"}]}`)
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_missing", "gpt-5.3-codex")
+
+	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_missing","input":[{"role":"user","content":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.Error(t, err)
 	require.Nil(t, result)
@@ -1436,6 +1571,9 @@ func TestOpenAIGatewayService_Forward_WSv2PreviousResponseNotFoundOnlyRecoversOn
 	require.Len(t, requests, 2)
 	require.True(t, gjson.GetBytes(requests[0], "previous_response_id").Exists(), "首轮请求应包含 previous_response_id")
 	require.False(t, gjson.GetBytes(requests[1], "previous_response_id").Exists(), "恢复重试应移除 previous_response_id")
+	require.Len(t, gjson.GetBytes(requests[1], "input").Array(), 2, "recovery must send the complete issued history once")
+	require.Equal(t, openAIWSForwardFixtureParentPrefix+"resp_prev_missing", gjson.GetBytes(requests[1], "input.0.content").Str)
+	require.Equal(t, "hello", gjson.GetBytes(requests[1], "input.1.content").Str)
 }
 
 func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t *testing.T) {
@@ -1446,7 +1584,6 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		attempt := wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1457,11 +1594,22 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		attempt := wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1537,6 +1685,9 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 		},
 	}
 
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_encrypted", "gpt-5.3-codex")
+
 	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_encrypted","input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"compaction","encrypted_content":"cAAA"},{"type":"input_text","text":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.NoError(t, err)
@@ -1554,7 +1705,7 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversOnce(t 
 	require.True(t, gjson.GetBytes(requests[0], "previous_response_id").Exists(), "首轮请求应保留 previous_response_id")
 	require.True(t, gjson.GetBytes(requests[0], `input.0.encrypted_content`).Exists(), "首轮请求应保留 encrypted reasoning")
 	require.True(t, gjson.GetBytes(requests[0], `input.1.encrypted_content`).Exists(), "首轮请求应保留 encrypted compaction")
-	require.False(t, gjson.GetBytes(requests[1], "previous_response_id").Exists(), "恢复重试应移除 previous_response_id")
+	require.Equal(t, "resp_prev_encrypted", gjson.GetBytes(requests[1], "previous_response_id").Str, "encrypted repair must preserve its authorized parent")
 	require.False(t, gjson.GetBytes(requests[1], `input.0.encrypted_content`).Exists(), "恢复重试应移除 encrypted reasoning item")
 	require.Equal(t, "input_text", gjson.GetBytes(requests[1], `input.0.type`).String())
 }
@@ -1567,7 +1718,6 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentSkipsRecoveryWi
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1578,11 +1728,22 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentSkipsRecoveryWi
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1641,6 +1802,9 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentSkipsRecoveryWi
 		},
 	}
 
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_encrypted", "gpt-5.3-codex")
+
 	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_encrypted","input":[{"type":"input_text","text":"hello"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.Error(t, err)
@@ -1666,7 +1830,6 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversSingleO
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		attempt := wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1677,11 +1840,22 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversSingleO
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		attempt := wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1757,6 +1931,9 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversSingleO
 		},
 	}
 
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_encrypted", "gpt-5.3-codex")
+
 	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_encrypted","input":{"type":"reasoning","encrypted_content":"gAAA","summary":[{"type":"summary_text","text":"keep me"}]}}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
 	require.NoError(t, err)
@@ -1773,7 +1950,7 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentRecoversSingleO
 	require.True(t, gjson.GetBytes(requests[1], `input.summary.0.text`).Exists(), "恢复重试应保留 reasoning summary")
 	require.False(t, gjson.GetBytes(requests[1], `input.encrypted_content`).Exists(), "恢复重试只应移除 encrypted_content")
 	require.Equal(t, "reasoning", gjson.GetBytes(requests[1], `input.type`).String())
-	require.False(t, gjson.GetBytes(requests[1], `previous_response_id`).Exists(), "恢复重试应移除 previous_response_id")
+	require.Equal(t, "resp_prev_encrypted", gjson.GetBytes(requests[1], "previous_response_id").Str, "encrypted repair must preserve its authorized parent")
 }
 
 func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentKeepsPreviousResponseIDForFunctionCallOutput(t *testing.T) {
@@ -1784,7 +1961,6 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentKeepsPreviousRe
 	var wsRequestMu sync.Mutex
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		attempt := wsAttempts.Add(1)
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade websocket failed: %v", err)
@@ -1795,11 +1971,22 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentKeepsPreviousRe
 		}()
 
 		var req map[string]any
-		if err := conn.ReadJSON(&req); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
+		for {
+			if err := conn.ReadJSON(&req); err != nil {
+				t.Errorf("read ws request failed: %v", err)
+				return
+			}
+			if parentID := openAIWSForwardFixtureParentID(req); parentID != "" {
+				if err := writeOpenAIWSForwardFixtureParent(conn, req, parentID); err != nil {
+					t.Errorf("write fixture parent failed: %v", err)
+					return
+				}
+				continue
+			}
+			break
 		}
 		reqRaw, _ := json.Marshal(req)
+		attempt := wsAttempts.Add(1)
 		wsRequestMu.Lock()
 		wsRequestPayloads = append(wsRequestPayloads, reqRaw)
 		wsRequestMu.Unlock()
@@ -1874,6 +2061,9 @@ func TestOpenAIGatewayService_Forward_WSv2InvalidEncryptedContentKeepsPreviousRe
 			"responses_websockets_v2_enabled": true,
 		},
 	}
+
+	configureOpenAIWSForwardFixtureContext(c, account)
+	issueOpenAIWSForwardFixtureParent(t, svc, account, "resp_prev_function_call", "gpt-5.3-codex")
 
 	body := []byte(`{"model":"gpt-5.3-codex","stream":false,"previous_response_id":"resp_prev_function_call","input":[{"type":"reasoning","encrypted_content":"gAAA"},{"type":"function_call_output","call_id":"call_123","output":"ok"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)

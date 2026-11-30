@@ -26,10 +26,13 @@ func beginGatewayRequestWithScope(c *gin.Context, key func() *service.APIKey, mo
 	st := resilience.StateFrom(c.Request.Context())
 	if st == nil {
 		st = resilience.NewRequestState()
-		st.InitDelivery(c.Request.Context(), time.Now(), nil)
 		c.Request = c.Request.WithContext(resilience.WithRequestState(c.Request.Context(), st))
 	}
+	st.EnsureDelivery(c.Request.Context(), time.Now())
 	st.EnableGatewayRequest(time.Now(), scope)
+	if auth := key(); auth != nil {
+		st.BindDiagnosticTenant(auth.UserID)
+	}
 	return func() { finishUnbilledGatewayRequest(c, key(), model, stream, false, writer) }
 }
 

@@ -253,6 +253,9 @@ func prepareOpenAIWSHTTPBridgeBody(account *Account, payload []byte) ([]byte, er
 	}
 	delete(body, "type")
 	delete(body, "generate")
+	if parent := body["previous_response_id"]; parent != nil && parent != "" {
+		return nil, openAIWSParentUnavailable()
+	}
 	delete(body, "previous_response_id")
 	deleteOpenAIWSLegacyNoneReasoningEffort(account, body)
 	body["stream"] = true
@@ -422,6 +425,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 	grokCacheIdentity string,
 	turn int,
 	writeClientMessage func([]byte) error,
+	acceptedReplayBody ...*[]byte,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
 	fcoCompat := armOpenAIFCOCompat(ctx, c, account, payload, true, turn)
 	defer func() { fcoCompat.completed(ctx, schedResult, schedErr) }()
@@ -583,6 +587,11 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			return nil, fmt.Errorf("upstream http bridge request failed: %s", safeErr)
 		}
 		if resp.StatusCode < 400 {
+			if fcoCompat != nil && fcoCompat.rewritten && len(acceptedReplayBody) == 1 && acceptedReplayBody[0] != nil {
+				// The successful physical request contains the normalized user
+				// context. Keeping its rejected FCO spelling loses that evidence.
+				*acceptedReplayBody[0] = body
+			}
 			if bytes.Contains(body, []byte("function_call_output")) {
 				observeOpenAIFCOSuccess(ctx, body, fcoCompat.rules(ctx))
 			}
@@ -659,6 +668,7 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		s.updateGrokUsageFromResponse(withGrokTeamRateLimitModel(ctx, resolveGrokWSUpstreamModel(account, body, originalModel)), account, resp.Header, resp.StatusCode)
 	}
 
+	beginResponsesSourceObservation(c)
 	responseID := ""
 	usage := OpenAIUsage{}
 	imageCounter := newOpenAIImageOutputCounter()
@@ -692,7 +702,8 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 		}
 	}
 
-	qualityReplayComplete := false
+	var completedOutput []json.RawMessage
+	completedID := ""
 	resultWithUsage := func() *OpenAIForwardResult {
 		imageCount := imageCounter.Count()
 		result := &OpenAIForwardResult{
@@ -719,8 +730,8 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			result.wsReplayInput = replayInput
 			result.wsReplayInputExists = true
 		}
-		result.wsAccountFailoverReplayInput = replayCollector.AllItems()
-		rememberOpenAIQualityWSTurn(ctx, payload, result.RequestID, result.wsAccountFailoverReplayInput, qualityReplayComplete)
+		result.ResponseID = completedID
+		result.wsAccountFailoverReplayInput = completedOutput
 		if imageCount > 0 {
 			result.ImageCount = imageCount
 			result.ImageSize = imageSizeTier
@@ -806,11 +817,9 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			upstreamMessage = normalized
 		}
 		eventType, eventResponseID, _ := parseOpenAIWSEventEnvelope(upstreamMessage)
+		recordResponsesSourceObservation(c, upstreamMessage, eventType)
 		observeSchedPayload(c, upstreamMessage)
 		responseModelObserver.ObserveOpenAI(upstreamMessage, eventType)
-		if eventType == "response.completed" || eventType == "response.done" {
-			qualityReplayComplete = gjson.GetBytes(upstreamMessage, "response.output").IsArray()
-		}
 		if responseID == "" && eventResponseID != "" {
 			responseID = eventResponseID
 		}
@@ -846,6 +855,10 @@ func (s *OpenAIGatewayService) proxyOpenAIWSHTTPBridgeTurn(
 			}
 		}
 		replayCollector.AddEvent(eventType, upstreamMessage)
+		if eventType == "response.completed" || eventType == "response.done" {
+			completedID = wsReplayCompletedID(upstreamMessage, responseID)
+			completedOutput, _ = openAIWSCompletedOutput(upstreamMessage, responseID, replayCollector.AllItems())
+		}
 
 		var upstreamEventErr error
 		if officialOpenAIResponses && bareErrorPending && (eventType == "response.completed" || eventType == "response.done") {

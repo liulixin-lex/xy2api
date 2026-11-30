@@ -100,6 +100,10 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	if c != nil {
 		c.Set(openAIFCOAttemptKey, (*openAIFCOCompatAttempt)(nil))
 	}
+	if err := UnsupportedBackground(body); err != nil {
+		WriteBackgroundError(c, err)
+		return nil, err
+	}
 	ctx = WithFinalReasoningEffortRequest(ctx, body)
 	conversionRetry := openAIConversionRetryFrom(ctx)
 	var schedCapture *schedAttemptCapture
@@ -139,6 +143,11 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 
 	isResponsesShape := !gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists()
 	if account.Platform == PlatformGrok {
+		if isResponsesShape {
+			if err := validateOpenAIResponsesBridgeState(c, body, PreOutputProtocolChat); err != nil {
+				return nil, err
+			}
+		}
 		if isResponsesShape && account.Type == AccountTypeAPIKey {
 			converted, err := s.convertResponsesShapedChatBody(body, m7ConversionOptions(ctx))
 			if err != nil {
@@ -148,7 +157,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 			body = converted
 		}
 		if account.IsGrokOAuth() {
-			if eligible, reason := grokChatResponsesBridgeEligibility(body); eligible {
+			if eligible, reason := grokChatResponsesBridgeEligibility(body); eligible && !chatBodyRequiresNativeChoices(body) {
 				return s.forwardGrokChatCompletionsViaResponses(ctx, c, account, body, promptCacheKey, defaultMappedModel)
 			} else {
 				logger.L().Debug("grok chat_completions: using raw fallback",
@@ -178,6 +187,19 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		return nil, writeOpenCodeUnsupportedModelError(c, false, routingModel)
 	}
 	upstreamProtocol := s.resolveUpstreamProtocolFor(ctx, account, inbound, routingModel)
+	if isResponsesShape && upstreamProtocol != APIProtocolResponses {
+		if err := validateOpenAIResponsesBridgeState(c, body, PreOutputProtocolChat); err != nil {
+			return nil, err
+		}
+	}
+	if !isResponsesShape && chatBodyRequiresNativeChoices(body) {
+		if canUseNativeChatChoices(account, upstreamProtocol) {
+			return s.forwardAsRawChatCompletions(ctx, c, account, body, defaultMappedModel)
+		}
+		err := &apicompat.UnsupportedConversionError{Field: "n", Reason: "multiple choices require an authorized native Chat Completions route"}
+		writeM7RequestConversionError(c, PreOutputProtocolChat, err)
+		return nil, err
+	}
 	if retry := openAIConversionRetryFrom(ctx); retry != nil && retry.used && !retry.resent && upstreamProtocol != APIProtocolResponses {
 		WriteOpenAIConversionRetryFailure(c, retry.failure, "candidate_protocol")
 		return nil, retry.failure.cause
@@ -379,7 +401,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	var toolNames map[string]string
 	if account.UsesOpenAICodexProtocol() {
 		var reqBody map[string]any
-		if err := json.Unmarshal(responsesBody, &reqBody); err != nil {
+		if err := decodeOpenAIJSONUseNumber(responsesBody, &reqBody); err != nil {
 			return nil, fmt.Errorf("unmarshal for codex transform: %w", err)
 		}
 		isJSONObjectFormat := strings.EqualFold(strings.TrimSpace(gjson.GetBytes(responsesBody, "text.format.type").String()), "json_object")
@@ -418,7 +440,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	if account.Type == AccountTypeAPIKey {
 		if trimmedKey := strings.TrimSpace(promptCacheKey); trimmedKey != "" {
 			var reqBody map[string]any
-			if err := json.Unmarshal(responsesBody, &reqBody); err != nil {
+			if err := decodeOpenAIJSONUseNumber(responsesBody, &reqBody); err != nil {
 				return nil, fmt.Errorf("unmarshal for prompt cache key injection: %w", err)
 			}
 			if existing, ok := reqBody["prompt_cache_key"].(string); !ok || strings.TrimSpace(existing) == "" {
@@ -535,6 +557,9 @@ retryChatResponsesWire:
 		}
 		resendStart = time.Now()
 	}
+	if err := prepareOpenAIParentDispatch(ctx, c, account, upstreamReq, false); err != nil {
+		return nil, err
+	}
 	resp, err := s.sendSchedHTTP(ctx, account, upstreamReq, proxyURL, send.wire, clientStream, &schedCapture)
 	fcoCompat.dispatched(ctx, account, resp)
 	if !resendStart.IsZero() {
@@ -628,6 +653,7 @@ retryChatResponsesWire:
 		}
 		if (conversionRetry == nil || !conversionRetry.used) && account.Type == AccountTypeAPIKey &&
 			!account.routesByModel() &&
+			OpenAIResponsesNativeRequirement(chatBodyForRawFallback) == "" &&
 			openai_compat.ResolveResponsesSupport(account.Extra) == openai_compat.ResponsesSupportUnknown &&
 			!isResponsesEndpointSupportedByStatus(resp.StatusCode) {
 			logger.L().Info("openai chat_completions: /responses unsupported, falling back to raw chat completions",
@@ -635,6 +661,14 @@ retryChatResponsesWire:
 				zap.Int("upstream_status", resp.StatusCode),
 				zap.String("upstream_message", upstreamMsg),
 			)
+			if isResponsesShape {
+				converted, err := s.convertResponsesShapedChatBody(chatBodyForRawFallback, m7ConversionOptions(ctx))
+				if err != nil {
+					writeM7RequestConversionError(c, PreOutputProtocolChat, err)
+					return nil, err
+				}
+				chatBodyForRawFallback = converted
+			}
 			return s.forwardAsRawChatCompletions(ctx, c, account, chatBodyForRawFallback, defaultMappedModel)
 		}
 		if foErr := s.failoverOpenAIUpstreamHTTPError(ctx, c, account, resp, respBody, upstreamMsg, upstreamModel); foErr != nil {
@@ -781,6 +815,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	upstreamModel string,
 	startTime time.Time,
 ) (result *OpenAIForwardResult, retErr error) {
+	beginResponsesSourceObservation(c)
 	requestID := resp.Header.Get("x-request-id")
 	outcome := openAICompatBufferedOutcome{}
 	facts := &outcome.facts
@@ -982,6 +1017,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 	startTime time.Time,
 	requestBodyLen int,
 ) (result *OpenAIForwardResult, retErr error) {
+	beginResponsesSourceObservation(c)
 	facts := OpenAIForwardResult{ResponseFactsKnown: true, UsageSource: "missing", ResponseBodyKind: "sse"}
 	var conversionErr error
 	conversionBeforeOutput := false
@@ -1394,6 +1430,11 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 
 	finalizeStream := func() (*OpenAIForwardResult, error) {
 		if err := canceledPrelude(); err != nil {
+			if facts.UsagePresent {
+				resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+				clientDisconnected = true
+				return resultWithUsage(), err
+			}
 			return nil, err
 		}
 		if streamFailoverErr != nil {
@@ -1495,6 +1536,11 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			return resultWithUsage(), conversionErr
 		}
 		if err := canceledPrelude(); err != nil {
+			if facts.UsagePresent {
+				resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+				clientDisconnected = true
+				return resultWithUsage(), err
+			}
 			return nil, err
 		}
 		// Closing the body under the reader may also end the scan cleanly.
@@ -1550,6 +1596,11 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 		if err := scanner.Err(); err != nil {
 			noteSchedError(c, err)
 			if cancelErr := canceledPrelude(); cancelErr != nil {
+				if facts.UsagePresent {
+					resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+					clientDisconnected = true
+					return resultWithUsage(), cancelErr
+				}
 				return nil, cancelErr
 			}
 			if canceledAfterOutput() {
@@ -1643,6 +1694,11 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			if ev.err != nil {
 				noteSchedError(c, ev.err)
 				if cancelErr := canceledPrelude(); cancelErr != nil {
+					if facts.UsagePresent {
+						resilience.StateFrom(c.Request.Context()).ResolveDisconnect()
+						clientDisconnected = true
+						return resultWithUsage(), cancelErr
+					}
 					return nil, cancelErr
 				}
 				if canceledAfterOutput() {

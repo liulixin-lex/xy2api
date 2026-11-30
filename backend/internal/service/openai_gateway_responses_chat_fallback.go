@@ -16,6 +16,7 @@ import (
 	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
+	"github.com/liulixin-lex/xy2api/internal/resilience"
 	"github.com/liulixin-lex/xy2api/internal/util/responseheaders"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -30,6 +31,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 	account *Account,
 	body []byte,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	if err := validateSameAccountChatResources(c, body); err != nil {
+		return nil, err
+	}
+	if err := validateOpenAIResponsesBridgeState(c, body); err != nil {
+		return nil, err
+	}
 	ctx = WithFinalReasoningEffortRequest(ctx, body)
 	opts := m7BridgeConversionOptions(ctx, account)
 	startTime := time.Now()
@@ -57,25 +64,16 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 
 	responsesReq.Model = upstreamModel
 	clientStream := responsesReq.Stream
-	// custom 工具（如 codex 的 exec）降级为 function 工具转发，回程需按名字还原为
-	// custom_tool_call 项，先记下名字集合；tool_search 工具同理，回程还原为
-	// tool_search_call 项；namespace 子工具（如 MCP 工具）摊平转发，回程按映射还原
-	// 为带 namespace 字段的 function_call 项。
-	effectiveTools, err := apicompat.EffectiveResponsesTools(&responsesReq)
-	if err != nil {
-		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
-		return nil, fmt.Errorf("resolve responses tools: %w", err)
-	}
-	customTools := apicompat.CustomToolNames(effectiveTools)
-	functionTools := apicompat.FunctionToolNames(effectiveTools)
-	toolSearch := apicompat.HasToolSearchTool(effectiveTools)
-	namespaceTools := apicompat.NamespaceToolNames(effectiveTools)
-
 	// 自愈回写：历史里带明文 summary 的 reasoning item 刷新进缓存，覆盖 Redis
 	// 被 flush / 跨实例漂移后同 id 的 encrypted-only 副本无法再取明文的情况。
 	s.recacheReasoningItemsFromInput(responsesReq.Input, opts)
 
-	chatReq, err := apicompat.ResponsesToChatCompletionsRequestWithOptions(&responsesReq, &apicompat.ResponsesToChatOptions{
+	ctx, err := s.bindUnifiedCatalogEvidence(ctx, c, account, upstreamModel, opts.Bridge)
+	if err != nil {
+		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return nil, err
+	}
+	chatReq, catalogPlan, err := apicompat.ResponsesToChatWithCatalog(&responsesReq, &apicompat.ResponsesToChatOptions{
 		ReasoningContentByID: s.reasoningContentByID, Bridge: opts.Bridge, Record: opts.Record,
 	})
 	if err != nil {
@@ -83,11 +81,19 @@ func (s *OpenAIGatewayService) forwardResponsesViaRawChatCompletions(
 		return nil, fmt.Errorf("convert responses to chat completions: %w", err)
 	}
 
+	customTools, functionTools, toolSearch, namespaceTools := catalogPlan.ChatIndexes()
+	ctx = resilience.WithDiagnosticCatalog(ctx, catalogPlan.State())
+	opts.ChatDelivery, err = catalogPlan.ChatDelivery(&responsesReq, chatReq, opts.Bridge)
+	if err != nil {
+		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return nil, fmt.Errorf("bind responses tool delivery: %w", err)
+	}
+
 	if err := validateGPT61SolCompatRequest(body, upstreamModel); err != nil {
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
 	}
-	if openai.RequiresResponsesForToolCalls(upstreamModel) && len(effectiveTools) > 0 {
+	if openai.RequiresResponsesForToolCalls(upstreamModel) && catalogPlan.HasDeclarations() && !responsesToolsExplicitlyDisabledForText(body) {
 		err := fmt.Errorf("%s requires Responses for tool calls; this account only supports Chat Completions", upstreamModel)
 		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
 		return nil, err
@@ -188,6 +194,12 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 	if err != nil {
 		return nil, err
 	}
+	if opts.ChatDelivery != nil {
+		if err := opts.ChatDelivery.ValidateBuffered(ccResp); err != nil {
+			writeCCStreamReadError(c, PreOutputProtocolResponses, err, resp)
+			return &OpenAIForwardResult{RequestID: requestID, UpstreamHeaders: resp.Header, Usage: usage, Model: originalModel, BillingModel: billingModel, UpstreamModel: upstreamModel, ReasoningEffort: reasoningEffort, ServiceTier: resolvedOpenAIUpstreamServiceTier(c, serviceTier), Duration: time.Since(startTime), PartialFailure: true}, err
+		}
+	}
 	responsesResp, err := apicompat.ChatCompletionsResponseToResponsesWithBridgeOptions(ccResp, originalModel, customTools, functionTools, toolSearch, namespaceTools, opts)
 	if err != nil {
 		writeCCStreamReadError(c, PreOutputProtocolResponses, err, resp)
@@ -237,6 +249,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 
 	state := apicompat.NewChatCompletionsToResponsesStreamState(originalModel)
 	state.Bridge = opts.Bridge
+	state.ToolContract = opts.ChatDelivery
 	state.SetConversionRecorder(opts.Record)
 	state.CustomTools = customTools
 	state.FunctionTools = functionTools

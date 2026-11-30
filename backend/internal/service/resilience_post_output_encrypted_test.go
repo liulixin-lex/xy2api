@@ -275,7 +275,12 @@ func TestPostOutputEncryptedContentWebSocketTurns(t *testing.T) {
 			{"delta inherits protection", plainRebindRequest, false},
 			{"full plaintext clears protection", fullPlainRebindRequest, true},
 		} {
-			t.Run(mode+"/"+second.name, func(t *testing.T) {
+			rejectContinuation := mode == OpenAIWSIngressModeHTTPBridge && !second.wantRebind
+			name := second.name
+			if rejectContinuation {
+				name = "delta rejects unreplayable encrypted history"
+			}
+			t.Run(mode+"/"+name, func(t *testing.T) {
 				withResilienceSettings(t, nil)
 				logs := captureOpenAIObservationLogs(t)
 				account := passthroughLifecycleAccount()
@@ -303,9 +308,10 @@ func TestPostOutputEncryptedContentWebSocketTurns(t *testing.T) {
 				const delta = `{"type":"response.output_text.delta","delta":"partial"}`
 				const completed = `{"type":"response.completed","response":{"id":"resp_guard_1","status":"completed","output":[]}}`
 				const failed = `{"type":"response.failed","response":{"id":"resp_guard_2","status":"failed","error":{"code":"server_error","message":"upstream failed"}}}`
+				var httpUpstream *httpUpstreamSequenceRecorder
 				if mode == OpenAIWSIngressModeHTTPBridge {
 					cfg.Gateway.OpenAIWS.HTTPBridgeEnabled = true
-					httpUpstream := &httpUpstreamSequenceRecorder{}
+					httpUpstream = &httpUpstreamSequenceRecorder{}
 					for _, terminal := range []string{completed, failed} {
 						httpUpstream.responses = append(httpUpstream.responses, &http.Response{
 							StatusCode: http.StatusOK,
@@ -321,14 +327,45 @@ func TestPostOutputEncryptedContentWebSocketTurns(t *testing.T) {
 				defer func() { _ = client.CloseNow() }()
 				before := sessionRebindMetric(account.ID, "post_output_first_failure")
 				streakBefore := sessionRebindMetric(account.ID, "resil_failure_streak")
-				// The encrypted first turn succeeds. Only the second turn fails,
-				// so a rebind cannot be explained by the ordinary two-failure streak.
+				// The encrypted first turn succeeds, so a reported second-turn failure
+				// cannot be explained by the ordinary two-failure streak.
 				for turn, terminal := range []string{completed, failed} {
 					if turn > 0 {
 						writeCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 						err := client.Write(writeCtx, coderws.MessageText, []byte(second.payload))
 						stop()
 						require.NoError(t, err)
+					}
+					if turn > 0 && rejectContinuation {
+						// Opaque collaboration history cannot be rebuilt for HTTP.
+						// Reject its delta before another provider send.
+						_, readErr := readPassthroughLifecycleFrame(t, client, 3*time.Second)
+						require.Error(t, readErr)
+						select {
+						case proxyErr := <-serverErr:
+							var closeErr *OpenAIWSClientCloseError
+							require.ErrorAs(t, proxyErr, &closeErr)
+							require.Equal(t, coderws.StatusPolicyViolation, closeErr.StatusCode())
+							require.Equal(t, "websocket continuation is unavailable", closeErr.Reason())
+						case <-time.After(3 * time.Second):
+							t.Fatal("unreplayable encrypted continuation did not terminate the bridge")
+						}
+						require.Equal(t, 1, httpUpstream.callCount)
+						require.Len(t, httpUpstream.reqs, 1)
+						require.Len(t, httpUpstream.bodies, 1)
+						require.True(t, openAIEncryptedContentRebindGuarded(httpUpstream.reqs[0].Context()))
+						require.True(t, openAIRequestHasEncryptedState(httpUpstream.bodies[0]))
+						require.Empty(t, upstream.writes)
+						require.Empty(t, rec.postOutput)
+						require.Equal(t, account.ID, cache.sessionBindings["sess"])
+						require.False(t, resilience.StateFrom(ctx).AccountFailed(account.ID))
+						require.False(t, resilience.StateFrom(ctx).Avoided(account.ID))
+						group := int64(25)
+						require.Empty(t, r.sessionAvoid(ctx, &group, "sess"))
+						require.Equal(t, before, sessionRebindMetric(account.ID, "post_output_first_failure"))
+						require.Equal(t, streakBefore, sessionRebindMetric(account.ID, "resil_failure_streak"))
+						require.Zero(t, strings.Count(logs.String(), `"msg":"resilience.post_output_failure"`))
+						return
 					}
 					if mode != OpenAIWSIngressModeHTTPBridge {
 						requirePassthroughUpstreamWrite(t, upstream, 3*time.Second)

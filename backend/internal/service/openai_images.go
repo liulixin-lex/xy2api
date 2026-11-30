@@ -1499,14 +1499,19 @@ func mergeOpenAIImagePointerInfo(existing, next openAIImagePointerInfo) openAIIm
 
 func resolveOpenAIImageBytes(
 	ctx context.Context,
-	client *req.Client,
+	client *http.Client,
 	headers http.Header,
 	conversationID string,
 	pointer openAIImagePointerInfo,
 	errorBodyReadLimit int64,
 ) ([]byte, error) {
-	if normalized := normalizeOpenAIImageBase64(pointer.B64JSON); normalized != "" {
-		return base64.StdEncoding.DecodeString(normalized)
+	if data, err := decodeOpenAIInlineAsset(pointer.B64JSON); err == nil {
+		if _, _, err := imageAssetBytes(data); err == nil {
+			return data, nil
+		}
+	}
+	if client == nil {
+		client = defaultImageDownloadHTTPClient()
 	}
 	if downloadURL := strings.TrimSpace(pointer.DownloadURL); downloadURL != "" {
 		return downloadOpenAIImageBytes(ctx, client, headers, downloadURL, errorBodyReadLimit)
@@ -1522,24 +1527,23 @@ func resolveOpenAIImageBytes(
 }
 
 func normalizeOpenAIImageBase64(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
+	data, err := decodeOpenAIInlineAsset(raw)
+	if err != nil {
 		return ""
 	}
-	if strings.HasPrefix(strings.ToLower(raw), "data:") {
-		if idx := strings.Index(raw, ","); idx >= 0 && idx+1 < len(raw) {
-			raw = raw[idx+1:]
+	return base64.StdEncoding.EncodeToString(data)
+}
+
+func decodeOpenAIInlineAsset(raw string) ([]byte, error) {
+	raw = strings.TrimSpace(raw)
+	if len(raw) >= 5 && strings.EqualFold(raw[:5], "data:") {
+		_, payload, ok := strings.Cut(raw, ",")
+		if !ok {
+			return nil, errors.New("invalid image data URL")
 		}
+		raw = payload
 	}
-	raw = strings.TrimSpace(raw)
-	raw = strings.TrimRight(raw, "=") + strings.Repeat("=", (4-len(raw)%4)%4)
-	if raw == "" {
-		return ""
-	}
-	if _, err := base64.StdEncoding.DecodeString(raw); err != nil {
-		return ""
-	}
-	return raw
+	return decodeImageBase64(raw, openAIImageMaxDownloadBytes)
 }
 
 func collectOpenAIImageInlineAssets(body []byte, fallbackPrompt string) []openAIImagePointerInfo {
@@ -1617,9 +1621,21 @@ func isLikelyOpenAIImageDownloadURL(raw string) bool {
 		strings.Contains(lower, ".webp")
 }
 
+func validImagePointerID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, ch := range id {
+		if (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9') && ch != '-' && ch != '_' {
+			return false
+		}
+	}
+	return true
+}
+
 func fetchOpenAIImageDownloadURL(
 	ctx context.Context,
-	client *req.Client,
+	client *http.Client,
 	headers http.Header,
 	conversationID string,
 	pointer string,
@@ -1630,9 +1646,15 @@ func fetchOpenAIImageDownloadURL(
 	switch {
 	case strings.HasPrefix(pointer, "file-service://"):
 		fileID := strings.TrimPrefix(pointer, "file-service://")
+		if !validImagePointerID(fileID) {
+			return "", errors.New("invalid image file ID")
+		}
 		url = fmt.Sprintf("%s/%s/download", openAIChatGPTFilesURL, fileID)
 	case strings.HasPrefix(pointer, "sediment://"):
 		attachmentID := strings.TrimPrefix(pointer, "sediment://")
+		if !validImagePointerID(attachmentID) || !validImagePointerID(conversationID) {
+			return "", errors.New("invalid image attachment ID")
+		}
 		url = fmt.Sprintf("https://chatgpt.com/backend-api/conversation/%s/attachment/%s/download", conversationID, attachmentID)
 		allowConversationRetry = true
 	default:
@@ -1644,17 +1666,24 @@ func fetchOpenAIImageDownloadURL(
 		var result struct {
 			DownloadURL string `json:"download_url"`
 		}
-		resp, err := client.R().
-			SetContext(ctx).
-			SetHeaders(headerToMap(headers)).
-			SetSuccessResult(&result).
-			Get(url)
+		resp, err := imageAssetGET(ctx, client, url, headers, nil)
 		if err != nil {
 			lastErr = err
-		} else if resp.IsSuccessState() && strings.TrimSpace(result.DownloadURL) != "" {
-			return strings.TrimSpace(result.DownloadURL), nil
+		} else if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			raw, readErr := readUpstreamResponseBodyLimited(resp.Body, openAIImageMaxDownloadBytes)
+			_ = resp.Body.Close()
+			if readErr != nil {
+				return "", readErr
+			}
+			if err := json.Unmarshal(raw, &result); err != nil {
+				return "", err
+			}
+			if download := strings.TrimSpace(result.DownloadURL); download != "" {
+				return download, nil
+			}
+			return "", errors.New("image download URL is empty")
 		} else {
-			statusErr := newOpenAIImageStatusError(resp, "fetch image download url failed", errorBodyReadLimit)
+			statusErr := newOpenAIImageStatusError(&req.Response{Response: resp}, "fetch image download url failed", errorBodyReadLimit)
 			if !allowConversationRetry || !isOpenAIImageTransientConversationNotFoundError(statusErr) {
 				return "", statusErr
 			}
@@ -1679,37 +1708,36 @@ func fetchOpenAIImageDownloadURL(
 	return "", lastErr
 }
 
-func downloadOpenAIImageBytes(ctx context.Context, client *req.Client, headers http.Header, downloadURL string, errorBodyReadLimit int64) ([]byte, error) {
-	request := client.R().
-		SetContext(ctx).
-		DisableAutoReadResponse()
-
-	if strings.HasPrefix(downloadURL, openAIChatGPTStartURL) {
-		downloadHeaders := cloneHTTPHeader(headers)
-		downloadHeaders.Set("Accept", "image/*,*/*;q=0.8")
-		downloadHeaders.Del("Content-Type")
-		request.SetHeaders(headerToMap(downloadHeaders))
-	} else {
-		userAgent := strings.TrimSpace(headers.Get("User-Agent"))
-		if userAgent == "" {
-			userAgent = openAIImageBackendUserAgent
-		}
-		request.SetHeader("User-Agent", userAgent)
+func downloadOpenAIImageBytes(ctx context.Context, client *http.Client, headers http.Header, downloadURL string, errorBodyReadLimit int64) ([]byte, error) {
+	if strings.HasPrefix(strings.ToLower(downloadURL), "data:") {
+		data, _, err := decodeImageDataURL(downloadURL, openAIImageMaxDownloadBytes)
+		return data, err
 	}
-
-	resp, err := request.Get(downloadURL)
+	downloadHeaders := http.Header{}
+	if strings.HasPrefix(downloadURL, openAIChatGPTStartURL) {
+		downloadHeaders = headers.Clone()
+		if downloadHeaders == nil {
+			downloadHeaders = make(http.Header)
+		}
+		downloadHeaders.Del("Content-Type")
+	} else {
+		downloadHeaders.Set("User-Agent", firstNonEmptyString(headers.Get("User-Agent"), openAIImageBackendUserAgent))
+	}
+	downloadHeaders.Set("Accept", "image/*,*/*;q=0.8")
+	resp, err := imageAssetGET(ctx, client, downloadURL, downloadHeaders, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if resp != nil && resp.Body != nil {
-			_ = resp.Body.Close()
-		}
-	}()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, newOpenAIImageStatusError(resp, "download image bytes failed", errorBodyReadLimit)
+		return nil, newOpenAIImageStatusError(&req.Response{Response: resp}, "download image bytes failed", errorBodyReadLimit)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, openAIImageMaxDownloadBytes))
+	defer func() { _ = resp.Body.Close() }()
+	data, err := readUpstreamResponseBodyLimited(resp.Body, openAIImageMaxDownloadBytes)
+	if err != nil {
+		return nil, err
+	}
+	_, _, err = imageAssetBytes(data)
+	return data, err
 }
 
 type openAIImageStatusError struct {
@@ -1799,30 +1827,6 @@ func isOpenAIImageTransientConversationNotFoundError(err error) bool {
 		return true
 	}
 	return strings.Contains(bodyMsg, "conversation") && strings.Contains(bodyMsg, "not found")
-}
-
-func cloneHTTPHeader(src http.Header) http.Header {
-	dst := make(http.Header, len(src))
-	for key, values := range src {
-		copied := make([]string, len(values))
-		copy(copied, values)
-		dst[key] = copied
-	}
-	return dst
-}
-
-func headerToMap(header http.Header) map[string]string {
-	if len(header) == 0 {
-		return nil
-	}
-	result := make(map[string]string, len(header))
-	for key, values := range header {
-		if len(values) == 0 {
-			continue
-		}
-		result[key] = values[0]
-	}
-	return result
 }
 
 func dedupeStrings(values []string) []string {

@@ -36,7 +36,8 @@ func buildGeminiAPIKeyCompatRequest(claudeBody []byte, mappedModel string, opts 
 	if err != nil {
 		return nil, err
 	}
-	body, err := convertClaudeMessagesToGeminiGenerateContentWithOptions(history, geminiContentOptions{URLImages: true})
+	capabilities := geminiCompatCapabilities(mappedModel)
+	body, err := convertClaudeMessagesToGeminiGenerateContentWithOptions(history, geminiContentOptions{URLImages: true, ToolResponseMedia: capabilities.ToolResponseMedia})
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +75,6 @@ func buildGeminiAPIKeyCompatRequest(claudeBody []byte, mappedModel string, opts 
 	if err != nil {
 		return nil, err
 	}
-	capabilities := geminiCompatCapabilities(mappedModel)
 	body, err = applyGeminiCompatThinkingConfig(claudeBody, body, capabilities, opts)
 	if err != nil {
 		return nil, err
@@ -83,9 +83,10 @@ func buildGeminiAPIKeyCompatRequest(claudeBody []byte, mappedModel string, opts 
 }
 
 // geminiContentOptions enables API-key-only content mappings in the shared
-// Claude→Gemini converter; the zero value keeps the converter unchanged.
+// Claude→Gemini converter. Other transports retain the ID-free wire format.
 type geminiContentOptions struct {
-	URLImages bool
+	URLImages         bool
+	ToolResponseMedia bool
 }
 
 var geminiImageMIMETypes = map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".heic": "image/heic", ".heif": "image/heif"}
@@ -99,16 +100,21 @@ func geminiURLImagePart(source map[string]any) map[string]any {
 		return nil
 	}
 	file := map[string]any{"fileUri": uri}
-	mimeType, _ := source["media_type"].(string)
-	if mimeType == "" {
-		if parsed, err := url.Parse(uri); err == nil {
-			mimeType = geminiImageMIMETypes[strings.ToLower(path.Ext(parsed.Path))]
-		}
-	}
+	mimeType := geminiURLImageMIME(source, uri)
 	if mimeType != "" {
 		file["mimeType"] = mimeType
 	}
 	return map[string]any{"fileData": file}
+}
+
+func geminiURLImageMIME(source map[string]any, uri string) string {
+	if mime, _ := source["media_type"].(string); mime != "" {
+		return mime
+	}
+	if parsed, err := url.Parse(uri); err == nil {
+		return geminiImageMIMETypes[strings.ToLower(path.Ext(parsed.Path))]
+	}
+	return ""
 }
 
 // dropGeminiHistoryThinkingBlocks removes thinking summaries returned to the
@@ -152,9 +158,9 @@ func dropGeminiHistoryThinkingBlocks(body []byte) []byte {
 // Only identified model families are listed; a future version number is not
 // evidence that it accepts the same thinking or structured-output parameters.
 type GeminiCompatCapabilities struct {
-	ThinkingLevels                          []string
-	Budget, Dynamic, JSONMIME, JSONSchema   bool
-	MinBudget, MinPositiveBudget, MaxBudget int
+	ThinkingLevels                                           []string
+	Budget, Dynamic, JSONMIME, JSONSchema, ToolResponseMedia bool
+	MinBudget, MinPositiveBudget, MaxBudget                  int
 }
 
 func geminiCompatCapabilities(model string) GeminiCompatCapabilities {
@@ -169,15 +175,15 @@ func geminiCompatCapabilities(model string) GeminiCompatCapabilities {
 	case "gemini-2.5-pro":
 		return GeminiCompatCapabilities{Budget: true, Dynamic: true, MinBudget: 128, MaxBudget: 32768, JSONMIME: true, JSONSchema: true}
 	case "gemini-3-pro", "gemini-3-pro-preview":
-		return GeminiCompatCapabilities{ThinkingLevels: []string{"low", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
+		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"low", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
 	case "gemini-3.1-pro", "gemini-3.1-pro-preview":
-		return GeminiCompatCapabilities{ThinkingLevels: []string{"low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
+		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
 	case "gemini-3-flash", "gemini-3-flash-preview", "gemini-3.5-flash":
-		return GeminiCompatCapabilities{ThinkingLevels: []string{"minimal", "low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
+		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"minimal", "low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
 	case "gemini-3.8-flash":
 		// Production model; the repository only confirms low/medium/high levels
 		// (antigravity_gemini_thinking_variant.go), so minimal is not listed.
-		return GeminiCompatCapabilities{ThinkingLevels: []string{"low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
+		return GeminiCompatCapabilities{ToolResponseMedia: true, ThinkingLevels: []string{"low", "medium", "high"}, Budget: true, JSONMIME: true, JSONSchema: true}
 	default:
 		return GeminiCompatCapabilities{}
 	}

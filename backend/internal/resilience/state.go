@@ -28,6 +28,7 @@ type RequestState struct {
 	upstreamAttemptTarget *UpstreamAttemptTarget
 	lastUpstreamFailure   error
 	mu                    sync.Mutex
+	diagnostic            *diagnosticRequest
 	conversionNotices     []apicompat.ConversionNotice
 
 	timing            timingTrace

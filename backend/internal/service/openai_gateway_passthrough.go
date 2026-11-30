@@ -26,6 +26,19 @@ import (
 	"go.uber.org/zap"
 )
 
+const responsesSourceFactsKey = "xy_responses_source_facts"
+
+// ResponsesSourceFactsFrom returns the last physical Responses attempt's source
+// observations for terminal reporting. The projected finish reason can differ.
+func ResponsesSourceFactsFrom(c *gin.Context) (apicompat.ResponsesSourceFacts, bool) {
+	if c == nil {
+		return apicompat.ResponsesSourceFacts{}, false
+	}
+	v, _ := c.Get(responsesSourceFactsKey)
+	f, ok := v.(apicompat.ResponsesSourceFacts)
+	return f, ok
+}
+
 const openAIResponsesClientToolMappingContextKey = "openai_responses_client_tool_mapping"
 
 func hasOpenAIResponsesClientToolMapping(mapping apicompat.ResponsesClientToolMapping) bool {
@@ -395,6 +408,21 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 	replayAttempt := false
 	for {
 		if replayAttempt {
+			if err := ctx.Err(); err != nil {
+				if errors.Is(err, context.DeadlineExceeded) {
+					return nil, schedHTTPPreDispatchFailure(ctx)
+				}
+				return nil, err
+			}
+			if err := c.Request.Context().Err(); err != nil {
+				if errors.Is(err, context.DeadlineExceeded) {
+					return nil, schedHTTPPreDispatchFailure(ctx)
+				}
+				return nil, err
+			}
+			if openAIStreamClientOutputStarted(c, false) {
+				return nil, errors.New("request replay after client output")
+			}
 			ResumeCommittedPreOutputKeepalive(c, time.Duration(resilience.Current().Keepalive.IntervalSeconds)*time.Second)
 		}
 		derivedBody, deriveErr := requestRepair.m3.derive(ctx, body)
@@ -421,6 +449,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			body = policyBody
 		}
 		SetOpsUpstreamModel(c, actualModel)
+		c.Set(responsesSourceFactsKey, apicompat.ResponsesSourceFacts{})
 		attemptStart := resetOpenAIRepairAttempt(ctx, account, actualModel, reqStream, body, replayAttempt)
 		replayAttempt = true
 		firstOutputTimeout := time.Duration(0)
@@ -456,7 +485,20 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		}
 		reasoningEffort = extractOpenAIReasoningEffortFromRequest(upstreamReq)
 
+		if err := s.prepareBackgroundSend(c, account, upstreamReq); err != nil {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			WriteBackgroundError(c, err)
+			return nil, err
+		}
 		upstreamStart := time.Now()
+		if err := prepareOpenAIParentDispatch(ctx, c, account, upstreamReq, true); err != nil {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, err
+		}
 		resp, err = s.sendSchedHTTP(ctx, account, upstreamReq, proxyURL, body, reqStream, &schedCapture)
 		fcoCompat.dispatched(ctx, account, resp)
 		noteOpenAIRequestRepairResent(ctx, c, account)
@@ -496,6 +538,14 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			schedCapture.finishHTTP(resp, probeBody)
 			_ = resp.Body.Close()
 			resp.Body = io.NopCloser(bytes.NewReader(probeBody))
+			if openAIStreamClientOutputStarted(c, false) {
+				message := sanitizeUpstreamErrorMessage(extractUpstreamErrorMessage(probeBody))
+				if message == "" {
+					message = http.StatusText(resp.StatusCode)
+				}
+				WriteTargetProtocolError(c, PreOutputProtocolResponses, resp.StatusCode, "upstream_error", openAIStreamErrorField(probeBody, "code").String(), openAIStreamErrorField(probeBody, "param").String(), message)
+				return nil, fmt.Errorf("upstream HTTP %d after client output", resp.StatusCode)
+			}
 			if next, unsupported := fcoCompat.afterHTTP(ctx, c, account, body, probeBody, resp); unsupported {
 				return nil, writeOpenAIFCOUnsupported(c)
 			} else if next != nil {
@@ -515,7 +565,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 			}
 			if retryBody, reason, changed, retryErr := normalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, body, probeBody); retryErr != nil {
 				return nil, fmt.Errorf("normalize passthrough rejected Responses field retry body: %w", retryErr)
-			} else if changed && rejectedFieldRetryState.Allow(retryBody) {
+			} else if changed && resilience.StateFrom(ctx).LocalDispatchBudgetAvailable() && rejectedFieldRetryState.Allow(retryBody) {
 				rejectedFieldRetryEvent = recordOpenAIResponsesRejectedFieldRetry(c, account, resp, probeBody)
 				if rejectedFieldRetryEvent != nil {
 					rejectedFieldRetryEvent.Passthrough = true
@@ -745,8 +795,10 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		webSearchReplay.succeeded()
 	}
 	serviceTier := extractOpenAIServiceTierFromBody(body)
-	if partialErr == nil {
-		s.bindHTTPResponseAccount(ctx, c, account, responseID)
+	if partialErr == nil && (responseFacts.ResponseBodyKind != "sse" || responseFacts.TerminalValid) {
+		if backgroundCanBindParent(c) {
+			s.bindHTTPResponseAccount(ctx, c, account, responseID)
+		}
 	}
 
 	// 排除 spark 影子:其 codex_* 仅由 QueryUsage(/wham/usage bengalfox)更新(外审第7轮 P1)。
@@ -861,6 +913,9 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 
 	// DeepSeek / Kimi 原生 Responses 端点为无状态实现（见 normalizeDeepSeekResponsesRequestBody）。
 	body = normalizeDeepSeekResponsesRequestBody(account, body)
+	if err := validateOpenAIHTTPParentRoute(ctx, c, account, body, gjson.GetBytes(body, "model").String()); err != nil {
+		return nil, err
+	}
 
 	req, err := newGroupPromptUpstreamRequest(ctx, http.MethodPost, targetURL, body, GroupPromptResponses)
 	if err != nil {
@@ -1390,7 +1445,7 @@ func openAIStreamClientOutputStarted(c *gin.Context, localStarted bool) bool {
 	// compact keepalive comments commit the HTTP response as 200, but they are
 	// not semantic model output and therefore must not block a safe retry.
 	// Without a compact keepalive this is equivalent to checking Writer.Size().
-	return OpenAICompactKeepaliveAdjustedWrittenSize(c) >= 0
+	return OpenAICompactKeepaliveAdjustedWrittenSize(c) > 0
 }
 
 // Lifecycle metadata and transport heartbeats are not model output.
@@ -2427,6 +2482,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 	mappedModel string,
 	reasoningEffort string,
 ) (schedResult *openaiStreamingResultPassthrough, schedErr error) {
+	beginResponsesSourceObservation(c)
 	usageSource := "missing"
 	responsesObserved := false
 	var currentTerminal, observedTerminal OpenAIResponsesTerminal
@@ -2474,6 +2530,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 	responsesEOF := false
 	usage := &OpenAIUsage{}
 	tailMetered := false
+	var tailEvidence openAIStreamTailEvidence
 	imageCounter := newOpenAIImageOutputCounter()
 	var firstTokenMs *int
 	responseID := ""
@@ -2647,6 +2704,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 	needModelReplace := strings.TrimSpace(originalModel) != "" && strings.TrimSpace(mappedModel) != "" && strings.TrimSpace(originalModel) != strings.TrimSpace(mappedModel)
 	cleanEOF := false
 	resultWithUsage := func() *openaiStreamingResultPassthrough {
+		if a := openAIParentTerminalFrom(c); a != nil && clientDisconnected {
+			a.invalid = true
+		}
 		return &openaiStreamingResultPassthrough{
 			TerminalSeen:     observedTerminal.Seen,
 			TerminalValid:    observedTerminal.Valid,
@@ -2743,6 +2803,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 		restoreFailureEventLine := false
 		if data, ok := extractOpenAISSEDataLine(line); ok {
 			dataBytes := []byte(data)
+			if err := s.observeBackground(c, dataBytes, pendingSSEEventType, true); err != nil {
+				return passthroughReturn(resultWithUsage(), err)
+			}
 			if sequence := gjson.GetBytes(dataBytes, "sequence_number"); sequence.Exists() && sequence.Int() >= nextFailureSequence {
 				nextFailureSequence = sequence.Int() + 1
 			}
@@ -2791,7 +2854,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 				}
 			}
 			observeOpenAIPreludeCreated(preludeTrace, sourceEventType)
-			commitsOutput := openAIStreamCommitsOutput(pendingSSEEventType, dataBytes, currentTerminal)
+			commitsOutput := openAIStreamCommitsOutput(pendingSSEEventType, dataBytes, currentTerminal) || backgroundIdentityEvent(c, dataBytes)
 			lineHasValidOutput = resilience.ClassifyOutput("", pendingSSEEventType, dataBytes).Valid
 			if account == nil || account.Platform != PlatformOpenAI {
 				commitsOutput = openAIStreamDataStartsClientOutput(data, sourceEventType)
@@ -2834,7 +2897,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 			if wrappedFrame && eventType == "proxy.upstream_error" && !openAIStreamClientOutputStarted(c, clientOutputStarted) {
 				eventType = "error"
 			}
-			if resilience.ClassifyStreamEvent("responses", eventType, dataBytes).Kind == resilience.TerminalFailure && !openAIStreamClientOutputStarted(c, clientOutputStarted) {
+			if resilience.ClassifyStreamEvent("responses", eventType, dataBytes).Kind == resilience.TerminalFailure && !clientOutputStarted {
 				if err := discardPendingLines(); err != nil {
 					return passthroughReturn(resultWithUsage(), s.newOpenAIStreamFailoverError(c, account, true, upstreamRequestID, nil,
 						"OpenAI first-output stage reset failed: "+err.Error()))
@@ -2984,7 +3047,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 				semanticOutputSeen = semanticOutputSeen || resilience.ResponsesEventOutputDisposition(eventType, dataBytes).SemanticOutput
 			}
 			if (eventType == "response.completed" || eventType == "response.done") &&
-				!sawFailedEvent && !semanticOutputSeen && !clientOutputStarted && !clientDisconnected &&
+				!sawFailedEvent && !semanticOutputSeen && !openAIStreamClientOutputStarted(c, clientOutputStarted) && !clientDisconnected &&
 				openAIResponsesCompletedEventIsEmpty(dataBytes, usage) {
 				return passthroughReturn(resultWithUsage(), newOpenAIResponsesEmptyCompletedFailoverError(c, account, upstreamRequestID))
 			}
@@ -3114,7 +3177,30 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthroughWithReasoning(
 	frameDataCount := 0
 	processSingleFrame := func(frame openAICompatSSEFrame) passthroughLineStep {
 		defer func() { frameDataLine, frameEventLine, frameDataCount = "", "", 0; frameExtras = nil }()
+		if strings.TrimSpace(frame.Data) == "[DONE]" && !sawTerminalEvent && !sawFailedEvent && !tailEvidence.complete() && !tailMetered {
+			stopKeepalive()
+			err := newOpenAIUpstreamStreamReadError(ErrOpenAIUpstreamStreamTruncated)
+			if !clientDisconnected {
+				if clientOutputStarted && deliveryWriterFrom(c) == nil {
+					if claimOpenAIResponsesTerminal(c) {
+						source := openAIResponsesFailureSource([]byte(`{"error":{"type":"upstream_error","code":"upstream_stream_truncated"}}`), usage, responseCreatedAt, nextFailureSequence)
+						if _, writeErr := io.WriteString(w, buildOpenAIResponseFailedSSEForClient(ctx, c, responseID, originalModel, source, "Upstream response stream ended before completion")); writeErr != nil {
+							return passthroughReturn(resultWithUsage(), writeErr)
+						}
+						flusher.Flush()
+					}
+				} else {
+					WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadGateway, "upstream_error", OpenAIUpstreamStreamTruncatedCode, "", "Upstream response stream ended before completion")
+				}
+			}
+			return passthroughReturn(resultWithUsage(), err)
+		}
 		currentTerminal = ClassifyOpenAIResponsesTerminal(frame.EventType, []byte(frame.Data))
+		if currentTerminal.Seen {
+			openAIParentTerminalFrom(c).observe([]byte(frame.Data), &currentTerminal)
+		}
+		tailEvidence.observe([]byte(frame.Data), effectiveOpenAISSEEventType([]byte(frame.Data), frame.EventType))
+		recordResponsesSourceObservation(c, []byte(frame.Data), frame.EventType)
 		if currentTerminal.Failure && currentTerminal.Valid && !observedTerminal.Failure {
 			noteOpenAIResponsesRecoveryHint(c, account, resp.Header, []byte(frame.Data), time.Now())
 		}
@@ -3385,6 +3471,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 	originalModel string,
 	mappedModel string,
 ) (schedResult *openaiNonStreamingResultPassthrough, schedErr error) {
+	beginResponsesSourceObservation(c)
 	bodyKind, usageSource := "", "missing"
 	var observedUsage *OpenAIUsage
 	observedBody := false
@@ -3427,6 +3514,10 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 		observer.ObserveOpenAI(body, strings.TrimSpace(gjson.GetBytes(body, "type").String()))
 	}
 
+	if err := s.observeBackground(c, body, "", false); err != nil {
+		WriteBackgroundError(c, err)
+		return nil, err
+	}
 	if !isOpenAIResponseJSONObject(body) {
 		if bodyHasSSEFraming(body) || isEventStreamResponse(resp.Header) {
 			observedBody = false
@@ -3435,7 +3526,9 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 		return nil, s.writeOpenAINonStreamingProtocolError(resp, c, "Upstream returned an invalid non-streaming response")
 	}
 
+	recordResponsesSourceObservation(c, body, "")
 	bodyKind = "json"
+	openAIParentTerminalFrom(c).observe(body, nil)
 	usageValue, present := openAIResponsesUsageEvidence(body, "upstream_json")
 	usage := &usageValue
 	observedUsage = usage
@@ -3499,10 +3592,19 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 // preserving passthrough payloads, except compact-only model remapping may
 // rewrite model fields back to the original requested model.
 func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c *gin.Context, account *Account, body []byte, originalModel string, mappedModel string) (result *openaiNonStreamingResultPassthrough, resultErr error) {
+	beginResponsesSourceObservation(c)
 	failureModel := firstNonEmpty(mappedModel, canonicalOpenAIAccountSchedulingModel(account, originalModel))
 	bodyText := string(body)
-	usage, usageSource := s.openAIResponsesUsageFromBody(bodyText)
+	usage, usageSource := &OpenAIUsage{}, "missing"
+	forEachOpenAIResponsesFrame(bodyText, func(event string, payload []byte) {
+		t := ClassifyOpenAIResponsesTerminal(event, payload)
+		recordResponsesSourceObservation(c, payload, event)
+		if source := s.parseSSEUsageBytesWithType(payload, t.EventType, usage); source != "" {
+			usageSource = source
+		}
+	})
 	terminal, terminalSSEEvent, terminalPayload := extractOpenAISSETerminalEvent(bodyText)
+	openAIParentTerminalFrom(c).observe(terminalPayload, &terminal)
 	defer func() {
 		if result == nil {
 			result = &openaiNonStreamingResultPassthrough{OpenAIUsage: usage, usage: usage}

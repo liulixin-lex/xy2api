@@ -303,11 +303,12 @@ type OpenAIForwardResult struct {
 	OpenAIWSMode             bool
 	// UpstreamTerminalEvent is the normalized terminal event observed on an
 	// upstream Responses WebSocket turn. Empty preserves legacy/non-WS success.
-	UpstreamTerminalEvent string
-	ResponseHeaders       http.Header
-	Duration              time.Duration
-	FirstTokenMs          *int
-	ClientDisconnect      bool
+	UpstreamTerminalEvent   string
+	UpstreamTerminalPayload []byte `json:"-"`
+	ResponseHeaders         http.Header
+	Duration                time.Duration
+	FirstTokenMs            *int
+	ClientDisconnect        bool
 	// PartialFailure carries metered usage from an incomplete forward; it is never success evidence.
 	PartialFailure     bool
 	BenignIncomplete   bool

@@ -536,15 +536,15 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 
 		// 客户端已断开：跳过转换与写出，继续读上游直到流结束（usage 完整、
 		// 连接及时归还），不再提前 return。
-		if clientDisconnected {
+		if clientDisconnected || conversionErr != nil {
 			return false
 		}
 
 		responsesEvents := m7RestoreBridgeEvents(apicompat.AnthropicEventToResponsesEventsWithBridgeOptions(event, anthState, opts), bridgeRestorer)
-		if err := anthState.Err(); err != nil {
+		if err := firstConversionFailure(anthState.Err(), bridgeRestorer.Err()); err != nil {
 			conversionErr = err
 			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
-			return true
+			return false
 		}
 		for _, resEvt := range responsesEvents {
 			ccChunks := apicompat.ResponsesEventToChatChunks(&resEvt, ccState)
@@ -620,6 +620,12 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 		if processAnthropicEvent(&event) {
 			return resultWithUsage(), conversionErr
 		}
+		if conversionErr != nil && event.Type == "message_stop" {
+			break
+		}
+	}
+	if conversionErr != nil {
+		return resultWithUsage(), conversionErr
 	}
 
 	if !sawStop {
@@ -629,7 +635,7 @@ func (s *OpenAIGatewayService) handleCCStreamingFromNativeAnthropic(
 	}
 	// Finalize both state machines（客户端已断开时仍执行，保证 usage 汇总完整）。
 	finalResEvents := m7RestoreBridgeEvents(apicompat.FinalizeAnthropicResponsesStreamWithBridgeOptions(anthState, opts), bridgeRestorer)
-	if err := anthState.Err(); err != nil {
+	if err := firstConversionFailure(anthState.Err(), bridgeRestorer.Err()); err != nil {
 		writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolChat, "server_error", "", err.Error(), err)
 		return resultWithUsage(), err
 	}

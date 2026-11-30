@@ -41,7 +41,7 @@ func TestM4MetadataUserIDForwarding(t *testing.T) {
 
 func TestM4ChatFallbackCompletionGate(t *testing.T) {
 	for _, stream := range []bool{false, true} {
-		for _, arguments := range []string{`{"x":1}`, "", `{"x":`} {
+		for _, arguments := range []string{`{"x":1}`, `{}`, "", `{"x":`} {
 			for _, reason := range []string{"length", "tool_calls"} {
 				t.Run(fmt.Sprintf("%t/%s/%s", stream, reason, arguments), func(t *testing.T) {
 					c, rec := compatStreamContext("/v1/responses", "")
@@ -64,7 +64,7 @@ func TestM4ChatFallbackCompletionGate(t *testing.T) {
 					} else {
 						_, err = svc.bufferChatCompletionsAsResponses(c, resp, account, "fixture", nil, nil, false, nil, "fixture", "fixture", nil, nil, time.Now(), opts)
 					}
-					if reason == "tool_calls" && arguments == `{"x":` {
+					if reason == "tool_calls" && (arguments == `{"x":` || arguments == "") {
 						require.Error(t, err)
 						return
 					}

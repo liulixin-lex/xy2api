@@ -39,6 +39,7 @@ type Budget struct {
 	kind           RequestKind
 	started        time.Time
 	maxAttempts    int
+	physicalMax    int
 	attempts       int
 	lastMark       time.Time
 	lastAttempt    time.Duration
@@ -176,6 +177,30 @@ func (b *Budget) MaxAttempts() int {
 		return 0
 	}
 	return b.maxAttempts
+}
+
+// LocalDispatchBudgetAvailable checks the transport observation independently of
+// the legacy attempt counter. One logical attempt can perform several HTTP sends.
+func (s *RequestState) LocalDispatchBudgetAvailable() bool {
+	if s == nil {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.budget == nil || s.budget.physicalMax <= 0 || s.timing.dispatchCount < int64(s.budget.physicalMax)
+}
+
+// SetPhysicalDispatchLimit binds a separate, server-owned physical send budget.
+// The historical logical-attempt setting does not implicitly enable this gate.
+func (s *RequestState) SetPhysicalDispatchLimit(limit int) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.budget != nil && limit > 0 {
+		s.budget.physicalMax = limit
+	}
 }
 
 // Attempts returns the number of finished attempts.

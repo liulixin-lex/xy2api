@@ -315,7 +315,7 @@ func (st *gatewayConvertStream) onEvent(name, payload string) (gatewayConvertOut
 		return gatewayConvertOutcome{err: st.conversionErr}, terminal
 	}
 	if st.canceledBeforeOutput() {
-		return gatewayConvertOutcome{err: st.ctx().Err(), noResult: true}, true
+		return gatewayConvertOutcome{err: st.ctx().Err(), noResult: !st.evidence.usagePresent}, true
 	}
 	if event.Type == "ping" {
 		if st.protocol == gatewayConvertChat {
@@ -414,7 +414,7 @@ func (st *gatewayConvertStream) onEnd(cause error) gatewayConvertOutcome {
 		return st.deadline()
 	}
 	if st.canceledBeforeOutput() {
-		return gatewayConvertOutcome{err: st.ctx().Err(), noResult: true}
+		return gatewayConvertOutcome{err: st.ctx().Err(), noResult: !st.evidence.usagePresent}
 	}
 	canceled := errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded)
 	if st.canReplay() && !canceled {
@@ -478,7 +478,7 @@ func (st *gatewayConvertStream) onStall(threshold time.Duration) gatewayConvertO
 func (st *gatewayConvertStream) deadline() gatewayConvertOutcome {
 	if st.gone || st.ctx().Err() != nil {
 		MarkResponseCommitted(st.c)
-		return gatewayConvertOutcome{err: ErrGatewayConvertClientGone, noResult: true}
+		return gatewayConvertOutcome{err: ErrGatewayConvertClientGone, noResult: !st.evidence.usagePresent}
 	}
 	return gatewayConvertOutcome{err: st.firstEvent.failoverError(st.c, st.account, "first_event"), noResult: true}
 }
@@ -571,7 +571,11 @@ func (st *gatewayConvertStream) release() {
 }
 
 func (st *gatewayConvertStream) canceledBeforeOutput() bool {
-	return st.staging && !st.outputStarted() && st.ctx().Err() != nil
+	canceled := st.staging && !st.outputStarted() && st.ctx().Err() != nil
+	if canceled {
+		resilience.StateFrom(st.ctx()).ResolveDisconnect()
+	}
+	return canceled
 }
 
 // canReplay reports whether the attempt may still switch accounts: nothing

@@ -2,11 +2,9 @@ package service
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -60,7 +58,7 @@ func NewImageResultUploader(storage ImageStorage, prefix string, maxDownloadByte
 }
 
 func defaultImageDownloadHTTPClient() *http.Client {
-	return &http.Client{Timeout: 60 * time.Second}
+	return &http.Client{Timeout: 60 * time.Second, Transport: imageAssetProxySelector(http.ProxyFromEnvironment)}
 }
 
 // Rewrite 将 result（上游生图响应 JSON）里的每张图片转存到对象存储，
@@ -75,6 +73,12 @@ func (u *ImageResultUploader) Rewrite(ctx context.Context, taskID string, result
 // 对象键按任务 ID 和序号确定。失败时也返回已尝试写入的键，供任务清理；
 // 上传返回错误时远端可能已经接收对象，删除不存在的键是幂等的。
 func (u *ImageResultUploader) RewriteWithKeys(ctx context.Context, taskID string, result json.RawMessage) (json.RawMessage, []string, error) {
+	return u.rewriteWithRetry(ctx, taskID, result, nil)
+}
+
+// A failed Save can be ambiguous. Reuse the same bytes and key for each
+// retry and retain every attempted key for deletion if the task fails.
+func (u *ImageResultUploader) rewriteWithRetry(ctx context.Context, taskID string, result json.RawMessage, retry func(error) bool) (json.RawMessage, []string, error) {
 	if u == nil || u.storage == nil {
 		return result, nil, nil
 	}
@@ -85,24 +89,29 @@ func (u *ImageResultUploader) RewriteWithKeys(ctx context.Context, taskID string
 	}
 	rawData, ok := top["data"]
 	if !ok {
-		// 没有 data 数组（结构不符合预期），保持原样返回，交由上层决定。
-		return result, nil, nil
+		return nil, nil, errors.New("image response is missing data")
 	}
 	var items []map[string]json.RawMessage
 	if err := json.Unmarshal(rawData, &items); err != nil {
 		return nil, nil, fmt.Errorf("parse image response data: %w", err)
 	}
 	if len(items) == 0 {
-		return result, nil, nil
+		return nil, nil, errors.New("image response data is empty")
 	}
 	for i, item := range items {
 		data, contentType, err := u.fetchImageBytes(ctx, item)
+		for err != nil && retry != nil && retry(err) {
+			data, contentType, err = u.fetchImageBytes(ctx, item)
+		}
 		if err != nil {
 			return nil, keys, fmt.Errorf("image %d: %w", i, err)
 		}
 		key := u.buildKey(taskID, i, contentType)
 		keys = append(keys, key)
 		url, err := u.storage.Save(ctx, key, contentType, data)
+		for err != nil && retry != nil && retry(err) {
+			url, err = u.storage.Save(ctx, key, contentType, data)
+		}
 		if err != nil {
 			return nil, keys, fmt.Errorf("image %d: upload to object storage: %w", i, err)
 		}
@@ -160,11 +169,11 @@ func (u *ImageResultUploader) fetchImageBytes(ctx context.Context, item map[stri
 		var b64 string
 		if err := json.Unmarshal(raw, &b64); err == nil {
 			if b64 = strings.TrimSpace(b64); b64 != "" {
-				data, err := base64.StdEncoding.DecodeString(b64)
+				data, err := decodeImageBase64(b64, u.maxDownloadBytes)
 				if err != nil {
 					return nil, "", fmt.Errorf("decode b64_json: %w", err)
 				}
-				return data, detectImageContentType(data), nil
+				return imageAssetBytes(data)
 			}
 		}
 	}
@@ -173,7 +182,7 @@ func (u *ImageResultUploader) fetchImageBytes(ctx context.Context, item map[stri
 		if err := json.Unmarshal(raw, &rawURL); err == nil {
 			if rawURL = strings.TrimSpace(rawURL); rawURL != "" {
 				if len(rawURL) >= len("data:") && strings.EqualFold(rawURL[:len("data:")], "data:") {
-					return u.decodeImageDataURL(rawURL)
+					return decodeImageDataURL(rawURL, u.maxDownloadBytes)
 				}
 				return u.download(ctx, rawURL)
 			}
@@ -182,7 +191,7 @@ func (u *ImageResultUploader) fetchImageBytes(ctx context.Context, item map[stri
 	return nil, "", errors.New("image item has neither b64_json nor url")
 }
 
-func (u *ImageResultUploader) decodeImageDataURL(rawURL string) ([]byte, string, error) {
+func decodeImageDataURL(rawURL string, limit int64) ([]byte, string, error) {
 	header, payload, ok := strings.Cut(rawURL[len("data:"):], ",")
 	if !ok {
 		return nil, "", errors.New("decode image data URL: missing comma separator")
@@ -216,32 +225,15 @@ func (u *ImageResultUploader) decodeImageDataURL(rawURL string) ([]byte, string,
 		return nil, "", fmt.Errorf("decode image data URL: media type %q is not an image", declaredType)
 	}
 
-	limit := u.maxDownloadBytes
-	if limit <= 0 {
-		limit = defaultImageMaxDownloadBytes
-	}
-	decoder := base64.NewDecoder(base64.StdEncoding, strings.NewReader(payload))
-	data, err := io.ReadAll(io.LimitReader(decoder, limit+1))
+	data, err := decodeImageBase64(payload, limit)
 	if err != nil {
 		return nil, "", fmt.Errorf("decode image data URL base64 payload: %w", err)
 	}
-	if int64(len(data)) > limit {
-		return nil, "", fmt.Errorf("decoded image data URL exceeds %d bytes", limit)
-	}
-
-	contentType := detectedImageContentType(data)
-	if contentType == "" {
-		contentType = declaredType
-	}
-	return data, contentType, nil
+	return imageAssetBytes(data)
 }
 
 func (u *ImageResultUploader) download(ctx context.Context, rawURL string) ([]byte, string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, "", fmt.Errorf("build download request: %w", err)
-	}
-	resp, err := u.httpClient.Do(req)
+	resp, err := imageAssetGET(ctx, u.httpClient, rawURL, nil, nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("download image: %w", err)
 	}
@@ -249,41 +241,15 @@ func (u *ImageResultUploader) download(ctx context.Context, rawURL string) ([]by
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, "", fmt.Errorf("download image: unexpected status %d", resp.StatusCode)
 	}
-	limit := u.maxDownloadBytes
-	if limit <= 0 {
-		limit = defaultImageMaxDownloadBytes
-	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	data, err := readUpstreamResponseBodyLimited(resp.Body, u.maxDownloadBytes)
 	if err != nil {
 		return nil, "", fmt.Errorf("read image body: %w", err)
 	}
-	if int64(len(data)) > limit {
-		return nil, "", fmt.Errorf("downloaded image exceeds %d bytes", limit)
-	}
-	contentType := strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0])
-	if !strings.HasPrefix(contentType, "image/") {
-		contentType = detectImageContentType(data)
-	}
-	return data, contentType, nil
+	return imageAssetBytes(data)
 }
 
 func (u *ImageResultUploader) buildKey(taskID string, index int, contentType string) string {
 	return u.prefix + taskID + "-" + strconv.Itoa(index) + extensionForContentType(contentType)
-}
-
-func detectImageContentType(data []byte) string {
-	if ct := detectedImageContentType(data); ct != "" {
-		return ct
-	}
-	return "image/png"
-}
-
-func detectedImageContentType(data []byte) string {
-	ct := strings.TrimSpace(strings.Split(http.DetectContentType(data), ";")[0])
-	if strings.HasPrefix(ct, "image/") {
-		return ct
-	}
-	return ""
 }
 
 func extensionForContentType(ct string) string {

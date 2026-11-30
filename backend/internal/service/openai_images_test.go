@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -429,10 +430,10 @@ func TestCollectOpenAIImagePointers_RecognizesDirectAssets(t *testing.T) {
 
 func TestResolveOpenAIImageBytes_PrefersInlineBase64(t *testing.T) {
 	data, err := resolveOpenAIImageBytes(context.Background(), nil, nil, "", openAIImagePointerInfo{
-		B64JSON: "data:image/png;base64,QUJD",
+		B64JSON: "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes),
 	}, openAIUpstreamErrorBodyReadLimit)
 	require.NoError(t, err)
-	require.Equal(t, []byte("ABC"), data)
+	require.Equal(t, pngBytes, data)
 }
 
 func TestNewOpenAIImageStatusError_UsesProvidedReadLimit(t *testing.T) {

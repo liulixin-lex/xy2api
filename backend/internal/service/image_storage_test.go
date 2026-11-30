@@ -6,16 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
+
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-// pngBytes is a minimal payload whose signature makes http.DetectContentType
-// report image/png.
-var pngBytes = []byte("\x89PNG\r\n\x1a\nfake-png-payload")
+// Complete 1x1 RGB PNG used for image upload and task tests.
+var pngBytes = []byte("\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0c\x49\x44\x41\x54\x78\x9c\x63\xd0\xf1\xfa\x07\x00\x02\x1a\x01\x75\xf9\x26\x97\xf8\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82")
 
 type savedImage struct {
 	key         string
@@ -84,16 +83,12 @@ func TestImageResultUploaderRewritesB64JSON(t *testing.T) {
 }
 
 func TestImageResultUploaderRewritesURL(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
-		_, _ = w.Write(pngBytes)
-	}))
-	defer upstream.Close()
-
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return b64BackfillImageResponse(http.StatusOK, "image/png", pngBytes), nil
+	})}
 	storage := &fakeImageStorage{}
-	uploader := NewImageResultUploader(storage, "images/", 0, nil)
-
-	result := json.RawMessage(`{"created":1,"data":[{"url":"` + upstream.URL + `/pic.png"}]}`)
+	uploader := NewImageResultUploader(storage, "images/", 0, client)
+	result := json.RawMessage(`{"created":1,"data":[{"url":"https://cdn.example/pic.png"}]}`)
 	out, err := uploader.Rewrite(context.Background(), "imgtask_xyz", result)
 	require.NoError(t, err)
 
@@ -175,7 +170,7 @@ func TestImageResultUploaderRejectsOversizedImageDataURL(t *testing.T) {
 	result := json.RawMessage(`{"data":[{"url":"data:image/png;base64,` + payload + `"}]}`)
 
 	_, err := uploader.Rewrite(context.Background(), "imgtask_large", result)
-	require.ErrorContains(t, err, "decoded image data URL exceeds 3 bytes")
+	require.ErrorContains(t, err, "decoded image exceeds 3 bytes")
 	require.Empty(t, storage.saved)
 }
 

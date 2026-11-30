@@ -196,15 +196,15 @@ func ResponsesEventToChatChunks(evt *ResponsesStreamEvent, state *ResponsesEvent
 // It is idempotent: if a completion event already emitted the finish chunk,
 // this returns nil.
 func FinalizeResponsesChatStream(state *ResponsesEventToChatState) []ChatCompletionsChunk {
-	if state.Finalized {
+	if state.Finalized || state.err != nil {
+		return nil
+	}
+	if state.SawToolCall {
+		state.err = toolTrackingError("response", "tool call stream ended before a response terminal")
 		return nil
 	}
 	state.Finalized = true
-
 	finishReason := "stop"
-	if state.SawToolCall {
-		finishReason = "tool_calls"
-	}
 
 	chunks := []ChatCompletionsChunk{makeChatFinishChunk(state, finishReason)}
 
@@ -267,6 +267,21 @@ func resToChatToolSnapshot(item ResponsesOutput, index int, known, complete, ter
 	if item.Type != "function_call" && item.Type != "custom_tool_call" {
 		return nil
 	}
+	if terminal {
+		// Relays may regenerate an item ID while retaining the logical call.
+		if prior := state.tools.terminalCall(item, index); prior != nil {
+			if err := validateTerminalToolIdentity(prior.Item, item); err != nil {
+				state.err = err
+				return nil
+			}
+			for pos, used := range state.tools.terminal {
+				if pos != index && used == prior {
+					state.err = toolTrackingError("output", "repeated terminal tool call")
+					return nil
+				}
+			}
+		}
+	}
 	call, added, err := state.tools.Register(item, index, known, terminal)
 	if err != nil {
 		state.err = err
@@ -289,7 +304,7 @@ func resToChatToolSnapshot(item ResponsesOutput, index int, known, complete, ter
 	if item.Type == "custom_tool_call" {
 		value = item.Input
 	}
-	suffix, err := state.tools.Snapshot(call, value, complete)
+	suffix, err := terminalToolSnapshot(state, call, value, complete)
 	if err != nil {
 		state.err = err
 		return nil
@@ -335,7 +350,7 @@ func resToChatHandleFuncArgsDelta(evt *ResponsesStreamEvent, state *ResponsesEve
 	if evt.Delta == "" {
 		return nil
 	}
-	call, err := state.tools.Resolve(evt)
+	call, err := resolveToolArgumentEvent(state, evt)
 	if err != nil {
 		state.err = err
 		return nil
@@ -351,7 +366,7 @@ func resToChatHandleFuncArgsDelta(evt *ResponsesStreamEvent, state *ResponsesEve
 }
 
 func resToChatHandleFuncArgsDone(evt *ResponsesStreamEvent, state *ResponsesEventToChatState) []ChatCompletionsChunk {
-	call, err := state.tools.Resolve(evt)
+	call, err := resolveToolArgumentEvent(state, evt)
 	if err != nil {
 		state.err = err
 		return nil
@@ -365,7 +380,7 @@ func resToChatHandleFuncArgsDone(evt *ResponsesStreamEvent, state *ResponsesEven
 	if !present {
 		return nil
 	}
-	suffix, err := state.tools.Snapshot(call, value, true)
+	suffix, err := terminalToolSnapshot(state, call, value, true)
 	if err != nil {
 		state.err = err
 		return nil
@@ -720,10 +735,11 @@ func completionDetailsFromResponses(src *ResponsesOutputTokensDetails) *ChatToke
 		return nil
 	}
 	if src.ReasoningTokens == 0 && src.AudioTokens == 0 &&
-		src.AcceptedPredictionTokens == 0 && src.RejectedPredictionTokens == 0 {
+		src.AcceptedPredictionTokens == 0 && src.RejectedPredictionTokens == 0 && src.presentFields == 0 {
 		return nil
 	}
 	return &ChatTokenDetails{
+		presentFields:            src.presentFields,
 		ReasoningTokens:          src.ReasoningTokens,
 		AudioTokens:              src.AudioTokens,
 		AcceptedPredictionTokens: src.AcceptedPredictionTokens,
@@ -1128,6 +1144,27 @@ func (a *BufferedResponseAccumulator) snapshot(item ResponsesOutput, index int, 
 	if slot == nil {
 		return
 	}
+	if item.Type == "function_call" || item.Type == "custom_tool_call" {
+		if rank == 3 {
+			if err := validateTerminalToolIdentity(slot.item, item); err != nil {
+				a.err = err
+				return
+			}
+			for pos, used := range a.terminalSlots {
+				if pos != index && used == slot {
+					a.err = toolTrackingError("output", "repeated terminal tool call")
+					return
+				}
+			}
+		}
+		value := responsesToolArguments(item, false)
+		if value != "" && rank >= 2 {
+			if err := validateToolSnapshot(responsesToolArguments(slot.item, false), value, slot.argsRank >= 2); err != nil {
+				a.err = err
+				return
+			}
+		}
+	}
 	if rank == 1 {
 		a.current = slot
 	}
@@ -1282,6 +1319,11 @@ func (a *BufferedResponseAccumulator) ProcessEvent(event *ResponsesStreamEvent) 
 			}
 			slot.argsRank = 1
 		} else if present && slot.argsRank <= 2 {
+			if err := validateToolSnapshot(responsesToolArguments(slot.item, false), value, slot.argsRank >= 2); err != nil {
+				a.err = err
+				return
+			}
+
 			if custom {
 				slot.item.Input = value
 			} else {

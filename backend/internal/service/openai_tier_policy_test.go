@@ -234,7 +234,7 @@ func TestOpenAITierWSRouteChangesPerTurn(t *testing.T) {
 					}
 					require.Empty(t, first.writes)
 				}
-				upstream.Send(fmt.Sprintf(`{"type":"response.completed","response":{"id":"resp_tier_%d","model":"gpt-6.2-sol","status":"completed","usage":{"input_tokens":1,"output_tokens":1}}}`, i))
+				upstream.Send(fmt.Sprintf(`{"type":"response.completed","response":{"id":"resp_tier_%d","model":"gpt-6.2-sol","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1}}}`, i))
 				frame, err := readPassthroughLifecycleFrame(t, client, 2*time.Second)
 				require.NoError(t, err)
 				require.Equal(t, "response.completed", gjson.GetBytes(frame, "type").String())
