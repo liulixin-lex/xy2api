@@ -704,3 +704,14 @@ describe('RiskControlView runtime sheet (review 11)', () => {
     expect(strip(wrapper.get('.rc-c-user .ld-c__p').html())).toContain('research-lab-oncall<wbr>@example.test')
   })
 })
+
+// Review 11: the overview and runtime items carried Tailwind colour-scale classes (iconClass, badgeClass, class,
+// valueClass) the page never rendered; colour on this page comes from the tokens only.
+describe('RiskControlView colour source (review 11)', () => {
+  it('writes no Tailwind colour-scale class', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const source = readFileSync(resolve(process.cwd(), 'src/views/admin/RiskControlView.vue'), 'utf8')
+    expect(source.match(/\b(?:bg|text|border)-(?:gray|emerald|sky|violet|amber|rose|red|green)-\d{2,3}\b/g) ?? []).toEqual([])
+  })
+})
