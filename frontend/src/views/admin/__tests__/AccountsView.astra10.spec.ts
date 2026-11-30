@@ -226,4 +226,16 @@ describe('AccountsView: the upstream balance header (Astra round-10 #6)', () => 
     expect(document.querySelector('thead th.acol-upstream_billing_rate .acol-head')).toBeTruthy()
     wrapper.unmount()
   })
+
+  // The same check over every column (all shown) found "Account ID" 1.7px past the 72px id column with its sort arrow.
+  it('writes the id column\'s name in the two-line label too', async () => {
+    viewport(1440, true)
+    localStorage.setItem('account-hidden-columns-v2', JSON.stringify([]))
+    const wrapper = mountView()
+    await flushPromises()
+    const head = document.querySelector('thead th.acol-id [data-test="id-head"]')
+    expect(head?.classList.contains('acol-head')).toBe(true)
+    expect(head?.textContent).toBe('admin.accounts.columns.id')
+    wrapper.unmount()
+  })
 })

@@ -224,6 +224,11 @@
             <template #cell-today_stats="{ row }">
               <div class="acell"><AccountTodayCell :stats="row.today_stats" /></div>
             </template>
+            <template #header-id="{ column }">
+              <!-- "Account ID" with its sort arrow is 2px wider than the 72px column in English: two lines, as the
+                   balance's. -->
+              <span class="acol-head" data-test="id-head">{{ column.label }}</span>
+            </template>
             <template #cell-id="{ value }">
               <div class="acell"><span class="acc-num text-fg-secondary">#{{ value }}</span></div>
             </template>
