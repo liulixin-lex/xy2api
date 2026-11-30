@@ -179,17 +179,17 @@ function rateEnabled(r: number): boolean {
 }
 .pz-chip:hover:not(:disabled):not([aria-pressed='true']) { background: color-mix(in oklab, var(--surface-base) 88%, var(--ink-1)); color: var(--ink-1); }
 .pz-chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.pz-chip[aria-pressed='true'] { background: var(--seg-thumb-bg, var(--ink-1)); color: var(--seg-thumb-ink, var(--ink-inverse)); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.pz-chip[aria-pressed='true'] { background: var(--seg-thumb-bg, var(--ink-1)); color: var(--seg-thumb-ink, var(--ink-inverse)); box-shadow: inset 0 0 0 1.5px var(--brand-ring, var(--brand)); }
 /* Round 11: a platform chip, a group chip (its platform's colour) and a rate chip (its band, utils/rateTier.ts) wear
-   their colour through local tokens: a wash and the words, the icon in the tone; pressed, the wash deepens and a ring
+   their colour through local tokens: a wash, the words and the icon in its ink (3:1 and more on the wash); pressed, the wash deepens and a ring
    of the same tone closes it (the ring, not the hue, says "chosen"). Only "all" takes the brand orange when chosen;
    the focus ring stays the brand's own outline. */
 .pz-chip[data-pf] { --chip-tone: var(--pf); --chip-ink: var(--pf-ink); --chip-soft: var(--pf-fill); }
 .pz-chip[data-tier] { --chip-tone: var(--tr); --chip-ink: var(--tr-ink); --chip-soft: var(--tr-soft); }
 .pz-chip:is([data-pf], [data-tier]) { color: var(--chip-ink); background: var(--chip-soft); box-shadow: none; }
-.pz-chip:is([data-pf], [data-tier]):hover:not(:disabled):not([aria-pressed='true']) { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) 18%, transparent); }
+.pz-chip:is([data-pf], [data-tier]):hover:not(:disabled):not([aria-pressed='true']) { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) 15%, transparent); }
 .pz-chip:is([data-pf], [data-tier])[aria-pressed='true'] { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) var(--sel-mix), transparent); box-shadow: inset 0 0 0 1.5px var(--chip-tone); }
-.pz-chip[data-pf] .pz-chip__icon { color: var(--chip-tone); }
+.pz-chip[data-pf] .pz-chip__icon { color: var(--chip-ink); }
 .pz-chip:disabled { cursor: not-allowed; opacity: .4; }
 .pz-chip--num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .pz-search { position: relative; width: 100%; max-width: 320px; }

@@ -26,7 +26,7 @@ const PILL: Record<MonitorBand, string> = {
   none: 'bg-(--tone-neutral-fill) text-(--tone-neutral-ink)',
 }
 
-/** A dot or a bar in the state's probe colour (the capsule's dot, the last checks, a V2 health dot). */
+/** A bar or a dot in the state's probe colour (the last checks, a V2 health dot; a capsule's dot takes its ink). */
 export const MONITOR_FILL: Record<MonitorBand, string> = {
   ok: 'bg-(--probe-ok)',
   warn: 'bg-(--probe-slow)',
@@ -55,9 +55,6 @@ export function monitorPillClass(status: Status): string {
   return PILL[monitorBand(status)]
 }
 
-export function monitorDotClass(status: Status): string {
-  return MONITOR_FILL[monitorBand(status)]
-}
 
 /**
  * A model's availability once it has been checked. With no history the backend sends an empty state and 0

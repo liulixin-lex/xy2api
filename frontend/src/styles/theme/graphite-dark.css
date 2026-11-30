@@ -51,6 +51,7 @@
   --accent-soft: var(--brand-soft);
   --on-accent: var(--on-brand);
   --focus-ring: var(--brand);
+  --brand-ring: var(--brand);
   --btn-primary-bg: var(--brand);
   --btn-primary-ink: var(--on-brand);
   /* 分段控件的底片：实心品牌橘 + 暖炭黑字。橘色淡底叠在暖炭黑上会发土发棕，所以深色用实心 */

@@ -45,7 +45,9 @@ describe('PlazaFilterBar colours (round 11)', () => {
 
   it('styles the chosen state with a ring of the chip’s own tone; "all" takes the brand', () => {
     const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../PlazaFilterBar.vue'), 'utf8')
-    expect(src).toMatch(/\.pz-chip\[aria-pressed='true'\] \{[^}]*box-shadow: inset 0 0 0 1\.5px var\(--brand\)/)
+    expect(src).toMatch(/\.pz-chip\[aria-pressed='true'\] \{[^}]*box-shadow: inset 0 0 0 1\.5px var\(--brand-ring, var\(--brand\)\)/)
+    // the platform mark is drawn in the ink: the tone on its own wash falls under 3:1 in light (measured 2.6:1)
+    expect(src).toMatch(/\.pz-chip\[data-pf\] \.pz-chip__icon \{ color: var\(--chip-ink\); \}/)
     expect(src).toMatch(/\.pz-chip:is\(\[data-pf\], \[data-tier\]\)\[aria-pressed='true'\] \{[^}]*box-shadow: inset 0 0 0 1\.5px var\(--chip-tone\)/)
     expect(src).toMatch(/\.pz-chip\[data-pf\] \{ --chip-tone: var\(--pf\); --chip-ink: var\(--pf-ink\); --chip-soft: var\(--pf-fill\); \}/)
     expect(src).toMatch(/\.pz-chip\[data-tier\] \{ --chip-tone: var\(--tr\); --chip-ink: var\(--tr-ink\); --chip-soft: var\(--tr-soft\); \}/)

@@ -43,7 +43,8 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     const pill = wrapper.get('.mstate')
     expect(pill.attributes('data-band')).toBe('warn')
     expect(pill.classes()).toContain('bg-(--warn-soft)')
-    expect(pill.get('i').classes()).toContain('bg-(--probe-slow)')
+    // the dot takes the capsule's ink (monitorDesk.css: background-color: currentColor), so it reads 3:1+ on the wash
+    expect(pill.get('i').classes()).toEqual([])
     expect(wrapper.get('.mprov').attributes('data-pf')).toBe('anthropic')
     const values = wrapper.findAll('.mc-fig__v')
     expect(values[0].classes()).toContain('text-(--warn-ink)') // 4.2 s response: middling

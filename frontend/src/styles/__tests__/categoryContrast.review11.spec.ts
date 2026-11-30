@@ -18,6 +18,7 @@ const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_
 const lightTokens = tokens(block(category, ':root {'))
 const darkTokens = { ...lightTokens, ...tokens(block(category, ':root.dark {')) }
 const paper = { light: tokens(light)['--surface-base'], dark: tokens(dark)['--surface-base'] }
+const page = { light: tokens(light)['--surface-recessed'], dark: tokens(dark)['--surface-recessed'] }
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
 const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
@@ -28,7 +29,7 @@ const pct = (v: string) => parseFloat(v) / 100
 
 const NAMES = Object.keys(lightTokens).filter((k) => /^--(plat-(?!grok|command_code|default)[a-z_]+|tier-\d|cat-\d)$/.test(k))
 
-describe.each([['light', lightTokens, paper.light], ['dark', darkTokens, paper.dark]] as const)('%s theme', (_theme, t, bg) => {
+describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTokens, paper.dark, page.dark]] as const)('%s theme', (_theme, t, bg, pageBg) => {
   it('defines the whole set: 12 coloured platforms, 5 rate bands, 8 categories, each with -ink and -soft', () => {
     expect(NAMES.filter((n) => n.startsWith('--plat-'))).toHaveLength(12)
     expect(NAMES.filter((n) => n.startsWith('--tier-'))).toHaveLength(5)
@@ -43,8 +44,11 @@ describe.each([['light', lightTokens, paper.light], ['dark', darkTokens, paper.d
     const own = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(soft)
     const washHex = own ? own[1] : t[n]
     const washA = own ? pct(own[2]) : pct(t['--soft-mix'])
-    expect(contrast(t[`${n}-ink`], over(washHex, washA, bg)), 'on the wash').toBeGreaterThanOrEqual(4.5)
-    expect(contrast(t[`${n}-ink`], over(t[n], pct(t['--sel-mix']), bg)), 'on the chosen wash').toBeGreaterThanOrEqual(4.5)
+    // chips sit on the paper and on the page ground (the plaza's filters): both count
+    for (const ground of [bg, pageBg]) {
+      expect(contrast(t[`${n}-ink`], over(washHex, washA, ground)), `on the wash over ${ground}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(t[`${n}-ink`], over(t[n], pct(t['--sel-mix']), ground)), `on the chosen wash over ${ground}`).toBeGreaterThanOrEqual(4.5)
+    }
   })
 
   it('draws the probe records at 3:1 or more on the card for ok, slow and failed', () => {

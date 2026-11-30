@@ -4,12 +4,12 @@ import {
   availabilityBand,
   latencyBand,
   monitorBand,
-  monitorDotClass,
+  MONITOR_FILL,
   monitorPillClass,
 } from '../monitorStatus'
 
 describe('monitorStatus: the monitor pages colour a state, an availability, a latency', () => {
-  it('puts a state in its capsule and dot in the theme tokens (round 11): ok, warn, err, neutral; the dot in the probe colour', () => {
+  it('puts a state in its capsule in the theme tokens (round 11): ok, warn, err, neutral; a bar in the probe colour', () => {
     expect(monitorBand('operational')).toBe('ok')
     expect(monitorBand('degraded')).toBe('warn')
     expect(monitorBand('failed')).toBe('err')
@@ -19,12 +19,12 @@ describe('monitorStatus: the monitor pages colour a state, an availability, a la
     expect(monitorPillClass('degraded')).toBe('bg-(--warn-soft) text-(--warn-ink)')
     expect(monitorPillClass('error')).toBe('bg-(--err-soft) text-(--err-ink)')
     expect(monitorPillClass('')).toBe('bg-(--tone-neutral-fill) text-(--tone-neutral-ink)')
-    expect(monitorDotClass('operational')).toBe('bg-(--probe-ok)')
-    expect(monitorDotClass('degraded')).toBe('bg-(--probe-slow)')
-    expect(monitorDotClass('failed')).toBe('bg-(--probe-fail)')
-    expect(monitorDotClass('')).toBe('bg-(--probe-empty)')
+    expect(MONITOR_FILL[monitorBand('operational')]).toBe('bg-(--probe-ok)')
+    expect(MONITOR_FILL[monitorBand('degraded')]).toBe('bg-(--probe-slow)')
+    expect(MONITOR_FILL[monitorBand('failed')]).toBe('bg-(--probe-fail)')
+    expect(MONITOR_FILL[monitorBand('')]).toBe('bg-(--probe-empty)')
     // one class per theme: the tokens carry light and dark, no dark: variant of a Tailwind ramp
-    expect([monitorPillClass('operational'), monitorDotClass('failed'), MONITOR_INK.ok].join(' ')).not.toMatch(/dark:|emerald|amber|red-/)
+    expect([monitorPillClass('operational'), MONITOR_FILL.err, MONITOR_INK.ok].join(' ')).not.toMatch(/dark:|emerald|amber|red-/)
   })
 
   it('bands an availability at 99% and 95%', () => {

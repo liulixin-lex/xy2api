@@ -62,11 +62,13 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* The dot is the capsule's own ink (round 11): the bright mark colour on the capsule's wash fell under 3:1 in light */
 .mstate > i {
   width: 6px;
   height: 6px;
   flex: none;
   border-radius: var(--r-round);
+  background-color: currentColor;
 }
 /* A provider as a small tag in its platform's colours (data-pf, theme/accents.css: the group badge's), its mark in
    front (the card, the admin list) */

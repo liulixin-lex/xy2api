@@ -55,6 +55,8 @@
   --accent-soft: var(--brand-soft);
   --on-accent: var(--on-brand);
   --focus-ring: var(--brand);
+  /* 选中的描边：浅色里品牌橘对页面底只有 2.9:1，描边用橘字色（5:1） */
+  --brand-ring: var(--brand-ink);
   --btn-primary-bg: var(--brand);
   --btn-primary-ink: var(--on-brand);
   /* 分段控件的底片：品牌橘的淡底 + 橘字（实心橘留给主按钮，一页里不出现一排橘色胶囊） */
