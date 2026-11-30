@@ -83,7 +83,8 @@ describe('MonitorDetailDialog: the five readings keep the card’s band colours'
         window: '7d', availabilityValue: reading.availability, countdownSeconds: 30,
       },
     })
-    const [cardLatency, , cardAvailability] = card.findAll('.mc-fig__v')
+    const [cardLatency] = card.findAll('.mc-fig__v')
+    const cardAvailability = card.get('[data-testid="monitor-availability"]')
     const [dialogLatency, dialogAvailability] = dialog.findAll('tbody td.md-num')
     expect(inked(dialogLatency).hue).toBe(inked(cardLatency).hue)
     expect(inked(dialogAvailability).hue).toBe(inked(cardAvailability).hue)

@@ -1,10 +1,42 @@
 /*
- * 渠道状态 V1 (batch 4 · 4D; round 9 · R4): a grid of cards, one per monitor. A card is one surface with a fine edge
- * and the structural radius, not a paper (a paper lays its fill under each child, so a card read as loose strips, and
- * carries the grain): the edge deepens a little on hover, nothing lifts. Inside, the name and its state capsule, the
- * provider tag, model and group, three figures on a hairline row in their bands' inks, then the last checks as square
- * bars of one height in the probe colours (round 11).
+ * 渠道状态 V1 (batch 4 · 4D; round 9 · R4; round 11 after the owner's reference): the channels by provider, each
+ * provider a heading (its mark in a pale block of its colour, its name, how many) over a grid of cards. A card is one
+ * solid surface with a fine edge, the structural radius and a soft shadow (the paper's tokens, so the theme's own
+ * values follow): the provider's mark in its block, the name over the model, the rate and state capsules; one line of
+ * readings with the availability large on the right in its band's colour; the last checks at the foot, each a square
+ * bar whose colour and height both carry its state. The edge deepens a little on hover, nothing lifts.
  */
+.mg {
+  display: grid;
+  gap: 28px;
+}
+.mg-sec {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.mg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-1);
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
+}
+.mg-head__mark.mc-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-ctl);
+}
+.mg-head__n {
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular, 400);
+}
 .mg-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
@@ -12,29 +44,40 @@
 }
 .mg-skel {
   min-height: 236px;
-  cursor: default;
 }
 .mc {
-  all: unset;
   position: relative;
   box-sizing: border-box;
   display: flex;
   min-width: 0;
   flex-direction: column;
   gap: 0;
-  padding: 18px 20px 16px;
-  border: 1px solid var(--line-strong);
+  padding: 18px 20px 18px;
+  border: 1px solid var(--sp-edge, var(--line-strong));
   border-radius: var(--r-struct);
   background: var(--sp-paper, var(--surface-base));
   box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
-  cursor: pointer;
   text-align: left;
+}
+/* The whole card opens the detail: one button laid over it (the strip sits above it and reads its own checks). */
+.mc-open {
+  all: unset;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.mc-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 /* The deeper edge on hover: a second edge over the first, faded in (only its opacity moves). */
 .mc::after {
   content: '';
   position: absolute;
   inset: -1px;
+  z-index: 3;
   border: 1px solid color-mix(in oklab, var(--ink-3) 38%, transparent);
   border-radius: inherit;
   opacity: 0;
@@ -43,10 +86,6 @@
 }
 .mc:not(.mg-skel):hover::after {
   opacity: 1;
-}
-.mc:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 /* A state as a pale capsule in its own hue, with its dot (the card, the detail, the admin list and drawer) */
 .mstate {
@@ -87,107 +126,142 @@
   white-space: nowrap;
 }
 .mc-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 12px;
+}
+/* A provider's mark in a pale block of its platform's colour (data-pf, theme/accents.css): the card and the heading */
+.mc-mark {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border-radius: calc(var(--r-struct) - 2px);
+  background: var(--pf-fill, var(--tone-neutral-fill));
+  color: var(--pf-ink, var(--ink-2));
+}
+.mc-id {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
 }
 .mc-name {
   min-width: 0;
   color: var(--ink-1);
   font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: var(--fw-medium);
-  line-height: 1.4;
+  font-size: 16px;
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
   overflow-wrap: anywhere;
-}
-.mc-state {
-  margin-top: -1px;
 }
 .mc-sub {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 4px;
-  margin-top: 4px;
+  align-items: baseline;
+  gap: 0 4px;
   color: var(--ink-3);
   font-size: var(--fs-small);
-  line-height: 1.5;
-}
-.mc-sub > .mprov {
-  margin-right: 4px;
+  line-height: 1.45;
 }
 .mc-model {
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-family: var(--tp-code, var(--font-mono));
   overflow-wrap: anywhere;
 }
+.mc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 2px;
+}
+/* The group's rate as a small capsule in its band (utils/rateTier, data-tier → --tr*), in the code face's figures */
+.mc-rate {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: var(--r-tag);
+  background: var(--tr-soft, var(--tone-neutral-fill));
+  color: var(--tr-ink, var(--ink-2));
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
 .mc-figs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
   margin-top: 16px;
-  padding-top: 12px;
 }
-.mc-figs::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
-}
-/* The body ink sits on the figure, so a band's ink class on the value (a utility, layered under this file) still wins */
+/* A reading: a quiet word, then its figure in the code face; the band's ink class on the value (a utility, layered
+   under this file) still wins over the body ink. */
 .mc-fig {
-  display: grid;
+  display: inline-flex;
   min-width: 0;
-  align-content: start;
-  gap: 4px;
+  align-items: baseline;
+  gap: 6px;
   color: var(--ink-1);
-}
-.mc-fig + .mc-fig {
-  padding-left: 14px;
-  box-shadow: inset 1px 0 0 var(--line);
+  white-space: nowrap;
 }
 .mc-fig__k {
   color: var(--ink-3);
-  font-size: var(--fs-micro);
-  white-space: nowrap;
+  font-size: var(--fs-small);
 }
 .mc-fig__v {
-  font-family: var(--font-num);
-  font-size: 20px;
-  font-weight: var(--fw-hero, 500);
-  letter-spacing: -0.015em;
-  line-height: 1.15;
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums lining-nums;
 }
 /* A reading without a value (readingInk): the empty mark in the quiet ink, on the card, in the detail, and in the
    admin list and drawer */
 .mc-fig__v.is-none,
+.mc-avail.is-none,
 .md-num > .is-none,
 .ld-num.is-none,
 .ld-num > .is-none {
   color: var(--ink-3);
 }
 .mc-fig__u {
-  margin-left: 2px;
+  margin-left: 1px;
   color: var(--ink-3);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-regular, 400);
-  letter-spacing: 0;
-}
-.mc-fig__s {
-  color: var(--ink-3);
+  font-family: var(--font-ui);
   font-size: var(--fs-micro);
+  font-weight: var(--fw-regular, 400);
+}
+/* The window's availability, large, in its band: a large figure may take the bright mark colour (3:1 for large type);
+   the light theme's bright amber is under that, so amber keeps its ink. */
+.mc-avail {
+  margin-left: auto;
+  font-family: var(--font-num);
+  font-size: 26px;
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.mc-avail.text-\(--ok-ink\) { color: var(--ok); }
+.mc-avail.text-\(--err-ink\) { color: var(--err); }
+.mc-avail__u {
+  margin-left: 1px;
+  font-size: 15px;
+  font-weight: var(--fw-medium);
 }
 .mc-quota {
   margin-top: 12px;
 }
 .mc-tl {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin-top: auto;
   padding-top: 16px;
   container-type: inline-size;
@@ -200,24 +274,40 @@
   color: var(--ink-3);
   font-size: var(--fs-micro);
 }
-/* The last checks (round 11): one column per check (--n, 60), square bars of one height across the card's width, the
-   oldest on the left; the gap is 2px at most and narrows with the track (.72% of its width) so a bar stays wider than
-   its gap on a narrow card. The state is the colour (--probe-*), a slot not yet checked the same bar in the pale
-   --probe-empty. */
+/* The last checks (round 11, the owner's reference): one column per check (--n, 60) across the card's width, the
+   oldest on the left; the gap is 1.5px at most and narrows with the track so a bar stays well wider than its gap. A
+   check's state is its colour (--probe-*) and its height: ok the full 28px, slow 60%, failed 35%, a slot not yet
+   checked a low line. The strip sits above the card's button: a hover, a tap or the arrow keys read one check. */
 .mc-tl__bars {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
-  height: 20px;
-  align-items: stretch;
-  gap: min(2px, 0.72cqi);
+  height: 28px;
+  align-items: end;
+  gap: min(1.5px, 0.5cqi);
+  border-radius: 2px;
+  outline: none;
+  touch-action: pan-y;
+}
+.mc-tl__bars:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 .mc-tl__bar {
   min-width: 0;
+  height: 100%;
   border-radius: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
+.mc-tl__bar[data-state='warn'] { height: 60%; }
+.mc-tl__bar[data-state='err'] { height: 35%; }
+.mc-tl__bar[data-state='none'] { height: 3px; }
+/* While one check is read, the others step back so it stands out (opacity only). */
+.mc-tl__bars.is-reading .mc-tl__bar:not(.is-on) { opacity: 0.38; }
 .mc-tl__maint {
   display: flex;
-  height: 22px;
+  height: 28px;
   align-items: center;
   justify-content: center;
   border-radius: var(--r-ctl);
@@ -225,6 +315,7 @@
   color: var(--ink-3);
   font-size: var(--fs-micro);
 }
+:root:is([data-motion="reduce"], [data-static]) .mc-tl__bar { transition: none; }
 
 /* A monitor's models (the detail dialog): one table, state as dot and word, figures right-aligned in the number face */
 .md-state {
