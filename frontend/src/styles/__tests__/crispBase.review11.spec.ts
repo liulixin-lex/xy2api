@@ -111,7 +111,7 @@ describe('crisp base (round 11, C2)', () => {
   it('draws the probe records as reference three: a bright mint, a paler mint for slow, a rose for failed — no amber', () => {
     // The controller's exception (COLOR-TOKENS.md): the records carry their state in height and readings too.
     const slowL = L[catLight['--probe-slow'].slice(4, -1)], slowD = D[catDark['--probe-slow'].slice(4, -1)]
-    expect(catLight['--probe-slow']).toBe('var(--ok-mild)')
+    expect(catLight['--probe-slow']).toBe('var(--slow)')
     const ok = contrast(catLight['--probe-ok'], '#ffffff')
     expect(ok).toBeGreaterThanOrEqual(2.3)
     expect(ok).toBeLessThan(3) // as bright as the reference, not the 3:1 marks' darker step

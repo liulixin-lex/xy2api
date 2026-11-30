@@ -14,7 +14,7 @@
 |---|---|---|
 | 中性 | `--surface-recessed / base / raised / elevated / head`、`--ink-1…4`、`--line`、`--line-strong`、`--paper-line` | 页面底、纸（卡片）、抬起的格（KPI 未选中格、退后的行）、浮层、表头；字的四级；线 |
 | 交互（天蓝） | `--brand`、`--brand-ink`、`--brand-strong`、`--brand-soft`、`--on-brand`、`--focus-ring`、`--brand-ring` | 主按钮（底是 `--btn-primary-bg`，浅色取深一档的 `--brand-strong`）、导航当前项、选中、焦点环、链接、当前页码 |
-| 状态 | `--ok / --ok-mild / --warn / --err / --info`，各带 `-ink`、`-soft` | 状态胶囊、状态点、状态字 |
+| 状态 | `--ok / --slow / --warn / --err / --info`，各带 `-ink`、`-soft` | 状态胶囊、状态点、状态字 |
 | 大号数字 | `--ok-display / --warn-display / --err-display / --info-display` | 可用率、KPI 主数字这类大字（≥ 24px，或 ≥ 18.66px 粗体）按状态着色。对卡片 ≥ 3:1 的最亮一档；小字仍用 `-ink` |
 | 指标 | `--m-token / request / cost / cache`，各带 `-ink` | 图表和指标数字 |
 | 平台 | `--plat-<id>`、`--plat-<id>-ink`、`--plat-<id>-soft` | 平台徽章、分组（随所属平台）、平台图标 |
@@ -30,7 +30,7 @@
 |---|---|---|---|---|
 | 交互 `--brand` | 天蓝偏青 228 | `#069ac7` / `#036d8f`，主按钮底 `#017ea4`（白字 4.6:1） | `#5dcdfa` / `#9fe1ff`，主按钮是实心亮天蓝 + 深炭字（9.9:1） | 品牌橘退场 |
 | 健康 `--ok` | 薄荷 163 | `#03a271` / `#01734f` | `#39d399` / `#80eaba` | |
-| 慢、降级 `--ok-mild` | 浅一档的薄荷 166 | `#6cdbb1` / `#027665` | `#77e9c0` / `#9feed4` | 新增。点和条用 `--ok-mild`（浅色是有意的例外，见下），字用 `--ok-mild-ink`，胶囊写 `data-tone="mild"` |
+| 慢、降级 `--slow` | 浅一档的薄荷 166 | `#6cdbb1` / `#037569` | `#77e9c0` / `#a2eadb` | 新增。点和条用 `--slow`（浅色是有意的例外，见下），字用 `--slow-ink`，胶囊写 `data-tone="slow"` |
 | 警告 `--warn` | 橙珊瑚 42 | `#eb6529` / `#af4000` | `#ff9165` / `#ffc5af` | 偏红不偏黄，和错误差 28° |
 | 错误 `--err` | 玫红 14 | `#fc4d6e` / `#c80646` | `#ff637c` / `#ffc0c4` | |
 | 信息 `--info` | 青 205 | `#049daa` / `#00707a` | `#40d0df` / `#a2e7ef` | 从天蓝挪到青，让开交互色 |
@@ -42,10 +42,10 @@
 
 - `--x`：点、条、图标、描边。对纸 ≥ 3:1（浅色的类别色对页面底也 ≥ 3:1，选中描边落在页面底上也看得清）。
   - 例外（浅色，有意为之）：负责人要清新明亮，下面几种按参考图的亮度取，不到 3:1：
-    - `--ok-mild`、`--probe-slow`：浅薄荷 `#6cdbb1`，对白卡片约 1.7:1；
+    - `--slow`、`--probe-slow`：浅薄荷 `#6cdbb1`，对白卡片约 1.7:1；
     - `--probe-ok`：亮薄荷 `#02bb83`，约 2.5:1。
   - 为什么可以：
-    - 慢和降级都另有文字（胶囊字、读数或提示卡），字用 `--ok-mild-ink`；
+    - 慢和降级都另有文字（胶囊字、读数或提示卡），字用 `--slow-ink`；
     - 探测记录的状态另有高度（正常满高、慢约 60%、失败约 35%）和点按、聚焦时的读数，不只靠颜色。
   - 例外只用于条、点、色块这类图形，上面不压字。
   - 第二波的浅色琥珀例外（`#e9a800` / `#eca902`）已经作废：警告的橙珊瑚对卡片 3.3:1，不需要例外。
@@ -116,7 +116,7 @@
   - 胶囊写 `data-tier="1…5"`，拿到 `--tr`、`--tr-ink`、`--tr-soft`（`styles/status.css`）。
   - 分档（C3：便宜的偏绿、1× 居中、贵的偏珊瑚）：`[0, 0.05)` 绿、`[0.05, 1)` 青绿、`1` 钢蓝灰、`(1, 1.25)` 橙珊瑚、`≥ 1.25` 玫红。
   - 只分高低两档的旧写法 `rateTierClass()`（`rate-low` / `rate-high`）仍可用，颜色取第 2 档、第 4 档的字色。
-- 状态胶囊：`.st-pill` 里放 `StatusDot`，或者写 `data-tone="ok|mild|warn|error|info|exempt"`（`styles/status.css`）。`mild` 是慢和降级。
+- 状态胶囊：`.st-pill` 里放 `StatusDot`，或者写 `data-tone="ok|slow|warn|error|info|exempt"`（`styles/status.css`）。`slow` 是慢和降级（浅薄荷，字偏青，和 `ok` 的饱和薄荷一眼分得开）。
 - 类型标签：`.hue-tag.hue-tag--<色>`，或者 `.hue-tag[data-pf]`。新标签请改用 `--cat-N` 三件套。
 - 探测：`components/admin/monitor/monitorStatus.ts` 的 `MONITOR_FILL`、`MONITOR_INK`、`monitorPillClass()`。
 - Tailwind 的 `amber-*`、`yellow-*` 色阶类仍能用（页面里还有几百处），但它们现在是同一条橙珊瑚色阶（`theme/accents.css`），新代码请用令牌。`primary-*` 是交互天蓝的色阶。

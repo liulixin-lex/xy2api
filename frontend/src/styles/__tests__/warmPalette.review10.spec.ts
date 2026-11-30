@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
    colours are brighter, and big figures have their own 3:1 tokens (--ok-display …).
    Round 11 (C3): 「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色」 — the interaction colour turns from the brand
    orange to a fresh sky leaning cyan, the warning from amber to a soft coral-orange, slow and degraded become a paler
-   mint (--ok-mild), information moves to cyan, and the dark theme is the cool charcoal of reference three. These read
+   mint (--slow), information moves to cyan, and the dark theme is the cool charcoal of reference three. These read
    the theme files themselves; the browser-measured tables are in 设计规划/开发/C2/报告.md and C3/报告.md. */
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -115,7 +115,7 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
   })
 
   it('has no amber and no earthy yellow among the interaction, status and big-figure colours (round 11, C3)', () => {
-    for (const t of ['--brand', '--brand-ink', '--ok', '--ok-ink', '--ok-mild', '--ok-mild-ink', '--warn', '--warn-ink', '--err', '--err-ink', '--info', '--info-ink', '--ok-display', '--warn-display', '--err-display', '--info-display']) {
+    for (const t of ['--brand', '--brand-ink', '--ok', '--ok-ink', '--slow', '--slow-ink', '--warn', '--warn-ink', '--err', '--err-ink', '--info', '--info-ink', '--ok-display', '--warn-display', '--err-display', '--info-display']) {
       expect(isAmberOrYellow(hex(css, t)), t).toBe(false)
     }
   })
@@ -131,12 +131,14 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
 
   it('slow and degraded are a paler mint of the healthy mint (reference three), with words of their own at 4.5:1', () => {
     const [Lok, , Hok] = oklch(hex(css, '--ok'))
-    const [Lmild, , Hmild] = oklch(hex(css, '--ok-mild'))
-    expect(Lmild).toBeGreaterThan(Lok + 0.05)
-    expect(hueGap(Hmild, Hok)).toBeLessThanOrEqual(12)
+    const [Lslow, , Hslow] = oklch(hex(css, '--slow'))
+    expect(Lslow).toBeGreaterThan(Lok + 0.05)
+    expect(hueGap(Hslow, Hok)).toBeLessThanOrEqual(12)
     for (const bg of ['--surface-base', '--surface-recessed']) {
-      expect(contrast(hex(css, '--ok-mild-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(4.5)
     }
+    // the slow words lean a little toward cyan, so a slow pill reads apart from a healthy one (主控 11-30)
+    expect(oklch(hex(css, '--slow-ink'))[2] - oklch(hex(css, '--ok-ink'))[2]).toBeGreaterThanOrEqual(10)
   })
 
   it('every word token reads at 4.5:1 or more on the paper and the page', () => {

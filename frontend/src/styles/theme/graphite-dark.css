@@ -82,9 +82,9 @@
   --ok: #39d399;
   --ok-ink: #80eaba;
   --ok-soft: color-mix(in oklab, var(--ok) var(--soft-mix), transparent);
-  --ok-mild: #77e9c0;
-  --ok-mild-ink: #9feed4;
-  --ok-mild-soft: color-mix(in oklab, var(--ok-mild) var(--soft-mix), transparent);
+  --slow: #77e9c0;
+  --slow-ink: #a2eadb;
+  --slow-soft: color-mix(in oklab, var(--slow) var(--soft-mix), transparent);
   --warn: #ff9165;
   --warn-ink: #ffc5af;
   --warn-soft: color-mix(in oklab, var(--warn) var(--soft-mix), transparent);

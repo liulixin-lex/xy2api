@@ -106,8 +106,8 @@ describe('no amber, no yellow (round 11, C3)', () => {
     expect(contrast('#ffffff', oklchHex(p600.L, p600.C, p600.H))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('names a mild (paler mint) tone for slow and degraded pills', () => {
-    expect(status).toMatch(/\[data-tone='mild'\] \{\s*--st-ink: var\(--ok-mild-ink\);\s*--st-fill: var\(--ok-mild-soft\);/)
+  it('names a slow (paler mint) tone for slow and degraded pills', () => {
+    expect(status).toMatch(/\[data-tone='slow'\] \{\s*--st-ink: var\(--slow-ink\);\s*--st-fill: var\(--slow-soft\);/)
   })
 
   it('repaints the onboarding tour’s inline amber tip boxes in the warning coral', () => {

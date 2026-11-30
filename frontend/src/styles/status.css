@@ -35,7 +35,7 @@
  * desk's status, drawers included), .pf-state (profile), .set-state (settings) and .st-pill takes its tone from the
  * StatusDot inside it, so the pages name the
  * state once, through the dot: ok mint, back coral, error rose, info cyan, exempt violet, observe and off neutral (the
- * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone; data-tone="mild" is the paler
+ * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone; data-tone="slow" is the paler
  * mint of a slow or degraded state (round 11 C3). Colours: theme/accents.css, theme/graphite-*.css.
  * Round 11 (C3): a small rounded rectangle (--r-tag), no longer a full capsule.
  */
@@ -64,9 +64,9 @@
   --st-ink: var(--tone-warn-ink);
   --st-fill: var(--tone-warn-fill);
 }
-:is(.st-pill, .ld-state, .pf-state, .set-state)[data-tone='mild'] {
-  --st-ink: var(--ok-mild-ink);
-  --st-fill: var(--ok-mild-soft);
+:is(.st-pill, .ld-state, .pf-state, .set-state)[data-tone='slow'] {
+  --st-ink: var(--slow-ink);
+  --st-fill: var(--slow-soft);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--error), [data-tone='error']) {
   --st-ink: var(--tone-err-ink);

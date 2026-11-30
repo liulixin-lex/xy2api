@@ -18,7 +18,7 @@
      失败约 35%）和点按、聚焦时的读数，不只靠颜色；探测色只画条、点、色块，不压字，字用 -ink 或 -display 令牌。
      玫红对白卡片 3.0:1。没有记录是一道浅冷灰（不是一种状态，只占位） */
   --probe-ok: #02bb83;
-  --probe-slow: var(--ok-mild);
+  --probe-slow: var(--slow);
   --probe-fail: #ff587a;
   --probe-empty: #e2e7eb;
 

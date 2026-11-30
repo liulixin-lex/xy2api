@@ -19,7 +19,7 @@ const lightTokens = tokens(block(category, ':root {'))
 const darkTokens = { ...lightTokens, ...tokens(block(category, ':root.dark {')) }
 const paper = { light: tokens(light)['--surface-base'], dark: tokens(dark)['--surface-base'] }
 const themeTokens = { light: tokens(light), dark: tokens(dark) }
-/** A category token's colour, following var(--…) into the theme file (round 11 C3: the slow record is var(--ok-mild)). */
+/** A category token's colour, following var(--…) into the theme file (round 11 C3: the slow record is var(--slow)). */
 const resolveIn = (t: Record<string, string>, theme: 'light' | 'dark', n: string) => {
   let v = t[n]
   for (let k = 0; k < 3 && v?.startsWith('var('); k++) { const ref = v.slice(4, -1).trim(); v = t[ref] ?? themeTokens[theme][ref] }
