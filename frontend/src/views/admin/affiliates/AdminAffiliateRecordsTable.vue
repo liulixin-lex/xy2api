@@ -145,11 +145,11 @@
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
           </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
-        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -202,6 +202,7 @@ import AffiliateUserDrawer, { type AffiliateFact } from './AffiliateUserDrawer.v
 import type { Column } from '@/components/common/types'
 import { useAppStore } from '@/stores/app'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type ListAffiliateRecordsParams } from '@/api/admin/affiliates'
 import type { PaginatedResponse } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -230,6 +231,8 @@ const { canManage, has } = useAdminPermission('affiliates')
 const loading = ref(false)
 const records = ref<AffiliateRecord[]>([])
 const filters = reactive({ search: '', start_at: '', end_at: '' })
+/** The record APIs serve at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.affiliateRecords
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 const withdrawDialog = ref(false)
 const syncedAt = ref<number | null>(null)
@@ -302,7 +305,7 @@ function userTimezone(): string {
 function buildParams(): ListAffiliateRecordsParams {
   return {
     page: pagination.page,
-    page_size: pagination.page_size,
+    page_size: Math.min(pagination.page_size, PAGE_SIZE_MAX),
     search: filters.search.trim() || undefined,
     start_at: filters.start_at || undefined,
     end_at: filters.end_at || undefined,
@@ -332,6 +335,7 @@ async function loadRecords() {
     if (mine !== recordsSeq) return
     records.value = res.items || []
     pagination.total = res.total || 0
+    if (res.page_size > 0) pagination.page_size = res.page_size
     syncedAt.value = Date.now()
   } catch (error) {
     if (mine !== recordsSeq) return

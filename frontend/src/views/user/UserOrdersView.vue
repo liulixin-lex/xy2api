@@ -60,11 +60,11 @@
           </OrderTable>
         </div>
         <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
-        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -109,6 +109,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { paymentAPI } from '@/api/payment'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { PaymentOrder } from '@/types/payment'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -142,6 +143,11 @@ const currentFilter = ref('')
 const cancelTargetId = ref<number | null>(null)
 const refundTarget = ref<PaymentOrder | null>(null)
 const refundReason = ref('')
+/**
+ * The orders API serves at most 100 a page and answers with the size asked for: the pager offers no more and the request
+ * asks for no more, so the paging goes by the size served (review 11, G3 #1).
+ */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.paymentOrders
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 
 const { phone, desktop } = useTableViewport()
@@ -184,12 +190,13 @@ async function fetchOrders() {
   try {
     const res = await paymentAPI.getMyOrders({
       page: pagination.page,
-      page_size: pagination.page_size,
+      page_size: Math.min(pagination.page_size, PAGE_SIZE_MAX),
       status: currentFilter.value || undefined,
     })
     if (seq !== ordersSeq) return
     orders.value = res.data.items || []
     pagination.total = res.data.total || 0
+    if (res.data.page_size > 0) pagination.page_size = res.data.page_size
     barStamp.value = stampTime(new Date())
   } catch (err: unknown) {
     if (seq !== ordersSeq) return

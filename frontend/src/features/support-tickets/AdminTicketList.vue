@@ -86,11 +86,11 @@
           </template>
         </DataTable>
       </div>
-      <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :page="page" :total="total" :page-size="pageSize" @update:page="changePage" @update:page-size="changePageSize" />
+      <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :page="page" :total="total" :page-size="servedSize" :max-page-size="PAGE_SIZE_MAX" @update:page="changePage" @update:page-size="changePageSize" />
     </template>
 
     <template v-if="!paper.pageScroll.value && total > 0" #pagination>
-      <Pagination :page="page" :total="total" :page-size="pageSize" @update:page="changePage" @update:page-size="changePageSize" />
+      <Pagination :page="page" :total="total" :page-size="servedSize" :max-page-size="PAGE_SIZE_MAX" @update:page="changePage" @update:page-size="changePageSize" />
     </template>
   </TablePageLayout>
 </template>
@@ -126,6 +126,7 @@ import { ticketTone } from './supportTickets'
 import { useSupportTicketRequests } from './useSupportTicketRequests'
 import { supportTicketErrorMessage } from './supportTickets'
 import { getAdminSummary, listTickets, type SupportTicket, type SupportTicketStatusFilter } from '@/api/supportTickets'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAppStore } from '@/stores/app'
 import { useSupportTicketStore } from '@/stores/supportTickets'
@@ -142,7 +143,14 @@ const { canView } = useAdminPermission('support_tickets')
 const tickets = ref<SupportTicket[]>([])
 const total = ref(0)
 const page = ref(1)
+/** The ticket API serves at most 100 a page: the pager offers no more and the request asks for no more (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.supportTickets
 const pageSize = ref(20)
+/**
+ * The size the page came back with: the range and the paging count it, not the size asked for. Apart from pageSize, which
+ * is part of the request's identity (changing it clears the list).
+ */
+const servedSize = ref(20)
 const status = ref<SupportTicketStatusFilter>('open')
 const category = ref('')
 const keyword = ref('')
@@ -186,13 +194,14 @@ async function load() {
         category: category.value || undefined,
         keyword: keyword.value.trim() || undefined,
         page: page.value,
-        page_size: pageSize.value,
+        page_size: Math.min(pageSize.value, PAGE_SIZE_MAX),
       }),
       getAdminSummary(),
     ])
     if (!request.current()) return
     tickets.value = list.items
     total.value = list.total
+    servedSize.value = list.page_size > 0 ? list.page_size : Math.min(pageSize.value, PAGE_SIZE_MAX)
     emit('synced', new Date())
     categories.value = summary.categories
     ticketStore.setAdminPending(summary.pending_count)
@@ -208,8 +217,8 @@ const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
 const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
 const pageRange = computed(() => ({
-  from: total.value ? (page.value - 1) * pageSize.value + 1 : 0,
-  to: Math.min(page.value * pageSize.value, total.value),
+  from: total.value ? (page.value - 1) * servedSize.value + 1 : 0,
+  to: Math.min(page.value * servedSize.value, total.value),
   total: total.value
 }))
 
@@ -249,6 +258,7 @@ function changePage(value: number) {
 
 function changePageSize(value: number) {
   pageSize.value = value
+  servedSize.value = Math.min(value, PAGE_SIZE_MAX)
   reload()
 }
 

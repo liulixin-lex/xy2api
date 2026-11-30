@@ -145,11 +145,11 @@
           </template>
         </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
-        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
     </TablePageLayout>
     </SwapIn>
@@ -262,6 +262,7 @@ import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import '@/components/user/monitor/monitorDesk.css'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import MonitorSettingsPanel from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
 import { isChannelMonitorV1Mode } from '@/utils/featureFlags'
@@ -303,6 +304,8 @@ const runningId = ref<number | null>(null)
 const searchQuery = ref('')
 const providerFilter = ref<Provider | ''>('')
 const enabledFilter = ref<'' | 'true' | 'false'>('')
+/** The list API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.channelMonitors
 const pagination = reactive({ page: 1, page_size: getPersistedPageSize(), total: 0 })
 
 const showDialog = ref(false)
@@ -340,7 +343,7 @@ async function reload() {
   try {
     const params: ListParams = {
       page: pagination.page,
-      page_size: pagination.page_size,
+      page_size: Math.min(pagination.page_size, PAGE_SIZE_MAX),
     }
     if (providerFilter.value) params.provider = providerFilter.value
     if (enabledFilter.value === 'true') params.enabled = true
@@ -351,6 +354,7 @@ async function reload() {
     if (ctrl.signal.aborted || abortController !== ctrl) return
     monitors.value = res.items || []
     pagination.total = res.total
+    if (res.page_size > 0) pagination.page_size = res.page_size
     syncedAt.value = Date.now()
   } catch (err: unknown) {
     const e = err as { name?: string; code?: string }

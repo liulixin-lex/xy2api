@@ -84,7 +84,8 @@
   overflow-wrap: anywhere;
   pointer-events: none;
   /* The tip is the ink colour on the inverse (prototype .tip): dark in the light theme, light in the dark one. Its card's
-     state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme. */
+     state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme; on the
+     dark theme's light tip some words take their own inks (below): each word ≥ 4.5:1, each dot ≥ 3:1 on both tips. */
   border-radius: var(--r-ctl);
   --tip-ok: color-mix(in oklab, var(--ok) 70%, var(--ink-inverse));
   /* A probe's slow or degraded check (review 11, G1 #9): the light mint of its block as the dot, the slow ink as the word,
@@ -98,6 +99,18 @@
   --tip-observe: color-mix(in oklab, var(--ink-inverse) 55%, var(--ink-1));
   --tip-stopped: color-mix(in oklab, var(--ink-inverse) 72%, var(--ink-1));
   --tip-line: color-mix(in oklab, var(--ink-inverse) 14%, transparent);
+}
+/* The dark theme's tip is light (its ground --ink-1, #f6f8fa): there the mixes above read 3.2–4.2:1 (review 11, G3 #2:
+   "ok" 3.20). Each of these words takes the cleanest ink of its hue that clears 4.5:1 on that ground (the most chroma at
+   the lightest such step), its dot the same colour: ok 4.60, back 4.62, error 4.61, info 4.61, exempt 4.62. Slow (4.78),
+   observing, stopped and muted already clear it; the light theme's tip (8.3–8.6:1) keeps the mixes. Here, unlayered like
+   the tip itself: the theme files sit in a cascade layer, which an unlayered .sq-tip outranks. */
+:root[data-palette="graphite"][data-theme="dark"] .sq-tip {
+  --tip-ok: #00815a;
+  --tip-back: #c44800;
+  --tip-error: #e0004d;
+  --tip-info: #007d87;
+  --tip-exempt: #8842ff;
 }
 
 /* A held tip (utils/tip.ts toggleHeldTip: a long description pressed open by its ⓘ, review 10 #3): it stays until it is

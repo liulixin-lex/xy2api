@@ -76,3 +76,58 @@ describe('SVG colours in use: no amber or yellow (review 11, G1 #11)', () => {
     expect(found).toEqual([])
   })
 })
+
+/* Review 11, G3 #3: the same wallet's body was a purple-leaning indigo (#4F46E5, #A5B4FC, #C7D2FE, #EEF2FF) where the round
+   leads with light green and light blue; it is now the round's sky blue. Indigo and violet join the check: a hue from
+   270° to 320° in OKLCH (past pure blue, 264°, toward violet; short of the error rose) with any real colour in it,
+   pale tints too. The blues stay clear of it: the platform blues, the site logo's blue end. Payment providers' marks
+   (Stripe's indigo among them) keep their owners' colours. */
+const PROVIDER_MARKS = ['assets/icons/airwallex.svg', 'assets/icons/alipay.svg', 'assets/icons/stripe.svg', 'assets/icons/wxpay.svg']
+
+function oklch(h: string): [number, number, number] {
+  const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+  const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(full(h).slice(i, i + 2), 16) / 255))
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360]
+}
+function indigoOrViolet(h: string): boolean {
+  const [, chroma, hue] = oklch(h)
+  return hue >= 270 && hue <= 320 && chroma >= 0.015
+}
+
+describe('SVG colours in use: no indigo or violet (review 11, G3 #3)', () => {
+  it('catches the old wallet body and lets the round’s blues by', () => {
+    for (const old of ['#4F46E5', '#A5B4FC', '#C7D2FE', '#EEF2FF', '#8b5cf6']) expect(indigoOrViolet(old), old).toBe(true)
+    // The sky blue, the sign-in providers' blues (259–260°), the logo's blue end and navy (262–267°), mint, rose, white.
+    for (const ok of ['#1BBBF0', '#069AC7', '#4285F4', '#1677FF', '#3875F6', '#a5bfff', '#0a1a39', '#02C086', '#ff4a6d', '#ffffff']) {
+      expect(indigoOrViolet(ok), ok).toBe(false)
+    }
+  })
+
+  it.each(usedAssets.filter((asset) => !PROVIDER_MARKS.includes(asset)))('%s draws no indigo or violet', (asset) => {
+    expect(colours(readFileSync(resolve(SRC, asset), 'utf8')).filter(indigoOrViolet)).toEqual([])
+  })
+
+  it('keeps the wallet in the sky blues, its clasp mint', () => {
+    const wallet = colours(readFileSync(resolve(SRC, 'assets/icons/payment.svg'), 'utf8'))
+    expect(wallet).toContain('#02c086')
+    const hues = wallet.filter((c) => c !== '#ffffff' && c !== '#02c086').map((c) => oklch(c)[2])
+    expect(hues.length).toBeGreaterThanOrEqual(4)
+    for (const hue of hues) expect(Math.abs(hue - 228)).toBeLessThan(10)
+  })
+
+  it('the public logo draws no indigo or violet', () => {
+    expect(colours(readFileSync(resolve(ROOT, 'public/logo.svg'), 'utf8')).filter(indigoOrViolet)).toEqual([])
+  })
+
+  it('no component draws indigo or violet inline, but third-party marks', () => {
+    const found = code
+      .filter(([path]) => !THIRD_PARTY_MARKS.includes(relative(SRC, path)))
+      .flatMap(([path, text]) => colours(text).filter(indigoOrViolet).map((c) => `${relative(SRC, path)} ${c}`))
+    expect(found).toEqual([])
+  })
+})

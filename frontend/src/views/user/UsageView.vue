@@ -238,6 +238,7 @@
           :loading="errorLoading"
           :page="errorPage"
           :page-size="errorPageSize"
+          :max-page-size="ERROR_PAGE_SIZE_MAX"
           :visible-column-keys="errVisibleColumnKeys"
           :sort-by="errorSortBy"
           :sort-order="errorSortOrder"
@@ -305,6 +306,7 @@ import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
 import { STAMP_PENDING } from '@/components/user/pagePending'
 import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import { isMotionReduced } from '@/composables/useAppearance'
 import type {
@@ -347,6 +349,8 @@ const exporting = ref(false)
 const errorRows = ref<UserErrorRequest[]>([])
 const errorLoading = ref(false)
 const errorPage = ref(1)
+/** The error list API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const ERROR_PAGE_SIZE_MAX = API_PAGE_CAPS.myErrorRequests
 const errorPageSize = ref(20)
 const errorSortBy = ref('created_at')
 const errorSortOrder = ref<'asc' | 'desc'>('desc')
@@ -1021,7 +1025,7 @@ const loadErrors = async () => {
   try {
     const resp = await usageAPI.listMyErrorRequests({
       page: errorPage.value,
-      page_size: errorPageSize.value,
+      page_size: Math.min(errorPageSize.value, ERROR_PAGE_SIZE_MAX),
       start_date: startDate.value,
       end_date: endDate.value,
       model: (errorFilter.value.model ?? '').trim() || undefined,
@@ -1034,6 +1038,7 @@ const loadErrors = async () => {
     if (seq !== errorReqSeq) return
     errorRows.value = resp.items
     errorTotal.value = resp.total
+    if (resp.page_size > 0) errorPageSize.value = resp.page_size
   } catch (error) {
     if (seq !== errorReqSeq) return
     console.error('[UsageView] loadErrors failed:', error)
