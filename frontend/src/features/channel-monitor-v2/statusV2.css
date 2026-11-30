@@ -246,6 +246,7 @@
   color: var(--ink-2);
   font-size: var(--fs-micro);
   font-weight: var(--fw-regular, 400);
+  font-variant-numeric: tabular-nums; /* in the head's own face: a second face put it 1px off the scale's words */
   white-space: nowrap;
 }
 .v2-tag--self {

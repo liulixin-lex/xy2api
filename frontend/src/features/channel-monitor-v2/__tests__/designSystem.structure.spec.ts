@@ -55,6 +55,8 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|rgb\(/)
     expect(src).toContain('healthFillClass(')
+    // the bucket tag is in the head's own face (the number face put it 1px off the scale's words in detect-align)
+    expect(src).toContain('<span class="v2-tag">{{ bucketLabel }}</span>')
     // the legend runs the cells' ramp: rose into the warning colour, a step, the paler mint into mint
     expect(src).toContain('bg-[linear-gradient(90deg,var(--probe-fail),var(--warn)_75%,var(--probe-slow)_75%,var(--probe-ok))]')
     // a bucket is a block with the probe records' small radius, as everywhere (round 11, the third reference)

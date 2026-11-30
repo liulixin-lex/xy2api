@@ -6,7 +6,7 @@
         {{ t('channelMonitorV2.matrix.title') }}
         <UiHint :text="`${t('channelMonitorV2.matrix.description')}\n${t('channelMonitorV2.matrix.wheelZoomX')}`" />
       </h2>
-      <span class="v2-tag num">{{ bucketLabel }}</span>
+      <span class="v2-tag">{{ bucketLabel }}</span>
       <span class="v2-viz__sp"></span>
       <span class="v2-scale" :aria-label="t('channelMonitorV2.matrix.legendAria')">
         <span>{{ t('channelMonitorV2.matrix.bad') }}</span>
