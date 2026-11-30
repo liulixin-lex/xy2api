@@ -121,6 +121,20 @@ func FlattenResponsesNamespacesExcept(req map[string]any, preserved map[string]b
 	return names, true, nil
 }
 
+// decodeJSONUseNumber preserves number tokens in generic JSON trees that will
+// be encoded again. Like json.Unmarshal, it accepts a single document only.
+func decodeJSONUseNumber(raw []byte, dst any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(dst); err != nil {
+		return err
+	}
+	if len(bytes.Trim(raw[decoder.InputOffset():], " \t\r\n")) != 0 {
+		return fmt.Errorf("unexpected data after JSON value")
+	}
+	return nil
+}
+
 // RestoreResponsesNamespaceCalls restores flattened function calls in a JSON
 // Responses payload to the namespace/name identity expected by Codex.
 func RestoreResponsesNamespaceCalls(payload []byte, names map[string]ResponsesNamespaceName) ([]byte, bool, error) {
@@ -128,7 +142,7 @@ func RestoreResponsesNamespaceCalls(payload []byte, names map[string]ResponsesNa
 		return payload, false, nil
 	}
 	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
+	if err := decodeJSONUseNumber(payload, &value); err != nil {
 		return payload, false, err
 	}
 	changed := restoreResponsesNamespaceValue(value, names)

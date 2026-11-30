@@ -275,11 +275,6 @@ func rewriteClientToolHistory(value any, adapter *ResponsesClientToolMapping) (b
 					changed = true
 				}
 			}
-			for _, child := range typed {
-				if err := visit(child); err != nil {
-					return err
-				}
-			}
 		}
 		return nil
 	}
@@ -483,79 +478,134 @@ func RestoreResponsesClientToolPayload(payload []byte, mapping ResponsesClientTo
 		return payload, false, nil
 	}
 	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
+	if err := decodeJSONUseNumber(payload, &value); err != nil {
 		return payload, false, err
 	}
-	changed := restoreClientToolValue(value, &mapping)
-	if !changed {
-		if len(mapping.NamespaceTools) == 0 {
-			return payload, false, nil
+	changed := false
+	for _, item := range clientToolOutputItems(value) {
+		applied, err := restoreClientToolItem(item, &mapping)
+		if err != nil {
+			return nil, false, err
 		}
-		return RestoreResponsesNamespaceCalls(payload, mapping.NamespaceTools)
+		changed = changed || applied
+	}
+	if !changed {
+		return payload, false, nil
 	}
 	var rebuilt bytes.Buffer
 	encoder := json.NewEncoder(&rebuilt)
 	encoder.SetEscapeHTML(false)
 	if err := encoder.Encode(value); err != nil {
-		return payload, false, err
+		return nil, false, err
 	}
-	rebuiltPayload := bytes.TrimSuffix(rebuilt.Bytes(), []byte("\n"))
-	if bridgeEnabled(mapping.Bridge) || len(mapping.NamespaceTools) == 0 {
-		return rebuiltPayload, true, nil
-	}
-	restored, _, err := RestoreResponsesNamespaceCalls(rebuiltPayload, mapping.NamespaceTools)
-	if err != nil {
-		return payload, false, err
-	}
-	return restored, true, nil
+	return bytes.TrimSuffix(rebuilt.Bytes(), []byte("\n")), true, nil
 }
 
-func restoreClientToolValue(value any, adapter *ResponsesClientToolMapping) bool {
-	if bridgeEnabled(adapter.Bridge) {
-		return restoreBridgeRawValue(value, adapter.Bridge.ToolNames)
-	}
-	changed := false
-	switch typed := value.(type) {
-	case []any:
-		for _, item := range typed {
-			changed = restoreClientToolValue(item, adapter) || changed
+// Arguments, receipts, metadata and extensions are outside the tool namespace.
+func clientToolOutputItems(value any) []map[string]any {
+	if root, ok := value.(map[string]any); ok {
+		if response, ok := root["response"].(map[string]any); ok {
+			root = response
 		}
-	case map[string]any:
-		if strings.TrimSpace(stringValue(typed["type"])) == "function_call" {
-			name := strings.TrimSpace(stringValue(typed["name"]))
-			if adapter.CustomTools[name] {
-				typed["type"] = "custom_tool_call"
-				retypeResponsesToolCallItemID(typed, "custom_tool_call")
-				typed["input"] = extractCustomToolCallInput(rawObjectString(typed["arguments"]))
-				delete(typed, "arguments")
-				delete(typed, "namespace")
-				changed = true
-			} else if adapter.ToolSearch && name == toolSearchProxyName {
-				typed["type"] = "tool_search_call"
-				retypeResponsesToolCallItemID(typed, "tool_search_call")
-				typed["execution"] = "client"
-				typed["arguments"] = json.RawMessage(toolSearchCallArgumentsJSON(rawObjectString(typed["arguments"])))
-				delete(typed, "name")
-				delete(typed, "namespace")
-				changed = true
+		if item, ok := root["item"].(map[string]any); ok {
+			return []map[string]any{item}
+		}
+		if _, ok := root["output"]; !ok {
+			return []map[string]any{root}
+		}
+		value = root["output"]
+	}
+	array, _ := value.([]any)
+	var items []map[string]any
+	for _, child := range array {
+		if item, ok := child.(map[string]any); ok {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+func (m *ResponsesClientToolMapping) returnIdentity(alias string) (ToolNameIdentity, bool) {
+	if bridgeEnabled(m.Bridge) && m.Bridge.ToolNames != nil {
+		id, ok := m.Bridge.ToolNames.Reverse[alias]
+		return id, ok
+	}
+	if m.CustomTools[alias] {
+		return ToolNameIdentity{Kind: "custom", Name: alias}, true
+	}
+	if m.ToolSearch && alias == toolSearchProxyName {
+		return ToolNameIdentity{Kind: "tool_search", Name: alias}, true
+	}
+	if ns, ok := m.NamespaceTools[alias]; ok {
+		return ToolNameIdentity{Kind: "function", Name: ns.Name, Namespace: ns.Namespace}, true
+	}
+	return ToolNameIdentity{}, false
+}
+
+func restoreClientToolItem(item map[string]any, m *ResponsesClientToolMapping) (bool, error) {
+	kind := stringValue(item["type"])
+	if kind != "function_call" && kind != "custom_tool_call" {
+		return false, nil
+	}
+	id, ok := m.returnIdentity(stringValue(item["name"]))
+	if !ok {
+		return false, nil
+	}
+	if kind == "custom_tool_call" && id.Kind != "custom" {
+		return false, nil
+	}
+	item["name"] = id.Name
+	if id.Namespace != "" {
+		item["namespace"] = id.Namespace
+	} else {
+		delete(item, "namespace")
+	}
+	if kind == "custom_tool_call" || id.Kind == "function" {
+		return true, nil
+	}
+	args, ok := item["arguments"].(string)
+	if !ok {
+		return false, toolTrackingError("arguments", "expected function argument string")
+	}
+	complete := item["status"] == nil || item["status"] == "completed"
+	switch id.Kind {
+	case "custom":
+		if complete {
+			if err := validateCustomCarrier(args); err != nil {
+				return false, err
 			}
 		}
-		for _, child := range typed {
-			changed = restoreClientToolValue(child, adapter) || changed
+		item["type"] = "custom_tool_call"
+		item["input"] = extractCustomToolCallInput(args)
+		delete(item, "arguments")
+	case "tool_search":
+		if complete {
+			v, err := parseDeliveryJSON(args)
+			if _, ok := v.(map[string]any); err != nil || !ok {
+				return false, toolTrackingError("arguments", "tool_search requires a complete JSON object")
+			}
 		}
+		item["type"] = "tool_search_call"
+		item["execution"] = "client"
+		item["arguments"] = json.RawMessage(toolSearchCallArgumentsJSON(args))
+		delete(item, "name")
+		delete(item, "namespace")
 	}
-	return changed
+	retypeResponsesToolCallItemID(item, stringValue(item["type"]))
+	return true, nil
 }
 
 // ResponsesClientToolStreamRestorer restores client tool stream lifecycles.
 // It is intentionally stateful because custom tools need their function
 // arguments buffered until the upstream signals the call is complete.
 type ResponsesClientToolStreamRestorer struct {
-	adapter  ResponsesClientToolMapping
-	nextSeq  int
-	seenSeq  bool
-	calls    map[string]*responsesClientToolStreamCall
-	byOutput map[int]*responsesClientToolStreamCall
+	bufferedBytes int
+	err           error
+	adapter       ResponsesClientToolMapping
+	nextSeq       int
+	seenSeq       bool
+	calls         map[string]*responsesClientToolStreamCall
+	byOutput      map[int]*responsesClientToolStreamCall
 }
 
 type responsesClientToolStreamCall struct {
@@ -568,6 +618,8 @@ type responsesClientToolStreamCall struct {
 	clientItemID string
 	outputIdx    int
 	arguments    strings.Builder
+	closed       bool
+	itemDone     bool
 }
 
 func NewResponsesClientToolStreamRestorer(mapping ResponsesClientToolMapping) *ResponsesClientToolStreamRestorer {
@@ -580,6 +632,9 @@ func NewResponsesClientToolStreamRestorer(mapping ResponsesClientToolMapping) *R
 func (r *ResponsesClientToolStreamRestorer) Restore(event ResponsesStreamEvent) []ResponsesStreamEvent {
 	if r == nil {
 		return []ResponsesStreamEvent{event}
+	}
+	if r.err != nil {
+		return nil
 	}
 	if !r.seenSeq {
 		r.nextSeq = event.SequenceNumber
@@ -613,16 +668,29 @@ func (r *ResponsesClientToolStreamRestorer) Restore(event ResponsesStreamEvent) 
 		emit(r.restoreNamespaceEvent(event))
 	case "response.function_call_arguments.delta":
 		if call := r.callFor(event); call != nil {
+			r.bufferedBytes += len(event.Delta)
+			if call.closed || r.bufferedBytes > maxDeliveryBytes {
+				r.err = toolTrackingError("arguments", "tool delta after completion or buffering limit")
+				return nil
+			}
 			_, _ = call.arguments.WriteString(event.Delta)
 			return nil
 		}
 		emit(r.restoreNamespaceEvent(event))
 	case "response.function_call_arguments.done":
 		if call := r.callFor(event); call != nil {
-			if event.Arguments != "" {
-				call.arguments.Reset()
-				_, _ = call.arguments.WriteString(event.Arguments)
+			if event.ArgumentsPresent || event.Arguments != "" {
+				if !r.snapshot(call, event.Arguments) {
+					return nil
+				}
 			}
+			if call.closed {
+				return nil
+			}
+			if !r.validateCall(call) {
+				return nil
+			}
+			call.closed = true
 			if call.kind == "custom" {
 				input := extractCustomToolCallInput(call.arguments.String())
 				if input != "" {
@@ -635,6 +703,25 @@ func (r *ResponsesClientToolStreamRestorer) Restore(event ResponsesStreamEvent) 
 		emit(r.restoreNamespaceEvent(event))
 	case "response.output_item.done":
 		if call := r.recordItem(event); call != nil {
+			if r.err != nil {
+				return nil
+			}
+			if call.itemDone {
+				return nil
+			}
+			if event.Item.Status == "completed" || event.Item.Status == "" {
+				if !r.validateCall(call) {
+					return nil
+				}
+				if call.kind == "custom" && !call.closed {
+					input := extractCustomToolCallInput(call.arguments.String())
+					if input != "" {
+						emit(ResponsesStreamEvent{Type: "response.custom_tool_call_input.delta", OutputIndex: call.outputIdx, ItemID: call.clientItemID, Delta: input})
+					}
+					emit(ResponsesStreamEvent{Type: "response.custom_tool_call_input.done", OutputIndex: call.outputIdx, ItemID: call.clientItemID, CallID: call.callID, Name: bridgeRestoredToolName(call.name, r.adapter.Bridge), Input: input})
+				}
+				call.closed = true
+			}
 			if call.kind == "custom" {
 				event.Item.Type = "custom_tool_call"
 				event.Item.Input = extractCustomToolCallInput(call.arguments.String())
@@ -644,17 +731,12 @@ func (r *ResponsesClientToolStreamRestorer) Restore(event ResponsesStreamEvent) 
 				event.Item.Type = "tool_search_call"
 				event.Item.Name = ""
 				event.Item.Arguments = call.arguments.String()
-				if strings.TrimSpace(event.Item.Arguments) == "" {
-					event.Item.Arguments = "{}"
-				}
 				event.Item.Namespace = ""
 			}
 			if call.clientItemID != "" {
 				event.Item.ID = call.clientItemID
 			}
-			delete(r.calls, call.itemID)
-			delete(r.calls, call.callID)
-			delete(r.byOutput, call.outputIdx)
+			call.itemDone = true
 		}
 		emit(r.restoreNamespaceEvent(event))
 	default:
@@ -664,6 +746,9 @@ func (r *ResponsesClientToolStreamRestorer) Restore(event ResponsesStreamEvent) 
 		}
 		emit(r.restoreNamespaceEvent(event))
 	}
+	if r.err != nil {
+		return nil
+	}
 	return out
 }
 
@@ -671,6 +756,9 @@ func (r *ResponsesClientToolStreamRestorer) Restore(event ResponsesStreamEvent) 
 // completions can expand to multiple payloads and proxy argument deltas can be
 // intentionally dropped, hence the slice return value.
 func (r *ResponsesClientToolStreamRestorer) RestoreEvent(payload []byte) ([][]byte, bool, error) {
+	if r.err != nil {
+		return nil, false, r.err
+	}
 	if len(payload) == 0 {
 		return nil, false, nil
 	}
@@ -682,6 +770,31 @@ func (r *ResponsesClientToolStreamRestorer) RestoreEvent(payload []byte) ([][]by
 		return nil, false, err
 	}
 	if isResponsesClientToolTerminalEvent(wire.Type) {
+		if len(r.calls) > 0 {
+			var envelope map[string]any
+			if err := decodeJSONUseNumber(payload, &envelope); err != nil {
+				return nil, false, err
+			}
+			for _, item := range clientToolOutputItems(envelope) {
+				if item["type"] != "function_call" {
+					continue
+				}
+				event := ResponsesStreamEvent{ItemID: stringValue(item["id"]), CallID: stringValue(item["call_id"]), Name: stringValue(item["name"])}
+				// A terminal array is ordered independently of SSE output_index.
+				if event.ItemID == "" && event.CallID == "" {
+					continue
+				}
+				call := r.callFor(event)
+				if r.err != nil {
+					return nil, false, r.err
+				}
+				if call != nil {
+					if args, ok := item["arguments"].(string); ok && !r.snapshot(call, args) {
+						return nil, false, r.err
+					}
+				}
+			}
+		}
 		restored, changed, err := RestoreResponsesClientToolPayload(payload, r.adapter)
 		if err != nil {
 			return nil, false, err
@@ -699,6 +812,9 @@ func (r *ResponsesClientToolStreamRestorer) RestoreEvent(payload []byte) ([][]by
 		return nil, false, err
 	}
 	events := r.Restore(event)
+	if r.err != nil {
+		return nil, false, r.err
+	}
 	if len(events) == 1 {
 		unchanged, err := json.Marshal(events[0])
 		if err == nil && bytes.Equal(bytes.TrimSpace(unchanged), bytes.TrimSpace(payload)) {
@@ -745,8 +861,8 @@ func (r *ResponsesClientToolStreamRestorer) clientToolEventPayload(payload []byt
 		if raw.Item.Type != "function_call" {
 			return false
 		}
-		_, namespaceTool := r.adapter.NamespaceTools[raw.Item.Name]
-		return r.adapter.CustomTools[raw.Item.Name] || (r.adapter.ToolSearch && raw.Item.Name == toolSearchProxyName) || namespaceTool || r.calls[raw.Item.ID] != nil || r.calls[raw.Item.CallID] != nil
+		_, known := r.adapter.returnIdentity(raw.Item.Name)
+		return known || r.calls[raw.Item.ID] != nil || r.calls[raw.Item.CallID] != nil
 	}
 	if _, namespaceTool := r.adapter.NamespaceTools[raw.Name]; namespaceTool {
 		return true
@@ -776,7 +892,7 @@ func (r *ResponsesClientToolStreamRestorer) resequenceRaw(payload []byte, sequen
 		return [][]byte{payload}, false, nil
 	}
 	var raw map[string]any
-	if err := json.Unmarshal(payload, &raw); err != nil {
+	if err := decodeJSONUseNumber(payload, &raw); err != nil {
 		return nil, false, err
 	}
 	raw["sequence_number"] = r.nextSeq
@@ -802,21 +918,26 @@ func (r *ResponsesClientToolStreamRestorer) recordItem(event ResponsesStreamEven
 		return nil
 	}
 	name := event.Item.Name
-	kind := ""
-	if r.adapter.CustomTools[name] {
-		kind = "custom"
-	} else if r.adapter.ToolSearch && name == toolSearchProxyName {
-		kind = "tool_search"
+	identity, known := r.adapter.returnIdentity(name)
+	kind := identity.Kind
+	lookup := event
+	lookup.ItemID, lookup.CallID, lookup.Name = event.Item.ID, event.Item.CallID, name
+	call := r.callFor(lookup)
+	if r.err != nil {
+		return nil
 	}
-	if kind == "" {
+	if !known || (kind != "custom" && kind != "tool_search") {
 		return nil
 	}
 	key := event.Item.ID
 	if key == "" {
 		key = event.Item.CallID
 	}
-	call := r.calls[key]
 	if call == nil {
+		if key == "" || len(r.calls) >= 2*maxDeliveryCalls {
+			r.err = toolTrackingError("output", "missing tool identity or too many calls")
+			return nil
+		}
 		call = &responsesClientToolStreamCall{
 			kind:         kind,
 			name:         name,
@@ -832,25 +953,81 @@ func (r *ResponsesClientToolStreamRestorer) recordItem(event ResponsesStreamEven
 		r.byOutput[call.outputIdx] = call
 	}
 	if event.Item.Arguments != "" {
-		call.arguments.Reset()
-		_, _ = call.arguments.WriteString(event.Item.Arguments)
+		r.snapshot(call, event.Item.Arguments)
 	}
 	return call
 }
 
+func (r *ResponsesClientToolStreamRestorer) snapshot(call *responsesClientToolStreamCall, value string) bool {
+	if len(value) > maxDeliveryBytes {
+		r.err = toolTrackingError("arguments", "tool output exceeds buffering budget")
+		return false
+	}
+	prior := call.arguments.String()
+	if err := validateToolSnapshot(prior, value, call.closed); err != nil {
+		r.err = err
+		return false
+	}
+	r.bufferedBytes += len(value) - len(prior)
+	if r.bufferedBytes > maxDeliveryBytes {
+		r.err = toolTrackingError("arguments", "tool output exceeds buffering budget")
+		return false
+	}
+	_, _ = call.arguments.WriteString(value[len(prior):])
+	return true
+}
+
+func (r *ResponsesClientToolStreamRestorer) validateCall(call *responsesClientToolStreamCall) bool {
+	if call.kind == "custom" {
+		r.err = validateCustomCarrier(call.arguments.String())
+	} else {
+		r.err = validateBridgeToolArguments("tool_search", call.arguments.String(), true)
+	}
+	return r.err == nil
+}
+
+func (r *ResponsesClientToolStreamRestorer) Err() error {
+	if r == nil {
+		return nil
+	}
+	return r.err
+}
+
 func (r *ResponsesClientToolStreamRestorer) callFor(event ResponsesStreamEvent) *responsesClientToolStreamCall {
-	if call := r.calls[event.ItemID]; call != nil {
-		return call
+	found := r.calls[event.ItemID]
+	if other := r.calls[event.CallID]; other != nil {
+		if found != nil && found != other {
+			r.err = toolTrackingError("output", "tool identities disagree")
+			return nil
+		}
+		found = other
 	}
-	if call := r.byOutput[event.OutputIndex]; call != nil {
-		return call
-	}
-	for _, call := range r.calls {
-		if (event.CallID != "" && call.callID == event.CallID) || (event.ItemID == "" && event.Name != "" && call.name == event.Name) {
-			return call
+	if event.OutputIndexPresent || event.OutputIndex != 0 {
+		if other := r.byOutput[event.OutputIndex]; other != nil {
+			if found != nil && found != other {
+				r.err = toolTrackingError("output_index", "conflicting tool index")
+				return nil
+			}
+			found = other
 		}
 	}
-	return nil
+	if found == nil && event.ItemID == "" && event.CallID == "" && event.Item == nil {
+		for _, candidate := range r.calls {
+			if candidate.itemDone || event.Name != "" && event.Name != candidate.name {
+				continue
+			}
+			if found != nil && found != candidate {
+				r.err = toolTrackingError("output", "ambiguous tool identity")
+				return nil
+			}
+			found = candidate
+		}
+	}
+	if found != nil && (event.ItemID != "" && event.ItemID != found.itemID || event.CallID != "" && event.CallID != found.callID || event.Name != "" && event.Name != found.name || (event.OutputIndexPresent || event.OutputIndex != 0) && event.OutputIndex != found.outputIdx) {
+		r.err = toolTrackingError("output", "conflicting tool identity")
+		return nil
+	}
+	return found
 }
 
 func (r *ResponsesClientToolStreamRestorer) restoreNamespaceEvent(event ResponsesStreamEvent) ResponsesStreamEvent {

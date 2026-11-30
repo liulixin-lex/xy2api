@@ -29,7 +29,7 @@ func prepareBridgeAnthropicRequest(req *ResponsesRequest, opts ConversionOptions
 		return nil, err
 	}
 	var value map[string]any
-	if err = json.Unmarshal(raw, &value); err != nil {
+	if err = decodeJSONUseNumber(raw, &value); err != nil {
 		return nil, err
 	}
 	if _, _, err = AdaptResponsesClientToolsWithBridgeOptions(value, opts); err != nil {

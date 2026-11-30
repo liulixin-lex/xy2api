@@ -47,6 +47,7 @@ type RelayResult struct {
 	Usage                   Usage
 	RequestID               string
 	TerminalEventType       string
+	TerminalEventPayload    []byte
 	FirstTokenMs            *int
 	Duration                time.Duration
 	ClientToUpstreamFrames  int64
@@ -63,6 +64,7 @@ type RelayTurnResult struct {
 	Usage                 Usage
 	RequestID             string
 	TerminalEventType     string
+	TerminalEventPayload  []byte
 	StartedAt             time.Time
 	Duration              time.Duration
 	FirstTokenMs          *int
@@ -117,6 +119,7 @@ type relayState struct {
 	lastResponseServiceTier string
 	responseConflict        bool
 	terminalEventType       string
+	terminalEventPayload    []byte
 	firstTokenMs            *int
 	turnTimingByID          map[string]*relayTurnTiming
 	activeTurn              *relayTurnTiming
@@ -139,6 +142,7 @@ type observedUpstreamEvent struct {
 	responseModel       string
 	responseConflict    bool
 	responseServiceTier string
+	terminalPayload     []byte
 	duration            time.Duration
 	firstToken          *int
 }
@@ -808,6 +812,7 @@ func observeUpstreamMessage(
 	if !isTerminalEvent(eventType) {
 		return observed
 	}
+	observed.terminalPayload = append([]byte(nil), message...)
 	observeRelayTurnResponseServiceTier(turnTiming, firstRelayResponseServiceTier(message))
 	state.terminalEventType = eventType
 	if eventType == "error" {
@@ -861,6 +866,7 @@ func finalizeObservedRelayTerminal(state *relayState, observed observedUpstreamE
 	}
 	observed.usage = finalizeRelayTurnUsage(state)
 	observed.terminal = true
+	state.terminalEventPayload = append(state.terminalEventPayload[:0], observed.terminalPayload...)
 	responseID := strings.TrimSpace(observed.responseID)
 	if responseID != "" {
 		state.lastResponseID = responseID
@@ -916,6 +922,7 @@ func emitTurnComplete(
 		Usage:                 observed.usage,
 		RequestID:             responseID,
 		TerminalEventType:     observed.eventType,
+		TerminalEventPayload:  append([]byte(nil), observed.terminalPayload...),
 		StartedAt:             observed.startedAt,
 		Duration:              observed.duration,
 		FirstTokenMs:          openAIWSRelayCloneIntPtr(observed.firstToken),
@@ -1279,6 +1286,7 @@ func enrichResult(result *RelayResult, state *relayState, duration time.Duration
 	result.Usage = state.usage
 	result.RequestID = state.lastResponseID
 	result.TerminalEventType = state.terminalEventType
+	result.TerminalEventPayload = append([]byte(nil), state.terminalEventPayload...)
 	result.FirstTokenMs = state.firstTokenMs
 }
 

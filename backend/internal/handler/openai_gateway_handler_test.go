@@ -2,8 +2,6 @@ package handler
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2020,6 +2018,7 @@ func newOpenAIWSHandlerTestServer(t *testing.T, h *OpenAIGatewayHandler, subject
 }
 
 type openAIResponsesWSUsageLogCase struct {
+	seedQualityParent      bool
 	admissionPanicExpected string
 	configureAdmission     func(*openAIWSUsageHandlerAccountRepoStub, *concurrencyCacheMock)
 	simpleModeRejectAtRead int64
@@ -2100,17 +2099,12 @@ func (wsPinnedQualityView) StateOf(int64, int64, string) schedquality.StateView 
 	return schedquality.StateView{Error: schedquality.LineView{Identity: schedquality.IdentityRear}}
 }
 
-func wsResponseAccountCacheKey(responseID string) string {
-	digest := sha256.Sum256([]byte(responseID))
-	return "openai:response:" + hex.EncodeToString(digest[:])
-}
-
 func TestOpenAIResponsesWebSocket_QualityPinnedTurnOneUsesAdmissionResult(t *testing.T) {
 	responseID := "resp_quality_turn_one"
-	cache := &wsQualityPinnedGatewayCache{bindings: map[string]int64{wsResponseAccountCacheKey(responseID): 9901}}
+	cache := &wsQualityPinnedGatewayCache{bindings: map[string]int64{}}
 	got := runOpenAIResponsesWebSocketUsageLogCase(t, openAIResponsesWSUsageLogCase{
-		firstPayload: `{"type":"response.create","model":"gpt-5.1","previous_response_id":"` + responseID + `"}`,
-		gatewayCache: cache, qualityView: wsPinnedQualityView{}, ingressMode: service.OpenAIWSIngressModeCtxPool,
+		firstPayload:      `{"type":"response.create","model":"gpt-5.1","previous_response_id":"` + responseID + `"}`,
+		seedQualityParent: true, sessionID: "quality-session", gatewayCache: cache, qualityView: wsPinnedQualityView{}, ingressMode: service.OpenAIWSIngressModeCtxPool,
 	})
 	require.Len(t, got.logs, 1, "the selected pinned account must not be re-vetoed on ingress turn 1")
 	require.Len(t, got.upstreamPayloads, 1)
@@ -3192,6 +3186,11 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 				upstreamErrCh <- errors.New("unexpected upstream websocket message type")
 				return
 			}
+			if tc.seedQualityParent && gjson.GetBytes(payload, "input").Str == "seed-quality-parent" {
+				require.NoError(t, conn.Write(r.Context(), coderws.MessageText, []byte(`{"type":"response.completed","response":{"id":"resp_quality_turn_one","status":"completed","output":[]}}`)))
+				turn--
+				continue
+			}
 			upstreamPayloadCh <- payload
 			if turn == 1 && tc.afterFirstUpstreamRequest != nil {
 				if callbackErr := tc.afterFirstUpstreamRequest(channelSvc); callbackErr != nil {
@@ -3246,6 +3245,9 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 
 	cfg := &config.Config{}
 	cfg.RunMode = config.RunModeSimple
+	if tc.seedQualityParent {
+		cfg.JWT.Secret = "local-quality-fixture"
+	}
 	cfg.Default.RateMultiplier = 1
 	cfg.Security.URLAllowlist.Enabled = false
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
@@ -3349,6 +3351,43 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	}
 	if tc.group != nil {
 		apiKey.Group = tc.group
+	}
+	if tc.seedQualityParent {
+		done := make(chan error, 1)
+		seed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, err := coderws.Accept(w, r, nil)
+			if err != nil {
+				done <- err
+				return
+			}
+			defer func() { _ = conn.CloseNow() }()
+			_, body, err := conn.Read(r.Context())
+			if err != nil {
+				done <- err
+				return
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = r
+			c.Set(string(middleware.ContextKeyAPIKey), apiKey)
+			done <- gatewaySvc.ProxyResponsesWebSocketFromClient(r.Context(), c, conn, &account, "sk-test", body, nil)
+		}))
+		defer seed.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+		defer cancel()
+		conn, _, err := coderws.Dial(ctx, "ws"+strings.TrimPrefix(seed.URL, "http"), &coderws.DialOptions{HTTPHeader: http.Header{"Session-Id": []string{tc.sessionID}}})
+		require.NoError(t, err)
+		defer func() { _ = conn.CloseNow() }()
+		require.NoError(t, conn.Write(ctx, coderws.MessageText, []byte(`{"type":"response.create","model":"gpt-5.1","input":"seed-quality-parent"}`)))
+		_, frame, err := conn.Read(ctx)
+		require.NoError(t, err)
+		require.Equal(t, "resp_quality_turn_one", gjson.GetBytes(frame, "response.id").Str)
+		require.NoError(t, conn.Close(coderws.StatusNormalClosure, "issued"))
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
 	}
 	router := gin.New()
 	handlerDone := make(chan struct{})

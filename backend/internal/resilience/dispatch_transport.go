@@ -35,7 +35,7 @@ func (t *dispatchTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	// Other RoundTrippers expose their physical entry directly (including
 	// fake transports and transports without net/http trace support).
 	if _, traced := t.base.(*http.Transport); !traced {
-		state.NoteDispatch(time.Now(), t.path)
+		state.noteDispatch(time.Now(), t.path, req.Context())
 		counted = 1
 	}
 	observe := func(connection bool) {
@@ -50,7 +50,7 @@ func (t *dispatchTransport) RoundTrip(req *http.Request) (*http.Response, error)
 		// covers transports that retry writes without acquiring another
 		// connection. Both signals describe the same send, not two sends.
 		for next := max(connections, writes); counted < next; counted++ {
-			state.NoteDispatch(time.Now(), t.path)
+			state.noteDispatch(time.Now(), t.path, req.Context())
 		}
 	}
 	ctx := httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{

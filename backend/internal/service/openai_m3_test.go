@@ -103,11 +103,15 @@ func TestForwardOpenAIM3IncompleteDoesNotCommitBatchBad(t *testing.T) {
 				svc.cfg.JWT.Secret = "m10-fixture-secret"
 				svc.openaiWSStateStore = NewOpenAIWSStateStore(nil)
 				_, err := svc.Forward(req.ctx, req.c, account, []byte(m3TwoItemRequest))
-				require.NoError(t, err, "nil from the reader must not commit pending Bad")
+				if name == "created_done" {
+					require.Error(t, err, "a transport sentinel cannot complete a created-only response")
+				} else {
+					require.NoError(t, err, "incomplete must not commit pending Bad")
+				}
 				require.Len(t, upstream.bodies, 2)
 				require.Equal(t, "[encrypted content omitted]", gjson.GetBytes(upstream.bodies[1], "input.0.content.0.text").String())
 				if name == "created_done" {
-					require.Contains(t, req.rec.Body.String(), "data: [DONE]", "the transport marker is still forwarded")
+					require.NotContains(t, req.rec.Body.String(), "data: [DONE]", "an unproven success marker is not forwarded")
 				}
 				attempt := openAIRequestRepairFrom(req.c).m3
 				require.Len(t, attempt.state.pending, 2)

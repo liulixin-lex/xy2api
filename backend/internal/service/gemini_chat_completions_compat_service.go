@@ -177,7 +177,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 	attemptGuard := newGeminiAttempt(ctx, account, mappedModel, "generateContent", geminiReq, clientStream, PreOutputProtocolChat, startTime)
 	attemptGuard.keepalive = StartGeminiUniqueCandidateKeepalive(c, account, clientStream, attemptGuard.unique, attemptGuard.protocol)
 	defer func() {
-		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr)
+		retErr = attemptGuard.finish(c, s.rateLimitService, account, retErr, result)
 		attemptGuard.close()
 	}()
 
@@ -333,6 +333,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsChatCompletions(
 			return nil, s.writeChatCompletionsError(c, http.StatusBadGateway, "upstream_error", "Failed to read upstream stream")
 		}
 		collectedBytes, _ := json.Marshal(collected)
+		geminiAttemptOf(resp).observeFacts(collectedBytes, "sse")
 		chatResp, usageObj2, err := geminiResponseToChatCompletions(collected, originalModel, collectedBytes, usageObj, geminiCompatConversionOptions(ctx))
 		if err != nil {
 			// Same as the direct JSON reader: write the specific error and keep the usage read.
@@ -452,7 +453,7 @@ func (s *GeminiMessagesCompatService) buildGeminiChatCompletionsUpstreamRequestF
 					fullURL += "?alt=sse"
 				}
 
-				var inner any
+				var inner json.RawMessage
 				if err := json.Unmarshal(geminiReq, &inner); err != nil {
 					return nil, "", fmt.Errorf("failed to parse gemini request: %w", err)
 				}
@@ -536,6 +537,9 @@ func (s *GeminiMessagesCompatService) handleChatCompletionsNonStreamingResponseF
 	isOAuth bool,
 ) (_ *ClaudeUsage, retErr error) {
 	respBody, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
+	if err == nil {
+		geminiAttemptOf(resp).observeFacts(respBody, "json")
+	}
 	err = completeGeminiResponse(resp, err)
 	if err != nil {
 		return nil, nonstreamReadError(c.Request.Context(), resp, err)

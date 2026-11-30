@@ -327,13 +327,14 @@ func TestOpenAIStreamingPassthroughScannerErrorFlushesWrittenResidual(t *testing
 	require.Equal(t, []int{len(wantBody)}, writer.flushBodyLengths)
 }
 
-func TestOpenAIStreamingPassthroughNamespaceRestoreErrorFlushesWrittenResidualOnce(t *testing.T) {
+func TestOpenAIStreamingPassthroughNamespacePreservesLargeNumber(t *testing.T) {
 	writtenPrefix := `data: {"type":"response.output_text.delta","delta":"prefix"}` + "\n\n"
-	overflowData := `data: {"type":"response.output_text.delta","delta":"not-written","overflow":1e1000}`
+	overflowData := `data: {"type":"response.output_text.delta","delta":"preserved","overflow":1e1000}` + "\n\n"
+	terminal := `data: {"type":"response.completed","response":{"id":"resp_numeric","status":"completed"}}` + "\n\n"
 
 	_, recorder, writer, err := runPassthroughFlushTest(
 		t,
-		io.NopCloser(strings.NewReader(writtenPrefix+overflowData)),
+		io.NopCloser(strings.NewReader(writtenPrefix+overflowData+terminal)),
 		-1,
 		func(c *gin.Context) {
 			setOpenAIResponsesNamespaceNames(c, map[string]apicompat.ResponsesNamespaceName{
@@ -342,9 +343,9 @@ func TestOpenAIStreamingPassthroughNamespaceRestoreErrorFlushesWrittenResidualOn
 		},
 	)
 
-	require.ErrorContains(t, err, "restore OpenAI passthrough namespace response")
-	require.Equal(t, writtenPrefix, recorder.Body.String())
-	require.Equal(t, []int{len(writtenPrefix)}, writer.flushBodyLengths)
+	require.NoError(t, err)
+	require.Equal(t, writtenPrefix+overflowData+terminal, recorder.Body.String())
+	require.Equal(t, []int{len(writtenPrefix), len(writtenPrefix + overflowData), len(writtenPrefix + overflowData + terminal)}, writer.flushBodyLengths)
 }
 
 func TestOpenAIStreamingPassthroughBlankWriteFailureDoesNotFlushAndStillDrainsUsage(t *testing.T) {

@@ -32,7 +32,7 @@ func TestOpenAIGatewayService_Forward_WSv2_SuccessAndBindSticky(t *testing.T) {
 		StreamExists       bool
 		Stream             bool
 	}
-	receivedCh := make(chan receivedPayload, 1)
+	receivedCh := make(chan receivedPayload, 2)
 
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	wsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -45,57 +45,60 @@ func TestOpenAIGatewayService_Forward_WSv2_SuccessAndBindSticky(t *testing.T) {
 			_ = conn.Close()
 		}()
 
-		var request map[string]any
-		if err := conn.ReadJSON(&request); err != nil {
-			t.Errorf("read ws request failed: %v", err)
-			return
-		}
-		requestJSON := requestToJSONString(request)
-		receivedCh <- receivedPayload{
-			Type:               strings.TrimSpace(gjson.Get(requestJSON, "type").String()),
-			PreviousResponseID: strings.TrimSpace(gjson.Get(requestJSON, "previous_response_id").String()),
-			StreamExists:       gjson.Get(requestJSON, "stream").Exists(),
-			Stream:             gjson.Get(requestJSON, "stream").Bool(),
-		}
+		for {
+			var request map[string]any
+			if err := conn.ReadJSON(&request); err != nil {
+				return
+			}
+			requestJSON := requestToJSONString(request)
+			previousResponseID := strings.TrimSpace(gjson.Get(requestJSON, "previous_response_id").String())
+			responseID := "resp_prev_1"
+			if previousResponseID != "" {
+				responseID = "resp_new_1"
+			}
+			receivedCh <- receivedPayload{
+				Type:               strings.TrimSpace(gjson.Get(requestJSON, "type").String()),
+				PreviousResponseID: previousResponseID,
+				StreamExists:       gjson.Get(requestJSON, "stream").Exists(),
+				Stream:             gjson.Get(requestJSON, "stream").Bool(),
+			}
 
-		if err := conn.WriteJSON(map[string]any{
-			"type": "response.created",
-			"response": map[string]any{
-				"id":    "resp_new_1",
-				"model": "gpt-5.1",
-			},
-		}); err != nil {
-			t.Errorf("write response.created failed: %v", err)
-			return
-		}
-		if err := conn.WriteJSON(map[string]any{
-			"type": "response.completed",
-			"response": map[string]any{
-				"id":    "resp_new_1",
-				"model": "gpt-5.1",
-				"usage": map[string]any{
-					"input_tokens":  12,
-					"output_tokens": 7,
-					"input_tokens_details": map[string]any{
-						"cached_tokens": 3,
+			if err := conn.WriteJSON(map[string]any{
+				"type": "response.created",
+				"response": map[string]any{
+					"id":    responseID,
+					"model": "gpt-5.1",
+				},
+			}); err != nil {
+				t.Errorf("write response.created failed: %v", err)
+				return
+			}
+			if err := conn.WriteJSON(map[string]any{
+				"type": "response.completed",
+				"response": map[string]any{
+					"id":     responseID,
+					"model":  "gpt-5.1",
+					"status": "completed",
+					"usage": map[string]any{
+						"input_tokens":  12,
+						"output_tokens": 7,
+						"input_tokens_details": map[string]any{
+							"cached_tokens": 3,
+						},
 					},
 				},
-			},
-		}); err != nil {
-			t.Errorf("write response.completed failed: %v", err)
-			return
+			}); err != nil {
+				t.Errorf("write response.completed failed: %v", err)
+				return
+			}
 		}
 	}))
 	defer wsServer.Close()
 
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
-	c.Request.Header.Set("User-Agent", "unit-test-agent/1.0")
 	groupID := int64(1001)
-	c.Set("api_key", &APIKey{GroupID: &groupID})
 
 	cfg := &config.Config{}
+	cfg.JWT.Secret = "ws-forward-parent-fixture"
 	cfg.Security.URLAllowlist.Enabled = false
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
 	cfg.Gateway.OpenAIWS.Enabled = true
@@ -143,8 +146,26 @@ func TestOpenAIGatewayService_Forward_WSv2_SuccessAndBindSticky(t *testing.T) {
 		},
 	}
 
+	identity := int64(9101)
+	var rec *httptest.ResponseRecorder
+	newContext := func() *gin.Context {
+		recorder := httptest.NewRecorder()
+		rec = recorder
+		ginContext, _ := gin.CreateTestContext(recorder)
+		ginContext.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
+		ginContext.Request.Header.Set("User-Agent", "unit-test-agent/1.0")
+		ginContext.Request.Header.Set("session-id", "ws-forward-parent-fixture")
+		ginContext.Set("api_key", &APIKey{ID: identity, UserID: 8001, GroupID: &groupID})
+		return ginContext
+	}
+	issued, err := svc.Forward(context.Background(), newContext(), account, []byte(`{"model":"gpt-5.1","stream":false,"input":[{"type":"input_text","text":"parent seed"}]}`))
+	require.NoError(t, err)
+	require.Equal(t, "resp_prev_1", issued.RequestID)
+	seed := <-receivedCh
+	require.Empty(t, seed.PreviousResponseID, "fixture parent must be issued by a successful local WS turn")
+
 	body := []byte(`{"model":"gpt-5.1","stream":false,"previous_response_id":"resp_prev_1","input":[{"type":"input_text","text":"hello"}]}`)
-	result, err := svc.Forward(context.Background(), c, account, body)
+	result, err := svc.Forward(context.Background(), newContext(), account, body)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, 12, result.Usage.InputTokens)
@@ -667,6 +688,7 @@ func TestOpenAIGatewayService_Forward_WSv2_PoolReuseNotOneToOne(t *testing.T) {
 	defer wsServer.Close()
 
 	cfg := &config.Config{}
+	cfg.JWT.Secret = "ws-pool-parent-fixture"
 	cfg.Security.URLAllowlist.Enabled = false
 	cfg.Security.URLAllowlist.AllowInsecureHTTP = true
 	cfg.Gateway.OpenAIWS.Enabled = true
@@ -705,19 +727,29 @@ func TestOpenAIGatewayService_Forward_WSv2_PoolReuseNotOneToOne(t *testing.T) {
 		},
 	}
 
-	for i := 0; i < 2; i++ {
+	groupID := int64(2001)
+	identity := int64(9201)
+	newContext := func() *gin.Context {
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
 		c.Request.Header.Set("User-Agent", "codex_cli_rs/0.98.0")
-		groupID := int64(2001)
-		c.Set("api_key", &APIKey{GroupID: &groupID})
+		c.Request.Header.Set("session-id", "ws-pool-reuse-parent-fixture")
+		c.Set("api_key", &APIKey{ID: identity, UserID: 8002, GroupID: &groupID})
+		return c
+	}
+	issued, err := svc.Forward(context.Background(), newContext(), account, []byte(`{"model":"gpt-5.1","stream":false,"input":"pool seed"}`))
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(issued.RequestID, "resp_reuse_"))
+	previousResponseID := issued.RequestID
 
-		body := []byte(`{"model":"gpt-5.1","stream":false,"previous_response_id":"resp_prev_reuse","input":[{"type":"input_text","text":"hello"}]}`)
-		result, err := svc.Forward(context.Background(), c, account, body)
+	for i := 0; i < 2; i++ {
+		body := []byte(`{"model":"gpt-5.1","stream":false,"previous_response_id":"` + previousResponseID + `","input":[{"type":"input_text","text":"hello"}]}`)
+		result, err := svc.Forward(context.Background(), newContext(), account, body)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.True(t, strings.HasPrefix(result.RequestID, "resp_reuse_"))
+		previousResponseID = result.RequestID
 	}
 
 	// 条件式 MarkBroken：正常终端事件退出后连接归还复用，不再无条件销毁。

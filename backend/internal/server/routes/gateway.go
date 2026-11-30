@@ -178,6 +178,12 @@ func RegisterGatewayRoutes(
 				})
 				return
 			}
+			// The wildcard also matches resource operations. Only these two POST
+			// subpaths belong to the inference handlers.
+			if !service.IsOpenAIResponsesCompactPath(c) && !service.IsOpenAIResponsesInputTokensRequestPath(c) {
+				h.OpenAIGateway.BackgroundResource(c)
+				return
+			}
 			if service.IsOpenAIResponsesInputTokensRequestPath(c) && isOpenAIResponsesCompatibleGatewayPlatform(c) {
 				h.OpenAIGateway.ResponsesInputTokens(c)
 				return
@@ -239,6 +245,7 @@ func RegisterGatewayRoutes(
 			h.Gateway.Responses(c)
 		}))
 		gateway.POST("/alpha/search", textBodyLimit, h.OpenAIGateway.AlphaSearch)
+		gateway.GET("/responses/:response_id", h.OpenAIGateway.BackgroundResource)
 		gateway.GET("/responses", func(c *gin.Context) {
 			h.OpenAIGateway.ResponsesWebSocket(c)
 		})
@@ -390,6 +397,7 @@ func RegisterGatewayRoutes(
 	rootRoute(http.MethodPost, "/responses", bodyLimit, responsesHandler)
 	rootRoute(http.MethodPost, "/responses/*subpath", bodyLimit, guardResponsesSubpath(responsesHandler))
 	rootRoute(http.MethodPost, "/alpha/search", textBodyLimit, h.OpenAIGateway.AlphaSearch)
+	rootRoute(http.MethodGet, "/responses/:response_id", bodyLimit, h.OpenAIGateway.BackgroundResource)
 	rootRoute(http.MethodGet, "/responses", bodyLimit, func(c *gin.Context) {
 		h.OpenAIGateway.ResponsesWebSocket(c)
 	})

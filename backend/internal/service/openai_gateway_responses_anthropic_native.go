@@ -42,6 +42,12 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 	body []byte,
 	defaultMappedModel string,
 ) (schedResult *OpenAIForwardResult, schedErr error) {
+	if err := validateProviderResourceBridge(c, body); err != nil {
+		return nil, err
+	}
+	if err := validateOpenAIResponsesBridgeState(c, body); err != nil {
+		return nil, err
+	}
 	body = collabAnthropicBody(ctx, c, body)
 	ctx = WithFinalReasoningEffortRequest(ctx, body)
 	opts := m7BridgeConversionOptions(ctx, account)
@@ -146,6 +152,14 @@ func (s *OpenAIGatewayService) forwardResponsesViaNativeAnthropic(
 	if err != nil {
 		return nil, fmt.Errorf("build upstream request: %w", err)
 	}
+	// Bind client-call authority to this attempt's final wire declarations.
+	var forwardedTools struct {
+		Tools []apicompat.AnthropicTool `json:"tools"`
+	}
+	if err := json.Unmarshal(forwardedBody, &forwardedTools); err != nil {
+		return nil, fmt.Errorf("read forwarded Anthropic tools: %w", err)
+	}
+	opts.AnthropicToolDeclarations = apicompat.NewAnthropicToolDeclarations(forwardedTools.Tools)
 	// Bill the Anthropic effort actually sent upstream (for example xhigh → max).
 	reasoningEffort := NormalizeClaudeOutputEffort(gjson.GetBytes(forwardedBody, "output_config.effort").String())
 
@@ -430,6 +444,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 	state.PreserveThinkingSignatures = isClaude55SignedThinkingModel(upstreamModel)
 	clientToolRestorer := apicompat.NewResponsesClientToolStreamRestorer(clientToolMapping)
 
+	var restorationErr error
 	var usage ClaudeUsage
 	var firstTokenMs *int
 	firstChunk := true
@@ -516,6 +531,9 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 		normalizeAnthropicEventUsageForResponses(event, usage)
 		schedUsage := claudeUsageToOpenAIUsage(&usage)
 		currentSchedAttempt(c.Request.Context()).noteUsage(&schedUsage)
+		if restorationErr != nil {
+			return
+		}
 
 		events := apicompat.AnthropicEventToResponsesEventsWithBridgeOptions(event, state, opts)
 		if state.Err() != nil {
@@ -532,7 +550,8 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 			payload = reverseToolNamesIfPresent(c, payload)
 			payloads, _, err := clientToolRestorer.RestoreEvent(payload)
 			if err != nil {
-				continue
+				restorationErr = err
+				return
 			}
 			for _, restored := range payloads {
 				eventType := gjson.GetBytes(restored, "type").String()
@@ -595,10 +614,19 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 		}
 
 		processAnthropicEvent(&event)
-		if err := state.Err(); err != nil {
-			writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
-			return resultWithUsage(), err
+		if err := firstConversionFailure(restorationErr, clientToolRestorer.Err(), state.Err()); err != nil {
+			if restorationErr == nil {
+				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
+			}
+			restorationErr = err
+			// Stop executable output, but retain usage from the bounded reader.
+			if event.Type == "message_stop" {
+				break
+			}
 		}
+	}
+	if err := firstConversionFailure(restorationErr, clientToolRestorer.Err(), state.Err()); err != nil {
+		return resultWithUsage(), err
 	}
 
 	if !evidence.stopped {
@@ -625,7 +653,8 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 			payload = reverseToolNamesIfPresent(c, payload)
 			payloads, _, err := clientToolRestorer.RestoreEvent(payload)
 			if err != nil {
-				continue
+				writeUpstreamConversionError(c, resp, "anthropic", PreOutputProtocolResponses, "server_error", "", err.Error(), err)
+				return resultWithUsage(), err
 			}
 			for _, restored := range payloads {
 				eventType := gjson.GetBytes(restored, "type").String()

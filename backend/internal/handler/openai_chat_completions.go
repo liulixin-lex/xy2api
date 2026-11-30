@@ -63,6 +63,12 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	// the body, and only its model field.
 	c.Request = c.Request.WithContext(service.WithOpenAIFCOCompatIngressSnapshot(c.Request.Context(), rawBody))
 	body, err := pkghttputil.NormalizeLenientJSONRequestBody(rawBody, gatewayMaxBodySize(h.cfg))
+	if err == nil {
+		body, err = pkghttputil.NormalizeInferenceStream(body)
+	}
+	if err == nil {
+		body, err = pkghttputil.NormalizeContinuationControl(body)
+	}
 	if err != nil {
 		writeRequestBodyReadFailure(c, reqLog, err, service.PreOutputProtocolChat)
 		return
@@ -95,6 +101,10 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	} else if changed {
 		body = cappedBody
 	}
+	if err := service.UnsupportedBackground(body); err != nil {
+		service.WriteBackgroundError(c, err)
+		return
+	}
 	reqStream, ok := parseOpenAICompatibleStream(body)
 	if !ok {
 		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", invalidStreamFieldTypeMessage)
@@ -116,6 +126,21 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	c.Request = c.Request.WithContext(service.WithOpenAIConversionRetry(c.Request.Context()))
 	c.Request = c.Request.WithContext(service.WithOpenAIEncryptedContentMigrationGuard(c.Request.Context(), body))
 	imageIntent := service.IsExplicitImageGenerationIntent("/v1/chat/completions", reqModel, body)
+	var chatParent *service.OpenAIHTTPParent
+	chatParentID := ""
+	chatCapability := service.OpenAIEndpointCapabilityChatCompletions
+	if !gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists() && service.OpenAIResponsesNativeRequirement(body) != "" {
+		chatCapability = service.OpenAIEndpointCapabilityResponses
+	}
+	if previous := strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()); previous != "" && !gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists() {
+		var err error
+		chatParent, err = h.resolveAndBindHTTPParent(c, apiKey, subject.UserID, previous)
+		chatParentID = previous
+		if err != nil || chatParent == nil {
+			service.WriteTargetProtocolError(c, service.PreOutputProtocolChat, http.StatusBadRequest, "invalid_request_error", "previous_response_owner_mismatch", "previous_response_id", "previous_response_id is not available for this user")
+			return
+		}
+	}
 	// Responses-shaped Chat requests can forward the original continuation ID.
 	if imageIntent || strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != "" &&
 		!gjson.GetBytes(body, "messages").Exists() && gjson.GetBytes(body, "input").Exists() {
@@ -221,12 +246,12 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			return h.gatewayService.SelectAccountWithSchedulerForCapability(
 				selectionCtx,
 				apiKey.GroupID,
-				"",
+				chatParentID,
 				sessionHash,
 				forwardModel,
 				selectionExcluded,
 				service.OpenAIUpstreamTransportAny,
-				service.OpenAIEndpointCapabilityChatCompletions,
+				chatCapability,
 				false,
 				false,
 				true,
@@ -278,6 +303,14 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			return
 		}
 		account := selection.Account
+		if chatParent != nil && ((chatParent.AccountID() > 0 && chatParent.AccountID() != account.ID) || !account.IsOpenAIApiKey()) {
+			failedAccountIDs[account.ID] = struct{}{}
+			if selection.ReleaseFunc != nil {
+				selection.ReleaseFunc()
+				selection.ReleaseFunc = nil
+			}
+			continue
+		}
 		sessionHash = ensureOpenAIPoolModeSessionHash(sessionHash, account)
 		reqLog.Debug("openai_chat_completions.account_selected", zap.Int64("account_id", account.ID), zap.String("account_name", account.Name))
 		setOpsSelectedAccount(c, account.ID, account.Platform)

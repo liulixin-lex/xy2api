@@ -279,6 +279,10 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	if account.ProxyID != nil && account.Proxy != nil {
 		proxyURL = account.Proxy.URL()
 	}
+	if err := recheckUnifiedCatalogDispatch(ctx, account, upstreamReq); err != nil {
+		writeOpenAIResponsesFallbackError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+		return nil, err
+	}
 	resp, err := s.sendSchedHTTP(ctx, account, upstreamReq, proxyURL, body, stream, &schedCapture)
 	if err != nil {
 		schedCapture.finish(nil, err)

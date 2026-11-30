@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -100,8 +99,26 @@ func openAIResponsesBodyMayContainRegexLookaround(body []byte) bool {
 }
 
 func hasRegexLookaround(pattern string) bool {
-	return strings.Contains(pattern, "(?=") || strings.Contains(pattern, "(?!") ||
-		strings.Contains(pattern, "(?<=") || strings.Contains(pattern, "(?<!")
+	inClass := false
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '\\':
+			i++ // An escaped bracket or parenthesis is literal.
+		case '[':
+			inClass = true
+		case ']':
+			inClass = false
+		case '(':
+			if !inClass {
+				suffix := pattern[i+1:]
+				if strings.HasPrefix(suffix, "?=") || strings.HasPrefix(suffix, "?!") ||
+					strings.HasPrefix(suffix, "?<=") || strings.HasPrefix(suffix, "?<!") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 type openAIResponsesToolSchemaOptions struct {
@@ -665,11 +682,13 @@ func (p *openAIResponsesToolSchemaParser) syntaxError(message string) error {
 }
 
 func decodeOpenAIResponsesJSONString(raw []byte) (string, error) {
-	decoded, err := strconv.Unquote(string(raw))
-	if err != nil {
-		return "", err
+	// parseString has already validated the quoted token.
+	if bytes.IndexByte(raw, '\\') < 0 {
+		return string(raw[1 : len(raw)-1]), nil
 	}
-	return decoded, nil
+	var decoded string
+	err := json.Unmarshal(raw, &decoded)
+	return decoded, err
 }
 
 func openAIResponsesJSONStringEquals(raw []byte, want string) bool {

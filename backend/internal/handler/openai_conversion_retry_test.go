@@ -510,7 +510,7 @@ func TestConversionReplayDuplicateKeysAtDispatch(t *testing.T) {
 		name, fields, preserved string
 		duplicate               bool
 	}{
-		{"previous_response", `"input":"hello","previous_response_id":"","previous_response_id":""`, `"previous_response_id":"","previous_response_id":""`, true},
+		{"previous_response", `"input":"hello","previous_response_id":"","previous_response_id":""`, `"previous_response_id":""`, false},
 		{"conversation", `"input":"hello","conversation":null,"conversation":null`, `"conversation":null,"conversation":null`, true},
 		{"tools", `"input":"hello","tools":[],"tools":[]`, `"tools":[],"tools":[]`, true},
 		{"nested_tool", `"input":"hello","tools":[{"type":"function","name":"fixture","name":"fixture"}]`, `"name":"fixture","name":"fixture"`, true},

@@ -241,8 +241,15 @@ func (s *FailoverState) HandleFailoverError(
 	if failoverErr == nil || !failoverErr.ShouldRetryNextAccount() {
 		return FailoverExhausted
 	}
+	// Some forwarders preserve only the upstream HTTP headers. Carry the
+	// actual rate-limit floor into the existing wait, exclusion and budget gates.
+	if failoverErr.StatusCode == http.StatusTooManyRequests && failoverErr.UpstreamRecoveryHint == nil {
+		if hint, ok := resilience.ParseUpstreamRecoveryHint(failoverErr.ResponseHeaders, nil, time.Now()); ok {
+			failoverErr.UpstreamRecoveryHint = &hint
+		}
+	}
 	// xy2api resilience: one attempt budget per request (design §6).
-	if resilienceAttemptFailed(ctx, accountID, failoverErr) {
+	if resilienceAttemptFailed(ctx, accountID, failoverErr) || !resilience.StateFrom(ctx).LocalDispatchBudgetAvailable() {
 		return FailoverExhausted
 	}
 
@@ -269,6 +276,9 @@ func (s *FailoverState) HandleFailoverError(
 			return FailoverCanceled
 		}
 		if b := requestBudget(ctx); b != nil && !b.CanAttempt(time.Now()) {
+			return FailoverExhausted
+		}
+		if !sameAccountRetryDeadlineAllows(failoverErr) {
 			return FailoverExhausted
 		}
 		if hint, ok := resilience.StateFrom(ctx).AccountRetryNotBefore(accountID); ok && time.Now().Before(hint.NotBefore) {

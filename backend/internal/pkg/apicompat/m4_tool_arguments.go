@@ -2,7 +2,6 @@ package apicompat
 
 import (
 	"encoding/json"
-	"strings"
 )
 
 func bridgeOutputToolKind(name string, bridge *BridgeOptions, custom map[string]bool, search bool) string {
@@ -47,9 +46,6 @@ func validateBridgeBufferedTools(resp *ChatCompletionsResponse, bridge *BridgeOp
 		for _, call := range choice.Message.ToolCalls {
 			kind := bridgeOutputToolKind(call.Function.Name, bridge, custom, search)
 			arguments := call.Function.Arguments
-			if strings.TrimSpace(arguments) == "" && kind != "custom" {
-				arguments = "{}"
-			}
 			if err := validateBridgeToolArguments(kind, arguments, requireObject); err != nil {
 				return err
 			}
@@ -71,9 +67,6 @@ func validateBridgeStreamTools(state *ChatCompletionsToResponsesStreamState) err
 		}
 		kind := bridgeOutputToolKind(call.Function.Name, state.Bridge, state.CustomTools, state.ToolSearchDeclared)
 		arguments := call.Function.Arguments
-		if strings.TrimSpace(arguments) == "" && kind != "custom" {
-			arguments = "{}"
-		}
 		if err := validateBridgeToolArguments(kind, arguments, false); err != nil {
 			return err
 		}

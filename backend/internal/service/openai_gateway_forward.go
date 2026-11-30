@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/pkg/apicompat"
 	"github.com/liulixin-lex/xy2api/internal/pkg/logger"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai"
 	"github.com/liulixin-lex/xy2api/internal/pkg/openai_compat"
@@ -21,6 +22,10 @@ import (
 
 // Forward forwards request to OpenAI API
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (result *OpenAIForwardResult, forwardErr error) {
+	if err := s.CheckBackgroundAccount(c, account); err != nil {
+		WriteBackgroundError(c, err)
+		return nil, err
+	}
 	if request := openAICollabRequestFrom(ctx); request != nil {
 		request.gateway = s
 		defer request.sealSend()
@@ -112,6 +117,13 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if cacheControlErr != nil {
 		return nil, cacheControlErr
 	}
+	if normalized, changed, err := normalizeKnownToolSearchArguments(body); err != nil {
+		WriteTargetProtocolError(c, PreOutputProtocolResponses, http.StatusBadRequest, "invalid_request_error", "", "input", err.Error())
+		return nil, err
+	} else if changed {
+		body = normalized
+		resilience.RecordConversionNotices(ctx, apicompat.ConversionNotice{Field: "input.tool_search_call.arguments", Action: "map"})
+	}
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
 	if shouldForwardOpenAIResponsesViaRawChatCompletions(account) {
@@ -154,7 +166,19 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if normalized {
 		body = normalizedBody
 	}
+	if err := validateOpenAIHTTPParentRoute(ctx, c, account, body); err != nil {
+		return nil, err
+	}
 	legacyUsesNativeResponses := s.resolveUpstreamProtocolFor(ctx, account, APIProtocolResponses, upstreamRoutingModel(account, body, "")) == APIProtocolResponses
+	if IsManagedBackground(c) && !legacyUsesNativeResponses {
+		WriteBackgroundError(c, ErrBackgroundUnsupported)
+		return nil, ErrBackgroundUnsupported
+	}
+	if !legacyUsesNativeResponses && account.Platform != PlatformGrok {
+		if err := validateOpenAIResponsesBridgeState(c, body); err != nil {
+			return nil, err
+		}
+	}
 	legacyIngressBody, legacyIngressChanged, legacyIngressErr := normalizeResponsesLegacyIngressForTarget(body, legacyUsesNativeResponses, m7ConversionOptions(ctx))
 	if legacyIngressErr != nil {
 		return nil, legacyIngressErr
@@ -199,6 +223,10 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	wsDecision := s.getOpenAIWSProtocolResolver().Resolve(account)
 	// 仅允许 WS 入站请求走 WS 上游，避免出现 HTTP -> WS 协议混用。
 	wsDecision = resolveOpenAIWSDecisionByClientTransport(wsDecision, GetOpenAIClientTransport(c))
+	if IsManagedBackground(c) && wsDecision.Transport != OpenAIUpstreamTransportHTTPSSE {
+		WriteBackgroundError(c, ErrBackgroundUnsupported)
+		return nil, ErrBackgroundUnsupported
+	}
 	passthroughEnabled := account.IsOpenAIPassthroughEnabled()
 	compactPath := isOpenAIResponsesCompactPath(c)
 	if shouldFlattenOpenAIResponsesNamespaces(account, wsDecision.Transport, passthroughEnabled, compactPath) {
@@ -213,6 +241,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		keepToolCallNamespaces := shouldKeepOpenAIResponsesToolCallNamespaces(
 			account, wsDecision.Transport, passthroughEnabled, compactPath, body,
 		)
+		if !compactPath && legacyUsesNativeResponses && !shouldFlattenOpenAIResponsesNamespaces(account, wsDecision.Transport, passthroughEnabled, compactPath) {
+			keepToolCallNamespaces = keepToolCallNamespaces || authorizedHTTPParentKeepsNamespaces(ctx, account, body)
+		}
 		body, err = stripOpenAIResponsesInputNamespaces(body, keepToolCallNamespaces)
 		if err != nil {
 			setOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
@@ -876,6 +907,19 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		if err != nil {
 			return nil, err
 		}
+		if err := validateWSParentField(canonicalImageIntentBody); err != nil {
+			failure := NewHTTPContinuationOwnerMismatchError()
+			WriteHTTPContinuationError(c, account, failure)
+			return nil, failure
+		}
+		lane := s.replayLane(c, account, s.UpstreamCredentialVersion(account, token), body, canonicalImageIntentBody, "http-to-ws")
+		lane.model = upstreamModel
+		parent, parentErr := s.wsReplayParent(ctx, c, openAIWSReplayHistory{}, lane, openAIWSPayloadString(wsReqBody, "previous_response_id"))
+		if parentErr != nil {
+			failure := NewHTTPContinuationOwnerMismatchError()
+			WriteHTTPContinuationError(c, account, failure)
+			return nil, failure
+		}
 		_, hasPreviousResponseID := wsReqBody["previous_response_id"]
 		logOpenAIWSModeDebug(
 			"forward_start account_id=%d account_type=%s model=%s stream=%v has_previous_response_id=%v",
@@ -906,15 +950,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				)
 				return false
 			}
-			if HasFunctionCallOutput(wsReqBody) {
-				logOpenAIWSModeInfo(
-					"reconnect_prev_response_recovery_skip account_id=%d attempt=%d reason=has_function_call_output previous_response_id_present=true",
-					account.ID,
-					attempt,
-				)
+			if !parent.rebuildForwardRequest(wsReqBody) {
 				return false
 			}
-			delete(wsReqBody, "previous_response_id")
 			wsPrevResponseRecoveryTried = true
 			logOpenAIWSModeInfo(
 				"reconnect_prev_response_recovery account_id=%d attempt=%d action=drop_previous_response_id retry=1 previous_response_id=%s previous_response_id_kind=%s",
@@ -950,9 +988,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 			}
 			previousResponseID := openAIWSPayloadString(wsReqBody, "previous_response_id")
 			hasFunctionCallOutput := HasFunctionCallOutput(wsReqBody)
-			if previousResponseID != "" && !hasFunctionCallOutput {
-				delete(wsReqBody, "previous_response_id")
-			}
 			wsInvalidEncryptedContentRecoveryTried = true
 			logOpenAIWSModeInfo(
 				"reconnect_invalid_encrypted_content_recovery account_id=%d attempt=%d action=drop_encrypted_reasoning_items retry=1 previous_response_id_present=%v previous_response_id=%s previous_response_id_kind=%s has_function_call_output=%v dropped_previous_response_id=%v",
@@ -962,7 +997,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
 				normalizeOpenAIWSLogValue(ClassifyOpenAIPreviousResponseIDKind(previousResponseID)),
 				hasFunctionCallOutput,
-				previousResponseID != "" && !hasFunctionCallOutput,
+				false,
 			)
 			return true
 		}
@@ -988,6 +1023,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				attempt,
 				wsLastFailureReason,
 				&agentTaskRecoveryTried,
+				openAIWSReplayHistory{id: parent.id, items: parent.items, lane: lane},
 			)
 			if wsErr == nil {
 				break
@@ -1006,7 +1042,7 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				wsLastFailureReason = reason
 			}
 			// previous_response_not_found 说明续链锚点不可用：
-			// 对非 function_call_output 场景，允许一次“去掉 previous_response_id 后重放”。
+			// 只有该 WS lane 已证明完整的历史才能重建一次。
 			if reason == "previous_response_not_found" && recoverPrevResponseNotFound(attempt) {
 				continue
 			}
@@ -1219,9 +1255,22 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 
 		// Send request
+		if err := s.prepareBackgroundSend(c, account, upstreamReq); err != nil {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			WriteBackgroundError(c, err)
+			return nil, err
+		}
 		upstreamStart := time.Now()
 		if openAICollabRequestFrom(ctx) == nil {
 			beginOpenAICollabRestoration(c, false)
+		}
+		if err := prepareOpenAIParentDispatch(ctx, c, account, upstreamReq, true); err != nil {
+			if headerGuard != nil {
+				headerGuard.close()
+			}
+			return nil, err
 		}
 		resp, err := s.sendSchedHTTP(ctx, account, upstreamReq, proxyURL, body, reqStream, &schedCapture)
 		beginOpenAICollabRestoration(c, true)
@@ -1510,8 +1559,11 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 					return s.handleErrorResponse(ctx, compactResp, c, account, body, resolveOpenAIErrorSchedulingModel(billingModel, upstreamModel))
 				}
 				var failoverErr *UpstreamFailoverError
-				if streamResult == nil || !streamResult.clientSawOutput || errors.As(err, &failoverErr) {
+				if streamResult == nil || !streamResult.clientSawOutput && !streamResult.UsagePresent || errors.As(err, &failoverErr) {
 					return nil, err
+				}
+				if streamResult.UsagePresent && !streamResult.clientSawOutput && GatewayDeliveryFailed(c) {
+					resilience.StateFrom(ctx).ResolveUndeliveredWriteFailure()
 				}
 				// Keep metered usage after output without turning a failed attempt into success.
 				partialErr = err
@@ -1585,7 +1637,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 		if partialErr == nil {
 			webSearchReplay.succeeded()
-			s.bindHTTPResponseAccount(ctx, c, account, responseID)
+			if backgroundCanBindParent(c) {
+				s.bindHTTPResponseAccount(ctx, c, account, responseID)
+			}
 		}
 
 		// Extract and save Codex usage snapshot from response headers (for OAuth accounts).
@@ -1747,6 +1801,9 @@ func (s *OpenAIGatewayService) buildUpstreamRequestWithBody(ctx context.Context,
 
 	wire, err := ApplyGroupSystemPrompt(ctx, body, groupPromptProtocol)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := validateOpenAIHTTPParentRoute(ctx, c, account, wire, gjson.GetBytes(wire, "model").String()); err != nil {
 		return nil, nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(wire))
