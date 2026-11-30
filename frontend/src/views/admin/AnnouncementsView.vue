@@ -103,11 +103,11 @@
             </template>
             <template #cell-actions="{ row }">
               <div class="ld-ops">
-                <button v-if="canManage" type="button" class="ld-op" :aria-label="t('common.edit')" v-tip="t('common.edit')" data-test="ann-edit" @click.stop="openEditDialog(row)">
-                  <Icon name="edit" size="sm" />
+                <button v-if="canManage" type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="t('common.edit')" data-test="ann-edit" @click.stop="openEditDialog(row)">
+                  <Icon name="edit" size="sm" /><span class="cd-op__w">{{ t('common.edit') }}</span>
                 </button>
-                <button type="button" class="ld-op" :class="{ 'is-open': menu.open && menu.id === row.id }" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="menu.open && menu.id === row.id ? 'true' : 'false'" data-test="ann-more" @click.stop="openRowMenu(row, $event)">
-                  <Icon name="more" size="sm" />
+                <button type="button" class="ld-op cd-op--text cd-op--stack" :class="{ 'is-open': menu.open && menu.id === row.id }" :aria-label="t('admin.listDesk.moreActions')" aria-haspopup="menu" :aria-expanded="menu.open && menu.id === row.id ? 'true' : 'false'" data-test="ann-more" @click.stop="openRowMenu(row, $event)">
+                  <Icon name="more" size="sm" /><span class="cd-op__w">{{ t('common.more') }}</span>
                 </button>
               </div>
             </template>
@@ -267,7 +267,6 @@ import '@/components/desk/list/formDialog.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import { notifyModeHue } from '@/components/admin/commerceDesk/cdKinds'
 import { useTableViewport } from '@/composables/useTableViewport'
-import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
 import AnnouncementTargetingEditor from '@/components/admin/announcements/AnnouncementTargetingEditor.vue'

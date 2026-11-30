@@ -193,3 +193,34 @@
   background: none;
   font-weight: inherit;
 }
+
+/* Round 11 (P3), after the owner's reference: a code (a redeem or promo code) reads as a small mono tag on a soft
+   ground, the way a key is shown; and a row action is its icon with its word (编辑, 删除, 更多), lined up at the
+   row's end. On a phone the word folds away (the action keeps its name for assistive tech) so the frozen column stays
+   narrow. */
+.cd-code--pill .cd-code__t {
+  padding: 1px 7px;
+  border-radius: var(--r-tag, 6px);
+  background: var(--surface-recessed);
+  box-shadow: inset 0 0 0 1px var(--line);
+  line-height: 20px;
+}
+.ld-op.cd-op--text svg {
+  flex: none;
+}
+/* The reference's row action: the icon over its word, about as narrow as the icon alone, so a table that fitted 1440
+   with icon buttons still fits with the words. */
+.ld-op.cd-op--text.cd-op--stack {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  height: auto;
+  min-height: 36px;
+  padding: 3px 6px;
+  line-height: 14px;
+}
+@media (max-width: 767px) {
+  .ld-op.cd-op--text > .cd-op__w {
+    display: none;
+  }
+}

@@ -57,11 +57,11 @@
             </template>
             <template #cell-actions="{ row }">
               <div v-if="canEditPlans" class="ld-ops">
-                <button type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click="openPlanEdit(row)">
-                  <Icon name="edit" size="sm" />
+                <button type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click="openPlanEdit(row)">
+                  <Icon name="edit" size="sm" /><span class="cd-op__w">{{ t('common.edit') }}</span>
                 </button>
-                <button type="button" class="ld-op cd-op--danger" v-tip="t('common.delete')" :aria-label="`${t('common.delete')} ${row.name}`" data-test="row-delete" @click="confirmDeletePlan(row)">
-                  <Icon name="trash" size="sm" />
+                <button type="button" class="ld-op cd-op--text cd-op--stack cd-op--danger" :aria-label="`${t('common.delete')} ${row.name}`" data-test="row-delete" @click="confirmDeletePlan(row)">
+                  <Icon name="trash" size="sm" /><span class="cd-op__w">{{ t('common.delete') }}</span>
                 </button>
               </div>
               <CellEmpty v-else />
@@ -126,7 +126,6 @@ import '@/components/admin/commerceDesk/commerceDesk.css'
 import PlanEditDialog from './PlanEditDialog.vue'
 import PlanDrawer from './PlanDrawer.vue'
 import { currencySymbol } from '@/components/payment/currency'
-import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import { planUnit } from './planUnit'

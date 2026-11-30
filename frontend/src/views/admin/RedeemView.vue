@@ -131,7 +131,7 @@
                 </button>
               </div>
               <div v-else class="ld-c cd-wrap redeem-code">
-                <span class="cd-code">
+                <span class="cd-code cd-code--pill">
                   <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
                   <button
                     type="button"
@@ -189,11 +189,11 @@
 
             <template #cell-actions="{ row }">
               <div class="ld-ops">
-                <button v-if="canIssue" type="button" class="ld-op" v-tip="t('admin.redeemDesk.editTitle')" :aria-label="`${t('common.edit')} ${row.code}`" data-test="row-edit" @click="openDrawer(row, 'edit')">
-                  <Icon name="edit" size="sm" />
+                <button v-if="canIssue" type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="`${t('common.edit')} ${row.code}`" data-test="row-edit" @click="openDrawer(row, 'edit')">
+                  <Icon name="edit" size="sm" /><span class="cd-op__w">{{ t('common.edit') }}</span>
                 </button>
-                <button v-if="canManage && row.status === 'unused'" type="button" class="ld-op cd-op--danger" v-tip="t('common.delete')" :aria-label="`${t('common.delete')} ${row.code}`" data-test="row-delete" @click="handleDelete(row)">
-                  <Icon name="trash" size="sm" />
+                <button v-if="canManage && row.status === 'unused'" type="button" class="ld-op cd-op--text cd-op--stack cd-op--danger" :aria-label="`${t('common.delete')} ${row.code}`" data-test="row-delete" @click="handleDelete(row)">
+                  <Icon name="trash" size="sm" /><span class="cd-op__w">{{ t('common.delete') }}</span>
                 </button>
                 <CellEmpty v-if="!canIssue && !(canManage && row.status === 'unused')" />
               </div>
@@ -1194,10 +1194,12 @@ onUnmounted(() => {
 }
 /* The code's notes, the subscription's group and the user take more lines rather than widen the table. */
 .redeem-code {
-  --cd-wrap: 260px;
+  /* Review 11: 240 (from 260) and the value 180 (from 190) give back the room the type's tag and the worded actions
+     take, so the default columns still fit 1440 with the nav (a 32-character code wraps once either way). */
+  --cd-wrap: 240px;
 }
 .redeem-value {
-  --cd-wrap: 190px;
+  --cd-wrap: 180px;
 }
 .redeem-user {
   --cd-wrap: 180px;
