@@ -24,7 +24,7 @@
               <p class="pd-h">{{ t('affiliate.yourCode') }}<UiHint :text="tipsText" /></p>
               <div class="pd-copy">
                 <code class="pd-copy__v" data-test="affiliate-code">{{ detail.aff_code }}</code>
-                <button type="button" class="btn btn--secondary btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'code' }" data-test="affiliate-copy-code" @click="copyCode">
+                <button type="button" class="btn btn--ghost btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'code' }" data-test="affiliate-copy-code" @click="copyCode">
                   <Icon :name="copiedKey === 'code' ? 'check' : 'copy'" size="sm" />{{ copiedKey === 'code' ? t('common.copied') : t('affiliate.copyCode') }}
                 </button>
               </div>
@@ -33,7 +33,7 @@
               <p class="pd-h">{{ t('affiliate.inviteLink') }}</p>
               <div class="pd-copy">
                 <code class="pd-copy__v" data-test="affiliate-link">{{ inviteLink }}</code>
-                <button type="button" class="btn btn--secondary btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'link' }" data-test="affiliate-copy-link" @click="copyInviteLink">
+                <button type="button" class="btn btn--ghost btn--sm pd-copy__b" :class="{ 'is-done': copiedKey === 'link' }" data-test="affiliate-copy-link" @click="copyInviteLink">
                   <Icon :name="copiedKey === 'link' ? 'check' : 'copy'" size="sm" />{{ copiedKey === 'link' ? t('common.copied') : t('affiliate.copyLink') }}
                 </button>
               </div>

@@ -13,9 +13,10 @@
       @touchstart.passive="onBandTouchStart"
       @touchend="onBandTouchEnd"
     >
+      <!-- A cell names its moment only while the chart is read; at rest the range is the bar's, said once there (round 11
+           D2: "Today" in every cell repeated it) -->
       <template v-for="id in METRIC_ORDER" :key="`at-${id}`" #[`at-${id}`]>
         <span v-if="hover >= 0" class="num">{{ labels.full[hover] }}{{ hoverRow ? '' : ` · ${t('admin.insight.read.noData')}` }}</span>
-        <template v-else>{{ atLabel }}</template>
       </template>
       <template v-for="id in METRIC_ORDER" :key="`sub-${id}`" #[`sub-${id}`]>
         <span v-for="p in subParts[id]" :key="p.k" :class="{ 'is-static': p.dim }">{{ p.k }} <b>{{ p.v }}</b><span v-if="p.q" class="kpi__q">{{ p.q }}</span></span>
@@ -235,7 +236,6 @@ const kpiValues = computed(() => {
     dur: hasRequests.value ? (props.stats?.average_duration_ms ?? null) : null
   }
 })
-const atLabel = computed(() => (props.range === 'today' ? t('admin.insight.usage.kpi.today') : props.rangeText))
 const hasRequests = computed(() => known(props.stats?.total_requests) && (props.stats?.total_requests ?? 0) > 0)
 /** The average duration's speed tier: its figure takes the list's latency ink (userUsage.css). */
 const durSev = computed(() => {

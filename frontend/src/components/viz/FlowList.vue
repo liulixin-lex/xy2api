@@ -375,8 +375,14 @@ button.mrow:hover { background: var(--surface-hover); }
 .mrow.is-wrap .mrow__mt { display: none; }
 div.mrow.is-cut { cursor: help; }
 .mrow__pc { font-size: var(--fs-micro); color: var(--ink-3); text-align: right; white-space: nowrap; }
-.mrow__go { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--ink-4); transition: color var(--motion-fast); }
+.mrow__go { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--ink-4); transition: color var(--motion-fast), opacity var(--motion-fast); }
 .mrow__go svg { width: 12px; height: 12px; }
 button.mrow:hover .mrow__go, .mrow.is-on .mrow__go { color: var(--accent-ink); }
+/* Round 11 D2: with a mouse the glyph shows on the row under the pointer, the focused row and the row in force, not a
+   column of the same funnel down every row; its column keeps its width. Touch keeps it, there is no hover to find it. */
+@media (hover: hover) and (pointer: fine) {
+  .mrow__go { opacity: 0; }
+  button.mrow:hover .mrow__go, .mrow:focus-visible .mrow__go, .mrow.is-on .mrow__go, .mrow.is-hl .mrow__go { opacity: 1; }
+}
 :root[data-motion="reduce"] .flow.is-swap, :root[data-static] .flow.is-swap { animation: none; }
 </style>

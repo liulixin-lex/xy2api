@@ -83,6 +83,11 @@ describe('AffiliateView', () => {
     const code = wrapper.get('[data-test="affiliate-copy-code"]')
     const link = wrapper.get('[data-test="affiliate-copy-link"]')
     expect(code.text()).toBe('affiliate.copyCode')
+    // Round 11 D2: inside the value's framed field the copy is a ghost button, not a second framed box
+    for (const button of [code, link]) {
+      expect(button.classes()).toContain('btn--ghost')
+      expect(button.classes()).not.toContain('btn--secondary')
+    }
 
     await code.trigger('click')
     await flushPromises()
