@@ -87,6 +87,10 @@
      state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme. */
   border-radius: var(--r-ctl);
   --tip-ok: color-mix(in oklab, var(--ok) 70%, var(--ink-inverse));
+  /* A probe's slow or degraded check (review 11, G1 #9): the light mint of its block as the dot, the slow ink as the word,
+     both pulled toward the tip's text so they read on the tip in either theme (dot ≥ 3:1, word ≥ 4.5:1). */
+  --tip-slow: color-mix(in oklab, var(--slow-ink) 50%, var(--ink-inverse));
+  --tip-slow-dot: color-mix(in oklab, var(--slow) 60%, var(--ink-inverse));
   --tip-back: color-mix(in oklab, var(--warn) 70%, var(--ink-inverse));
   --tip-exempt: color-mix(in oklab, var(--color-status-exempt) 70%, var(--ink-inverse));
   --tip-error: color-mix(in oklab, var(--err) 70%, var(--ink-inverse));
@@ -162,6 +166,7 @@
 .sq-tip__sizer { height: 0; visibility: hidden; white-space: pre; }
 .sq-tip__grid--sized { margin-bottom: -5px; }
 .sq-tip__tone--ok { color: var(--tip-ok); }
+.sq-tip__tone--slow { color: var(--tip-slow); }
 .sq-tip__tone--back { color: var(--tip-back); }
 .sq-tip__tone--exempt { color: var(--tip-exempt); }
 .sq-tip__tone--error { color: var(--tip-error); }
@@ -179,6 +184,7 @@
 }
 .sq-tip__chip .sq-tip__dot { margin-right: 0; vertical-align: baseline; }
 .sq-tip__tone--observe .sq-tip__dot { background: var(--tip-observe); }
+.sq-tip__tone--slow .sq-tip__dot { background: var(--tip-slow-dot); }
 .sq-tip__tone--stopped .sq-tip__dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tip-stopped); }
 
 /* "失败" as a short status word next to a control (no underline, unlike a failing number). */

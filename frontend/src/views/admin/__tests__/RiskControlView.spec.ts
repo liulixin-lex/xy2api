@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { getActivePinia } from 'pinia'
 import { useAdminAccessStore } from '@/stores/adminAccess'
@@ -71,6 +71,8 @@ vi.mock('vue-i18n', async () => {
         if (key === 'admin.riskControl.preBlockAPIKeyLoadSummary') {
           return `同步并发 ${params?.active} / 可用 Key ${params?.available}，累计 ${params?.total} 次，worker：${params?.workerActive} / ${params?.workerTotal}`
         }
+        // The pager's range with its figures (the real pager, review 11 G1 #1)
+        if (key === 'pagination.range') return `${key} ${JSON.stringify(params)}`
         return key.replace(/\{(\w+)\}/g, (_, token) => String(params?.[token] ?? `{${token}}`))
       },
     }),
@@ -678,14 +680,16 @@ describe('RiskControlView runtime sheet (review 11)', () => {
     expect(wrapper.get('.rc-split').classes()).toContain('rc-split--keyless')
   })
 
-  // P3-03 on the records: a response with a size the select does not offer keeps the size asked for.
-  it('keeps the requested page size when the records come back with another', async () => {
+  // P3-03 on the records, then review 11 G1 #1: a response with another size (a server cap, a fixture) is the size the
+  // pager counts by (the pager offers it among its choices); the size asked for would put records out of reach.
+  it('pages by the size the records come back with, under the API cap', async () => {
     listLogs.mockResolvedValue({ items: [], total: 84, page: 1, page_size: 12, pages: 7 })
-    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true, Pagination: { props: ['pageSize'], template: '<div data-test="pager" :data-size="pageSize" />' } } } })
+    const wrapper = mount(RiskControlView, { global: { stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, Icon: true, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true, Pagination: { props: ['pageSize', 'maxPageSize'], template: '<div data-test="pager" :data-size="pageSize" :data-max="maxPageSize" />' } } } })
     await flushPromises()
-    const asked = listLogs.mock.calls[0][0].page_size
-    expect(asked).not.toBe(12)
-    expect(wrapper.get('[data-test="pager"]').attributes('data-size')).toBe(String(asked))
+    expect(listLogs.mock.calls[0][0].page_size).not.toBe(12)
+    const pager = wrapper.get('[data-test="pager"]')
+    expect(pager.attributes('data-size')).toBe('12')
+    expect(pager.attributes('data-max')).toBe('100')
   })
 
   it('breaks a category after its slash and an e-mail before its "@", never inside a word', async () => {
@@ -713,5 +717,76 @@ describe('RiskControlView colour source (review 11)', () => {
     const { resolve } = await import('node:path')
     const source = readFileSync(resolve(process.cwd(), 'src/views/admin/RiskControlView.vue'), 'utf8')
     expect(source.match(/\b(?:bg|text|border)-(?:gray|emerald|sky|violet|amber|rose|red|green)-\d{2,3}\b/g) ?? []).toEqual([])
+  })
+})
+
+// Review 11 (G1 #1): the records API serves at most 100 a page (content_moderation ListLogs). Asking for 200 brought
+// 100 back while the pager still counted 200 a page: "第 1–185 条", next disabled, the last 85 records out of reach.
+// Through the real pager and its real select: the largest size offered, then next until it stops, every record seen.
+describe('RiskControlView records paging under the API cap (review 11, G1 #1)', () => {
+  const API_CAP = 100
+  const TOTAL = 185
+  const record = (n: number) => ({
+    id: n, request_id: `req-${n}`, user_id: 1000 + n, user_email: `rec-${n}@example.test`, api_key_id: 3, api_key_name: 'k', group_id: 2, group_name: 'Alpha',
+    endpoint: '/v1/messages', provider: 'anthropic', model: 'claude-test', mode: 'pre_block', action: 'block', flagged: true, highest_category: 'harassment',
+    highest_score: 0.9, matched_keyword: '', category_scores: {}, threshold_snapshot: {}, input_excerpt: 'x', upstream_latency_ms: 1, error: '',
+    violation_count: 1, auto_banned: false, email_sent: false, user_status: 'active', queue_delay_ms: 0, created_at: '2026-11-28T01:11:00Z', engine_meta: null,
+  })
+  const ALL = Array.from({ length: TOTAL }, (_, i) => record(i + 1))
+  type AppWindow = Window & { __APP_CONFIG__?: Record<string, unknown> }
+
+  beforeEach(() => {
+    for (const fn of [getConfig, getStatus, listLogs, getGroups, getProxies]) fn.mockReset()
+    getConfig.mockResolvedValue(baseConfig())
+    getStatus.mockResolvedValue(runtimeStatus())
+    getGroups.mockResolvedValue([])
+    getProxies.mockResolvedValue([])
+    // The site offers 20, 100 and 200 a page; the API answers as the backend does: at most 100, and says so.
+    ;(window as AppWindow).__APP_CONFIG__ = { table_page_size_options: [20, 100, 200], table_default_page_size: 20 }
+    listLogs.mockImplementation(async (params: { page: number; page_size: number }) => {
+      const size = Math.min(params.page_size, API_CAP)
+      const start = (params.page - 1) * size
+      return { items: ALL.slice(start, start + size), total: TOTAL, page: params.page, page_size: size, pages: Math.ceil(TOTAL / size) }
+    })
+  })
+  afterEach(() => {
+    delete (window as AppWindow).__APP_CONFIG__
+    document.body.innerHTML = ''
+  })
+
+  const mountWithPager = () =>
+    mount(RiskControlView, {
+      attachTo: document.body,
+      global: { plugins: [getActivePinia()!], stubs: { AppLayout: AppLayoutStub, PageBar: PageBarStub, BaseDialog: BaseDialogStub, ModelWhitelistSelector: ModelWhitelistSelectorStub, ProxySelector: true } },
+    })
+  const shownRecords = (wrapper: VueWrapper) => wrapper.findAll('.rc-c-user .ld-c__p').map((cell) => cell.text())
+
+  it('reaches the last record from the real pager after picking its largest page size', async () => {
+    const wrapper = mountWithPager()
+    await flushPromises()
+    const pager = wrapper.get('.ld-pager')
+    // The per-page select (the wide row's): open it, take its largest choice.
+    await pager.get('.pager-wide .page-size-select .select-trigger').trigger('click')
+    const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+    const largest = options.reduce((a, b) => (Number(b.textContent) > Number(a.textContent) ? b : a))
+    largest.click()
+    await flushPromises()
+
+    const seen = new Set<string>()
+    const next = () => pager.get<HTMLButtonElement>('.pager-nav button[aria-label="pagination.next"]')
+    for (let guard = 0; guard < 10; guard++) {
+      shownRecords(wrapper).forEach((email) => seen.add(email))
+      const range = pager.get('[data-test="pagination-range"]').text()
+      expect(range).toContain('"total":"185"')
+      if (next().element.disabled) break
+      await next().trigger('click')
+      await flushPromises()
+    }
+    expect(seen.size).toBe(TOTAL)
+    expect(seen.has(`rec-${TOTAL}@example.test`)).toBe(true)
+    // The last page is the 85 records after the first 100, and the range says so.
+    expect(shownRecords(wrapper)).toHaveLength(TOTAL - API_CAP)
+    expect(pager.get('[data-test="pagination-range"]').text()).toContain('"from":"101","to":"185"')
+    wrapper.unmount()
   })
 })

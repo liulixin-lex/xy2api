@@ -72,9 +72,11 @@
             </div>
             <!-- Round 11 (A0 P2-03): on a phone a long description would take the frozen column over (a first row half a
                  screen tall, the status and prices out of step with it): a short one stays the second line, a long one
-                 is read whole in the name's tip (a tap, the keyboard, a hover), the mark after the name says it is there. -->
+                 is read whole in the name's tip (a tap, the keyboard, a hover), the mark after the name says it is there.
+                 That name is the tip's own control (data-stop, review 11 G1 #2): its tap reads the description and does not
+                 go on to open the row's drawer; the rest of the row, and a name with no tip, still open it. -->
             <div v-else class="max-w-[240px]">
-              <TableIdentityCell :primary="value" :secondary="phoneDescLine(row.description)" :full="phoneDescTip(row.description, value)">
+              <TableIdentityCell :primary="value" :secondary="phoneDescLine(row.description)" :full="phoneDescTip(row.description, value)" :data-stop="phoneDescTip(row.description, value) ? '' : undefined">
                 <template #primary>{{ value }}<Icon v-if="phoneDescTip(row.description, value)" name="infoCircle" size="xs" class="cv-desc-mark" aria-hidden="true" /></template>
               </TableIdentityCell>
             </div>

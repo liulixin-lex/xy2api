@@ -301,6 +301,7 @@
               :page="pagination.page"
               :total="pagination.total"
               :page-size="pagination.page_size"
+              :max-page-size="LOG_PAGE_SIZE_MAX"
               @update:page="onPageChange"
               @update:pageSize="onPageSizeChange"
             />
@@ -979,6 +980,12 @@ function engineDraftPayload(draft: EngineDraft): UpdateModerationEngineConfig {
   }
 }
 
+/**
+ * The most records a page of the risk log holds: the API's cap (content_moderation ListLogs serves at most 100). The
+ * pager offers no larger size, and the range and the paging go by the size the records come back with (review 11, G1 #1).
+ */
+const LOG_PAGE_SIZE_MAX = 100
+
 const pagination = reactive({
   page: 1,
   page_size: 20,
@@ -1595,7 +1602,7 @@ async function loadLogs() {
   try {
     const params = {
       page: pagination.page,
-      page_size: pagination.page_size,
+      page_size: Math.min(pagination.page_size, LOG_PAGE_SIZE_MAX),
       result: filters.result || undefined,
       group_id: filters.group_id || undefined,
       endpoint: filters.endpoint || undefined,
@@ -1608,7 +1615,9 @@ async function loadLogs() {
     logs.value = result.items
     pagination.total = result.total
     pagination.page = result.page
-    // The page size stays the one asked for (review 11, P3-03), so the per-page select keeps a value it offers.
+    // The size the records came back with: the range and the paging count it, not the size asked for (a server cap
+    // would leave the last records out of reach). The pager offers it among its choices (P3-03).
+    if (result.page_size > 0) pagination.page_size = result.page_size
     pagination.pages = result.pages
   } catch (err: unknown) {
     if (mine !== logsSeq) return

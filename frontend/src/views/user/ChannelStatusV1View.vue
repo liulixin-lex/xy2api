@@ -63,7 +63,12 @@ const loading = ref(false)
 const currentWindow = ref<MonitorWindow>('7d')
 const detailCache = reactive<Record<number, UserMonitorDetail>>({})
 const showDetail = ref(false)
-const detailTarget = ref<UserMonitorView | null>(null)
+/**
+ * The channel the detail is open for, by id: the detail reads it from the current list, so a refresh's new checks show
+ * in it as they do on its card (review 11, G1 #3); a channel gone from the list closes it.
+ */
+const detailId = ref<number | null>(null)
+const detailTarget = computed(() => (detailId.value === null ? null : items.value.find((it) => it.id === detailId.value) ?? null))
 const syncedAt = ref<Date | null>(null)
 
 let abortController: AbortController | null = null
@@ -161,14 +166,18 @@ async function handleWindowChange(value: MonitorWindow) {
 }
 
 function openDetail(row: UserMonitorView) {
-  detailTarget.value = row
+  detailId.value = row.id
   showDetail.value = true
 }
 
 function closeDetail() {
   showDetail.value = false
-  detailTarget.value = null
+  detailId.value = null
 }
+
+watch(detailTarget, (target) => {
+  if (!target && showDetail.value) closeDetail()
+})
 
 watch(items, () => {
   void ensureDetailsForWindow()
