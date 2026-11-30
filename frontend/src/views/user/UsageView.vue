@@ -34,220 +34,220 @@
     <!-- One sheet (round 11 A0 P1-04): the range's figures and trend, then its records, joined by a fading rule, not two
          boxes each with its own edge and shadow. -->
     <div class="uu-sheet">
-      <UserUsageInsight
-        :stats="usageStats"
-        :stats-failed="statsFailed"
-        :trend="trendData"
-        :yesterday="yesterdayTrend"
-        :range="rangeId"
-        :span="{ start: startDate, end: endDate }"
-        :gran="granularity"
-        :now="loadedAt"
-        :range-text="rangeText"
-        :models="requestedModelStats"
-        :models-loading="modelStatsLoading"
-        :groups="groupStats"
-        :endpoints="inboundEndpointStats"
-        :filters="{ model: filters.model, group_id: filters.group_id }"
-        :metric="insightMetric"
-        :mode="insightMode"
-        :roll="insightRoll"
-        @update:metric="setInsightMetric"
-        @update:gran="setGran"
-        @filter="filterFromInsight"
-        @retry-stats="loadStats"
-      />
+    <UserUsageInsight
+      :stats="usageStats"
+      :stats-failed="statsFailed"
+      :trend="trendData"
+      :yesterday="yesterdayTrend"
+      :range="rangeId"
+      :span="{ start: startDate, end: endDate }"
+      :gran="granularity"
+      :now="loadedAt"
+      :range-text="rangeText"
+      :models="requestedModelStats"
+      :models-loading="modelStatsLoading"
+      :groups="groupStats"
+      :endpoints="inboundEndpointStats"
+      :filters="{ model: filters.model, group_id: filters.group_id }"
+      :metric="insightMetric"
+      :mode="insightMode"
+      :roll="insightRoll"
+      @update:metric="setInsightMetric"
+      @update:gran="setGran"
+      @filter="filterFromInsight"
+      @retry-stats="loadStats"
+    />
 
-      <section ref="filtersRootRef" class="paper ux-list" data-testid="usage-list-paper">
-        <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
-        <!-- The tab's fields, defined once: in the bar's popover from 1024px, in the list's bottom sheet below it. Each
-             carries its filter's key (data-filter), so focus can move to the same field when the form changes. -->
-        <DefineFields>
-          <template v-if="activeTab === 'errors'">
-            <div data-filter="error_api_key_id">
-              <label class="input-label">{{ t('usage.errors.keyName') }}</label>
-              <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
-            </div>
-            <div data-filter="error_model">
-              <label class="input-label">{{ t('usage.errors.model') }}</label>
-              <Select
-                v-model="errorFilter.model"
-                :options="errorModelOptions"
-                searchable
-                creatable
-                clearable
-                :placeholder="t('usage.errors.modelPlaceholder')"
-                @change="applyErrorFilters"
-              />
-            </div>
-            <div data-filter="error_category">
-              <label class="input-label">{{ t('usage.errors.category') }}</label>
-              <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
-            </div>
-            <div data-filter="error_status_code">
-              <label class="input-label">{{ t('usage.errors.status') }}</label>
-              <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
-            </div>
-          </template>
-          <template v-else>
-            <div data-filter="api_key_id">
-              <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
-              <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="model">
-              <label class="input-label">{{ t('usage.model') }}</label>
-              <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
-            </div>
-            <div data-filter="group_id">
-              <label class="input-label">{{ t('admin.usage.group') }}</label>
-              <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
-            </div>
-            <div data-filter="request_type">
-              <label class="input-label">{{ t('usage.type') }}</label>
-              <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="native_compaction_v2">
-              <label class="input-label">{{ t('usage.compactionFilter') }}</label>
-              <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="billing_type" v-if="subscriptionFeatureEnabled">
-              <label class="input-label">{{ t('admin.usage.billingType') }}</label>
-              <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
-            </div>
-            <div data-filter="billing_mode">
-              <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
-              <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
-            </div>
-          </template>
-        </DefineFields>
+    <section ref="filtersRootRef" class="paper ux-list" data-testid="usage-list-paper">
+      <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
+      <!-- The tab's fields, defined once: in the bar's popover from 1024px, in the list's bottom sheet below it. Each
+           carries its filter's key (data-filter), so focus can move to the same field when the form changes. -->
+      <DefineFields>
+        <template v-if="activeTab === 'errors'">
+          <div data-filter="error_api_key_id">
+            <label class="input-label">{{ t('usage.errors.keyName') }}</label>
+            <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
+          </div>
+          <div data-filter="error_model">
+            <label class="input-label">{{ t('usage.errors.model') }}</label>
+            <Select
+              v-model="errorFilter.model"
+              :options="errorModelOptions"
+              searchable
+              creatable
+              clearable
+              :placeholder="t('usage.errors.modelPlaceholder')"
+              @change="applyErrorFilters"
+            />
+          </div>
+          <div data-filter="error_category">
+            <label class="input-label">{{ t('usage.errors.category') }}</label>
+            <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
+          </div>
+          <div data-filter="error_status_code">
+            <label class="input-label">{{ t('usage.errors.status') }}</label>
+            <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
+          </div>
+        </template>
+        <template v-else>
+          <div data-filter="api_key_id">
+            <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
+            <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="model">
+            <label class="input-label">{{ t('usage.model') }}</label>
+            <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
+          </div>
+          <div data-filter="group_id">
+            <label class="input-label">{{ t('admin.usage.group') }}</label>
+            <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
+          </div>
+          <div data-filter="request_type">
+            <label class="input-label">{{ t('usage.type') }}</label>
+            <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="native_compaction_v2">
+            <label class="input-label">{{ t('usage.compactionFilter') }}</label>
+            <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="billing_type" v-if="subscriptionFeatureEnabled">
+            <label class="input-label">{{ t('admin.usage.billingType') }}</label>
+            <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
+          </div>
+          <div data-filter="billing_mode">
+            <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
+            <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
+          </div>
+        </template>
+      </DefineFields>
 
-        <header class="ux-list__head">
-          <UiSegmented
-            v-if="errorViewEnabled"
-            class="ux-list__tabs"
-            :model-value="activeTab"
-            :options="detailTabs"
-            size="sm"
-            :aria-label="t('usage.tabs.usage')"
-            data-testid="usage-detail-tabs"
-            @update:model-value="($event as string) === 'errors' ? switchToErrors() : switchToUsage()"
+      <header class="ux-list__head">
+        <UiSegmented
+          v-if="errorViewEnabled"
+          class="ux-list__tabs"
+          :model-value="activeTab"
+          :options="detailTabs"
+          size="sm"
+          :aria-label="t('usage.tabs.usage')"
+          data-testid="usage-detail-tabs"
+          @update:model-value="($event as string) === 'errors' ? switchToErrors() : switchToUsage()"
+        />
+        <h2 v-else class="uu-list__title">{{ t('usage.tabs.usage') }}</h2>
+        <span v-if="!toolbarSheet" class="ux-list__info">
+          <span class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
+          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        </span>
+        <span v-if="!toolbarSheet" class="ux-list__tools">
+          <UsageColumnSettings
+            :columns="currentToggleableColumns"
+            :is-visible="isCurrentColumnVisible"
+            :at-default="currentColumnsAtDefault"
+            @toggle="toggleCurrentColumn"
+            @reset="resetCurrentColumns"
           />
-          <h2 v-else class="uu-list__title">{{ t('usage.tabs.usage') }}</h2>
-          <span v-if="!toolbarSheet" class="ux-list__info">
-            <span class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
-            <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
-          </span>
-          <span v-if="!toolbarSheet" class="ux-list__tools">
+        </span>
+      </header>
+
+      <!-- Below 1024px (mobile list plan; the fields are a long form): "Filters n" opens them in a bottom sheet (applied
+           at once), the chosen ones as removable tags; the count, columns and "more" (reset, export) on one row. -->
+      <div v-if="toolbarSheet" class="p-4 pt-2">
+        <TableToolbar filter-sheet sheet-below="desktop" :filter-count="filterTags.length" data-testid="usage-filters-phone" @clear-filters="clearAllFilters">
+          <template #sheet>
+            <div class="grid gap-4"><ReuseFields /></div>
+          </template>
+          <template #tags>
+            <UsageFilterTags :tags="filterTags" @remove="removeFilterTag" />
+          </template>
+          <template #info>
+            <span data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
+            <template v-if="hiddenSort">
+              <span class="table-toolbar__sep" aria-hidden="true">·</span>
+              <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
+            </template>
+          </template>
+          <template #actions>
             <UsageColumnSettings
+              variant="sheet"
               :columns="currentToggleableColumns"
               :is-visible="isCurrentColumnVisible"
               :at-default="currentColumnsAtDefault"
               @toggle="toggleCurrentColumn"
               @reset="resetCurrentColumns"
             />
-          </span>
-        </header>
+          </template>
+        </TableToolbar>
+      </div>
 
-        <!-- Below 1024px (mobile list plan; the fields are a long form): "Filters n" opens them in a bottom sheet (applied
-             at once), the chosen ones as removable tags; the count, columns and "more" (reset, export) on one row. -->
-        <div v-if="toolbarSheet" class="p-4 pt-2">
-          <TableToolbar filter-sheet sheet-below="desktop" :filter-count="filterTags.length" data-testid="usage-filters-phone" @clear-filters="clearAllFilters">
-            <template #sheet>
-              <div class="grid gap-4"><ReuseFields /></div>
-            </template>
-            <template #tags>
-              <UsageFilterTags :tags="filterTags" @remove="removeFilterTag" />
-            </template>
-            <template #info>
-              <span data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
-              <template v-if="hiddenSort">
-                <span class="table-toolbar__sep" aria-hidden="true">·</span>
-                <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
-              </template>
-            </template>
-            <template #actions>
-              <UsageColumnSettings
-                variant="sheet"
-                :columns="currentToggleableColumns"
-                :is-visible="isCurrentColumnVisible"
-                :at-default="currentColumnsAtDefault"
-                @toggle="toggleCurrentColumn"
-                @reset="resetCurrentColumns"
-              />
-            </template>
-          </TableToolbar>
+      <UiPopover
+        v-if="!toolbarSheet"
+        :open="filterOpen"
+        :anchor="filterAnchor"
+        placement="bottom-end"
+        padded
+        panel-class="uu-fpop"
+        :aria-label="t('common.filter')"
+        @update:open="(v: boolean) => (filterOpen = v)"
+      >
+        <div ref="filtersRowRef" class="uu-fpop__grid" data-testid="usage-filters-pop">
+          <ReuseFields />
         </div>
-
-        <UiPopover
-          v-if="!toolbarSheet"
-          :open="filterOpen"
-          :anchor="filterAnchor"
-          placement="bottom-end"
-          padded
-          panel-class="uu-fpop"
-          :aria-label="t('common.filter')"
-          @update:open="(v: boolean) => (filterOpen = v)"
-        >
-          <div ref="filtersRowRef" class="uu-fpop__grid" data-testid="usage-filters-pop">
-            <ReuseFields />
-          </div>
-          <div class="uu-fpop__foot">
-            <button type="button" class="btn btn-secondary" :disabled="!filterTags.length" @click="clearAllFilters">{{ t('common.reset') }}</button>
-          </div>
-        </UiPopover>
-
-        <!-- The export tasks sit flat on the list paper, a band above the table -->
-        <UsageExportTasks ref="exportPanel" scope="user" @busy="exporting = $event" />
-
-        <!-- overflow-clip, not hidden: the table's sticky header must follow the page scroll -->
-        <div v-show="activeTab === 'usage'" class="overflow-clip">
-          <UsageTable
-            flat
-            row-open
-            :row-class="usageRowClass"
-            :data="usageLogs"
-            :loading="loading"
-            :columns="visibleColumns"
-            :server-side-sort="true"
-            viewer="user"
-            :show-account-billing="false"
-            :show-upstream-endpoint="false"
-            :show-cache-hit-rate="appStore.cachedPublicSettings?.user_usage_cache_hit_rate_enabled === true"
-            :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
-            :sort="tableSort"
-            :scroll-label="t('usage.tabs.usage')"
-            @sort="handleSort"
-            @ipGeoBatchFailed="handleIpGeoBatchFailed"
-            @open="openRequest"
-          />
-          <Pagination
-            v-if="pagination.total > 0"
-            :page="pagination.page"
-            :total="pagination.total"
-            :page-size="pagination.page_size"
-            @update:page="handlePageChange"
-            @update:pageSize="handlePageSizeChange"
-          />
+        <div class="uu-fpop__foot">
+          <button type="button" class="btn btn-secondary" :disabled="!filterTags.length" @click="clearAllFilters">{{ t('common.reset') }}</button>
         </div>
+      </UiPopover>
 
-        <div v-if="errorViewEnabled" v-show="activeTab === 'errors'" class="uu-errors">
-          <UserErrorRequestsTable
-            :rows="errorRows"
-            :total="errorTotal"
-            :loading="errorLoading"
-            :page="errorPage"
-            :page-size="errorPageSize"
-            :visible-column-keys="errVisibleColumnKeys"
-            :sort-by="errorSortBy"
-            :sort-order="errorSortOrder"
-            :scroll-label="t('usage.tabs.errors')"
-            @sort="onErrorSort"
-            @update:page="onErrorPage"
-            @update:pageSize="onErrorPageSize"
-            @ipGeoBatchFailed="handleIpGeoBatchFailed"
-          />
-        </div>
-      </section>
+      <!-- The export tasks sit flat on the list paper, a band above the table -->
+      <UsageExportTasks ref="exportPanel" scope="user" @busy="exporting = $event" />
+
+      <!-- overflow-clip, not hidden: the table's sticky header must follow the page scroll -->
+      <div v-show="activeTab === 'usage'" class="overflow-clip">
+        <UsageTable
+          flat
+          row-open
+          :row-class="usageRowClass"
+          :data="usageLogs"
+          :loading="loading"
+          :columns="visibleColumns"
+          :server-side-sort="true"
+          viewer="user"
+          :show-account-billing="false"
+          :show-upstream-endpoint="false"
+          :show-cache-hit-rate="appStore.cachedPublicSettings?.user_usage_cache_hit_rate_enabled === true"
+          :show-token-speed="appStore.cachedPublicSettings?.user_usage_token_speed_enabled === true"
+          :sort="tableSort"
+          :scroll-label="t('usage.tabs.usage')"
+          @sort="handleSort"
+          @ipGeoBatchFailed="handleIpGeoBatchFailed"
+          @open="openRequest"
+        />
+        <Pagination
+          v-if="pagination.total > 0"
+          :page="pagination.page"
+          :total="pagination.total"
+          :page-size="pagination.page_size"
+          @update:page="handlePageChange"
+          @update:pageSize="handlePageSizeChange"
+        />
+      </div>
+
+      <div v-if="errorViewEnabled" v-show="activeTab === 'errors'" class="uu-errors">
+        <UserErrorRequestsTable
+          :rows="errorRows"
+          :total="errorTotal"
+          :loading="errorLoading"
+          :page="errorPage"
+          :page-size="errorPageSize"
+          :visible-column-keys="errVisibleColumnKeys"
+          :sort-by="errorSortBy"
+          :sort-order="errorSortOrder"
+          :scroll-label="t('usage.tabs.errors')"
+          @sort="onErrorSort"
+          @update:page="onErrorPage"
+          @update:pageSize="onErrorPageSize"
+          @ipGeoBatchFailed="handleIpGeoBatchFailed"
+        />
+      </div>
+    </section>
     </div>
 
     <UserRequestDrawer
