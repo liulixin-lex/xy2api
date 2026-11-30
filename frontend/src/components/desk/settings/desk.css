@@ -60,19 +60,39 @@
   max-width: 520px;
 }
 
-/* A block of fields belonging to one item (an endpoint, a provider, a document) */
+/* A block of fields belonging to one item (an endpoint, a provider, a document). Round 11 (after P3's settings page,
+   "one task, one sheet"): a block of the section's own sheet under a hairline that fades at both ends, not a bordered
+   box nested in the paper. A panel holding code or a table of its own (recessed, flush) and an editor being filled keep
+   their frame. */
 .set-panel {
   position: relative;
+  margin-top: 8px;
+  padding: 6px 0 4px;
+}
+.set-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 10%, var(--line-strong) 90%, transparent);
+  pointer-events: none;
+}
+.set-panel:is(.set-panel--recessed, .set-panel--flush, .set-editor) {
   margin-top: 12px;
   padding: 4px 16px 4px;
   border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: color-mix(in oklab, var(--surface-base) 60%, transparent);
 }
-.set-panel--recessed {
+.set-panel:is(.set-panel--recessed, .set-panel--flush, .set-editor)::after {
+  content: none;
+}
+.set-panel.set-panel--recessed {
   background: var(--surface-recessed);
 }
-.set-panel--flush {
+.set-panel.set-panel--flush {
   padding: 0;
 }
 .set-panel > .set-row:first-child::before,

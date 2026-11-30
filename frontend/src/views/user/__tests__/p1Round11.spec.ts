@@ -93,6 +93,15 @@ describe('one sheet per task (A0 P1-04, P1-06, P1-07)', () => {
     expect(read('views/user/MCPView.vue')).toMatch(/<SettingsDesk[^>]* sheet /)
   })
 
+  it('a settings panel is a block of its section’s sheet under a fading hairline; code, tables and editors keep a frame', () => {
+    const css = read('components/desk/settings/desk.css')
+    const base = rule(css, '.set-panel')
+    expect(base).not.toMatch(/border:/)
+    expect(base).toMatch(/padding: 6px 0 4px/)
+    expect(rule(css, '.set-panel::after')).toMatch(/linear-gradient\(90deg, transparent, var\(--line-strong\) 10%, var\(--line-strong\) 90%, transparent\)/)
+    expect(rule(css, '.set-panel:is(.set-panel--recessed, .set-panel--flush, .set-editor)')).toMatch(/border: 1px solid var\(--line\)/)
+  })
+
   it('no subscription is one light row with its action, and the bar’s button steps aside meanwhile (A0 P1-09)', () => {
     const view = read('views/user/SubscriptionsView.vue')
     expect(view).toMatch(/<UiButton v-if="!emptyLoaded"[^>]*data-test="subs-buy"/)
