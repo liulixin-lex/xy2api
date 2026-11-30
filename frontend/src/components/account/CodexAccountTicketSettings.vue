@@ -45,7 +45,7 @@
         <p v-else class="text-amber-700 dark:text-amber-300">{{ t('admin.accounts.stateTicket.globalPoolMissing') }}</p>
         <p><a href="/admin/settings?tab=gateway" target="_blank" rel="noopener noreferrer" class="font-medium underline">{{ t('admin.accounts.stateTicket.gatewaySettings') }}</a></p>
       </div>
-      <div v-if="!isOperator" data-testid="codex-account-ticket-manual-proxy">
+      <div class="afd-row" v-if="!isOperator" data-testid="codex-account-ticket-manual-proxy">
         <label :for="`state-manual-proxy-${accountId}`" class="input-label">{{ t('admin.accounts.stateTicket.manualProxy') }}</label>
         <select :id="`state-manual-proxy-${accountId}`" v-model="selectedProxy" class="input w-full text-sm" :disabled="busy">
           <option value="">{{ t('admin.accounts.stateTicket.autoProxy') }}</option>

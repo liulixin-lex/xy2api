@@ -183,11 +183,11 @@ defineExpose({ focusSearch: () => searchRef.value?.focus() })
 .acct-tools {
   --cell-pad-x: 20px;
   display: flex;
-  min-height: 52px;
+  min-height: 48px;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 10px;
-  padding: 10px var(--cell-pad-x);
+  padding: 8px var(--cell-pad-x);
   border-bottom: 1px solid var(--line);
 }
 .acct-search {

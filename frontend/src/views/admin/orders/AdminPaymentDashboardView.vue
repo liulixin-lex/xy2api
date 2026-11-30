@@ -57,7 +57,7 @@
               <span class="pd-methods__name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
               <HBar class="pd-methods__bar" :value="method.share" :max="1" color="var(--m-cost)" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
               <span class="pd-methods__v num">
-                <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt">{{ money(currency, amount) }}</span>
+                <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt amt-paid">{{ money(currency, amount) }}</span>
                 <span class="pd-methods__n">{{ t('admin.payDesk.ordersN', { n: method.count.toLocaleString() }) }}</span>
               </span>
             </li>
@@ -103,11 +103,11 @@ import AreaChart from '@/components/viz/AreaChart.vue'
 import HBar from '@/components/viz/HBar.vue'
 import RankBars, { type RankItem } from '@/components/viz/RankBars.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
-import { currencies, dayStart, daySeries, money, moneyHero, otherAmounts } from './paymentDashboard'
+import { chartGridStep, countAxis, currencies, dayStart, daySeries, money, moneyAxis, moneyChip, moneyHero, otherAmounts } from './paymentDashboard'
 
 type PayMetric = 'revenue' | 'orders'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const appStore = useAppStore()
 const phone = usePhoneViewport()
 
@@ -147,8 +147,12 @@ const series = computed<DailyPaymentStats[]>(() => stats.value?.daily_series ?? 
 const chartData = computed<AreaChartData>(() => {
   const list = series.value
   const isRevenue = metric.value === 'revenue'
+  const values = daySeries(list, isRevenue ? lead.value : 'count')
+  const overlays = isRevenue ? allCurrencies.value.slice(1).map((c) => ({ values: daySeries(list, c), dash: true, color: 'var(--ink-3)' })) : []
+  // The labels' decimals follow the grid step, so neighbouring lines never read the same (review 10 #4: cents read "$0").
+  const step = chartGridStep([values, ...overlays.map((o) => o.values)])
   return {
-    values: daySeries(list, isRevenue ? lead.value : 'count'),
+    values,
     times: list.map((d) => dayStart(d.date)),
     bucketMs: 86400000,
     labels: list.map((d) => d.date),
@@ -156,8 +160,9 @@ const chartData = computed<AreaChartData>(() => {
     slots: list.length,
     unit: 'day',
     maxTicks: phone.value ? 5 : 10,
-    overlays: isRevenue ? allCurrencies.value.slice(1).map((c) => ({ values: daySeries(list, c), dash: true, color: 'var(--ink-3)' })) : [],
-    fmtY: (v: number) => (isRevenue ? money(lead.value, v) : Math.round(v).toLocaleString()),
+    overlays,
+    fmtY: (v: number) => (isRevenue ? moneyAxis(lead.value, v, locale.value, step) : countAxis(v, locale.value)),
+    fmtChip: (v: number) => (isRevenue ? moneyChip(lead.value, v) : Math.round(v).toLocaleString()),
     ariaLabel: t('payment.admin.dailyRevenue')
   }
 })
@@ -215,6 +220,7 @@ onMounted(() => loadDashboard())
 <style scoped>
 .pd {
   position: relative;
+  container-type: inline-size;
 }
 .pd-trend {
   border-top: 1px solid var(--line);
@@ -320,9 +326,20 @@ onMounted(() => loadDashboard())
     border-left: 0;
   }
 }
-@media (max-width: 767px) {
+/* The band: each cell at least as wide as its figure (a nine-figure revenue keeps every digit and its cents), the room
+   left shared; four across while the paper holds them, two by two, then one under another. No sparklines here, so
+   no air under the figures either. */
+.pd :deep(.pd-kpis) {
+  grid-template-columns: repeat(4, minmax(max-content, 1fr)) !important;
+}
+@container (max-width: 1119px) {
   .pd :deep(.pd-kpis) {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@container (max-width: 559px) {
+  .pd :deep(.pd-kpis) {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
 </style>

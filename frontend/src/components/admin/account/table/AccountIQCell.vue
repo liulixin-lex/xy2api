@@ -115,7 +115,7 @@ function tipCard(): TipCard {
   min-width: 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 4px;
   padding: 0;
   border: 0;
   border-radius: var(--r-ctl);
@@ -127,14 +127,15 @@ function tipCard(): TipCard {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-/* A verdict pill (prototype): the status dot, the word in its status ink, the model after "·". Never cut: the model's
-   short name is at most a word ("Astra"), the full name is in the tip card. */
+/* A verdict pill (prototype): the status dot, the word in its status ink, then the model in the body ink (round 10: the
+   two inks set them apart, without a "·"; two pills fit the 60px row). Never cut: the model's short name is at most a
+   word ("Astra"), the full name is in the tip card. */
 .iq-pill {
   display: inline-flex;
-  height: 22px;
+  height: 20px;
   align-items: center;
   gap: 5px;
-  padding: 0 9px 0 7px;
+  padding: 0 8px 0 7px;
   border-radius: var(--r-round);
   background: var(--ok-soft);
   color: var(--ok-ink);
@@ -156,11 +157,6 @@ function tipCard(): TipCard {
 }
 .iq__m {
   color: var(--ink-1);
-}
-.iq__m::before {
-  content: '·';
-  margin-right: 4px;
-  color: var(--ink-3);
 }
 .iq-pill[data-tone='err'] {
   background: var(--err-soft);

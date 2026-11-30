@@ -1022,7 +1022,7 @@
                       <input
                         v-model="registrationEmailSuffixWhitelistDraft"
                         type="text"
-                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-gray-400 dark:text-white dark:placeholder:text-gray-500"
+                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-white"
                         :placeholder="
                           t(
                             'admin.settings.registration.emailSuffixWhitelistPlaceholder',
@@ -1086,11 +1086,13 @@
                   </p>
               </SettingsRow>
 
-              <!-- Passkey sign-in: the switch, and under it what the deployment has configured -->
+              <!-- Passkey sign-in: the switch, and under it what the deployment has configured (on a narrow sheet the
+                   switch and its paragraphs go under the label as a whole: SettingsRow). -->
               <SettingsRow
                 :label='t("admin.settings.security.passkey")'
                 :hint='t("admin.settings.security.passkeyHint")'
                 control="switch"
+                class="set-passkey"
                 data-testid="passkey-settings"
               >
                 <Toggle
@@ -1190,7 +1192,7 @@
                         v-model="forwardedClientIpHeaderDraft"
                         data-testid="forwarded-client-ip-headers-input"
                         type="text"
-                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-gray-400 dark:text-white dark:placeholder:text-gray-500"
+                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-white"
                         :placeholder="t('admin.settings.apiKeyAcl.forwardedClientIpHeadersPlaceholder')"
                         @keydown="handleForwardedClientIpHeaderKeydown"
                         @blur="commitForwardedClientIpHeaderDraft"
@@ -3463,7 +3465,7 @@
                   >
                     <SettingsRow :label="platform" :hint='t( "admin.settings.scheduling.accountSchedulingThresholdsRangeHint", )'>
                       <span
-                        class="rounded bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                        class="rounded bg-gray-100 px-2 py-0.5 text-[12px] font-medium text-gray-600 dark:bg-dark-700 dark:text-gray-300"
                       >
                         %
                       </span>
@@ -5178,7 +5180,7 @@
                           {{ entry.aff_code }}
                           <span
                             v-if="entry.aff_code_custom"
-                            class="ml-1 inline-block rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
+                            class="ml-1 inline-block rounded bg-primary-100 px-1.5 py-0.5 text-[12px] font-medium text-primary-700 dark:bg-primary-900/30 dark:text-primary-300"
                           >{{ t('admin.settings.features.affiliate.customUsers.customBadge') }}</span>
                         </td>
                         <td class="px-3 py-2 text-sm">
@@ -5579,7 +5581,7 @@
                         :class="[
                           'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                           form.payment_cancel_rate_limit_enabled
-                            ? 'bg-primary-500'
+                            ? 'switch-on'
                             : 'bg-gray-300 dark:bg-dark-600',
                         ]"
                         @click="
@@ -5666,7 +5668,7 @@
                         :class="[
                           'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                           form.payment_alipay_force_qrcode
-                            ? 'bg-primary-500'
+                            ? 'switch-on'
                             : 'bg-gray-300 dark:bg-dark-600',
                         ]"
                         @click="
@@ -5695,7 +5697,7 @@
                         :class="[
                           'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
                           form.payment_alipay_mobile_precreate_deep_link
-                            ? 'bg-primary-500'
+                            ? 'switch-on'
                             : 'bg-gray-300 dark:bg-dark-600',
                         ]"
                         @click="
@@ -5729,7 +5731,7 @@
                       :class="[
                         'rounded-lg border px-3 py-1.5 text-sm font-medium transition-all',
                         isPaymentTypeEnabled(pt.value)
-                          ? 'border-primary-500 bg-primary-500 text-white shadow-sm'
+                          ? 'border-[var(--brand)] bg-[var(--brand)] text-[var(--on-brand)] shadow-sm'
                           : 'border-gray-300 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-300 dark:hover:border-dark-500',
                       ]"
                     >
@@ -6054,7 +6056,7 @@
                         class="sr-only peer"
                       />
                       <div
-                        class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:after:border-gray-500 peer-checked:bg-primary-600"
+                        class="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:after:border-gray-500 peer-checked:switch-on"
                       ></div>
                     </label>
                     <input
@@ -10407,6 +10409,16 @@ watch(
 </script>
 
 <style scoped>
+/* The deployment's state: the dot stays beside its words, which wrap after it (not the dot alone on a line). */
+.set-passkey :deep(.set-kv__state) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0 8px;
+}
+.set-passkey :deep(.set-kv__state > .status-dot) {
+  margin-top: 0.5lh;
+  translate: 0 -50%;
+}
 @reference "../../style.css";
 
 .default-sub-group-select :deep(.select-trigger) {

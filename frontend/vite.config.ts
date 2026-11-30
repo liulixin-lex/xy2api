@@ -2,6 +2,7 @@ import { defineConfig, loadEnv, Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
 import { resolve } from 'path'
+import { sortableTouchGuard } from './vite-plugins/sortableTouchGuard'
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -89,8 +90,12 @@ export default defineConfig(({ mode }) => {
       checker({
         vueTsc: true
       }),
-      injectPublicSettings(backendUrl)
+      injectPublicSettings(backendUrl),
+      // SortableJS's document-wide non-passive touchmove → on each sortable list (vite-plugins/sortableTouchGuard.ts)
+      sortableTouchGuard()
     ],
+  // Served from node_modules in dev too (not pre-bundled), so the plugin above applies there as in the build.
+  optimizeDeps: { exclude: ['vue-draggable-plus'] },
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, 'src'),
@@ -103,6 +108,12 @@ export default defineConfig(({ mode }) => {
   build: {
     outDir: '../backend/internal/web/dist',
     emptyOutDir: true,
+    // CSS is minified with lightningcss. Its default target (baseline widely available, Firefox 104) predates
+    // :has(), so on minify it rewrites every selector list that holds a :has(): a list where every selector has one
+    // is wrapped in :is() (raising each selector to the list's highest specificity), and a mixed list is split into
+    // separate rules (changing their order). Either way production cascades differently from dev. Every browser
+    // that runs this console supports :has(), so target those versions and keep selectors as written.
+    cssTarget: ['chrome111', 'edge111', 'firefox121', 'safari16.4'],
     rolldownOptions: {
       output: {
         /**

@@ -447,7 +447,7 @@
 .set-check-group input[type='radio'],
 .set-desk input[type='checkbox']:not(.sr-only),
 .set-desk input[type='radio']:not(.sr-only) {
-  accent-color: var(--ink-1);
+  accent-color: var(--brand);
 }
 
 
@@ -461,7 +461,7 @@
   padding-top: 10px;
 }
 .set-block + .set-block,
-.set-blocks > * + * {
+.set-blocks > :not(:first-child) {
   margin-top: 10px;
 }
 /* A block's first row names the block: primary ink, the weight of a sub-heading */
@@ -923,7 +923,7 @@
 }
 .set-range input[type='range'] {
   flex: 1;
-  accent-color: var(--ink-1);
+  accent-color: var(--brand);
 }
 .set-range__v {
   min-width: 44px;
@@ -958,8 +958,13 @@ textarea.set-autogrow {
 :where(.set-desk) :is(.text-green-300, .dark\:text-green-300, .text-green-400, .dark\:text-green-400, .text-green-500, .dark\:text-green-500, .text-green-600, .dark\:text-green-600, .text-green-700, .dark\:text-green-700, .text-green-800, .dark\:text-green-800, .text-emerald-300, .dark\:text-emerald-300, .text-emerald-400, .dark\:text-emerald-400, .text-emerald-500, .dark\:text-emerald-500, .text-emerald-600, .dark\:text-emerald-600, .text-emerald-700, .dark\:text-emerald-700, .text-emerald-800, .dark\:text-emerald-800, .text-teal-300, .dark\:text-teal-300, .text-teal-400, .dark\:text-teal-400, .text-teal-500, .dark\:text-teal-500, .text-teal-600, .dark\:text-teal-600, .text-teal-700, .dark\:text-teal-700, .text-teal-800, .dark\:text-teal-800) {
   color: var(--ok-ink);
 }
-:where(.set-desk) :is(.text-sky-300, .dark\:text-sky-300, .text-sky-400, .dark\:text-sky-400, .text-sky-500, .dark\:text-sky-500, .text-sky-600, .dark\:text-sky-600, .text-sky-700, .dark\:text-sky-700, .text-sky-800, .dark\:text-sky-800, .text-blue-300, .dark\:text-blue-300, .text-blue-400, .dark\:text-blue-400, .text-blue-500, .dark\:text-blue-500, .text-blue-600, .dark\:text-blue-600, .text-blue-700, .dark\:text-blue-700, .text-blue-800, .dark\:text-blue-800, .text-indigo-300, .dark\:text-indigo-300, .text-indigo-400, .dark\:text-indigo-400, .text-indigo-500, .dark\:text-indigo-500, .text-indigo-600, .dark\:text-indigo-600, .text-indigo-700, .dark\:text-indigo-700, .text-indigo-800, .dark\:text-indigo-800) {
-  color: var(--ink-2);
+/* Round 10: sky words are information (the theme's --info); blue and indigo words in this markup are links, in the
+   brand orange's ink. */
+:where(.set-desk) :is(.text-sky-300, .dark\:text-sky-300, .text-sky-400, .dark\:text-sky-400, .text-sky-500, .dark\:text-sky-500, .text-sky-600, .dark\:text-sky-600, .text-sky-700, .dark\:text-sky-700, .text-sky-800, .dark\:text-sky-800) {
+  color: var(--info-ink);
+}
+:where(.set-desk) :is(.text-blue-300, .dark\:text-blue-300, .text-blue-400, .dark\:text-blue-400, .text-blue-500, .dark\:text-blue-500, .text-blue-600, .dark\:text-blue-600, .text-blue-700, .dark\:text-blue-700, .text-blue-800, .dark\:text-blue-800, .text-indigo-300, .dark\:text-indigo-300, .text-indigo-400, .dark\:text-indigo-400, .text-indigo-500, .dark\:text-indigo-500, .text-indigo-600, .dark\:text-indigo-600, .text-indigo-700, .dark\:text-indigo-700, .text-indigo-800, .dark\:text-indigo-800) {
+  color: var(--brand-ink);
 }
 :where(.set-desk) :is(.bg-red-50, .dark\:bg-red-50, .bg-red-100, .dark\:bg-red-100, .bg-red-900\/10, .dark\:bg-red-900\/10, .bg-red-900\/20, .dark\:bg-red-900\/20, .bg-red-900\/30, .dark\:bg-red-900\/30, .bg-red-900\/40, .dark\:bg-red-900\/40, .bg-red-950\/30, .dark\:bg-red-950\/30, .bg-red-950\/40, .dark\:bg-red-950\/40, .bg-rose-50, .dark\:bg-rose-50, .bg-rose-100, .dark\:bg-rose-100, .bg-rose-900\/10, .dark\:bg-rose-900\/10, .bg-rose-900\/20, .dark\:bg-rose-900\/20, .bg-rose-900\/30, .dark\:bg-rose-900\/30, .bg-rose-900\/40, .dark\:bg-rose-900\/40, .bg-rose-950\/30, .dark\:bg-rose-950\/30, .bg-rose-950\/40, .dark\:bg-rose-950\/40) {
   background-color: var(--err-soft);
@@ -971,7 +976,7 @@ textarea.set-autogrow {
   background-color: var(--ok-soft);
 }
 :where(.set-desk) :is(.bg-sky-50, .dark\:bg-sky-50, .bg-sky-100, .dark\:bg-sky-100, .bg-sky-900\/10, .dark\:bg-sky-900\/10, .bg-sky-900\/20, .dark\:bg-sky-900\/20, .bg-sky-900\/30, .dark\:bg-sky-900\/30, .bg-sky-900\/40, .dark\:bg-sky-900\/40, .bg-sky-950\/30, .dark\:bg-sky-950\/30, .bg-sky-950\/40, .dark\:bg-sky-950\/40, .bg-blue-50, .dark\:bg-blue-50, .bg-blue-100, .dark\:bg-blue-100, .bg-blue-900\/10, .dark\:bg-blue-900\/10, .bg-blue-900\/20, .dark\:bg-blue-900\/20, .bg-blue-900\/30, .dark\:bg-blue-900\/30, .bg-blue-900\/40, .dark\:bg-blue-900\/40, .bg-blue-950\/30, .dark\:bg-blue-950\/30, .bg-blue-950\/40, .dark\:bg-blue-950\/40, .bg-indigo-50, .dark\:bg-indigo-50, .bg-indigo-100, .dark\:bg-indigo-100, .bg-indigo-900\/10, .dark\:bg-indigo-900\/10, .bg-indigo-900\/20, .dark\:bg-indigo-900\/20, .bg-indigo-900\/30, .dark\:bg-indigo-900\/30, .bg-indigo-900\/40, .dark\:bg-indigo-900\/40, .bg-indigo-950\/30, .dark\:bg-indigo-950\/30, .bg-indigo-950\/40, .dark\:bg-indigo-950\/40) {
-  background-color: var(--surface-recessed);
+  background-color: var(--info-soft);
 }
 :where(.set-desk) :is(.border-red-200, .dark\:border-red-200, .border-red-300, .dark\:border-red-300, .border-red-700, .dark\:border-red-700, .border-red-800, .dark\:border-red-800, .border-red-900, .dark\:border-red-900, .border-red-800\/60, .dark\:border-red-800\/60, .border-red-900\/40, .dark\:border-red-900\/40, .border-red-900\/60, .dark\:border-red-900\/60, .border-rose-200, .dark\:border-rose-200, .border-rose-300, .dark\:border-rose-300, .border-rose-700, .dark\:border-rose-700, .border-rose-800, .dark\:border-rose-800, .border-rose-900, .dark\:border-rose-900, .border-rose-800\/60, .dark\:border-rose-800\/60, .border-rose-900\/40, .dark\:border-rose-900\/40, .border-rose-900\/60, .dark\:border-rose-900\/60, .border-amber-200, .dark\:border-amber-200, .border-amber-300, .dark\:border-amber-300, .border-amber-700, .dark\:border-amber-700, .border-amber-800, .dark\:border-amber-800, .border-amber-900, .dark\:border-amber-900, .border-amber-800\/60, .dark\:border-amber-800\/60, .border-amber-900\/40, .dark\:border-amber-900\/40, .border-amber-900\/60, .dark\:border-amber-900\/60, .border-yellow-200, .dark\:border-yellow-200, .border-yellow-300, .dark\:border-yellow-300, .border-yellow-700, .dark\:border-yellow-700, .border-yellow-800, .dark\:border-yellow-800, .border-yellow-900, .dark\:border-yellow-900, .border-yellow-800\/60, .dark\:border-yellow-800\/60, .border-yellow-900\/40, .dark\:border-yellow-900\/40, .border-yellow-900\/60, .dark\:border-yellow-900\/60, .border-orange-200, .dark\:border-orange-200, .border-orange-300, .dark\:border-orange-300, .border-orange-700, .dark\:border-orange-700, .border-orange-800, .dark\:border-orange-800, .border-orange-900, .dark\:border-orange-900, .border-orange-800\/60, .dark\:border-orange-800\/60, .border-orange-900\/40, .dark\:border-orange-900\/40, .border-orange-900\/60, .dark\:border-orange-900\/60, .border-green-200, .dark\:border-green-200, .border-green-300, .dark\:border-green-300, .border-green-700, .dark\:border-green-700, .border-green-800, .dark\:border-green-800, .border-green-900, .dark\:border-green-900, .border-green-800\/60, .dark\:border-green-800\/60, .border-green-900\/40, .dark\:border-green-900\/40, .border-green-900\/60, .dark\:border-green-900\/60, .border-emerald-200, .dark\:border-emerald-200, .border-emerald-300, .dark\:border-emerald-300, .border-emerald-700, .dark\:border-emerald-700, .border-emerald-800, .dark\:border-emerald-800, .border-emerald-900, .dark\:border-emerald-900, .border-emerald-800\/60, .dark\:border-emerald-800\/60, .border-emerald-900\/40, .dark\:border-emerald-900\/40, .border-emerald-900\/60, .dark\:border-emerald-900\/60, .border-teal-200, .dark\:border-teal-200, .border-teal-300, .dark\:border-teal-300, .border-teal-700, .dark\:border-teal-700, .border-teal-800, .dark\:border-teal-800, .border-teal-900, .dark\:border-teal-900, .border-teal-800\/60, .dark\:border-teal-800\/60, .border-teal-900\/40, .dark\:border-teal-900\/40, .border-teal-900\/60, .dark\:border-teal-900\/60, .border-sky-200, .dark\:border-sky-200, .border-sky-300, .dark\:border-sky-300, .border-sky-700, .dark\:border-sky-700, .border-sky-800, .dark\:border-sky-800, .border-sky-900, .dark\:border-sky-900, .border-sky-800\/60, .dark\:border-sky-800\/60, .border-sky-900\/40, .dark\:border-sky-900\/40, .border-sky-900\/60, .dark\:border-sky-900\/60, .border-blue-200, .dark\:border-blue-200, .border-blue-300, .dark\:border-blue-300, .border-blue-700, .dark\:border-blue-700, .border-blue-800, .dark\:border-blue-800, .border-blue-900, .dark\:border-blue-900, .border-blue-800\/60, .dark\:border-blue-800\/60, .border-blue-900\/40, .dark\:border-blue-900\/40, .border-blue-900\/60, .dark\:border-blue-900\/60, .border-indigo-200, .dark\:border-indigo-200, .border-indigo-300, .dark\:border-indigo-300, .border-indigo-700, .dark\:border-indigo-700, .border-indigo-800, .dark\:border-indigo-800, .border-indigo-900, .dark\:border-indigo-900, .border-indigo-800\/60, .dark\:border-indigo-800\/60, .border-indigo-900\/40, .dark\:border-indigo-900\/40, .border-indigo-900\/60, .dark\:border-indigo-900\/60) {
   border-color: var(--line);

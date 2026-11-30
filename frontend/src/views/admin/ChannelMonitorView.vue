@@ -562,7 +562,7 @@ onUnmounted(() => {
   gap: 6px;
 }
 .cm-name {
-  max-width: 280px;
+  max-width: 280px; /* wraps inside (listDesk .ld-c) */
 }
 .cm-switch {
   display: inline-flex;

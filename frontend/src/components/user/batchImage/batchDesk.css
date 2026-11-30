@@ -259,7 +259,7 @@
 .bd-item__id {
   color: var(--ink-1);
   font-family: var(--tp-code, var(--font-mono));
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .bd-item.is-recovered .bd-item__id {

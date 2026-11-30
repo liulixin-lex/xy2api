@@ -3,7 +3,7 @@
     <!-- The form dialog (batch 3 page guide §4): the window, then the conditions, on one label | control grid; the
          preview's facts under them. -->
     <div class="fd fd--wide pa-fd" data-test="filter-delete-form">
-      <div data-field="range">
+      <div class="fd-row" data-field="range">
         <!-- The label and its ⓘ in one label cell (a block whose first child is the label takes the form's grid). -->
         <span class="input-label pa-fd__k">{{ t('admin.promptAudit.events.filterTimeRange') }}<UiHint :text="t('admin.promptAudit.events.filterTimeRangeHint')" /></span>
         <div class="pa-fd__v">
@@ -27,25 +27,25 @@
         </div>
       </div>
 
-      <div class="pa-fd__sep">
+      <div class="fd-row pa-fd__sep">
         <label class="input-label">{{ t('admin.promptAudit.events.decision') }}</label>
         <Select v-model="local.decision" class="pa-fd__sel" :options="decisionOptions" :aria-label="t('admin.promptAudit.events.decision')" data-test="delete-decision" @change="criteriaChanged" />
       </div>
-      <div>
+      <div class="fd-row">
         <label class="input-label">{{ t('admin.promptAudit.events.risk') }}</label>
         <Select v-model="local.risk_level" class="pa-fd__sel" :options="riskOptions" :aria-label="t('admin.promptAudit.events.risk')" data-test="delete-risk" @change="criteriaChanged" />
       </div>
-      <div>
+      <div class="fd-row">
         <label class="input-label" for="pa-fd-endpoint">{{ t('admin.promptAudit.events.endpoint') }}</label>
         <input id="pa-fd-endpoint" v-model="local.endpoint" type="text" class="input pa-fd__in" :aria-label="t('admin.promptAudit.events.endpoint')" @input="criteriaChanged" />
       </div>
-      <div>
+      <div class="fd-row">
         <label class="input-label" for="pa-fd-keyword">{{ t('admin.promptAudit.events.keyword') }}</label>
         <input id="pa-fd-keyword" v-model="local.keyword" type="text" class="input pa-fd__in" :aria-label="t('admin.promptAudit.events.keyword')" @input="criteriaChanged" />
       </div>
       <!-- The ids keep exactly what was typed (a number input would read bad input as empty, dropping the condition):
            anything but a positive whole number is marked in place and stops the preview and the delete. -->
-      <div v-for="f in idFields" :key="f.key" :data-field="f.key">
+      <div class="fd-row" v-for="f in idFields" :key="f.key" :data-field="f.key">
         <label class="input-label" :for="`pa-fd-${f.key}`">{{ f.label }}</label>
         <div>
           <input
@@ -64,7 +64,7 @@
         </div>
       </div>
 
-      <div class="pa-fd__sep" data-field="preview">
+      <div class="fd-row pa-fd__sep" data-field="preview">
         <span class="input-label">{{ t('admin.promptDesk.previewRow') }}</span>
         <div v-if="preview" class="pa-fd__result" data-test="delete-preview-result">
           <p class="pa-fd__count">{{ t('admin.promptAudit.events.filterDeleteCount', { count: preview.matched_count }) }}</p>

@@ -15,7 +15,7 @@
             class="inline-flex items-center justify-between gap-1 rounded bg-gray-100 px-2 py-1 text-xs text-gray-700 dark:bg-dark-600 dark:text-gray-300"
           >
             <span class="flex min-w-0 items-center gap-1">
-              <ModelIcon :model="model" size="14px" />
+              <ModelIcon :model="model" size="14px" class="mws-icon" />
               <span class="min-w-0 [overflow-wrap:anywhere]">{{ model }}</span>
             </span>
             <button
@@ -66,7 +66,7 @@
                 :class="[
                   'flex h-4 w-4 shrink-0 items-center justify-center rounded border',
                   modelValue.includes(model.value)
-                    ? 'border-primary-500 bg-primary-500 text-white'
+                    ? 'border-[var(--brand)] bg-[var(--brand)] text-[var(--on-brand)]'
                     : 'border-gray-300 dark:border-dark-500'
                 ]"
               >
@@ -74,7 +74,7 @@
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
                 </svg>
               </span>
-              <ModelIcon :model="model.value" size="18px" />
+              <ModelIcon :model="model.value" size="18px" class="mws-icon" />
               <span class="min-w-0 text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ model.value }}</span>
             </button>
             <button
@@ -377,3 +377,4 @@ const clearAll = () => {
 }
 
 </script>
+

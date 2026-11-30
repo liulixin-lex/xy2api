@@ -826,12 +826,12 @@ onUnmounted(() => {
 
 .select-dropdown-portal--sm .select-option {
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 18px;
 }
 
 .select-dropdown-portal--sm .select-search-input {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* sm: the search box's placeholder in the muted text colour of both themes (12.12-7); two classes, over the shared

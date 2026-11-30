@@ -76,6 +76,7 @@
           <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="desktopView" class="ux-list__tools">
+          <span v-show="activeTab === 'usage'" id="ux-ipgeo-slot" class="ux-list__ip" data-testid="usage-ipgeo-slot"></span>
           <UsageColumnSettings
             v-if="activeTab !== 'ranking'"
             :columns="currentToggleableColumns"
@@ -152,6 +153,7 @@
           :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
           show-fallback-origin
           show-end-to-end
+          :ip-toolbar-to="desktopView ? '#ux-ipgeo-slot' : undefined"
           :data="usageRows"
           :loading="usageLoading"
           :columns="visibleColumns"
@@ -231,7 +233,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
@@ -1068,6 +1070,9 @@ const stepRequest = (dir: -1 | 1) => {
   if (next) openRow.value = next
 }
 
+let chartTimer = 0
+let unmounted = false
+
 onMounted(() => {
   void adminSettingsStore.fetch(true)
   applyRouteQueryFilters()
@@ -1077,9 +1082,17 @@ onMounted(() => {
   askEndpointStats()
   void reloadUsage()
   loadModelStats(modelDistributionSource.value, true)
-  window.setTimeout(() => {
-    void loadChartData().then(() => requestAnimationFrame(() => (insightMode.value = 'morph')))
+  chartTimer = window.setTimeout(() => {
+    chartTimer = 0
+    void loadChartData().then(() => {
+      if (!unmounted) requestAnimationFrame(() => (insightMode.value = 'morph'))
+    })
   }, 120)
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  window.clearTimeout(chartTimer)
 })
 
 watch(modelDistributionSource, (source) => {

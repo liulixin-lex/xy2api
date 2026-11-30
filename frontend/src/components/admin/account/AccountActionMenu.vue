@@ -9,11 +9,11 @@
         :style="[menuStyle, { zIndex: (layer.zIndex.value ?? 9998) + 1 }]"
         @click.stop
       >
-        <div class="py-1">
+        <div class="py-1" role="menu" :aria-label="account?.name">
           <template v-if="account">
             <!-- A phone has only "⋯" in the row: editing comes first here (mobile list plan). -->
             <template v-if="withEdit && canManage">
-              <button :class="ITEM" data-test="menu-edit" @click="$emit('edit', account); $emit('close')">
+              <button role="menuitem" :class="ITEM" data-test="menu-edit" @click="$emit('edit', account); $emit('close')">
                 <Icon name="edit" size="sm" :class="ICON" />
                 {{ t('common.edit') }}
               </button>
@@ -21,7 +21,7 @@
             </template>
             <!-- 恢复状态只在恢复解得了某个状态时出现，排第一；其后检测与查看 → 账号操作 → 删除。文字统一中性色，图标统一灰色 -->
             <template v-if="canManage && recoverable">
-              <button
+              <button role="menuitem"
                 :class="[ITEM, 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50']"
                 :aria-disabled="recovering || undefined"
                 data-test="menu-recover-state"
@@ -32,66 +32,66 @@
               </button>
               <div :class="DIVIDER"></div>
             </template>
-            <button v-if="canManage" :class="ITEM" @click="$emit('test', account); $emit('close')">
+            <button role="menuitem" v-if="canManage" :class="ITEM" @click="$emit('test', account); $emit('close')">
               <Icon name="play" size="sm" :class="ICON" />
               {{ t('admin.accounts.testConnection') }}
             </button>
-            <button :class="ITEM" @click="$emit('schedule', account); $emit('close')">
+            <button role="menuitem" :class="ITEM" @click="$emit('schedule', account); $emit('close')">
               <Icon name="clock" size="sm" :class="ICON" />
               {{ t('admin.scheduledTests.schedule') }}
             </button>
-            <button v-if="canManage && account.platform === 'openai'" :class="ITEM" @click="$emit('iq-run', account); $emit('close')">
+            <button role="menuitem" v-if="canManage && account.platform === 'openai'" :class="ITEM" @click="$emit('iq-run', account); $emit('close')">
               <Icon name="beaker" size="sm" :class="ICON" />
               {{ t('admin.accounts.iqRun') }}
             </button>
-            <button v-if="account.platform === 'openai'" :class="ITEM" @click="$emit('iq-records', account); $emit('close')">
+            <button role="menuitem" v-if="account.platform === 'openai'" :class="ITEM" @click="$emit('iq-records', account); $emit('close')">
               <Icon name="document" size="sm" :class="ICON" />
               {{ t('admin.accounts.iqRecords') }}
             </button>
-            <button :class="ITEM" @click="$emit('stats', account); $emit('close')">
+            <button role="menuitem" :class="ITEM" @click="$emit('stats', account); $emit('close')">
               <Icon name="chart" size="sm" :class="ICON" />
               {{ t('admin.accounts.viewStats') }}
             </button>
             <div v-if="hasAccountActions" :class="DIVIDER"></div>
             <!-- The groups editor from any device (spec 4.3): touch screens open the quality panel from a pill. -->
-            <button v-if="canPlace" :class="ITEM" data-test="menu-edit-groups" @click="$emit('edit-groups', account); $emit('close')">
+            <button role="menuitem" v-if="canPlace" :class="ITEM" data-test="menu-edit-groups" @click="$emit('edit-groups', account); $emit('close')">
               <Icon name="grid" size="sm" :class="ICON" />
               {{ t('admin.accounts.editGroups') }}
             </button>
-            <button v-if="canDuplicate && canPlace" :class="ITEM" @click="$emit('duplicate', account); $emit('close')">
+            <button role="menuitem" v-if="canDuplicate && canPlace" :class="ITEM" @click="$emit('duplicate', account); $emit('close')">
               <Icon name="copy" size="sm" :class="ICON" />
               {{ t('admin.accounts.duplicateAccount') }}
             </button>
             <!-- 影子账号不持凭据:重授权/刷新 token 对其无效(后端拒绝),故隐藏(外审 G4)。 -->
             <template v-if="canRenewCredentials">
-              <button :class="ITEM" @click="$emit('reauth', account); $emit('close')">
+              <button role="menuitem" :class="ITEM" @click="$emit('reauth', account); $emit('close')">
                 <Icon name="link" size="sm" :class="ICON" />
                 {{ t('admin.accounts.reAuthorize') }}
               </button>
-              <button :class="ITEM" @click="$emit('refresh-token', account); $emit('close')">
+              <button role="menuitem" :class="ITEM" @click="$emit('refresh-token', account); $emit('close')">
                 <Icon name="refresh" size="sm" :class="ICON" />
                 {{ t('admin.accounts.refreshToken') }}
               </button>
             </template>
-            <button v-if="auth.isAdmin && isOpenAIOAuthParent" data-test="manage-openai-totp" :class="ITEM" @click="$emit('manage-openai-totp', account); $emit('close')">
+            <button role="menuitem" v-if="auth.isAdmin && isOpenAIOAuthParent" data-test="manage-openai-totp" :class="ITEM" @click="$emit('manage-openai-totp', account); $emit('close')">
               <Icon name="key" size="sm" :class="ICON" />
               {{ t('admin.accounts.openaiTotp.manageTitle') }}
             </button>
-            <button v-if="isOpenAIOAuthParent && canPlace" :class="ITEM" @click="$emit('create-spark-shadow', account); $emit('close')">
+            <button role="menuitem" v-if="isOpenAIOAuthParent && canPlace" :class="ITEM" @click="$emit('create-spark-shadow', account); $emit('close')">
               <Icon name="sparkles" size="sm" :class="ICON" />
               {{ t('admin.accounts.createSparkShadow') }}
             </button>
-            <button v-if="canManage && supportsPrivacy" :class="ITEM" @click="$emit('set-privacy', account); $emit('close')">
+            <button role="menuitem" v-if="canManage && supportsPrivacy" :class="ITEM" @click="$emit('set-privacy', account); $emit('close')">
               <Icon name="shield" size="sm" :class="ICON" />
               {{ t('admin.accounts.setPrivacy') }}
             </button>
-            <button v-if="canManage && hasQuotaLimit" :class="ITEM" @click="$emit('reset-quota', account); $emit('close')">
+            <button role="menuitem" v-if="canManage && hasQuotaLimit" :class="ITEM" @click="$emit('reset-quota', account); $emit('close')">
               <Icon name="dollar" size="sm" :class="ICON" />
               {{ t('admin.accounts.resetQuota') }}
             </button>
             <template v-if="canManage">
               <div :class="DIVIDER"></div>
-              <button :class="[ITEM, DANGER]" data-test="menu-delete" @click="$emit('delete', account); $emit('close')">
+              <button role="menuitem" :class="[ITEM, DANGER]" data-test="menu-delete" @click="$emit('delete', account); $emit('close')">
                 <Icon name="trash" size="sm" class="shrink-0 text-red-500 dark:text-red-400" />
                 {{ t('common.delete') }}
               </button>

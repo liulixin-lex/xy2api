@@ -31,7 +31,19 @@ const width = (it: CountItem) =>
 </template>
 
 <style>
-.xy-segcount { display: grid; grid-template-columns: repeat(var(--segcount-cols, 3), minmax(0, 1fr)); gap: 10px 16px; }
+/* Up to --segcount-cols counts a row, sharing it evenly; a count never narrower than its own label and number, so when
+   they do not fit (English at 1024px: "Rate limited", "Overloaded") a count moves to the next row instead of running
+   into its neighbour (round 10 review sweep). The Chinese labels keep three to a row as before. */
+.xy-segcount {
+  --segcount-gap-x: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px var(--segcount-gap-x);
+}
+.xy-segcount > .xy-segcount__item {
+  flex: 1 1 calc((100% - (var(--segcount-cols, 3) - 1) * var(--segcount-gap-x)) / var(--segcount-cols, 3));
+  min-width: max-content;
+}
 .xy-segcount__item { box-sizing: border-box; display: grid; grid-template-columns: 1fr auto; row-gap: 6px; align-items: baseline; min-width: 0; }
 .xy-segcount__label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; }
 .xy-segcount__val { font-size: var(--fs-ui); color: var(--ink-1); text-align: right; font-weight: var(--fw-medium); }

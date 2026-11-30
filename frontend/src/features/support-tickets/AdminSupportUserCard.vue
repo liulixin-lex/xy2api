@@ -28,7 +28,7 @@
       <dd>{{ user?.username || '—' }}</dd>
       <template v-if="user?.balance !== undefined">
         <dt>{{ t('supportTickets.admin.balance') }}</dt>
-        <dd class="ld-num">${{ (user?.balance ?? 0).toFixed(2) }}</dd>
+        <dd class="ld-num" :class="{ 'ld-err': (user?.balance ?? 0) < 0 }" data-testid="ticket-user-balance">${{ (user?.balance ?? 0).toFixed(2) }}</dd>
       </template>
       <dt>{{ t('supportTickets.admin.accountStatus') }}</dt>
       <dd>{{ accountStatus }}</dd>

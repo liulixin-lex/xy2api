@@ -12,7 +12,7 @@
      滚动时光在纸下流动（零成本）。越「退后」的东西越透（KPI 未选中格、上下文行、分页、侧栏），像空气透视。
    - 边界是过渡不是线：纸没有框线和外圈黑，靠明度台阶 + 极宽极淡、带环境色的投影显出边；
      纸内的分隔改成两端渐隐的短线，竖线在碰到横线前就散掉，不再有十字交汇。
-   - 吸顶：内容滚到浮条上方时被「空气」吞掉——雾带画的是环境本身（同一套渐变，background-attachment: fixed），
+   - 吸顶：内容滚到浮条上方时被「空气」吞掉——雾带画的是环境本身（同一套渐变，按视口对齐），
      不是一块灰色，所以没有边。
    近景（浮条、控件、弹层）的玻璃归 K3（fx-liquid），本层不碰。
 
@@ -34,15 +34,15 @@
    指标光 = --halo-*（K2 定色）。新增的环境色只有天光 --sp-sky 和回光 --sp-warm 两个。
    --------------------------------------------------------------------- */
 :root[data-fx~="space"] {
-  /* 环境的两种「远处的光」（浅色：晴空的蓝、低处一点暖的回光） */
-  --sp-sky: oklch(.83 .075 238);                 /* 天空蓝：晴空，不发紫 */
-  --sp-warm: oklch(.90 .05 58);                  /* 回光：极淡的杏色，只在右下角很远处 */
-  --sp-sky-a: .36;                               /* 天光中心浓度 */
+  /* 环境的两种「远处的光」（第十轮：暖。浅色是一片琥珀色的日光、低处一点橘色的回光） */
+  --sp-sky: oklch(.88 .09 76);                   /* 日光：暖琥珀，不发黄绿 */
+  --sp-warm: oklch(.88 .08 50);                  /* 回光：淡橘，只在右下角很远处 */
+  --sp-sky-a: .34;                               /* 天光中心浓度 */
   --sp-warm-a: .30;
   --sp-halo-a: .40;                              /* 指标光中心浓度（材质 halo 的 --halo-a 浅色是 .42） */
-  /* 空气：页面底。比上一版更亮、带一点天光，不灰不奶 */
-  --sp-air: color-mix(in oklab, var(--surface-recessed) 55%, oklch(.985 .008 240));
-  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 70%, oklch(.965 .012 245));   /* 底部略沉一点，给出远近 */
+  /* 空气：页面底。亮、带一点暖的日光，不灰不奶 */
+  --sp-air: color-mix(in oklab, var(--surface-recessed) 55%, oklch(.988 .008 78));
+  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 70%, oklch(.962 .010 66));   /* 底部略沉一点，给出远近 */
   /* 中景材质 */
   --sp-paper: color-mix(in oklab, var(--surface-base) 80%, transparent);          /* 纸：磨砂白 */
   --sp-paper-solid: color-mix(in oklab, var(--surface-base) 95%, transparent);    /* 吸顶表头：要盖住滚过的行 */
@@ -51,10 +51,10 @@
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 62%, transparent);
   --sp-recede: color-mix(in oklab, var(--surface-base) 52%, transparent);         /* 退后显示的上下文行、分页 */
   /* 角：全纸最清楚的地方。L 形短线从角出发、沿边往中间渐隐；左上最长最浓，右下最短最淡（光从左上来，视线也从左上进） */
-  --sp-corner: rgba(26, 31, 41, .30);
-  --sp-seam: rgba(26, 31, 41, .16);              /* 选中格和主图之间那道弧形衔接线 */
-  /* 投影 = 被遮住的天光：很宽、很淡、带环境的蓝，不贴边 */
-  --sp-shade: 44, 72, 112;                                                        /* oklch(.40 .06 252) */
+  --sp-corner: rgba(39, 30, 24, .28);
+  --sp-seam: rgba(39, 30, 24, .15);              /* 选中格和主图之间那道弧形衔接线 */
+  /* 投影 = 被遮住的日光：很宽、很淡、带环境的暖，不贴边 */
+  --sp-shade: 99, 70, 50;                                                         /* oklch(.42 .05 55) */
   /* 光从左上来：投影整体往右下偏一点 */
   --sp-paper-shadow: 10px 30px 64px -34px rgba(var(--sp-shade), .26), 24px 64px 120px -60px rgba(var(--sp-shade), .20), 2px 3px 10px -4px rgba(var(--sp-shade), .06);
   /* 分隔：两端渐隐 */
@@ -79,22 +79,22 @@
    1b. 令牌：深色（夜空：深而干净，有颜色的光从远处透出来）
    --------------------------------------------------------------------- */
 :root[data-fx~="space"][data-theme="dark"] {
-  --sp-sky: oklch(.46 .085 252);                 /* 远处的夜空蓝：中明度、较高彩度——是「光」，不是把黑抬成灰雾 */
-  --sp-warm: oklch(.42 .045 205);                /* 深色不用暖回光（近黑上的暖会发土），换成很淡的海水青，在右下远处 */
-  --sp-sky-a: .34;
-  --sp-warm-a: .22;
+  --sp-sky: oklch(.48 .095 64);                  /* 远处的一团琥珀光：中明度、较高彩度——是「光」，不是把底抬成雾 */
+  --sp-warm: oklch(.44 .085 40);                 /* 右下远处一点橘红的余烬 */
+  --sp-sky-a: .30;
+  --sp-warm-a: .20;
   --sp-halo-a: .26;
-  /* 空气：近黑底被远处的天光整体托起一点，带夜空的蓝（不是灰）；底部更深 */
-  --sp-air: color-mix(in oklab, var(--surface-recessed) 62%, oklch(.235 .032 256));
-  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 80%, oklch(.10 .012 258));
-  /* 纸：近黑的磨砂玻璃，挡在有光的夜空前面——比亮处暗、比纯黑亮，光和颜色从后面透上来一点，不是一整块灰板 */
-  --sp-paper: color-mix(in oklab, oklch(.155 .007 262) 80%, transparent);
-  --sp-paper-solid: color-mix(in oklab, oklch(.155 .007 262) 97%, transparent);
-  --sp-band: linear-gradient(180deg, color-mix(in oklab, oklch(.15 .007 262) 34%, transparent) 0%, color-mix(in oklab, oklch(.15 .007 262) 30%, transparent) 55%, color-mix(in oklab, oklch(.155 .007 262) 66%, transparent) 100%);
+  /* 空气：暖炭黑的底被远处的琥珀光整体托起一点（不是灰）；底部更深 */
+  --sp-air: color-mix(in oklab, var(--surface-recessed) 62%, oklch(.25 .028 62));
+  --sp-air-deep: color-mix(in oklab, var(--surface-recessed) 80%, oklch(.12 .008 60));
+  /* 纸：暖炭黑的磨砂玻璃，挡在有光的空气前面——和空气差不多亮，光和颜色从后面透上来一点，不是一整块灰板 */
+  --sp-paper: color-mix(in oklab, oklch(.192 .007 66) 80%, transparent);
+  --sp-paper-solid: color-mix(in oklab, oklch(.192 .007 66) 97%, transparent);
+  --sp-band: linear-gradient(180deg, color-mix(in oklab, oklch(.185 .007 66) 34%, transparent) 0%, color-mix(in oklab, oklch(.185 .007 66) 30%, transparent) 55%, color-mix(in oklab, oklch(.192 .007 66) 66%, transparent) 100%);
   --sp-band-hover: color-mix(in oklab, var(--surface-base) 52%, transparent);
-  --sp-recede: color-mix(in oklab, oklch(.155 .007 262) 56%, transparent);
-  --sp-corner: rgba(214, 226, 255, .26);         /* 深色：角接住远处的天光，是冷白的细线 */
-  --sp-seam: rgba(214, 226, 255, .15);
+  --sp-recede: color-mix(in oklab, oklch(.192 .007 66) 56%, transparent);
+  --sp-corner: rgba(252, 236, 217, .24);         /* 深色：角接住远处的光，是暖白的细线 */
+  --sp-seam: rgba(252, 236, 217, .14);
   --sp-shade: 0, 0, 0;
   --sp-paper-shadow: 10px 32px 80px -30px rgba(0, 0, 0, .55), 2px 3px 14px -6px rgba(0, 0, 0, .30);
   --sp-side: linear-gradient(90deg, color-mix(in oklab, var(--sp-air-deep) 66%, transparent) 0%, color-mix(in oklab, var(--sp-air-deep) 44%, transparent) 72%, color-mix(in oklab, var(--sp-air-deep) 0%, transparent) 100%);
@@ -147,6 +147,14 @@
   will-change: transform;
 }
 :root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation: sp-drift 64s ease-in-out infinite alternate; }
+/* 第十轮（T7 流畅度）：主指针是触屏时（手机、手机开桌面版网站），漂移按 64 级台阶走（每半程 32s 走 64 步，半秒一步，
+   一步不到一个设备像素，看起来仍是缓慢的漂移）。连续的漂移让合成器永远每秒出 60 帧（整屏的远景层，还连带浮条的
+   backdrop-filter 每帧重算），页面静止时也一样：980 触屏节流 4 倍静置 3 秒，合成帧 180 → 6，GPU + 合成线程 89ms → 22ms；
+   触屏滚动不受影响（帧间隔 p95 18ms）。鼠标为主的桌面保持连续：帧一直在走时，Chromium 把滚轮输入按帧重采样，
+   滚轮滚动更匀（实测台阶式偶有单帧 33ms 的间隔，连续时没有），桌面 GPU 也不在乎这点开销。 */
+@media (pointer: coarse) {
+  :root[data-fx~="space"][data-motion="full"]:not([data-static]) .app-bg .fx-sky { animation-timing-function: steps(64, jump-none); }
+}
 @keyframes sp-drift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(2.2vw, 1.4vh, 0) scale(1.03); }
@@ -199,9 +207,19 @@
 :root[data-fx~="space"] { --mark-display: none; }
 :where(:root[data-fx~="space"]) .paper > :not(.mk, .kpi-band) { background-color: var(--sp-paper); }
 :root[data-fx~="space"][data-material] .paper > .kpi-band { background: transparent; }
-:root[data-fx~="space"] .paper:not(.table-scroll-container) > :nth-child(1 of :not(.mk)) { border-top-left-radius: inherit; border-top-right-radius: inherit; }
-:root[data-fx~="space"] .paper:not(.table-scroll-container) > :nth-last-child(1 of :not(.mk)) { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
-:root[data-fx~="space"] .paper > .kpi-band:nth-child(1 of :not(.mk)) { overflow: clip; }
+/* 第一块、最后一块（跳过四角的 .mk，它们总在纸的最前面）。第十轮（T7 流畅度）：不用 :nth-child(1 of :not(.mk))——
+   没有类名的位置选择器要拿全页每个元素去试，于是每个父元素都被标成「子元素受位置规则影响」，表格插入一行就重算其后所有行的
+   整棵子树（虚拟滚动每批二十来行）。:first-child / :last-child / .mk + 只牵动插入点两侧的一个元素 */
+/* 第十轮（T9 实测）：`.mk + :not(.mk)` 的主体不带名字，全页每个元素都拿去试 `+`，于是每个父元素（表格的 <tbody> 也在内）都被标成
+   「子元素受相邻兄弟规则影响」，虚拟滚动每插一批行都要重算整个 tbody。四角后面实际只跟这几种块，逐个点名。 */
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > :first-child:not(.mk),
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > .mk + .kpi-band,
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > .mk + .kq-kv,
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > .mk + .cell-head,
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > .mk + .ux-list__head,
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > .mk + .ops-row { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+:root[data-fx~="space"] .paper:not(.table-scroll-container) > :last-child:not(.mk) { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+:root[data-fx~="space"] .paper > :is(.kpi-band:first-child, .mk + .kpi-band) { overflow: clip; }
 /* 纸的 ::before：四个角。
    角：一条 1px 的线沿着角上的圆弧走，从弧出发沿两条边渐隐（遮罩是以角为圆心的椭圆，越远越淡）。
    长度和浓度顺着光和阅读方向递减：左上 1 → 右上、左下 .55 → 右下 .3。
@@ -328,9 +346,14 @@
 
 /* ---------------------------------------------------------------------
    6. 吸顶雾带（.bars::before）：内容滚到浮条上方时被空气吞掉
-   画的是环境本身（空气 + 天光 + 当前指标光，background-attachment: fixed 和 .app-bg 对齐），不是一块灰；
+   画的是环境本身（空气 + 天光 + 当前指标光，和 .app-bg 对齐），不是一块灰；
    遮罩用缓动曲线的多个停点（ease-in-out），没有线性渐变两端那道看得见的「折痕」。
    仍是 1 块 backdrop-filter（共同说明的预算：浮条 2 + 雾带 1）。
+   第十轮（T7 流畅度）：不用 background-attachment: fixed。随页面滚动的元素上只要有一个固定背景（根元素和固定定位层里的不算），
+   Chromium 就让页面和其中所有滚动容器「滚动时在主线程重绘」，滚动不再走合成线程，主线程一忙就卡：
+   节流 4 倍的 980 触屏账号页，滚动帧 p95 50ms → 18ms；1440 桌面从主线程滚动回到合成线程。
+   雾带只在吸顶时可见（opacity），吸顶时它的上沿就在视口顶上、左缘在主列左缘（--fog-x，shell.css / app.css / phone.css
+   和主列的左边距写在一起），所以把每层渐变铺成一张视口大小的图（100vw × 100vh），向左挪 --fog-x，画面与固定背景相同。
    --------------------------------------------------------------------- */
 :root[data-fx~="space"] .bars::before {
   --sp-fog-hc: var(--halo-token);
@@ -341,14 +364,18 @@
       color-mix(in oklab, var(--sp-fog-hc) calc(var(--sp-halo-a) * 52%), transparent) 36%,
       color-mix(in oklab, var(--sp-fog-hc) calc(var(--sp-halo-a) * 26%), transparent) 54%,
       color-mix(in oklab, var(--sp-fog-hc) calc(var(--sp-halo-a) * 9%), transparent) 72%,
-      transparent 100%) fixed,
+      transparent 100%),
     radial-gradient(78vw 62vh at 26% -6%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 100%), transparent) 0%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 78%), transparent) 20%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 46%), transparent) 42%,
       color-mix(in oklab, var(--sp-sky) calc(var(--sp-sky-a) * 18%), transparent) 66%,
-      transparent 100%) fixed,
-    linear-gradient(180deg, var(--sp-air) 0%, var(--sp-air) 38%, var(--sp-air-deep) 100%) fixed;
+      transparent 100%),
+    linear-gradient(180deg, var(--sp-air) 0%, var(--sp-air) 38%, var(--sp-air-deep) 100%);
+  /* 视口大小的一张图，左移到视口原点（见本节开头）：与 background-attachment: fixed 同样的画面，滚动仍走合成线程 */
+  background-size: 100vw 100vh;
+  background-position: calc(-1 * var(--fog-x, 0px)) 0;
+  background-repeat: no-repeat;
   -webkit-backdrop-filter: blur(var(--sp-mist-blur)); backdrop-filter: blur(var(--sp-mist-blur));
   /* 第九轮：雾带往下延到浮条高度的 .9，遮罩按 smoothstep 取 10 个停点、尾巴拉长到 48px——滚过去的内容是慢慢「沉进」空气里，
      两个胶囊之间的缝和胶囊两端也被雾接住，没有一道看得见的边 */

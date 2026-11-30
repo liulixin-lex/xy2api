@@ -2,7 +2,8 @@
   <div class="flex flex-col gap-4 sci-root" data-testid="chat-inbox">
     <slot name="header" />
 
-    <div class="sci-grid grid min-h-0 flex-1 gap-3 lg:grid-cols-[20rem_minmax(0,1fr)_19rem]">
+    <!-- The rail's column only while the rail shows (a chat picked); otherwise the thread takes its room. -->
+    <div class="sci-grid grid min-h-0 flex-1 gap-3" :class="detail && (wide || selectedId) ? 'lg:grid-cols-[20rem_minmax(0,1fr)_19rem]' : 'lg:grid-cols-[20rem_minmax(0,1fr)]'" data-testid="chat-inbox-grid">
       <!-- List -->
       <section v-show="wide || !selectedId" class="paper sci-paper flex min-h-[24rem] flex-col overflow-hidden lg:min-h-0" data-testid="chat-inbox-list">
         <div class="sci-head space-y-3 p-3">

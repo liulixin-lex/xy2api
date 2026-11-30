@@ -62,6 +62,7 @@
             clickable-rows
             :server-side-sort="true"
             :sort="tableSort"
+            :sticky-actions-column="!phone"
             @sort="handleSort"
             @row-click="openDrawer"
           >
@@ -85,10 +86,11 @@
               <span :class="{ 'ld-muted': !(row.targeting?.any_of?.length) }">{{ targetingSummary(row.targeting) }}</span>
             </template>
 
+            <!-- The start over the end; the header names them ("开始 / 结束"), each row only the values. -->
             <template #cell-timeRange="{ row }">
-              <div class="ld-c">
-                <span class="ld-c__p ann-when"><span class="ann-when__k">{{ t('admin.annDesk.starts') }}</span><span class="ld-num">{{ row.starts_at ? formatListDateTime(row.starts_at) : t('admin.announcements.timeImmediate') }}</span></span>
-                <span class="ld-c__s ann-when"><span class="ann-when__k">{{ t('admin.annDesk.ends') }}</span><span class="ld-num">{{ row.ends_at ? formatListDateTime(row.ends_at) : t('admin.announcements.timeNever') }}</span></span>
+              <div class="ld-c" data-test="ann-window">
+                <span class="ld-c__p ld-num">{{ row.starts_at ? formatListDateTime(row.starts_at) : t('admin.announcements.timeImmediate') }}</span>
+                <span class="ld-c__s ld-num">{{ row.ends_at ? formatListDateTime(row.ends_at) : t('admin.announcements.timeNever') }}</span>
               </div>
             </template>
 
@@ -160,29 +162,29 @@
       @close="closeEdit"
     >
       <form id="announcement-form" class="fd ann-form" @submit.prevent="handleSave">
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-title">{{ t('admin.announcements.form.title') }}</label>
           <input id="ann-f-title" v-model="form.title" type="text" class="input" required data-test="ann-form-title" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-content">{{ t('admin.announcements.form.content') }}</label>
           <textarea id="ann-f-content" v-model="form.content" rows="6" class="input" required data-test="ann-form-content"></textarea>
         </div>
-        <div>
+        <div class="fd-row">
           <span class="input-label">{{ t('admin.announcements.form.status') }}</span>
           <UiSegmented v-model="form.status" size="sm" :options="statusOptions" :aria-label="t('admin.announcements.form.status')" class="ann-form__seg" />
         </div>
-        <div>
+        <div class="fd-row">
           <span class="input-label">{{ t('admin.announcements.form.notifyMode') }}</span>
           <UiSegmented v-model="form.notify_mode" size="sm" :options="notifyModeOptions" :aria-label="t('admin.announcements.form.notifyMode')" class="ann-form__seg" />
           <p class="input-hint">{{ t('admin.announcements.form.notifyModeHint') }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-starts">{{ t('admin.announcements.form.startsAt') }}</label>
           <input id="ann-f-starts" v-model="form.starts_at_str" type="datetime-local" max="9999-12-31T23:59" class="input input--num ann-form__time" />
           <p class="input-hint">{{ t('admin.announcements.form.startsAtHint') }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ann-f-ends">{{ t('admin.announcements.form.endsAt') }}</label>
           <input id="ann-f-ends" v-model="form.ends_at_str" type="datetime-local" max="9999-12-31T23:59" class="input input--num ann-form__time" />
           <p class="input-hint">{{ t('admin.announcements.form.endsAtHint') }}</p>
@@ -320,7 +322,7 @@ const columns = computed<Column[]>(() => [
   { key: 'status', label: t('admin.announcements.columns.status'), sortable: true },
   { key: 'notify_mode', label: t('admin.announcements.columns.notifyMode'), sortable: true },
   { key: 'targeting', label: t('admin.announcements.columns.targeting') },
-  { key: 'timeRange', label: t('admin.announcements.columns.timeRange') },
+  { key: 'timeRange', label: t('admin.annDesk.window') },
   { key: 'created_at', label: t('admin.announcements.columns.createdAt'), sortable: true },
   { key: 'actions', label: t('admin.announcements.columns.actions') }
 ])
@@ -657,14 +659,6 @@ onUnmounted(() => {
   min-width: 200px;
   max-width: 360px;
   white-space: normal;
-}
-.ann-when {
-  display: flex;
-  gap: 6px;
-  white-space: nowrap;
-}
-.ann-when__k {
-  color: var(--ink-3);
 }
 .ann-form {
   display: grid;

@@ -7,12 +7,16 @@ const HAN = /\p{Script=Han}/u
 const ALNUM = /[A-Za-z0-9]/
 
 /**
- * A group's pill text: its alias, or when it has none, the first two Chinese characters of its name, or else its
- * first three letters and digits ("Gemini Ultra" → "Gem").
+ * A group's pill text: its alias; or when it has none, its name whole when the name fits the pill as an alias would
+ * ("测5", "Q画", "07"; round 10: a short name keeps its letters and digits beside its Chinese); or else the first two
+ * Chinese characters of its name, or its first three letters and digits ("Gemini Ultra" → "Gem"). The tip card has
+ * the whole name.
  */
 export function groupPillText(group: { name: string; alias?: string | null }): string {
   const alias = group.alias?.trim()
   if (alias) return alias
+  const name = (group.name ?? '').replace(EDGE_SPACE, '')
+  if (name && groupAliasFits(name)) return name
   const chars = Array.from(group.name ?? '')
   const han = chars.filter((char) => HAN.test(char))
   if (han.length) return han.slice(0, 2).join('')

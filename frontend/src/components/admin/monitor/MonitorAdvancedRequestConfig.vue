@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <!-- Headers key-value rows -->
-    <div>
+    <div class="fd-row">
       <label class="input-label">{{ t('admin.channelMonitor.advanced.headers') }}</label>
       <div class="space-y-1.5">
         <div
@@ -54,7 +54,7 @@
     </div>
 
     <!-- Body mode radio -->
-    <div>
+    <div class="fd-row">
       <label class="input-label">{{ t('admin.channelMonitor.advanced.bodyMode') }}</label>
       <div class="grid grid-cols-3 gap-3">
         <button
@@ -77,7 +77,7 @@
 
     <!-- Body JSON (仅当 mode != off) -->
     <div v-if="bodyOverrideMode !== 'off'">
-      <div class="mb-1 flex items-center justify-between">
+      <div class="fd-row fd-row--switch mb-1">
         <label class="input-label !mb-0">{{ t('admin.channelMonitor.advanced.bodyJson') }}</label>
         <button
           type="button"

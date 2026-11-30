@@ -5,7 +5,7 @@
     width="wide"
     @close="handleClose"
   >
-    <form id="bulk-edit-account-form" class="space-y-5" @submit.prevent="() => handleSubmit()">
+    <form id="bulk-edit-account-form" class="afd-skin space-y-5" @submit.prevent="() => handleSubmit()">
       <!-- Info -->
       <div class="rounded-lg bg-blue-50 p-4 dark:bg-blue-900/20">
         <p class="text-sm text-blue-700 dark:text-blue-400">
@@ -69,12 +69,12 @@
           role="group"
           aria-labelledby="bulk-edit-openai-passthrough-label"
         >
-          <button
+          <button class="afd-switch"
             id="bulk-edit-openai-passthrough-toggle"
             type="button"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              openaiPassthroughEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              openaiPassthroughEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="openaiPassthroughEnabled = !openaiPassthroughEnabled"
           >
@@ -95,16 +95,16 @@
       >
         <div class="mb-3 flex items-center justify-between">
           <div class="flex-1 pr-4">
-            <label
-              id="bulk-edit-openai-flatten-namespaces-label"
-              class="input-label mb-0"
-              for="bulk-edit-openai-flatten-namespaces-enabled"
-            >
-              {{ t('admin.accounts.openai.flattenNamespaces') }}
-            </label>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.openai.flattenNamespacesDesc') }}
-            </p>
+            <div class="afd-key">
+              <label
+                id="bulk-edit-openai-flatten-namespaces-label"
+                class="input-label mb-0"
+                for="bulk-edit-openai-flatten-namespaces-enabled"
+              >
+                {{ t('admin.accounts.openai.flattenNamespaces') }}
+              </label>
+              <FieldInfo :text="t('admin.accounts.openai.flattenNamespacesDesc')" />
+            </div>
           </div>
           <input
             v-model="enableOpenAIFlattenNamespaces"
@@ -120,12 +120,12 @@
           role="group"
           aria-labelledby="bulk-edit-openai-flatten-namespaces-label"
         >
-          <button
+          <button class="afd-switch"
             id="bulk-edit-openai-flatten-namespaces-toggle"
             type="button"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              openaiFlattenNamespacesEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              openaiFlattenNamespacesEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="openaiFlattenNamespacesEnabled = !openaiFlattenNamespacesEnabled"
           >
@@ -146,17 +146,17 @@
       >
         <div class="mb-3 flex items-center justify-between">
           <div class="flex-1 pr-4">
-            <label
-              id="bulk-edit-openai-collaboration-plaintext-label"
-              class="input-label mb-0"
-              for="bulk-edit-openai-collaboration-plaintext-enabled"
-            >
-              {{ t('admin.accounts.openai.collaborationPlaintext') }}
-            </label>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.openai.collaborationPlaintextDesc') }}
-            </p>
-            <CollaborationPlaintextConsent id="bulk-edit-openai-collaboration-consent" />
+            <div class="afd-key">
+              <label
+                id="bulk-edit-openai-collaboration-plaintext-label"
+                class="input-label mb-0"
+                for="bulk-edit-openai-collaboration-plaintext-enabled"
+              >
+                {{ t('admin.accounts.openai.collaborationPlaintext') }}
+              </label>
+              <FieldInfo :text="collaborationPlaintextInfo(t)" />
+            </div>
+            <CollaborationPlaintextConsent id="bulk-edit-openai-collaboration-consent" class="sr-only" />
           </div>
           <input
             v-model="enableOpenAICollaborationPlaintext"
@@ -172,7 +172,7 @@
           role="group"
           aria-labelledby="bulk-edit-openai-collaboration-plaintext-label"
         >
-          <button
+          <button class="afd-switch"
             id="bulk-edit-openai-collaboration-plaintext-toggle"
             type="button"
             role="switch"
@@ -182,7 +182,7 @@
             aria-labelledby="bulk-edit-openai-collaboration-plaintext-label"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              openaiCollaborationPlaintextEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              openaiCollaborationPlaintextEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="openaiCollaborationPlaintextEnabled = !openaiCollaborationPlaintextEnabled"
           >
@@ -228,7 +228,7 @@
           role="group"
           aria-labelledby="bulk-edit-openai-long-context-billing-label"
         >
-          <button
+          <button class="afd-switch"
             type="button"
             data-testid="bulk-edit-openai-long-context-billing-toggle"
             role="switch"
@@ -236,7 +236,7 @@
             :aria-checked="openAILongContextBillingEnabled"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              openAILongContextBillingEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              openAILongContextBillingEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="openAILongContextBillingEnabled = !openAILongContextBillingEnabled"
           >
@@ -444,7 +444,7 @@
                 <div
                   v-for="(mapping, index) in modelMappings"
                   :key="index"
-                  class="flex items-center gap-2"
+                  class="afd-map flex items-center gap-2"
                 >
                   <input
                     v-model="mapping.from"
@@ -648,11 +648,11 @@
           />
         </div>
         <div v-if="enableInterceptWarmup" id="bulk-edit-intercept-warmup-body" class="mt-3">
-          <button
+          <button class="afd-switch"
             type="button"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              interceptWarmupRequests ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              interceptWarmupRequests ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="interceptWarmupRequests = !interceptWarmupRequests"
           >
@@ -690,11 +690,11 @@
           />
         </div>
         <div v-if="enableHeaderOverride" id="bulk-edit-header-override-body" class="mt-3 space-y-3">
-          <button
+          <button class="afd-switch"
             type="button"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              headerOverrideEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              headerOverrideEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="headerOverrideEnabled = !headerOverrideEnabled"
           >
@@ -974,12 +974,12 @@
           <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.openai.codexCLIOnlyDesc') }}
           </p>
-          <button
+          <button class="afd-switch"
             id="bulk-edit-openai-codex-cli-only-toggle"
             type="button"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              codexCLIOnlyEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              codexCLIOnlyEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="codexCLIOnlyEnabled = !codexCLIOnlyEnabled"
           >
@@ -1018,12 +1018,12 @@
           <p class="mb-3 text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.openai.codexCLIOnlyAppServerDesc') }}
           </p>
-          <button
+          <button class="afd-switch"
             id="bulk-edit-openai-codex-app-server-toggle"
             type="button"
             :class="[
               'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-              codexCLIOnlyAppServerEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              codexCLIOnlyAppServerEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
             ]"
             @click="codexCLIOnlyAppServerEnabled = !codexCLIOnlyAppServerEnabled"
           >
@@ -1194,16 +1194,16 @@
       <div v-if="openAIFCOCompatApplicable" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="mb-3 flex items-center justify-between gap-4">
           <div class="flex-1">
-            <label
-              id="bulk-edit-openai-fco-compat-mode-label"
-              class="input-label mb-0"
-              for="bulk-edit-openai-fco-compat-mode-enabled"
-            >
-              {{ t('admin.accounts.openai.fcoCompatMode') }}
-            </label>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.openai.fcoCompatModeDesc') }}
-            </p>
+            <div class="afd-key">
+              <label
+                id="bulk-edit-openai-fco-compat-mode-label"
+                class="input-label mb-0"
+                for="bulk-edit-openai-fco-compat-mode-enabled"
+              >
+                {{ t('admin.accounts.openai.fcoCompatMode') }}
+              </label>
+              <FieldInfo :text="t('admin.accounts.openai.fcoCompatModeDesc')" />
+            </div>
           </div>
           <input
             v-model="enableOpenAIFCOCompatMode"
@@ -1334,7 +1334,7 @@
             <div
               v-for="(mapping, index) in openAICompactModelMappings"
               :key="index"
-              class="flex items-center gap-2"
+              class="afd-map flex items-center gap-2"
             >
               <input
                 v-model="mapping.from"
@@ -1398,12 +1398,12 @@
         >
           <div class="mb-3 flex items-center justify-between">
             <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('admin.accounts.quotaControl.rpmLimit.hint') }}</span>
-            <button
+            <button class="afd-switch"
               type="button"
               @click="rpmLimitEnabled = !rpmLimitEnabled"
               :class="[
                 'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-                rpmLimitEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+                rpmLimitEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
               ]"
             >
               <span
@@ -1488,7 +1488,7 @@
               :class="[
                 'px-3 py-1.5 text-sm rounded-md border transition-colors',
                 userMsgQueueMode === opt.value
-                  ? 'bg-primary-600 text-white border-primary-600'
+                  ? 'bg-primary-600 text-[var(--on-brand)] border-primary-600'
                   : 'bg-white dark:bg-dark-700 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-dark-500 hover:bg-gray-50 dark:hover:bg-dark-600'
               ]">
               {{ opt.label }}
@@ -1601,6 +1601,9 @@ import { useAdminAccessStore } from '@/stores/adminAccess'
 import { applyOperatorAccountPayloadRules, operatorAccountErrorMessage } from '@/components/account/operatorAccountRules'
 import GroupSelector from '@/components/common/GroupSelector.vue'
 import CollaborationPlaintextConsent from '@/components/common/CollaborationPlaintextConsent.vue'
+import FieldInfo from './form/FieldInfo.vue'
+import { collaborationPlaintextInfo } from './form/fieldInfoText'
+import './form/accountForm.css'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import Icon from '@/components/icons/Icon.vue'
 import {

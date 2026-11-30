@@ -46,10 +46,10 @@ const { t } = useI18n()
 .pz-cache { display: grid; row-gap: var(--pz-band-gap, 6px); justify-items: end; }
 .pz-cache__block {
   display: grid; grid-template-columns: max-content var(--pz-cnum, max-content); column-gap: 10px;
-  margin: 0; font-family: var(--font-num); font-size: 12px; line-height: var(--pz-lh, 20px);
+  margin: 0; font-family: var(--font-num); font-size: 13px; line-height: var(--pz-lh, 20px);
   font-variant-numeric: tabular-nums;
 }
-.pz-cache__block dt { font-family: var(--font-ui); font-size: 11px; color: var(--ink-3); text-align: left; white-space: nowrap; }
+.pz-cache__block dt { font-family: var(--font-ui); font-size: 12px; color: var(--ink-3); text-align: left; white-space: nowrap; }
 .pz-cache__block dd { margin: 0; text-align: right; white-space: nowrap; color: inherit; }
 .pz-cache__none { color: var(--ink-3); }
 </style>

@@ -4,7 +4,7 @@
     <div class="flex flex-wrap items-center gap-1.5">
       <span
         data-test="cn-provider-balance-value"
-        :class="['text-[10px] font-medium leading-4', platformTextClass(account.platform)]"
+        :class="['text-[12px] font-medium leading-4', platformTextClass(account.platform)]"
         :title="t('admin.accounts.cnProviders.balanceProbeTooltip')"
       >
         {{ balanceLabel }}
@@ -13,7 +13,7 @@
       <!-- Low balance badge (reactive 402/429 marker or probe-detected) -->
       <span
         v-if="balanceLow"
-        class="inline-flex items-center rounded bg-red-100 px-1 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300"
+        class="inline-flex items-center rounded bg-red-100 px-1 py-0.5 text-[12px] font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300"
       >
         {{ t('admin.accounts.cnProviders.balanceLow') }}
       </span>
@@ -27,7 +27,7 @@
       <button
         type="button"
         data-test="cn-provider-balance-probe"
-        class="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-medium leading-4 text-blue-600 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
+        class="inline-flex items-center gap-0.5 whitespace-nowrap rounded px-1.5 py-0.5 text-[12px] font-medium leading-4 text-blue-600 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-blue-400 dark:hover:bg-blue-900/30"
         :disabled="loading"
         :title="t('admin.accounts.cnProviders.balanceProbeTooltip')"
         @click="handleProbe"
@@ -50,7 +50,7 @@
       </button>
     </div>
 
-    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[10px] text-red-600 dark:text-red-400 line-clamp-1" />
+    <TruncatedTextPopover v-if="error" :text="error" enabled class="block text-[12px] text-red-600 dark:text-red-400 line-clamp-1" />
   </div>
 </template>
 

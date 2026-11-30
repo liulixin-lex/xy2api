@@ -1,5 +1,5 @@
 <template>
-  <div data-test="group-alias-field">
+  <div class="fd-row" data-test="group-alias-field">
     <label class="input-label" :for="id">
       {{ t('admin.groups.alias.label') }}<span class="ml-1 font-normal text-fg-secondary">{{ t('admin.groups.alias.optional') }}</span>
     </label>

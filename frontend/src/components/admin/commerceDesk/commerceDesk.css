@@ -6,6 +6,28 @@
  * (global sheet, imported by the pages).
  */
 
+/* A cell that takes a second line rather than widen the table, so 1440 with the nav shows every default column and a
+   phone scrolls to every word: its lines wrap inside --cd-wrap (the table sizes its columns to max-content, so the
+   cap is what lets them wrap). An e-mail breaks before its "@" (CdEmail), a run of facts between its facts. */
+.cd-wrap {
+  max-width: var(--cd-wrap, 240px);
+  white-space: normal;
+}
+.ld-c--end.cd-wrap {
+  margin-left: auto;
+}
+.cd-wrap .cd-facts {
+  white-space: normal;
+}
+.cd-facts > span {
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .cd-wrap {
+    max-width: min(var(--cd-wrap, 240px), 200px);
+  }
+}
+
 /* A code (redeem, promo): mono, whole, wrapping at any character; the copy button follows it on the same line. */
 .cd-code {
   display: inline-flex;
@@ -55,11 +77,16 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
+/* Touch: a 36px square that stays inside its cell (a cell's lines never leave it), with the 40px target drawn by the
+   ::after around it. */
 @media (pointer: coarse) {
   .cd-copy {
-    width: 40px;
-    height: 40px;
-    margin: -8px -8px -8px 0;
+    width: 36px;
+    height: 36px;
+    margin: -6px -6px -6px 0;
+  }
+  .cd-copy::after {
+    inset: -2px;
   }
 }
 

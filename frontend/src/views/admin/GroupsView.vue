@@ -138,11 +138,11 @@
             <!-- From 768px two lines: the alias pill and the name, then the platform, the type and the id. On a phone the
                  frozen identity column (the alias pill on its second line). -->
             <template #cell-name="{ row, value }">
-              <div v-if="!phone" class="ld-c gd-identity" data-test="group-name">
+              <div v-if="!phone" class="ld-c gd-identity table-identity-box" data-test="group-name">
                 <span class="ld-c__p ld-c__p--strong"><GroupAliasPill :group="row" class="mr-2 align-top" />{{ value }}</span>
                 <span class="ld-c__s">{{ nameLine(row) }}</span>
               </div>
-              <TableIdentityCell v-else class="[@media(pointer:coarse)]:-my-2.5 [@media(pointer:coarse)]:py-2.5" :primary="value" data-test="group-name">
+              <TableIdentityCell v-else class="gd-ident" :primary="value" data-test="group-name">
                 <template #primary>{{ value }}</template>
                 <template v-if="row.alias" #secondary><GroupAliasPill :group="row" /></template>
               </TableIdentityCell>
@@ -160,7 +160,8 @@
                  the exact one in the tip) and its total. -->
             <template #cell-billing_type="{ row }">
               <div class="ld-c">
-                <span class="ld-c__p">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard') }}</span>
+                <!-- Round 10: the short word in the row ("Balance" / "Subscription"), the full one in its tip -->
+                <span class="ld-c__p" :class="{ 'gd-plain': row.subscription_type !== 'subscription' }" v-tip="row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscription') : t('admin.groups.subscription.standard')">{{ row.subscription_type === 'subscription' ? t('admin.groups.subscription.subscriptionShort') : t('admin.groups.subscription.standardShort') }}</span>
                 <template v-if="row.subscription_type === 'subscription'">
                   <template v-if="row.daily_limit_usd || row.weekly_limit_usd || row.monthly_limit_usd">
                     <span v-if="row.daily_limit_usd" class="ld-c__s ld-num" data-test="group-limits">
@@ -186,7 +187,11 @@
             </template>
             <template #cell-category="{ row }"><GroupCategoryTags :group-id="row.id" /></template>
 
-            <!-- Available of all accounts, the rate-limited ones under them when there are any. -->
+            <!-- Available of all accounts, the rate-limited ones under them when there are any. Round 10: the header's
+                 "(available / total)" on its own second line, so the column is as wide as its figures, not its name. -->
+            <template #header-account_count>
+              <span class="gd-uh"><span>{{ t('admin.groups.accountsHead') }}</span><span class="gd-uh__s">{{ t('admin.groups.accountsHeadSub') }}</span></span>
+            </template>
             <template #cell-account_count="{ row }">
               <div class="ld-c ld-c--end" data-test="group-account-count">
                 <span class="ld-c__p ld-num"><b class="gd-avail">{{ (row.active_account_count || 0).toLocaleString() }}</b><span class="ld-sep">/</span>{{ (row.account_count || 0).toLocaleString() }}</span>
@@ -201,7 +206,9 @@
 
             <template #cell-capacity="{ row }">
               <GroupCapacityBadge
+                class="gd-cap"
                 v-if="row.capacity"
+                layout="row"
                 :concurrency-used="row.capacity.concurrencyUsed"
                 :concurrency-max="row.capacity.concurrencyMax"
                 :concurrency-group-used="row.capacity.concurrencyGroupUsed"
@@ -213,13 +220,18 @@
               <CellEmpty v-else />
             </template>
 
-            <!-- Today's cost, then yesterday's and the total (the accounts page's three-significant-digit rule). -->
+            <!-- Today's cost, then yesterday's and the total (the accounts page's three-significant-digit rule). Round 10:
+                 the words are the header's two lines, the cell holds the figures in the same places (screen readers keep
+                 the words). -->
+            <template #header-usage>
+              <span class="gd-uh"><span>{{ t('admin.groups.usageHeadToday') }}</span><span class="gd-uh__s">{{ t('admin.groups.usageHeadRest') }}</span></span>
+            </template>
             <template #cell-usage="{ row }">
               <CellEmpty v-if="!row.usage_summary" />
               <div v-else class="ld-c ld-c--end">
-                <span class="ld-c__p ld-num" v-tip="exactMoneyTip(row.usage_summary.today_cost)"><span class="ld-muted">{{ t('admin.groups.usageToday') }}</span> {{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
+                <span class="ld-c__p ld-num gd-cost" v-tip="exactMoneyTip(row.usage_summary.today_cost)"><span class="sr-only">{{ t('admin.groups.usageToday') }} </span>{{ formatCompactMoney(row.usage_summary.today_cost) }}</span>
                 <span class="ld-c__s ld-num">
-                  {{ t('admin.groups.usageYesterday') }} <b v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{ formatCompactMoney(row.usage_summary.yesterday_cost) }}</b><span class="ld-sep">·</span>{{ t('admin.groups.usageTotal') }} <b v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{ formatCompactMoney(row.usage_summary.total_cost) }}</b>
+                  <span class="sr-only">{{ t('admin.groups.usageYesterday') }} </span><b v-tip="exactMoneyTip(row.usage_summary.yesterday_cost)">{{ formatCompactMoney(row.usage_summary.yesterday_cost) }}</b><span class="ld-sep">·</span><span class="sr-only">{{ t('admin.groups.usageTotal') }} </span><b v-tip="exactMoneyTip(row.usage_summary.total_cost)">{{ formatCompactMoney(row.usage_summary.total_cost) }}</b>
                 </span>
               </div>
             </template>
@@ -319,7 +331,7 @@
         @submit.prevent="handleCreateGroup"
         class="fd fd--wide space-y-5"
       >
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t("admin.groups.form.name") }}</label>
           <input
             v-model="createForm.name"
@@ -331,7 +343,7 @@
           />
         </div>
         <GroupAliasField ref="createAliasFieldRef" v-model="createForm.alias" :name="createForm.name" />
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{
             t("admin.groups.form.description")
           }}</label>
@@ -342,7 +354,7 @@
             :placeholder="t('admin.groups.optionalDescription')"
           ></textarea>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{
             t("admin.groups.form.platform")
           }}</label>
@@ -356,7 +368,7 @@
         </div>
         <GroupCategoryField v-if="!authStore.isSimpleMode" ref="createCategoryFieldRef" />
         <!-- 从分组复制账号 -->
-        <div v-if="!authStore.isSimpleMode && canCopyAccounts && copyAccountsGroupOptions.length > 0" data-testid="group-create-copy-accounts">
+        <div class="fd-row" v-if="!authStore.isSimpleMode && canCopyAccounts && copyAccountsGroupOptions.length > 0" data-testid="group-create-copy-accounts">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
@@ -424,7 +436,7 @@
           <p class="input-hint">{{ t("admin.groups.copyAccounts.hint") }}</p>
         </div>
         <template v-if="!authStore.isSimpleMode">
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{
             t("admin.groups.form.rateMultiplier")
           }}</label>
@@ -439,7 +451,7 @@
           />
           <p class="input-hint">{{ t("admin.groups.rateMultiplierHint") }}</p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
           <input
             v-model.number="createForm.rpm_limit"
@@ -460,7 +472,7 @@
           v-model:over-limit="createForm.max_reasoning_effort_over_limit"
           v-model:mappings="createForm.reasoning_effort_mappings"
         />
-        <div
+        <div class="fd-row"
           v-if="createForm.subscription_type !== 'subscription'"
           data-tour="group-form-exclusive"
         >
@@ -493,7 +505,7 @@
         </label>
         <!-- Subscription Configuration -->
         <div class="mt-4 border-t pt-4">
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{
               t("admin.groups.subscription.type")
             }}</label>
@@ -511,7 +523,7 @@
             v-if="createForm.subscription_type === 'subscription'"
             class="fd-sub"
           >
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{
                 t("admin.groups.subscription.dailyLimit")
               }}</label>
@@ -524,7 +536,7 @@
                 :placeholder="t('admin.groups.subscription.noLimit')"
               />
             </div>
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{
                 t("admin.groups.subscription.weeklyLimit")
               }}</label>
@@ -537,7 +549,7 @@
                 :placeholder="t('admin.groups.subscription.noLimit')"
               />
             </div>
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{
                 t("admin.groups.subscription.monthlyLimit")
               }}</label>
@@ -624,7 +636,7 @@
                   {{ item.id }}
                   <span
                     v-if="item.id.includes('*')"
-                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[12px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
                   >
                     {{ t("admin.groups.modelAllowlist.wildcardTag") }}
                   </span>
@@ -658,7 +670,7 @@
                 />
                 <button
                   type="button"
-                  class="rounded bg-primary-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-700"
+                  class="rounded bg-[var(--brand)] px-3 py-1.5 text-sm font-medium text-[var(--on-brand)] hover:bg-[color-mix(in_oklab,var(--brand)_86%,var(--surface-base))]"
                   @click="submitCreateAllowlistCustomEntry"
                 >
                   {{ t("admin.groups.modelAllowlist.addCustom") }}
@@ -707,7 +719,7 @@
           </div>
           <div
             v-if="createForm.image_rate_independent"
-            class="mb-4"
+            class="fd-row mb-4"
           >
             <label class="input-label">{{
               t(imagePricingI18nKey(createForm.platform, "imageMultiplier"))
@@ -851,7 +863,7 @@
           </div>
           <div
             v-if="createForm.video_rate_independent"
-            class="mb-4"
+            class="fd-row mb-4"
           >
             <label class="input-label">{{
               t(videoPricingI18nKey("videoMultiplier"))
@@ -1069,7 +1081,7 @@
         </div>
 
         <!-- 支持的模型系列（仅 antigravity 平台） -->
-        <div v-if="createForm.platform === 'antigravity'" class="border-t pt-4">
+        <div v-if="createForm.platform === 'antigravity'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.supportedScopes.title") }}
@@ -1121,7 +1133,7 @@
         </div>
 
         <!-- MCP XML 协议注入（仅 antigravity 平台） -->
-        <div v-if="createForm.platform === 'antigravity'" class="border-t pt-4">
+        <div v-if="createForm.platform === 'antigravity'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
@@ -1141,7 +1153,7 @@
         </div>
 
         <!-- Claude Code 客户端限制（仅 anthropic 平台） -->
-        <div v-if="createForm.platform === 'anthropic'" class="border-t pt-4">
+        <div v-if="createForm.platform === 'anthropic'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
@@ -1159,7 +1171,7 @@
             </span>
           </div>
           <!-- 降级分组选择（仅当启用 claude_code_only 时显示） -->
-          <div v-if="createForm.claude_code_only" class="mt-3">
+          <div v-if="createForm.claude_code_only" class="fd-row mt-3">
             <label class="input-label">{{
               t("admin.groups.claudeCode.fallbackGroup")
             }}</label>
@@ -1182,7 +1194,7 @@
           <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             {{ t("admin.groups.webSearchPricing.title") }}
           </h4>
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{
               t("admin.groups.webSearchPricing.pricePerCall")
             }}</label>
@@ -1591,7 +1603,7 @@
             ['anthropic', 'antigravity'].includes(createForm.platform) &&
             createForm.subscription_type !== 'subscription'
           "
-          class="border-t pt-4"
+          class="fd-row border-t pt-4"
         >
           <label class="input-label">{{
             t("admin.groups.invalidRequestFallback.title")
@@ -1609,7 +1621,7 @@
         <!-- 无号兜底分组（网关韧性）：本组无可用账号时由该分组承接 -->
         <div
           v-if="createForm.subscription_type !== 'subscription'"
-          class="border-t pt-4"
+          class="fd-row border-t pt-4"
           data-testid="availability-fallback-field"
         >
           <label class="input-label">{{
@@ -1626,7 +1638,7 @@
         </div>
 
         <!-- 模型路由配置（仅 anthropic 平台） -->
-        <div v-if="createForm.platform === 'anthropic'" class="border-t pt-4">
+        <div v-if="createForm.platform === 'anthropic'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.modelRouting.title") }}
@@ -1662,7 +1674,7 @@
             >
               <div class="flex items-start gap-3">
                 <div class="flex-1 space-y-2">
-                  <div>
+                  <div class="fd-row">
                     <label class="input-label text-xs">{{
                       t("admin.groups.modelRouting.modelPattern")
                     }}</label>
@@ -1675,7 +1687,7 @@
                       "
                     />
                   </div>
-                  <div>
+                  <div class="fd-row">
                     <label class="input-label text-xs">{{
                       t("admin.groups.modelRouting.accounts")
                     }}</label>
@@ -1834,7 +1846,7 @@
         @submit.prevent="handleUpdateGroup"
         class="fd fd--wide space-y-5"
       >
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t("admin.groups.form.name") }}</label>
           <input
             v-model="editForm.name"
@@ -1845,7 +1857,7 @@
           />
         </div>
         <GroupAliasField ref="editAliasFieldRef" v-model="editForm.alias" :name="editForm.name" />
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{
             t("admin.groups.form.description")
           }}</label>
@@ -1855,7 +1867,7 @@
             class="input"
           ></textarea>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{
             t("admin.groups.form.platform")
           }}</label>
@@ -1870,7 +1882,7 @@
         <GroupCategoryField v-if="!authStore.isSimpleMode" ref="editCategoryFieldRef" :group-id="editingGroup.id" />
         <template v-if="!authStore.isSimpleMode">
         <!-- 从分组复制账号（编辑时） -->
-        <div v-if="canCopyAccounts && copyAccountsGroupOptionsForEdit.length > 0" data-testid="group-edit-copy-accounts">
+        <div class="fd-row" v-if="canCopyAccounts && copyAccountsGroupOptionsForEdit.length > 0" data-testid="group-edit-copy-accounts">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.copyAccounts.title") }}
@@ -1939,7 +1951,7 @@
             {{ t("admin.groups.copyAccounts.hintEdit") }}
           </p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{
             t("admin.groups.form.rateMultiplier")
           }}</label>
@@ -1954,7 +1966,7 @@
             data-tour="group-form-multiplier"
           />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t("admin.groups.form.rpmLimit") }}</label>
           <input
             v-model.number="editForm.rpm_limit"
@@ -1976,7 +1988,7 @@
           v-model:mappings="editForm.reasoning_effort_mappings"
         />
         </fieldset>
-        <div v-if="editForm.subscription_type !== 'subscription'">
+        <div class="fd-row" v-if="editForm.subscription_type !== 'subscription'">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.form.exclusive") }}
@@ -1998,7 +2010,7 @@
             </label>
           </div>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t("admin.groups.form.status") }}</label>
           <Select v-model="editForm.status" :options="editStatusOptions" />
         </div>
@@ -2009,7 +2021,7 @@
         </label>
         <!-- Subscription Configuration -->
         <div class="mt-4 border-t pt-4">
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{
               t("admin.groups.subscription.type")
             }}</label>
@@ -2028,7 +2040,7 @@
             v-if="editForm.subscription_type === 'subscription'"
             class="fd-sub"
           >
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{
                 t("admin.groups.subscription.dailyLimit")
               }}</label>
@@ -2042,7 +2054,7 @@
                 :placeholder="t('admin.groups.subscription.noLimit')"
               />
             </div>
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{
                 t("admin.groups.subscription.weeklyLimit")
               }}</label>
@@ -2056,7 +2068,7 @@
                 :placeholder="t('admin.groups.subscription.noLimit')"
               />
             </div>
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{
                 t("admin.groups.subscription.monthlyLimit")
               }}</label>
@@ -2144,7 +2156,7 @@
                   {{ item.id }}
                   <span
                     v-if="item.id.includes('*')"
-                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+                    class="ml-1 rounded bg-primary-50 px-1.5 py-0.5 text-[12px] font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
                   >
                     {{ t("admin.groups.modelAllowlist.wildcardTag") }}
                   </span>
@@ -2178,7 +2190,7 @@
                 />
                 <button
                   type="button"
-                  class="rounded bg-primary-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-700"
+                  class="rounded bg-[var(--brand)] px-3 py-1.5 text-sm font-medium text-[var(--on-brand)] hover:bg-[color-mix(in_oklab,var(--brand)_86%,var(--surface-base))]"
                   @click="submitEditAllowlistCustomEntry"
                 >
                   {{ t("admin.groups.modelAllowlist.addCustom") }}
@@ -2228,7 +2240,7 @@
           </div>
           <div
             v-if="editForm.image_rate_independent"
-            class="mb-4"
+            class="fd-row mb-4"
           >
             <label class="input-label">{{
               t(imagePricingI18nKey(editForm.platform, "imageMultiplier"))
@@ -2379,7 +2391,7 @@
           </div>
           <div
             v-if="editForm.video_rate_independent"
-            class="mb-4"
+            class="fd-row mb-4"
           >
             <label class="input-label">{{
               t(videoPricingI18nKey("videoMultiplier"))
@@ -2625,7 +2637,7 @@
         />
 
         <!-- 支持的模型系列（仅 antigravity 平台） -->
-        <div v-if="editForm.platform === 'antigravity'" class="border-t pt-4">
+        <div v-if="editForm.platform === 'antigravity'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.supportedScopes.title") }}
@@ -2677,7 +2689,7 @@
         </div>
 
         <!-- MCP XML 协议注入（仅 antigravity 平台） -->
-        <div v-if="editForm.platform === 'antigravity'" class="border-t pt-4">
+        <div v-if="editForm.platform === 'antigravity'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.mcpXml.title") }}
@@ -2697,7 +2709,7 @@
         </div>
 
         <!-- Claude Code 客户端限制（仅 anthropic 平台） -->
-        <div v-if="editForm.platform === 'anthropic'" class="border-t pt-4">
+        <div v-if="editForm.platform === 'anthropic'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
@@ -2715,7 +2727,7 @@
             </span>
           </div>
           <!-- 降级分组选择（仅当启用 claude_code_only 时显示） -->
-          <div v-if="editForm.claude_code_only" class="mt-3">
+          <div v-if="editForm.claude_code_only" class="fd-row mt-3">
             <label class="input-label">{{
               t("admin.groups.claudeCode.fallbackGroup")
             }}</label>
@@ -2738,7 +2750,7 @@
           <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
             {{ t("admin.groups.webSearchPricing.title") }}
           </h4>
-          <div>
+          <div class="fd-row">
             <label class="input-label">{{
               t("admin.groups.webSearchPricing.pricePerCall")
             }}</label>
@@ -3160,7 +3172,7 @@
             ['anthropic', 'antigravity'].includes(editForm.platform) &&
             editForm.subscription_type !== 'subscription'
           "
-          class="border-t pt-4"
+          class="fd-row border-t pt-4"
         >
           <label class="input-label">{{
             t("admin.groups.invalidRequestFallback.title")
@@ -3178,7 +3190,7 @@
         <!-- 无号兜底分组（网关韧性）：本组无可用账号时由该分组承接 -->
         <div
           v-if="editForm.subscription_type !== 'subscription'"
-          class="border-t pt-4"
+          class="fd-row border-t pt-4"
           data-testid="availability-fallback-field"
         >
           <label class="input-label">{{
@@ -3195,7 +3207,7 @@
         </div>
 
         <!-- 模型路由配置（仅 anthropic 平台） -->
-        <div v-if="editForm.platform === 'anthropic'" class="border-t pt-4">
+        <div v-if="editForm.platform === 'anthropic'" class="fd-row border-t pt-4">
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.modelRouting.title") }}
@@ -3231,7 +3243,7 @@
             >
               <div class="flex items-start gap-3">
                 <div class="flex-1 space-y-2">
-                  <div>
+                  <div class="fd-row">
                     <label class="input-label text-xs">{{
                       t("admin.groups.modelRouting.modelPattern")
                     }}</label>
@@ -3244,7 +3256,7 @@
                       "
                     />
                   </div>
-                  <div>
+                  <div class="fd-row">
                     <label class="input-label text-xs">{{
                       t("admin.groups.modelRouting.accounts")
                     }}</label>
@@ -7083,5 +7095,45 @@ onUnmounted(() => {
 /* The platform word in its own colour (theme/accents.css data-pf), as on the accounts page */
 .gd-pf {
   color: var(--pf-ink);
+}
+/* Round 10: capacity's three readings (concurrency, sessions, RPM) side by side, wrapping to a second line, not three
+   stacked lines (rows were ~97px for this cell alone). Each reading keeps its load colour and icon. */
+.gd-cap {
+  max-width: 164px;
+}
+/* The usage header's two lines over the cell's two lines, right-aligned like the figures */
+.gd-uh {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.25;
+}
+.gd-uh__s {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.gd-cost {
+  color: var(--m-cost-ink);
+  font-weight: var(--fw-strong);
+}
+/* The standard billing type is every ordinary group's: quieter than a subscription, which carries its limits */
+.gd-plain {
+  color: var(--ink-3);
+}
+/* Round 10: the frozen name wraps (listDesk .ld-c): a long name made the frozen column so wide that the columns
+   scrolling beside it had no room to be seen whole. From 1024px DataTable caps it at 40% of the table's width
+   (.table-identity-box); below, 240px as the other pages. */
+@media (max-width: 1023.98px) {
+  .gd-identity {
+    max-width: 240px;
+  }
+}
+/* A phone's frozen name takes taps over the cell's own padding (6px), not 10px: a long name that sets the row's
+   height left the old hit area 4px inside the next row (round 10). */
+@media (pointer: coarse) {
+  .gd-ident {
+    margin-block: -6px;
+    padding-block: 6px;
+  }
 }
 </style>

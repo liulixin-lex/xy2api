@@ -22,7 +22,7 @@
         </div>
         <div>
           <dt>{{ t('payment.admin.validity') }}</dt>
-          <dd class="num">{{ plan.validity_days }} {{ t('payment.admin.' + (plan.validity_unit || 'days')) }}</dd>
+          <dd class="num">{{ plan.validity_days }} {{ t('payment.admin.' + planUnit(plan.validity_unit)) }}</dd>
         </div>
         <div>
           <dt>{{ t('payment.admin.forSale') }}</dt>
@@ -88,6 +88,7 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { currencySymbol } from '@/components/payment/currency'
 import type { SubscriptionPlan } from '@/types/payment'
 import type { AdminGroup } from '@/types'
+import { planUnit } from './planUnit'
 
 const props = defineProps<{
   open: boolean

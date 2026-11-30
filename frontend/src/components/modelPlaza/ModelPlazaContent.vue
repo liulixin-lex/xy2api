@@ -140,11 +140,11 @@ const filteredGroups = computed(() => {
 
 <style scoped>
 /* The model plaza: a heading in the air, the filter rows, then one sheet of the app's paper per group */
-.plaza { display: grid; gap: 20px; min-width: 0; }
+.plaza { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .plaza__head { display: flex; align-items: center; gap: 10px; padding-top: 8px; }
 .plaza__title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); }
 .plaza__note-body { padding: 20px 24px; max-width: none; font-size: var(--fs-ui); }
-.plaza__groups { display: grid; gap: 20px; min-width: 0; }
+.plaza__groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .plaza__state-body { position: relative; min-height: 200px; display: grid; place-items: center; padding: 40px 24px; }
 .plaza__msg { margin: 0; font-size: var(--fs-ui); color: var(--ink-3); text-align: center; }
 .plaza__msg--err { color: var(--err-ink); }

@@ -41,7 +41,7 @@
 }
 :root[data-material="halo"][data-theme="dark"] {
   --bar-bg: color-mix(in oklab, var(--surface-base) 60%, transparent);
-  --bar-border: rgba(220, 230, 240, .08);
+  --bar-border: rgba(252, 236, 217, .08);
   --bar-rest-shadow: 0 10px 28px -16px rgba(0, 0, 0, .55);
   --glass-bg: color-mix(in oklab, var(--surface-base) 76%, transparent);
   --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 55%, transparent);
@@ -124,7 +124,9 @@
    钩子：.kpi-band（带）、.kpi-band__cell（格）、.is-selected（选中格），四页统一。
    带所在的那张纸整体透明；纸的其余直接子元素用 0 特异度补回纸底，页面自己写了底色的（如上下文行）仍以页面为准。 */
 :root[data-material="halo"] .paper:has(> .kpi-band) { background: transparent; }
-:where(:root[data-material="halo"] .paper:has(> .kpi-band)) > :where(:not(.mk, .kpi-band)) { background-color: var(--surface-base); }
+/* 第十轮（T7 流畅度）：「纸的其余直接子元素补回纸底」原来写成 .paper:has(> .kpi-band) > …，:has() 不在主体位置。
+   Chromium 对这种写法很粗：纸里任何一处 DOM 变化（虚拟滚动换行、改一个数字）都让整张纸的子树重算样式，账号表一次两千多个元素。
+   index.html 里 data-fx 总带 space，纸的直接子元素由 fx-space §3 统一铺底（特异度更高，总是它生效），这条从来不起作用，删掉。 */
 :root[data-material="halo"] .kpi-band { background: transparent; }
 
 :root[data-material="halo"] .kpi-band > .kpi-band__cell:not(.is-selected) {

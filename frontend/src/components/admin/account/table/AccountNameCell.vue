@@ -73,12 +73,14 @@ const reveal = (event: MouseEvent) => {
   min-width: 0;
   flex-direction: column;
   gap: 2px;
+  /* The table's cells do not wrap; a name does, within its column (round 10: a name without spaces too). */
+  white-space: normal;
 }
 /* Written whole (2C): a long name wraps, at its separators first, within its column. */
 .account-name__main {
   color: var(--ink-1);
   font-size: var(--fs-ui);
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-strong, 600);
   line-height: 18px;
   overflow-wrap: anywhere;
 }

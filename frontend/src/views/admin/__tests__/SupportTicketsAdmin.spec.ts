@@ -151,6 +151,17 @@ describe('admin ticket detail', () => {
     expect(wrapper.find('[data-testid="ticket-mark-processing"]').exists()).toBe(false)
   })
 
+  // Review 10: one status per page (the bar's), and a negative balance in the error ink.
+  it('writes the status once, in the bar, and a balance below zero in the error ink', async () => {
+    mocks.getTicket.mockResolvedValue({ ...detail(), ticket: { ...detail().ticket, user: { ...detail().ticket.user!, balance: -3.2 } } })
+    const wrapper = mount(SupportTicketDetailView, { global: { stubs: { ...stubs, PageBar: { template: '<div><slot name="scope" /></div>' } } } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="ticket-bar-status"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="ticket-facts"]').text()).not.toContain('supportTickets.status.')
+    expect(wrapper.text().match(/supportTickets\.status\.pending/g)).toHaveLength(1)
+    expect(wrapper.get('[data-testid="ticket-user-balance"]').classes()).toContain('ld-err')
+  })
+
   it('marks processing, closes, reopens and deletes', async () => {
     mocks.setTicketStatus.mockImplementation(async (_id: number, status: string) => detail({ status: status as SupportTicket['status'], closed_by_role: 'admin' }))
     mocks.deleteTicket.mockResolvedValue(undefined)

@@ -4,7 +4,7 @@
     <p v-if="summary?.notice" class="ctf-note" data-testid="ticket-notice">{{ summary.notice }}</p>
     <p v-if="limitReached" class="ctf-note ctf-note--warn" data-testid="ticket-open-limit">{{ t('supportTickets.form.openLimitReached', { max: summary?.max_open }) }}</p>
 
-    <div v-if="categories.length">
+    <div v-if="categories.length" class="fd-row">
       <label class="input-label" :for="`${id}-category`">{{ t('supportTickets.form.category') }}</label>
       <Select
         :id="`${id}-category`"
@@ -14,7 +14,7 @@
         data-testid="ticket-category"
       />
     </div>
-    <div>
+    <div class="fd-row">
       <label class="input-label" :for="`${id}-title`">{{ t('supportTickets.form.subject') }}</label>
       <input
         :id="`${id}-title`"
@@ -25,7 +25,7 @@
         data-testid="ticket-title"
       />
     </div>
-    <div>
+    <div class="fd-row">
       <label class="input-label" :for="`${id}-body`">{{ t('supportTickets.form.body') }}</label>
       <textarea
         :id="`${id}-body`"

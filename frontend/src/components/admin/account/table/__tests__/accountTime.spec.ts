@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { formatShortTime } from '../accountTime'
+import { formatShortTime, lastUsedAge } from '../accountTime'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -38,5 +38,15 @@ describe('formatShortTime', () => {
     vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: (locale?: string, options?: Intl.DateTimeFormatOptions) => new RealFormat(locale ?? 'en-US', options) })
     expect(formatShortTime(at(11, 14, 7, 43))).toBe('11-14 07:43')
     expect(formatShortTime(at(11, 15, 19, 2))).toBe('19:02')
+  })
+})
+
+// Round 10: the last use's shade.
+describe('lastUsedAge', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z')
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+  it('is fresh within the hour, recent within the week, old before that or never', () => {
+    expect([ago(0), ago(60), ago(61), ago(7 * 24 * 60), ago(7 * 24 * 60 + 1)].map((at) => lastUsedAge(at, now))).toEqual(['fresh', 'fresh', 'recent', 'recent', 'old'])
+    expect([null, undefined, '', 'not a time'].map((at) => lastUsedAge(at, now))).toEqual(['old', 'old', 'old', 'old'])
   })
 })

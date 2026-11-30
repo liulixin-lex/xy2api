@@ -3,12 +3,12 @@
     <form id="plan-form" ref="formRef" class="fd space-y-5" novalidate data-test="plan-form" @submit.prevent="handleSavePlan">
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.plan') }}</h4>
-        <div data-field="name">
+        <div class="fd-row" data-field="name">
           <label class="input-label" for="plan-name">{{ t('payment.admin.planName') }}</label>
           <input id="plan-name" v-model="planForm.name" type="text" class="input" />
           <FormIssueText :issues="issues" field="name" />
         </div>
-        <div data-field="group">
+        <div class="fd-row" data-field="group">
           <label class="input-label">{{ t('payment.admin.group') }}</label>
           <div>
             <Select v-model="planForm.group_id" :options="groupOptions" :placeholder="t('payment.admin.selectGroup')" :error="issues.is('group')" class="w-full">
@@ -31,7 +31,7 @@
             </div>
           </div>
         </div>
-        <div data-field="description">
+        <div class="fd-row" data-field="description">
           <label class="input-label" for="plan-description">{{ t('payment.admin.planDescription') }}</label>
           <textarea id="plan-description" v-model="planForm.description" rows="2" class="input"></textarea>
           <FormIssueText :issues="issues" field="description" />
@@ -40,7 +40,7 @@
 
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.price') }}</h4>
-        <div data-field="price">
+        <div class="fd-row" data-field="price">
           <label class="input-label" for="plan-price">{{ t('payment.admin.price') }}</label>
           <div>
             <input id="plan-price" v-model.number="planForm.price" type="number" step="0.01" min="0.01" class="input fd-num" />
@@ -53,14 +53,14 @@
             </p>
           </div>
         </div>
-        <div data-field="original">
+        <div class="fd-row" data-field="original">
           <label class="input-label" for="plan-original">{{ t('payment.admin.originalPrice') }}</label>
           <div>
             <input id="plan-original" v-model.number="planForm.original_price" type="number" step="0.01" min="0" class="input fd-num" />
             <FormIssueText :issues="issues" field="original" />
           </div>
         </div>
-        <div data-field="currency">
+        <div class="fd-row" data-field="currency">
           <label class="input-label" for="plan-currency">{{ t('payment.admin.currency') }}</label>
           <div>
             <input id="plan-currency" v-model="planForm.currency" type="text" maxlength="3" class="input uppercase plan-cur" :placeholder="t('payment.admin.currencyPlaceholder')" />
@@ -72,7 +72,7 @@
 
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.validity') }}</h4>
-        <div data-field="validity">
+        <div class="fd-row" data-field="validity">
           <label class="input-label" for="plan-validity">{{ t('payment.admin.validity') }}</label>
           <div>
             <div class="plan-validity">
@@ -86,21 +86,21 @@
 
       <section class="fd-sec">
         <h4 class="fd-sec__t">{{ t('admin.plansDesk.sections.display') }}</h4>
-        <div data-field="sort">
+        <div class="fd-row" data-field="sort">
           <label class="input-label" for="plan-sort">{{ t('payment.admin.sortOrder') }}</label>
           <div>
             <input id="plan-sort" v-model.number="planForm.sort_order" type="number" min="0" step="1" class="input fd-num" />
             <FormIssueText :issues="issues" field="sort" />
           </div>
         </div>
-        <div data-field="features">
+        <div class="fd-row" data-field="features">
           <label class="input-label" for="plan-features">{{ t('payment.admin.features') }}</label>
           <div>
             <textarea id="plan-features" v-model="planFeaturesText" rows="3" class="input" :placeholder="t('payment.admin.featuresPlaceholder')"></textarea>
             <p class="input-hint">{{ t('payment.admin.featuresHint') }}</p>
           </div>
         </div>
-        <div data-field="for-sale">
+        <div class="fd-row" data-field="for-sale">
           <label class="input-label">{{ t('payment.admin.forSale') }}</label>
           <div class="plan-switch">
             <UiSwitch v-model="planForm.for_sale" :aria-label="t('payment.admin.forSale')" :label="planForm.for_sale ? t('admin.plansDesk.onSale') : t('admin.plansDesk.offSale')" data-test="plan-for-sale" />
@@ -138,6 +138,7 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import { platformTextClass } from '@/utils/platformColors'
+import { planUnit } from './planUnit'
 
 const props = defineProps<{
   show: boolean
@@ -209,7 +210,7 @@ watch(() => props.show, (visible) => {
   if (!visible) return
   issues.clear()
   if (props.plan) {
-    Object.assign(planForm, { name: props.plan.name, group_id: props.plan.group_id, description: props.plan.description, price: props.plan.price, original_price: props.plan.original_price || 0, currency: props.plan.currency || '', validity_days: props.plan.validity_days, validity_unit: props.plan.validity_unit || 'days', sort_order: props.plan.sort_order || 0, for_sale: props.plan.for_sale })
+    Object.assign(planForm, { name: props.plan.name, group_id: props.plan.group_id, description: props.plan.description, price: props.plan.price, original_price: props.plan.original_price || 0, currency: props.plan.currency || '', validity_days: props.plan.validity_days, validity_unit: planUnit(props.plan.validity_unit), sort_order: props.plan.sort_order || 0, for_sale: props.plan.for_sale })
     planFeaturesText.value = (props.plan.features || []).join('\n')
   } else {
     Object.assign(planForm, { name: '', group_id: null, description: '', price: 0, original_price: 0, currency: '', validity_days: 30, validity_unit: 'days', sort_order: 0, for_sale: true })

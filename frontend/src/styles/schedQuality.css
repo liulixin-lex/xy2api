@@ -3,28 +3,17 @@
  * semantic classes below. Verdicts are colour + shape, never words.
  */
 :root {
-  --sq-cool-fg: #b91c1c;
-  --sq-pass-fg: #047857;
-  --sq-fail-fg: #b91c1c;
-  --sq-mark-fill: #6b7280;
-  --sq-text: #111827;
-  --sq-text-3: #6b7280;
-  --sq-link: #0f766e;
-  --sq-line: #e5e7eb;
-  --sq-line-soft: #f3f4f6;
-  --sq-ring: #0d9488;
-}
-
-.dark {
-  --sq-cool-fg: #fca5a5;
-  --sq-pass-fg: #34d399;
-  --sq-fail-fg: #f87171;
-  --sq-mark-fill: #94a3b8;
-  --sq-text: #f3f4f6;
-  --sq-text-3: #94a3b8;
-  --sq-link: #2dd4bf;
-  --sq-line: #334155;
-  --sq-line-soft: #1e293b;
+  /* Round 10 (T1): the theme's tokens (warm neutrals, status colours, brand orange), both themes from one block. */
+  --sq-cool-fg: var(--err-ink);
+  --sq-pass-fg: var(--ok-ink);
+  --sq-fail-fg: var(--err-ink);
+  --sq-mark-fill: var(--ink-4);
+  --sq-text: var(--ink-1);
+  --sq-text-3: var(--ink-3);
+  --sq-link: var(--brand-ink);
+  --sq-line: var(--line-strong);
+  --sq-line-soft: var(--line);
+  --sq-ring: var(--focus-ring);
 }
 
 /* Solid 2px focus ring for every new focusable element (spec F.1). */
@@ -61,7 +50,7 @@
   padding: 0 12px 8px;
   border-bottom: 1px solid var(--sq-line);
   color: var(--sq-text-3);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -81,12 +70,14 @@
   max-width: min(320px, var(--tip-room-w, 320px));
   max-height: var(--tip-room-h, none);
   overflow: hidden;
-  padding: 4px 8px;
+  padding: 3px 8px;
   background: var(--color-tooltip-bg);
   color: var(--color-tooltip-text);
   box-shadow: var(--shadow-popover);
-  font-size: 12px;
-  line-height: 16px;
+  /* Round 10: 13px on a 20px line (it was 16px: several lines of Chinese, an ⓘ's paragraphs, read cramped); a one-line
+     tip stays about as tall as before (3px + 20px + 3px). */
+  font-size: var(--fs-small);
+  line-height: 20px;
   /* Its own line breaks kept; a line longer than the box (a very long email) wraps inside it instead of running out
      of it (7s-1). Lines that fit size the box as before. */
   white-space: pre-wrap;
@@ -105,6 +96,20 @@
   --tip-line: color-mix(in oklab, var(--ink-inverse) 14%, transparent);
 }
 
+/* A held tip (utils/tip.ts toggleHeldTip: a long description pressed open by its ⓘ, review 10 #3): it stays until it is
+   put away, so it takes the pointer, and what does not fit the screen scrolls inside it (to its last line on a 568×320
+   landscape phone) without scrolling the dialog behind it; its words can be selected. */
+.sq-tip--held {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-tooltip-muted) transparent;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: text;
+  cursor: auto;
+}
+
 /* Tip card (12.7): a title with the state at the top right, then a grid of data; text nodes only, built in utils/tip.ts.
    Its lines keep one line while the card has room; at its widest a long title or cell wraps (a long ID anywhere),
    never cut with an ellipsis (review 4 #23). */
@@ -112,6 +117,7 @@
   min-width: min(168px, var(--tip-room-w, 168px));
   max-width: min(340px, var(--tip-room-w, 340px));
   padding: 10px 12px;
+  line-height: 18px; /* a grid of short data lines: a step tighter than a paragraph tip, never 16px */
   border-radius: 10px;
   white-space: normal;
 }
@@ -146,7 +152,7 @@
 .sq-tip__c {
   min-width: 0;
 }
-.sq-tip__h { color: var(--color-tooltip-muted); font-size: 11px; }
+.sq-tip__h { color: var(--color-tooltip-muted); font-size: 12px; }
 .sq-tip__first { color: var(--color-tooltip-muted); }
 .sq-tip__end { color: var(--color-tooltip-muted); text-align: right; }
 /* A card whose notes wrap (wrapEnd in utils/tip.ts): the note takes two lines rather than cut the label or the value. */
@@ -176,8 +182,8 @@
 .sq-tip__tone--stopped .sq-tip__dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--tip-stopped); }
 
 /* "失败" as a short status word next to a control (no underline, unlike a failing number). */
-.sq-fail-word { color: var(--sq-fail-fg); font-size: 12px; font-weight: 500; }
+.sq-fail-word { color: var(--sq-fail-fg); font-size: 13px; font-weight: 500; }
 .sq-pass-word { color: var(--sq-pass-fg); }
 
 /* Compact model select (list header, board header, group settings): 28px high, 12px text. */
-.sq-select-sm button.select-trigger { height: 28px; padding: 0 8px; border-radius: 8px; font-size: 12px; font-weight: 400; letter-spacing: normal; text-transform: none; }
+.sq-select-sm button.select-trigger { height: 28px; padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 400; letter-spacing: normal; text-transform: none; }

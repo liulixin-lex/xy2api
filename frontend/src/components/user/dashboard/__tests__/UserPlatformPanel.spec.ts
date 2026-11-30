@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 
@@ -84,5 +86,19 @@ describe('UserPlatformPanel', () => {
     const w = mountPanel(makeStats(), [quota({ platform: 'gemini', weekly_limit_usd: 0 })])
     expect(rendered(w)).toEqual(['gemini'])
     expect(w.find('.ud-quota__v.is-off').text()).toBe('dashboard.platformQuota.disabled')
+  })
+
+  it('colours its figures by meaning and the platform by its identity (round 10)', () => {
+    const w = mountPanel(makeStats({ total_actual_cost: 1, by_platform: [usage('openai', 1)] }))
+    const row = w.get('[data-platform="openai"]')
+    expect(row.get('.ud-plat__nm').attributes('data-pf')).toBe('openai')
+    expect(row.findAll('.ud-plat__meta b').map((b) => b.classes().find((c) => c.startsWith('is-')))).toEqual(['is-paid', 'is-req', 'is-tok'])
+    const css = readFileSync(resolve(__dirname, '../userDashboard.css'), 'utf8').replace(/\s+/g, ' ')
+    expect(css).toContain('.ud-plat__nm[data-pf] { color: var(--pf-ink); }')
+    expect(css).toContain('b.is-req { color: var(--m-request-ink); }')
+    expect(css).toContain('b.is-tok { color: var(--m-token-ink); }')
+    expect(css).toContain('b.is-paid { color: var(--amt-paid); }')
+    expect(css).toMatch(/\.ud-rec__tok \{[^}]*color: var\(--m-token-ink\)/)
+    expect(css).toMatch(/\.ud-rec__cost b \{[^}]*color: var\(--amt-paid\)/)
   })
 })

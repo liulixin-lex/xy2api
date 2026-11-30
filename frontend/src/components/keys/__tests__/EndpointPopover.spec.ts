@@ -58,6 +58,9 @@ describe('EndpointPopover', () => {
     expect(wrapper.text()).toContain('点击可复制此端点')
     expect(wrapper.find('[role="button"]').attributes('title')).toBeUndefined()
     expect(wrapper.find('[title="自定义说明"]').exists()).toBe(false)
+    // Round 10: the card floats over the rows above it; it is a tooltip layer, not page text.
+    expect(wrapper.findAll('[role="tooltip"]').length).toBeGreaterThan(0)
+    expect(wrapper.findAll('[role="tooltip"]').some((tip) => tip.text().includes('自定义说明'))).toBe(true)
   })
 
   it('点击 URL 后会复制并切换为已复制提示', async () => {

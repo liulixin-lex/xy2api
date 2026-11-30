@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="afd-row afd-row--head">
     <div class="mb-2 flex items-center justify-between gap-2">
       <label class="input-label mb-0">{{ t('admin.accounts.opencodeGo.protocolRules.title') }}</label>
       <button
@@ -13,7 +13,7 @@
     <p class="input-hint mb-2">{{ t('admin.accounts.opencodeGo.protocolRules.hint') }}</p>
     <div v-if="rows.length > 0" class="mb-2 space-y-2">
       <div v-for="(row, index) in rows" :key="getRowKey(row)">
-        <div class="flex items-center gap-2">
+        <div class="ocg-rule flex items-center gap-2">
           <input
             v-model="row.pattern"
             type="text"
@@ -175,3 +175,25 @@ const restoreDefaults = () => {
   emit('update:rows', cloneOpenCodeGoProtocolRules(defaultProviderProtocolRules(props.platform, props.plan)))
 }
 </script>
+
+<style scoped>
+/* Round 10: in a narrow dialog the model pattern takes a line of its own (its placeholder and a long pattern stay
+   whole); the protocol and the delete button follow on the next line. */
+.ocg-rule {
+  container: ocg-rule / inline-size;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.ocg-rule > input {
+  min-width: 0;
+}
+@container ocg-rule (max-width: 519px) {
+  .ocg-rule > input {
+    flex-basis: 100%;
+  }
+  .ocg-rule > select {
+    width: auto;
+    flex: 1 1 0;
+  }
+}
+</style>

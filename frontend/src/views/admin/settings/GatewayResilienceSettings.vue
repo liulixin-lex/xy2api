@@ -81,7 +81,8 @@
         </div>
 
         <div class="set-block" data-testid="resilience-card-collaborationPlaintext">
-          <SettingsRow :label="t('admin.resilience.settings.sections.collaborationPlaintext')" :hint="[t('admin.resilience.settings.sections.collaborationPlaintextHint'), t('admin.resilience.settings.sections.collaborationPlaintextScope'), t('admin.resilience.settings.sections.collaborationPlaintextOff')].filter(Boolean).join('\n')" control="switch">
+          <!-- The consent paragraphs sit under the switch; on a narrow sheet both go under the label (SettingsRow). -->
+          <SettingsRow :label="t('admin.resilience.settings.sections.collaborationPlaintext')" :hint="[t('admin.resilience.settings.sections.collaborationPlaintextHint'), t('admin.resilience.settings.sections.collaborationPlaintextScope'), t('admin.resilience.settings.sections.collaborationPlaintextOff')].filter(Boolean).join('\n')" control="switch" data-testid="resilience-row-collaborationPlaintext">
             <Toggle
               v-model="draft.collaboration_plaintext.enabled"
               :disabled="saving || !draft.enabled"

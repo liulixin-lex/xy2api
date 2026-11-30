@@ -649,7 +649,7 @@ const snapshot = [
   background: var(--accent-soft);
 }
 .vd-urow__rk {
-  font-size: 10.5px;
+  font-size: 11.5px;
   color: var(--ink-3);
   text-align: left;
 }

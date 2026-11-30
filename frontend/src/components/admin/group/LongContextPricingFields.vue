@@ -1,6 +1,6 @@
 <template>
   <div class="ml-6 mt-3 space-y-3">
-    <div>
+    <div class="fd-row">
       <span class="input-label">{{ t('admin.groups.modelPricing.longContextScope') }}</span>
       <div class="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-dark-600 dark:bg-dark-800">
         <button
@@ -19,7 +19,7 @@
       </div>
     </div>
 
-    <div v-if="scope === 'selected'" ref="selectorRef" class="relative">
+    <div v-if="scope === 'selected'" ref="selectorRef" class="fd-row relative">
       <label class="input-label" :for="inputId">
         {{ t('admin.groups.modelPricing.longContextModels') }}
       </label>
@@ -46,7 +46,7 @@
           v-model="query"
           type="text"
           role="combobox"
-          class="min-w-40 flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:ring-0 dark:text-white"
+          class="min-w-40 flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 outline-none placeholder:text-(--ink-placeholder) focus:ring-0 dark:text-white"
           :placeholder="models.length === 0 ? t('admin.groups.modelPricing.longContextModelsPlaceholder') : ''"
           :aria-expanded="dropdownOpen"
           autocomplete="off"

@@ -5,9 +5,14 @@
  * goes above its control. Applied with class "fd" on the form ("fd fd--wide" for the wide editors). A field's in-place
  * message is FormIssueText (useFormIssues).
  *
- * A field is a block whose first child is its label (.input-label), or whose first child is a header (div.mb-1.5)
- * holding its label and its ⓘ. Fields laid side by side in a grid of their own (price tiers, limits) keep their label
- * above.
+ * Round 10: a field says what it is. A field is an element with class "fd-row": its first child is the label (or the
+ * label's header with its ⓘ), every other child sits in the control column. "fd-row fd-row--switch" is a label and
+ * a switch on one line, the switch's hint under the switch. "fd-indent" puts a loose block (a preset row, a button, a
+ * note) in the control column. These rules are plain class selectors, so the minifier cannot rewrite them and the
+ * layout is the same in dev and production and at any type size.
+ *
+ * Every form is marked up; nothing is inferred from the markup any more (no :has()). Fields laid side by side in a
+ * grid of their own (price tiers, limits) are plain blocks, so their labels stay above.
  */
 .fd {
   --fd-k: 112px;
@@ -16,28 +21,74 @@
 .fd--wide {
   --fd-k: 148px;
 }
+.fd .fd-row {
+  display: grid;
+  min-width: 0;
+  row-gap: 4px;
+}
+.fd .fd-row > * {
+  min-width: 0;
+}
+.fd .fd-row > :first-child {
+  margin: 0;
+}
+/* A button in a row (add a rule, choose a file, a switch) is an action, not a field: its own width, never the column's. */
+.fd .fd-row > button {
+  justify-self: start;
+}
+.fd .fd-row--switch {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+}
+/* Narrow: the switch's hint, error or note goes under the label and the switch, the whole width. The switch is a
+   button (UiSwitch, Toggle); everything else after the label spans. No :nth-child() and no sibling combinator here: a
+   class-less subject after either marks every parent in the document as position-dependent, and the accounts table's
+   virtual scroll then restyled its whole body for each batch of rows (round 10, T7 and T9's selector guards). */
+@media (max-width: 639.98px) {
+  .fd .fd-row--switch > :not(:first-child):not(button) {
+    grid-column: 1 / -1;
+  }
+}
 @media (min-width: 640px) {
-  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *),
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) {
-    display: grid;
+  .fd .fd-row {
     grid-template-columns: var(--fd-k) minmax(0, 1fr);
     align-items: start;
     column-gap: var(--fd-gap);
     row-gap: 4px;
   }
-  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > .input-label:first-child,
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
+  .fd .fd-row > :first-child {
     grid-column: 1;
-    margin: 0;
     padding-top: 8px;
   }
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > div.mb-1\.5:first-child {
-    flex-wrap: wrap;
-  }
-  .fd :is(div, label):has(> .input-label:first-child):not([class*='grid-cols-'] > *) > :not(.input-label:first-child),
-  .fd div:has(> div.mb-1\.5:first-child > label):not([class*='grid-cols-'] > *) > :not(div.mb-1\.5:first-child) {
+  .fd .fd-row > :not(:first-child) {
     grid-column: 2;
-    min-width: 0;
+  }
+  .fd .fd-row--switch {
+    align-items: center;
+  }
+  .fd .fd-row--switch > :first-child {
+    padding-top: 0;
+  }
+  .fd .fd-indent {
+    margin-left: calc(var(--fd-k) + var(--fd-gap));
+  }
+}
+/* A header row (label + ⓘ) in the label column wraps rather than squeezing. */
+.fd .fd-row > div.mb-1\.5:first-child {
+  flex-wrap: wrap;
+}
+/* A read-only value in the control column, on the label's line. */
+.fd .fd-value {
+  color: var(--ink-1);
+  font-size: var(--fs-ui);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .fd .fd-value {
+    padding-top: 8px;
   }
 }
 /* The label: 13px, the secondary ink, whole. */

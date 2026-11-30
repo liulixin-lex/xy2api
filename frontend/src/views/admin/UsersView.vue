@@ -1895,7 +1895,7 @@ onUnmounted(() => {
 }
 @media (max-width: 767px) {
   .users-search::placeholder {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
 /* ---- Batch 3: the tool row's role list, the bulk bar, the cells, the pops ---- */
@@ -1925,7 +1925,7 @@ onUnmounted(() => {
 }
 /* The identity from 768px: the address whole (it breaks at its "@" or anywhere), at most 300px. */
 .ud-identity {
-  max-width: 300px;
+  max-width: 300px; /* wraps inside (listDesk .ld-c) */
 }
 .ud-wrap {
   overflow-wrap: anywhere;
@@ -1943,7 +1943,7 @@ onUnmounted(() => {
   white-space: normal;
 }
 .ud-role-text:not(.hue-tag) {
-  color: var(--ink-2);
+  color: var(--ink-3);
   white-space: nowrap;
 }
 .ud-role-text.is-staff:not(.hue-tag) {
@@ -1965,6 +1965,16 @@ onUnmounted(() => {
 }
 .ud-mini:hover {
   color: var(--ink-1);
+}
+/* Round 10: with a mouse, "Deposit" is the hovered (or keyboard-focused) row's, not a word repeated down the whole
+   column; it keeps its place, so nothing moves. Touch keeps it in view. */
+@media (hover: hover) and (pointer: fine) {
+  .ld-layout :deep(tbody tr:not(:hover):not(:focus-within)) .ud-mini[data-test='user-deposit'] {
+    opacity: 0;
+  }
+  .ud-mini[data-test='user-deposit'] {
+    transition: opacity var(--motion-fast);
+  }
 }
 .ud-mini:focus-visible {
   border-radius: var(--r-ctl);
@@ -2020,4 +2030,6 @@ onUnmounted(() => {
 .ud-cols__reset {
   color: var(--accent-ink);
 }
+
+
 </style>

@@ -1,0 +1,75 @@
+// Round 10 (T4): the usage band's figures by meaning (cache violet, output green) with the app's real CSS, and no range
+// word repeated in every cell at rest (the bar's range control says it; a chart reading still names its bucket).
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mount, type VueWrapper } from '@vue/test-utils'
+import { ref } from 'vue'
+import UsageInsightPaper from '../UsageInsightPaper.vue'
+import { applyAppStyles, contrast, MEASURED_PAPER, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
+
+const api = vi.hoisted(() => ({ getUserBreakdown: vi.fn() }))
+vi.mock('@/api/admin/dashboard', () => ({ getUserBreakdown: api.getUserBreakdown }))
+vi.mock('vue-i18n', async () => ({
+  ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
+  useI18n: () => ({ t: (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k), locale: ref('zh') })
+}))
+
+const today = (() => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+})()
+const model = (name: string, tokens: number) => ({ model: name, requests: 10, input_tokens: 1, output_tokens: 1, cache_creation_tokens: 0, cache_read_tokens: 0, total_tokens: tokens, cost: 1, actual_cost: 1, account_cost: 0.5 })
+const base = () => ({
+  stats: { total_requests: 1200, total_input_tokens: 0, total_output_tokens: 300, total_cache_tokens: 0, total_cache_creation_tokens: 0, total_cache_read_tokens: 0, total_tokens: 4500, total_cost: 12, total_actual_cost: 10.5, total_account_cost: 4, average_duration_ms: 2400, success: 1100, rescued: 60, failed: 40, e2e_first_output_p50_ms: 850, e2e_first_output_samples: 900, cache_ratio: 0.42 },
+  statsPhase: 'loaded' as const,
+  trend: [{ date: `${today} 00:00`, requests: 5, input_tokens: 1, output_tokens: 1, cache_creation_tokens: 0, cache_read_tokens: 0, total_tokens: 2, cost: 1, actual_cost: 1 }],
+  yesterday: null,
+  range: 'today' as const,
+  span: { start: today, end: today },
+  gran: 'hour' as const,
+  now: Date.now(),
+  rangeText: 'today',
+  models: { requested: [model('claude-a', 300), model('gpt-b', 100)], upstream: [model('up-x', 50)], mapping: [] },
+  modelsLoading: false,
+  groups: [{ group_id: 3, group_name: 'Main', requests: 5, total_tokens: 90, cost: 1, actual_cost: 1 }, { group_id: 0, group_name: '', requests: 1, total_tokens: 10, cost: 0, actual_cost: 0 }],
+  endpoints: { inbound: [], upstream: [], path: [] },
+  filters: {},
+  metric: 'tokens' as const,
+  modelSource: 'requested' as const,
+  endpointSource: 'inbound' as const,
+  mode: 'none' as const
+})
+
+const wrappers: VueWrapper[] = []
+const mountPaper = (over: Record<string, unknown> = {}) => {
+  const w = mount(UsageInsightPaper, { props: { ...base(), ...over } as never, attachTo: document.body, global: { stubs: { Teleport: true } } })
+  wrappers.push(w)
+  return w
+}
+afterEach(() => {
+  wrappers.splice(0).forEach((w) => w.unmount())
+  api.getUserBreakdown.mockReset()
+})
+
+const token = (name: string) => parseColor(getComputedStyle(document.documentElement).getPropertyValue(name))
+
+describe('UsageInsightPaper, round 10', () => {
+  it('names no range in the KPI cells at rest', () => {
+    const w = mountPaper()
+    for (const id of ['requests', 'tokens', 'cost']) expect(w.get(`[data-kpi="${id}"] .kpi__at`).text()).toBe('')
+    expect(w.text()).not.toContain('admin.insight.usage.kpi.today')
+  })
+
+  it.each<Theme>(['light', 'dark'])('%s: cache read in the cache colour, output in the token colour, both 4.5:1 on the paper', async (theme) => {
+    setTheme(theme)
+    const w = mountPaper({ metric: 'tokens' })
+    const remove = await applyAppStyles({ files: ['components/admin/usage/usage.css'] })
+    const cache = textColor(w.get('[data-kpi="tokens"] b[data-c="cache"]').element)
+    const out = textColor(w.get('[data-kpi="tokens"] b[data-c="token"]').element)
+    expect(sameColor(cache, token('--m-cache-ink'))).toBe(true)
+    expect(sameColor(out, token('--m-token-ink'))).toBe(true)
+    expect(contrast(cache, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(out, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    remove()
+    setTheme('light')
+  })
+})

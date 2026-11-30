@@ -607,4 +607,5 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   letter-spacing: 0.5em;
   text-align: center;
 }
+
 </style>

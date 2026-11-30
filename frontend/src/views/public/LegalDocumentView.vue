@@ -136,7 +136,7 @@ onMounted(async () => {
 .legal-paper { width: 100%; max-width: 820px; }
 .legal-paper__body { position: relative; padding: clamp(28px, 5vw, 64px) clamp(20px, 6vw, 80px) clamp(32px, 5vw, 64px); }
 .legal-head { margin-bottom: 36px; }
-.legal-kicker { margin: 0 0 10px; font-size: 11px; letter-spacing: .08em; color: var(--ink-3); }
+.legal-kicker { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; color: var(--ink-3); }
 .legal-title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); overflow-wrap: anywhere; }
 .legal-meta { margin: 12px 0 0; font-size: var(--fs-small); color: var(--ink-3); line-height: 1.6; }
 .legal-state { display: grid; gap: 12px; }

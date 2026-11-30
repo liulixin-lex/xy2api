@@ -43,7 +43,10 @@ export interface ChipBox {
   h: number
 }
 
-export const CHIP_H = 17
+/** A read-out chip: 12px digits (round 10) with 3px above and below. */
+export const CHIP_H = 18
+/** The chip text's baseline below the chip's top. */
+export const CHIP_BASE = 13
 
 /** The value chip on the right axis, centred on the point's y. */
 export function yChipBox(py: number, textW: number, axisX: number): ChipBox {

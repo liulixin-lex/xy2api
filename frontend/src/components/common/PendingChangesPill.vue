@@ -102,7 +102,7 @@ export const formatPendingCount = (count: number, more = false) => `${count}${mo
   }
 }
 .pending-changes:focus-visible {
-  outline: 2px solid theme('colors.primary.500');
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 .pending-changes-enter-active {

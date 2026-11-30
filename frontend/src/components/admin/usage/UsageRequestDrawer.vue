@@ -12,9 +12,11 @@
   >
     <template #title>{{ row?.model ?? t('admin.insight.usage.drawer.title') }}</template>
     <template #sub>
-      <span v-if="row" class="num" data-testid="usage-request-detail-time">{{ formatFullLogTime(row.created_at) }}</span>
-      <!-- a no-break space before each dot keeps it at the end of a line when the line wraps -->
-      <span v-if="row">&nbsp;· {{ row.user?.email || `#${row.user_id}` }}&nbsp;· #{{ row.id }}</span>
+      <!-- Round 10: three whole pieces (time, user, record) that move to the next line whole; a long address wraps inside
+           its own piece, never across the others -->
+      <template v-if="row">
+        <span class="uq-sub num" data-testid="usage-request-detail-time">{{ formatFullLogTime(row.created_at) }}</span>{{ ' ' }}<span class="uq-sub">· {{ row.user?.email || `#${row.user_id}` }}</span>{{ ' ' }}<span class="uq-sub num">· #{{ row.id }}</span>
+      </template>
     </template>
     <template v-if="row" #header>
       <dl class="dkv" style="--dkv-cols: 4">

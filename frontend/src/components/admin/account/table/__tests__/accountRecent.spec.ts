@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { recentTone, type RecentQuality } from '../accountRecent'
+import { recentRows, recentText, recentTone, type RecentKey, type RecentQuality } from '../accountRecent'
 
 const quality = (patch: Partial<RecentQuality> = {}): RecentQuality => ({
   recent_since: null,
@@ -64,5 +64,24 @@ describe('recentTone', () => {
     expect(cache(null)).toBeNull()
     // Few samples still show a value, and so a band.
     expect(ttfo(3000, 3)).toBe('good')
+  })
+})
+
+// Round 10 (T9): the table cell writes only the values (recentText); the tip card's rows (recentRows) take theirs from it,
+// so the two never read differently.
+describe('recentText', () => {
+  const t = (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key)
+  const cases: (RecentQuality | null)[] = [
+    null,
+    quality(),
+    quality({ first_output: { n: 21, timeouts: 11, p50_ms: null } }),
+    quality({ first_output: { n: 3, timeouts: 0, p50_ms: 12_345 }, slow_10s: { n: 3, slow: 1, timeouts: 0 } }),
+    quality({ first_output: { n: 0, timeouts: 0, p50_ms: null }, slow_10s: { n: 0, slow: 0, timeouts: 0 }, error: { n: 0, short: true, red: false, rate: null, failed: 0 }, cache: { ratio: null, turns: 0 } }),
+    quality({ error: { n: 50, short: false, red: true, rate: 0.0731, failed: 4 }, cache: { ratio: 0.42, turns: 7 } })
+  ]
+  it('is the tip row\'s value for every line, with or without data', () => {
+    for (const q of cases) {
+      for (const row of recentRows(q, t)) expect(recentText(q, row.key as RecentKey, t)).toBe(row.text)
+    }
   })
 })

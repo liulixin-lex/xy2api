@@ -53,7 +53,7 @@
         </p>
       </div>
 
-      <div>
+      <div class="afd-row">
         <label class="input-label" for="ollama-cloud-session">{{ t('admin.accounts.ollamaCloud.sessionLabel') }}</label>
         <textarea
           id="ollama-cloud-session"

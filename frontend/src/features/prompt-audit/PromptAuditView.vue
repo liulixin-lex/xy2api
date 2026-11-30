@@ -2,7 +2,9 @@
   <AppLayout>
     <!-- The floating bar (batch 3): the two views as tabs. The events: the chosen filters as chips, refresh, and the
          bulk bar while events are checked. The configuration: the settings page's "unsaved" capsule, reset and save. -->
-    <PageBar :bulk="bulkOn">
+    <!-- The events carry "updated at" as every list page does; the configuration none. The stamp coming and going with
+         the tab also makes the bar fit its new actions again (it re-fits on a new stamp, not on new action buttons). -->
+    <PageBar :bulk="bulkOn" :stamp="activeTab === 'events' ? eventsStamp : null">
       <template v-if="!(loadErrors.config && !draft)" #scope>
         <div class="pa-tabs" v-roving-tabs role="tablist" :aria-label="t('admin.promptAudit.title')">
           <button
@@ -160,6 +162,7 @@ import { vRovingTabs } from '@/utils/rovingTabs'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
+import { stampTime } from '@/components/layout/shellBar'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -276,6 +279,8 @@ async function loadGroups() {
 }
 // Only the latest query writes the events, the paging, the selection, the error and the loading state.
 let eventsSeq = 0
+const eventsSyncedAt = ref<number | null>(null)
+const eventsStamp = computed(() => (eventsSyncedAt.value === null ? null : stampTime(new Date(eventsSyncedAt.value))))
 async function loadEvents() {
   const mine = ++eventsSeq
   loading.events = true
@@ -285,6 +290,7 @@ async function loadEvents() {
     if (mine !== eventsSeq) return
     Object.assign(events, result)
     selectedEventIds.value = []
+    eventsSyncedAt.value = Date.now()
   } catch (error) {
     if (mine !== eventsSeq) return
     loadErrors.events = errorMessage(error, 'admin.promptAudit.errors.loadEvents')

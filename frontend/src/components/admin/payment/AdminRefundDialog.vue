@@ -15,7 +15,7 @@
       </div>
 
       <!-- A refund the user asked for: when and why. -->
-      <div v-if="order?.refund_requested_at || order?.refund_request_reason" data-field="request">
+      <div class="fd-row" v-if="order?.refund_requested_at || order?.refund_request_reason" data-field="request">
         <label class="input-label">{{ t('payment.admin.refundRequestInfo') }}</label>
         <dl class="refund-request">
           <template v-if="order?.refund_requested_at">
@@ -29,7 +29,7 @@
         </dl>
       </div>
 
-      <div data-field="deduct">
+      <div class="fd-row" data-field="deduct">
         <label class="input-label" for="deduct-balance">{{ t('payment.admin.deductBalance') }}</label>
         <div>
           <label class="refund-check">
@@ -45,7 +45,7 @@
         </div>
       </div>
 
-      <div data-field="amount">
+      <div class="fd-row" data-field="amount">
         <label class="input-label" for="refund-amount">{{ t('payment.admin.refundAmount') }}</label>
         <div>
           <div class="refund-amount">
@@ -57,7 +57,7 @@
         </div>
       </div>
 
-      <div data-field="reason">
+      <div class="fd-row" data-field="reason">
         <label class="input-label" for="refund-reason">{{ t('payment.admin.refundReason') }}</label>
         <div>
           <textarea id="refund-reason" v-model="form.reason" rows="3" class="input" :placeholder="t('payment.admin.refundReasonPlaceholder')"></textarea>
@@ -67,7 +67,7 @@
 
       <p v-if="warning" class="refund-note" role="status"><StatusDot tone="back" /><span>{{ warning }}</span></p>
 
-      <div v-if="requireForce" data-field="force">
+      <div class="fd-row" v-if="requireForce" data-field="force">
         <label class="input-label" for="force-refund">{{ t('payment.admin.forceRefund') }}</label>
         <div>
           <label class="refund-check">

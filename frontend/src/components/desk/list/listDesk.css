@@ -91,6 +91,17 @@
 .ld-layout .ld-table .dt-select {
   padding-left: 0;
 }
+/* A phone: the frozen actions column is the table's 44px square for "⋯" (DataTable); the paper's end padding would
+   leave its 40px touch button 28px of room and push it over the cell's left edge. */
+@media (max-width: 767px) {
+  .ld-layout .ld-table thead th.sticky-col-right,
+  .ld-layout .ld-table tbody td.sticky-col-right {
+    padding-inline: 0;
+  }
+  .ld-layout .ld-table td.sticky-col-right .ld-ops {
+    justify-content: center;
+  }
+}
 /* The row the drawer shows stays marked: an accent tint and a 2px accent edge. */
 .ld-layout .ld-table tbody tr.is-active > td {
   background-color: color-mix(in oklab, var(--surface-base) 91%, var(--accent));
@@ -99,8 +110,12 @@
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-/* A cell's lines: the name or value, then what qualifies it. Lines wrap whole; nothing is cut. */
+/* A cell's lines: the name or value, then what qualifies it. Lines wrap whole; nothing is cut. A table cell is nowrap
+   (DataTable), so the lines say they wrap: a page that caps a cell's width (a long name, an address) gets it wrapped
+   inside the cap instead of running over the next column. The table is never narrower than its content, so a cell
+   without a cap stays on one line as before. */
 .ld-c {
+  white-space: normal;
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -118,7 +133,7 @@
   overflow-wrap: anywhere;
 }
 .ld-c__p--strong {
-  font-weight: var(--fw-medium);
+  font-weight: var(--fw-strong); /* a name or a main figure: 600 (批6 令牌契约) */
 }
 .ld-c__s {
   color: var(--ink-3);

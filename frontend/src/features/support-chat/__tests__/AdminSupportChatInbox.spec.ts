@@ -107,6 +107,20 @@ describe('admin chat inbox', () => {
     expect(mocks.listAdminChats).toHaveBeenLastCalledWith(expect.objectContaining({ filter: 'resolved', page: 1 }))
   })
 
+  // Review 10: before a chat is picked there is no rail, so the grid keeps no empty third column.
+  it('keeps the rail column only while the rail shows', async () => {
+    const wrapper = mount(AdminSupportChatInbox, { global: { stubs } })
+    await flushPromises()
+    const grid = () => wrapper.get('[data-testid="chat-inbox-grid"]').classes()
+    expect(wrapper.find('[data-testid="chat-inbox-rail"]').exists()).toBe(false)
+    expect(grid()).toContain('lg:grid-cols-[20rem_minmax(0,1fr)]')
+    expect(grid()).not.toContain('lg:grid-cols-[20rem_minmax(0,1fr)_19rem]')
+    await wrapper.findAll('[data-testid="chat-row"]')[0].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="chat-inbox-rail"]').exists()).toBe(true)
+    expect(grid()).toContain('lg:grid-cols-[20rem_minmax(0,1fr)_19rem]')
+  })
+
   it('resolves with the poll cursor as last seen message and refetches on SUPPORT_CHAT_CHANGED', async () => {
     mocks.route!.query = { tab: 'chats', chat: '7' }
     mocks.setAdminChatStatus.mockRejectedValueOnce({ status: 409, reason: 'SUPPORT_CHAT_CHANGED' })

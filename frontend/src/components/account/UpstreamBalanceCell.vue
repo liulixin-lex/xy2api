@@ -1,31 +1,18 @@
 <template>
-  <div class="flex h-6 min-w-[5rem] items-center">
-    <HelpTooltip
+  <!-- Round 10: the details are the shared tip card (v-tip: hover, keyboard focus, a tap or click), one element for the
+       whole page. The former HelpTooltip put a tooltip of its own into <body> for every row, so each row the list
+       windowed in or out of view changed <body> and laid the whole page out again while it scrolled. -->
+  <div class="ubal-cell" :data-testid="item ? 'upstream-balance-details' : undefined">
+    <span
       v-if="item"
-      class="-ml-1"
-      width-class="w-max max-w-[calc(100vw-2rem)]"
-      data-testid="upstream-balance-details"
-    >
-      <template #trigger>
-        <span
-          class="cursor-help border-b border-dotted border-gray-300 text-sm font-medium dark:border-dark-600"
-          :class="valueClass"
-          data-testid="upstream-balance-value"
-        >
-          {{ displayValue }}
-        </span>
-      </template>
-      <div class="space-y-1">
-        <p data-testid="upstream-balance-basis">
-          {{ t('admin.accounts.upstreamBalance.basisLine', { value: basisLabel }) }}
-        </p>
-        <p data-testid="upstream-balance-reason">
-          {{ t('admin.accounts.upstreamBalance.reasonLine', { value: reasonLabel }) }}
-        </p>
-        <p data-testid="upstream-balance-updated">{{ updatedLabel }}</p>
-      </div>
-    </HelpTooltip>
-    <span v-else class="text-sm text-gray-400 dark:text-dark-500" data-testid="upstream-balance-value">—</span>
+      :class="valueClass"
+      tabindex="0"
+      v-tip="tipCard"
+      data-stop
+      data-testid="upstream-balance-value"
+      @click="showTipNow($event.currentTarget)"
+    >{{ displayValue }}</span>
+    <span v-else class="ubal ubal--none ubal--plain" data-testid="upstream-balance-value">—</span>
   </div>
 </template>
 
@@ -33,7 +20,7 @@
 // 上游余额列单元格（xy-upstream-balance）：只展示父组件传入的缓存值，不发请求、不带定时器。
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import HelpTooltip from '@/components/common/HelpTooltip.vue'
+import { showTipNow, vTip, type TipCard } from '@/utils/tip'
 import type { UpstreamBalanceItem } from '@/api/admin/accounts'
 
 const props = defineProps<{
@@ -90,9 +77,12 @@ const displayValue = computed(() => {
   return formatUsd(item.amount_usd as number)
 })
 
+// Round 10: the console's inks, and a balance below zero (the upstream owed) in the error ink, stale or not.
+const negative = computed(() => hasValue.value && !props.item?.unlimited && Math.round((props.item?.amount_usd ?? 0) * 100) < 0)
 const valueClass = computed(() => {
-  if (!hasValue.value) return 'text-gray-400 dark:text-gray-500'
-  return stale.value ? 'font-mono text-gray-400 dark:text-gray-500' : 'font-mono text-gray-800 dark:text-gray-200'
+  if (!hasValue.value) return 'ubal ubal--none'
+  if (negative.value) return 'ubal ubal--neg'
+  return stale.value ? 'ubal ubal--stale' : 'ubal'
 })
 
 const basisLabel = computed(() => {
@@ -143,6 +133,17 @@ const reasonLabel = computed(() => {
   }
 })
 
+/** The tip card: the balance's basis, why it is what it is, and when it was last read, a line each. */
+function tipCard(): TipCard {
+  return {
+    rows: [
+      [t('admin.accounts.upstreamBalance.basisLine', { value: basisLabel.value })],
+      [t('admin.accounts.upstreamBalance.reasonLine', { value: reasonLabel.value })],
+      [updatedLabel.value]
+    ]
+  }
+}
+
 const updatedLabel = computed(() => {
   const observed = observedMs.value
   if (!Number.isFinite(observed)) return t('admin.accounts.upstreamBalance.neverUpdated')
@@ -153,3 +154,37 @@ const updatedLabel = computed(() => {
   return t('admin.accounts.upstreamBalance.updatedDaysAgo', { count: Math.floor(seconds / 86400) })
 })
 </script>
+
+<style scoped>
+/* Round 10: the balance in the body's tabular digits, the console's inks; below zero in the error ink. */
+.ubal-cell {
+  display: flex;
+  min-width: 0;
+  min-height: 24px;
+  align-items: center;
+}
+.ubal {
+  border-bottom: 1px dotted var(--line-strong);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--fw-medium);
+  cursor: help;
+}
+.ubal--stale,
+.ubal--none {
+  color: var(--ink-3);
+}
+.ubal--neg {
+  color: var(--err-ink);
+}
+.ubal--plain {
+  border-bottom: 0;
+  cursor: default;
+}
+.ubal:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+</style>

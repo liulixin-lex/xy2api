@@ -8,7 +8,7 @@
       class="mb-0.5 flex items-center"
       data-usage-window-stats
     >
-      <div class="flex items-center gap-1.5 text-[9px] text-gray-500 dark:text-gray-400">
+      <div class="flex items-center gap-1.5 text-[12px] text-gray-500 dark:text-gray-400">
         <span class="rounded bg-gray-100 px-1.5 py-0.5 dark:bg-gray-800">
           {{ formatRequests }} req
         </span>
@@ -52,12 +52,12 @@
       </div>
 
       <!-- Percentage -->
-      <span :class="['w-[32px] shrink-0 text-right text-[10px] font-medium', textClass]">
+      <span :class="['w-[32px] shrink-0 text-right text-[12px] font-medium', textClass]">
         {{ displayPercent }}
       </span>
 
       <!-- Reset time -->
-      <span v-if="shouldShowResetTime" class="shrink-0 text-[10px] text-gray-400">
+      <span v-if="shouldShowResetTime" class="shrink-0 text-[12px] text-gray-400">
         {{ formatResetTime }}
       </span>
     </div>
@@ -145,8 +145,8 @@ const labelClass = computed(() => {
 // 监控页「Pro/7 天」类组合标签（不截断）。百分比列在两种模式下保持不变。
 const labelSizeClass = computed(() =>
   props.labelWidth === 'auto'
-    ? 'shrink-0 whitespace-nowrap rounded px-1 text-left text-[10px] font-medium'
-    : 'w-[32px] shrink-0 rounded px-1 text-center text-[10px] font-medium'
+    ? 'shrink-0 whitespace-nowrap rounded px-1 text-left text-[12px] font-medium'
+    : 'w-[32px] shrink-0 rounded px-1 text-center text-[12px] font-medium'
 )
 
 // Progress bar color based on utilization

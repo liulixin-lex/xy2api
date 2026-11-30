@@ -225,7 +225,7 @@ watch(() => props.modelValue, (v) => {
 .pd-amount__u {
   margin-right: 0.18em;
   color: var(--ink-3);
-  font-size: 0.72em;
+  font-size: max(var(--fs-micro), 0.72em);
   font-weight: 400;
 }
 .pd-amount__s {
@@ -248,7 +248,7 @@ watch(() => props.modelValue, (v) => {
   background: var(--accent-soft);
   color: var(--ink-1);
   font-family: var(--font-num, var(--font-ui));
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-medium);
   line-height: 16px;

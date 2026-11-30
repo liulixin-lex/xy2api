@@ -30,13 +30,13 @@
 
     <template #sub-sla>
       <template v-if="reading">
-        <span v-if="row && row.D != null && row.D > 0">{{ t('admin.ops.board.success') }} <b>{{ fmtInt(row.p.request_count - (row.e?.error_count_total ?? 0)) }}</b> / {{ fmtInt(row.D) }}</span>
+        <span v-if="row && row.D != null && row.D > 0">{{ t('admin.ops.board.success') }} <b data-c="ok">{{ fmtInt(row.p.request_count - (row.e?.error_count_total ?? 0)) }}</b> / {{ fmtInt(row.D) }}</span>
         <span v-else>{{ t('admin.ops.board.noSlaSample') }}</span>
       </template>
       <template v-else-if="overview">
-        <span>{{ t('admin.ops.board.success') }} <b>{{ fmtInt(rates.success) }}</b> / {{ fmtInt(rates.D) }}</span>
+        <span>{{ t('admin.ops.board.success') }} <b data-c="ok">{{ fmtInt(rates.success) }}</b> / {{ fmtInt(rates.D) }}</span>
         <button type="button" class="ops-link" data-od-id="ops-kpi-sla-anomalies" @click="emit('openRequestDetails', { title: t('admin.ops.requestDetails.title'), kind: 'error' })">
-          {{ t('admin.ops.board.anomalies') }} <b>{{ fmtInt(anomalies) }}</b>
+          {{ t('admin.ops.board.anomalies') }} <b :data-c="anomalies ? 'err' : undefined">{{ fmtInt(anomalies) }}</b>
         </button>
         <span v-if="thresholds?.sla_percent_min != null">{{ t('admin.ops.board.floor') }} <b>{{ thresholds.sla_percent_min }}%</b></span>
       </template>
@@ -45,29 +45,29 @@
     <template #sub-err>
       <template v-if="reading">
         <template v-if="row?.e">
-          <span>{{ t('admin.ops.board.slaErrors') }} <b>{{ fmtInt(row.e.error_count_sla) }}</b></span>
-          <span>{{ t('admin.ops.board.businessLimited') }} <b>{{ fmtInt(row.e.business_limited_count) }}</b></span>
+          <span>{{ t('admin.ops.board.slaErrors') }} <b :data-c="row.e.error_count_sla ? 'err' : undefined">{{ fmtInt(row.e.error_count_sla) }}</b></span>
+          <span>{{ t('admin.ops.board.businessLimited') }} <b :data-c="row.e.business_limited_count ? 'warn' : undefined">{{ fmtInt(row.e.business_limited_count) }}</b></span>
         </template>
         <span v-else>{{ t('admin.ops.board.noSample') }}</span>
       </template>
       <template v-else-if="overview">
         <button type="button" class="ops-link" data-od-id="ops-kpi-err-sla" @click="emit('openErrorDetails', 'request')">
-          {{ t('admin.ops.board.slaErrors') }} <b>{{ fmtInt(overview.error_count_sla) }}</b>
+          {{ t('admin.ops.board.slaErrors') }} <b :data-c="overview.error_count_sla ? 'err' : undefined">{{ fmtInt(overview.error_count_sla) }}</b>
         </button>
-        <span>{{ t('admin.ops.board.businessLimited') }} <b>{{ fmtInt(overview.business_limited_count) }}</b></span>
+        <span>{{ t('admin.ops.board.businessLimited') }} <b :data-c="overview.business_limited_count ? 'warn' : undefined">{{ fmtInt(overview.business_limited_count) }}</b></span>
         <span v-if="thresholds?.request_error_rate_percent_max != null">{{ t('admin.ops.board.ceiling') }} <b>{{ thresholds.request_error_rate_percent_max }}%</b></span>
       </template>
     </template>
 
     <template #sub-qps>
       <template v-if="reading">
-        <span v-if="row">{{ t('admin.ops.board.requests') }} <b>{{ fmtInt(row.p.request_count) }}</b></span>
+        <span v-if="row">{{ t('admin.ops.board.requests') }} <b data-c="request">{{ fmtInt(row.p.request_count) }}</b></span>
       </template>
       <template v-else>
         <span>{{ t('admin.ops.board.peak') }} <b>{{ fmtRate(realtime?.qps?.peak) }}</b></span>
         <span>{{ t('admin.ops.board.avg') }} <b>{{ fmtRate(realtime?.qps?.avg) }}</b></span>
         <button v-if="overview" type="button" class="ops-link" data-od-id="ops-kpi-qps-requests" @click="emit('openRequestDetails', { title: t('admin.ops.requestDetails.title') })">
-          {{ t('admin.ops.board.windowRequests') }} <b>{{ fmtInt(overview.request_count_total) }}</b>
+          {{ t('admin.ops.board.windowRequests') }} <b data-c="request">{{ fmtInt(overview.request_count_total) }}</b>
         </button>
         <span v-if="overview">{{ t('admin.ops.board.windowAvg') }} <b>{{ fmtRate(overview.qps?.avg) }}</b></span>
       </template>
@@ -75,12 +75,12 @@
 
     <template #sub-tps>
       <template v-if="reading">
-        <span v-if="row">{{ t('admin.ops.board.tokens') }} <b>{{ fmtCompact(row.p.token_consumed) }}</b></span>
+        <span v-if="row">{{ t('admin.ops.board.tokens') }} <b data-c="token">{{ fmtCompact(row.p.token_consumed) }}</b></span>
       </template>
       <template v-else>
         <span>{{ t('admin.ops.board.peak') }} <b>{{ fmtCompact(realtime?.tps?.peak) }}</b></span>
         <span>{{ t('admin.ops.board.avg') }} <b>{{ fmtCompact(realtime?.tps?.avg) }}</b></span>
-        <span v-if="overview">{{ t('admin.ops.board.windowTokens') }} <b>{{ fmtCompact(overview.token_consumed) }}</b></span>
+        <span v-if="overview">{{ t('admin.ops.board.windowTokens') }} <b data-c="token">{{ fmtCompact(overview.token_consumed) }}</b></span>
         <span v-if="overview">{{ t('admin.ops.board.windowAvg') }} <b>{{ fmtCompact(overview.tps?.avg) }}</b></span>
       </template>
     </template>

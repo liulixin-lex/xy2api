@@ -34,10 +34,10 @@
   --fs-hero: 44px;
   --fs-num-2: 24px;
   --fs-title: 18px;
-  --fs-ui: 13px;
-  --fs-small: 12px;
-  --fs-micro: 11px;
-  --fs-axis: 10.5px;
+  --fs-ui: 14px;
+  --fs-small: 13px;
+  --fs-micro: 12px;
+  --fs-axis: 11px;
   --tp-read: 15px;
 
   /* 字距：Inter Tight 在小号上略放、在大号上收紧（取 Inter 动态字距公式的走向） */
@@ -126,10 +126,10 @@
   font-family: var(--tp-code);
   letter-spacing: 0;
 }
-:root[data-fx~="typeset"] .ux-tbl .tbl__td:first-child .cell2__sub.num { color: var(--ink-3); font-size: 10.5px; }
+:root[data-fx~="typeset"] .ux-tbl .tbl__td:first-child .cell2__sub.num { color: var(--ink-3); font-size: var(--fs-micro); }
 /* 映射链里是模型名：和上一行的模型名同一种声音（词），不当编号 */
 :root[data-fx~="typeset"] .ux-tbl .cell2__sub.num.ux-chain { font-family: var(--tp-word); letter-spacing: 0; }
-:root[data-fx~="typeset"] .urow__rk { font-size: 10.5px; color: var(--ink-3); }
+:root[data-fx~="typeset"] .urow__rk { font-size: var(--fs-micro); color: var(--ink-3); }
 
 /* ---------------------------------------------------------------------
    3. KPI 格：标签 → 主数字 → 读数，一条左对齐线，4px 节奏
@@ -218,7 +218,7 @@
 }
 :root[data-fx~="typeset"] .ops-read__v small {
   font-family: var(--tp-code);
-  font-size: 10.5px;
+  font-size: var(--fs-micro);
   letter-spacing: var(--tp-track-tag);
   margin-left: 3px;
 }

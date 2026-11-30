@@ -13,7 +13,7 @@
         v-model="searchText"
         type="text"
         :placeholder="t('common.searchPlaceholder')"
-        class="flex-1 bg-transparent text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none dark:text-gray-100 dark:placeholder:text-dark-400"
+        class="flex-1 bg-transparent text-sm text-gray-900 placeholder:text-(--ink-placeholder) focus:outline-none dark:text-gray-100"
       />
       <GroupCategoryTabs v-if="categoryTabList.length" :tabs="categoryTabList" :active-id="activeCategoryId" @toggle="toggleCategoryTab" />
     </div>
@@ -50,7 +50,7 @@
         <span
           v-if="group.is_exclusive"
           data-test="group-exclusive-tag"
-          class="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
+          class="shrink-0 rounded-md bg-purple-50 px-1.5 py-0.5 text-[12px] font-medium text-purple-600 dark:bg-purple-900/20 dark:text-purple-400"
           :title="t('admin.groups.exclusiveHint')"
         >
           {{ t('admin.groups.exclusive') }}

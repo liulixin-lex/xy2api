@@ -452,7 +452,7 @@ function cancelDelete() {
           <div class="ar-cond">
             <span class="ar-cond__p"><b>{{ metricLabel(row.metric_type) }}</b><span class="ar-op">{{ row.operator }}</span><span class="ld-num">{{ row.threshold }}</span></span>
             <span class="ar-cond__s">
-              <span>{{ row.severity }}</span><span class="ld-sep">·</span>
+              <span class="ar-sev" :data-sev="row.severity">{{ row.severity }}</span><span class="ld-sep">·</span>
               <span>{{ t('admin.ops.alertRules.form.window') }} {{ row.window_minutes }}m</span><span class="ld-sep">·</span>
               <span>{{ t('admin.ops.alertRules.form.sustained') }} {{ row.sustained_minutes }}m</span><span class="ld-sep">·</span>
               <span>{{ t('admin.ops.alertRules.form.cooldown') }} {{ row.cooldown_minutes }}m</span>
@@ -478,16 +478,16 @@ function cancelDelete() {
       @close="showEditor = false"
     >
       <div v-if="draft" ref="formRef" class="fd ar-form">
-        <div data-field="name">
+        <div class="fd-row" data-field="name">
           <label class="input-label" for="ar-f-name">{{ t('admin.ops.alertRules.form.name') }}</label>
           <input id="ar-f-name" v-model="draft.name" class="input" type="text" :aria-invalid="issues.is('name') ? 'true' : undefined" />
           <FormIssueText :issues="issues" field="name" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label" for="ar-f-desc">{{ t('admin.ops.alertRules.form.description') }}</label>
           <input id="ar-f-desc" v-model="draft.description" class="input" type="text" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.ops.alertRules.form.metric') }}</label>
           <Select v-model="draft.metric_type" :options="metricOptions" />
           <p v-if="selectedMetricDefinition" class="input-hint">
@@ -495,45 +495,45 @@ function cancelDelete() {
             {{ t('admin.ops.alertRules.hints.recommended', { operator: selectedMetricDefinition.recommendedOperator, threshold: selectedMetricDefinition.recommendedThreshold, unit: selectedMetricDefinition.unit || '' }) }}
           </p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.ops.alertRules.form.operator') }}</label>
           <UiSegmented v-model="draft.operator" size="sm" :options="operatorOptions" :aria-label="t('admin.ops.alertRules.form.operator')" class="ar-seg" />
         </div>
-        <div data-field="threshold">
+        <div class="fd-row" data-field="threshold">
           <label class="input-label" for="ar-f-threshold">{{ t('admin.ops.alertRules.form.threshold') }}</label>
           <input id="ar-f-threshold" v-model.number="draft.threshold" class="input input--num ar-num" type="number" :aria-invalid="errOf('threshold') || issues.is('threshold') ? 'true' : undefined" />
           <FormIssueText :issues="issues" field="threshold" :text="errOf('threshold')" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.ops.alertRules.form.groupId') }}<span v-if="isGroupMetricSelected" class="ar-req" aria-hidden="true">*</span></label>
           <Select v-model="draftGroupId" :options="groupOptions" searchable :placeholder="t('admin.ops.alertRules.form.groupPlaceholder')" :error="isGroupMetricSelected && !draftGroupId" />
           <p class="input-hint" :class="{ 'input-error-text': isGroupMetricSelected && !draftGroupId }">
             {{ isGroupMetricSelected ? t('admin.ops.alertRules.hints.groupRequired') : t('admin.ops.alertRules.hints.groupOptional') }}
           </p>
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.ops.alertRules.form.severity') }}</label>
           <UiSegmented v-model="draft.severity" size="sm" :options="severityOptions" :aria-label="t('admin.ops.alertRules.form.severity')" class="ar-seg" />
         </div>
-        <div>
+        <div class="fd-row">
           <label class="input-label">{{ t('admin.ops.alertRules.form.window') }}</label>
           <UiSegmented v-model="draft.window_minutes" size="sm" :options="windowOptions" :aria-label="t('admin.ops.alertRules.form.window')" class="ar-seg" />
         </div>
-        <div data-field="sustained">
+        <div class="fd-row" data-field="sustained">
           <label class="input-label" for="ar-f-sustained">{{ t('admin.ops.alertRules.form.sustained') }}</label>
           <input id="ar-f-sustained" v-model.number="draft.sustained_minutes" class="input input--num ar-num" type="number" min="1" max="1440" :aria-invalid="errOf('sustained') || issues.is('sustained') ? 'true' : undefined" />
           <FormIssueText :issues="issues" field="sustained" :text="errOf('sustained')" />
         </div>
-        <div data-field="cooldown">
+        <div class="fd-row" data-field="cooldown">
           <label class="input-label" for="ar-f-cooldown">{{ t('admin.ops.alertRules.form.cooldown') }}</label>
           <input id="ar-f-cooldown" v-model.number="draft.cooldown_minutes" class="input input--num ar-num" type="number" min="0" max="1440" :aria-invalid="errOf('cooldown') || issues.is('cooldown') ? 'true' : undefined" />
           <FormIssueText :issues="issues" field="cooldown" :text="errOf('cooldown')" />
         </div>
-        <div>
+        <div class="fd-row">
           <span class="input-label">{{ t('admin.ops.alertRules.form.enabled') }}</span>
           <UiSwitch v-model="draft.enabled" :aria-label="t('admin.ops.alertRules.form.enabled')" class="ar-switch" />
         </div>
-        <div>
+        <div class="fd-row">
           <span class="input-label">{{ t('admin.ops.alertRules.form.notifyEmail') }}</span>
           <UiSwitch v-model="draft.notify_email" :aria-label="t('admin.ops.alertRules.form.notifyEmail')" class="ar-switch" />
         </div>
@@ -624,6 +624,19 @@ function cancelDelete() {
   color: var(--ink-3);
   font-size: var(--fs-micro);
   line-height: 16px;
+}
+/* Round 10: a reading never breaks inside itself ("cool" / "down"); the line breaks after a separator. */
+.ar-cond__s > span {
+  white-space: nowrap;
+}
+/* The severity by weight of meaning: P0 red, P1 amber, the rest stay quiet */
+.ar-sev[data-sev='P0'] {
+  color: var(--err-ink);
+  font-weight: var(--fw-medium);
+}
+.ar-sev[data-sev='P1'] {
+  color: var(--warn-ink);
+  font-weight: var(--fw-medium);
 }
 .ar-mail {
   display: inline-grid;

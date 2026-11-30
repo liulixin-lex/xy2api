@@ -74,7 +74,8 @@
           </template>
 
           <template #cell-platforms="{ row }">
-            <span v-if="channelPlatforms(row).length" class="cv-plats">{{ channelPlatforms(row).join(' · ') }}</span>
+            <!-- Round 10: each platform word in its own colour (theme/accents.css data-pf), as the groups and accounts pages -->
+            <span v-if="channelPlatformIds(row).length" class="cv-plats"><template v-for="(pf, i) in channelPlatformIds(row)" :key="pf"><span v-if="i" class="ld-sep">·</span><span class="cv-pf" :data-pf="pf">{{ platformWord(pf) }}</span></template></span>
             <CellEmpty v-else />
           </template>
 
@@ -197,7 +198,7 @@
           <!-- Basic Settings Tab -->
           <div v-show="activeTab === 'basic'" class="space-y-5">
             <!-- Name -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.name', 'Name') }} <span class="text-red-500">*</span></label>
               <input
                 v-model="form.name"
@@ -209,7 +210,7 @@
             </div>
 
             <!-- Description -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.description', 'Description') }}</label>
               <textarea
                 v-model="form.description"
@@ -220,13 +221,13 @@
             </div>
 
             <!-- Status (edit only) -->
-            <div v-if="editingChannel">
+            <div class="fd-row" v-if="editingChannel">
               <label class="input-label">{{ t('admin.channels.form.status', 'Status') }}</label>
               <Select v-model="form.status" :options="statusEditOptions" />
             </div>
 
             <!-- Model Restriction -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">
                 {{ t('admin.channels.form.restrictModels', 'Restrict Models') }}
                 <UiHint :text="t('admin.channels.form.restrictModelsHint', 'When enabled, only models in the pricing list are allowed. Others will be rejected.')" />
@@ -237,7 +238,7 @@
             </div>
 
             <!-- Billing Basis -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">
                 {{ t('admin.channels.form.billingModelSource', 'Billing Basis') }}
                 <UiHint :text="t('admin.channels.form.billingModelSourceHint', 'Controls which model name is used for pricing lookup')" />
@@ -246,7 +247,7 @@
             </div>
 
             <!-- Platform Management -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.platformConfig') }}</label>
               <div class="cv-chips">
                 <label
@@ -268,7 +269,7 @@
             </div>
 
             <!-- Apply Pricing to Account Stats (toggle only in basic settings) -->
-            <div class="cv-rule">
+            <div class="fd-row cv-rule">
               <label class="input-label">
                 {{ t('admin.channels.form.applyPricingToAccountStats') }}
                 <UiHint :text="t('admin.channels.form.applyPricingToAccountStatsDesc')" />
@@ -291,7 +292,7 @@
             class="space-y-4"
           >
             <!-- Groups -->
-            <div>
+            <div class="fd-row">
               <label class="input-label">
                 {{ t('admin.channels.form.groups', 'Associated Groups') }} <span class="cv-req">*</span>
                 <span v-if="section.group_ids.length > 0" class="cv-count">
@@ -332,7 +333,7 @@
             </div>
 
             <!-- Web Search Emulation (Anthropic only, hidden when global disabled) -->
-            <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="cv-rule">
+            <div v-if="section.platform === 'anthropic' && webSearchGlobalEnabled" class="fd-row cv-rule">
               <label class="input-label">{{ t('admin.channels.form.webSearchEmulation') }}</label>
               <div class="cv-inline">
                 <UiSwitch v-model="section.web_search_emulation" />
@@ -341,7 +342,7 @@
             </div>
 
             <!-- Codex Image Generation Bridge (OpenAI only) -->
-            <div v-if="section.platform === 'openai'" class="cv-rule">
+            <div v-if="section.platform === 'openai'" class="fd-row cv-rule">
               <label class="input-label">{{ t('admin.channels.form.codexImageGenerationBridge') }}</label>
               <div class="cv-inline">
                 <UiSwitch v-model="section.codex_image_generation_bridge" />
@@ -350,7 +351,7 @@
             </div>
 
             <!-- Bedrock CC Compatibility (Anthropic only) -->
-            <div v-if="section.platform === 'anthropic'" class="cv-rule">
+            <div v-if="section.platform === 'anthropic'" class="fd-row cv-rule">
               <label class="input-label">{{ t('admin.channels.form.bedrockCCCompat') }}</label>
               <div class="cv-inline">
                 <UiSwitch v-model="section.bedrock_cc_compat" />
@@ -1407,15 +1408,16 @@ const pageRange = computed(() => {
 // ---- The cells ----
 const groupById = computed(() => new Map(allGroups.value.map((group) => [group.id, group])))
 /** The platforms a channel prices or groups, in the catalogue's order. */
-const channelPlatforms = (channel: Channel) => {
+const channelPlatformIds = (channel: Channel) => {
   const set = new Set<string>()
   for (const id of channel.group_ids || []) {
     const platform = groupById.value.get(id)?.platform
     if (platform) set.add(platform)
   }
   for (const entry of channel.model_pricing || []) if (entry.platform) set.add(entry.platform)
-  return platformOrder.value.filter((platform) => set.has(platform)).map((platform) => t('admin.groups.platforms.' + platform, catalogPlatformLabel(platform)))
+  return platformOrder.value.filter((platform) => set.has(platform))
 }
+const platformWord = (platform: string) => t('admin.groups.platforms.' + platform, catalogPlatformLabel(platform))
 const groupNames = (channel: Channel) => (channel.group_ids || []).map((id) => groupById.value.get(id)?.name ?? `#${id}`).join('\n')
 const pricedModels = (channel: Channel) => (channel.model_pricing || []).reduce((sum, entry) => sum + (entry.models?.length ?? 0), 0)
 
@@ -1857,11 +1859,14 @@ onUnmounted(() => {
 <style scoped>
 /* ---- The cells ---- */
 .cv-name {
-  max-width: 320px;
+  max-width: 320px; /* wraps inside (listDesk .ld-c) */
 }
 .cv-plats {
   color: var(--ink-2);
   font-size: var(--fs-small);
+}
+.cv-pf {
+  color: var(--pf-ink);
 }
 /* The status: the switch and its word; the label is its 40px touch area. */
 .cv-switch {

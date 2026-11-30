@@ -138,19 +138,19 @@ const dailyFixedHint = computed(() =>
           <svg v-if="localEnabled" class="h-4 w-4 text-gray-400 transition-transform" :class="{ '-rotate-90': collapsed }" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
           </svg>
-          <div>
+          <div class="afd-row">
             <label class="input-label mb-0 cursor-pointer">{{ t('admin.accounts.quotaLimitToggle') }}</label>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.quotaLimitToggleHint') }}
             </p>
           </div>
         </div>
-        <button
+        <button class="afd-switch"
           type="button"
           @click="localEnabled = !localEnabled"
           :class="[
             'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
-            localEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+            localEnabled ? 'switch-on' : 'bg-gray-200 dark:bg-dark-600'
           ]"
         >
           <span
