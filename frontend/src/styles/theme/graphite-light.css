@@ -1,25 +1,26 @@
 /* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-light.css). Keep token names and selectors in step with it. */
 /* =====================================================================
-   石墨 graphite · 浅色配色（第十一轮 C3 · 2026-11-30：浅绿浅蓝为主，交互天蓝，去掉琥珀和黄）
-   负责人（第十一轮补充三）：「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色……清爽的同时，刚柔并济，且不杂乱不躁。」
+   石墨 graphite · 浅色配色（第十一轮 C3 浅绿浅蓝、天蓝交互、去琥珀；C4 · 2026-11-30：浅、亮、通透）
+   负责人（补充三）：「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色……清爽的同时，刚柔并济，且不杂乱不躁。」
+   负责人（补充四）：「颜色尽量用浅色，亮色比较透的颜色，不要过深过脏。」又：「界面最好干净一些。」
 
-   思路（候选比较见 设计规划/开发/C3/报告.md，选的是 A「薄荷天青」）：
-   - 底沿用 C2：卡片纯白 #ffffff，页面底极浅的冷灰 #f3f7fa；页面底上铺一层很淡的薄荷、天蓝悬浮背景（fx-optics.css §1），
-     浮条和浮层的磨砂透出它。
-   - 墨不变：对卡片 18.8 / 12.2 / 7.6 / 4.4:1。
-   - 交互主色：清爽的天蓝（偏青）oklch(.645 .12 228)，主按钮、导航当前项、选中、焦点环、链接、当前页码。主按钮底深一档
-     （--btn-primary-bg #017ea4，白字 4.6:1）。品牌橘退场；平台的身份色不变（Anthropic 仍是橘）。
-   - 状态色：健康薄荷 H 163、慢和降级是浅一档的薄荷（--slow）、警告橙珊瑚 H 42（偏红，和错误的玫红 H 14 差 28°）、
-     信息青 H 205（让开交互天蓝 228）。没有琥珀和黄。
-     点和条对卡片 ≥ 3.2:1、对页面底 ≥ 3:1；字对卡片 ≥ 5.8:1，在淡底（8%）和选中底（15%）上 ≥ 4.6:1。
-     例外只有浅薄荷（--slow、--probe-slow，约 1.7:1）和探测的亮薄荷（约 2.5:1），说明见 COLOR-TOKENS.md。
+   思路（数值由 设计规划/开发/C4/_work/palette.mjs 按对比度算出，候选比较见 C4/报告.md）：
+   - 底沿用 C2：卡片纯白 #ffffff，页面底极浅的冷灰 #f3f7fa；悬浮背景更克制（薄荷、天蓝两片只比页面底差一丝）。
+   - 线更淡、偏冷（冷石板色的透明度，不是灰）；纸只有一层很淡的扩散影；悬停是一层很淡的干净天蓝。
+   - 墨：ink-1…3 不变；ink-4 收深一点点，在页面底上也有 4.5:1（原来 4.07）。
+   - 交互主色：天蓝（偏青 H 228）。主按钮是「亮天蓝实底 + 深天蓝藏青字」（--btn-primary-bg #28c5fb，字 8.3:1），
+     和深色主题同一个样子；导航当前项、选中、当前页码是很浅的天蓝底 + 天蓝字。
+   - 点、条、描边（--x）停在 3:1 线上，取满彩度；淡底（--x-soft）是同色相的亮色低透明度（不是深色 8%），
+     更浅更透、不发灰；字（--x-ink）取刚好过线（在纸、页面底、自己的淡底、选中底、悬停底上都 ≥ 4.5:1）、彩度最高的一档。
+   - 状态色：健康薄荷 H 163、慢和降级是浅一档的亮薄荷（--slow）、警告橙珊瑚 H 42、错误玫红 H 14、信息青 H 205。没有琥珀和黄。
+     例外只有浅薄荷（--slow、--probe-slow，约 1.6:1）和探测的亮薄荷（约 2.4:1），说明见 COLOR-TOKENS.md。
    - 大号数字用 --ok-display 等：对卡片刚过 3:1 的最亮一档。
    类别色（平台、倍率分档、通用类别、探测）在 styles/category.css，说明在 styles/COLOR-TOKENS.md。
    ===================================================================== */
 :root[data-palette="graphite"]:not([data-theme="dark"]) {
   color-scheme: light;
-  /* 投影与线的底色：中性偏冷的深墨 oklch(.25 .036 252) */
-  --shade: 21, 35, 50;
+  /* 投影的底色：偏冷的深石板蓝（干净的冷影，不是灰影） */
+  --shade: 18, 36, 62;
   --palette-backdrop: var(--surface-recessed);
 
   /* 表面：页面底 #f3f7fa，卡片和浮层纯白，抬起（KPI 未选中格、退后的行、表格浅表头）比卡片低半档 */
@@ -27,34 +28,37 @@
   --surface-base: #ffffff;
   --surface-raised: #f9fafc;
   --surface-elevated: #ffffff;
-  --surface-hover: rgba(21, 35, 50, .04);
-  --surface-press: rgba(21, 35, 50, .07);
+  /* 悬停、按下：很淡的干净天蓝（C4：不是灰膜） */
+  --surface-hover: rgba(30, 110, 180, .05);
+  --surface-press: rgba(30, 110, 180, .09);
 
-  /* 线：中性偏冷的墨的透明度。纸的边线极淡（7.5%） */
-  --line-rgb: 39, 47, 55;
-  --line: rgba(var(--line-rgb), .095);
-  --line-strong: rgba(var(--line-rgb), .15);
-  --paper-line: rgba(var(--line-rgb), .075);
-  --grid: rgba(var(--line-rgb), .06);
+  /* 线：冷石板色 oklch(.27 .04 255) 的透明度（C4：更淡、更透，够分层就好）。纸的边线 6%，行线 8% */
+  --line-rgb: 30, 50, 76;
+  --line: rgba(var(--line-rgb), .08);
+  --line-strong: rgba(var(--line-rgb), .13);
+  --paper-line: rgba(var(--line-rgb), .06);
+  --grid: rgba(var(--line-rgb), .05);
   --mark: rgba(var(--line-rgb), .30);
 
-  /* 墨：oklch(.18 .012 254) / (.33 .015 252) / (.445 .014 252) / (.575 .013 252) */
+  /* 墨：oklch(.18 .012 254) / (.33 .015 252) / (.445 .014 252) / (.548 .014 252)。ink-4 对卡片 4.9、对页面底 4.5:1 */
   --ink-1: #0e1217;
   --ink-2: #30363d;
   --ink-3: #4e555c;
-  --ink-4: #747980;
+  --ink-4: #6b7279;
   /* 输入提示：在 ink-3 和 ink-4 之间，对卡片 5.6:1、对页面底 5.2:1 */
   --ink-placeholder: #62686f;
   --ink-inverse: #ffffff;
 
-  /* 交互主色（第十一轮 C3）：清爽的天蓝，偏青（H 228）。
-     --brand 点、条、描边、焦点环（对卡片 3.25:1、对页面底 3.0:1）；--brand-ink 字（对卡片 5.9:1，在淡底上 ≥ 4.6:1）；
-     --btn-primary-bg 主按钮的底，比 --brand 深一档，白字 4.6:1；--on-brand 天蓝底上的字（白） */
-  --brand: #069ac7;
-  --brand-ink: #036d8f;
-  --brand-strong: #017ea4;
-  --brand-soft: color-mix(in oklab, var(--brand) 11%, transparent);
-  --on-brand: #ffffff;
+  /* 交互主色：清爽的天蓝，偏青（H 228）。
+     --brand 点、条、描边、焦点环（对页面底 3.0:1）；--brand-ink 字（刚好过线，在淡底、选中底上 ≥ 4.5:1）；
+     --brand-soft 导航当前项的淡底（亮天蓝的低透明度）；
+     --on-brand 天蓝实底上的字：深天蓝藏青（C4），在亮天蓝主按钮上 8.3:1，在 --brand 实底上 5.1:1（原来的白字只有 3.3:1）；
+     --brand-strong 白字能过 4.5:1 的最亮天蓝（候选 A 的主按钮，现在没有页面用它，留给需要白字的实底） */
+  --brand: #059ac7;
+  --brand-ink: #016e90;
+  --brand-strong: #047eb3;
+  --brand-soft: color-mix(in oklab, #b8ebff 29%, transparent);
+  --on-brand: #002132;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);
@@ -62,21 +66,24 @@
   --focus-ring: var(--brand);
   /* 选中的描边：天蓝对页面底 3.0:1，直接用 --brand */
   --brand-ring: var(--brand);
-  --btn-primary-bg: var(--brand-strong);
+  --btn-primary-bg: #28c5fb;
   --btn-primary-ink: var(--on-brand);
-  /* 分段控件的底片：天蓝淡底 + 天蓝字（实心天蓝留给主按钮，一页里不出现一排实心胶囊） */
-  --seg-thumb-bg: color-mix(in oklab, var(--brand) 14%, var(--surface-elevated));
+  /* 主按钮（C4 候选 C）：亮天蓝实底 + 深天蓝藏青字；悬停深一档（字的对比只升不降：6.9:1）；顶边一道细亮线 + 一层很小的影 */
+  --btn-primary-bg-hover: #24b4e6;
+  --btn-primary-edge: inset 0 1px 0 rgba(255, 255, 255, .32), 0 1px 2px rgba(var(--shade), .10);
+  /* 分段控件的底片、当前页码：很浅的天蓝实底 + 天蓝字（比导航当前项的淡底深一档，字 5.0:1） */
+  --seg-thumb-bg: #ddf3fc;
   --seg-thumb-ink: var(--brand-ink);
 
   /* 指标身份色：Token 绿、请求天蓝、费用珊瑚、缓存紫 */
-  --m-token: #03a743;
-  --m-request: #0599df;
-  --m-cost: #f06445;
-  --m-cache: #7e4fe1;
-  --m-token-ink: #027b2f;
-  --m-request-ink: #036eae;
-  --m-cost-ink: #cf3706;
-  --m-cache-ink: #6d3bcd;
+  --m-token: #03a441;
+  --m-request: #0397d8;
+  --m-cost: #f25e3e;
+  --m-cache: #997bf0;
+  --m-token-ink: #018333;
+  --m-request-ink: #0378ad;
+  --m-cost-ink: #c84325;
+  --m-cache-ink: #824fec;
   /* 图表中性色：「其他」是浅冷灰，对照虚线、背景线用墨的透明度（纸上有指标时由 graphite.css 换成指标色） */
   --m-other: #dbdee3;
   --m-ghost: rgba(var(--line-rgb), .32);
@@ -86,59 +93,59 @@
   --ribbon-a: .40;
   --ribbon-b: .12;
 
-  /* 状态色（第十一轮 C3：浅绿浅蓝为主，没有琥珀）：健康薄荷 H 163、慢和降级浅薄荷 H 166、警告橙珊瑚 H 42、错误玫红 H 14、
-     信息青 H 205。淡底 8%（--soft-mix，styles/category.css） */
-  --ok: #03a271;
-  --ok-ink: #01734f;
-  --ok-soft: color-mix(in oklab, var(--ok) var(--soft-mix), transparent);
-  /* 慢、降级：浅一档的薄荷（参考图三）。--slow 只画条、点、色块（对卡片约 1.7:1，有意的例外：另有文字或高度），
-     字用 --slow-ink（偏青一点的深薄荷，5.6:1） */
-  --slow: #6cdbb1;
-  --slow-ink: #037569;
-  --slow-soft: color-mix(in oklab, var(--slow) 16%, transparent);
-  --warn: #eb6529;
-  --warn-ink: #af4000;
-  --warn-soft: color-mix(in oklab, var(--warn) var(--soft-mix), transparent);
-  --err: #fc4d6e;
-  --err-ink: #c80646;
-  --err-soft: color-mix(in oklab, var(--err) var(--soft-mix), transparent);
+  /* 状态色（浅绿浅蓝为主，没有琥珀）：健康薄荷 H 163、慢和降级浅薄荷 H 166、警告橙珊瑚 H 42、错误玫红 H 14、信息青 H 205。
+     淡底是同色相的亮色低透明度（C4），合在白卡片上 L ≥ .97 */
+  --ok: #02a271;
+  --ok-ink: #017550;
+  --ok-soft: color-mix(in oklab, #7cffc6 22%, transparent);
+  /* 慢、降级：浅一档的亮薄荷（参考图三）。--slow 只画条、点、色块（对卡片约 1.6:1，有意的例外：另有文字或高度），
+     字用 --slow-ink（偏青一点的薄荷，刚好过线） */
+  --slow: #42e5af;
+  --slow-ink: #04796c;
+  --slow-soft: color-mix(in oklab, #72ffd3 22%, transparent);
+  --warn: #f55d01;
+  --warn-ink: #b14101;
+  --warn-soft: color-mix(in oklab, #ffd3c3 27%, transparent);
+  --err: #ff4a6d;
+  --err-ink: #ca0246;
+  --err-soft: color-mix(in oklab, #ffd1d4 28%, transparent);
   --info: #049daa;
-  --info-ink: #00707a;
-  --info-soft: color-mix(in oklab, var(--info) var(--soft-mix), transparent);
+  --info-ink: #03717b;
+  --info-soft: color-mix(in oklab, #80f7ff 27%, transparent);
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #05a96f;
-  --warn-display: #f66825;
+  --warn-display: #fe6103;
   --err-display: #ff5976;
   --info-display: #00a4b1;
 
-  /* 纸（液态纸张，fx-optics.css §2）：边线上淡下浓（顶边几乎没有，像光从上面来），一层贴身的细影加一层扩散的软影，带一点冷色 */
-  --paper-shadow: 0 1px 2px rgba(21, 35, 50, .045), 0 6px 20px -8px rgba(21, 35, 50, .11);
-  --paper-edge-top: rgba(var(--line-rgb), .035);
-  --paper-edge-side: rgba(var(--line-rgb), .075);
-  --paper-edge-bottom: rgba(var(--line-rgb), .11);
+  /* 纸（液态纸张，fx-optics.css §2）：边线上淡下浓（顶边几乎没有，像光从上面来）；只有一层很淡的扩散影（C4：内容面宁可没有也不要脏影） */
+  --paper-shadow: 0 4px 16px -8px rgba(var(--shade), .10);
+  --paper-edge-top: rgba(var(--line-rgb), .03);
+  --paper-edge-side: rgba(var(--line-rgb), .06);
+  --paper-edge-bottom: rgba(var(--line-rgb), .085);
   --paper-sheen: none;
   --paper-glint: inset 0 1px 0 rgba(255, 255, 255, .9);
 
   /* 浮层：一层柔和的影（细边线由各自的 border 或 0 0 0 1px 画） */
-  --scrim: rgba(21, 35, 50, .30);
-  --pop-shadow: 0 2px 6px -2px rgba(21, 35, 50, .08), 0 14px 32px -12px rgba(21, 35, 50, .18);
-  --drawer-shadow: 0 4px 12px -4px rgba(21, 35, 50, .08), 0 24px 48px -20px rgba(21, 35, 50, .22);
-  --bar-shadow: 0 1px 2px rgba(21, 35, 50, .05), 0 8px 20px -12px rgba(21, 35, 50, .18);
+  --scrim: rgba(var(--shade), .30);
+  --pop-shadow: 0 2px 6px -2px rgba(var(--shade), .08), 0 14px 32px -12px rgba(var(--shade), .18);
+  --drawer-shadow: 0 4px 12px -4px rgba(var(--shade), .08), 0 24px 48px -20px rgba(var(--shade), .22);
+  --bar-shadow: 0 1px 2px rgba(var(--shade), .05), 0 8px 20px -12px rgba(var(--shade), .18);
 
   /* 页面底的悬浮背景（fx-optics.css §1）：顶部一层几乎察觉不到的天蓝晕染（400px 内散尽），再加左下一片薄荷、右侧一片天蓝，
-     都只比页面底差几个百分点，不成团、不发光；浮条和浮层的磨砂透出它 */
-  --wash-top: #e9f5fc;
-  --wash-mid: #f0f6fa;
-  --wash-mint: #e1f7ef;
-  --wash-sky: #dff3fe;
+     C4 起只比页面底差一丝（oklab 距离 ≤ .026），不成团、不成片；浮条和浮层的磨砂透出它 */
+  --wash-top: #edf6fb;
+  --wash-mid: #f1f7fa;
+  --wash-mint: #eaf7f4;
+  --wash-sky: #e9f5fc;
 
-  /* 表头（DataTable 的 bg-surface-header → --color-bg-header）：比白卡片略深一点的中性浅灰，比页面底浅（参考图二的浅表头）。
+  /* 表头（DataTable 的 bg-surface-header → --color-bg-header）：比白卡片略深一点的冷白，比页面底浅（参考图二的浅表头）。
      表头字 --ink-3 在上面 7.1:1；行仍是白底，行线 --line、表头底线 --line-strong；不画斑马纹 */
-  --surface-head: #f6f8fa;
+  --surface-head: #f5f8fb;
 
   /* 侧栏：和卡片一样的纯白，一道细边线和画布分开（参考图二：白色外壳 + 冷灰画布） */
   --shell-side: var(--surface-base);
 
-  /* 未读提示点：珊瑚 */
-  --notify: #f55f3e;
+  /* 未读提示点：警告的橙珊瑚 */
+  --notify: #f55d01;
 }

@@ -103,9 +103,16 @@ describe('crisp base (round 11, C2)', () => {
   it('washes pills lighter than round 11’s first pass (12% / 16%), as in the reference', () => {
     expect(parseFloat(catLight['--soft-mix'])).toBeLessThanOrEqual(10)
     expect(parseFloat(catDark['--soft-mix'])).toBeLessThanOrEqual(15)
-    // the chosen wash stays clearly deeper than the resting one
-    expect(parseFloat(catLight['--sel-mix']) - parseFloat(catLight['--soft-mix'])).toBeGreaterThanOrEqual(6)
-    expect(parseFloat(catDark['--sel-mix']) - parseFloat(catDark['--soft-mix'])).toBeGreaterThanOrEqual(8)
+    // Round 11 (C4): each wash is a bright tone of its hue at its own alpha (color-mix(in oklab, #… N%, transparent)), so
+    // compare what the eye sees: the chosen wash (the mark at --sel-mix, drawn with a ring) stays deeper than the resting
+    // one in light and brighter in dark, over the card.
+    const comp = (hex: string, a: number, bg: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')
+    const own = (v: string) => { const m = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(v)!; return [m[1], parseFloat(m[2]) / 100] as const }
+    for (const n of ['--tier-2', '--cat-1', '--plat-gemini']) {
+      const [lw, la] = own(catLight[`${n}-soft`]), [dw, da] = own(catDark[`${n}-soft`])
+      expect(oklch(comp(catLight[n], parseFloat(catLight['--sel-mix']) / 100, '#ffffff'))[0], n).toBeLessThan(oklch(comp(lw, la, '#ffffff'))[0] - 0.008)
+      expect(oklch(comp(catDark[n], parseFloat(catDark['--sel-mix']) / 100, D['--surface-base']))[0], n).toBeGreaterThan(oklch(comp(dw, da, D['--surface-base']))[0] + 0.02)
+    }
   })
 
   it('draws the probe records as reference three: a bright mint, a paler mint for slow, a rose for failed — no amber', () => {
