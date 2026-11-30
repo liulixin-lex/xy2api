@@ -88,7 +88,7 @@
   --slow-soft: color-mix(in oklab, #05f580 13%, transparent);
   --warn: #ff8b5d;
   --warn-ink: #ffa37f;
-  --warn-soft: color-mix(in oklab, #ff6204 20%, transparent);
+  --warn-soft: color-mix(in oklab, #ff5827 20%, transparent);
   --err: #ff8290;
   --err-ink: #ff9ea7;
   --err-soft: color-mix(in oklab, #ff544f 20%, transparent);
