@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -184,20 +185,19 @@ func (s *defaultOpenAIWSStateStore) GetHTTPResponseOwner(ctx context.Context, gr
 	cacheCtx, cancel := withOpenAIWSStateStoreRedisTimeout(ctx)
 	defer cancel()
 	userID, err := s.cache.GetSessionAccountID(cacheCtx, groupID, openAIHTTPResponseOwnerCacheKey(openAIHTTPResponseOwnerUserPrefix, id))
-	if err != nil || userID <= 0 {
+	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {
 		return 0, 0, false, err
+	}
+	if userID < 0 {
+		return 0, 0, false, nil
 	}
 	apiKeyID, err := s.cache.GetSessionAccountID(cacheCtx, groupID, openAIHTTPResponseOwnerCacheKey(openAIHTTPResponseOwnerKeyPrefix, id))
 	if err != nil || apiKeyID <= 0 {
 		return 0, 0, false, err
 	}
 
-	s.responseOwnerMu.Lock()
-	ensureBindingCapacity(s.responseOwners, mapKey, openAIWSStateStoreMaxEntriesPerMap)
-	s.responseOwners[mapKey] = openAIHTTPResponseOwnerBinding{
-		userID: userID, apiKeyID: apiKeyID, expiresAt: now.Add(time.Minute),
-	}
-	s.responseOwnerMu.Unlock()
+	// A shared read does not carry the remaining TTL. Recheck the authority
+	// next turn, including key-only records whose user binding can change.
 	return userID, apiKeyID, true, nil
 }
 
@@ -237,6 +237,16 @@ func cleanupExpiredHTTPResponseOwnerBindings(bindings map[string]openAIHTTPRespo
 }
 
 func (s *defaultOpenAIWSStateStore) GetResponseAccount(ctx context.Context, groupID int64, responseID string) (int64, error) {
+	// Scheduling treats transient cache failures as sticky misses. HTTP parent
+	// authorization uses responseAccount directly to retain lookup failures.
+	account, err := s.responseAccount(ctx, groupID, responseID)
+	if err != nil || account <= 0 {
+		return 0, nil
+	}
+	return account, nil
+}
+
+func (s *defaultOpenAIWSStateStore) responseAccount(ctx context.Context, groupID int64, responseID string) (int64, error) {
 	id := normalizeOpenAIWSResponseID(responseID)
 	if id == "" {
 		return 0, nil
@@ -262,12 +272,7 @@ func (s *defaultOpenAIWSStateStore) GetResponseAccount(ctx context.Context, grou
 	cacheKey := openAIWSResponseAccountCacheKey(id)
 	cacheCtx, cancel := withOpenAIWSStateStoreRedisTimeout(ctx)
 	defer cancel()
-	accountID, err := s.cache.GetSessionAccountID(cacheCtx, groupID, cacheKey)
-	if err != nil || accountID <= 0 {
-		// 缓存读取失败不阻断主流程，按未命中降级。
-		return 0, nil
-	}
-	return accountID, nil
+	return s.cache.GetSessionAccountID(cacheCtx, groupID, cacheKey)
 }
 
 func (s *defaultOpenAIWSStateStore) DeleteResponseAccount(ctx context.Context, groupID int64, responseID string) error {
