@@ -84,7 +84,9 @@
   overflow-wrap: anywhere;
   pointer-events: none;
   /* The tip is the ink colour on the inverse (prototype .tip): dark in the light theme, light in the dark one. Its card's
-     state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme. */
+     state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme; on the
+     dark theme's light tip the ok, back, error, info and exempt words take their own inks (theme/graphite-dark.css,
+     review 11, G3 #2): each word ≥ 4.5:1, each dot ≥ 3:1 on both tips. */
   border-radius: var(--r-ctl);
   --tip-ok: color-mix(in oklab, var(--ok) 70%, var(--ink-inverse));
   /* A probe's slow or degraded check (review 11, G1 #9): the light mint of its block as the dot, the slow ink as the word,

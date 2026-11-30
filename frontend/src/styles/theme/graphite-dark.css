@@ -138,3 +138,14 @@
 :root[data-palette="graphite"][data-theme="dark"] :is(.btn--primary, .seg__thumb) {
   box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
 }
+
+/* 提示卡（styles/schedQuality.css .sq-tip）：深色里它是反色的浅卡（底 --ink-1 #f6f8fa）。状态色往它的深字色混 30% 只有
+   3.2–4.2:1（第十一轮 G3 #2：「正常」3.20）。这里每个状态字取同色相里刚好过 4.5:1、彩度最高的一档（字和点同色）：
+   正常 4.60、回退 4.62、错误 4.61、信息 4.61、豁免 4.62。慢和降级（4.78）、观察、停止、次要字本来就够，不动；浅色的提示卡不动。 */
+:root[data-palette="graphite"][data-theme="dark"] .sq-tip {
+  --tip-ok: #00815a;
+  --tip-back: #c44800;
+  --tip-error: #e0004d;
+  --tip-info: #007d87;
+  --tip-exempt: #8842ff;
+}
