@@ -72,8 +72,8 @@
 }
 /* The trend's reading: with Token chosen it runs to two lines on a column this wide (time, figure, yesterday, input,
    output, cache read and write, hit rate); its head keeps that height from the start instead of growing when the
-   reading arrives. */
-@container maincol (min-width: 1000px) and (max-width: 1499px) {
+   reading arrives. From 1061px: narrower, the shared head (admin/usage/usage.css, round 11 P2) holds three lines. */
+@container maincol (min-width: 1061px) and (max-width: 1499px) {
   .uu[data-metric="token"] .ux-trend__head { min-height: 82px; }
 }
 
