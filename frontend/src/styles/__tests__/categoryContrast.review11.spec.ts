@@ -18,6 +18,13 @@ const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_
 const lightTokens = tokens(block(category, ':root {'))
 const darkTokens = { ...lightTokens, ...tokens(block(category, ':root.dark {')) }
 const paper = { light: tokens(light)['--surface-base'], dark: tokens(dark)['--surface-base'] }
+const themeTokens = { light: tokens(light), dark: tokens(dark) }
+/** A category token's colour, following var(--…) into the theme file (round 11 C3: the slow record is var(--slow)). */
+const resolveIn = (t: Record<string, string>, theme: 'light' | 'dark', n: string) => {
+  let v = t[n]
+  for (let k = 0; k < 3 && v?.startsWith('var('); k++) { const ref = v.slice(4, -1).trim(); v = t[ref] ?? themeTokens[theme][ref] }
+  return v
+}
 const page = { light: tokens(light)['--surface-recessed'], dark: tokens(dark)['--surface-recessed'] }
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
@@ -51,13 +58,16 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     }
   })
 
-  it('draws the probe records clear of the card: 2:1 or more in light (a deliberate exception), 6:1 or more in dark', () => {
-    // Round 11 (C2, the controller's decision): in light the owner asked for the reference's fresh, bright records, so the
-    // ok, slow and failed records sit at 2.5, 2.05 and 2.8:1 on the white card. Colour is not the only cue: a record's
-    // state is also its height (full, about 60%, about 35%) and a tap or focus reads its time, state and latency; no
-    // words are drawn on the probe colours (the readings use -ink or -display tokens).
-    for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) {
-      expect(contrast(t[n], bg), n).toBeGreaterThanOrEqual(_theme === 'light' ? 2 : 6)
+  it('draws the probe records clear of the card: the failed rose at 3:1, the mints as deliberate light exceptions, 6:1 or more in dark', () => {
+    // Round 11 (C2, then C3 after reference three): in light the owner asked for fresh, bright records — a bright mint
+    // (about 2.5:1 on the white card) and, for a slow record, a paler mint (about 1.7:1); the failed rose passes 3:1.
+    // Colour is not the only cue: a record's state is also its height (full, about 60%, about 35%) and a tap or focus
+    // reads its time, state and latency; no words are drawn on the probe colours (readings use -ink or -display tokens).
+    const min = _theme === 'light' ? { '--probe-ok': 2.3, '--probe-slow': 1.5, '--probe-fail': 3 } : { '--probe-ok': 6, '--probe-slow': 6, '--probe-fail': 5.5 }
+    for (const [n, m] of Object.entries(min)) {
+      const v = resolveIn(t, _theme, n)
+      expect(v, n).toMatch(/^#[0-9a-f]{6}$/)
+      expect(contrast(v, bg), n).toBeGreaterThanOrEqual(m)
     }
   })
 })

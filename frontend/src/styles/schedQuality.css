@@ -3,7 +3,7 @@
  * semantic classes below. Verdicts are colour + shape, never words.
  */
 :root {
-  /* Round 10 (T1): the theme's tokens (neutrals, status colours, brand orange), both themes from one block. */
+  /* Round 10 (T1): the theme's tokens (neutrals, status colours, the interaction colour), both themes from one block. */
   --sq-cool-fg: var(--err-ink);
   --sq-pass-fg: var(--ok-ink);
   --sq-fail-fg: var(--err-ink);

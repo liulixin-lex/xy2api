@@ -226,3 +226,13 @@
 .dark .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--surface-elevated) !important; }
 .dark .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--surface-elevated) !important; }
 .dark .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--surface-elevated) !important; }
+
+/* Round 11 (C3, no amber): the tour's three tip boxes are written inline in the locale strings (i18n misc.ts, an amber
+   wash with a 3px amber bar). Repaint them in the warning's coral wash with the coral words, no side bar, the tag's
+   corner; the strings themselves are another lane's files. */
+.driver-popover [style*="#fef3c7"] {
+  background: var(--warn-soft) !important;
+  border-left: 0 !important;
+  border-radius: var(--r-tag) !important;
+  color: var(--warn-ink) !important;
+}

@@ -1,0 +1,175 @@
+/* =====================================================================
+   附加层 fx · optics（第十一轮 C3：找回一部分现代感）
+   负责人（补充三）：「这轮玻璃效果减弱的过渡了……缺少了之前的现代感风格，有点老气……光学、悬浮背景、和磨砂质感、亚克力质感、
+   液态纸张、悬停漂浮交互等还是需要带上一些。清爽的同时，刚柔并济，且不杂乱不躁。」
+
+   一屏里的效果少而准，全部是静态 CSS（没有 SVG 折射、没有脚本、没有颗粒、没有发光）：
+   §1 悬浮背景：页面底上很淡的薄荷、天蓝两片（线性渐变，不成团、不发光，不动），给磨砂层后面一点可透的东西；
+   §2 液态纸张：纸和卡片仍是不透明的实心面，边线上淡下浓（光从上面来），顶边一道细亮线，深色上沿一层很淡的光泽；
+   §3 浮条：磨砂（半透明的纸色 + 背景模糊、提彩、微微提亮），吸顶后滚过的内容在下面化成柔和的色块；
+   §4 浮层（弹层、下拉、抽屉、对话框、命令面板）：亚克力，比浮条更实一点（字多）；
+   §5 悬停漂浮：可点的卡片和格子写 data-hover-float，悬停上浮 2px、影加深（只动 transform 和伪元素的 opacity）。
+   浮条的顶边亮线用 box-shadow 的内描边画（不依赖脚本加的类和节点：.fx-lensed、.fx-optic 第三波由 M 删掉了）。
+
+   预算：同屏 backdrop-filter ≤ 4 块——两条浮条 + 一个浮层 + 浮层里的一个下拉；侧栏不模糊（它下面只有静止的页面底，
+   半透明就够）；提示气泡、Toast 是实心面（会排队）。手机的玻璃在 phone.css，它管自己的预算。
+   降级：<html data-transparency="reduce">（外观菜单「降低透明度」，默认跟随系统）或浏览器不支持 backdrop-filter 时，
+   全部换成实色，阴影和细边线保留。
+   本文件在 app.css 之后、phone.css 之前加载（theme/index.css）。
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   0. 令牌
+   --------------------------------------------------------------------- */
+:root {
+  /* 浮条：76% 的纸色；浮层：86% 的浮层色（字多，要更实）；对话框 90%（它的遮罩已经压暗了后面） */
+  --acrylic-bar-bg: color-mix(in oklab, var(--surface-base) 76%, transparent);
+  --acrylic-pop-bg: color-mix(in oklab, var(--surface-elevated) 86%, transparent);
+  --acrylic-dialog-bg: color-mix(in oklab, var(--surface-elevated) 92%, transparent);
+  --acrylic-side-bg: color-mix(in oklab, var(--shell-side, var(--surface-base)) 82%, transparent);
+  --acrylic-filter: blur(18px) saturate(1.7) brightness(1.04);
+  --acrylic-pop-filter: blur(22px) saturate(1.6) brightness(1.03);
+  /* 亚克力的边：一道很淡的线，顶边一道细亮线（光从上面来） */
+  --acrylic-line: rgba(var(--line-rgb), .11);
+  --acrylic-glint: inset 0 1px 0 rgba(255, 255, 255, .7);
+  /* 纸的边：上淡下浓 + 顶边亮线（graphite-light/dark.css 给 --paper-edge-*、--paper-glint、--paper-sheen） */
+  --paper-rim: inset 0 1px 0 var(--paper-rim-top, rgba(255, 255, 255, .9)), inset 0 -1px 0 var(--paper-edge-bottom, var(--paper-line)), inset 0 0 0 1px var(--paper-edge-side, var(--paper-line));
+  /* 悬停漂浮的影：贴身一层 + 扩散一层，带一点冷色 */
+  --float-lift: -2px;
+  --float-shadow: 0 2px 4px -1px rgba(var(--shade), .06), 0 14px 30px -12px rgba(var(--shade), .24);
+}
+:root[data-theme="dark"] {
+  --acrylic-bar-bg: color-mix(in oklab, var(--surface-base) 72%, transparent);
+  --acrylic-pop-bg: color-mix(in oklab, var(--surface-elevated) 84%, transparent);
+  --acrylic-dialog-bg: color-mix(in oklab, var(--surface-elevated) 92%, transparent);
+  --acrylic-side-bg: color-mix(in oklab, var(--shell-side, var(--surface-recessed)) 78%, transparent);
+  --acrylic-filter: blur(18px) saturate(1.5) brightness(1.08);
+  --acrylic-pop-filter: blur(22px) saturate(1.4) brightness(1.06);
+  --acrylic-line: rgba(var(--line-rgb), .12);
+  --acrylic-glint: inset 0 1px 0 rgba(var(--line-rgb), .09);
+  --paper-rim-top: rgba(var(--line-rgb), .13);
+  --float-shadow: 0 2px 4px -1px rgba(2, 4, 10, .35), 0 16px 34px -12px rgba(2, 4, 10, .7);
+}
+/* 降级：实色，没有模糊 */
+:root[data-transparency="reduce"] {
+  --acrylic-bar-bg: var(--surface-base);
+  --acrylic-pop-bg: var(--surface-elevated);
+  --acrylic-dialog-bg: var(--surface-elevated);
+  --acrylic-side-bg: var(--shell-side, var(--surface-base));
+  --acrylic-filter: none;
+  --acrylic-pop-filter: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --acrylic-bar-bg: var(--surface-base);
+    --acrylic-pop-bg: var(--surface-elevated);
+    --acrylic-dialog-bg: var(--surface-elevated);
+    --acrylic-filter: none;
+    --acrylic-pop-filter: none;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   1. 悬浮背景：固定的 .bg-1 上，顶部那层天蓝晕染（fx-space.css §2，吸顶雾带铺同一段）之外，再铺两片很淡的色：
+   左下一片薄荷、右上到右侧一片天蓝。线性渐变，边缘散得很开，不成团、不发光，不动；顶部 140px 用遮罩让开，
+   吸顶雾带和它对得上（雾带只铺顶部晕染）。深色同样克制。
+   --------------------------------------------------------------------- */
+:root[data-fx~="space"] .app-bg .bg-1::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(32deg, var(--wash-mint) 0%, color-mix(in oklab, var(--wash-mint) 55%, transparent) 22%, transparent 52%),
+    linear-gradient(238deg, var(--wash-sky) 0%, color-mix(in oklab, var(--wash-sky) 50%, transparent) 24%, transparent 56%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, rgba(0, 0, 0, .35) 70px, #000 160px);
+  mask-image: linear-gradient(180deg, transparent 0, rgba(0, 0, 0, .35) 70px, #000 160px);
+}
+:root[data-transparency="reduce"][data-fx~="space"] .app-bg .bg-1::before { opacity: .6; }
+
+/* ---------------------------------------------------------------------
+   2. 液态纸张：纸（.paper）的 ::before 画一圈细边（fx-space.css §3）——这里让它上淡下浓、顶边一道细亮线，深色上沿铺一层
+   很淡的光泽（--paper-sheen，从顶边 140px 内散尽）。全是静态的，纸本身仍是不透明的实心面。
+   卡片（card 工具类、card-glass）用一组内描边画同样的边（--paper-rim）。
+   --------------------------------------------------------------------- */
+:root[data-fx~="space"] .paper::before {
+  border-color: var(--paper-edge-top) var(--paper-edge-side) var(--paper-edge-bottom);
+  background: var(--paper-sheen, none);
+  box-shadow: var(--paper-glint, none);
+}
+
+/* ---------------------------------------------------------------------
+   3. 浮条：磨砂。静止时就是半透明的（透出页面底的悬浮背景），吸顶后滚过的内容在下面化开；顶边一道细亮线。
+   --------------------------------------------------------------------- */
+:root[data-material] .cbar,
+:root[data-material] .tbar {
+  box-shadow: var(--bar-rest-shadow), var(--acrylic-glint);
+}
+:root[data-material] .bars.is-stuck .cbar,
+:root[data-material] .bars.is-stuck .tbar {
+  background: var(--acrylic-bar-bg);
+  -webkit-backdrop-filter: var(--acrylic-filter);
+  backdrop-filter: var(--acrylic-filter);
+  box-shadow: var(--bar-shadow), var(--acrylic-glint);
+}
+/* 模态层打开时（页面变成 inert）：浮条换实色、不模糊，同屏只留最上面那一层的磨砂 */
+#app[inert] :is(.cbar, .tbar) {
+  --bar-bg: var(--surface-base);
+  background: var(--surface-base) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 侧栏：半透明的白（深色是页面底色），透出左下那片薄荷；它下面只有静止的页面底，所以不加模糊（不占预算） */
+:root[data-fx~="space"][data-material] :is(.sidebar, .sidebar__panel) { --sp-side: var(--acrylic-side-bg); }
+
+/* ---------------------------------------------------------------------
+   4. 浮层：亚克力。弹层（.pop）、下拉（Select 的 .xy-glass-pop、.dropdown）、命令面板（.palette）、抽屉、对话框。
+   顶边细亮线 + 原来的细边线和柔影；对话框更实（它的遮罩已经压暗了后面，进场时整个遮罩在淡入）。
+   --------------------------------------------------------------------- */
+:root[data-material] :is(.pop, .xy-glass-pop, .dropdown, .palette, .drawer) {
+  background: var(--acrylic-pop-bg);
+  -webkit-backdrop-filter: var(--acrylic-pop-filter);
+  backdrop-filter: var(--acrylic-pop-filter);
+}
+:root[data-material] :is(.pop, .palette, .drawer) { border-color: var(--acrylic-line); box-shadow: var(--pop-shadow), var(--acrylic-glint); }
+:root[data-material] .drawer { box-shadow: var(--drawer-shadow), var(--acrylic-glint); }
+:root[data-material] :is(.xy-glass-pop, .dropdown) { box-shadow: 0 0 0 1px var(--acrylic-line), var(--pop-shadow), var(--acrylic-glint); }
+:root[data-material] .modal-content {
+  background-color: var(--acrylic-dialog-bg);
+  -webkit-backdrop-filter: var(--acrylic-pop-filter);
+  backdrop-filter: var(--acrylic-pop-filter);
+  box-shadow: 0 0 0 1px var(--acrylic-line), var(--drawer-shadow), var(--acrylic-glint);
+}
+/* 叠在下面、已变成 inert 的浮层：换实色，不再模糊（同屏只留最上面的磨砂） */
+:root[data-material] :is(.pop[inert], .drawer-host[inert] .drawer, [data-base-dialog][inert] .modal-content) {
+  background: var(--surface-elevated);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---------------------------------------------------------------------
+   5. 悬停漂浮（共享钩子）：可点的卡片和格子写 data-hover-float。
+   - 悬停：上浮 2px（只动 transform，标准档弹簧：utils/interactionSpring.ts 写在 <html> 上的 --spring-standard，
+     不支持 linear() 时退回 ease-out），影由 ::after 的 opacity 加深（影本身不动画）；
+   - 只在主指针能悬停、而且是精确指针时（hover: hover 且 pointer: fine，与 M 的 pointer: coarse 判断一致）；触屏不浮；
+     减少动效时不浮（:root[data-motion="full"] 才上浮；影照样加深，0ms）；
+   - 一个元素只有一个 transform 的写者：表格行和按钮不挂（按钮用 M 的按压回弹，它按 PRESS_SKIP = '[data-hover-float]'
+     跳过漂浮元素）；也不挂在别的 transform 写者上——页面区块入场和设置分组、v-swap-in 容器（riseIn，主区第二层的前 4 块；
+     CSS 过渡在层叠里压过 WAAPI，悬停会打断入场，挂到卡片里面的可点元素上）、.pop、.palette、.drawer、.modal-content、
+     .select-dropdown-portal、.seg__thumb、.tgl__knob、.digit__strip、Toast；
+   - 钩子占用元素的 ::after，元素自己已用 ::after 的不要挂；没有定位的元素会被设成 position: relative（特异度 0，
+     页面里写了定位的以页面为准）；上浮中的元素是一个层叠上下文，里面不能有不经 Teleport 的 position: fixed 浮层。
+   --------------------------------------------------------------------- */
+:where([data-hover-float]) { position: relative; }
+[data-hover-float] {
+  transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out));
+}
+[data-hover-float]::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: var(--float-shadow);
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-hover-float]:hover::after { opacity: 1; }
+  :root[data-motion="full"]:not([data-static]) [data-hover-float]:hover { transform: translate3d(0, var(--float-lift), 0); }
+}
+:root:is([data-motion="reduce"], [data-static]) [data-hover-float],
+:root:is([data-motion="reduce"], [data-static]) [data-hover-float]::after { transition-duration: 0ms; }

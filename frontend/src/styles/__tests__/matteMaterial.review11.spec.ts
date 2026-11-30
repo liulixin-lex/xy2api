@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest'
 
 /* Round 11 (owner, 11-30): 「减弱其空间立体感，玻璃效果等……采用现在最流行的前端设计风格和材质质感，不要用AI感的风格」.
    Content (paper, cards, tables, the KPI band) is a solid matte sheet with a clear 1px edge and one soft shadow; glass
-   stays on the floating bars only, denser (96%, 6px); no refraction, highlights, halos or light field behind the page. */
+   stays on the floating bars only, denser (96%, 6px); no refraction, highlights, halos or light field behind the page.
+   Round 11 (C3, owner: 「这轮玻璃效果减弱的过渡了……光学、悬浮背景、和磨砂质感、亚克力质感、液态纸张、悬停漂浮交互等还是需要
+   带上一些」): content stays solid, with a liquid rim and static optics; the floating bars and the overlays turn frosted /
+   acrylic again (theme/fx-optics.css), always through tokens that fall back to solid; still no refraction or glow. */
 const here = dirname(fileURLToPath(import.meta.url))
 const theme = (n: string) => readFileSync(resolve(here, '..', 'theme', `${n}.css`), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -28,10 +31,12 @@ describe('matte content, denser glass (round 11)', () => {
     expect(before).not.toMatch(/mask/)
   })
 
-  it('gives the paper one soft shadow in each theme', () => {
+  it('gives the paper a close shadow and one soft spread shadow in each theme, every layer offset downward (no glow)', () => {
     for (const t of ['graphite-light', 'graphite-dark']) {
       const shadow = /--paper-shadow: ([^;]+);/.exec(strip(theme(t)))![1]
-      expect(shadow.split(/,(?![^(]*\))/)).toHaveLength(1)
+      const layers = shadow.split(/,(?![^(]*\))/).map((l) => l.trim())
+      expect(layers.length, t).toBeLessThanOrEqual(2)
+      for (const l of layers) expect(Number(/^0 (\d+)px/.exec(l)?.[1]), `${t}: ${l}`).toBeGreaterThan(0)
     }
   })
 
@@ -54,20 +59,22 @@ describe('matte content, denser glass (round 11)', () => {
     expect(liquid).not.toMatch(/fx-optic|fx-tfill|fx-klens|fx-ktrack/)
   })
 
-  it('keeps frost to the floating bars only, at 96% and 6px', () => {
+  it('frosts only the floating bars and the overlays, from the acrylic tokens (round 11, C3)', () => {
     for (const f of ['fx-liquid', 'fx-space', 'app', 'halo']) expect(frost(theme(f)), f).toEqual([])
     const halo = strip(theme('halo'))
-    expect(halo).toMatch(/--bar-bg: color-mix\(in oklab, var\(--surface-base\) 96%, transparent\);/)
-    expect(halo).toMatch(/--bar-rest-filter: blur\(6px\);/)
-    expect(halo).toMatch(/--glass-blur: 6px;/)
+    expect(halo).toMatch(/--bar-bg: var\(--acrylic-bar-bg\);/)
+    expect(halo).toMatch(/--bar-rest-filter: var\(--acrylic-filter\);/)
     expect(frost(theme('shell'))).toEqual(['var(--bar-rest-filter)', 'blur(var(--glass-blur))'])
+    // the optics layer frosts with the tokens only, never a literal blur, so reduced transparency reaches every frost
+    expect(new Set(frost(theme('fx-optics')))).toEqual(new Set(['var(--acrylic-filter)', 'var(--acrylic-pop-filter)']))
   })
 
-  it('makes the command palette, the auth dialogs and the bell’s buttons solid sheets (no lens, no lit edge, no frost)', () => {
+  it('gives the command palette the overlays\' acrylic (solid without it), and keeps the auth dialogs and the bell’s buttons free of lenses and lit edges', () => {
     const src = (p: string) => strip(readFileSync(resolve(here, '..', '..', p), 'utf8'))
     const palette = src('components/layout/CommandPalette.vue')
-    expect(palette).not.toMatch(/backdrop-filter|--fx-lens|fx-sheen/)
-    expect(palette).toMatch(/\.cp-panel \{[^}]*background: var\(--surface-elevated\);/)
+    expect(palette).not.toMatch(/--fx-lens|fx-sheen/)
+    expect(palette).toMatch(/\.cp-panel \{[^}]*background: var\(--acrylic-pop-bg, var\(--surface-elevated\)\);/)
+    expect(palette).toMatch(/\.cp-panel \{[^}]*backdrop-filter: var\(--acrylic-pop-filter, none\);/)
     const auth = src('components/auth/auth.css')
     expect(auth).not.toMatch(/inset 10px 0 14px|--fx-amb|--fx-light/)
     expect(src('components/common/AnnouncementBell.vue')).not.toMatch(/backdrop-blur/)

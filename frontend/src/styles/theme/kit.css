@@ -65,7 +65,7 @@
 .tgl::after { content: ""; position: absolute; inset: -6px -4px; }
 .tgl__track { width: 26px; height: 14px; border-radius: var(--r-round); background: var(--ink-4); position: relative; transition: background-color var(--motion-fast); flex: none; }
 .tgl__knob { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--surface-elevated); transition: transform var(--motion-base) var(--ease-move); }
-.tgl[aria-checked="true"] .tgl__track { background: var(--ok); }   /* 第十轮：开着是状态，用成功绿（同账号表的调度开关），不用品牌橘 */
+.tgl[aria-checked="true"] .tgl__track { background: var(--ok); }   /* 第十轮：开着是状态，用成功绿（同账号表的调度开关），不用交互色 */
 .tgl[aria-checked="true"] .tgl__knob { transform: translateX(12px); }
 .tgl[aria-checked="true"] .tgl__label { color: var(--ink-1); }
 .tgl:focus-visible .tgl__track { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

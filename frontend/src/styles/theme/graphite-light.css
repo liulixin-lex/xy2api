@@ -1,17 +1,19 @@
 /* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-light.css). Keep token names and selectors in step with it. */
 /* =====================================================================
-   石墨 graphite · 浅色配色（第十一轮 C2 · 2026-11-30：清爽的冷白底、纯白卡片、更亮的状态色）
-   负责人（第十一轮补充二，附两张别家中转站的截图）：「适当参考这类材质和风格。界面清爽一些。」
+   石墨 graphite · 浅色配色（第十一轮 C3 · 2026-11-30：浅绿浅蓝为主，交互天蓝，去掉琥珀和黄）
+   负责人（第十一轮补充三）：「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色……清爽的同时，刚柔并济，且不杂乱不躁。」
 
-   思路（候选比较见 设计规划/开发/C2/报告.md，选的是 F「净冷白」）：
-   - 卡片纯白 #ffffff，页面底是极浅的中性偏冷灰 #f3f7fa（oklch .9735 .006 252）。不再是米白、暖灰；
-     页面底顶部有一层几乎察觉不到的天蓝晕染，只铺在页面底上（fx-space.css §2）。
-   - 墨是中性偏冷的近黑，阶梯不变：对卡片 18.8 / 12.2 / 7.6 / 4.4:1，次要字不发灰。
-   - 线更淡：发丝线 9.5%、强线 15%，纸的边线 7.5%（极淡）；层次主要靠一层柔和扩散的影。
-   - 一个品牌色：橘 oklch(.675 .173 52)，只用在交互状态（主按钮、导航当前项、选中、焦点环、链接、排序），不变。
-   - 状态色更亮：正常翠绿 H 160、慢亮琥珀黄 H 80（比品牌橘 52 黄 28°）、失败亮红 H 20、信息天蓝 H 238。
-     点和条对卡片 ≥ 3.2:1（琥珀是有意的例外，约 2:1，警告都另有文字）；字对卡片 ≥ 5.8:1，在淡底（8%）和选中底（15%）上 ≥ 4.6:1。
-   - 大号数字（可用率、KPI 主数字）用 --ok-display 等「大字用」的令牌：对卡片刚过 3:1 的最亮一档。
+   思路（候选比较见 设计规划/开发/C3/报告.md，选的是 A「薄荷天青」）：
+   - 底沿用 C2：卡片纯白 #ffffff，页面底极浅的冷灰 #f3f7fa；页面底上铺一层很淡的薄荷、天蓝悬浮背景（fx-optics.css §1），
+     浮条和浮层的磨砂透出它。
+   - 墨不变：对卡片 18.8 / 12.2 / 7.6 / 4.4:1。
+   - 交互主色：清爽的天蓝（偏青）oklch(.645 .12 228)，主按钮、导航当前项、选中、焦点环、链接、当前页码。主按钮底深一档
+     （--btn-primary-bg #017ea4，白字 4.6:1）。品牌橘退场；平台的身份色不变（Anthropic 仍是橘）。
+   - 状态色：健康薄荷 H 163、慢和降级是浅一档的薄荷（--slow）、警告橙珊瑚 H 42（偏红，和错误的玫红 H 14 差 28°）、
+     信息青 H 205（让开交互天蓝 228）。没有琥珀和黄。
+     点和条对卡片 ≥ 3.2:1、对页面底 ≥ 3:1；字对卡片 ≥ 5.8:1，在淡底（8%）和选中底（15%）上 ≥ 4.6:1。
+     例外只有浅薄荷（--slow、--probe-slow，约 1.7:1）和探测的亮薄荷（约 2.5:1），说明见 COLOR-TOKENS.md。
+   - 大号数字用 --ok-display 等：对卡片刚过 3:1 的最亮一档。
    类别色（平台、倍率分档、通用类别、探测）在 styles/category.css，说明在 styles/COLOR-TOKENS.md。
    ===================================================================== */
 :root[data-palette="graphite"]:not([data-theme="dark"]) {
@@ -45,22 +47,25 @@
   --ink-placeholder: #62686f;
   --ink-inverse: #ffffff;
 
-  /* 品牌橘（第十轮）：--brand 点、条、底（对卡片 3.1:1）；--brand-ink 中性底上的字（5.3:1）；--brand-soft 淡底；--on-brand 橘底上的字 */
-  --brand: #e67102;
-  --brand-ink: #ad5002;
-  --brand-soft: rgba(230, 113, 2, .12);
-  --on-brand: #0e1217;
+  /* 交互主色（第十一轮 C3）：清爽的天蓝，偏青（H 228）。
+     --brand 点、条、描边、焦点环（对卡片 3.25:1、对页面底 3.0:1）；--brand-ink 字（对卡片 5.9:1，在淡底上 ≥ 4.6:1）；
+     --btn-primary-bg 主按钮的底，比 --brand 深一档，白字 4.6:1；--on-brand 天蓝底上的字（白） */
+  --brand: #069ac7;
+  --brand-ink: #036d8f;
+  --brand-strong: #017ea4;
+  --brand-soft: color-mix(in oklab, var(--brand) 11%, transparent);
+  --on-brand: #ffffff;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);
   --on-accent: var(--on-brand);
   --focus-ring: var(--brand);
-  /* 选中的描边：浅色里品牌橘对页面底只有 2.9:1，描边用橘字色（5:1） */
-  --brand-ring: var(--brand-ink);
-  --btn-primary-bg: var(--brand);
+  /* 选中的描边：天蓝对页面底 3.0:1，直接用 --brand */
+  --brand-ring: var(--brand);
+  --btn-primary-bg: var(--brand-strong);
   --btn-primary-ink: var(--on-brand);
-  /* 分段控件的底片：品牌橘的淡底 + 橘字（实心橘留给主按钮，一页里不出现一排橘色胶囊） */
-  --seg-thumb-bg: color-mix(in oklab, var(--brand) 16%, var(--surface-elevated));
+  /* 分段控件的底片：天蓝淡底 + 天蓝字（实心天蓝留给主按钮，一页里不出现一排实心胶囊） */
+  --seg-thumb-bg: color-mix(in oklab, var(--brand) 14%, var(--surface-elevated));
   --seg-thumb-ink: var(--brand-ink);
 
   /* 指标身份色：Token 绿、请求天蓝、费用珊瑚、缓存紫 */
@@ -81,28 +86,38 @@
   --ribbon-a: .40;
   --ribbon-b: .12;
 
-  /* 状态色（第十一轮 C2：更亮）：正常翠绿 H 160、慢亮琥珀黄 H 80、失败亮红 H 20、信息天蓝 H 238。
-     淡底 8%（--soft-mix，styles/category.css）；琥珀明度高，淡底取 12%，和别的颜色读起来一样浓 */
-  --ok: #00a36b;
-  --ok-ink: #01744a;
+  /* 状态色（第十一轮 C3：浅绿浅蓝为主，没有琥珀）：健康薄荷 H 163、慢和降级浅薄荷 H 166、警告橙珊瑚 H 42、错误玫红 H 14、
+     信息青 H 205。淡底 8%（--soft-mix，styles/category.css） */
+  --ok: #03a271;
+  --ok-ink: #01734f;
   --ok-soft: color-mix(in oklab, var(--ok) var(--soft-mix), transparent);
-  --warn: #eca902;
-  --warn-ink: #8e6001;
-  --warn-soft: color-mix(in oklab, var(--warn) 12%, transparent);
-  --err: #ff4c5d;
-  --err-ink: #c9013a;
+  /* 慢、降级：浅一档的薄荷（参考图三）。--slow 只画条、点、色块（对卡片约 1.7:1，有意的例外：另有文字或高度），
+     字用 --slow-ink（偏青一点的深薄荷，5.6:1） */
+  --slow: #6cdbb1;
+  --slow-ink: #037569;
+  --slow-soft: color-mix(in oklab, var(--slow) 16%, transparent);
+  --warn: #eb6529;
+  --warn-ink: #af4000;
+  --warn-soft: color-mix(in oklab, var(--warn) var(--soft-mix), transparent);
+  --err: #fc4d6e;
+  --err-ink: #c80646;
   --err-soft: color-mix(in oklab, var(--err) var(--soft-mix), transparent);
-  --info: #0397d8;
-  --info-ink: #016b9b;
+  --info: #049daa;
+  --info-ink: #00707a;
   --info-soft: color-mix(in oklab, var(--info) var(--soft-mix), transparent);
-  /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档。琥珀在这里收到 3:1（--warn 是 2:1，不能当字） */
-  --ok-display: #04ab4f;
-  --warn-display: #cc8502;
-  --err-display: #ff5b67;
-  --info-display: #049de1;
+  /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
+  --ok-display: #05a96f;
+  --warn-display: #f66825;
+  --err-display: #ff5976;
+  --info-display: #00a4b1;
 
-  /* 纸：极淡的边线（--paper-line，fx-space.css §3）+ 一层柔和扩散的影，带一点冷色 */
-  --paper-shadow: 0 3px 14px -4px rgba(21, 35, 50, .09);
+  /* 纸（液态纸张，fx-optics.css §2）：边线上淡下浓（顶边几乎没有，像光从上面来），一层贴身的细影加一层扩散的软影，带一点冷色 */
+  --paper-shadow: 0 1px 2px rgba(21, 35, 50, .045), 0 6px 20px -8px rgba(21, 35, 50, .11);
+  --paper-edge-top: rgba(var(--line-rgb), .035);
+  --paper-edge-side: rgba(var(--line-rgb), .075);
+  --paper-edge-bottom: rgba(var(--line-rgb), .11);
+  --paper-sheen: none;
+  --paper-glint: inset 0 1px 0 rgba(255, 255, 255, .9);
 
   /* 浮层：一层柔和的影（细边线由各自的 border 或 0 0 0 1px 画） */
   --scrim: rgba(21, 35, 50, .30);
@@ -110,9 +125,12 @@
   --drawer-shadow: 0 4px 12px -4px rgba(21, 35, 50, .08), 0 24px 48px -20px rgba(21, 35, 50, .22);
   --bar-shadow: 0 1px 2px rgba(21, 35, 50, .05), 0 8px 20px -12px rgba(21, 35, 50, .18);
 
-  /* 页面底顶部的晕染（fx-space.css §2）：天蓝，淡到几乎察觉不到，400px 内散尽，只铺在页面底上 */
+  /* 页面底的悬浮背景（fx-optics.css §1）：顶部一层几乎察觉不到的天蓝晕染（400px 内散尽），再加左下一片薄荷、右侧一片天蓝，
+     都只比页面底差几个百分点，不成团、不发光；浮条和浮层的磨砂透出它 */
   --wash-top: #e9f5fc;
   --wash-mid: #f0f6fa;
+  --wash-mint: #e1f7ef;
+  --wash-sky: #dff3fe;
 
   /* 表头（DataTable 的 bg-surface-header → --color-bg-header）：比白卡片略深一点的中性浅灰，比页面底浅（参考图二的浅表头）。
      表头字 --ink-3 在上面 7.1:1；行仍是白底，行线 --line、表头底线 --line-strong；不画斑马纹 */
