@@ -54,8 +54,8 @@
           <p v-if="!stats?.payment_methods?.length" class="pd-empty pd-empty--cell">{{ t('payment.admin.noData') }}</p>
           <ul v-else class="pd-methods">
             <li v-for="method in methods" :key="method.type" class="pd-methods__row">
-              <span class="pd-methods__name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
-              <HBar class="pd-methods__bar" :value="method.share" :max="1" color="var(--m-cost)" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
+              <span class="pd-methods__name cd-kind cd-kind--text" :data-cat="paymentMethodHue(method.type)" data-test="pay-method-name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
+              <HBar class="pd-methods__bar" :value="method.share" :max="1" :color="methodColor(method.type)" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
               <span class="pd-methods__v num">
                 <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt amt-paid">{{ money(currency, amount) }}</span>
                 <span class="pd-methods__n">{{ t('admin.payDesk.ordersN', { n: method.count.toLocaleString() }) }}</span>
@@ -89,6 +89,7 @@ import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
+import { paymentMethodHue } from '@/components/admin/commerceDesk/cdKinds'
 import type { DashboardStats, DailyPaymentStats } from '@/types/payment'
 import type { KpiCellDef, SegmentedOption } from '@/components/ui/types'
 import type { AreaChartData, MorphMode, ReadHow } from '@/components/viz/types'
@@ -103,6 +104,7 @@ import AreaChart from '@/components/viz/AreaChart.vue'
 import HBar from '@/components/viz/HBar.vue'
 import RankBars, { type RankItem } from '@/components/viz/RankBars.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { chartGridStep, countAxis, currencies, dayStart, daySeries, money, moneyAxis, moneyChip, moneyHero, otherAmounts } from './paymentDashboard'
 
 type PayMetric = 'revenue' | 'orders'
@@ -181,6 +183,11 @@ const methods = computed(() => {
     .sort((a, b) => b.count - a.count)
     .map((m) => ({ type: m.type, count: m.count, share: m.count / total, amounts: Object.entries(m.amount || {}).sort(([a], [b]) => a.localeCompare(b)) }))
 })
+/** A method's bar in its hue (the same as its tag on the orders and rebates); an unknown method in neutral ink. */
+function methodColor(type: string): string {
+  const hue = paymentMethodHue(type)
+  return hue ? `var(--cat-${hue})` : 'var(--ink-3)'
+}
 const topGroups = computed(() =>
   Object.entries(stats.value?.top_users ?? {})
     .filter(([, users]) => users.length > 0)
@@ -294,9 +301,10 @@ onMounted(() => loadDashboard())
 .pd-methods__row:last-child {
   border-bottom: 0;
 }
+/* The method's name in its hue's ink (cdKinds: Alipay blue, WeChat green, Stripe violet …), its share bar in the hue. */
 .pd-methods__name {
-  color: var(--ink-1);
-  overflow-wrap: anywhere;
+  justify-self: start;
+  font-weight: var(--fw-medium);
 }
 .pd-methods__v {
   display: flex;

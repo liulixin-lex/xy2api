@@ -159,3 +159,37 @@
   min-width: 0;
   flex: 1;
 }
+
+/* Round 11 (P3): a kind told apart at a glance (a payment method, an order or code type, an announcement's delivery):
+   the soft wash of its general category hue with the word in that hue's ink (cdKinds.ts picks the hue; 0 or none is
+   the neutral tag). Same height and type as the status pills beside it, so a row's tags line up. */
+.cd-kind {
+  --k-ink: var(--ink-2);
+  --k-soft: color-mix(in oklab, var(--ink-4) 14%, transparent);
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-round, 999px);
+  background: var(--k-soft);
+  color: var(--k-ink);
+  font-size: var(--fs-small, 13px);
+  font-weight: var(--fw-medium, 500);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.cd-kind[data-cat='1'] { --k-ink: var(--cat-1-ink); --k-soft: var(--cat-1-soft); }
+.cd-kind[data-cat='2'] { --k-ink: var(--cat-2-ink); --k-soft: var(--cat-2-soft); }
+.cd-kind[data-cat='3'] { --k-ink: var(--cat-3-ink); --k-soft: var(--cat-3-soft); }
+.cd-kind[data-cat='4'] { --k-ink: var(--cat-4-ink); --k-soft: var(--cat-4-soft); }
+.cd-kind[data-cat='5'] { --k-ink: var(--cat-5-ink); --k-soft: var(--cat-5-soft); }
+.cd-kind[data-cat='6'] { --k-ink: var(--cat-6-ink); --k-soft: var(--cat-6-soft); }
+.cd-kind[data-cat='7'] { --k-ink: var(--cat-7-ink); --k-soft: var(--cat-7-soft); }
+.cd-kind[data-cat='8'] { --k-ink: var(--cat-8-ink); --k-soft: var(--cat-8-soft); }
+/* The kind as a word inside a line of text (an order's "#9000 · 余额充值"): the hue's ink only, no wash. */
+.cd-kind--text {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  font-weight: inherit;
+}

@@ -24,7 +24,7 @@
         </div>
         <div>
           <dt>{{ t('admin.announcements.columns.notifyMode') }}</dt>
-          <dd>{{ t(`admin.announcements.notifyModeLabels.${item.notify_mode === 'popup' ? 'popup' : 'silent'}`) }}</dd>
+          <dd><span class="cd-kind" :data-cat="notifyModeHue(item.notify_mode)">{{ t(`admin.announcements.notifyModeLabels.${item.notify_mode === 'popup' ? 'popup' : 'silent'}`) }}</span></dd>
         </div>
         <div>
           <dt>{{ t('admin.annDesk.starts') }}</dt>
@@ -102,6 +102,8 @@ import { sanitizeHtml } from '@/utils/sanitize'
 import '@/styles/announcement-markdown.css'
 import { announcementStatusLabel, announcementTone, targetingLines } from '../announcementRows'
 import AnnouncementDrawerEdit from './AnnouncementDrawerEdit.vue'
+import { notifyModeHue } from '@/components/admin/commerceDesk/cdKinds'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 
 export type AnnouncementAct = 'preview' | 'reads' | 'edit' | 'delete'
 
