@@ -216,7 +216,8 @@ func normalizeOpenAIFCOBody(body []byte, rules FCOCompatRules) ([]byte, FCOCompa
 	if inputPos < 0 || inputPos+len(rawInput) > len(body) || !bytes.Equal(body[inputPos:inputPos+len(rawInput)], rawInput) {
 		return body, summary, nil
 	}
-	result := make([]byte, 0, len(body)-len(rawInput)+rebuilt.Len())
+	// Append grows the buffer without summing input-derived lengths for capacity.
+	result := make([]byte, 0, len(body))
 	result = append(result, body[:inputPos]...)
 	result = append(result, rebuilt.Bytes()...)
 	result = append(result, body[inputPos+len(rawInput):]...)
