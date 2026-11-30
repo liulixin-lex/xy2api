@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import ShellFrame from '../ShellFrame.vue'
@@ -16,12 +16,19 @@ const stubs = { AppSidebar: true, AppHeader: true, AmbientBackdrop: true, Comman
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   delete window.__APP_CONFIG__
 })
 
 // Round 11 (M; P2 §6.3): without the settings written into the page the sidebar's entries and the bar's tools arrived a
 // request later and moved by 114–152px on every load. Those parts wait, laid out but unseen, until the settings are in.
 describe('ShellFrame · the first frame', () => {
+  // The wait is the built page's (F1, 第 9 节第 10 条): the dev server shows the app at once, as before round 11.
+  beforeEach(() => {
+    vi.stubEnv('DEV', false)
+    vi.stubEnv('PROD', true)
+  })
+
   it('holds the settings-dependent parts until the public settings are in', async () => {
     const app = useAppStore()
     app.publicSettingsLoaded = false
@@ -59,5 +66,15 @@ describe('ShellFrame · the first frame', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/components/layout/ShellFrame.vue'), 'utf8')
     expect(source).toMatch(/\.app-shell\[data-settling\] > \.app \{\s*visibility: hidden;\s*\}/)
     expect(source).not.toMatch(/data-settling\][^{]*\{[^}]*display:\s*none/)
+  })
+
+  it('does not wait on the dev server: the app shows from its first frame', async () => {
+    vi.stubEnv('DEV', true)
+    vi.stubEnv('PROD', false)
+    const app = useAppStore()
+    app.publicSettingsLoaded = false
+    const w = mount(ShellFrame, { global: { stubs } })
+    expect(w.get('.app-shell').attributes('data-settling')).toBeUndefined()
+    w.unmount()
   })
 })
