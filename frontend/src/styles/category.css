@@ -139,7 +139,7 @@
   --sel-mix: 26%;
   --probe-ok: #39d399;
   --probe-fail: #ff6d87;
-  --probe-empty: #303640;
+  --probe-empty: #353b44;
   --plat-grok: var(--ink-2);
   --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);
   --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
