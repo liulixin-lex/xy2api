@@ -212,3 +212,18 @@ describe('AccountsView: a value with details is not a row click (Astra round-10 
     wrapper.unmount()
   })
 })
+
+// Astra round-10 review #6: "Upstream Balance" (107px in English) ran 13px past its 84px column at 1920, 1440 and 980t:
+// the shared header keeps a label on one line. The balance's header uses the rate column's two-line label.
+describe('AccountsView: the upstream balance header (Astra round-10 #6)', () => {
+  it('writes its name in the two-line header label, as the upstream rate does', async () => {
+    viewport(1440, true)
+    const wrapper = mountView()
+    await flushPromises()
+    const head = document.querySelector('thead th.acol-upstream_balance [data-test="upstream-balance-head"]')
+    expect(head?.classList.contains('acol-head')).toBe(true)
+    expect(head?.textContent).toBe('admin.accounts.columns.upstreamBalance')
+    expect(document.querySelector('thead th.acol-upstream_billing_rate .acol-head')).toBeTruthy()
+    wrapper.unmount()
+  })
+})

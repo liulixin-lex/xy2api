@@ -292,6 +292,11 @@
                 </span>
               </div>
             </template>
+            <template #header-upstream_balance="{ column }">
+              <!-- Two words over a value in 84px (Astra round-10 review #6: "Upstream Balance" is 107px in English): the
+                   rate column's two-line label, each word whole. -->
+              <span class="acol-head" data-test="upstream-balance-head">{{ column.label }}</span>
+            </template>
             <template #cell-upstream_balance="{ row }">
               <div class="acell"><UpstreamBalanceCell :item="row.upstream_balance ?? undefined" :now="rowNow" /></div>
             </template>
