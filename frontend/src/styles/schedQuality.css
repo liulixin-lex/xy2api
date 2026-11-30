@@ -96,6 +96,20 @@
   --tip-line: color-mix(in oklab, var(--ink-inverse) 14%, transparent);
 }
 
+/* A held tip (utils/tip.ts toggleHeldTip: a long description pressed open by its ⓘ, review 10 #3): it stays until it is
+   put away, so it takes the pointer, and what does not fit the screen scrolls inside it (to its last line on a 568×320
+   landscape phone) without scrolling the dialog behind it; its words can be selected. */
+.sq-tip--held {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-tooltip-muted) transparent;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: text;
+  cursor: auto;
+}
+
 /* Tip card (12.7): a title with the state at the top right, then a grid of data; text nodes only, built in utils/tip.ts.
    Its lines keep one line while the card has room; at its widest a long title or cell wraps (a long ID anywhere),
    never cut with an ellipsis (review 4 #23). */

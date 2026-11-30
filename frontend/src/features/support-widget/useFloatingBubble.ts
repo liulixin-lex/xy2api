@@ -23,11 +23,19 @@ const SMALL_SCREEN_PX = 640
 const EASE = '200ms cubic-bezier(0.2, 0, 0, 1)'
 
 /**
- * The width the bubble lives in: the page's own width without a classic scrollbar (Windows, Linux, macOS with scrollbars
- * always shown), so a bubble at the right edge, and above all a docked half-moon, never sits under the scrollbar.
+ * The width the bubble lives in: what a fixed box from left: 0 to right: 0 spans, the page's own width left of a classic
+ * scrollbar (Windows, Linux, macOS with scrollbars always shown) or of the gutter `scrollbar-gutter: stable` keeps for
+ * it (theme/shell.css), so a bubble at the right edge, and above all a docked half-moon, never sits under the scrollbar.
+ * It is the bubble's lane too (SupportBubble.vue), so the half-moon shows its full 12px inside it; the root's
+ * clientWidth alone can count a reserved gutter in (round 10 review #9).
  */
 function viewportWidth(): number {
-  return document.documentElement.clientWidth || window.innerWidth
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;left:0;right:0;top:0;height:0;visibility:hidden;pointer-events:none'
+  document.body.appendChild(probe)
+  const width = probe.getBoundingClientRect().width
+  probe.remove()
+  return width || document.documentElement.clientWidth || window.innerWidth
 }
 
 function readSafeAreas(): { top: number; bottom: number } {
@@ -100,7 +108,8 @@ export function useFloatingBubble(leftInset: Ref<number>, reserve: Ref<BubbleRes
     width: `${size.value}px`,
     height: `${size.value}px`,
     transform: `translate3d(${Math.round(point.value.x)}px, ${Math.round(point.value.y)}px, 0)`,
-    transition: dragging.value || reducedMotion.value ? 'none' : `transform ${EASE}, translate ${EASE}, clip-path ${EASE}`,
+    // Only the move: the docked cut is the lane's fixed edge (SupportBubble.vue), never animated (round 10 review #9).
+    transition: dragging.value || reducedMotion.value ? 'none' : `transform ${EASE}, translate ${EASE}`,
   }))
   /** How far a docked bubble moves out past its edge so that only BUBBLE_PEEK_PX of it shows (signed: + to the right). */
   const peekOut = computed(() => (side.value === 'right' ? 1 : -1) * (size.value + EDGE_MARGIN_PX - BUBBLE_PEEK_PX))

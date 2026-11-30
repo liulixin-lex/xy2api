@@ -12,7 +12,7 @@
           <div
             :class="[
               'flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold',
-              step >= 1 ? 'bg-primary-500 text-white' : 'bg-gray-200 text-gray-500 dark:bg-dark-600'
+              step >= 1 ? 'bg-[var(--brand)] text-[var(--on-brand)]' : 'bg-[var(--surface-press)] text-[var(--ink-3)]'
             ]"
           >
             1
@@ -26,7 +26,7 @@
           <div
             :class="[
               'flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold',
-              step >= 2 ? 'bg-primary-500 text-white' : 'bg-gray-200 text-gray-500 dark:bg-dark-600'
+              step >= 2 ? 'bg-[var(--brand)] text-[var(--on-brand)]' : 'bg-[var(--surface-press)] text-[var(--ink-3)]'
             ]"
           >
             2
@@ -4491,7 +4491,7 @@ const cnAccentIconClass = computed(() => {
     case 'opencode_go':
       return 'bg-amber-500 text-white'
     default:
-      return 'bg-primary-500 text-white'
+      return 'bg-[var(--brand)] text-[var(--on-brand)]'
   }
 })
 // 切换国产供应商平台：强制 apikey 类型，deepseek 无 coding 套餐故锁定 payg，

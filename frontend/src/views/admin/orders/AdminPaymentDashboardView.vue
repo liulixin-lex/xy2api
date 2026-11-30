@@ -103,7 +103,7 @@ import AreaChart from '@/components/viz/AreaChart.vue'
 import HBar from '@/components/viz/HBar.vue'
 import RankBars, { type RankItem } from '@/components/viz/RankBars.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
-import { currencies, dayStart, daySeries, money, moneyAxis, moneyChip, moneyHero, otherAmounts } from './paymentDashboard'
+import { chartGridStep, countAxis, currencies, dayStart, daySeries, money, moneyAxis, moneyChip, moneyHero, otherAmounts } from './paymentDashboard'
 
 type PayMetric = 'revenue' | 'orders'
 
@@ -147,8 +147,12 @@ const series = computed<DailyPaymentStats[]>(() => stats.value?.daily_series ?? 
 const chartData = computed<AreaChartData>(() => {
   const list = series.value
   const isRevenue = metric.value === 'revenue'
+  const values = daySeries(list, isRevenue ? lead.value : 'count')
+  const overlays = isRevenue ? allCurrencies.value.slice(1).map((c) => ({ values: daySeries(list, c), dash: true, color: 'var(--ink-3)' })) : []
+  // The labels' decimals follow the grid step, so neighbouring lines never read the same (review 10 #4: cents read "$0").
+  const step = chartGridStep([values, ...overlays.map((o) => o.values)])
   return {
-    values: daySeries(list, isRevenue ? lead.value : 'count'),
+    values,
     times: list.map((d) => dayStart(d.date)),
     bucketMs: 86400000,
     labels: list.map((d) => d.date),
@@ -156,8 +160,8 @@ const chartData = computed<AreaChartData>(() => {
     slots: list.length,
     unit: 'day',
     maxTicks: phone.value ? 5 : 10,
-    overlays: isRevenue ? allCurrencies.value.slice(1).map((c) => ({ values: daySeries(list, c), dash: true, color: 'var(--ink-3)' })) : [],
-    fmtY: (v: number) => (isRevenue ? moneyAxis(lead.value, v, locale.value) : new Intl.NumberFormat(locale.value, { notation: v >= 10000 ? 'compact' : 'standard', maximumFractionDigits: 1 }).format(Math.round(v))),
+    overlays,
+    fmtY: (v: number) => (isRevenue ? moneyAxis(lead.value, v, locale.value, step) : countAxis(v, locale.value)),
     fmtChip: (v: number) => (isRevenue ? moneyChip(lead.value, v) : Math.round(v).toLocaleString()),
     ariaLabel: t('payment.admin.dailyRevenue')
   }

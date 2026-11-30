@@ -35,7 +35,7 @@
             :class="[
               'rounded px-2 py-0.5 text-xs font-medium transition-all',
               isSelected(pt.value)
-                ? 'bg-primary-500 text-white'
+                ? 'bg-[var(--brand)] text-[var(--on-brand)]'
                 : 'bg-gray-100 text-gray-400 dark:bg-dark-700 dark:text-gray-500',
             ]"
           >{{ pt.label }}</button>

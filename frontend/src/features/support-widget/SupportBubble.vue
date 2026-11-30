@@ -1,7 +1,10 @@
 <template>
+  <!-- The lane the bubble moves in (round 10 review #9): fixed, as wide as the page right of the sidebar, cutting what
+       lies past its edges. Its edge is the docked bubble's cut: the bubble only slides (translate), the cut never moves. -->
+  <div class="support-bubble-lane" :style="{ '--lane-left': `${bubble.bounds.value.leftInset}px` }" data-testid="support-bubble-lane">
   <button
     type="button"
-    class="support-bubble fixed left-0 top-0 z-[45] flex touch-none select-none items-center justify-center rounded-full bg-primary-700 text-white shadow-[0_6px_16px_rgb(15_23_42/0.18)] hover:bg-primary-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-300 dark:shadow-[0_6px_16px_rgb(0_0_0/0.5)] dark:ring-1 dark:ring-primary-300/35 dark:focus-visible:ring-4 dark:focus-visible:ring-primary-400/70"
+    class="support-bubble absolute top-0 flex touch-none select-none items-center justify-center rounded-full bg-primary-700 text-white shadow-[0_6px_16px_rgb(15_23_42/0.18)] hover:bg-primary-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary-300 dark:shadow-[0_6px_16px_rgb(0_0_0/0.5)] dark:ring-1 dark:ring-primary-300/35 dark:focus-visible:ring-4 dark:focus-visible:ring-primary-400/70"
     :class="[bubble.dragging.value ? 'cursor-grabbing' : 'cursor-pointer', { 'is-docked': docked, 'is-left': bubble.side.value === 'left' }]"
     :style="[bubble.style.value, { '--peek-out': `${bubble.peekOut.value}px` }]"
     :data-docked="docked ? '' : undefined"
@@ -33,6 +36,7 @@
       data-testid="support-bubble-badge"
     >{{ badge > 99 ? '99+' : badge }}</span>
   </button>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -77,26 +81,36 @@ function onClick(event: MouseEvent) {
   right: auto;
   left: -16px;
 }
-/* Unclipped: room for the focus ring and the shadow. Docked: moved out past the edge (translate, on top of the
-   position's transform) and cut to the 12px still on screen, so on the left it never lies over the sidebar. */
-.support-bubble {
-  clip-path: inset(-24px);
+/* The lane: the viewport right of the sidebar (and left of a classic scrollbar: a fixed box's right: 0), z 45 as the
+   bubble was. It takes no pointer; the bubble does. overflow: clip, not hidden: it is no scroll container, so a focus
+   on a docked bubble never scrolls it. The bubble keeps the viewport's coordinates (useFloatingBubble's transform):
+   its left is moved back by the lane's. */
+.support-bubble-lane {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--lane-left, 0px);
+  z-index: 45;
+  overflow: clip;
+  pointer-events: none;
 }
+.support-bubble {
+  left: calc(-1 * var(--lane-left, 0px));
+  pointer-events: auto;
+}
+/* Docked: moved out past the edge (translate, on top of the position's transform), so only 12px is left inside the
+   lane; on the left the lane's edge is the sidebar's, so it never lies over the sidebar. It comes out by the same
+   translate alone. */
 .support-bubble.is-docked {
   translate: var(--peek-out) 0;
-  clip-path: inset(-24px calc(100% - 12px) -24px -24px);
-}
-.support-bubble.is-docked.is-left {
-  clip-path: inset(-24px -24px -24px calc(100% - 12px));
 }
 .support-bubble.is-docked:focus-visible {
   translate: 0 0;
-  clip-path: inset(-24px);
 }
 @media (hover: hover) {
   .support-bubble.is-docked:hover {
     translate: 0 0;
-    clip-path: inset(-24px);
   }
 }
 /* A docked half-moon is still: its halo rests (and costs nothing) until the bubble comes out, and its words wait too:

@@ -11,11 +11,17 @@ import { anyOverlayOpen } from './overlayStack'
  * needs no re-render to stay right. Instead of text the value may be a card (12.7): a title, a state at the top right,
  * column heads and rows of data, built node by node (text only, never markup) in the same element, with the same
  * timing and placement.
+ * A long description (isLongTip: more than LONG_TIP_CHARS characters, or several lines) pressed open by its ⓘ is held
+ * (toggleHeldTip): no time limit, it takes the pointer and scrolls inside when taller than the screen allows, and goes
+ * on a second press of the ⓘ, a press elsewhere, a focus elsewhere or Escape (which then closes nothing else). Escape or
+ * the second press leaves focus on the ⓘ (review 10 #3).
  */
 const TIP_ID = 'sq-tip'
 const HOVER_DELAY_MS = 400
 const GAP = 6
 const EDGE = 8
+/** The narrowest a held tip goes beside its ⓘ (place): narrower than this it lies against the edge as any tip. */
+const SIDE_MIN = 200
 
 export type TipTone = 'ok' | 'back' | 'exempt' | 'observe' | 'stopped' | 'error' | 'info' | 'muted'
 export interface TipCell { text: string; tone?: TipTone; dot?: boolean }
@@ -58,8 +64,31 @@ let timer: ReturnType<typeof setTimeout> | undefined
 const PINNED_MS = 4000
 let pinned: TipTarget | null = null
 let pinTimer: ReturnType<typeof setTimeout> | undefined
+/** A held tip's target (toggleHeldTip): pinned too, with no time limit. */
+let held: TipTarget | null = null
+/** A target given focus back by the tip itself: its focus shows nothing. */
+let quietFocus: TipTarget | null = null
+/** A press on the target or inside a held tip (scrolling it, selecting its words) keeps it. */
 function onPressElsewhere(event: Event) {
-  if (!(event.target instanceof Node && pinned?.contains(event.target))) hide()
+  const at = event.target instanceof Node ? event.target : null
+  if (at && (pinned?.contains(at) || (held && tipEl?.contains(at)))) return
+  hide()
+}
+/** Focus moving on to anything else (Tab away from the ⓘ) puts a held tip away; focus falling to the body does not. */
+function onFocusElsewhere(event: Event) {
+  const at = event.target instanceof Node ? event.target : null
+  if (at && !held?.contains(at) && !tipEl?.contains(at)) hide()
+}
+/** A scroll hides the tip, except a held tip's own scrolling. */
+function onScroll(event: Event) {
+  if (held && event.target instanceof Node && tipEl?.contains(event.target)) return
+  hide()
+}
+
+/** Longer than this (or more than one line), a description is held open when its ⓘ is pressed. */
+export const LONG_TIP_CHARS = 80
+export function isLongTip(content: TipContent | null | undefined): boolean {
+  return typeof content === 'string' && (content.length > LONG_TIP_CHARS || content.includes('\n'))
 }
 /** The kind of the latest press: a mouse click's tip still goes on mouseleave, as a hover tip does. */
 let pressType = ''
@@ -123,8 +152,27 @@ function place(target: HTMLElement, el: HTMLElement) {
   const left = Math.max(EDGE, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - EDGE))
   const above = rect.top - height - GAP
   const below = rect.bottom + GAP
-  const top = above >= EDGE ? above : below + height <= window.innerHeight - EDGE ? below : Math.max(EDGE, window.innerHeight - height - EDGE)
-  el.style.left = `${left}px`
+  let top = above >= EDGE ? above : below + height <= window.innerHeight - EDGE ? below : Math.max(EDGE, window.innerHeight - height - EDGE)
+  let x = left
+  // A held tip that fits neither above nor below would lie over its ⓘ, which then could not be pressed again: it goes
+  // beside it instead, on the side with more room, narrowed to that room when it is narrower than the tip (taller then,
+  // and scrolling inside), its middle level with the target's as far as it can.
+  if (held === target && above < EDGE && below + height > window.innerHeight - EDGE) {
+    const roomRight = window.innerWidth - EDGE - (rect.right + GAP)
+    const roomLeft = rect.left - GAP - EDGE
+    const room = Math.max(roomRight, roomLeft)
+    if (room >= SIDE_MIN) {
+      if (room < width) {
+        el.style.setProperty('--tip-room-w', `${room}px`)
+        el.style.left = '0px'
+      }
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      x = roomRight >= roomLeft ? rect.right + GAP : rect.left - GAP - w
+      top = Math.max(EDGE, Math.min(rect.top + rect.height / 2 - h / 2, window.innerHeight - h - EDGE))
+    }
+  }
+  el.style.left = `${x}px`
   el.style.top = `${top}px`
 }
 
@@ -201,24 +249,42 @@ function show(target: TipTarget) {
   if (current && current !== target) hide()
   const el = tip()
   render(el, text)
+  if (held === target) el.classList.add('sq-tip--held')
   el.hidden = false
   place(target, el)
   current = target
   setDescribedBy(target, [...describedBy(target), TIP_ID])
   document.addEventListener('keydown', onKeydown, true)
-  window.addEventListener('scroll', hide, true)
+  window.addEventListener('scroll', onScroll, true)
 }
 
 function hide() {
   clearTimeout(timer)
   clearTimeout(pinTimer)
   pinned = null
+  held = null
   document.removeEventListener('pointerdown', onPressElsewhere, true)
-  if (tipEl) tipEl.hidden = true
+  document.removeEventListener('focusin', onFocusElsewhere, true)
+  if (tipEl) {
+    tipEl.hidden = true
+    tipEl.classList.remove('sq-tip--held')
+    tipEl.scrollTop = 0
+  }
   if (current) setDescribedBy(current, describedBy(current))
   current = null
   document.removeEventListener('keydown', onKeydown, true)
-  window.removeEventListener('scroll', hide, true)
+  window.removeEventListener('scroll', onScroll, true)
+}
+
+/** Focus back on a held tip's ⓘ when it closes (Escape, a second press), without showing its tip again. */
+function giveFocusBack(target: TipTarget) {
+  if (!target.isConnected || document.activeElement === target) return
+  quietFocus = target
+  try {
+    target.focus({ preventScroll: true })
+  } finally {
+    quietFocus = null
+  }
 }
 
 const px = (value: string) => Number.parseFloat(value) || 0
@@ -311,13 +377,33 @@ function showOnFocus(target: TipTarget, byTab: boolean) {
   pending = state
 }
 
+/** Keys that scroll a held tip while its ⓘ has focus (the tip itself takes no focus): where each one takes it. */
+const SCROLL_KEYS: Record<string, (box: HTMLElement) => number> = {
+  ArrowDown: (box) => box.scrollTop + 40,
+  ArrowUp: (box) => box.scrollTop - 40,
+  PageDown: (box) => box.scrollTop + box.clientHeight - 20,
+  PageUp: (box) => box.scrollTop - box.clientHeight + 20,
+  End: (box) => box.scrollHeight - box.clientHeight,
+  Home: () => 0
+}
+
 function onKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !current) return
-  if (!anyOverlayOpen()) {
+  if (!current) return
+  const scroll = SCROLL_KEYS[event.key]
+  if (held && scroll && tipEl && document.activeElement === held && tipEl.scrollHeight > tipEl.clientHeight) {
+    event.preventDefault()
+    tipEl.scrollTop = Math.max(0, Math.min(scroll(tipEl), tipEl.scrollHeight - tipEl.clientHeight))
+    return
+  }
+  if (event.key !== 'Escape') return
+  const wasHeld = held
+  // A held tip is a layer of its own: its Escape closes it alone, not the dialog it sits in as well.
+  if (!anyOverlayOpen() || wasHeld) {
     event.preventDefault()
     event.stopPropagation()
   }
   hide()
+  if (wasHeld) giveFocusBack(wasHeld)
 }
 
 const keyboardFocus = (el: HTMLElement) => {
@@ -353,18 +439,44 @@ export function showTipNow(el: EventTarget | null) {
   document.addEventListener('pointerdown', onPressElsewhere, true)
 }
 
+/**
+ * A long description's ⓘ pressed (a click, a tap, Enter or Space): its tip is held open (see the top of this file), or
+ * put away when it already is, focus staying on the ⓘ. Placed as any tip; when it fits neither above nor below it goes
+ * beside the ⓘ.
+ */
+export function toggleHeldTip(el: EventTarget | null) {
+  if (!(el instanceof HTMLElement && (el as TipTarget).__tipHandlers)) return
+  const target = el as TipTarget
+  if (held === target && isTipShowing(target)) {
+    hide()
+    giveFocusBack(target)
+    return
+  }
+  show(target)
+  if (current !== target || !tipEl) return
+  clearTimeout(pinTimer)
+  pinned = target
+  held = target
+  tipEl.classList.add('sq-tip--held')
+  place(target, tipEl)
+  document.addEventListener('pointerdown', onPressElsewhere, true)
+  document.addEventListener('focusin', onFocusElsewhere, true)
+}
+
 export const vTip: Directive<TipTarget, TipText> = {
   mounted(el, binding) {
     el.__tipText = binding.value ?? ''
     const handlers: Record<string, (event: Event) => void> = {
       focus: () => {
+        if (quietFocus === el) return
         const byTab = tabLanding === el
         if (byTab) tabLanding = null
         if (keyboardFocus(el)) showOnFocus(el, byTab)
       },
       blur: () => {
         if (pending?.target === el) pending.cancel()
-        if (current === el) hide()
+        // (a held tip stays when a press inside it takes focus off the ⓘ; focus moving on elsewhere closes it)
+        if (current === el && held !== el) hide()
       }
     }
     if (!binding.modifiers.focus) {
@@ -388,6 +500,7 @@ export const vTip: Directive<TipTarget, TipText> = {
     if (!text) hide()
     else if (tipEl) {
       render(tipEl, text)
+      if (held === el) tipEl.classList.add('sq-tip--held')
       place(el, tipEl)
     }
   },
