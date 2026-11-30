@@ -36,7 +36,7 @@ describe('the category map', () => {
       proxyProtocol: { http: 1, https: 3, socks5: 6, socks5h: 2 },
       accountType: { oauth: 1, apikey: 3, 'setup-token': 6, upstream: 2, bedrock: 5, service_account: 4 },
       requestType: { stream: 1, ws_v2: 2, live: 7, cyber: 'err', unknown: 5 },
-      billingMode: { token: 3, per_request: 2, image: 4, video: 5 },
+      billingMode: { token: 3, per_request: 6, image: 4, video: 8 },
       httpMethod: { POST: 7, PUT: 1, DELETE: 'err' },
       pricingWindow: { period: 1 },
       recordState: { active: 'ok', expired: 'warn', revoked: 'err', disabled: 'off' },
@@ -75,6 +75,10 @@ describe('one meaning, one colour', () => {
     for (const tone of Object.values(CATEGORY_TONES.orderType)) expect(methods.has(tone)).toBe(false)
     expect(categoryTone('groupExclusive', true)).not.toBe(categoryTone('groupBilling', 'subscription'))
     expect(categoryTone('pricingWindow', 'period')).not.toBe(categoryTone('billingMode', 'per_request'))
+    // the usage table's two side-by-side columns share no hue (round 11: WS and per-request were both violet,
+    // unknown and video both the fifth hue)
+    const requestHues = new Set(Object.values(CATEGORY_TONES.requestType).filter((t) => typeof t === 'number'))
+    for (const tone of Object.values(CATEGORY_TONES.billingMode)) expect(requestHues.has(tone as never)).toBe(false)
   })
 })
 

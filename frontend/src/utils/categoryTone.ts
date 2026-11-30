@@ -57,8 +57,9 @@ export const CATEGORY_TONES = {
   accountType: { oauth: 1, apikey: 3, 'setup-token': 6, upstream: 2, bedrock: 5, service_account: 4 },
   /** A usage record's request type (a plain sync request is neutral; a rejected cyber request reads as a failure). */
   requestType: { stream: 1, ws_v2: 2, live: 7, cyber: M.failure, unknown: 5 },
-  /** How a request or a model is billed (by token is the usual one; teal, so it is not the stream tag's sky). */
-  billingMode: { token: 3, per_request: 2, image: 4, video: 5 },
+  /** How a request or a model is billed (by token is the usual one; teal, so it is not the stream tag's sky). It sits
+   *  next to the request type in the usage table, so it takes none of that column's hues (1, 2, 5, 7). */
+  billingMode: { token: 3, per_request: 6, image: 4, video: 8 },
   /** An audited call by its method: create, change, delete (a read is neutral). */
   httpMethod: { POST: 7, PUT: 1, DELETE: M.failure },
   /** A model's time-of-day price window (the model plaza). */
