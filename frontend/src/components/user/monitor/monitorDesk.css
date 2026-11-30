@@ -15,9 +15,10 @@
   gap: 14px;
   min-width: 0;
 }
+/* The name and its count on one baseline (two faces, two sizes); the mark centred on the line. */
 .mg-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   margin: 0;
   color: var(--ink-1);
@@ -27,6 +28,7 @@
   line-height: 1.3;
 }
 .mg-head__mark.mc-mark {
+  align-self: center;
   width: 30px;
   height: 30px;
   border-radius: var(--r-ctl);

@@ -579,4 +579,4 @@
 }
 
 /* ---- An order's number and its type tag on one line (round 11: the type in its category colour) ---- */
-.pd-order-id { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pd-order-id { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }

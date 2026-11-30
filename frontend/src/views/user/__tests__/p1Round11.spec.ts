@@ -123,6 +123,19 @@ describe('alignment and fit (A0 P1-08, P1-10, the profile’s state capsule, the
     expect(rule(read('components/user/profile/profileDesk.css'), '.pf-bind__main')).toMatch(/justify-items: start/)
   })
 
+  it('a settings row’s value sits on its label’s centre line (both 36px boxes; a switch row 32px both)', () => {
+    const row = read('components/desk/settings/SettingsRow.vue')
+    expect(rule(row, '.set-row__v')).toMatch(/min-height: 36px/)
+    expect(rule(row, '.set-row--switch .set-row__v')).toMatch(/min-height: 32px/)
+  })
+
+  it('an order’s number and its type tag, and a provider’s name and its count, share one baseline', () => {
+    expect(read('components/payment/payDesk.css')).toMatch(/\.pd-order-id \{[^}]*align-items: baseline/)
+    const monitor = read('components/user/monitor/monitorDesk.css')
+    expect(rule(monitor, '.mg-head')).toMatch(/align-items: baseline/)
+    expect(rule(monitor, '.mg-head__mark.mc-mark')).toMatch(/align-self: center/)
+  })
+
   it('a batch filter grows to its chosen words instead of folding them onto two lines', () => {
     const css = rule(read('components/user/batchImage/batchDesk.css'), '.bd-filter')
     expect(css).toMatch(/width: max-content/)
