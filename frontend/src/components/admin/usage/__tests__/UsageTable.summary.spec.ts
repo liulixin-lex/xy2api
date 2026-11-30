@@ -113,6 +113,30 @@ describe('UsageTable cells', () => {
     expect(user.findAll(':scope > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages'])
   })
 
+  // Round 11 D1 (the lead's C3): the billing column colours the exceptions only; the default (by token, or none) is a
+  // neutral tag. The Token cell's in / out arrows keep their shape in the quiet ink, their figures in the body ink.
+  it('colours a billing mode only when it is not the default, and keeps the token arrows uncoloured', () => {
+    const BillingStub = { props: ['data'], template: '<div><div v-for="row in data" :key="row.id"><slot name="cell-billing_mode" :row="row" /></div></div>' }
+    const modes = mount(UsageTable, {
+      props: { data: [
+        { ...row, id: 1, billing_mode: 'token' },
+        { ...row, id: 2, billing_mode: null },
+        { ...row, id: 3, billing_mode: 'per_request' },
+        { ...row, id: 4, billing_mode: 'video' },
+      ] as never, columns: [], ...ADMIN },
+      global: { stubs: { DataTable: BillingStub, Icon: true, Teleport: true } },
+    })
+    const tags = modes.findAll('[data-testid="usage-billing-mode"]')
+    expect(tags.map((t) => t.classes())).toEqual(Array(4).fill(['cat-tag']))
+    expect(tags.map((t) => t.attributes('data-cat'))).toEqual([undefined, undefined, '6', '8'])
+    const tokens = cell(mountTable(ADMIN), 'tokens')
+    for (const id of ['usage-token-in-arrow', 'usage-token-out-arrow']) {
+      const arrow = tokens.get(`[data-testid="${id}"]`).classes()
+      expect(arrow).toEqual(expect.arrayContaining(['text-gray-400', 'dark:text-gray-500']))
+      expect(arrow.filter((c) => /emerald|violet/.test(c))).toEqual([])
+    }
+  })
+
   // Round 11 D1 (less noise): most requests go upstream on the path they came in on; the cell then writes the path once
   // under a label naming both, not the same path on two lines.
   it('writes an endpoint once when the request went upstream on the same path', () => {
