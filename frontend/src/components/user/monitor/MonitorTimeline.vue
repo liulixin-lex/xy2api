@@ -12,7 +12,7 @@
     <span
       v-else
       ref="strip"
-      v-tip="tip"
+      v-tip="readTip"
       class="mc-tl__bars"
       :class="{ 'is-reading': active >= 0 }"
       :style="{ '--n': shown }"
@@ -88,7 +88,8 @@ const recorded = computed(() => bars.value.reduce((n, b) => n + (b.point ? 1 : 0
 /** The first real check (the slots before it are not yet checked). */
 const firstReal = computed(() => bars.value.findIndex((b) => b.point))
 
-const TONE: Record<MonitorBand, TipTone> = { ok: 'ok', warn: 'observe', err: 'error', none: 'muted' }
+/** The chip's tone: the slow middle state in the light mint of its block (the slow tone), not an observing grey. */
+const TONE: Record<MonitorBand, TipTone> = { ok: 'ok', warn: 'slow', err: 'error', none: 'muted' }
 
 function clockOf(iso: string): string {
   const d = new Date(iso)
@@ -122,6 +123,12 @@ const tip = computed<TipCard | null>(() => {
     ],
   }
 })
+
+/**
+ * The tip directive reads the reading through this when it shows: a tap sets the check and shows its tip in the same
+ * press, before Vue has rendered the new value into the directive (review 11, G1 #4: the first tap showed nothing).
+ */
+const readTip = () => tip.value
 
 const valueText = computed(() => {
   const r = reading.value
