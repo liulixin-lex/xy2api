@@ -28,12 +28,12 @@
       :aria-label="`${seg.label} ${seg.value == null ? '—' : formatInt(seg.value)}`"
       @click="emit('select', status === seg.id ? '' : seg.id)"
     >
-      <span class="aseg__lab"><i class="aseg__dot" aria-hidden="true"></i><span>{{ seg.label }}</span></span>
+      <span class="aseg__lab aseg__lab--dot"><i class="aseg__dot" aria-hidden="true"></i><span>{{ seg.label }}</span></span>
       <span class="aseg__v t-num2 num">{{ seg.value == null ? '—' : formatInt(seg.value) }}</span>
     </button>
     <div class="aseg aseg--over kpi-band__cell" :data-zero="!overload ? '' : undefined" :aria-label="`${t('admin.accountsDesk.strip.overload')} ${t('admin.accountsDesk.strip.siteWide')} ${overload == null ? '—' : formatInt(overload)}`" data-test="strip-overload">
-      <span class="aseg__lab">
-        <i class="aseg__dot" aria-hidden="true"></i><span>{{ t('admin.accountsDesk.strip.overload') }}</span>
+      <span class="aseg__lab aseg__lab--dot aseg__lab--tagged">
+        <span class="aseg__name"><i class="aseg__dot" aria-hidden="true"></i><span>{{ t('admin.accountsDesk.strip.overload') }}</span></span>
         <span class="scope-tag">{{ t('admin.accountsDesk.strip.siteWide') }}</span>
       </span>
       <span class="aseg__v t-num2 num">{{ overload == null ? '—' : formatInt(overload) }}</span>
@@ -155,7 +155,9 @@ button.aseg:focus-visible {
   background: var(--accent);
 }
 /* A label is written whole, as one run of text: in a narrow segment its words wrap under the dot, the dot staying
-   on the first line (round 10: never alone on a line, never a column of single characters). */
+   on the first line (round 10: never alone on a line, never a column of single characters). A Chinese label is one
+   word too ("不可调度" broke as "不可调/度"): it wraps only between words, and its segment is at least that wide (the
+   grid's min-content tracks below). */
 .aseg__lab {
   display: block;
   min-width: 0;
@@ -163,6 +165,7 @@ button.aseg:focus-visible {
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 18px;
+  word-break: keep-all;
 }
 .aseg__dot {
   display: inline-block;
@@ -172,6 +175,19 @@ button.aseg:focus-visible {
   vertical-align: middle;
   border-radius: var(--r-round);
   background: var(--ink-4);
+}
+/* Chinese: the label is one word, so the dot hangs in the label's left padding, level with its first line, and is
+   never left alone on a line above the word. (English labels wrap between their words with the dot on the first
+   line; hanging it there too would make the band 75px wider than the paper at 1024.) */
+:lang(zh) .aseg__lab--dot {
+  position: relative;
+  padding-left: 12px;
+}
+:lang(zh) .aseg__lab--dot .aseg__dot {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  margin: 0;
 }
 .aseg[data-tone='ok'] .aseg__dot {
   background: var(--ok);
@@ -219,24 +235,38 @@ button.aseg:focus-visible {
 .aseg--over .aseg__lab {
   color: var(--ink-3);
 }
-.aseg--over .aseg__lab .scope-tag {
-  margin-left: 6px;
+/* The overload's name and its "site" tag: side by side where they fit, the tag under the name where they do not
+   (English at 1024), so the segment can be as narrow as its name. */
+.aseg__lab--tagged {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+}
+.aseg__name {
+  white-space: nowrap;
 }
 .aseg__scope {
   margin-left: 4px;
 }
 
-/* A narrower desktop: the segments stay on one row, with less padding. */
+/* A narrower desktop: the segments stay on one row, with less padding. A segment is never narrower than its longest
+   word (min-content): in English at 1024 beside the navigation "Unschedulable" and "Overloaded" are wider than an
+   even share and ran into the next segment or past the paper's edge (found by the English sweep after Astra's
+   round-10 review); the shorter Chinese labels keep their even shares. */
 @media (max-width: 1365px) {
   .acct-strip {
-    grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(0, 1fr)) minmax(92px, 0.8fr);
+    grid-template-columns: minmax(140px, 1.2fr) repeat(6, minmax(min-content, 1fr)) minmax(min-content, 0.8fr);
   }
   .acct-strip.has-disabled {
-    grid-template-columns: minmax(132px, 1.15fr) repeat(7, minmax(0, 1fr)) minmax(88px, 0.75fr);
+    grid-template-columns: minmax(132px, 1.15fr) repeat(7, minmax(min-content, 1fr)) minmax(min-content, 0.75fr);
   }
   .aseg {
-    padding-right: 12px;
-    padding-left: 12px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+  .aseg--over {
+    min-width: 88px;
   }
 }
 /* A tablet and a phone (phone prototype), where the table region fills the screen under the strip: three compact

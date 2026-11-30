@@ -56,4 +56,21 @@ describe('AccountStatusStrip', () => {
     await wrapper.setProps({ counts: counts({ disabled: 0 }), status: 'disabled' })
     expect(wrapper.find('.aseg[data-status="disabled"]').exists()).toBe(true)
   })
+
+  // Found by the English sweep after Astra's round-10 review: at 1024 beside the navigation "Unschedulable" ran into
+  // "Inactive" and the overload's "Site" tag was cut at the paper's edge (the tag was glued to its name: no space
+  // between them, so the segment could not be narrower than both). The overload's name and its tag are now separate
+  // pieces that wrap apart; the segments' labels carry the dot class their layout hangs on (measured in the browser:
+  // 报告-F1, sweep-strip).
+  it('lets the overload\'s "site" tag wrap apart from its name, and marks the dotted labels', () => {
+    const wrapper = mountStrip()
+    const label = wrapper.get('[data-test="strip-overload"] .aseg__lab')
+    expect(label.classes()).toEqual(expect.arrayContaining(['aseg__lab--tagged', 'aseg__lab--dot']))
+    expect(label.element.children).toHaveLength(2)
+    expect(label.get('.aseg__name').text()).toBe('admin.accountsDesk.strip.overload')
+    expect(label.get('.aseg__name .aseg__dot').exists()).toBe(true)
+    expect(label.element.children[1].className).toBe('scope-tag')
+    expect(wrapper.findAll('.aseg[data-status]:not(.aseg--total) .aseg__lab').every((lab) => lab.classes('aseg__lab--dot'))).toBe(true)
+  })
 })
+
