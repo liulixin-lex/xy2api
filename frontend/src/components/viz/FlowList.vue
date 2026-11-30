@@ -336,7 +336,8 @@ defineExpose({ fit: refit })
   all: unset; box-sizing: border-box; position: relative; width: 100%;
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; column-gap: 12px; row-gap: 2px;
   padding: 0 var(--cell-pad-x) 0 12px; border-top: 1px solid var(--line);
-  transition: opacity var(--motion-fast) var(--ease-out), background-color var(--motion-fast);
+  /* Round 11 review 10: only opacity eases (the preview dimming); the highlight's colour switches with the state. */
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 .flow--go .mrow { grid-template-columns: minmax(0, 1fr) auto 12px; column-gap: 8px; padding-right: calc(var(--cell-pad-x) - 6px); }
 .mrow-li { position: relative; }
@@ -345,7 +346,7 @@ defineExpose({ fit: refit })
 .mrow__aux {
   all: unset; box-sizing: border-box; position: absolute; top: 1px; right: calc(var(--cell-pad-x) - 8px); bottom: 0; width: 36px;
   display: grid; place-items: center; color: var(--ink-3); cursor: pointer; border-radius: var(--r-ctl);
-  transition: color var(--motion-fast), background-color var(--motion-fast);
+  transition: opacity var(--motion-fast) var(--ease-out);
 }
 .mrow__aux:hover { background: var(--surface-hover); color: var(--ink-1); }
 .mrow__aux:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; color: var(--ink-1); }
@@ -375,7 +376,7 @@ button.mrow:hover { background: var(--surface-hover); }
 .mrow.is-wrap .mrow__mt { display: none; }
 div.mrow.is-cut { cursor: help; }
 .mrow__pc { font-size: var(--fs-micro); color: var(--ink-3); text-align: right; white-space: nowrap; }
-.mrow__go { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--ink-4); transition: color var(--motion-fast), opacity var(--motion-fast); }
+.mrow__go { grid-column: 3; grid-row: 1 / span 2; display: grid; place-items: center; color: var(--ink-4); transition: opacity var(--motion-fast) var(--ease-out); }
 .mrow__go svg { width: 12px; height: 12px; }
 button.mrow:hover .mrow__go, .mrow.is-on .mrow__go { color: var(--accent-ink); }
 /* Round 11 D2: with a mouse the glyph shows on the row under the pointer, the focused row and the row in force, not a
