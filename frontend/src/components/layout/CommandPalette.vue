@@ -204,9 +204,16 @@ onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown)
 })
 
+// The frame stays mounted across pages (App.vue): a page change made any other way (Back, a link behind it) puts the
+// palette away, as remounting the frame used to.
+watch(
+  () => route.path,
+  () => closePalette()
+)
+
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
-  // 布局随路由重建；打开状态是模块级的，卸载时收起，免得新页面带着未聚焦的面板出现
+  // 打开状态是模块级的，卸载时收起，免得新页面带着未聚焦的面板出现
   closePalette()
 })
 </script>

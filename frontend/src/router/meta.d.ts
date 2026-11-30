@@ -24,6 +24,12 @@ declare module 'vue-router' {
     permission?: AdminModuleId | 'super_only'
 
     /**
+     * The page always sits in the app's frame (<AppLayout>): App.vue keeps one frame mounted across these routes, so
+     * moving between them swaps only the page. Leave it off for pages whose frame depends on their own state.
+     */
+    shell?: boolean
+
+    /**
      * Page title for this route
      */
     title?: string
