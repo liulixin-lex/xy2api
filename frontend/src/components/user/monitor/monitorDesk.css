@@ -2,8 +2,8 @@
  * 渠道状态 V1 (batch 4 · 4D; round 9 · R4): a grid of cards, one per monitor. A card is one surface with a fine edge
  * and the structural radius, not a paper (a paper lays its fill under each child, so a card read as loose strips, and
  * carries the grain): the edge deepens a little on hover, nothing lifts. Inside, the name and its state capsule, the
- * provider tag, model and group, three figures on a hairline row in their bands' inks, then the last checks as thin
- * capsules in the state fills.
+ * provider tag, model and group, three figures on a hairline row in their bands' inks, then the last checks as square
+ * bars of one height in the probe colours (round 11).
  */
 .mg-grid {
   display: grid;
@@ -188,6 +188,7 @@
   gap: 6px;
   margin-top: auto;
   padding-top: 16px;
+  container-type: inline-size;
 }
 .mc-tl__head {
   display: flex;
@@ -196,19 +197,20 @@
   color: var(--ink-3);
   font-size: var(--fs-micro);
 }
+/* The last checks (round 11): one column per check (--n, 60), square bars of one height across the card's width, the
+   oldest on the left; the gap is 2px at most and narrows with the track (.72% of its width) so a bar stays wider than
+   its gap on a narrow card. The state is the colour (--probe-*), a slot not yet checked the same bar in the pale
+   --probe-empty. */
 .mc-tl__bars {
-  display: flex;
-  height: 22px;
-  align-items: flex-end;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
+  height: 20px;
+  align-items: stretch;
+  gap: min(2px, 0.72cqi);
 }
 .mc-tl__bar {
   min-width: 0;
-  flex: 1;
-  border-radius: var(--r-round);
-}
-.mc-tl__bar.is-empty {
-  background: var(--line-strong);
+  border-radius: 0;
 }
 .mc-tl__maint {
   display: flex;

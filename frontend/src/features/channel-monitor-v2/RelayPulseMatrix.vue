@@ -10,7 +10,7 @@
       <span class="v2-viz__sp"></span>
       <span class="v2-scale" :aria-label="t('channelMonitorV2.matrix.legendAria')">
         <span>{{ t('channelMonitorV2.matrix.bad') }}</span>
-        <i class="score-legend bg-linear-to-r from-red-500 via-amber-400 to-emerald-500"></i>
+        <i class="score-legend bg-linear-to-r from-(--probe-fail) via-(--probe-slow) to-(--probe-ok)"></i>
         <span>{{ t('channelMonitorV2.matrix.good') }}</span>
       </span>
       <button type="button" class="btn btn-ghost btn-sm" :disabled="!zoomed" @click="resetMatrixZoom">
@@ -487,18 +487,19 @@ function formatBucketRange(value: string) {
   border-radius: var(--r-round);
 }
 
-/* The score's fill comes from monitorFormat's healthFillClass (green → amber → red over the 11 bands); no data is a
-   hairline grey. The legend runs the same ramp. */
-.health-unknown { background: var(--line-strong); }
+/* The score's fill comes from monitorFormat's healthFillClass (green → amber → coral over the 11 bands, the probe
+   colours); no data is the pale --probe-empty. The legend runs the same ramp. */
+.health-unknown { background: var(--probe-empty); }
 
 .score-legend {
   border-radius: var(--r-round);
 }
 
+/* A bucket is a square bar (round 11: the channel status's probe records are square everywhere) */
 .pulse-cell {
   position: relative;
   min-width: 0;
-  border-radius: var(--r-round);
+  border-radius: 0;
 }
 .pulse-cell.has-data {
   cursor: help;

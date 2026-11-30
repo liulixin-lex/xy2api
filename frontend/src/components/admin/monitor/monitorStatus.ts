@@ -2,9 +2,10 @@ import type { MonitorStatus } from '@/api/admin/channelMonitor'
 
 /**
  * How the monitor pages (the user's channel status, the admin's monitor list and drawer) colour what they show, in the
- * Tailwind ramps the pages used before the redesign (main 949b3a908), so the round-9 palette tunes them in one place:
- * a state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a check
- * as a thin bar in the state's fill. A provider's tag takes the shared platform colours (data-pf, theme/accents.css).
+ * theme's state tokens (round 11, C1: fresh mint, amber and coral; styles/category.css and theme/graphite-*.css): a
+ * state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a check
+ * as a square bar in the probe colours (--probe-ok, --probe-slow, --probe-fail, --probe-empty). A provider's tag takes
+ * the shared platform colours (data-pf, theme/accents.css).
  */
 
 type Status = MonitorStatus | '' | undefined | null
@@ -19,25 +20,25 @@ export function monitorBand(status: Status): MonitorBand {
 
 /** The state capsule: a pale fill and words of the same hue (the pre-redesign status badge). */
 const PILL: Record<MonitorBand, string> = {
-  ok: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  warn: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  err: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-  none: 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300',
+  ok: 'bg-(--ok-soft) text-(--ok-ink)',
+  warn: 'bg-(--warn-soft) text-(--warn-ink)',
+  err: 'bg-(--err-soft) text-(--err-ink)',
+  none: 'bg-(--tone-neutral-fill) text-(--tone-neutral-ink)',
 }
 
-/** A dot or a thin bar in the state's fill (the capsule's dot, the last checks, a V2 health dot). */
+/** A dot or a bar in the state's probe colour (the capsule's dot, the last checks, a V2 health dot). */
 export const MONITOR_FILL: Record<MonitorBand, string> = {
-  ok: 'bg-emerald-500',
-  warn: 'bg-amber-500',
-  err: 'bg-red-500',
-  none: 'bg-gray-300 dark:bg-dark-500',
+  ok: 'bg-(--probe-ok)',
+  warn: 'bg-(--probe-slow)',
+  err: 'bg-(--probe-fail)',
+  none: 'bg-(--probe-empty)',
 }
 
 /** Words or a figure in the band's ink (an availability, a latency, a V2 rate). */
 export const MONITOR_INK: Record<MonitorBand, string> = {
-  ok: 'text-emerald-600 dark:text-emerald-400',
-  warn: 'text-amber-600 dark:text-amber-400',
-  err: 'text-red-600 dark:text-red-400',
+  ok: 'text-(--ok-ink)',
+  warn: 'text-(--warn-ink)',
+  err: 'text-(--err-ink)',
   none: '',
 }
 

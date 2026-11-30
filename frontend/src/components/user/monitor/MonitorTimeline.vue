@@ -5,13 +5,12 @@
       <span class="num">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
-    <span v-else class="mc-tl__bars">
+    <span v-else class="mc-tl__bars" :style="{ '--n': length }">
       <span
         v-for="(bar, idx) in displayBars"
         :key="idx"
         class="mc-tl__bar"
         :class="bar.colorClass"
-        :style="{ height: bar.heightPct + '%' }"
         :title="bar.title"
       ></span>
     </span>
@@ -41,27 +40,17 @@ const { statusLabel, formatLatency, formatRelativeTime } = useChannelMonitorForm
 
 interface Bar {
   colorClass: string
-  heightPct: number
   title: string
 }
 
-// 4 级高度 + 颜色双重编码：高=好+绿，短=坏+红，灰=未测试。
-// 长绿(正常) > 中黄(降级) > 短红(失败/系统错误) > 很短灰(未测试)。
-const STATUS_HEIGHT: Record<string, number> = {
-  operational: 100,
-  degraded: 65,
-  failed: 35,
-  error: 35,
-  empty: 15,
-}
-
-// The state fills as before the redesign (emerald / amber / red); a slot not yet checked is a hairline stub.
+// Round 11 (C1): every check is the same square bar, its state in its colour (fresh green, amber, coral); a slot not
+// yet checked is a pale bar of the same height, so the row reads as one even strip.
 const STATUS_COLOR: Record<string, string> = {
   operational: MONITOR_FILL.ok,
   degraded: MONITOR_FILL.warn,
   failed: MONITOR_FILL.err,
   error: MONITOR_FILL.err,
-  empty: 'is-empty',
+  empty: MONITOR_FILL.none,
 }
 
 const displayBars = computed<Bar[]>(() => {
@@ -78,21 +67,17 @@ const displayBars = computed<Bar[]>(() => {
   for (let i = 0; i < padCount; i += 1) {
     bars.push({
       colorClass: STATUS_COLOR.empty,
-      heightPct: STATUS_HEIGHT.empty,
       title: '',
     })
   }
 
   for (const point of real) {
-    const status = point.status as keyof typeof STATUS_HEIGHT
-    const colorClass = STATUS_COLOR[status] ?? STATUS_COLOR.empty
-    const heightPct = STATUS_HEIGHT[status] ?? STATUS_HEIGHT.empty
+    const colorClass = STATUS_COLOR[point.status] ?? STATUS_COLOR.empty
     const latency = formatLatency(point.latency_ms)
     const relative = formatRelativeTime(point.checked_at)
     const label = statusLabel(point.status)
     bars.push({
       colorClass,
-      heightPct,
       title: `${relative} · ${label} · ${latency}ms`,
     })
   }

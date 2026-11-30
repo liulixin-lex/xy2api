@@ -137,11 +137,13 @@ describe('monitorFormat accuracy', () => {
     expect(formatLatencyPrivacy(null, null)).toBe('-')
   })
 
-  it('fills the 11 score bands green → amber → red and leaves no data to its own grey', () => {
-    expect(healthFillClass('health-score10')).toBe('bg-emerald-500')
-    expect(healthFillClass('health-score5')).toBe('bg-amber-400')
-    expect(healthFillClass('health-score0')).toBe('bg-red-500')
-    expect(healthFillClass('health-warning')).toBe('bg-amber-500')
+  it('fills the 11 score bands with the probe colours, green → amber → coral, and leaves no data to its own pale bar', () => {
+    expect(healthFillClass('health-score10')).toBe('bg-(--probe-ok)')
+    expect(healthFillClass('health-score8')).toBe('bg-[color-mix(in_oklab,var(--probe-ok)_60%,var(--probe-slow))]')
+    expect(healthFillClass('health-score5')).toBe('bg-(--probe-slow)')
+    expect(healthFillClass('health-score3')).toBe('bg-[color-mix(in_oklab,var(--probe-slow)_50%,var(--probe-fail))]')
+    expect(healthFillClass('health-score0')).toBe('bg-(--probe-fail)')
+    expect(healthFillClass('health-warning')).toBe('bg-(--probe-slow)')
     expect(healthFillClass('health-unknown')).toBe('')
   })
 

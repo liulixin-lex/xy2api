@@ -9,12 +9,12 @@
           :key="`platform-${p}`"
           type="button"
           class="pz-chip"
-          :class="{ 'is-on': platform === p }"
+          :data-pf="p === 'all' ? undefined : p"
           :aria-pressed="platform === p ? 'true' : 'false'"
           :disabled="p !== 'all' && !platformEnabled(p)"
           @click="$emit('update:platform', p)"
         >
-          <PlatformIcon v-if="p !== 'all'" :platform="p as GroupPlatform" size="xs" />
+          <PlatformIcon v-if="p !== 'all'" :platform="p as GroupPlatform" size="xs" class="pz-chip__icon" />
           {{ p === 'all' ? t('modelPlaza.filters.all') : p }}
         </button>
       </div>
@@ -27,7 +27,6 @@
         <button
           type="button"
           class="pz-chip"
-          :class="{ 'is-on': groupId === 'all' }"
           :aria-pressed="groupId === 'all' ? 'true' : 'false'"
           @click="$emit('update:groupId', 'all')"
         >
@@ -38,7 +37,7 @@
           :key="`group-${g.id}`"
           type="button"
           class="pz-chip"
-          :class="{ 'is-on': groupId === g.id }"
+          :data-pf="g.platform || undefined"
           :aria-pressed="groupId === g.id ? 'true' : 'false'"
           :disabled="!groupEnabled(g)"
           @click="$emit('update:groupId', g.id)"
@@ -55,7 +54,6 @@
         <button
           type="button"
           class="pz-chip"
-          :class="{ 'is-on': rate === 'all' }"
           :aria-pressed="rate === 'all' ? 'true' : 'false'"
           @click="$emit('update:rate', 'all')"
         >
@@ -66,7 +64,7 @@
           :key="`rate-${r}`"
           type="button"
           class="pz-chip pz-chip--num"
-          :class="{ 'is-on': rate === r }"
+          :data-tier="rateBand(r) || undefined"
           :aria-pressed="rate === r ? 'true' : 'false'"
           :disabled="!rateEnabled(r)"
           @click="$emit('update:rate', r)"
@@ -109,6 +107,7 @@ import Icon from '@/components/icons/Icon.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import type { GroupPlatform } from '@/types'
 import { formatRate } from './plazaRate'
+import { rateBand } from '@/utils/rateTier'
 
 const props = defineProps<{
   /** 数据中出现的平台(去重排序后)。 */
@@ -164,8 +163,9 @@ function rateEnabled(r: number): boolean {
 </script>
 
 <style scoped>
-/* The plaza's filters: a label column and rows of quiet chips; the chosen chip is the ink (as the app's segmented
-   thumb), the others clear; options with no result under the other choices are disabled. */
+/* The plaza's filters: a label column and rows of chips in their category's colour (platform, the group's platform,
+   the rate's band); "all" is neutral and takes the brand's chosen look; options with no result under the other
+   choices are disabled. */
 .pz-filters { display: grid; gap: 10px; min-width: 0; }
 .pz-filters__row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
 .pz-filters__label { padding-top: 6px; font-size: var(--fs-micro); letter-spacing: .06em; color: var(--ink-3); }
@@ -177,9 +177,19 @@ function rateEnabled(r: number): boolean {
   box-shadow: inset 0 0 0 1px var(--line);
   transition: background-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-fast);
 }
-.pz-chip:hover:not(:disabled):not(.is-on) { background: color-mix(in oklab, var(--surface-base) 88%, var(--ink-1)); color: var(--ink-1); }
+.pz-chip:hover:not(:disabled):not([aria-pressed='true']) { background: color-mix(in oklab, var(--surface-base) 88%, var(--ink-1)); color: var(--ink-1); }
 .pz-chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.pz-chip.is-on { background: var(--seg-thumb-bg, var(--ink-1)); color: var(--seg-thumb-ink, var(--ink-inverse)); box-shadow: none; }
+.pz-chip[aria-pressed='true'] { background: var(--seg-thumb-bg, var(--ink-1)); color: var(--seg-thumb-ink, var(--ink-inverse)); box-shadow: inset 0 0 0 1.5px var(--brand); }
+/* Round 11: a platform chip, a group chip (its platform's colour) and a rate chip (its band, utils/rateTier.ts) wear
+   their colour through local tokens: a wash and the words, the icon in the tone; pressed, the wash deepens and a ring
+   of the same tone closes it (the ring, not the hue, says "chosen"). Only "all" takes the brand orange when chosen;
+   the focus ring stays the brand's own outline. */
+.pz-chip[data-pf] { --chip-tone: var(--pf); --chip-ink: var(--pf-ink); --chip-soft: var(--pf-fill); }
+.pz-chip[data-tier] { --chip-tone: var(--tr); --chip-ink: var(--tr-ink); --chip-soft: var(--tr-soft); }
+.pz-chip:is([data-pf], [data-tier]) { color: var(--chip-ink); background: var(--chip-soft); box-shadow: none; }
+.pz-chip:is([data-pf], [data-tier]):hover:not(:disabled):not([aria-pressed='true']) { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) 18%, transparent); }
+.pz-chip:is([data-pf], [data-tier])[aria-pressed='true'] { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) var(--sel-mix), transparent); box-shadow: inset 0 0 0 1.5px var(--chip-tone); }
+.pz-chip[data-pf] .pz-chip__icon { color: var(--chip-tone); }
 .pz-chip:disabled { cursor: not-allowed; opacity: .4; }
 .pz-chip--num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .pz-search { position: relative; width: 100%; max-width: 320px; }

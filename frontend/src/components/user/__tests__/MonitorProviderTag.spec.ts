@@ -49,10 +49,10 @@ function declared(el: Element, files: string[], prop: string): string[] {
   return out
 }
 
-/** One platform's ramp in the shared platform table (theme/accents.css). */
+/** The platform token a platform's row in the shared table points at (theme/accents.css → styles/category.css). */
 function ramp(platform: string) {
   const rule = new RegExp(`\\[data-pf='${platform}'\\]\\s*\\{([^}]*)\\}`).exec(read('styles/theme/accents.css'))
-  return rule?.[1].match(/--pf-500:\s*var\(--color-([a-z]+)-500\)/)?.[1]
+  return rule?.[1].match(/--pf:\s*var\(--plat-([a-z_]+)\)/)?.[1]
 }
 
 const HUE_UTILITY = /^(dark:)?(bg|text)-(emerald|orange|sky|zinc|purple|fuchsia|pink|indigo|teal|rose|amber|green|gray)-/
@@ -74,12 +74,15 @@ describe('monitor provider tag: the shared platform colours, as the group badge'
     expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'background').at(-1)).toBe('var(--pf-fill)')
   })
 
-  it('reads the same tokens as the group badge, so Antigravity is fuchsia on both', () => {
+  it('reads the same tokens as the group badge, so Antigravity is its own platform colour on both', () => {
     const tag = card('antigravity').get('.mprov')
     const badge = mount(GroupBadge, { props: { name: 'AG', platform: 'antigravity' } }).get('.group-badge')
     expect(badge.attributes('data-pf')).toBe(tag.attributes('data-pf'))
-    expect(ramp('antigravity')).toBe('fuchsia')
-    expect(ramp('openai')).toBe('green')
+    expect(ramp('antigravity')).toBe('antigravity')
+    expect(ramp('openai')).toBe('openai')
+    // the token exists in both themes
+    const category = read('styles/category.css')
+    expect(category.match(/--plat-antigravity: #[0-9a-f]{6};/g)?.length).toBe(2)
   })
 
   it('tags the admin list’s provider the same way', async () => {

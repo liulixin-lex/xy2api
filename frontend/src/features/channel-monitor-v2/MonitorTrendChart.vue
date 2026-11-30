@@ -20,7 +20,7 @@
       <template v-else-if="series">
         <div class="v2-read" data-testid="trend-read">
           <span class="v2-read__t num">{{ series.labels[readAt] }}</span>
-          <span class="v2-series"><i class="is-err bg-red-500"></i>{{ t('channelMonitorV2.metrics.errorRate') }}<b class="num">{{ pct(series.error[readAt]) }}</b></span>
+          <span class="v2-series"><i class="is-err bg-(--err)"></i>{{ t('channelMonitorV2.metrics.errorRate') }}<b class="num">{{ pct(series.error[readAt]) }}</b></span>
           <span class="v2-series"><i class="is-cache"></i>{{ t('channelMonitorV2.metrics.cacheRate') }}<b class="num">{{ pct(series.cache[readAt]) }}</b></span>
           <span class="v2-series"><i class="is-ttft"></i>{{ t('channelMonitorV2.metrics.ttftP50') }}<b class="num">{{ formatMonitorMs(series.ttft[readAt]) }}</b></span>
         </div>
@@ -157,7 +157,7 @@ const rateData = computed<AreaChartData>(() => {
     ...axisData(s),
     tickLabels: [],
     values: s.error,
-    color: 'var(--color-red-500)',
+    color: 'var(--err)',
     overlays: [{ values: s.cache, color: 'var(--m-cache)' }],
     fmtY: axisPct,
     fmtChip: pct,

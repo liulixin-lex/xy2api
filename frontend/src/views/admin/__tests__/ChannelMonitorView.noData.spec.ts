@@ -26,7 +26,7 @@ vi.mock('vue-i18n', async () => ({
 
 afterEach(() => listMonitors.mockReset())
 
-const HUE = /(^|:)text-(emerald|amber|red)-\d+$/
+const HUE = /(^|:)text-\(--(ok|warn|err)-ink\)$/
 const hues = (w: { classes(): string[]; findAll(s: string): Array<{ classes(): string[] }> }) =>
   [w, ...w.findAll('*')].flatMap((e) => e.classes()).filter((c) => HUE.test(c))
 
@@ -87,7 +87,7 @@ describe('admin channel monitor: a never-checked monitor reads no availability, 
   it('keeps a failed monitor’s real 0% red in the list', async () => {
     const wrapper = await listRow(monitor({ primary_status: 'failed' }))
     expect(wrapper.get('.avail').text()).toBe('0.00%')
-    expect(hues(wrapper.get('.avail'))).toContain('text-red-600')
+    expect(hues(wrapper.get('.avail'))).toContain('text-(--err-ink)')
     wrapper.unmount()
   })
 
@@ -98,6 +98,6 @@ describe('admin channel monitor: a never-checked monitor reads no availability, 
     expect(latency.text()).toBe('—')
     expect(hues(availability)).toEqual([])
     for (const dd of [availability, latency]) expect(dd.get('.ld-num > span').classes()).toContain('is-none')
-    expect(hues(drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"]').findAll('dd')[1])).toContain('text-red-600')
+    expect(hues(drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"]').findAll('dd')[1])).toContain('text-(--err-ink)')
   })
 })

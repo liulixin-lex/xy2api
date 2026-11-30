@@ -17,9 +17,9 @@ describe('MetricCell', () => {
     expect(wrapper.text()).toContain('请求')
     expect(wrapper.text()).toContain('1,234')
     expect(wrapper.text()).toContain('12.5 RPM')
-    expect(wrapper.find('strong').classes()).toContain('text-emerald-600')
+    expect(wrapper.find('strong').classes()).toContain('text-(--ok-ink)')
     expect(wrapper.find('strong').attributes('data-band')).toBe('ok')
-    expect(wrapper.find('strong .v2-dot').classes()).toContain('bg-emerald-500')
+    expect(wrapper.find('strong .v2-dot').classes()).toContain('bg-(--probe-ok)')
   })
 
   it('keeps a value without a band in body ink and without a dot', () => {
@@ -37,7 +37,7 @@ describe('MetricCell', () => {
         band: 'err',
       },
     })
-    expect(wrapper.find('strong').classes()).not.toContain('text-red-600')
+    expect(wrapper.find('strong').classes()).not.toContain('text-(--err-ink)')
     expect(wrapper.find('strong').classes()).toContain('is-none')
     expect(wrapper.find('strong .v2-dot').exists()).toBe(false)
   })
@@ -46,14 +46,14 @@ describe('MetricCell', () => {
     const warning = mount(MetricCell, {
       props: { label: '错误', value: '10%', detail: '1 次', band: 'warn' },
     })
-    expect(warning.find('strong').classes()).toContain('text-amber-600')
-    expect(warning.find('strong .v2-dot').classes()).toContain('bg-amber-500')
+    expect(warning.find('strong').classes()).toContain('text-(--warn-ink)')
+    expect(warning.find('strong .v2-dot').classes()).toContain('bg-(--probe-slow)')
 
     const critical = mount(MetricCell, {
       props: { label: '错误', value: '50%', detail: '5 次', band: 'err' },
     })
-    expect(critical.find('strong').classes()).toContain('text-red-600')
-    expect(critical.find('strong .v2-dot').classes()).toContain('bg-red-500')
+    expect(critical.find('strong').classes()).toContain('text-(--err-ink)')
+    expect(critical.find('strong .v2-dot').classes()).toContain('bg-(--probe-fail)')
   })
 
   it('renders multi-part detail as non-truncated chips (AVG · P90 fully visible)', () => {

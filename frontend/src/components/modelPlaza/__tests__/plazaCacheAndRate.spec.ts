@@ -99,18 +99,18 @@ describe('模型广场倍率写法', () => {
     expect(wrapper.findAll('tbody td').at(-1)!.text()).toBe('0.65×')
   })
 
-  // 第九轮:徽章取平台色(data-pf),倍率按高低着色(低于 1× 绿、高于 1× 琥珀)
+  // 第九轮:徽章取平台色(data-pf);第十一轮:倍率按五档着色(冷到暖)
   it('分组徽章:平台色,倍率用乘号并按高低着色;专属倍率划掉默认倍率', () => {
     const plain = mount(PlazaGroupBadge, { props: { name: 'Gemini Flash', platform: 'gemini', rateMultiplier: 0.65 } })
     expect(plain.attributes('data-pf')).toBe('gemini')
     expect(plain.find('.pz-badge__rate').text()).toBe('0.65×')
-    expect(plain.find('.pz-badge__rate .rate-low').exists()).toBe(true)
+    expect(plain.find('.pz-badge__rate .rate-t2').exists()).toBe(true)
 
     const own = mount(PlazaGroupBadge, { props: { name: 'g', rateMultiplier: 1, userRateMultiplier: 1.2 } })
     expect(own.attributes('data-pf')).toBeUndefined()
     expect(own.find('s').text()).toBe('1×')
     expect(own.find('.pz-badge__own').text()).toBe('1.2×')
-    expect(own.find('.pz-badge__own').classes()).toContain('rate-high')
+    expect(own.find('.pz-badge__own').classes()).toContain('rate-t4')
   })
 
   it('倍率筛选片写成「0.85×」', () => {

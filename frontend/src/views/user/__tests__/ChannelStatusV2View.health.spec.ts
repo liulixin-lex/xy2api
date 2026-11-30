@@ -118,15 +118,15 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'healthy', error_rate: 'warning', ttft: 'warning', cache: 'healthy',
       score: 85, error_rate_score: 75, ttft_score: 100, cache_score: 100, minimum_sample: 50, thresholds: DEFAULTS,
     })
-    expect(kpi.success.classes()).toContain('text-amber-600')
-    expect(kpi.ttft.classes()).toContain('text-amber-600')
-    expect(row.success.classes()).toContain('text-amber-600')
-    expect(row.ttft.classes()).toContain('text-amber-600')
+    expect(kpi.success.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.ttft.classes()).toContain('text-(--warn-ink)')
+    expect(row.success.classes()).toContain('text-(--warn-ink)')
+    expect(row.ttft.classes()).toContain('text-(--warn-ink)')
     expect(row.dot.classes()).toContain(MONITOR_FILL.ok)
     // Zero / zero cache floors: the backend says cache misses never affect health, so neither place rates the cache.
     expect(kpi.cache.classes()).toEqual(['v2-kpi__v'])
     expect(kpi.cache.find('.v2-dot').exists()).toBe(false)
-    expect(row.cache.findAll('*').concat(row.cache).some((w) => w.classes().some((c) => /^text-(emerald|amber|red)-/.test(c)))).toBe(false)
+    expect(row.cache.findAll('*').concat(row.cache).some((w) => w.classes().some((c) => /^text-\(--(ok|warn|err)-ink\)/.test(c)))).toBe(false)
     wrapper.unmount()
   })
 
@@ -137,8 +137,8 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'healthy', error_rate: 'healthy', ttft: 'healthy', cache: 'warning',
       score: 90.4, error_rate_score: 95, ttft_score: 100, cache_score: 12, minimum_sample: 50, thresholds: floors,
     })
-    expect(kpi.cache.classes()).toContain('text-amber-600')
-    expect(row.cache.find('.text-amber-600').exists()).toBe(true)
+    expect(kpi.cache.classes()).toContain('text-(--warn-ink)')
+    expect(row.cache.find('.text-\\(--warn-ink\\)').exists()).toBe(true)
     wrapper.unmount()
   })
 
@@ -151,8 +151,8 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
     expect(row.dot.classes()).toContain(MONITOR_FILL.warn)
     expect(row.success.classes()).toContain(MONITOR_INK.ok.split(' ')[0])
     expect(kpi.success.classes()).toContain(MONITOR_INK.ok.split(' ')[0])
-    expect(row.ttft.classes()).toContain('text-amber-600')
-    expect(kpi.ttft.classes()).toContain('text-amber-600')
+    expect(row.ttft.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.ttft.classes()).toContain('text-(--warn-ink)')
     wrapper.unmount()
   })
 
@@ -164,10 +164,10 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'warning', error_rate: 'warning', ttft: 'healthy', cache: 'unknown',
       score: 62.5, error_rate_score: 70, ttft_score: 40, minimum_sample: 50, thresholds: custom,
     })
-    expect(kpi.success.classes()).toContain('text-amber-600')
-    expect(row.success.classes()).toContain('text-amber-600')
-    expect(kpi.ttft.classes()).toContain('text-emerald-600')
-    expect(row.ttft.classes()).toContain('text-emerald-600')
+    expect(kpi.success.classes()).toContain('text-(--warn-ink)')
+    expect(row.success.classes()).toContain('text-(--warn-ink)')
+    expect(kpi.ttft.classes()).toContain('text-(--ok-ink)')
+    expect(row.ttft.classes()).toContain('text-(--ok-ink)')
     expect(row.dot.classes()).toContain(MONITOR_FILL.warn)
     wrapper.unmount()
   })
@@ -177,8 +177,8 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'critical', error_rate: 'critical', ttft: 'healthy', cache: 'unknown',
       score: 25, error_rate_score: 0, ttft_score: 100, minimum_sample: 50, thresholds: DEFAULTS,
     })
-    expect(critical.kpi.success.classes()).toContain('text-red-600')
-    expect(critical.row.success.classes()).toContain('text-red-600')
+    expect(critical.kpi.success.classes()).toContain('text-(--err-ink)')
+    expect(critical.row.success.classes()).toContain('text-(--err-ink)')
     expect(critical.row.dot.classes()).toContain(MONITOR_FILL.err)
     critical.wrapper.unmount()
 
@@ -187,7 +187,7 @@ describe('ChannelStatusV2View: the KPI band and the model rows colour a metric a
       overall: 'unknown', error_rate: 'unknown', ttft: 'unknown', cache: 'unknown', minimum_sample: 50, thresholds: DEFAULTS,
     })
     for (const el of [quiet.kpi.success, quiet.kpi.ttft, quiet.row.success, quiet.row.ttft]) {
-      expect(el.classes().some((c) => /^text-(emerald|amber|red)-/.test(c))).toBe(false)
+      expect(el.classes().some((c) => /^text-\(--(ok|warn|err)-ink\)/.test(c))).toBe(false)
     }
     expect(quiet.row.dot.classes()).toContain(MONITOR_FILL.none.split(' ')[0])
     quiet.wrapper.unmount()

@@ -19,13 +19,13 @@
 </template>
 
 <script setup lang="ts">
-/** A group: its name in its platform's colour (data-pf, theme/accents.css), the rate after a hairline in its tier's. */
+/** A group: its name in its platform's colour (data-pf, theme/accents.css), the rate after a hairline in its band's. */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBandClass } from '@/utils/rateTier'
 import PlatformIcon from './PlatformIcon.vue'
 
 interface Props {
@@ -122,9 +122,10 @@ const labelText = computed(() => {
   return rateLabel
 })
 
-// A rate's tier: under 1× reads green, over 1× amber, 1× in the badge's own ink.
+// A rate's band (utils/rateTier.ts rateBand, round 11), cool to warm: under 0.05× blue, under 1× cyan, 1× green, under
+// 1.25× amber, from 1.25× coral, so 0.001×, 0.1×, 1× and 1.25× tell apart at a glance.
 const showsRate = computed(() => !isSubscription.value || props.alwaysShowRate)
-const rateTone = computed(() => rateTierClass(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier))
+const rateTone = computed(() => rateBandClass(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier))
 
 // A subscription close to its end (or past it) takes a status ink; a rate takes its tier's.
 const labelTone = computed(() => {

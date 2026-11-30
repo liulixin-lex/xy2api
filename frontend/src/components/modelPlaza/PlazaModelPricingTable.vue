@@ -48,7 +48,7 @@
             <div class="pz-model">
               <span class="pz-model__name">{{ m.name }}</span>
               <!-- 时段徽章紧跟模型名,其余徽章排在后面,空间不足时先换行的是它们 -->
-              <span v-if="period" class="pz-flag pz-flag--period" :title="timePricingRowHint(m)">
+              <span v-if="period" class="pz-flag pz-flag--period" data-cat="1" :title="timePricingRowHint(m)">
                 <span v-if="m.time_pricing?.weekdays_only" class="pz-flag__lead">{{
                   t('modelPlaza.table.timePricingWeekdays')
                 }}</span>
@@ -60,7 +60,7 @@
               >
                 {{ platformLabel(m.platform) }}
               </span>
-              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag">
+              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag" data-cat="2">
                 {{ billingModeLabel(m) }}
               </span>
               <span
@@ -183,16 +183,16 @@
             <span
               v-if="period"
               class="pz-rate pz-rate--own"
-              :class="rateTierClass(periodRate(period))"
+              :class="rateBandClass(periodRate(period))"
               :title="t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate, multiplier: period.multiplier })"
               >{{ rateText(periodRate(period)) }}</span
             >
-            <span v-else-if="usesIndependentMediaRate(m)" class="pz-rate" :class="rateTierClass(requestRate(m))">{{ rateText(requestRate(m)) }}</span>
+            <span v-else-if="usesIndependentMediaRate(m)" class="pz-rate" :class="rateBandClass(requestRate(m))">{{ rateText(requestRate(m)) }}</span>
             <template v-else-if="hasCustomRate">
               <span class="pz-rate pz-rate--was">{{ rateText(rateMultiplier) }}</span>
-              <span class="pz-rate pz-rate--own" :class="rateTierClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
+              <span class="pz-rate pz-rate--own" :class="rateBandClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
             </template>
-            <span v-else class="pz-rate" :class="rateTierClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
+            <span v-else class="pz-rate" :class="rateBandClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
           </td>
         </tr>
       </tbody>
@@ -216,7 +216,7 @@ import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
 import PlazaCacheCell, { type PlazaCacheBlock } from './PlazaCacheCell.vue'
 import { formatRate } from './plazaRate'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBandClass } from '@/utils/rateTier'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
   const multipliers = model.pricing?.reasoning_effort_multipliers
@@ -584,6 +584,9 @@ function trimZero(n: number): string {
 .pz-flag--period { font-family: var(--font-mono); padding: 2px 4px; }
 .pz-flag__lead { margin-right: 4px; font-family: var(--font-ui); }
 .pz-flag--warn { color: var(--warn-ink); background: var(--warn-soft); }
+/* A kind (the time window, the billing mode) in a category colour (styles/category.css) */
+.pz-flag[data-cat='1'] { color: var(--cat-1-ink); background: var(--cat-1-soft); }
+.pz-flag[data-cat='2'] { color: var(--cat-2-ink); background: var(--cat-2-soft); }
 
 .pz-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .pz-chip {
@@ -598,6 +601,9 @@ function trimZero(n: number): string {
 .pz-rate { font-weight: var(--fw-strong); color: var(--ink-2); }
 .pz-rate--own { color: var(--ink-1); }
 .pz-rate--was { margin-right: 4px; font-weight: 400; color: var(--ink-3); text-decoration: line-through; }
-.pz-rate.rate-low { color: var(--rate-low); }
-.pz-rate.rate-high { color: var(--rate-high); }
+.pz-rate.rate-t1 { color: var(--tier-1-ink); }
+.pz-rate.rate-t2 { color: var(--tier-2-ink); }
+.pz-rate.rate-t3 { color: var(--tier-3-ink); }
+.pz-rate.rate-t4 { color: var(--tier-4-ink); }
+.pz-rate.rate-t5 { color: var(--tier-5-ink); }
 </style>

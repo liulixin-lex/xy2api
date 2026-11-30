@@ -9,11 +9,11 @@
           :rate-multiplier="group.rate_multiplier"
           :user-rate-multiplier="group.user_rate_multiplier ?? null"
         />
-        <span v-if="group.is_exclusive && group.show_exclusive_badge !== false" class="pz-tag">
+        <span v-if="group.is_exclusive && group.show_exclusive_badge !== false" class="pz-tag" data-cat="2">
           <Icon name="shield" size="xs" />
           {{ t('modelPlaza.badges.exclusive') }}
         </span>
-        <span v-if="group.subscription_type === 'subscription'" class="pz-tag">
+        <span v-if="group.subscription_type === 'subscription'" class="pz-tag" data-cat="1">
           {{ t('modelPlaza.badges.subscription') }}
         </span>
       </div>
@@ -114,6 +114,9 @@ const longContextNote = computed(() => {
   display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 8px; border-radius: var(--chip-radius);
   font-size: var(--fs-micro); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-strong);
 }
+/* A kind (exclusive, subscription) in a category colour (styles/category.css): a wash and the words, no ring */
+.pz-tag[data-cat='1'] { color: var(--cat-1-ink); background: var(--cat-1-soft); box-shadow: none; }
+.pz-tag[data-cat='2'] { color: var(--cat-2-ink); background: var(--cat-2-soft); box-shadow: none; }
 .pz-group__desc { margin: 10px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
 .pz-group__note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: var(--fs-small); color: var(--ink-3); }
 .pz-group__note--warn { color: var(--warn-ink); }

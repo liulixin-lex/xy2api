@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -39,13 +42,13 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     const wrapper = mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 96.5, countdownSeconds: 30 } })
     const pill = wrapper.get('.mstate')
     expect(pill.attributes('data-band')).toBe('warn')
-    expect(pill.classes()).toContain('bg-amber-100')
-    expect(pill.get('i').classes()).toContain('bg-amber-500')
+    expect(pill.classes()).toContain('bg-(--warn-soft)')
+    expect(pill.get('i').classes()).toContain('bg-(--probe-slow)')
     expect(wrapper.get('.mprov').attributes('data-pf')).toBe('anthropic')
     const values = wrapper.findAll('.mc-fig__v')
-    expect(values[0].classes()).toContain('text-amber-600') // 4.2 s response: middling
-    expect(values[1].classes()).toContain('text-emerald-600') // 20 ms ping: fast
-    expect(values[2].classes()).toContain('text-amber-600') // 96.5% availability
+    expect(values[0].classes()).toContain('text-(--warn-ink)') // 4.2 s response: middling
+    expect(values[1].classes()).toContain('text-(--ok-ink)') // 20 ms ping: fast
+    expect(values[2].classes()).toContain('text-(--warn-ink)') // 96.5% availability
   })
 
   it('keeps an availability not loaded yet quiet', () => {
@@ -54,9 +57,9 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
   })
 })
 
-describe('MonitorTimeline: the last checks in the state fills', () => {
-  it('fills each check by its state and pads the unchecked slots with hairline stubs', () => {
-    const wrapper = mount(MonitorTimeline, {
+describe('MonitorTimeline (round 11): the last checks as square bars of one height in the probe colours', () => {
+  const mountTimeline = () =>
+    mount(MonitorTimeline, {
       props: {
         countdownSeconds: 10,
         length: 4,
@@ -67,10 +70,27 @@ describe('MonitorTimeline: the last checks in the state fills', () => {
         ],
       },
     })
-    const bars = wrapper.findAll('.mc-tl__bar').map((b) => b.classes())
-    expect(bars[0]).toContain('is-empty')
-    expect(bars[1]).toContain('bg-amber-500')
-    expect(bars[2]).toContain('bg-red-500')
-    expect(bars[3]).toContain('bg-emerald-500')
+
+  it('fills each check by its state (oldest left, newest right) and pads the unchecked slots with the pale empty bar', () => {
+    const bars = mountTimeline().findAll('.mc-tl__bar').map((b) => b.classes())
+    expect(bars[0]).toContain('bg-(--probe-empty)')
+    expect(bars[1]).toContain('bg-(--probe-slow)')
+    expect(bars[2]).toContain('bg-(--probe-fail)')
+    expect(bars[3]).toContain('bg-(--probe-ok)')
+  })
+
+  it('gives every bar the same height (no per-state height) and lays one column per check', () => {
+    const wrapper = mountTimeline()
+    for (const bar of wrapper.findAll('.mc-tl__bar')) expect(bar.attributes('style') ?? '').not.toMatch(/height/)
+    expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 4')
+  })
+
+  it('draws the bars square, in a grid whose gap is 2px at most and narrows with the card', () => {
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../monitor/monitorDesk.css'), 'utf8')
+    const bars = /\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]
+    const bar = /\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]
+    expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
+    expect(bars).toMatch(/gap: min\(2px, 0\.72cqi\)/)
+    expect(bar).toMatch(/border-radius: 0/)
   })
 })

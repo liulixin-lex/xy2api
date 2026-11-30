@@ -19,7 +19,7 @@ enableAutoUnmount(afterEach)
 const src = resolve(__dirname, '../../..')
 /** The page's own stylesheets: plain CSS outside Tailwind's layers, so any colour they set on an element beats a utility. */
 const UNLAYERED = ['components/user/monitor/monitorDesk.css', 'components/desk/list/listDesk.css']
-const HUE = /^text-(emerald|amber|red)-\d+$/
+const HUE = /^text-\(--(ok|warn|err)-ink\)$/
 
 /** Unlayered rules that set a colour on this very element: each would cover the band's utility on it. */
 function colourRulesOn(el: Element): string[] {
@@ -62,7 +62,7 @@ describe('MonitorDetailDialog: the five readings keep the card’s band colours'
     })
     await flushPromises()
     const cells = wrapper.findAll('tbody td.md-num')
-    expect(cells.map((c) => inked(c).hue)).toEqual(['text-amber-600', 'text-red-600', 'text-amber-600', 'text-emerald-600', 'text-red-600'])
+    expect(cells.map((c) => inked(c).hue)).toEqual(['text-(--warn-ink)', 'text-(--err-ink)', 'text-(--warn-ink)', 'text-(--ok-ink)', 'text-(--err-ink)'])
     for (const cell of cells) expect(colourRulesOn(inked(cell).el!.element)).toEqual([])
   })
 

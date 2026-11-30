@@ -132,24 +132,25 @@ export function healthScoreClass(
 }
 
 /**
- * The fill for a health class (a pulse cell, a row's dot): green through amber to red over the 11 score bands, as
- * before the redesign, in the Tailwind ramps the round-9 palette tunes. No data keeps its own hairline grey.
+ * The fill for a health class (a pulse cell, a row's dot): the probe colours (round 11, C1: fresh green, amber, coral;
+ * styles/category.css) over the 11 score bands — green, then green turning to amber, amber, amber turning to coral,
+ * coral — mixed in OKLab so every step stays as bright as its ends. No data keeps the pale --probe-empty.
  */
 const HEALTH_FILL: Record<string, string> = {
-  'health-score10': 'bg-emerald-500',
-  'health-score9': 'bg-emerald-400',
-  'health-score8': 'bg-green-400',
-  'health-score7': 'bg-green-300',
-  'health-score6': 'bg-amber-300',
-  'health-score5': 'bg-amber-400',
-  'health-score4': 'bg-amber-500',
-  'health-score3': 'bg-orange-500',
-  'health-score2': 'bg-rose-400',
-  'health-score1': 'bg-red-400',
-  'health-score0': 'bg-red-500',
-  'health-healthy': 'bg-emerald-500',
-  'health-warning': 'bg-amber-500',
-  'health-critical': 'bg-red-500',
+  'health-score10': 'bg-(--probe-ok)',
+  'health-score9': 'bg-[color-mix(in_oklab,var(--probe-ok)_80%,var(--probe-slow))]',
+  'health-score8': 'bg-[color-mix(in_oklab,var(--probe-ok)_60%,var(--probe-slow))]',
+  'health-score7': 'bg-[color-mix(in_oklab,var(--probe-ok)_40%,var(--probe-slow))]',
+  'health-score6': 'bg-[color-mix(in_oklab,var(--probe-ok)_20%,var(--probe-slow))]',
+  'health-score5': 'bg-(--probe-slow)',
+  'health-score4': 'bg-[color-mix(in_oklab,var(--probe-slow)_75%,var(--probe-fail))]',
+  'health-score3': 'bg-[color-mix(in_oklab,var(--probe-slow)_50%,var(--probe-fail))]',
+  'health-score2': 'bg-[color-mix(in_oklab,var(--probe-slow)_30%,var(--probe-fail))]',
+  'health-score1': 'bg-[color-mix(in_oklab,var(--probe-slow)_12%,var(--probe-fail))]',
+  'health-score0': 'bg-(--probe-fail)',
+  'health-healthy': 'bg-(--probe-ok)',
+  'health-warning': 'bg-(--probe-slow)',
+  'health-critical': 'bg-(--probe-fail)',
 }
 
 export function healthFillClass(healthClass: string): string {

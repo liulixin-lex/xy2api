@@ -185,7 +185,7 @@
                   {{ errorLabel(row.category) }}
                   <span v-if="row.ignored" class="v2-tag">{{ t('channelMonitorV2.ignored') }}</span>
                 </span>
-                <span class="v2-err__bar"><i :class="row.ignored ? 'bg-gray-400 dark:bg-dark-500' : 'bg-red-500'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
+                <span class="v2-err__bar"><i :class="row.ignored ? 'bg-(--probe-empty)' : 'bg-(--probe-fail)'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
                 <span class="v2-err__rate num">{{ formatPercent(row.rate) }}</span>
                 <Icon name="chevronDown" size="sm" class="v2-err__chev" :class="{ 'is-open': expandedErrors.has(row.category) }" />
               </button>

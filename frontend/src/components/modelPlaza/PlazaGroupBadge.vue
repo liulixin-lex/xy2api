@@ -5,9 +5,9 @@
     <span class="pz-badge__rate">
       <template v-if="hasCustomRate">
         <s class="pz-badge__was">{{ formatRate(rateMultiplier) }}</s>
-        <span class="pz-badge__own" :class="rateTierClass(userRateMultiplier)">{{ formatRate(userRateMultiplier) }}</span>
+        <span class="pz-badge__own" :class="rateBandClass(userRateMultiplier)">{{ formatRate(userRateMultiplier) }}</span>
       </template>
-      <span v-else :class="rateTierClass(rateMultiplier)">{{ formatRate(rateMultiplier) }}</span>
+      <span v-else :class="rateBandClass(rateMultiplier)">{{ formatRate(rateMultiplier) }}</span>
     </span>
   </span>
 </template>
@@ -15,13 +15,14 @@
 <script setup lang="ts">
 /*
  * The plaza's group badge: the group's name in its platform's colour (data-pf, theme/accents.css), the rate after a
- * hairline in its tier's (under 1× green, over 1× amber). A user's own rate strikes through the group default. The peak window is not repeated here; the group's note line below the badge carries it.
+ * hairline in its band's (utils/rateTier.ts rateBand, cool to warm: blue, cyan, green at 1×, amber, coral; round 11). A user's own
+ * rate strikes through the group default. The peak window is not repeated here; the group's note line below the badge carries it.
  */
 import { computed } from 'vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import type { GroupPlatform } from '@/types'
 import { formatRate } from './plazaRate'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBandClass } from '@/utils/rateTier'
 
 const props = defineProps<{
   name: string
@@ -54,4 +55,9 @@ const hasCustomRate = computed(
 }
 .pz-badge__was { opacity: .6; }
 .pz-badge__own { font-weight: var(--fw-strong); }
+.pz-badge__rate > .rate-t1 { color: var(--tier-1-ink); }
+.pz-badge__rate > .rate-t2 { color: var(--tier-2-ink); }
+.pz-badge__rate > .rate-t3 { color: var(--tier-3-ink); }
+.pz-badge__rate > .rate-t4 { color: var(--tier-4-ink); }
+.pz-badge__rate > .rate-t5 { color: var(--tier-5-ink); }
 </style>

@@ -55,7 +55,9 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}\b|rgb\(/)
     expect(src).toContain('healthFillClass(')
-    expect(src).toMatch(/from-red-500 via-amber-400 to-emerald-500/)
+    expect(src).toMatch(/from-\(--probe-fail\) via-\(--probe-slow\) to-\(--probe-ok\)/)
+    // a bucket is a square bar, as the probe records everywhere (round 11)
+    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: 0;/)
   })
 
   it('MetricCell is a KPI band cell: label, value, detail; no card shell', () => {
@@ -70,7 +72,7 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('EmptyState')
     expect(src).toContain('min-h-[360px]')
     expect(src).toContain("from '@/components/viz'")
-    expect(src).toContain("'var(--color-red-500)'")
+    expect(src).toContain("'var(--err)'")
     expect(src).not.toMatch(/chart\.js|vue-chartjs/)
     expect(src).not.toMatch(RETIRED)
     expect(src).not.toMatch(/#[0-9a-fA-F]{6}'|rgba\(/)

@@ -22,7 +22,7 @@ vi.mock('vue-i18n', async () => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => vi.clearAllMocks())
 
-const HUE = /(^|:)text-(emerald|amber|red)-\d+$/
+const HUE = /(^|:)text-\(--(ok|warn|err)-ink\)$/
 /** The hue classes on an element and everything inside it. */
 const hues = (w: { classes(): string[]; findAll(s: string): Array<{ classes(): string[] }> }) =>
   [w, ...w.findAll('*')].flatMap((e) => e.classes()).filter((c) => HUE.test(c))
@@ -117,7 +117,7 @@ describe('V1 channel status: no data reports no state', () => {
     })
     const availability = wrapper.findAll('.mc-fig__v')[2]
     expect(availability.text()).toBe('0.00%')
-    expect(availability.classes()).toContain('text-red-600')
+    expect(availability.classes()).toContain('text-(--err-ink)')
   })
 
   it('writes an unchecked model’s readings in the detail as the empty mark, and keeps a failed model’s real 0%', async () => {
@@ -139,7 +139,7 @@ describe('V1 channel status: no data reports no state', () => {
       expect(hues(td)).toEqual([])
     }
     expect(failed[1].text()).toBe('0.00%')
-    expect(hues(failed[1])).toContain('text-red-600')
+    expect(hues(failed[1])).toContain('text-(--err-ink)')
   })
 
   it('uses the em dash as the empty mark in both languages', () => {
