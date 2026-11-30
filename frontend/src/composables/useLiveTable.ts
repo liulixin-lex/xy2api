@@ -109,6 +109,12 @@ export interface LiveTableOptions<T extends object> {
   matches?: (row: T) => boolean
   /** Log mode: follow the server's page while `enabled()` holds (page 1, newest first, scrolled to top). */
   tail?: { enabled: () => boolean; pageSize: () => number }
+  /**
+   * Each record reactive by its top-level fields only (shallowReactive), for read-only rows whose nested values (a
+   * row's user, group, account) are only ever replaced whole, as every update here does: a page of rows then renders
+   * without a proxy for every nested object it reads (round 11, G4: the usage records). Off: deeply reactive records.
+   */
+  shallowRows?: boolean
 }
 
 export interface LiveTable<T extends object> {
@@ -307,7 +313,7 @@ export function useLiveTable<T extends object>(options: LiveTableOptions<T>): Li
     const key = keyOf(getId(row))
     if (records.has(key)) applyRow(key, row, requestedAt, true)
     else {
-      records.set(key, reactive({ ...row }) as T)
+      records.set(key, (options.shallowRows ? shallowReactive({ ...row }) : reactive({ ...row })) as T)
       wholeFields.set(key, new Set(Object.keys(row)))
     }
   }

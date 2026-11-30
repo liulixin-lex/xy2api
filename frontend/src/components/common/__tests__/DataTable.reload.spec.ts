@@ -39,7 +39,7 @@ describe('DataTable reload with rows on screen', () => {
     await wrapper.setProps({ loading: true })
     expect(wrapper.get('tbody tr[data-row-id="1"]').element).toBe(before)
     expect(wrapper.find('tbody .animate-pulse').exists()).toBe(false)
-    expect(wrapper.find('[data-test="table-progress"]').exists()).toBe(true)
+    expect((wrapper.get('[data-test="table-progress"]').element as HTMLElement).style.display).not.toBe('none')
     expect(wrapper.get('.table-wrapper').attributes('aria-busy')).toBe('true')
     expect(wrapper.get('.table-wrapper').attributes('inert')).toBeUndefined()
 
@@ -48,7 +48,7 @@ describe('DataTable reload with rows on screen', () => {
     const after = wrapper.get('tbody tr[data-row-id="1"]')
     expect(after.element).toBe(before)
     expect(after.text()).toContain('One (new)')
-    expect(wrapper.find('[data-test="table-progress"]').exists()).toBe(false)
+    expect((wrapper.get('[data-test="table-progress"]').element as HTMLElement).style.display).toBe('none')
     expect(wrapper.get('.table-wrapper').attributes('aria-busy')).toBeUndefined()
   })
 
@@ -56,7 +56,7 @@ describe('DataTable reload with rows on screen', () => {
     stubViewport(true)
     const wrapper = mount(DataTable, { props: { columns, data: [], loading: true } })
     expect(wrapper.findAll('tbody tr .animate-pulse')).toHaveLength(5)
-    expect(wrapper.find('[data-test="table-progress"]').exists()).toBe(false)
+    expect((wrapper.get('[data-test="table-progress"]').element as HTMLElement).style.display).toBe('none')
   })
 })
 

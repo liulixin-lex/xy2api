@@ -1,0 +1,285 @@
+// Round 11, G4: the usage list keeps its rows by place (DataTable reuseRows), so a sort or a new page writes the new
+// records into the rows already on screen instead of unmounting and mounting a hundred of them. Through the real
+// DataTable and the real cells (GroupBadge, PlatformIcon, IpGeoCell, CellEmpty, the detail and tier dialogs, the live
+// engine): every reused row must read exactly as a freshly mounted row of its record, an async cell must follow its
+// record, and nothing tied to a record (focus, a tip, an open dialog or drawer, a live update) may stay with the place.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { defineComponent, effectScope, h, isReactive, nextTick, ref } from 'vue'
+
+import UsageTable from '../UsageTable.vue'
+import { useLiveTable } from '@/composables/useLiveTable'
+
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: null, showSuccess: vi.fn(), showError: vi.fn() }) }))
+vi.mock('vue-i18n', async () => ({
+  ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
+  useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key) })
+}))
+
+type Rec = Record<string, any>
+const year = new Date().getFullYear()
+/** Records that take every branch the cells have, so a reused row switches between all of them. */
+const rec = (id: number, over: Rec = {}): Rec => ({
+  id, source: 'usage', result: 1, switches: 0, request_id: `req-${id}`, upstream_request_id: `up-${id}`,
+  created_at: new Date(year, 10, 20, 6, id % 60, 11).toISOString(),
+  user_id: 100 + id, user: { id: 100 + id, email: `user${id}@example.com` }, api_key: { id, name: `key-${id}` },
+  account: { id, name: `acc-${id}` }, model: `model-${id}`, reasoning_effort: 'medium',
+  inbound_endpoint: '/v1/messages', upstream_endpoint: '/v1/messages',
+  group_id: 8, group: { id: 8, name: 'Main', platform: 'anthropic', rate_multiplier: 1, subscription_type: 'standard' },
+  stream: true, request_type: 'stream', billing_mode: 'token', image_count: 0,
+  input_tokens: 1000 + id, output_tokens: 20 + id, cache_read_tokens: 0, cache_creation_tokens: 0,
+  cache_creation_5m_tokens: 0, cache_creation_1h_tokens: 0, cache_ttl_overridden: false,
+  input_cost: 0.01, output_cost: 0.002, cache_creation_cost: 0, cache_read_cost: 0,
+  actual_cost: 0.012 + id / 1000, total_cost: 0.012, rate_multiplier: 1, account_rate_multiplier: 0.5, account_stats_cost: 0.006,
+  duration_ms: 3000 + id, first_token_ms: 900 + id, end_to_end_first_output_ms: 1200 + id,
+  ip_address: `203.0.113.${id}`, user_agent: `agent/${id}`,
+  ...over
+})
+const VARIED: Rec[] = [
+  rec(1),
+  rec(2, { user: { id: 102, email: 'deleted@example.com', deleted_at: '2026-01-01T00:00:00Z' }, api_key: null, result: 2, switches: 3,
+    upstream_model: 'model-2-up', model_mapping_chain: 'model-2→mid→model-2-up', upstream_response_model: 'model-2-other',
+    upstream_reasoning_effort: 'high', upstream_endpoint: '/v1/responses', native_compaction_v2: true,
+    group: { id: 9, name: 'Backup', platform: 'openai', rate_multiplier: 0.5, subscription_type: 'standard' }, origin_group_id: 3, origin_group_name: 'Main',
+    cache_read_tokens: 1500, cache_creation_tokens: 40, cache_creation_1h_tokens: 40, cache_ttl_overridden: true, long_context_billing_applied: true,
+    first_token_ms: 25000, duration_ms: 90000, end_to_end_first_output_ms: null, ip_address: null, user_agent: null, upstream_request_id: null }),
+  rec(3, { source: 'error', actual_cost: null, input_tokens: null, output_tokens: null, result: 3, group: null, group_id: null,
+    account: null, first_token_ms: null, duration_ms: null, request_id: null }),
+  rec(4, { billing_mode: 'image', image_count: 2, image_size: '1K', group: { id: 10, name: 'Gem', platform: 'gemini', rate_multiplier: 1.5, subscription_type: 'subscription' },
+    stream: false, request_type: 'sync', reasoning_effort: null, ip_address: '10.0.0.4' }),
+]
+const COLUMNS = ['user', 'api_key', 'account', 'model', 'reasoning_effort', 'endpoint', 'group', 'stream', 'billing_mode', 'tokens', 'cost',
+  'latency', 'created_at', 'request_id', 'upstream_request_id', 'user_agent', 'ip_address'].map((key) => ({ key, label: key }))
+const ADMIN = { viewer: 'admin', showEndToEnd: true, showFallbackOrigin: true, showTokenSpeed: true, showCacheHitRate: true, columns: COLUMNS }
+
+/** A desktop at `width`, mouse-first or touch-first (min-width queries by width). */
+const setMedia = (width: number, mouseFirst = true) => vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+  const min = /min-width:\s*(\d+)px/.exec(query)
+  const max = /max-width:\s*(\d+)px/.exec(query)
+  return {
+    matches: query.includes('hover: hover') ? mouseFirst : query.includes('pointer: coarse') ? !mouseFirst : min ? width >= Number(min[1]) : max ? width <= Number(max[1]) : true,
+    media: query, onchange: null,
+    addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn()
+  } as unknown as MediaQueryList
+})
+
+const mountTable = (data: Rec[], props: Rec = ADMIN) =>
+  mount(UsageTable, { props: { data: data as never, ...props } as never, global: { stubs: { Teleport: true } }, attachTo: document.body })
+
+/** A row as markup, independent of how it got there: attributes sorted, Vue's comment placeholders and empty attributes out. */
+function canon(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? ''
+  if (!(node instanceof Element)) return ''
+  const attrs = [...node.attributes]
+    .filter((a) => !a.name.startsWith('data-v-') && !(a.value === '' && (a.name === 'style' || a.name === 'class')))
+    .map((a) => `${a.name}="${a.value.replace(/\s+/g, ' ').trim()}"`)
+    .sort()
+  return `<${node.localName} ${attrs.join(' ')}>${[...node.childNodes].map(canon).join('')}</${node.localName}>`
+}
+const rowsOf = (w: { element: Element }) => [...w.element.ownerDocument.querySelectorAll<HTMLTableRowElement>('tbody tr')]
+const rowOf = (key: string) => document.querySelector<HTMLTableRowElement>(`tbody tr[data-row-id="${key}"]`)!
+
+beforeEach(() => {
+  setMedia(1440)
+  localStorage.clear()
+})
+enableAutoUnmount(afterEach)
+afterEach(() => {
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('UsageTable reuses its rows (G4)', () => {
+  it.each([
+    ['a sort (the same records in another order)', VARIED, [VARIED[2], VARIED[0], VARIED[3], VARIED[1]]],
+    ['a page (other records)', VARIED, [rec(11, VARIED[3]), rec(12, { ...VARIED[2], id: 12 }), rec(13, { ...VARIED[1], id: 13 }), rec(14)].map((r, i) => ({ ...r, id: 11 + i }))],
+    ['a shorter page', VARIED, [VARIED[3], VARIED[1]]],
+  ])('keeps every row element through %s, and each row reads as a fresh row of its record', async (_name, before, after) => {
+    for (const mouseFirst of [true, false]) {
+      setMedia(1440, mouseFirst)
+      const reused = mountTable(before)
+      await nextTick()
+      const elements = rowsOf(reused)
+      await reused.setProps({ data: after as never })
+      await nextTick()
+      const now = rowsOf(reused)
+      expect(now).toHaveLength(after.length)
+      // The rows on screen are the same elements (no unmount and mount)…
+      now.forEach((tr, i) => expect(tr).toBe(elements[i]))
+      const reusedMarkup = now.map(canon)
+      reused.unmount()
+      document.body.innerHTML = ''
+      // …and each one is exactly what a fresh table renders for its record, in every cell.
+      const fresh = mountTable(after)
+      await nextTick()
+      expect(reusedMarkup).toEqual(rowsOf(fresh).map(canon))
+      fresh.unmount()
+      document.body.innerHTML = ''
+    }
+  })
+
+  it('an IP lookup answered after a sort lands on its record\'s row, not on the place it was asked from', async () => {
+    const pending = new Map<string, (body: unknown) => void>()
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise((resolve) => {
+      const ip = decodeURIComponent(/\/geo\/(.+)\.json/.exec(url)![1])
+      pending.set(ip, (body) => resolve({ ok: true, json: async () => body }))
+    })))
+    const a = rec(41, { ip_address: '198.51.100.41' })
+    const b = rec(42, { ip_address: '198.51.100.42' })
+    const w = mountTable([a, b])
+    await nextTick()
+    const ipCell = (tr: Element) => tr.querySelector('td:last-child')!
+    // Ask for the first row's region, then sort before the answer comes back.
+    ;(ipCell(rowsOf(w)[0]).querySelector('button') as HTMLButtonElement).click()
+    await nextTick()
+    expect(ipCell(rowsOf(w)[0]).textContent).toContain('usage.ipGeo.fetching')
+    await w.setProps({ data: [b, a] as never })
+    await nextTick()
+    // The first row now shows b: b was never asked for.
+    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:42')
+    expect(ipCell(rowsOf(w)[0]).textContent).toContain('198.51.100.42')
+    expect(ipCell(rowsOf(w)[0]).textContent).toContain('usage.ipGeo.fetch')
+    expect(ipCell(rowsOf(w)[0]).textContent).not.toContain('usage.ipGeo.fetching')
+    expect(ipCell(rowsOf(w)[1]).textContent).toContain('usage.ipGeo.fetching')
+    pending.get('198.51.100.41')!({ ip: '198.51.100.41', country_code: 'US', region: 'Oregon', city: 'Portland' })
+    await vi.waitFor(() => expect(ipCell(rowOf('usage:41')).textContent).toContain('US · Oregon · Portland'))
+    expect(ipCell(rowOf('usage:42')).textContent).not.toContain('Portland')
+    expect(ipCell(rowOf('usage:42')).textContent).toContain('usage.ipGeo.fetch')
+  })
+
+  it('lets go of the focus in a row that takes another record; a row that keeps its record keeps it', async () => {
+    const w = mountTable(VARIED)
+    await nextTick()
+    const tier = (tr: Element) => tr.querySelector<HTMLButtonElement>('[data-testid="usage-tier-details"]')!
+    tier(rowsOf(w)[0]).focus()
+    expect(document.activeElement).toBe(tier(rowsOf(w)[0]))
+    // A refresh with the same records in place keeps the focus where it is.
+    await w.setProps({ data: VARIED.map((r) => ({ ...r })) as never })
+    await nextTick()
+    expect(document.activeElement).toBe(tier(rowsOf(w)[0]))
+    // A sort puts another record in that row: the focus does not stay on a control of a different record.
+    await w.setProps({ data: [VARIED[1], VARIED[0], VARIED[2], VARIED[3]] as never })
+    await nextTick()
+    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:2')
+    expect(rowsOf(w)[0].contains(document.activeElement)).toBe(false)
+  })
+
+  it('closes a hover tip whose icon now belongs to another record', async () => {
+    const w = mountTable(VARIED)
+    await nextTick()
+    await w.find('[data-testid="usage-tier-details"]').trigger('mouseenter')
+    await nextTick()
+    expect(document.body.textContent).toContain('$0.010000')
+    await w.setProps({ data: [VARIED[1], VARIED[0], VARIED[2], VARIED[3]] as never })
+    await nextTick()
+    // The cost tip of record 1 is gone (the icon under the pointer is record 2's now).
+    expect(w.findAll('.fixed.z-\\[9999\\]')).toHaveLength(0)
+  })
+
+  it('returns focus from a dialog to its record\'s row after the rows were re-sorted under it', async () => {
+    const w = mountTable(VARIED)
+    await nextTick()
+    const opener = rowOf('usage:1').querySelector<HTMLButtonElement>('[data-testid="usage-tier-details"]')!
+    opener.focus()
+    opener.click()
+    // The click's task ends (a press under way decides nothing about the focus once it is over).
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    await w.setProps({ data: [VARIED[1], VARIED[2], VARIED[0], VARIED[3]] as never })
+    await nextTick()
+    // The opener's element now shows record 2; record 1 sits in the third row.
+    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:2')
+    expect(rowsOf(w)[0].contains(opener)).toBe(true)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    await nextTick()
+    const active = document.activeElement as HTMLElement
+    expect(active.getAttribute('data-testid')).toBe('usage-tier-details')
+    expect(active.closest('tr')!.getAttribute('data-row-id')).toBe('usage:1')
+  })
+
+  it('keeps an open detail dialog and the open row with their record through a sort', async () => {
+    setMedia(1440, false)
+    const open = ref<Rec | null>(null)
+    const Page = defineComponent({
+      setup: () => () =>
+        h(UsageTable, {
+          ...ADMIN,
+          data: data.value,
+          rowOpen: true,
+          // As the admin page: the open row is marked by its record's id, never by its place.
+          rowClass: (row: Rec) => (open.value && open.value.id === row.id ? 'is-active' : undefined),
+          onOpen: (row: Rec) => { open.value = row }
+        } as never)
+    })
+    const data = ref<Rec[]>(VARIED)
+    const w = mount(Page, { global: { stubs: { Teleport: true } }, attachTo: document.body })
+    await nextTick()
+    ;(rowOf('usage:1').querySelector('[data-testid="usage-detail-open"]') as HTMLButtonElement).click()
+    await nextTick()
+    expect(open.value?.id).toBe(1)
+    expect(rowsOf(w)[0].classList.contains('is-active')).toBe(true)
+    data.value = [VARIED[3], VARIED[2], VARIED[1], VARIED[0]]
+    await nextTick()
+    // The highlight moved with record 1 to the last row; the first row (now record 4) is not marked.
+    expect(open.value?.id).toBe(1)
+    expect(rowsOf(w)[0].classList.contains('is-active')).toBe(false)
+    expect(rowOf('usage:1').classList.contains('is-active')).toBe(true)
+    expect(rowsOf(w)[3]).toBe(rowOf('usage:1'))
+  })
+
+  it('shows the detail dialog of the record it was opened for, whatever the row shows after a sort', async () => {
+    setMedia(1440, false)
+    const w = mountTable(VARIED, { ...ADMIN })
+    await nextTick()
+    ;(rowOf('usage:2').querySelector('[data-testid="usage-detail-open"]') as HTMLButtonElement).click()
+    await nextTick()
+    const detail = () => document.querySelector('[data-testid="usage-request-detail"]')!
+    expect(detail().textContent).toContain('model-2')
+    await w.setProps({ data: [VARIED[0], VARIED[3], VARIED[2], VARIED[1]] as never })
+    await nextTick()
+    expect(detail().textContent).toContain('model-2')
+    expect(detail().textContent).not.toContain('model-4')
+  })
+})
+
+describe('the live usage records (G4): shallow records, updates on the right row', () => {
+  const getId = (row: Rec) => `${row.source ?? 'usage'}:${row.id}`
+
+  it('writes a live update into the row that shows its record after the rows were reused by a sort', async () => {
+    let served: Rec[] = VARIED
+    const scope = effectScope()
+    const table = scope.run(() => useLiveTable<Rec>({
+      getId,
+      fetchPage: async () => ({ items: served.map((r) => structuredClone(r)), total: served.length }),
+      membershipIntervalMs: 0,
+      shallowRows: true
+    }))!
+    const Page = defineComponent({ setup: () => () => h(UsageTable, { ...ADMIN, data: table.rows.value } as never) })
+    await table.reload()
+    const w = mount(Page, { global: { stubs: { Teleport: true } }, attachTo: document.body })
+    await nextTick()
+    // Each record is reactive by its own fields only; its nested values are plain.
+    expect(isReactive(table.rows.value[0])).toBe(true)
+    expect(isReactive(table.rows.value[0].user)).toBe(false)
+    const elements = rowsOf(w)
+    served = [VARIED[3], VARIED[0], VARIED[2], VARIED[1]]
+    await table.reload()
+    await nextTick()
+    expect(rowsOf(w)[0]).toBe(elements[0])
+    expect(rowsOf(w)[0].getAttribute('data-row-id')).toBe('usage:4')
+    // A live update of record 1 (now in the second row) and of its nested user, replaced whole.
+    table.mergeRows([['usage:1', { model: 'model-1-live', user: { id: 101, email: 'renamed@example.com' } }]])
+    await nextTick()
+    expect(rowOf('usage:1')).toBe(rowsOf(w)[1])
+    expect(rowOf('usage:1').textContent).toContain('model-1-live')
+    expect(rowOf('usage:1').textContent).toContain('renamed')
+    // The row that showed record 1 before the sort (now record 4) is untouched.
+    expect(rowsOf(w)[0].textContent).toContain('model-4')
+    expect(rowsOf(w)[0].textContent).not.toContain('model-1-live')
+    expect(rowsOf(w)[0].textContent).not.toContain('renamed')
+    w.unmount()
+    scope.stop()
+  })
+})
