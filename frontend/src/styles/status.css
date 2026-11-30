@@ -34,8 +34,10 @@
  * A status pill (round 9): the state's word on a wash of its colour, the dot in front. Every .ld-state (the list
  * desk's status, drawers included), .pf-state (profile), .set-state (settings) and .st-pill takes its tone from the
  * StatusDot inside it, so the pages name the
- * state once, through the dot: ok green, back amber, error red, info sky, exempt violet, observe and off neutral (the
- * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone. Colours: theme/accents.css.
+ * state once, through the dot: ok mint, back coral, error rose, info cyan, exempt violet, observe and off neutral (the
+ * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone; data-tone="mild" is the paler
+ * mint of a slow or degraded state (round 11 C3). Colours: theme/accents.css, theme/graphite-*.css.
+ * Round 11 (C3): a small rounded rectangle (--r-tag), no longer a full capsule.
  */
 :is(.st-pill, .ld-state, .pf-state, .set-state) {
   --st-ink: var(--tone-neutral-ink);
@@ -45,8 +47,8 @@
   align-items: center;
   gap: 6px;
   min-height: 22px;
-  padding: 1px 9px 1px 8px;
-  border-radius: var(--r-round, 999px);
+  padding: 1px 8px 1px 7px;
+  border-radius: var(--r-tag, 4px);
   background: var(--st-fill);
   color: var(--st-ink);
   font-size: 13px;
@@ -61,6 +63,10 @@
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--back), [data-tone='warn']) {
   --st-ink: var(--tone-warn-ink);
   --st-fill: var(--tone-warn-fill);
+}
+:is(.st-pill, .ld-state, .pf-state, .set-state)[data-tone='mild'] {
+  --st-ink: var(--ok-mild-ink);
+  --st-fill: var(--ok-mild-soft);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--error), [data-tone='error']) {
   --st-ink: var(--tone-err-ink);
@@ -77,7 +83,7 @@
 
 /* Words that carry meaning. [class] lifts each rule over a cell's own ink (.ld-c__p and the like load after this
    file), so the class wins wherever it is put. */
-/* A rate multiplier's tier (utils/rateTier.ts): under 1× green, over 1× amber; 1× keeps the surrounding ink. */
+/* A rate multiplier's tier (utils/rateTier.ts): under 1× teal, over 1× coral; 1× keeps the surrounding ink. */
 .rate-low[class] {
   color: var(--rate-low);
 }
@@ -105,7 +111,7 @@
   color: var(--amt-account);
 }
 
-/* A ranking's first three: faint gold, silver and bronze numerals (data-rank="1" … "3"); the rest keep their ink. A
+/* A ranking's first three: mint, silver and coral numerals (data-rank="1" … "3"; round 11 C3: no earthy gold); the rest keep their ink. A
    page's own rank ink applies to the others only (:not([data-rank])), so it never outweighs these. */
 [data-rank='1'][class] {
   color: var(--medal-1);
@@ -128,8 +134,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 20px;
-  padding: 0 8px;
-  border-radius: var(--r-round, 999px);
+  padding: 0 7px;
+  border-radius: var(--r-tag, 4px);
   background: color-mix(in oklab, var(--h5) 11%, transparent);
   color: var(--h7);
   font-size: 13px;
@@ -147,6 +153,7 @@
 }
 .hue-tag--red { --h5: var(--color-red-500); --h7: var(--color-red-700); --h4: var(--color-red-400); --h3: var(--color-red-300); }
 .hue-tag--orange { --h5: var(--color-orange-500); --h7: var(--color-orange-700); --h4: var(--color-orange-400); --h3: var(--color-orange-300); }
+/* amber is the coral ramp since round 11 C3 (theme/accents.css): the class name stays for the pages that use it */
 .hue-tag--amber { --h5: var(--color-amber-500); --h7: var(--color-amber-700); --h4: var(--color-amber-400); --h3: var(--color-amber-300); }
 .hue-tag--emerald { --h5: var(--color-emerald-500); --h7: var(--color-emerald-700); --h4: var(--color-emerald-400); --h3: var(--color-emerald-300); }
 .hue-tag--sky { --h5: var(--color-sky-500); --h7: var(--color-sky-700); --h4: var(--color-sky-400); --h3: var(--color-sky-300); }

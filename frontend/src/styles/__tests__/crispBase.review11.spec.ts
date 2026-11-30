@@ -9,7 +9,10 @@ import { describe, expect, it } from 'vitest'
    - a white sidebar in light (white shell, grey canvas), the page ground in dark;
    - pills: lighter washes (8% light, 15% dark) with the same saturated words;
    - brighter probe records: green and red the brightest that still pass 3:1 on the card, the slow record a bright amber.
-   These read the theme files; the browser-measured table is in 设计规划/开发/C2/报告.md. */
+   Round 11, C3 (owner: 「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色……液态纸张」): the probe records are mint, a paler
+   mint for slow, rose for failed (reference three); the card keeps one spread shadow, gains a close one and a liquid rim
+   (faint on top, firmer at the bottom). These read the theme files; the browser-measured tables are in 设计规划/开发/C2/报告.md
+   and C3/报告.md. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -53,16 +56,26 @@ describe('crisp base (round 11, C2)', () => {
     expect(Hp).toBeLessThan(270)
   })
 
-  it('draws the card edge very faint in light, and lets one soft spread shadow carry the elevation', () => {
+  it('draws the card edge very faint in light, and lets one soft spread shadow carry the elevation (a close one under it)', () => {
     expect(alpha(L['--paper-line'])).toBeLessThanOrEqual(0.08)
     for (const t of [L, D]) {
-      const shadow = t['--paper-shadow']
-      expect(shadow.split(/,(?![^(]*\))/)).toHaveLength(1)
-      const [, , y, blur] = /^(\d+)px (\d+)px (\d+)px/.exec(shadow.replace(/^0 /, '0px '))!.map(Number)
+      const layers = t['--paper-shadow'].split(/,(?![^(]*\))/).map((l) => l.trim())
+      expect(layers.length).toBeLessThanOrEqual(2)
+      const spread = layers[layers.length - 1]
+      const [, , y, blur] = /^(\d+)px (\d+)px (\d+)px/.exec(spread.replace(/^0 /, '0px '))!.map(Number)
       expect(y).toBeGreaterThan(0)
       expect(blur).toBeGreaterThanOrEqual(12)
     }
-    expect(alpha(L['--paper-shadow'])).toBeLessThanOrEqual(0.12)
+    for (const l of L['--paper-shadow'].split(/,(?![^(]*\))/)) expect(alpha(l.trim())).toBeLessThanOrEqual(0.12)
+  })
+
+  it('gives the paper a liquid rim (round 11, C3): light from above, so the top edge is the faintest in light and the brightest in dark', () => {
+    expect(alpha(L['--paper-edge-top'])).toBeLessThan(alpha(L['--paper-edge-side']))
+    expect(alpha(L['--paper-edge-side'])).toBeLessThan(alpha(L['--paper-edge-bottom']))
+    expect(alpha(L['--paper-edge-bottom'])).toBeLessThanOrEqual(0.12)
+    expect(alpha(D['--paper-edge-top'])).toBeGreaterThan(alpha(D['--paper-edge-side']))
+    expect(D['--paper-sheen']).toMatch(/^linear-gradient\(180deg/)
+    expect(L['--paper-sheen']).toBe('none')
   })
 
   it('has a barely-there sky wash on the light page ground only, gone within 400px', () => {
@@ -95,25 +108,26 @@ describe('crisp base (round 11, C2)', () => {
     expect(parseFloat(catDark['--sel-mix']) - parseFloat(catDark['--soft-mix'])).toBeGreaterThanOrEqual(8)
   })
 
-  it('draws the probe records as bright as the reference: emerald, bright red and bright amber, 2:1 or more on the card', () => {
+  it('draws the probe records as reference three: a bright mint, a paler mint for slow, a rose for failed — no amber', () => {
     // The controller's exception (COLOR-TOKENS.md): the records carry their state in height and readings too.
-    for (const n of ['--probe-ok', '--probe-fail']) {
-      const c = contrast(catLight[n], '#ffffff')
-      expect(c, n).toBeGreaterThanOrEqual(2)
-      expect(c, n).toBeLessThan(3) // as bright as the reference, not the 3:1 marks' darker step
-      expect(oklch(catLight[n])[0], n).toBeGreaterThanOrEqual(0.69)
+    const slowL = L[catLight['--probe-slow'].slice(4, -1)], slowD = D[catDark['--probe-slow'].slice(4, -1)]
+    expect(catLight['--probe-slow']).toBe('var(--ok-mild)')
+    const ok = contrast(catLight['--probe-ok'], '#ffffff')
+    expect(ok).toBeGreaterThanOrEqual(2.3)
+    expect(ok).toBeLessThan(3) // as bright as the reference, not the 3:1 marks' darker step
+    expect(oklch(catLight['--probe-ok'])[0]).toBeGreaterThanOrEqual(0.69)
+    expect(contrast(catLight['--probe-fail'], '#ffffff')).toBeGreaterThanOrEqual(3)
+    // ok and slow are one mint, slow a clearly paler step of it; failed is far from both
+    for (const [okHex, slowHex] of [[catLight['--probe-ok'], slowL], [catDark['--probe-ok'], slowD]]) {
+      const [Lo, , Ho] = oklch(okHex), [Ls, , Hs] = oklch(slowHex)
+      expect(Ls).toBeGreaterThan(Lo + 0.05)
+      expect(hueGap(Ho, Hs)).toBeLessThanOrEqual(12)
+      expect(Hs < 60 || Hs > 115).toBe(true) // no amber, no yellow
     }
-    // green, amber and red apart at a glance
-    const hues = ['--probe-ok', '--probe-slow', '--probe-fail'].map((n) => oklch(catLight[n])[2])
-    expect(hueGap(hues[0], hues[1])).toBeGreaterThanOrEqual(60)
-    expect(hueGap(hues[1], hues[2])).toBeGreaterThanOrEqual(45)
-    const [Ls, Cs, Hs] = oklch(catLight['--probe-slow'])
-    expect(Ls).toBeGreaterThanOrEqual(0.77)
-    expect(Cs).toBeGreaterThanOrEqual(0.15)
-    expect(hueGap(Hs, oklch(L['--brand'])[2])).toBeGreaterThanOrEqual(25)
-    expect(contrast(catLight['--probe-slow'], '#ffffff')).toBeGreaterThanOrEqual(2)
+    expect(hueGap(oklch(catLight['--probe-ok'])[2], oklch(catLight['--probe-fail'])[2])).toBeGreaterThanOrEqual(100)
+    expect(contrast(slowL, '#ffffff')).toBeGreaterThanOrEqual(1.5)
     // dark: every record well clear of the card
-    for (const n of ['--probe-ok', '--probe-slow', '--probe-fail']) expect(contrast(catDark[n], D['--surface-base']), n).toBeGreaterThanOrEqual(6)
+    for (const v of [catDark['--probe-ok'], slowD, catDark['--probe-fail']]) expect(contrast(v, D['--surface-base']), v).toBeGreaterThanOrEqual(5.5)
   })
 
   it('gives tables a faint neutral header band: off the white rows, lighter than the page, words at 4.5:1 or more', () => {
