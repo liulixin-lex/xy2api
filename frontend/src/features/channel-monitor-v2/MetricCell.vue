@@ -48,6 +48,6 @@ const resolvedBand = computed(() => (missingValue.value ? undefined : props.band
 const bandClass = computed(() => {
   if (missingValue.value) return 'is-none'
   if (!resolvedBand.value) return ''
-  return figureTone(resolvedBand.value, true)
+  return figureTone(resolvedBand.value, true, true)
 })
 </script>

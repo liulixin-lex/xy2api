@@ -160,18 +160,18 @@
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'error_rate')]">{{ formatPercent(1 - row.metrics.error_rate) }}</span></span>
+                      <span class="ld-c__p ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'error_rate')]">{{ formatPercent(1 - row.metrics.error_rate) }}</span></span>
                       <span class="ld-c__s">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</span>
                     </div>
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'ttft', row.metrics.ttft)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
+                      <span class="ld-c__p ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'ttft', row.metrics.ttft)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
                       <span class="ld-c__s">{{ latencyDetail(row.metrics.ttft) }}</span>
                     </div>
                   </td>
                   <td v-if="showThroughput" class="is-num ld-num" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
-                  <td class="is-num ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'cache')]">{{ formatPercent(row.metrics.cache_rate) }}</span></td>
+                  <td class="is-num ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'cache')]">{{ formatPercent(row.metrics.cache_rate) }}</span></td>
                   <td v-if="showThroughput" class="is-num ld-num">{{ formatRate(row.metrics.rpm) }}</td>
                 </tr>
               </tbody>
@@ -316,7 +316,7 @@ import {
   healthMetricBand,
   HEALTH_DOT,
 } from '@/features/channel-monitor-v2/monitorFormat'
-import { MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
+import { HEALTH_INK } from '@/components/admin/monitor/monitorStatus'
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'

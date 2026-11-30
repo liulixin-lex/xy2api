@@ -63,10 +63,17 @@ export const MONITOR_DISPLAY: Record<MonitorBand, string> = {
   none: 'is-none',
 }
 
-export function figureTone(band: MonitorBand, paintOk: boolean): string {
+/** A health metric's large figure (V2: an error rate, a first token, a cache rate judged against the backend's
+    thresholds): its middle band is a warning that needs a person, the coral, not the slow mint of a probe. */
+const HEALTH_DISPLAY: Record<MonitorBand, string> = { ...MONITOR_DISPLAY, warn: 'text-(--warn-display)' }
+
+export function figureTone(band: MonitorBand, paintOk: boolean, health = false): string {
   if (band === 'ok' && !paintOk) return ''
-  return MONITOR_DISPLAY[band]
+  return (health ? HEALTH_DISPLAY : MONITOR_DISPLAY)[band]
 }
+
+/** A health metric's small ink (V2's model rows), the warning band coral as on its large figure. */
+export const HEALTH_INK: Record<MonitorBand, string> = { ...MONITOR_INK, warn: 'text-(--warn-ink)' }
 
 export function monitorPillClass(status: Status): string {
   return PILL[monitorBand(status)]

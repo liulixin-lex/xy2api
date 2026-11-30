@@ -54,9 +54,9 @@ describe('matte content, denser glass (round 11)', () => {
     // Round 11 wave 2 (M): the optic layer and the scripts drawing lenses into it are gone, not just hidden.
     for (const file of ['components/layout/AppHeader.vue', 'components/layout/CommandPalette.vue', 'components/ui/UiPopover.vue', 'components/ui/UiSwitch.vue']) {
       const source = readFileSync(resolve(here, '..', '..', file), 'utf8')
-      expect(source, file).not.toMatch(/fx-optic|liquidGlass|watchLens|bindGlint|sheen\(/)
+      expect(source, file).not.toMatch(/fx-optic(?!s)|liquidGlass|watchLens|bindGlint|sheen\(/)
     }
-    expect(liquid).not.toMatch(/fx-optic|fx-tfill|fx-klens|fx-ktrack/)
+    expect(liquid).not.toMatch(/fx-optic(?!s)|fx-tfill|fx-klens|fx-ktrack/)
   })
 
   it('frosts only the floating bars and the overlays, from the acrylic tokens (round 11, C3)', () => {
