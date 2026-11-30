@@ -136,12 +136,15 @@
   color: var(--ct-ink);
 }
 /* A phone's frozen identity column is 120–160px and wraps what is too long for it (DataTable): a tag there wraps too
-   rather than run past the cell ("余额充值（管理员）"), and its corners stay those of a one-line pill (half its 22px). */
+   rather than run past the cell ("余额充值（管理员）"), its lines balanced so a word and its bracketed note part
+   ("余额充值" over "（管理员）"), not one character left alone; its corners stay those of a one-line pill (half its
+   22px). */
 @media (max-width: 767px) {
   :is(.sticky-col-left, .sticky-col-left-second) .cat-tag {
     max-width: 100%;
     border-radius: 11px;
     white-space: normal;
+    text-wrap: balance;
   }
 }
 
