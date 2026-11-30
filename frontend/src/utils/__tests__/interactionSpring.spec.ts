@@ -110,6 +110,16 @@ describe('press feedback', () => {
     expect(peak).toBeLessThan(1.002)
   })
 
+  it('leaves a floating card to its hover float: one transform writer per element', async () => {
+    const { calls } = await rig('<button class="btn" data-hover-float>Card</button><div data-press style="transform: translateY(-2px)">Lifted</div>')
+    const [card, lifted] = Array.from(document.body.children) as HTMLElement[]
+    press(card, 'pointerdown')
+    press(lifted, 'pointerdown')
+    expect(calls).toHaveLength(0)
+    expect(card.style.transform).toBe('')
+    expect(lifted.style.transform).toBe('translateY(-2px)')
+  })
+
   it('covers chips and tools, skips disabled controls, other buttons and reduced motion', async () => {
     const { calls } = await rig('<button class="pz-chip">A</button><button class="tool">B</button><button class="btn" disabled>C</button><button>D</button>')
     const [chip, tool, off, plain] = Array.from(document.querySelectorAll('button'))

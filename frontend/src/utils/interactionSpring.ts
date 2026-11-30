@@ -190,6 +190,13 @@ export function motionAllowed(): boolean {
 
 /** What sinks under a press: buttons, the bars' tools, filter chips, and anything marked data-press. */
 export const PRESSABLE = '.btn, .tool, .pz-chip, [data-press]'
+/**
+ * One element, one transform writer (round 11, third wave): clickable cards and cells float on hover (C3's CSS hook,
+ * a 1–2px lift on a spring, no float under reduced motion or a coarse pointer) and are never pressed; buttons and chips
+ * are pressed and never float. An element carrying the float hook is skipped here, whatever else it matches; so is
+ * anything already moved by its own transform when the press lands (a hovered card mid-lift).
+ */
+export const PRESS_SKIP = '[data-hover-float]'
 const PRESSED = 0.98
 
 interface Pressed {
@@ -209,9 +216,10 @@ function sink(el: HTMLElement) {
   if (pressed?.el === el) return
   release()
   if (!motionAllowed() || typeof el.animate !== 'function') return
-  if (el.matches(':disabled, [aria-disabled="true"]')) return
-  // An element that is placed or turned by its own transform keeps it: scaling over it would move it.
-  if (!el.style.transform && getComputedStyle(el).transform !== 'none') return
+  if (el.matches(':disabled, [aria-disabled="true"]') || el.matches(PRESS_SKIP)) return
+  // An element that is placed, turned or lifted by its own transform keeps it: scaling over it would move it. (The only
+  // inline transform this writes is the held scale.)
+  if (el.style.transform !== `scale(${PRESSED})` && getComputedStyle(el).transform !== 'none') return
   const spring = springOf(el)
   pressed = { el, spring }
   el.style.transform = `scale(${PRESSED})`
