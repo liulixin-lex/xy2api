@@ -525,7 +525,7 @@ import { RECENT_DIMS } from '@/components/admin/account/table/accountRecent'
 import { lastUsedAge } from '@/components/admin/account/table/accountTime'
 import { rateTierClass } from '@/utils/rateTier'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
-import { vTip } from '@/utils/tip'
+import { hideTip, vTip } from '@/utils/tip'
 import { getAccountPlanType, getAntigravityTier, getOpenAIAuthMode, getOpenAICompactMeta, getOpenAICompactTitle } from './accountRowMeta'
 
 const IQCheckResultsModal = defineLazyComponent(() => import('@/components/admin/account/IQCheckResultsModal.vue'))
@@ -698,16 +698,26 @@ const closeDrawerThen = (next: () => void) => {
   drawer.open = false
   next()
 }
-/** A click on a control in a row (a switch, a pill, a button, a check box) is that control's, not the row's. */
+/**
+ * A click on a control in a row (a switch, a pill, a button, a check box) is that control's, not the row's. So is a
+ * click, tap or key on a value with details (Astra round-10 review #2): it shows its tip card, and the drawer opening
+ * over it hid the card. Those triggers carry `data-stop` while they have details to show (the upstream balance and
+ * rate, today's stats, the usage windows, the recent status); the shared empty cell's "—" with a reason
+ * (CellEmpty, `.cell-empty--why`) tells its reason the same way. A cell's blank part, or a value with nothing more to
+ * tell, still opens the drawer.
+ */
+const ROW_CONTROLS = 'button, a, input, label, select, textarea, [role="switch"], [role="button"], [data-stop], .cell-empty--why'
 let rowClickOnControl = false
 const noteRowClickTarget = (event: MouseEvent) => {
   const target = event.target as Element | null
-  rowClickOnControl = !!target?.closest('button, a, input, label, select, textarea, [role="switch"], [role="button"], [data-stop], .recent')
+  rowClickOnControl = !!target?.closest(ROW_CONTROLS)
 }
 const onRowClick = (row: LiveAccount) => {
   const onControl = rowClickOnControl
   rowClickOnControl = false
   if (onControl || (window.getSelection()?.toString() ?? '') !== '') return
+  // The drawer opens over the row: a tip the same press brought up (the name's, on a tap) goes, not left on top of it.
+  hideTip()
   openDrawer(row)
 }
 const changesText = (n: string) => t('common.pendingChanges.changes', { n })

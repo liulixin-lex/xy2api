@@ -2,6 +2,7 @@
   <div
     class="today sq-focus"
     :tabindex="known ? 0 : undefined"
+    :data-stop="known ? '' : undefined"
     v-tip="tipCard"
     data-test="account-today"
     @click="known && showTipNow($event.currentTarget)"
