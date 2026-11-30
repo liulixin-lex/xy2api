@@ -6,7 +6,7 @@
     @close="$emit('close')"
   >
     <!-- The primary model's checks in full (the card shows the newest that fit): the same strip, all of them. -->
-    <MonitorTimeline v-if="timeline" class="md-hist" fit="all" :buckets="timeline" :countdown-seconds="countdownSeconds ?? 0" />
+    <MonitorTimeline v-if="timeline" class="md-hist" :buckets="timeline" :countdown-seconds="countdownSeconds ?? 0" />
     <div v-if="loading" class="md-state">
       {{ t('common.loading') }}
     </div>

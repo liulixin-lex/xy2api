@@ -11,13 +11,13 @@ import MonitorCard from '../monitor/MonitorCard.vue'
 import MonitorCardGrid from '../monitor/MonitorCardGrid.vue'
 import MonitorFigures from '../monitor/MonitorFigures.vue'
 import MonitorTimeline from '../monitor/MonitorTimeline.vue'
-import { STRIP_BLOCK, stripCapacity } from '../monitor/monitorStrip'
 
 /*
  * Round 11, third wave (P4): the channel status after the owner's third reference. Provider headings in capitals with
  * a count block; cards in three bands (head, three readings, last checks) under fine rules; the readings as small
- * capital words over large code-face figures, the health figure bright; the last checks as wide blocks, as many as fit
- * at 12px or more with a 4px gap, the title counting them, PAST and NOW under the ends; the detail shows all of them.
+ * capital words over large code-face figures, the health figure bright; the last checks as blocks, PAST and NOW under
+ * the ends. The owner then asked for the record to keep counting sixty checks, the blocks thinner: every strip (card,
+ * detail, admin drawer) shows all sixty, narrowing to fit.
  */
 
 const mocks = vi.hoisted(() => ({ status: vi.fn(async () => ({ id: 1, name: 'x', provider: 'openai', group_name: '', models: [] })), showError: vi.fn() }))
@@ -77,42 +77,26 @@ function withWidth<T>(width: number, run: () => T): T {
   }
 }
 
-describe('probe record blocks: as many as fit at the least block width', () => {
-  it('counts the blocks a width holds at 12px and a 4px gap, never more than the length nor fewer than one', () => {
-    expect(STRIP_BLOCK).toEqual({ min: 12, gap: 4 })
-    expect(stripCapacity(300, 60)).toBe(19) // 19 × 12 + 18 × 4 = 300
-    expect(stripCapacity(299, 60)).toBe(18)
-    expect(stripCapacity(2000, 60)).toBe(60)
-    expect(stripCapacity(5, 60)).toBe(1)
-    expect(stripCapacity(0, 60)).toBe(60) // not laid out yet: the whole length
-  })
-
-  it('shows on a card the newest checks that fit, the title counting the blocks shown', async () => {
+describe('probe record blocks: all sixty checks on every strip', () => {
+  it('shows a narrow card all sixty checks, the newest on the right, the title counting them', async () => {
     const wrapper = withWidth(300, () =>
       mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(60, (i) => (i === 0 ? 'failed' : 'operational')) } })
     )
     await nextTick()
     const bars = wrapper.findAll('.mc-tl__bar')
-    expect(bars).toHaveLength(19)
-    expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 19')
-    expect(bars[18].attributes('data-state')).toBe('err') // the newest, on the right
-    expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:19')
-    expect(wrapper.get('[data-testid="monitor-strip"]').attributes('aria-valuemax')).toBe('19')
+    expect(bars).toHaveLength(60)
+    expect(wrapper.get('.mc-tl__bars').attributes('style')).toContain('--n: 60')
+    expect(bars[59].attributes('data-state')).toBe('err') // the newest, on the right
+    expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:60')
+    expect(wrapper.get('[data-testid="monitor-strip"]').attributes('aria-valuemax')).toBe('60')
   })
 
-  it('counts in the title the real checks shown, not the slots not yet checked', async () => {
+  it('counts in the title the real checks, not the slots not yet checked', async () => {
     const wrapper = withWidth(300, () => mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(7) } }))
     await nextTick()
-    expect(wrapper.findAll('.mc-tl__bar')).toHaveLength(19)
-    expect(wrapper.findAll('.mc-tl__bar[data-state="none"]')).toHaveLength(12)
-    expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:7')
-  })
-
-  it('shows every check in the detail whatever the width, the gap narrowing instead', () => {
-    const wrapper = withWidth(300, () => mount(MonitorTimeline, { props: { countdownSeconds: 9, fit: 'all', buckets: checks(60) } }))
     expect(wrapper.findAll('.mc-tl__bar')).toHaveLength(60)
-    expect(wrapper.attributes('data-fit')).toBe('all')
-    expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:60')
+    expect(wrapper.findAll('.mc-tl__bar[data-state="none"]')).toHaveLength(53)
+    expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:7')
   })
 
   it('writes PAST and NOW under the two ends, and not over a paused strip', () => {
@@ -122,9 +106,9 @@ describe('probe record blocks: as many as fit at the least block width', () => {
     expect(mount(MonitorTimeline, { props: { countdownSeconds: 9, maintenance: true } }).find('.mc-tl__ends').exists()).toBe(false)
   })
 
-  it('draws the blocks with the probe radius, 4px apart, the head and the ends in small capitals', () => {
-    expect(rule('.mc-tl__bar')).toMatch(/border-radius: var\(--r-probe, 2px\)/)
-    expect(rule('.mc-tl__bars')).toMatch(/gap: 4px/)
+  it('draws thin square-cornered blocks 2px apart at most, the head and the ends in small capitals', () => {
+    expect(rule('.mc-tl__bar')).toMatch(/border-radius: 1px/)
+    expect(rule('.mc-tl__bars')).toMatch(/gap: min\(2px, 0\.45cqi\)/)
     expect(rule('.mc-tl__head')).toMatch(/text-transform: uppercase/)
     // the count and the countdown in one face (a second face put their text bottoms 1px apart, detect-align)
     const wrapper = mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(3) } })
@@ -218,7 +202,7 @@ describe('provider heading: the name in capitals and how many in a small block',
   })
 })
 
-describe('the detail: every check, the card showing only the newest that fit', () => {
+describe('the detail: every check, as on the card', () => {
   it('shows the card’s full sixty checks over the models when it has them, none without', () => {
     const open = (timeline: MonitorTimelinePoint[] | null) =>
       withWidth(300, () =>
@@ -228,7 +212,6 @@ describe('the detail: every check, the card showing only the newest that fit', (
         })
       )
     const strip = open(checks(60)).get('.md-hist')
-    expect(strip.attributes('data-fit')).toBe('all')
     expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
     expect(open(null).find('.md-hist').exists()).toBe(false)
   })

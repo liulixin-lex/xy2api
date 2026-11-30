@@ -83,7 +83,6 @@ describe('MonitorDrawer', () => {
     await flushPromises()
     expect(head.get('[data-testid="monitor-ping"]').text()).toBe('420ms')
     const strip = head.get('[data-test="monitor-drawer-history"]')
-    expect(strip.attributes('data-fit')).toBe('all')
     expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
     // whether it runs moved from the old head into the settings list
     expect(wrapper.get('.ld-kv').text()).toContain('admin.channelMonitor.columns.enabled')

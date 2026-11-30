@@ -1,13 +1,13 @@
 <template>
-  <span ref="root" class="mc-tl" :data-fit="fit">
+  <span class="mc-tl">
     <span class="mc-tl__head">
       <span>{{ t('monitorCommon.history60pts', { n: recorded }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
       <span class="mc-tl__next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
     <!-- The last checks, oldest on the left: one block each, its state twice over, in its colour and its height (ok
-         full, slow three fifths, failed a third; a slot not yet checked a very pale full block). A card shows the newest
-         that fit at the least block width, the detail all of them. One stop for the keyboard: ←/→ (Home, End) walk the
+         full, slow three fifths, failed a third; a slot not yet checked a very pale full block). Every strip shows all
+         the checks (the API's 60), the blocks narrowing to fit. One stop for the keyboard: ←/→ (Home, End) walk the
          checks; a hover, a tap or the walk reads the one under it (time, state, latency) in the shared tip card. -->
     <span
       v-else
@@ -47,13 +47,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitorTimelinePoint } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { MONITOR_FILL, monitorBand, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
 import { vTip, showTipNow, type TipCard, type TipTone } from '@/utils/tip'
-import { monitorStrip, stripCapacity, watchStripWidth, type StripBar } from './monitorStrip'
+import { monitorStrip, type StripBar } from './monitorStrip'
 
 const props = withDefaults(defineProps<{
   buckets?: MonitorTimelinePoint[]
@@ -63,41 +63,22 @@ const props = withDefaults(defineProps<{
   maintenance?: boolean
   /** A short word after the count (the extra models). */
   note?: string
-  /**
-   * recent: the newest checks that fit at the least block width (a card; the count in the title is the count shown).
-   * all: every one of `length`, the blocks narrowing to fit (the detail dialog, the admin drawer).
-   */
-  fit?: 'recent' | 'all'
 }>(), {
   buckets: () => [],
   length: 60,
   maintenance: false,
   note: '',
-  fit: 'recent',
 })
 
 const { t, locale } = useI18n()
 const { statusLabel, formatLatency, formatRelativeTime } = useChannelMonitorFormat()
 
-const root = ref<HTMLElement | null>(null)
 const strip = ref<HTMLElement | null>(null)
 /** The check being read (an index into bars), -1 when none. */
 const active = ref(-1)
 
-/** The strip's width once laid out (0 before, and in tests: then the whole length shows). */
-const width = ref(0)
-let unwatch: (() => void) | null = null
-onMounted(() => {
-  if (props.fit !== 'recent' || !root.value) return
-  width.value = root.value.clientWidth
-  unwatch = watchStripWidth(root.value, (w) => (width.value = w))
-})
-onBeforeUnmount(() => unwatch?.())
-
-/** How many checks show: all of them in the detail, on a card as many as fit. */
-const shown = computed(() => (props.fit === 'all' ? props.length : stripCapacity(width.value, props.length)))
-// A narrower strip drops the oldest: whatever was being read is no longer where it was.
-watch(shown, () => (active.value = -1))
+/** How many slots show: always every one of `length` (the owner: the record counts sixty checks; thinner blocks). */
+const shown = computed(() => props.length)
 
 const bars = computed<(StripBar & { fill: string })[]>(() =>
   monitorStrip(props.buckets, shown.value).map((b) => ({ ...b, fill: MONITOR_FILL[b.band] }))

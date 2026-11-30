@@ -89,15 +89,14 @@ describe('MonitorTimeline (round 11): the last checks as blocks in the probe col
 
   // Round 11, the owner's third reference: wide blocks with a small radius and a 4px gap (the card counts how many fit
   // at 12px or more); the detail's full strip narrows the gap first.
-  it('draws the blocks 28px high with the probe radius and a 4px gap, narrower in the full detail strip', () => {
+  it('draws sixty blocks 28px high, square-cornered, 2px apart at most', () => {
     const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../monitor/monitorDesk.css'), 'utf8')
     const bars = /\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]
     const bar = /\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]
     expect(bars).toMatch(/grid-template-columns: repeat\(var\(--n, 60\), minmax\(0, 1fr\)\)/)
-    expect(bars).toMatch(/gap: 4px/)
+    expect(bars).toMatch(/gap: min\(2px, 0\.45cqi\)/)
     expect(bars).toMatch(/height: 28px/)
-    expect(bar).toMatch(/border-radius: var\(--r-probe, 2px\)/)
-    expect(/\.mc-tl\[data-fit='all'\] \.mc-tl__bars \{([^}]*)\}/.exec(css)![1]).toMatch(/gap: min\(4px, 0\.45cqi\)/)
+    expect(bar).toMatch(/border-radius: 1px/)
     // the head's two words are in two faces (UI and numbers): one baseline, not two tops (A0 detect-align, 1px)
     expect(/\.mc-tl__head \{([^}]*)\}/.exec(css)![1]).toMatch(/align-items: baseline/)
   })

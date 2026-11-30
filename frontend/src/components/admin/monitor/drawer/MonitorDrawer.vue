@@ -26,7 +26,7 @@
           :latency-ms="monitor.primary_latency_ms"
           :ping-ms="latestPing"
         />
-        <MonitorTimeline class="md-tl" fit="all" :buckets="history" :countdown-seconds="countdown" :length="HISTORY_LENGTH" data-test="monitor-drawer-history" />
+        <MonitorTimeline class="md-tl" :buckets="history" :countdown-seconds="countdown" :length="HISTORY_LENGTH" data-test="monitor-drawer-history" />
       </div>
       <p v-if="monitor.api_key_decrypt_failed" class="ld-dnote ld-err">{{ t('admin.channelMonitor.apiKeyDecryptFailed') }}</p>
     </template>

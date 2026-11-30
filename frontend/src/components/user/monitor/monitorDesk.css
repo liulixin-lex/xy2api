@@ -297,8 +297,8 @@
 .mc-tl__next {
   font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
 }
-/* One column per check shown (--n): on a card the newest that fit at 12px or more with a 4px gap (MonitorTimeline
-   counts them, monitorStrip's STRIP_BLOCK), in the detail all of them, the gap narrowing first. A check's state is
+/* One column per check (--n, the API's 60) on every strip: the blocks narrow to fit, the 2px gap narrowing first on a
+   narrow card, the corners square (1px) so a thin block stays a bar, not a pill. A check's state is
    its colour (--probe-*) and its height: ok the full 28px, slow 60%, failed 35%, a slot not yet checked a very pale
    full block. The strip sits above the card's button: a hover, a tap or the arrow keys read one check. */
 .mc-tl__bars {
@@ -308,13 +308,10 @@
   grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
   height: 28px;
   align-items: end;
-  gap: 4px;
+  gap: min(2px, 0.45cqi);
   border-radius: 2px;
   outline: none;
   touch-action: pan-y;
-}
-.mc-tl[data-fit='all'] .mc-tl__bars {
-  gap: min(4px, 0.45cqi);
 }
 .mc-tl__bars:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -323,7 +320,7 @@
 .mc-tl__bar {
   min-width: 0;
   height: 100%;
-  border-radius: var(--r-probe, 2px);
+  border-radius: 1px;
   transition: opacity var(--motion-fast) var(--ease-out);
 }
 .mc-tl__bar[data-state='warn'] { height: 60%; }
