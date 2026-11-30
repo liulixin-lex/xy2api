@@ -11,13 +11,7 @@ input { font: inherit; color: inherit; }
 :focus-visible { outline-color: var(--focus-ring); }
 ::selection { background: color-mix(in oklab, var(--accent) 22%, transparent); }
 
-/* 主题切换：只在 theme-anim 期间过渡颜色 */
-html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after {
-  transition-property: color, background-color, border-color, fill, stroke, stop-color, box-shadow, outline-color !important;
-  transition-duration: var(--theme-dur) !important;
-  transition-timing-function: ease !important;
-  transition-delay: 0s !important;
-}
+/* The selected appearance control carries the feedback. Recolour the page once. */
 /* 截图与关闭动效：一律不动 */
 :root[data-static] *, :root[data-static] *::before, :root[data-static] *::after,
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after {

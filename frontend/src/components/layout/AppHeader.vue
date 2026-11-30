@@ -80,7 +80,6 @@
       </button>
       <div v-if="!phone" ref="bulkInBar" class="cbar__bulk" aria-live="polite" :inert="!state.bulk || undefined"></div>
       <span class="cbar__progress" aria-hidden="true"></span>
-      <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
 
     <div ref="tbarRef" class="tbar header-tools" role="toolbar" :aria-label="t('nav.tools')">
@@ -183,7 +182,7 @@
         v-if="user"
         ref="userMenuButtonRef"
         type="button"
-        class="tool tool--avatar"
+        class="tool tool--avatar header-hit"
         :class="{ 'm-unread': phone && unreadNotice }"
         :aria-label="t('common.userMenu')"
         :aria-expanded="dropdownOpen ? 'true' : 'false'"
@@ -298,7 +297,6 @@
           </button>
         </div>
       </UiPopover>
-      <i class="fx-optic" aria-hidden="true"><i class="fx-optic__spec"></i><i class="fx-optic__glint"></i><i class="fx-sheen__band"></i></i>
     </div>
     <!-- Too narrow for the title beside the tools (a phone, a long English title): the whole title on its own row. -->
     <h1
@@ -345,7 +343,6 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { vTip } from '@/utils/tip'
-import { bindGlint, sheen, watchLens } from '@/utils/liquidGlass'
 import { createShellBar, SHELL_BAR_KEY } from './shellBar'
 import { RELAYOUT_EVENT } from './shellLayout'
 import { usePhoneShell, useUnreadNotice } from './phoneShell'
@@ -609,32 +606,47 @@ const fitClasses = computed(() => steps.value[Math.min(fitLevel.value, steps.val
 const titleRow = computed(() => fitClasses.value.includes('fit-title'))
 const wrapped = computed(() => fitClasses.value.includes('fit-wrap'))
 let fitFrame = 0
+/** Whether the next fit starts over from the unfolded bar (its content or size changed), or only checks the level it is at. */
+let fitFull = false
 async function fit() {
   fitFrame = 0
+  const full = fitFull
+  fitFull = false
   const main = mainRef.value
   if (!main) return
   // Open on a phone the bar wraps and holds everything: keep the folded level it had.
   if (phone.value && barOpen.value) return
   // The filter chips shrink inside the bar and clip rather than push it wider: a clipped chip does not fit either.
   const filters = targets.filters.value
+  const fits = () => main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)
   const list = steps.value
-  for (let level = 0; level < list.length; level++) {
+  let from = 0
+  if (!full) {
+    // A refresh (a new time in the same stamp, the ring starting over) changes no width: the bar keeps its level while
+    // it still fits, one measure. Starting over from the unfolded bar laid the page out once per level, on every table
+    // page and every auto-refresh: 140ms with 4x CPU on the user usage page's page change.
+    from = Math.min(fitLevel.value, list.length - 1)
+    if (fits()) return
+    from++
+  }
+  for (let level = from; level < list.length; level++) {
     fitLevel.value = level
     await nextTick()
-    if (main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)) return
+    if (fits()) return
   }
 }
-const fitSoon = () => {
+/** `full` (the default, also for observers' callbacks): start over from the unfolded bar. */
+const fitSoon = (full: unknown = true) => {
+  fitFull = fitFull || full !== false
   if (!fitFrame) fitFrame = requestAnimationFrame(() => void fit())
 }
-watch(() => [title.value, state.stamp?.time, !!state.refresh, state.revision, state.slots.scope, state.slots.filters, state.slots.actions], fitSoon)
-
-/* ---- The bulk bar: a sheen across the glass as it comes in ---- */
 watch(
-  () => state.bulk,
-  (on) => {
-    if (on && cbarRef.value) sheen(cbarRef.value)
-  }
+  () => [title.value, state.stamp?.label, state.stamp?.tone, !!state.stamp, !!state.refresh, state.slots.scope, state.slots.filters, state.slots.actions],
+  () => fitSoon(true)
+)
+watch(
+  () => [state.stamp?.time, state.revision],
+  () => fitSoon(false)
 )
 
 /** Esc clears the selection only once nothing is open over the page: the first Esc is the top layer's (a dialog opened
@@ -644,7 +656,6 @@ function onKeydown(e: KeyboardEvent) {
   state.onBulkClear()
 }
 
-const cleanups: Array<() => void> = []
 let resizeObserver: ResizeObserver | null = null
 let chipObserver: MutationObserver | null = null
 
@@ -666,10 +677,6 @@ onMounted(() => {
     barsObserver = new ResizeObserver(publishBarsHeight)
     barsObserver.observe(barsRef.value)
   }
-  for (const [bar, kind] of [[cbarRef.value, 'bar'], [tbarRef.value, 'bar']] as const) {
-    if (!bar) continue
-    cleanups.push(watchLens(bar, kind), bindGlint(bar))
-  }
   if (typeof ResizeObserver !== 'undefined' && cbarRef.value) {
     resizeObserver = new ResizeObserver(fitSoon)
     resizeObserver.observe(cbarRef.value)
@@ -684,7 +691,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  cleanups.forEach((fn) => fn())
   resizeObserver?.disconnect()
   chipObserver?.disconnect()
   barsObserver?.disconnect()
@@ -697,8 +703,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* Touch (pointer: coarse, mobile list plan): the bar's tools are 40px to hit and 8px apart; the account menu's items
-   40px high and 8px apart. A mouse keeps them as they are. */
+/* Touch (pointer: coarse, mobile list plan): the bar's tools are 40px to hit and 8px apart, the account button too (its
+   28px avatar stays as it is inside; round 11 A0 M-07: it was 36×34 beside 40×40); the account menu's items 40px high
+   and 8px apart. A mouse keeps them as they are. */
 @media (pointer: coarse) {
   .header-tools {
     gap: 8px;

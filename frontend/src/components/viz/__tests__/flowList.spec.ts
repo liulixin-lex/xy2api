@@ -134,5 +134,22 @@ describe('FlowList', () => {
     await w.get('.mrow[data-id="b"]').trigger('click')
     expect(w.emitted('pick')).toHaveLength(1)
   })
-})
 
+  // Round 11 (M): the usage page hands over new row objects with the same texts on every table page; that must not
+  // re-measure the block (a forced layout of the page, 220ms with 4x CPU). New texts still refit, after the patch.
+  it('refits only when a row text changes, not for new row objects with the same texts', async () => {
+    const w = mountList()
+    await nextTick()
+    const host = w.element.parentElement as HTMLElement
+    const reads = vi.fn(() => 400)
+    Object.defineProperty(host, 'clientWidth', { configurable: true, get: reads })
+    await w.setProps({ rows: rows.map((r) => ({ ...r, share: r.share })) })
+    await nextTick()
+    expect(reads).not.toHaveBeenCalled()
+    await w.setProps({ rows: rows.map((r, i) => (i === 0 ? { ...r, meta: '请求 41,091 · 实收 $1.25K' } : r)) })
+    await nextTick()
+    expect(reads).toHaveBeenCalled()
+    // measured with the new text already in the DOM
+    expect(w.text()).toContain('41,091')
+  })
+})

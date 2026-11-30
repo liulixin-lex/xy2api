@@ -446,3 +446,34 @@ describe('shared crosshair', () => {
     vi.useRealTimers()
   })
 })
+
+// Round 11 (M): the document's duration tokens are read once per motion setting, not on every chart update (each read
+// forced a page-wide style recalc right after a click).
+describe('cssMs', () => {
+  it('reads a document token once per motion setting, and an element token every time', async () => {
+    const { cssMs, resetCssMsForTests } = await import('../core/motion')
+    resetCssMsForTests()
+    const root = document.documentElement
+    root.style.setProperty('--motion-slow', '420ms')
+    const spy = vi.spyOn(window, 'getComputedStyle')
+    expect(cssMs('--motion-slow', 1)).toBe(420)
+    expect(cssMs('--motion-slow', 1)).toBe(420)
+    expect(spy).toHaveBeenCalledTimes(1)
+    root.dataset.motion = 'reduce'
+    root.style.setProperty('--motion-slow', '0ms')
+    expect(cssMs('--motion-slow', 1)).toBe(0)
+    expect(spy).toHaveBeenCalledTimes(2)
+    const el = document.createElement('div')
+    el.style.setProperty('--motion-fade', '0.2s')
+    document.body.appendChild(el)
+    expect(cssMs('--motion-fade', 1, el)).toBe(200)
+    expect(cssMs('--motion-fade', 1, el)).toBe(200)
+    expect(spy).toHaveBeenCalledTimes(4)
+    expect(cssMs('--unset-token', 77)).toBe(77)
+    spy.mockRestore()
+    delete root.dataset.motion
+    root.style.removeProperty('--motion-slow')
+    el.remove()
+    resetCssMsForTests()
+  })
+})

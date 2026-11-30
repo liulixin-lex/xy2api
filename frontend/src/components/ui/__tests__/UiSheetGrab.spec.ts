@@ -139,3 +139,68 @@ describe('shouldCloseSheet', () => {
     expect(shouldCloseSheet(0, 10, 400)).toBe(false)
   })
 })
+
+describe('the release hands the finger to a spring', () => {
+  type Run = { frames: Keyframe[]; timing: KeyframeAnimationOptions; anim: { cancel: () => void; onfinish: null | (() => void) } }
+  async function rig() {
+    document.documentElement.dataset.motion = 'full'
+    const s = await setup()
+    const runs: Run[] = []
+    s.sheet.animate = ((frames: Keyframe[], timing: KeyframeAnimationOptions) => {
+      const anim = { cancel: vi.fn(), onfinish: null }
+      runs.push({ frames, timing, anim })
+      return anim
+    }) as unknown as HTMLElement['animate']
+    return { ...s, runs }
+  }
+  const yOf = (f: Keyframe) => Number(/translateY\(([-\d.e]+)px\)/.exec(String(f.transform))?.[1])
+  afterEach(() => {
+    delete document.documentElement.dataset.motion
+    vi.restoreAllMocks()
+  })
+
+  it('a flick carries the sheet on down and out at its speed, opaque, held there until done', async () => {
+    const { sheet, w, grab, runs } = await rig()
+    const now = vi.spyOn(performance, 'now')
+    now.mockReturnValue(0)
+    pointer(grab, 'pointerdown', 100)
+    now.mockReturnValue(40)
+    pointer(grab, 'pointermove', 160)
+    now.mockReturnValue(80)
+    pointer(grab, 'pointermove', 220)
+    pointer(grab, 'pointerup', 220)
+    expect(w.emitted('close')).toHaveLength(1)
+    expect(runs).toHaveLength(1)
+    const { frames, timing, anim } = runs[0]
+    expect(yOf(frames[0])).toBe(120)
+    expect(yOf(frames.at(-1)!)).toBe(424)
+    expect(frames.every((f) => f.opacity === 1)).toBe(true)
+    expect(timing.fill).toBe('forwards')
+    // 1.5 px/ms down: the second frame is already ~12px further, not starting from rest
+    expect(yOf(frames[1]) - yOf(frames[0])).toBeGreaterThan(9)
+    expect(sheet.classList.contains('is-dragging')).toBe(true)
+    anim.onfinish?.()
+    expect(anim.cancel).toHaveBeenCalled()
+    expect(sheet.classList.contains('is-dragging')).toBe(false)
+  })
+
+  it('a short pull springs back up from where the finger left it', async () => {
+    const { sheet, w, grab, runs } = await rig()
+    const now = vi.spyOn(performance, 'now')
+    now.mockReturnValue(0)
+    pointer(grab, 'pointerdown', 100)
+    now.mockReturnValue(500)
+    pointer(grab, 'pointermove', 140)
+    now.mockReturnValue(1000)
+    pointer(grab, 'pointerup', 140)
+    expect(w.emitted('close')).toBeUndefined()
+    expect(runs).toHaveLength(1)
+    expect(yOf(runs[0].frames[0])).toBe(40)
+    expect(yOf(runs[0].frames.at(-1)!)).toBe(0)
+    expect(runs[0].timing.fill).toBe('none')
+    expect(sheet.style.transform).toBe('')
+    expect(sheet.classList.contains('is-dragging')).toBe(true)
+    runs[0].anim.onfinish?.()
+    expect(sheet.classList.contains('is-dragging')).toBe(false)
+  })
+})

@@ -169,10 +169,10 @@ describe('UiSegmented · thumb', () => {
     await radios(w)[1].trigger('click')
     await frame()
     expect(animate).toHaveBeenCalledTimes(1)
-    expect(animate.mock.calls[0]).toEqual([
-      [{ transform: 'translateX(0px) scaleX(1)' }, { transform: 'translateX(60px) scaleX(1)' }],
-      expect.objectContaining({ duration: 220 })
-    ])
+    const [frames, timing] = animate.mock.calls[0] as [Keyframe[], KeyframeAnimationOptions]
+    expect(frames[0].transform).toBe('translateX(0px) scaleX(1)')
+    expect(frames.at(-1)?.transform).toBe('translateX(60px) scaleX(1)')
+    expect(timing.duration).toBe(240)
 
     html.dataset.motion = 'reduce'
     await radios(w)[0].trigger('click')

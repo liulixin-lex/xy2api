@@ -11,6 +11,9 @@ function getTooltipElement(): HTMLDivElement {
   return tooltip
 }
 
+/** The bubble leaves through a short transition (round 11): it is display: none once that has run. */
+const leaveDone = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0))))
+
 describe('HelpTooltip', () => {
   afterEach(() => {
     document.body.innerHTML = ''
@@ -35,6 +38,7 @@ describe('HelpTooltip', () => {
 
     await trigger.trigger('mouseleave')
     await nextTick()
+    await leaveDone()
     expect(tooltip.style.display).toBe('none')
 
     wrapper.unmount()
@@ -65,6 +69,7 @@ describe('HelpTooltip', () => {
 
     tooltip.dispatchEvent(new MouseEvent('mouseleave', { relatedTarget: null }))
     await nextTick()
+    await leaveDone()
     expect(tooltip.style.display).toBe('none')
 
     wrapper.unmount()
@@ -95,6 +100,7 @@ describe('HelpTooltip', () => {
     }
     closeButton.click()
     await nextTick()
+    await leaveDone()
     expect(tooltip.style.display).toBe('none')
 
     await trigger.trigger('click')
@@ -103,8 +109,24 @@ describe('HelpTooltip', () => {
 
     document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await nextTick()
+    await leaveDone()
     expect(tooltip.style.display).toBe('none')
 
+    wrapper.unmount()
+  })
+
+  it('fades out through a leave transition instead of vanishing (round 11)', async () => {
+    const wrapper = mount(HelpTooltip, { attachTo: document.body, props: { content: 'details' } })
+    const trigger = wrapper.get('.group')
+    const tooltip = getTooltipElement()
+    await trigger.trigger('mouseenter')
+    await nextTick()
+    await trigger.trigger('mouseleave')
+    await nextTick()
+    expect(tooltip.classList.contains('help-tip-leave-active')).toBe(true)
+    expect(tooltip.style.display).not.toBe('none')
+    await leaveDone()
+    expect(tooltip.style.display).toBe('none')
     wrapper.unmount()
   })
 })

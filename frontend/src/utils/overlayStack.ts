@@ -1,8 +1,8 @@
 // Open dialogs, drawers and popovers, in opening order (design spec 0.2).
 // - A newly opened (or reused) layer is drawn above every open one, so the layer on top on screen is the one that
 //   owns focus and Escape.
-// - Below the topmost modal layer, the page (#app) and every lower layer are inert; the body is scroll-locked while
-//   a modal layer is open. Non-modal layers (popovers) neither lock nor make anything inert.
+// - Below the topmost modal layer, the page (#app) and every lower layer are inert (the page once the layer's entrance
+//   has played, see setPageInert); the body is scroll-locked while a modal layer is open. Non-modal layers (popovers) neither lock nor make anything inert.
 // - When the top layer closes, focus goes to: its opener if still usable in the new top layer (or in the page when
 //   no layer is left); else the element with the same data-* attributes there; else the new top layer's panel;
 //   with no layer left, the element that opened the first layer from the page. A layer reused from inside itself
@@ -138,10 +138,13 @@ function settleFocus(closed: Layer, page: FocusRef | null) {
   stopSettling?.()
   if (typeof MutationObserver === 'undefined') return
   const top = layers[layers.length - 1]
+  const leaving = closed.root()
   const retry = () => {
     if (layers[layers.length - 1] !== top) return stop()
     const active = document.activeElement
-    if (active && active !== document.body && active.isConnected) return
+    // Focus still in the layer that is leaving (its exit is playing) is lost too: the page it returns to may only now
+    // have stopped being inert (setPageInert).
+    if (active && active !== document.body && active.isConnected && !leaving?.contains(active)) return
     focusTarget(closed, page)?.focus({ preventScroll: true })
   }
   const observer = new MutationObserver(retry)
@@ -168,9 +171,54 @@ export function syncOverlays() {
     const root = layer.root()
     if (root) root.inert = index < topModal
   })
-  const app = document.getElementById('app')
-  if (app) app.inert = topModal >= 0
+  setPageInert(topModal >= 0)
   document.body.classList.toggle('modal-open', topModal >= 0)
+}
+
+/*
+ * The page under a modal layer (round 11, M). Turning #app inert, or back, restyles every element in it: measured on
+ * the production build with 4x CPU, 196–282ms on the usage page (9.8k elements) and 63–80ms on the accounts page,
+ * about a quarter of that unthrottled. Done in the click's own frame it held up the layer's entrance, or its exit.
+ * - Opening: while the entrance plays the layer already holds the page off (its scrim takes the pointer, its Tab trap
+ *   the keyboard, aria-modal the reader), so the page turns inert once the entrance is over (PAGE_INERT_DELAY_MS).
+ * - Closing: the page stops being inert two frames later, once the exit has started on the compositor (it keeps
+ *   playing through the restyle). Focus goes back to the opener as soon as it can take it: closeOverlay's settleFocus
+ *   watches the `inert` attribute and moves focus then.
+ * With reduced motion, or where nothing animates, both happen at once.
+ */
+export const PAGE_INERT_DELAY_MS = 320
+let pageInertTimer: ReturnType<typeof setTimeout> | undefined
+let pageReleaseFrame = 0
+
+function setPageInert(on: boolean) {
+  const app = document.getElementById('app')
+  clearTimeout(pageInertTimer)
+  pageInertTimer = undefined
+  if (pageReleaseFrame) cancelAnimationFrame(pageReleaseFrame)
+  pageReleaseFrame = 0
+  if (!app || !!app.inert === on) return
+  const animated =
+    typeof app.animate === 'function' &&
+    typeof requestAnimationFrame === 'function' &&
+    document.documentElement.dataset.motion !== 'reduce' &&
+    !document.documentElement.hasAttribute('data-static')
+  if (!animated) {
+    app.inert = on
+    return
+  }
+  if (on) {
+    pageInertTimer = setTimeout(() => {
+      pageInertTimer = undefined
+      if (layers.some((layer) => layer.modal)) app.inert = true
+    }, PAGE_INERT_DELAY_MS)
+    return
+  }
+  pageReleaseFrame = requestAnimationFrame(() => {
+    pageReleaseFrame = requestAnimationFrame(() => {
+      pageReleaseFrame = 0
+      if (!layers.some((layer) => layer.modal)) app.inert = false
+    })
+  })
 }
 
 /**

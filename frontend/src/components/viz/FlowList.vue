@@ -220,7 +220,15 @@ const refit = () => {
   void fit()
 }
 
-watch(() => props.rows, refit, { deep: true })
+// Only what sets a row's width refits (round 11, M): the texts, the glyph at the end and the second action. A parent
+// handing over new row objects with the same texts (the usage page does on every table page, sort and refresh) used
+// to re-measure the block, from a pre-flush watcher that forced a layout of the page before it was patched: 77ms of
+// script and 220ms of layout with 4x CPU on one page change. The fit runs after the patch, in the same tick, so the
+// new texts are never painted unfitted.
+const textOf = (r: FlowRow) =>
+  [r.name, r.value, r.meta ?? '', (r.metaAlts ?? []).join('\u0001'), r.pct ?? '', r.act ?? '', r.icon ?? '', r.aux?.label ?? ''].join('\u0002')
+const texts = computed(() => props.rows.map(textOf).join('\u0003'))
+watch(texts, refit, { flush: 'post' })
 watch(rw, () => void fit())
 watch(
   () => props.swapKey,

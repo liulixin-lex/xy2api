@@ -46,7 +46,12 @@ describe('matte content, denser glass (round 11)', () => {
   it('has no refraction, highlight or sheen in the near layer', () => {
     const liquid = strip(theme('fx-liquid'))
     expect(liquid).not.toMatch(/--fx-lens|fx-spec|--fx-sheen|radial-gradient|--btn-secondary-edge/)
-    expect(liquid).toMatch(/\.fx-optic \{ display: none; \}/)
+    // Round 11 wave 2 (M): the optic layer and the scripts drawing lenses into it are gone, not just hidden.
+    for (const file of ['components/layout/AppHeader.vue', 'components/layout/CommandPalette.vue', 'components/ui/UiPopover.vue', 'components/ui/UiSwitch.vue']) {
+      const source = readFileSync(resolve(here, '..', '..', file), 'utf8')
+      expect(source, file).not.toMatch(/fx-optic|liquidGlass|watchLens|bindGlint|sheen\(/)
+    }
+    expect(liquid).not.toMatch(/fx-optic|fx-tfill|fx-klens|fx-ktrack/)
   })
 
   it('keeps frost to the floating bars only, at 96% and 6px', () => {

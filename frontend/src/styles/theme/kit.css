@@ -10,7 +10,8 @@
 .roll .n { display: inline-flex; }
 .roll__ch { display: inline-block; }
 .digit { display: inline-block; height: 1lh; overflow: hidden; vertical-align: bottom; }
-.digit__strip { display: block; transform: translateY(calc(var(--d, 0) * -10%)); transition: transform var(--motion-roll) var(--ease-out); }
+/* 第十一轮第二波（M）：逐位滚动改走快档弹簧（约 180ms，轻微过冲后停稳，utils/interactionSpring.ts）；不支持 linear() 时退回 400ms ease-out */
+.digit__strip { display: block; transform: translateY(calc(var(--d, 0) * -10%)); transition: transform var(--spring-fast-dur, var(--motion-roll)) var(--spring-fast, var(--ease-out)); }
 .digit__strip > span { display: block; height: 1lh; text-align: center; }
 .roll--instant .digit__strip { transition: none; }
 
@@ -212,19 +213,22 @@
 }
 /* 进出场（时长与缓动见 styles/motion.css）。遮罩的进场时长不短于面板：Vue 以根元素（遮罩）的过渡时长判断结束，遮罩更短
    会提前移除 enter-active，面板动画被截断。 */
-.modal-enter-active { transition: opacity 320ms var(--ease-out-soft); }
-.modal-leave-active { transition: opacity var(--motion-exit) var(--ease-in); }
+/* 第十一轮第二波（M）：面板以标准档弹簧进入（上移 8px、由 .98 放大），快档退出；遮罩 200ms 淡入、140ms 淡出。弹簧由
+   utils/interactionSpring.ts 写在 <html> 上，不支持 linear() 时退回 cubic-bezier。 */
+.modal-enter-active { transition: opacity 240ms var(--ease-out); }
+.modal-leave-active { transition: opacity 150ms var(--ease-in); }
 .modal-enter-from, .modal-leave-to { opacity: 0; }
-.modal-enter-active .modal-content { transition: transform var(--fx-dur-pop, 320ms) var(--fx-ease-pop, var(--ease-out)), opacity var(--motion-base) var(--ease-out-soft); }
-.modal-leave-active .modal-content { transition: transform var(--motion-exit) var(--ease-in), opacity var(--motion-exit) var(--ease-in); }
-.modal-enter-from .modal-content { transform: translate3d(0, 12px, 0) scale(0.97); opacity: 0; }
-.modal-leave-to .modal-content { transform: translate3d(0, 6px, 0) scale(0.985); opacity: 0; }
+.modal-enter-active .modal-content { transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out)), opacity 200ms var(--ease-out); }
+.modal-leave-active .modal-content { transition: transform var(--spring-fast-dur, 150ms) var(--spring-fast, var(--ease-in)), opacity 140ms var(--ease-in); }
+.modal-enter-from .modal-content { transform: translate3d(0, 8px, 0) scale(0.98); opacity: 0; }
+.modal-leave-to .modal-content { transform: translate3d(0, 4px, 0) scale(0.99); opacity: 0; }
 .modal-enter-to .modal-content, .modal-leave-from .modal-content { transform: none; opacity: 1; }
 /* 底部面板（BaseDialog placement="sheet"，手机上的每个对话框）：贴底、整屏宽、只有上角圆（--r-sheet，phone.css），让出 home 指示条；从底边滑上来，
    减少动效时只淡入淡出（motion.css 缩短过渡）。 */
 .modal-overlay--sheet { align-items: flex-end; padding: 0; }
 .modal-content--sheet { width: 100%; max-width: none; max-height: 85dvh; padding-bottom: env(safe-area-inset-bottom); border-bottom-right-radius: 0; border-bottom-left-radius: 0; }
 .modal-enter-from .modal-content--sheet { transform: translate3d(0, 24px, 0); }
+.modal-enter-active .modal-content--sheet { transition: transform var(--spring-soft-dur, 300ms) var(--spring-soft, var(--ease-out)), opacity 200ms var(--ease-out); }
 .modal-leave-to .modal-content--sheet { transform: translate3d(0, 16px, 0); }
 
 /* ---------------------------------------------------------------------
