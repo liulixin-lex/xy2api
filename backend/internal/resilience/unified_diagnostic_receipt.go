@@ -76,8 +76,11 @@ func StartDiagnosticReceiptLoggerFromEnv() func() {
 	go func() {
 		// If the configured logging backend panics, disable this observer only.
 		defer func() {
-			if recover() != nil {
-				stop()
+			defer stop()
+			// Panic reporting uses the same backend; contain a second sink panic.
+			defer func() { _ = recover() }()
+			if panicValue := recover(); panicValue != nil {
+				NoteCollabWorkerPanic(panicValue)
 			}
 		}()
 		for {

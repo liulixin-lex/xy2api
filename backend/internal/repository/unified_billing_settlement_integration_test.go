@@ -16,6 +16,14 @@ import (
 func TestUnifiedBillingMediaTerminalSettlement(t *testing.T) {
 	ctx := t.Context()
 	client := testEntClient(t)
+	cleanup := func(t *testing.T, query string, args ...any) {
+		t.Helper()
+		// t.Context is canceled before cleanup, and settlement commits its own
+		// transactions rather than participating in a test transaction rollback.
+		if _, err := integrationDB.ExecContext(context.Background(), query, args...); err != nil {
+			t.Errorf("clean media billing fixture: %v", err)
+		}
+	}
 	cfg := &config.Config{}
 	cfg.Default.RateMultiplier = 1
 	svc := service.NewOpenAIGatewayService(nil, NewUsageLogRepository(client, integrationDB),
@@ -29,10 +37,19 @@ func TestUnifiedBillingMediaTerminalSettlement(t *testing.T) {
 		SubscriptionType: service.SubscriptionTypeStandard, Status: service.StatusActive, RateMultiplier: 1,
 		ImagePrice2K: &imagePrice, VideoPrice720P: &videoPrice}
 	require.NoError(t, groupRepo.Create(ctx, group))
+	groupID := group.ID
+	t.Cleanup(func() {
+		cleanup(t, "DELETE FROM usage_group_daily_rollups WHERE group_id=$1", groupID)
+		cleanup(t, "DELETE FROM groups WHERE id=$1", groupID)
+	})
 	group, err := groupRepo.GetByID(ctx, group.ID)
 	require.NoError(t, err)
 	account := mustCreateAccount(t, client, &service.Account{Name: "m09-media-" + uuid.NewString(),
 		Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey})
+	t.Cleanup(func() {
+		cleanup(t, "DELETE FROM scheduler_outbox WHERE account_id=$1", account.ID)
+		cleanup(t, "DELETE FROM accounts WHERE id=$1", account.ID)
+	})
 
 	for _, tc := range []struct {
 		mode   string
@@ -45,7 +62,18 @@ func TestUnifiedBillingMediaTerminalSettlement(t *testing.T) {
 		t.Run(tc.mode, func(t *testing.T) {
 			const initial = 10.0
 			user := mustCreateUser(t, client, &service.User{Email: uuid.NewString() + "@example.invalid", PasswordHash: "fixture", Balance: initial})
+			t.Cleanup(func() {
+				cleanup(t, "DELETE FROM usage_dashboard_hourly_users WHERE user_id=$1", user.ID)
+				cleanup(t, "DELETE FROM usage_dashboard_daily_users WHERE user_id=$1", user.ID)
+				cleanup(t, "DELETE FROM users WHERE id=$1", user.ID)
+			})
 			key := mustCreateApiKey(t, client, &service.APIKey{UserID: user.ID, GroupID: &group.ID, Quota: 100})
+			t.Cleanup(func() {
+				for _, table := range []string{"usage_billing_intents", "usage_billing_dedup", "usage_billing_dedup_archive", "usage_logs"} {
+					cleanup(t, "DELETE FROM "+table+" WHERE api_key_id=$1", key.ID)
+				}
+				cleanup(t, "DELETE FROM api_keys WHERE id=$1", key.ID)
+			})
 			key.Group = group
 			requestID := "m09-" + uuid.NewString()
 			if tc.mode == "video" {
@@ -64,8 +92,12 @@ func TestUnifiedBillingMediaTerminalSettlement(t *testing.T) {
 				go func() { <-gate; done <- record(ctx) }()
 			}
 			close(gate)
-			for range workers {
-				require.NoError(t, <-done)
+			var recordErrors [workers]error
+			for i := range workers {
+				recordErrors[i] = <-done
+			}
+			for _, err := range recordErrors {
+				require.NoError(t, err)
 			}
 			// Read the committed balance before injecting a late terminal callback.
 			balance := func() float64 {
