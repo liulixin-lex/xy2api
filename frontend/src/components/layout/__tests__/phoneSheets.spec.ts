@@ -265,7 +265,7 @@ describe('the phone frost budget (theme/phone.css)', async () => {
   }
 
   it('turns the bars and the sticky fog solid, without frost, while the page is under a sheet', () => {
-    expect(rule('#app[inert] :is(.cbar, .tbar)')).toMatch(/--fx-a: 100% !important; --fx-a-edge: 100% !important;/)
+    expect(rule('#app[inert] :is(.cbar, .tbar)')).toMatch(/--bar-bg: var\(--glass-solid\) !important; --glass-bg: var\(--glass-solid\) !important;/)
     expect(rule('#app[inert] :is(.cbar, .tbar)')).toMatch(/backdrop-filter: none !important;/)
     expect(rule('#app[inert] .bars::before')).toMatch(/backdrop-filter: none !important;/)
   })

@@ -84,8 +84,8 @@ describe('round nine: soft, liquid glass', () => {
     expect(drop).not.toMatch(/0 1px 2px/)
   })
 
-  it('the clear secondary button keeps its ring only as a fallback: the liquid layer replaces it', () => {
+  it('the secondary button keeps its clear 1px ring (round 11: the liquid layer no longer softens it)', () => {
     expect(source('style.css')).toMatch(/box-shadow: var\(--btn-secondary-edge, inset 0 0 0 1px var\(--line-strong\)\)/)
-    expect(source('styles/theme/fx-liquid.css')).toMatch(/--btn-secondary-edge:\s*\n\s*inset 0 0 1\.5px 0/)
+    expect(source('styles/theme/fx-liquid.css')).not.toMatch(/--btn-secondary-edge/)
   })
 })

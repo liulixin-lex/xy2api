@@ -88,8 +88,9 @@ describe('the safe areas', async () => {
 
   it('keeps the desktop sidebar and column clear of them too (0 on screens without insets)', () => {
     expect(app).toContain('.sidebar { left: var(--safe-l); }')
-    // --fog-x follows the margin (round 10, T7: the sticky fog is aligned to the viewport by it; scrollRepaint.review10)
-    expect(app).toContain('.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); --fog-x: calc(var(--sidebar-w) + var(--safe-l)); }')
-    expect(app).toContain(':root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); --fog-x: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }')
+    // round 11: the sticky fog is a flat page colour, so nothing aligns to the margin any more (no --fog-x)
+    expect(app).toContain('.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); }')
+    expect(app).toContain(':root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }')
+    expect(app).not.toContain('--fog-x')
   })
 })

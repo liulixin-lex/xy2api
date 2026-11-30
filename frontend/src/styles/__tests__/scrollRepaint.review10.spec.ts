@@ -84,27 +84,14 @@ describe('no fixed background on anything that scrolls (round 10, T7)', () => {
     expect(offenders).toEqual([])
   })
 
-  it('paints the stuck fog as a viewport-sized image moved to the viewport origin', () => {
+  it('paints the stuck fog in the flat page colour, without frost (round 11: no light field to line up with)', () => {
     const fx = ALL.find((f) => f.path.endsWith('styles/theme/fx-space.css'))!.css
     const fog = rules(fx).filter((r) => r.selectors.some((s) => /\.bars:before$/.test(s) && s.includes('data-fx~=space')) && /background:/.test(r.body))
     expect(fog.length).toBe(1)
-    expect(fog[0].body).toMatch(/background-size:100vw 100vh/)
-    expect(fog[0].body).toMatch(/background-position:calc\(-1 ?\* ?var\(--fog-x, ?0px\)\) ?0(;|$)/)
-    expect(fog[0].body).toMatch(/background-repeat:no-repeat/)
+    expect(fog[0].body).toMatch(/background:var\(--sp-air\)/)
+    expect(fog[0].body).toMatch(/backdrop-filter:none/)
+    expect(fog[0].body).not.toMatch(/radial-gradient|background-size/)
+    for (const f of ALL) expect(f.css, f.path).not.toContain('--fog-x')
   })
 
-  it('writes --fog-x wherever the main column is placed', () => {
-    const missing: string[] = []
-    let seen = 0
-    for (const { path, css } of ALL) {
-      if (!/styles\/theme\//.test(path)) continue
-      for (const { selectors, body } of rules(css)) {
-        if (!selectors.some((s) => /\.main-col$/.test(s)) || !/(^|;)margin-left:/.test(body)) continue
-        seen++
-        if (!/(^|;)--fog-x:/.test(body)) missing.push(`${path}: ${selectors.join(',')}`)
-      }
-    }
-    expect(seen).toBeGreaterThanOrEqual(4)
-    expect(missing).toEqual([])
-  })
 })

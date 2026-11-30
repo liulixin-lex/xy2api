@@ -84,6 +84,18 @@
 .rate-high[class] {
   color: var(--rate-high);
 }
+/* A rate's band, cheapest to dearest (utils/rateTier.ts rateBand, round 11): words in the band's ink; a chip with
+   data-tier gets the band's colours as --tr (mark), --tr-ink (words) and --tr-soft (wash). */
+.rate-t1[class] { color: var(--tier-1-ink); }
+.rate-t2[class] { color: var(--tier-2-ink); }
+.rate-t3[class] { color: var(--tier-3-ink); }
+.rate-t4[class] { color: var(--tier-4-ink); }
+.rate-t5[class] { color: var(--tier-5-ink); }
+[data-tier='1'] { --tr: var(--tier-1); --tr-ink: var(--tier-1-ink); --tr-soft: var(--tier-1-soft); }
+[data-tier='2'] { --tr: var(--tier-2); --tr-ink: var(--tier-2-ink); --tr-soft: var(--tier-2-soft); }
+[data-tier='3'] { --tr: var(--tier-3); --tr-ink: var(--tier-3-ink); --tr-soft: var(--tier-3-soft); }
+[data-tier='4'] { --tr: var(--tier-4); --tr-ink: var(--tier-4-ink); --tr-soft: var(--tier-4-soft); }
+[data-tier='5'] { --tr: var(--tier-5); --tr-ink: var(--tier-5-ink); --tr-soft: var(--tier-5-soft); }
 
 /* Money: a paid, credited or held amount green; an account's own charge (A $…) orange. */
 .amt-paid[class] {

@@ -11,6 +11,8 @@
 /* Round 9: the accent ramps (emerald … zinc and cyan) retuned for the graphite theme, and the tokens for the places
    colour carries meaning. Those families are defined there only; the rest of v3's palette stays in ① below. */
 @import "./styles/theme/accents.css";
+/* Round 11 (C1): the category colours (platforms, rate tiers, generic categories, probe records). */
+@import "./styles/category.css";
 @config "../tailwind.config.js";
 
 /* ⑥ v3's dark variant, :is(.dark *): it adds a class's weight, as on v3 (v4's :where() adds none). */

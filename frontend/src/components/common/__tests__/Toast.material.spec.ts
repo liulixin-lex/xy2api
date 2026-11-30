@@ -46,7 +46,7 @@ describe('toast material', () => {
 
   it('the pane material carries no backdrop-filter in any look', () => {
     const rules = rulesFor(appCss, '.xy-toast-pane')
-    expect(rules.length).toBeGreaterThanOrEqual(2)
+    expect(rules.length).toBeGreaterThanOrEqual(1)
     for (const r of rules) expect(r).not.toMatch(/backdrop-filter/)
     const matches = toastSource.match(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|backdrop-filter|xy-glass-pop/g) ?? []
     expect(matches).not.toContain('backdrop-filter')
