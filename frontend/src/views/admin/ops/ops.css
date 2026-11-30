@@ -68,7 +68,10 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 }
 .ops-health__row:hover { background: var(--surface-hover); }
 .ops-health__row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
-.ops-health__k { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); white-space: nowrap; }
+/* Round 11: the key's baseline is its words' (align-items: baseline), not the empty dot's bottom edge — with "center"
+   the dot gave the box its baseline and the key sat 2px off the value beside it. The dot stays centred on its own. */
+.ops-health__k { display: inline-flex; align-items: baseline; gap: 7px; color: var(--ink-2); white-space: nowrap; }
+.ops-health__k > .ops-dot { align-self: center; }
 .ops-health__v { color: var(--ink-1); font-weight: var(--fw-medium); text-align: right; }
 .ops-health__v small { display: inline-block; white-space: nowrap; margin-left: 5px; color: var(--ink-3); font-size: var(--fs-micro); font-weight: 400; }
 .ops-health__row[data-tone="err"] .ops-health__v { color: var(--err-ink); }

@@ -85,6 +85,13 @@ describe('admin pages A: round 10 layout rules', () => {
     expect(file('/ops/OpsDashboard.vue')).toMatch(/function stacked\(\)[\s\S]*gridTemplateColumns[\s\S]*function fit\(\) \{[\s\S]{0,300}if \(!hasLoadedOnce\.value\) return\s*if \(stacked\(\)\)/)
   })
 
+  // Round 11: a health row's key takes its words' baseline (not the empty dot's edge), so it sits on the value's line
+  it('ops: the health keys sit on their values\' baseline', () => {
+    const css = file('/ops/ops.css')
+    expect(css).toMatch(/\.ops-health__k \{ display: inline-flex; align-items: baseline;/)
+    expect(css).toMatch(/\.ops-health__k > \.ops-dot \{ align-self: center; \}/)
+  })
+
   // Round 11 (load shift): the board opens on the heights its loaded rows usually fit, and the throughput split keeps
   // its line until the first data, so nothing below them moves when the data lands.
   it('ops: the first frame holds the loaded layout (no load shift)', () => {
