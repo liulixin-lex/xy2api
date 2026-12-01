@@ -1,0 +1,47 @@
+/* 第十二轮 B：让 Windows 用 ClearType 画字（负责人 12-01「字看着加粗了，没有原来的字体清晰」）。
+   Windows 上的 Chrome 只在两种层里给文字做次像素（ClearType）抗锯齿：不单独合成的普通内容，或者文字底下就是这一层自己画的
+   不透明底色的合成层。will-change: transform、backdrop-filter、透明底的合成层，以及压在合成层上面、因此也被合成的透明内容，
+   一律退回灰度抗锯齿：笔画边缘发灰、发虚，深色底上看着更糊。更要紧的是磨砂：页面上只要有一块 backdrop-filter 在读它
+   背后的内容，它背后整页的字（同一个 backdrop root，这里就是根）都不再有 ClearType。
+   在 Windows Server 2025 + Chrome 158（ClearType 开）实测：v0.6.15 的侧栏有 ClearType，第十一轮的页面一处都没有；
+   只去掉两条浮条的磨砂，侧栏和表格的字一起恢复（设计规划/开发/R12B/报告.md）。
+   这一层只改「字落在哪个层、层底是不是实色」，不改颜色令牌；放在最后，压过材质层的同名选择器。
+   手机外壳（phone.css，820px 以下）保留自己的玻璃：手机屏是高分屏，本来就不用次像素抗锯齿。 */
+
+/* 0. 浮条：不磨砂，纸色实底。v0.6.15 也是这么做的（style.css「吸顶栏等大面积半透明层不用 backdrop-filter」）。
+   磨砂留给菜单、下拉、命令面板这些打开一会儿就关的浮层：它们开着的时候页面的字暂时是灰度，关上就恢复。 */
+@media (min-width: 821px) {
+  :root[data-material] { --bar-bg: var(--surface-base); --bar-rest-filter: none; }
+  :root[data-material] .bars.is-stuck :is(.cbar, .tbar) {
+    background: var(--surface-base);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 1. 页面底。.app-bg 是固定定位的背景层，滚动时必须单独合成；内容列 .app（z-index 1）压在它上面，于是也被合成，而且是透明底：
+   全站的字都成了灰度。深色主题里这一层画的东西和 <html> 的底色一样（两片晕染和底色相差不到 5 级，看不出来），去掉它，
+   内容回到根层的实色底上。浅色主题的顶部晕染和两片淡色还靠它固定在视口里，暂时保留（取舍见报告）。 */
+:root[data-theme="dark"] .app-bg { display: none; }
+
+/* 2. 侧栏。侧栏本身固定定位、单独合成；底色画在 .sidebar__panel 上，原来是 78–82% 的半透明，导航又是一个可滚的透明层：
+   整列导航都是灰度字。静止时底色改成实色，导航滚动层也铺同一实色；折叠动画进行中（.sidebar-sliding）导航不铺，
+   让底板照常缩放。 */
+@media (min-width: 1024px) {
+  :root[data-fx~="space"][data-material] .sidebar__panel { background: var(--shell-side, var(--surface-recessed)); }
+  :root:not(.sidebar-sliding) .sidebar__nav { background: var(--shell-side, var(--surface-recessed)); }
+}
+
+/* 3. 对话框和抽屉：字最密的两种浮层，常常一开就是半天。磨砂层上的字没有 ClearType，开着时整页也跟着变灰度；改成实色面板。 */
+@media (min-width: 821px) {
+  :root[data-material] :is(.modal-content, .drawer) {
+    background-color: var(--surface-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 4. 悬停浮起：translate3d 让卡片在悬停期间一直是 3D 合成层；改成平面位移，过渡一结束卡片就回到普通内容里。 */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-motion="full"]:not([data-static]) [data-hover-float]:hover { transform: translate(0, var(--float-lift)); }
+}
