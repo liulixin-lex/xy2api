@@ -36,7 +36,7 @@
   /* Switches (scheduling and IQ checks): green when on (--ok), not the interaction sky: an "on" switch is a state of the
      account (taking part), and a column of switches all on stays a quiet green line instead of an orange band
      (round 10, T1); a hollow ink ring off */
-  --color-switch-on: var(--ok);
+  --color-switch-on: var(--switch-on);   /* round 12 (A): a calmer mint than --ok, so a column of switches is not a saturated band */
   --color-switch-off: var(--ink-4);
   --color-switch-thumb: #ffffff;
   --color-switch-thumb-off: var(--surface-elevated);
@@ -60,7 +60,7 @@
   /* Second round (spec 12): a ticked row under the pointer, still told apart from a hovered or a ticked one */
   --color-bg-selected-hover: color-mix(in oklab, var(--surface-base) 89%, var(--accent));
   /* A switch that is on, under the pointer */
-  --color-switch-on-hover: color-mix(in oklab, var(--ok) 86%, var(--ink-1));
+  --color-switch-on-hover: color-mix(in oklab, var(--color-switch-on) 86%, var(--ink-1));
   /* Capacity fills by use (12.4): background and text. Light yellow text is a step darker than the spec's #a16207,
      which is 4.42:1 on its fill. */
   --color-cap-green-bg: var(--ok-soft);
@@ -77,7 +77,7 @@
   --color-mark-glyph: var(--surface-elevated);
 
   /* Tooltips */
-  --color-tooltip-bg: var(--ink-1);
+  --color-tooltip-bg: var(--tip-ground);   /* round 12 (A): light --ink-1; dark keeps its own light ground (#f6f8fa) */
   --color-tooltip-text: var(--ink-inverse);
   --color-tooltip-muted: color-mix(in oklab, var(--ink-inverse) 74%, var(--ink-1));
 
