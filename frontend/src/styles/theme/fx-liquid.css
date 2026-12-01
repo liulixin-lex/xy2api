@@ -18,13 +18,8 @@
 :root[data-fx~="liquid"] .tgl__knob { transform-origin: 0 50%; box-shadow: 0 1px 2px rgba(var(--shade), .22); }
 :root[data-fx~="liquid"][data-theme="dark"] .tgl__knob { box-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
 :root[data-fx~="liquid"][data-motion="full"]:not([data-static]) .tgl__knob { transition: none; }
-/* 深色下关着的圆钮用亮珠：暗钮落在灰槽上分不开；开着时轨道是亮的状态色，圆钮保持深色。两态之间只淡入淡出这一层 */
-:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral) .tgl__knob::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background-color: var(--ink-2);
-  opacity: 0; transition: opacity 200ms var(--ease-out);
-}
-:root[data-fx~="liquid"][data-theme="dark"] .tgl:not(.tgl--neutral):not([aria-checked="true"]) .tgl__knob::before { opacity: 1; }
+/* 第十二轮 A（审查）：深色下关着的圆钮原来叠一颗亮珠（--ink-2），落在灰槽（--ink-4）上只有 1.98:1。去掉亮珠：深色圆钮在灰槽上 5.0:1，
+   在开着的状态色轨道上 9.2:1（styles/__tests__/switchKnob.review12.spec.ts） */
 
 /* ---------------------------------------------------------------------
    2. 弹层、⌘K、抽屉的进出（第十一轮第二波 M：弹簧三档见 utils/interactionSpring.ts，由脚本写在 <html> 上：

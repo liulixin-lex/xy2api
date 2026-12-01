@@ -1,6 +1,6 @@
 // Review 9 #10: with the app's compiled CSS, what the browser would animate. The floating bars switch their shadow and
-// background at once when they stick (the fog band under them fades by opacity); the dark switch knob's light bead is a
-// layer that fades by opacity, not a colour change.
+// background at once when they stick (the fog band under them fades by opacity); the dark switch knob keeps one surface
+// (round 12 review: its light bead read 1.98:1 on the grey track and is gone).
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { applyAppStyles, parseColor, sameColor, setTheme, type Theme } from '@/__tests__/helpers/appStyles'
@@ -40,7 +40,9 @@ describe('stuck bars and the dark switch (review 9 #10)', () => {
     }
   )
 
-  it.each(['full', 'reduce'])('dark, motion %s: the knob’s light bead fades by opacity over the knob, never by colour', async (motion) => {
+  it.each(['full', 'reduce'])('dark, motion %s: the knob keeps its own dark surface on and off, nothing on it animates by colour', async (motion) => {
+    // Round 12 review (must-fix 3): the light bead over the off knob read 1.98:1 on the grey track; it is gone, and the
+    // knob's dark sheet colour reads 5.0:1 off and 9.2:1 on (review12Fixes.spec.ts)
     setTheme('dark')
     document.documentElement.setAttribute('data-motion', motion)
     document.body.innerHTML = '<button class="tgl" role="switch" aria-checked="false"><span class="tgl__track"><span class="tgl__knob"></span></span></button>'
@@ -48,15 +50,11 @@ describe('stuck bars and the dark switch (review 9 #10)', () => {
     const sw = document.querySelector('.tgl')!
     const knob = document.querySelector('.tgl__knob')!
     expect(animated(knob)).toEqual([])
-    expect(animated(knob, '::before')).toEqual([])
-    expect(getComputedStyle(knob, '::before').transitionProperty).toBe('opacity')
-    // Off: the bead (the light ink) covers the knob; on: it is gone and the knob keeps its own dark surface.
-    const ink = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--ink-2'))
-    expect(sameColor(parseColor(getComputedStyle(knob, '::before').backgroundColor), ink)).toBe(true)
-    expect(getComputedStyle(knob, '::before').opacity).toBe('1')
+    expect(getComputedStyle(knob, '::before').content).toMatch(/^(none|normal|)$/)
+    const sheet = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--surface-elevated'))
+    expect(sameColor(parseColor(getComputedStyle(knob).backgroundColor), sheet)).toBe(true)
     sw.setAttribute('aria-checked', 'true')
-    expect(getComputedStyle(knob, '::before').opacity).toBe('0')
-    expect(sameColor(parseColor(getComputedStyle(knob).backgroundColor), ink)).toBe(false)
+    expect(sameColor(parseColor(getComputedStyle(knob).backgroundColor), sheet)).toBe(true)
     document.documentElement.setAttribute('data-motion', 'full')
   })
 })

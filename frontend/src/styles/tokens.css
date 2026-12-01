@@ -157,6 +157,10 @@
   --color-status-exempt-text: var(--color-violet-300);
   --color-cap-orange-bg: color-mix(in oklab, var(--color-orange-400) 16%, transparent);
   --color-cap-orange-text: var(--color-orange-300);
-  --color-switch-thumb-off: var(--ink-2);
+  /* Round 12 (A, review): the dark knob is the sheet colour in both states. White on the mint "on" track read 2.35:1
+     (2.14:1 under the pointer) and the light bead on the grey "off" track 1.98:1; a dark knob reads 6.9:1 on, 7.6:1
+     under the pointer and 5.0:1 off, the track keeping its light mint (styles/__tests__/switchKnob.review12.spec.ts) */
+  --color-switch-thumb: var(--surface-elevated);
+  --color-switch-thumb-off: var(--surface-elevated);
   --color-mark-glyph: var(--ink-inverse);
 }
