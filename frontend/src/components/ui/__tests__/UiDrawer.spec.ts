@@ -277,39 +277,55 @@ describe('UiDrawer · spring', () => {
     HTMLElement.prototype.animate = original
   })
   const xOf = (f: Keyframe) => Number(/translateX\(([-\d.e]+)px\)/.exec(String(f.transform))?.[1])
+  // Round 12 (B): the shadow under the panel (.drawer-shade) rides the same spring; these follow the panel's own runs.
+  const shade = () => host()!.querySelector<HTMLElement>('.drawer-shade')!
+  const mine = (el: Element) => runs.filter((r) => r.el === el)
 
   it('comes in 16px on the soft spring while it fades in, and leaves on the fast one', async () => {
     const w = await opened({ title: 'Account' })
-    expect(runs).toHaveLength(1)
-    expect(runs[0].el).toBe(panel())
-    expect(xOf(runs[0].frames[0])).toBe(16)
-    expect(xOf(runs[0].frames.at(-1)!)).toBe(0)
-    expect(runs[0].timing.duration).toBe(310)
+    let p = mine(panel())
+    expect(p).toHaveLength(1)
+    expect(xOf(p[0].frames[0])).toBe(16)
+    expect(xOf(p[0].frames.at(-1)!)).toBe(0)
+    expect(p[0].timing.duration).toBe(310)
     expect(panel().style.transition).toBe('opacity 180ms ease-out')
     expect(host()!.classList.contains('is-open')).toBe(true)
-    runs[0].anim.currentTime = 400
+    p[0].anim.currentTime = 400
     await w.setProps({ open: false })
     await settle()
-    expect(runs).toHaveLength(2)
-    expect(xOf(runs[1].frames[0])).toBe(0)
-    expect(xOf(runs[1].frames.at(-1)!)).toBe(16)
-    expect(runs[1].timing.duration).toBe(180)
+    p = mine(panel())
+    expect(p).toHaveLength(2)
+    expect(xOf(p[1].frames[0])).toBe(0)
+    expect(xOf(p[1].frames.at(-1)!)).toBe(16)
+    expect(p[1].timing.duration).toBe(180)
     expect(panel().style.transition).toBe('opacity 140ms ease-in')
     // Unmounted once the spring is done, not on a timer
-    runs[1].anim.onfinish?.()
+    p[1].anim.onfinish?.()
     await settle()
     expect(host()).toBeNull()
   })
 
   it('closed mid-way it turns back from where it is, not from the far end', async () => {
     const w = await opened({ title: 'Account' })
-    runs[0].anim.currentTime = 60
+    mine(panel())[0].anim.currentTime = 60
     await w.setProps({ open: false })
     await settle()
-    const start = xOf(runs[1].frames[0])
+    const start = xOf(mine(panel())[1].frames[0])
     expect(start).toBeGreaterThan(0.5)
     expect(start).toBeLessThan(16)
-    expect(xOf(runs[1].frames.at(-1)!)).toBe(16)
+    expect(xOf(mine(panel())[1].frames.at(-1)!)).toBe(16)
+  })
+
+  it('moves the shadow under the panel on the same spring and the same fade (round 12, B)', async () => {
+    const w = await opened({ title: 'Account' })
+    expect(shade().getAttribute('aria-hidden')).toBe('true')
+    expect(mine(shade())).toHaveLength(1)
+    expect(mine(shade())[0].frames).toEqual(mine(panel())[0].frames)
+    expect(mine(shade())[0].timing).toEqual(mine(panel())[0].timing)
+    expect(shade().style.transition).toBe(panel().style.transition)
+    await w.setProps({ open: false })
+    await settle()
+    expect(mine(shade())[1].frames).toEqual(mine(panel())[1].frames)
   })
 
   it('a sheet the finger flicked shut is left to its spring', async () => {
@@ -317,7 +333,7 @@ describe('UiDrawer · spring', () => {
     panel().classList.add('is-dragging')
     await w.setProps({ open: false })
     await settle()
-    expect(runs).toHaveLength(1)
+    expect(mine(panel())).toHaveLength(1)
     expect(host()!.classList.contains('is-open')).toBe(false)
     vi.advanceTimersByTime(190)
     await settle()

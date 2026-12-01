@@ -5,7 +5,7 @@
    以及模块内部的对齐与节奏。不碰表面、背景、边、投影、玻璃、颜色令牌、图表几何。
 
    三种声音 + 一处签名
-   1. 词：Geist（拉丁）+ PingFang SC（中文）。名字、标签、说明。
+   1. 词：系统字体栈（第十二轮 B 起，同上游 sub2api：SF/Segoe UI + 苹方/微软雅黑）。名字、标签、说明。
    2. 数：Inter Tight，一律等宽数字（tnum）。主数字、次要数字、读数、表格、坐标轴，
       全站只有这一种数字字形 —— 不再让 Geist Mono 的宽标点（「3 . 82s」）把小数字读成代码。
    3. 码：Geist Mono，只留给真正的「编号」：请求号、版本、快捷键、名次，
@@ -19,14 +19,14 @@
 
 :root[data-fx~="typeset"] {
   /* 字族 */
-  --tp-word: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --tp-word: var(--font-system);   /* 词：系统字体（第十二轮 B 第二批，见 core.css --font-system） */
   --tp-num: "Inter Tight", "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
   --tp-code: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
   --tp-unit: "Instrument Serif", Georgia, var(--cjk), serif;
 
   --font-ui: var(--tp-word);
   --font-num: var(--tp-num);
-  --font-display: "Inter Tight", "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-display: var(--font-system);
   /* 「小号等宽数字」改由 Inter Tight 的等宽数字承担：列照样对齐，标点不再撑开 */
   --font-mono: var(--tp-num);
 
