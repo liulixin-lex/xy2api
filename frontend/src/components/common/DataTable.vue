@@ -1225,6 +1225,18 @@ defineExpose({
   border-top-right-radius: var(--r-inner);
   border-bottom-right-radius: var(--r-inner);
 }
+/* Round 12 B, batch 3: a frozen first or last cell (sticky, with its own solid fill while the table scrolls sideways) is
+   square and rounded by clip-path instead. On Windows a rounded fill is not an opaque rect to the compositor, and the
+   frozen column's text lost ClearType (the usage list); the same corners, cut rather than painted round. The clip leaves
+   24px on the inner side for the freeze shade (::after, 14px past the cell). */
+.table-wrapper.is-scrollable :deep(tbody > tr > td.sticky-col:first-child) {
+  border-radius: 0;
+  clip-path: inset(0 -24px 0 0 round var(--r-inner) 0 0 var(--r-inner));
+}
+.table-wrapper.is-scrollable :deep(tbody > tr > td.sticky-col:last-child) {
+  border-radius: 0;
+  clip-path: inset(0 0 0 -24px round 0 var(--r-inner) var(--r-inner) 0);
+}
 .table-wrapper :deep(tbody > .table-row-border:first-child > td) {
   background-image: none;
 }
@@ -1258,13 +1270,10 @@ defineExpose({
   background-color: var(--color-bg-header);
 }
 /* Inside the header the solid fill is the header band: the pages' own stuck-header rules (desk/list/listDesk.css, the
-   accounts page) paint var(--dt-solid) on the header cells, and the 9px strip they draw above the header (::before)
-   stays the paper, as the air it fills is. */
+   accounts page) paint var(--dt-solid) on the header cells, and the 9px they fill above the header (each cell's outline)
+   stays the paper (--surface-base), as the air it fills is. */
 .table-wrapper .sticky-header-cell {
   --dt-solid: var(--color-bg-header);
-}
-.table-wrapper .sticky-header-cell::before {
-  --dt-solid: var(--surface-base);
 }
 
 /* Sticky 列基础样式（表体单元格由 DataTableRow 渲染，需 :deep 才能命中） */
