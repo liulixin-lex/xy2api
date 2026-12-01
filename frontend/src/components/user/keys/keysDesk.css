@@ -125,3 +125,15 @@
 @media (pointer: coarse) {
   .kd-gpop__opt { min-height: 44px; }
 }
+
+/* ---- the create / edit dialog's label column (round 12) ----
+   The form dialogs' 112px label column (formDialog.css) is for the long labels of the admin forms. This form's labels
+   are short: the widest shown by default is 66px in Chinese ("自定义密钥", "密钥有效期") and 82px in English ("IP
+   Restriction"), so its column is that wide; the longer labels a switch brings in ("5小时限额 (USD)", "Anthropic 缓存
+   TTL", "Current expiration") take a second line, whole. The control column gains 40px (Chinese) or 24px. */
+#key-form.fd {
+  --fd-k: 88px;
+}
+:lang(zh) #key-form.fd {
+  --fd-k: 72px;
+}
