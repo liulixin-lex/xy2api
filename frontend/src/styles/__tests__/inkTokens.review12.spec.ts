@@ -69,6 +69,20 @@ describe('words on neutral surfaces take the ink tokens (round 12, A batch 2)', 
     expect(offenders).toEqual([])
   })
 
+  it('never puts white on the light 400 / 500 fills (sky, cyan, teal, green, emerald, lime: white reads under 3:1 there)', () => {
+    // round 12 (A, batch 3): such tiles take upstream sub2api's stat-icon form instead, a -100 tile with a -600 glyph
+    // (dark: -900/30 with -400), 4.0:1 and more in light, 6.4:1 and more in dark
+    const offenders: string[] = []
+    for (const { file, lines } of SOURCES) {
+      lines.forEach((line, i) => {
+        for (const m of line.matchAll(/(?<![\w:/-])(?:hover:)?text-white(?![\w/-])/g)) {
+          if (/(?<![\w:-])bg-(?:sky|cyan|teal|green|emerald|lime)-[45]00(?![\w/])/.test(classList(line, m.index!, m.index! + m[0].length))) offenders.push(`${file}:${i + 1}`)
+        }
+      })
+    }
+    expect(offenders).toEqual([])
+  })
+
   it('maps text-fg-primary to --ink-1, which is not pure white in dark, and the fixed dark bubbles to the same step', () => {
     const config = readFileSync(resolve(SRC, '../tailwind.config.js'), 'utf8')
     expect(config).toMatch(/primary: 'var\(--color-text-primary\)'/)
