@@ -128,6 +128,27 @@ describe('type that Windows draws crisply (round 12, B)', () => {
     expect(thumb).not.toMatch(/will-change/)
   })
 
+  /* Batch 3: a composited sticky header counts as overlapping everything it could reach while scrolling, so every
+     positioned box painted after it became a layer of its own: the paper's two decoration layers (as big as the paper)
+     and the pager, whose text then lost ClearType (Windows, reason codes in the report). */
+  it('keeps the papers under a sticky header flat: their edge on the border, no decoration layers, the table painted last', () => {
+    const papers = String.raw`.paper:is(.table-scroll-container, .ux-list, .ld-layout)`
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    expect(crisp).toMatch(new RegExp(esc(papers) + String.raw` \{\s*border-color: var\(--paper-edge-top, var\(--sp-edge\)\) var\(--paper-edge-side`))
+    expect(crisp).toMatch(new RegExp(esc(papers) + '::before,\\s*:root\\[data-fx~="space"\\] ' + esc(papers) + '::after \\{ content: none; \\}'))
+    expect(crisp).toMatch(/\.paper\.table-scroll-container \{ overflow: clip !important; \}/)
+    expect(crisp).toMatch(new RegExp(esc(papers) + ' \\.table-wrapper \\{ z-index: 1; \\}'))
+    expect(crisp).toMatch(/\.paper\.ux-list\.ux-list--joined > \.ux-list__head \{\s*background-image: linear-gradient/)
+    // the table already isolates itself, so its z-index orders it without changing what is inside
+    expect(read('components/common/DataTable.vue')).toMatch(/\.table-wrapper \{[^}]*position: relative;[^}]*isolation: isolate;/)
+  })
+
+  it('cuts the frozen cells’ round corners with clip-path instead of painting a rounded fill', () => {
+    const dt = strip(read('components/common/DataTable.vue'))
+    expect(dt).toMatch(/\.table-wrapper\.is-scrollable :deep\(tbody > tr > td\.sticky-col:first-child\) \{\s*border-radius: 0;\s*clip-path: inset\(0 -24px 0 0 round var\(--r-inner\) 0 0 var\(--r-inner\)\);/)
+    expect(dt).toMatch(/\.table-wrapper\.is-scrollable :deep\(tbody > tr > td\.sticky-col:last-child\) \{\s*border-radius: 0;\s*clip-path: inset\(0 0 0 -24px round 0 var\(--r-inner\) var\(--r-inner\) 0\);/)
+  })
+
   it('sets interface text in the system stack, as upstream sub2api and v0.6.15 did; numbers keep Inter Tight', () => {
     const core = tokens(read('styles/theme/core.css'))
     expect(core['--font-system']).toBe('system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, var(--cjk)')

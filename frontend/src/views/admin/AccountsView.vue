@@ -1776,19 +1776,14 @@ onUnmounted(() => cancelModalPrefetch?.())
   top: var(--table-stick-top);
 }
 /* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
-   The fill is each header cell's own strip above it (a table cell in collapsed borders paints no box-shadow). */
+   The fill is each header cell's own outline, clipped to the 9px above it (a table cell in collapsed borders paints no
+   box-shadow). Not a positioned ::before: on Windows the strip became a layer of its own that took the labels after it,
+   and their text lost ClearType (round 12 B, batch 3); the outline is painted with the cell, in its layer. */
 .accounts-layout :deep(thead.is-head-stuck .sticky-header-cell) {
   background-color: var(--dt-solid);
-}
-.accounts-layout :deep(thead.is-head-stuck .sticky-header-cell)::before {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  left: 0;
-  height: 9px;
-  background: var(--dt-solid);
-  content: '';
-  pointer-events: none;
+  outline: 9px solid var(--surface-base);
+  outline-offset: 0;
+  clip-path: inset(-9px 0 0 0);
 }
 /* The accounts table only (prototype): rows at least --row-height, 40px header, the column widths of accountColumns.ts;
    other table pages keep the shared table's own spacing. */

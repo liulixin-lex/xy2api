@@ -27,7 +27,12 @@ describe('DataTable header band (round 11, C2)', () => {
 
   it('makes the pages’ stuck-header fill (var(--dt-solid) on header cells) the band, its strip above the paper', () => {
     expect(css).toMatch(/\.table-wrapper \.sticky-header-cell \{\s*--dt-solid: var\(--color-bg-header\);\s*\}/)
-    expect(css).toMatch(/\.table-wrapper \.sticky-header-cell::before \{\s*--dt-solid: var\(--surface-base\);\s*\}/)
+    /* Round 12 B, batch 3: the 9px above a stuck header is each cell's own outline in the paper colour, clipped to the
+       top (a positioned ::before strip became a layer of its own on Windows and took the labels' ClearType with it). */
+    const strip = /background-color: var\(--dt-solid\);\s*outline: 9px solid var\(--surface-base\);\s*outline-offset: 0;\s*clip-path: inset\(-9px 0 0 0\);/
+    expect(readFileSync(resolve(here, '../../desk/list/listDesk.css'), 'utf8')).toMatch(strip)
+    expect(readFileSync(resolve(here, '../../../views/admin/AccountsView.vue'), 'utf8')).toMatch(strip)
+    expect(css).not.toMatch(/\.sticky-header-cell::before/)
   })
 
   it('leaves the frozen body cells on the paper', () => {

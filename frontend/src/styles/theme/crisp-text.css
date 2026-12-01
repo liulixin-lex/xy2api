@@ -120,3 +120,36 @@
 @media (hover: hover) and (pointer: fine) {
   :root[data-motion="full"]:not([data-static]) [data-hover-float]:hover { transform: translate(0, var(--float-lift)); }
 }
+
+/* 5. 带吸顶表头的纸（第三批）：列表页的表格纸、使用记录的列表纸、用户端兑换和邀请的列表纸。
+   吸顶的表头格是合成层；Chrome 判断「后画的东西压没压住它」时，按它在滚动中可能到达的整段范围算，于是整页里所有画在它
+   之后、带定位或自成层叠上下文的东西都被拉成合成层：
+   - 纸面装饰：纸的 ::before（细边，z-index 5）、::after（z-index 6），画在整张纸上面；
+   - 分页条：每页条数选择（relative）、翻页按钮组（relative z-0），禁用的按钮还带 opacity。
+   分页条的字因此落在透明底的层里，Windows 上是灰度（第二批遗留）；纸面装饰层本身没字，但和纸一样大（账号页
+   1638×7026），白占显存，后面的字还会被并进去。做法：
+   - 细边改画在纸自己的 1px 边框上（这条边框原来就在，只是透明），颜色同原来的 ::before（上淡下浓）；纸里的内容只画在
+     边框以内，盖不住它。两个装饰伪元素不再生成。
+   - 表格（.table-wrapper，本来就是 relative + isolation: isolate）z-index: 1：表头和表格整体最后画，分页条和别的定位
+     元素都在它之前，不再被它拉成层。下拉都挂在 body 上（z-index 1 的元素里没有在表格之前、会盖到表格上的）。
+   - 表格页的纸（整页滚动时）overflow: clip：不是滚动容器，表头照样吸在页面上；圆角按边框内沿裁，表头带、KPI 带、
+     分页条这些方角子块不再从圆角外露出一角（原来就能看到一点），选中 KPI 格的顶条也顺着圆角走。区域滚动时这张纸
+     本来就是 overflow: hidden。
+   - 使用记录拼成一张的两张纸，接缝原来画在下面那张的 ::after 上，改画在列表头的背景上（同用户端的写法）。
+   顶边亮线（--paper-glint）在这几张纸上不再画：浅色是表头色上 0.9 的白，深色是 4% 的线色，实测都看不出来。
+   同一批、同一原因、改在各自文件里的两处：表头吸住时上方 9px 的补底改成表头格自己的描边（listDesk.css、
+   AccountsView.vue；原来的 ::before 补底条自成一层，把排序标签也并了进去）；横向滚动时固定列首尾格的圆角改由 clip-path
+   裁出（DataTable.vue；圆角底在合成器眼里不算不透明，使用记录的固定列因此是灰度）。 */
+@media (min-width: 821px) {
+  :root[data-fx~="space"][data-material] .paper:is(.table-scroll-container, .ux-list, .ld-layout) {
+    border-color: var(--paper-edge-top, var(--sp-edge)) var(--paper-edge-side, var(--sp-edge)) var(--paper-edge-bottom, var(--sp-edge));
+  }
+  :root[data-fx~="space"] .paper:is(.table-scroll-container, .ux-list, .ld-layout)::before,
+  :root[data-fx~="space"] .paper:is(.table-scroll-container, .ux-list, .ld-layout)::after { content: none; }
+  :root[data-fx~="space"] .paper.table-scroll-container { overflow: clip !important; }
+  .paper:is(.table-scroll-container, .ux-list, .ld-layout) .table-wrapper { z-index: 1; }
+  .paper.ux.ux--joined + .paper.ux-list.ux-list--joined > .ux-list__head {
+    background-image: linear-gradient(90deg, transparent, var(--line) 5%, var(--line) 95%, transparent);
+    background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 0;
+  }
+}
