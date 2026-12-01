@@ -41,9 +41,8 @@ export const durationSeverity = (ms: number): LatencySeverity =>
   classify(ms, DURATION_THRESHOLDS_MS)
 
 /*
- * The bands' colours are tokens (styles/inkTiers.css --lat-*): good a fresh green (not emerald teal), 10 s+ orange,
- * 30 s+ coral, 60 s+ red. Round 13: the two middle bands were one hue (amber-600 H 40, orange-600 H 41). Words 4.5:1
- * or more on every row state in both themes; the bar is the same hue a step lighter.
+ * The bands' colours are tokens (styles/inkTiers.css --lat-*), pure hues (round 14): good green, 10 s+ yellow (a clear
+ * gold for the words), 30 s+ orange, 60 s+ red. The bar is the same hue a step lighter.
  */
 export const LATENCY_TEXT_CLASSES: Record<LatencySeverity, string> = {
   good: 'text-(--lat-good)',

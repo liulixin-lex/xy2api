@@ -24,7 +24,7 @@ const EDGE = 8
 /** The narrowest a held tip goes beside its ⓘ (place): narrower than this it lies against the edge as any tip. */
 const SIDE_MIN = 200
 
-/** `slow`: a probe's slow or degraded check, in the light mint of its block (review 11, G1 #9). */
+/** `slow`: a probe's slow or degraded check, in the light yellow of its block (round 14; review 11, G1 #9). */
 export type TipTone = 'ok' | 'slow' | 'back' | 'exempt' | 'observe' | 'stopped' | 'error' | 'info' | 'muted'
 export interface TipCell { text: string; tone?: TipTone; dot?: boolean }
 export interface TipCard {

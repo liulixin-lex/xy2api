@@ -153,7 +153,7 @@
   font-size: var(--fs-ui);
 }
 .set-add:hover:not(:disabled) {
-  border-color: var(--ink-3);
+  border-color: color-mix(in oklab, var(--ink-3) 45%, var(--line-strong));
   background: var(--surface-hover);
   color: var(--ink-1);
 }

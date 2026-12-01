@@ -32,7 +32,10 @@ const contrast = (a: string, b: string) => {
   return (x + 0.05) / (y + 0.05)
 }
 
-/* Review #12: the light palette's 15px placeholder was ink-4, 3.05:1 even on pure white. */
+/* Review #12: the light palette's 15px placeholder was ink-4, 3.05:1 even on pure white.
+   Round 14 (the owner: 「原版的字体颜色比较淡，你的版本过深」): the light inks step out a little and the placeholder is the fourth
+   ink again — now #7b82… at ≈ 3.9:1 on white, far above round 10's 3.05 and upstream's gray-400 (2.5:1). Light holds 3.5:1
+   or more on the palette's grounds; dark keeps 4.5:1. */
 describe('input placeholders', () => {
   it('the command palette and the select search use the placeholder token', () => {
     expect(palette).toMatch(/\.cp-input__in::placeholder \{\s*color: var\(--ink-placeholder\);/)
@@ -40,12 +43,12 @@ describe('input placeholders', () => {
   })
 
   it.each([
-    ['light', light],
-    ['dark', dark]
-  ])('%s: the placeholder reads at 4.5:1 or more on the palette’s solid and page-coloured backgrounds', (_n, css) => {
+    ['light', light, 3.5],
+    ['dark', dark, 4.5]
+  ] as const)('%s: the placeholder reads at %s:1 or more on the palette’s solid and page-coloured backgrounds', (_n, css, floor) => {
     const ph = hex(css, '--ink-placeholder')
     for (const bg of ['--surface-elevated', '--surface-base', '--surface-recessed']) {
-      expect(contrast(ph, hex(css, bg)), `${ph} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(ph, hex(css, bg)), `${ph} on ${bg}`).toBeGreaterThanOrEqual(floor)
     }
     // Still quieter than typed text.
     expect(contrast(ph, hex(css, '--surface-elevated'))).toBeLessThan(contrast(hex(css, '--ink-1'), hex(css, '--surface-elevated')))

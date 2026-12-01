@@ -4,9 +4,13 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 /* Round 11 (C1): the category colours (platforms, rate bands, generic categories, probe records) are fresh and bright,
-   and still read: words at 4.5:1 or more on the paper, on their own wash and on the chosen (deeper) wash; marks (a dot,
-   a bar, a ring) at 3:1 or more on the paper. Washes are composited over the paper the way the browser does (sRGB alpha);
-   the browser-measured table for the production build is in 设计规划/开发/C1/报告.md. */
+   and still read. Washes are composited over the paper the way the browser does (sRGB alpha); the browser-measured table
+   for the production build is in 设计规划/开发/C1/报告.md.
+   Round 14 (the owner, 12-01: 「原版的字体、边框颜色都比较淡，你的版本颜色过深，对比度和饱和度过高」; 「淡黄色、淡红色、淡蓝色、
+   淡绿色、淡紫色之类很好」): in light the words step back to upstream's Tailwind 600 (3.4–5.1:1 on the paper, the yellow a
+   clear gold at about 3.5:1, like upstream's text-yellow-600) and the marks to Tailwind 400–500 — lighter than their
+   words, in the same hue, visible but no longer held to 3:1 (a yellow dot is about 1.8:1). Dark keeps its glowing words
+   (9:1 or more on the paper) and its bright marks (6:1 or more). */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const category = read('styles/category.css')
@@ -35,6 +39,20 @@ const over = (fg: string, a: number, bg: string) => '#' + rgb(fg).map((c, i) => 
 const pct = (v: string) => parseFloat(v) / 100
 
 const NAMES = Object.keys(lightTokens).filter((k) => /^--(plat-(?!grok|command_code|default)[a-z_]+|tier-\d|cat-\d)$/.test(k))
+/** The yellow families (OpenCode Go, generic category 3): a light-yellow mark over gold words, the two a few degrees apart. */
+const isYellow = (n: string) => n === '--plat-opencode_go' || n === '--cat-3'
+
+function oklch(h: string): [number, number, number] {
+  const [r, g, b] = rgb(h).map(lin)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  return [L, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360]
+}
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
 
 describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTokens, paper.dark, page.dark]] as const)('%s theme', (_theme, t, bg, pageBg) => {
   it('defines the whole set: 12 coloured platforms, 5 rate bands, 8 categories, each with -ink and -soft', () => {
@@ -44,30 +62,49 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     for (const n of NAMES) for (const s of ['', '-ink']) expect(t[n + s], n + s).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  it.each(NAMES)('%s: the mark reads at 3:1 on the paper, the words at 4.5:1 on the paper, the wash and the chosen wash', (n) => {
-    expect(contrast(t[n], bg), 'mark').toBeGreaterThanOrEqual(3)
-    expect(contrast(t[`${n}-ink`], bg), 'words').toBeGreaterThanOrEqual(4.5)
+  it.each(NAMES)('%s (round 14): a mark lighter than its words in one hue; the words lighter than before, still clear on the paper, the wash and the chosen wash', (n) => {
+    const mark = t[n], ink = t[`${n}-ink`]
     const soft = t[`${n}-soft`]
     const own = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(soft)
     const washHex = own ? own[1] : t[n]
     const washA = own ? pct(own[2]) : pct(t['--soft-mix'])
+    // the words and the mark are one colour: the gold words of a yellow sit a little warmer than its lemon mark
+    expect(hueGap(oklch(mark)[2], oklch(ink)[2]), 'hue').toBeLessThanOrEqual(isYellow(n) ? 15 : 4)
     // chips sit on the paper and on the page ground (the plaza's filters): both count
-    for (const ground of [bg, pageBg]) {
-      expect(contrast(t[`${n}-ink`], over(washHex, washA, ground)), `on the wash over ${ground}`).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(t[`${n}-ink`], over(t[n], pct(t['--sel-mix']), ground)), `on the chosen wash over ${ground}`).toBeGreaterThanOrEqual(4.5)
+    const grounds = [bg, pageBg].flatMap((ground) => [over(washHex, washA, ground), over(t[n], pct(t['--sel-mix']), ground)])
+    if (_theme === 'light') {
+      // the mark is Tailwind 400–500 (a dot, a bar, a ring): lighter than the words, still visible on the paper
+      expect(oklch(mark)[0], 'mark lighter than the words').toBeGreaterThanOrEqual(oklch(ink)[0] + 0.04)
+      expect(contrast(mark, bg), 'mark').toBeGreaterThanOrEqual(1.5)
+      // the words are Tailwind 600 (upstream's text-<colour>-600): no deeper than 5.1:1 on the paper, the gold 3.4:1 or more
+      expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(3.4)
+      expect(contrast(ink, bg), 'words').toBeLessThanOrEqual(5.1)
+      for (const g of grounds) expect(contrast(ink, g), `words on ${g}`).toBeGreaterThanOrEqual(isYellow(n) ? 3 : 3.3)
+    } else {
+      expect(contrast(mark, bg), 'mark').toBeGreaterThanOrEqual(6)
+      expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(9)
+      for (const g of grounds) expect(contrast(ink, g), `words on ${g}`).toBeGreaterThanOrEqual(7)
     }
   })
 
-  it('draws the probe records clear of the card: the failed rose at 3:1, the mints as deliberate light exceptions, 6:1 or more in dark', () => {
-    // Round 11 (C2, then C3 after reference three): in light the owner asked for fresh, bright records — a bright mint
-    // (about 2.5:1 on the white card) and, for a slow record, a paler mint (about 1.7:1); the failed rose passes 3:1.
-    // Colour is not the only cue: a record's state is also its height (full, about 60%, about 35%) and a tap or focus
+  it('draws the probe records in light green, light yellow and light red (round 14: 「渠道监控要有淡黄色和淡红色」), light exceptions in light, 6:1 or more in dark', () => {
+    // Round 14: the owner, 「渠道监控的黄色与红色不见了，剩下了全部的绿色。要有淡黄色和淡红色」 — round 11 had made a slow record
+    // a paler mint. In light all three are deliberate exceptions to 3:1 (about 1.9 / 1.5 / 2.7:1 on the white card):
+    // colour is not the only cue, a record's state is also its height (full, about 60%, about 35%) and a tap or focus
     // reads its time, state and latency; no words are drawn on the probe colours (readings use -ink or -display tokens).
-    const min = _theme === 'light' ? { '--probe-ok': 2.3, '--probe-slow': 1.5, '--probe-fail': 3 } : { '--probe-ok': 6, '--probe-slow': 6, '--probe-fail': 5.5 }
+    expect(t['--probe-slow']).toBe('var(--slow)')
+    const want = { '--probe-ok': [140, 160], '--probe-slow': [85, 105], '--probe-fail': [15, 35] } as const
+    const min = _theme === 'light' ? { '--probe-ok': 1.7, '--probe-slow': 1.4, '--probe-fail': 2.4 } : { '--probe-ok': 6, '--probe-slow': 6, '--probe-fail': 5.5 }
     for (const [n, m] of Object.entries(min)) {
       const v = resolveIn(t, _theme, n)
       expect(v, n).toMatch(/^#[0-9a-f]{6}$/)
       expect(contrast(v, bg), n).toBeGreaterThanOrEqual(m)
+      // light, not deep: the light ones stay under 3:1 on the white card
+      if (_theme === 'light') expect(contrast(v, bg), n).toBeLessThan(3)
+      const [, C, H] = oklch(v)
+      expect(C, n).toBeGreaterThanOrEqual(0.12)
+      expect(H, n).toBeGreaterThanOrEqual(want[n as keyof typeof want][0])
+      expect(H, n).toBeLessThanOrEqual(want[n as keyof typeof want][1])
     }
   })
 })

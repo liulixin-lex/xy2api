@@ -6,6 +6,9 @@
    at the root for its dense tables (accounts, groups, users): their paper (TablePageLayout's table container) keeps
    it, the fixed column widths are measured with it. */
 .paper:not(.table-scroll-container), .drawer, .kpi-band, .pager, .palette { --cell-pad-x: 20px; }
+/* Round 14: a table whose scroll box is itself a paper (most list pages) keeps its first and last columns at the paper's
+   20px too (DataTable --dt-inset), so they line up with the tool row above; its other cells keep the table's own gap. */
+.paper.table-scroll-container { --dt-inset: 20px; }
 
 :root {
   /* The shell above the page content (outer gutter, the bars, the space under them) and below it. TablePageLayout and

@@ -6,6 +6,14 @@
  *   state of a table, in both themes: plain, hovered, ticked, ticked and hovered, the row-target wash. Frozen cells take
  *   the same row backgrounds (DataTable.vue), so they are covered by the same pairs;
  * - must-fix 7: OpenCode Go's platform colour is out of the amber band and stays apart from every other platform.
+ * Round 14 (the owner, 12-01: 「原版的字体颜色比较淡，你的版本过深」; 「黄色就黄色……不要土黄色」) reverses two of these on purpose:
+ * - the fourth ink steps out to ≈ 3.9:1 on the card (graphite-light.css: 「四级（空值、最弱的字、输入提示）4.0」), so an empty value
+ *   reads 3.3:1 or more on every row state in light (dark keeps 4.5:1);
+ * - OpenCode Go is yellow again, as upstream's amber: a clean light yellow mark and a clear gold word, never an earthy
+ *   (dull, ochre) yellow, still apart from every other platform.
+ * - the accounts switch's on-track is a calmer pure green (graphite-light.css, round 14: 「对卡片 2.9:1」), so its white knob
+ *   reads 2.8:1 or more on it at rest in light; under the pointer and off it keeps 3:1.
+ * The kit toggle and the shared .switch keep their knob at 3:1 on the track — round 14 did not reverse that.
  * Colours are read from the stylesheets and mixed the way the browser mixes them (color-mix in oklab).
  */
 import { readFileSync } from 'node:fs'
@@ -57,25 +65,31 @@ const tok = (t: Theme, name: string) => colour(t, `var(${name})`)
 
 describe('round 12 review fixes (lane A)', () => {
   describe.each(['light', 'dark'] as const)('%s theme', (t) => {
-    it('must-fix 3: the accounts switch knob reads 3:1 or more on its track, on, on under the pointer, and off', () => {
+    it('must-fix 3: the accounts switch knob reads on its track, on (round 14: 2.8:1 light), on under the pointer and off (3:1)', () => {
       const on = tok(t, '--color-switch-on'), hover = tok(t, '--color-switch-on-hover'), off = tok(t, '--color-switch-off')
-      expect(contrast(tok(t, '--color-switch-thumb'), on), `on ${on}`).toBeGreaterThanOrEqual(3)
+      expect(contrast(tok(t, '--color-switch-thumb'), on), `on ${on}`).toBeGreaterThanOrEqual(t === 'light' ? 2.8 : 3)
       expect(contrast(tok(t, '--color-switch-thumb'), hover), `on, hovered ${hover}`).toBeGreaterThanOrEqual(3)
       expect(contrast(tok(t, '--color-switch-thumb-off'), off), `off ${off}`).toBeGreaterThanOrEqual(3)
     })
 
-    it('must-fix 3: the kit toggle and the shared .switch (knob --surface-elevated on --ok / --ink-4) read 3:1 or more', () => {
+    it('must-fix 3: the kit toggle and the shared .switch (knob --surface-elevated on --switch-on / --ink-4) read 3:1 or more', () => {
+      // Round 14: --ok is a light dot colour now (Tailwind 500, under 3:1 under a white knob); both switches paint their
+      // on track with the switch's own token, as the accounts switch does
+      expect(read('styles/theme/kit.css')).toMatch(/\.tgl\[aria-checked="true"\] \.tgl__track \{ background: var\(--switch-on\); \}/)
+      expect(read('style.css')).toMatch(/\.switch-active \{\s*background-color: var\(--switch-on\);/)
       const knob = tok(t, '--surface-elevated')
-      expect(contrast(knob, tok(t, '--ok'))).toBeGreaterThanOrEqual(3)
+      expect(contrast(knob, tok(t, '--switch-on'))).toBeGreaterThanOrEqual(3)
       expect(contrast(knob, tok(t, '--ink-4'))).toBeGreaterThanOrEqual(3)
     })
 
-    it('must-fix 4: the faintest ink reads 4.5:1 or more on every row state (plain, hover, ticked, ticked + hover, target)', () => {
+    it('must-fix 4, round 14: the faintest ink reads 3.3:1 (light) / 4.5:1 (dark) or more on every row state (plain, hover, ticked, ticked + hover, target)', () => {
       const ink = tok(t, '--ink-4')
       for (const row of ['--color-bg-surface', '--color-bg-row-hover', '--color-bg-selected', '--color-bg-selected-hover', '--color-bg-target']) {
         const bg = tok(t, row)
-        expect(contrast(ink, bg), `${row} ${bg}`).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(ink, bg), `${row} ${bg}`).toBeGreaterThanOrEqual(t === 'light' ? 3.3 : 4.5)
       }
+      // still the faintest of the four inks
+      expect(contrast(ink, tok(t, '--surface-base'))).toBeLessThan(contrast(tok(t, '--ink-3'), tok(t, '--surface-base')))
     })
   })
 
@@ -88,19 +102,31 @@ describe('round 12 review fixes (lane A)', () => {
     expect(read('components/admin/account/table/AccountRecentCell.vue')).toMatch(/color: var\(--ink-4\);/)
   })
 
-  it('must-fix 7: OpenCode Go is out of the amber band and apart from every other platform, in both themes', () => {
+  it('must-fix 7, round 14: OpenCode Go is a clean yellow (upstream amber), not an earthy one, and apart from every other platform, in both themes', () => {
     const cat = read('styles/category.css')
     const light = tokens(cat.slice(cat.indexOf(':root {'), cat.indexOf(':root.dark {')))
     const dark = { ...light, ...tokens(cat.slice(cat.indexOf(':root.dark {'))) }
+    const lch = (h: string) => { const [L, A, B] = oklab(h); return [L, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360] }
     for (const set of [light, dark]) {
-      const me = set['--plat-opencode_go']
-      const [L, A, B] = oklab(me), C = Math.hypot(A, B), H = ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360
-      expect(C >= 0.05 && H >= 60 && H <= 115, `amber ${me} H ${H.toFixed(0)}`).toBe(false)
-      expect(L).toBeGreaterThan(0.4)
+      const me = set['--plat-opencode_go'], ink = set['--plat-opencode_go-ink']
+      const [L, C, H] = lch(me)
+      // the mark: a light yellow (H 82–100), bright and saturated
+      expect(H, `yellow ${me}`).toBeGreaterThanOrEqual(82)
+      expect(H, `yellow ${me}`).toBeLessThanOrEqual(100)
+      expect(L, me).toBeGreaterThanOrEqual(0.75)
+      expect(C, me).toBeGreaterThanOrEqual(0.12)
+      // the word: a clear gold, never ochre or brown (H 74 or more, chroma .11 or more)
+      const [Li, Ci, Hi] = lch(ink)
+      expect(Hi, `gold ${ink}`).toBeGreaterThanOrEqual(74)
+      expect(Hi, `gold ${ink}`).toBeLessThanOrEqual(100)
+      expect(Ci, ink).toBeGreaterThanOrEqual(0.11)
+      expect(Li).toBeGreaterThan(0.4)
       for (const [name, v] of Object.entries(set)) {
         if (!/^--plat-[a-z_]+$/.test(name) || name === '--plat-opencode_go' || !/^#/.test(v)) continue
         expect(dE(me, v), `${name} ${v}`).toBeGreaterThanOrEqual(0.045)
       }
     }
+    // the light word reads like upstream's text-amber-600 step: 3.3:1 or more on the card
+    expect(contrast(light['--plat-opencode_go-ink'], '#ffffff')).toBeGreaterThanOrEqual(3.3)
   })
 })

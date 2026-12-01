@@ -21,11 +21,13 @@ describe('account dialogs: a chosen option chip stands out (round 10 review)', (
     expect(body).toContain('box-shadow: inset 0 0 0 1px var(--brand)')
   })
 
-  it('keeps the chosen chip marked bg-primary-600 in the three dialogs, with no white text left on it', () => {
+  it('keeps the chosen chip marked bg-primary-600 in the three dialogs, with white words on it (round 14)', () => {
+    // Round 14: primary-* is Tailwind's blue ramp again, so -600 is a deep blue (L .546) that takes white words at 5.2:1;
+    // the navy --on-brand read 3.0:1 on it (round 10 wrote navy because -600 was then a light sky)
     for (const file of ['../../CreateAccountModal.vue', '../../EditAccountModal.vue', '../../BulkEditAccountModal.vue']) {
       const source = readFileSync(resolve(__dirname, file), 'utf8')
-      expect(source, file).toContain("? 'bg-primary-600 text-[var(--on-brand)] border-primary-600'")
-      expect(source, file).not.toContain("'bg-primary-600 text-white border-primary-600'")
+      expect(source, file).toContain("? 'bg-primary-600 text-white border-primary-600'")
+      expect(source, file).not.toContain("'bg-primary-600 text-[var(--on-brand)] border-primary-600'")
     }
   })
 })

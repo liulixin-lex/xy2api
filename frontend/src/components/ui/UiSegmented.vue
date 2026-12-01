@@ -109,8 +109,18 @@ function place(animate: boolean) {
     slide.cancel()
     return
   }
-  slide.move(th, [prev.x, prev.w], [x, w], 'standard', ([left, width]) =>
-    'translateX(' + left + 'px) scaleX(' + width / w + ')')
+  // Round 14: the elastic spring overshoots about 7% of the move; the thumb's edges are held inside the options' run so
+  // a long jump bounces without the thumb poking out of the control.
+  const opts = el.querySelectorAll<HTMLElement>('.seg__opt')
+  const first = opts[0]
+  const last = opts[opts.length - 1]
+  const minX = first ? first.offsetLeft : -Infinity
+  const maxX = last ? last.offsetLeft + last.offsetWidth : Infinity
+  slide.move(th, [prev.x, prev.w], [x, w], 'elastic', ([left, width]) => {
+    const l = Math.max(minX, left)
+    const r = Math.min(maxX, left + width)
+    return 'translateX(' + l + 'px) scaleX(' + Math.max(0, r - l) / w + ')'
+  })
 }
 
 /* The thumb is measured in the next frame, with the frame's own layout, never right after the choice changes: a page

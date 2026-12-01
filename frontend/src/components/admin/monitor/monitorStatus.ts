@@ -2,7 +2,7 @@ import type { MonitorStatus } from '@/api/admin/channelMonitor'
 
 /**
  * How the monitor pages (the user's channel status, the admin's monitor list and drawer) colour what they show, in the
- * theme's state tokens (round 11, C1: fresh mint, amber and coral; styles/category.css and theme/graphite-*.css): a
+ * theme's state tokens (round 14: light green, light yellow and light red; styles/category.css and theme/graphite-*.css): a
  * state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a check
  * as a square bar in the probe colours (--probe-ok, --probe-slow, --probe-fail, --probe-empty). A provider's tag takes
  * the shared platform colours (data-pf, theme/accents.css).
@@ -19,8 +19,9 @@ export function monitorBand(status: Status): MonitorBand {
 }
 
 /** The state capsule: a pale fill and words of the same hue (the pre-redesign status badge). The middle band (warn:
-    degraded, a 95–99% availability, a middling latency) is slow, not a warning: the paler mint with its cyan-leaning
-    words (round 11, the owner: light green and blue lead, no amber; the coral warning is for what needs a person). */
+    degraded, a 95–99% availability, a middling latency) is the slow tone: light yellow with gold words (round 14, the
+    owner: "the channel monitor's yellow and red are gone, all of it is green — bring back light yellow and light red";
+    round 11 had painted it a paler mint). Failures are light red. */
 const PILL: Record<MonitorBand, string> = {
   ok: 'bg-(--ok-soft) text-(--ok-ink)',
   warn: 'bg-(--slow-soft) text-(--slow-ink)',
@@ -64,7 +65,7 @@ export const MONITOR_DISPLAY: Record<MonitorBand, string> = {
 }
 
 /** A health metric's large figure (V2: an error rate, a first token, a cache rate judged against the backend's
-    thresholds): its middle band is a warning that needs a person, the coral, not the slow mint of a probe. */
+    thresholds): its middle band is a warning that needs a person, the warning yellow (a deeper gold than a probe's). */
 const HEALTH_DISPLAY: Record<MonitorBand, string> = { ...MONITOR_DISPLAY, warn: 'text-(--warn-display)' }
 
 export function figureTone(band: MonitorBand, paintOk: boolean, health = false): string {
@@ -72,7 +73,7 @@ export function figureTone(band: MonitorBand, paintOk: boolean, health = false):
   return (health ? HEALTH_DISPLAY : MONITOR_DISPLAY)[band]
 }
 
-/** A health metric's small ink (V2's model rows), the warning band coral as on its large figure. */
+/** A health metric's small ink (V2's model rows), the warning band as on its large figure. */
 export const HEALTH_INK: Record<MonitorBand, string> = { ...MONITOR_INK, warn: 'text-(--warn-ink)' }
 
 export function monitorPillClass(status: Status): string {

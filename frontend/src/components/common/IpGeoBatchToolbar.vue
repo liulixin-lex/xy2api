@@ -1,9 +1,10 @@
 <template>
   <div
     v-if="uniqueIps.length > 0"
-    class="flex flex-shrink-0 items-center justify-end gap-2 border-b border-gray-200 px-4 py-2 dark:border-dark-700 [@media(pointer:coarse)]:py-0"
+    class="flex flex-shrink-0 items-center justify-end gap-2 border-b border-(--line) px-(--cell-pad-x) py-2 [@media(pointer:coarse)]:py-0"
   >
-    <!-- On touch the button is 40px high (the row's padding goes, so the row stays 40px). -->
+    <!-- On touch the button is 40px high (the row's padding goes, so the row stays 40px). Round 14: the row's ends line up
+         with the surrounding content (--cell-pad-x: the paper's 20px) and its rule is the table's own faint line. -->
     <span v-if="pendingCount > 0" class="text-xs text-gray-500 dark:text-gray-400">
       {{ t('usage.ipGeo.pending', { count: pendingCount }) }}
     </span>

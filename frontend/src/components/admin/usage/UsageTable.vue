@@ -90,8 +90,8 @@
         </template>
 
         <template #cell-account="{ row }">
-          <span class="inline-flex max-w-[280px] flex-wrap items-baseline align-middle">
-            <span v-if="row.account?.name" class="tx-1 min-w-0 break-words text-sm">{{ row.account.name }}</span>
+          <span class="inline-flex max-w-[220px] flex-wrap items-baseline whitespace-normal align-middle">
+            <span v-if="row.account?.name" class="tx-1 min-w-0 [overflow-wrap:anywhere] text-sm">{{ row.account.name }}</span>
             <CellEmpty v-else />
             <!-- 后端 0.6.5 请求层：换号后成功的请求标"已救回"，换过号的标次数；与账号同一行 -->
             <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="ml-1.5 inline-flex flex-none gap-x-1.5 text-xs" data-testid="usage-request-marks">
@@ -148,8 +148,11 @@
 
         <!-- 两行“入站: … / 上游: …”（上游只有管理端有）。Round 11 D1: where the two are the same path (most rows), the path
              once under a label naming both, not the same path twice. -->
+        <!-- Round 14 (column widths by measure): the endpoints' 90th percentile is about 220px, so the column stops at 240px and
+             a rarer, longer path wraps inside it (the cell says it wraps: a table cell is nowrap, and before, a path longer
+             than the cap ran over the next column). -->
         <template #cell-endpoint="{ row }">
-          <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
+          <div class="max-w-[240px] space-y-1 whitespace-normal text-xs" data-testid="usage-endpoint">
             <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="tx-2 wrap-anywhere">
               <span class="tx-4">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() }}</span>

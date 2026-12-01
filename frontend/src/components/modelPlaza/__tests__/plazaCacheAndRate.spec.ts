@@ -101,18 +101,21 @@ describe('模型广场倍率写法', () => {
     expect(wrapper.findAll('tbody tr').map((tr) => tr.findAll('td').at(-1)!.text())).toEqual(['0.65×', '0.325×'])
   })
 
-  // 第九轮:徽章取平台色(data-pf);第十一轮:倍率按五档着色(冷到暖)
-  it('分组徽章:平台色,倍率用乘号并按高低着色;专属倍率划掉默认倍率', () => {
+  // 第九轮:徽章取平台色(data-pf);第十一轮:倍率按五档着色(冷到暖)。
+  // 第十四轮(负责人:「胶囊倍率部分不要白色窗口,像上游一样用 bg-black/10 的深一档底,边框淡化」):倍率窗口是胶囊自身色相的深一档,
+  // 倍率字用胶囊自己的字色,不再按倍率分档着色(没有 rate-tN,也没有 data-tier)
+  it('分组徽章:平台色,倍率用乘号、用胶囊自己的字色;专属倍率划掉默认倍率', () => {
     const plain = mount(PlazaGroupBadge, { props: { name: 'Gemini Flash', platform: 'gemini', rateMultiplier: 0.65 } })
     expect(plain.attributes('data-pf')).toBe('gemini')
     expect(plain.find('.pz-badge__rate').text()).toBe('0.65×')
-    expect(plain.find('.pz-badge__rate .rate-t2').exists()).toBe(true)
+    expect(plain.html()).not.toMatch(/rate-t\d|data-tier/)
 
     const own = mount(PlazaGroupBadge, { props: { name: 'g', rateMultiplier: 1, userRateMultiplier: 1.2 } })
     expect(own.attributes('data-pf')).toBeUndefined()
     expect(own.find('s').text()).toBe('1×')
     expect(own.find('.pz-badge__own').text()).toBe('1.2×')
-    expect(own.find('.pz-badge__own').classes()).toContain('rate-t4')
+    expect(own.find('.pz-badge__own').classes()).toEqual(['pz-badge__own'])
+    expect(own.html()).not.toMatch(/rate-t\d|data-tier/)
   })
 
   it('倍率筛选片写成「0.85×」', () => {

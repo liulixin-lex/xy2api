@@ -41,7 +41,7 @@
         </template>
 
         <template #cell-platform="{ row }">
-          <span v-if="row.platform" class="hue-tag" :data-pf="row.platform">{{ row.platform }}</span>
+          <span v-if="row.platform" class="hue-tag" :data-pf="row.platform">{{ platformLabel(row.platform) }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
@@ -102,8 +102,9 @@
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
+        <!-- Round 14: the kind of error in its colour (utils/categoryTone.ts errorCategory), as on the user's error list -->
         <template #cell-category="{ row }">
-          <span class="text-sm text-gray-900 dark:text-fg-primary">
+          <span class="cat-tag" :data-cat="categoryCat('errorCategory', mapErrorCategory(row.phase, row.type))" data-testid="ops-error-category">
             {{ t('usage.errors.categories.' + mapErrorCategory(row.phase, row.type)) }}
           </span>
         </template>
@@ -197,6 +198,7 @@ import type { Column } from '@/components/common/types'
 import { formatDateTime } from '../utils/opsFormatters'
 import { mapErrorCategory } from '@/utils/errorCategory'
 import { categoryCat } from '@/utils/categoryTone'
+import { platformLabel } from '@/utils/platformColors'
 import { mapErrorSortKey } from '@/utils/errorBadges'
 
 const { t } = useI18n()
@@ -270,15 +272,28 @@ function formatRequestType(type: number | null | undefined): string {
   }
 }
 
-// Batch 3F: the type is a neutral tag, as on the usage and ops pages; colour is for status only (the level's dot).
 /** The level as a status dot: P0 and P1 want a person now (error), P2 the amber of a state that heals, P3 news. */
 /** A level's hue, as before the redesign: P0 red, P1 orange, P2 amber, P3 sky. */
 function severityHue(severity: string): string {
   return { P0: 'hue-tag--red', P1: 'hue-tag--orange', P2: 'hue-tag--amber' }[severity] ?? 'hue-tag--sky'
 }
 
-/** A type's hue, as before the redesign: upstream red, request amber, auth blue, account auth orange, routing
- *  purple; internal and unknown neutral. */
+/**
+ * A type: the phase the error happened in, with its owner where that narrows it (as before the redesign). Round 14 (the
+ * owner: "some capsules are coloured, some still are not"): a phase whose owner is not the usual one (a request error
+ * owned by the platform, a routing error owned by the client …) used to fall through to its raw English name in a grey
+ * tag; it now reads as its phase, in the phase's colour. Upstream red, request yellow, auth blue, account auth orange,
+ * routing purple, internal violet; only a phase the console does not know stays neutral.
+ */
+const PHASE_TYPE: Record<string, { label: string; hue: string }> = {
+  upstream: { label: 'admin.ops.errorLog.typeUpstream', hue: 'hue-tag--red' },
+  request: { label: 'admin.ops.errorLog.typeRequest', hue: 'hue-tag--amber' },
+  auth: { label: 'admin.ops.errorLog.typeAuth', hue: 'hue-tag--blue' },
+  account_auth: { label: 'admin.ops.errorLog.typeAccountAuth', hue: 'hue-tag--orange' },
+  routing: { label: 'admin.ops.errorLog.typeRouting', hue: 'hue-tag--purple' },
+  internal: { label: 'admin.ops.errorLog.typeInternal', hue: 'hue-tag--violet' }
+}
+
 function typeHue(log: OpsErrorLog): string {
   const phase = String(log.phase || '').toLowerCase()
   const owner = String(log.error_owner || '').toLowerCase()
@@ -287,7 +302,7 @@ function typeHue(log: OpsErrorLog): string {
   if (phase === 'auth' && owner === 'client') return 'hue-tag--blue'
   if (phase === 'account_auth') return 'hue-tag--orange'
   if (phase === 'routing' && owner === 'platform') return 'hue-tag--purple'
-  return ''
+  return PHASE_TYPE[phase]?.hue ?? ''
 }
 
 function typeLabel(log: OpsErrorLog): string {
@@ -313,6 +328,7 @@ function typeLabel(log: OpsErrorLog): string {
     return t('admin.ops.errorLog.typeInternal')
   }
 
+  if (PHASE_TYPE[phase]) return t(PHASE_TYPE[phase].label)
   const fallback = phase || owner || t('common.unknown')
   return fallback
 }

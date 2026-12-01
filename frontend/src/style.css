@@ -29,13 +29,13 @@
      surfaces and inks (round 11 C3: the cool charcoal of reference three, H 262; round 12 A: a clean blue-black, H 252, L .170 / .188 /
      .207 / .248; dark-950 is --surface-recessed, dark-900 --surface-sunk, dark-800 --surface-base, dark-700 --surface-elevated, dark-600 a
      solid border step at L .33; dark-50 to dark-400 are the round-12 inks, the brightest no longer pure white; gray-900 is the
-     light --ink-1, a soft near-black); primary is the interaction sky
-     (round 11 C3: sky leaning cyan, H 228, on the accents ladder; primary-500 = the light --brand, primary-600 the
-     button's fill and words: white on it 4.8:1, on the paper 4.8:1). Yellow is gone from here: accents.css makes amber
-     and yellow one coral ramp. Fixed per theme like Tailwind's own ramps: a page's dark: variants still pick the dark steps. */
+     light --ink-1, a soft near-black); primary is the interaction blue
+     (round 14: a clean blue, Tailwind's blue ramp as accents.css writes it — no longer round 11's sky leaning cyan;
+     primary-600 is the strong fill white words sit on, 5.2:1). Yellow is not defined here: accents.css writes amber
+     and yellow as one yellow ramp. Fixed per theme like Tailwind's own ramps: a page's dark: variants still pick the dark steps. */
   --color-gray-50: #f7fafd; --color-gray-100: #f1f4f8; --color-gray-200: #e3e7ec; --color-gray-300: #d0d6dc; --color-gray-400: #989fa7; --color-gray-500: #697179; --color-gray-600: #515962; --color-gray-700: #3f474f; --color-gray-800: #282e35; --color-gray-900: #1e232b; --color-gray-950: #0f141b;
   --color-dark-50: #e2e7eb; --color-dark-100: #d4dae0; --color-dark-200: #c5cbd2; --color-dark-300: #a5acb4; --color-dark-400: #889099; --color-dark-500: #858b94; --color-dark-600: #2e3642; --color-dark-700: #1a212b; --color-dark-800: #111722; --color-dark-900: #0d131d; --color-dark-950: #090f19;
-  --color-primary-50: oklch(97.5% 0.016 222); --color-primary-100: oklch(94.8% 0.034 223); --color-primary-200: oklch(90.0% 0.062 224); --color-primary-300: oklch(83.0% 0.098 226); --color-primary-400: oklch(75.2% 0.120 227); --color-primary-500: oklch(64.5% 0.120 228); --color-primary-600: oklch(54.8% 0.110 229); --color-primary-700: oklch(49.0% 0.100 230); --color-primary-800: oklch(42.5% 0.086 231); --color-primary-900: oklch(37.0% 0.074 232); --color-primary-950: oklch(27.0% 0.054 234);
+  --color-primary-50: oklch(97.0% 0.014 254.6); --color-primary-100: oklch(93.2% 0.032 255.6); --color-primary-200: oklch(88.2% 0.059 254.1); --color-primary-300: oklch(80.9% 0.099 251.8); --color-primary-400: oklch(70.7% 0.155 254.6); --color-primary-500: oklch(62.3% 0.197 259.8); --color-primary-600: oklch(54.6% 0.225 262.9); --color-primary-700: oklch(48.8% 0.224 264.4); --color-primary-800: oklch(42.4% 0.183 265.6); --color-primary-900: oklch(37.9% 0.134 265.5); --color-primary-950: oklch(28.2% 0.084 267.9);
   --color-neutral-50: #fafafa; --color-neutral-100: #f5f5f5; --color-neutral-200: #e5e5e5; --color-neutral-300: #d4d4d4; --color-neutral-400: #a3a3a3; --color-neutral-500: #737373; --color-neutral-600: #525252; --color-neutral-700: #404040; --color-neutral-800: #262626; --color-neutral-900: #171717; --color-neutral-950: #0a0a0a;
   --color-stone-50: #fafaf9; --color-stone-100: #f5f5f4; --color-stone-200: #e7e5e4; --color-stone-300: #d6d3d1; --color-stone-400: #a8a29e; --color-stone-500: #78716c; --color-stone-600: #57534e; --color-stone-700: #44403c; --color-stone-800: #292524; --color-stone-900: #1c1917; --color-stone-950: #0c0a09;
   --color-lime-50: #f7fee7; --color-lime-100: #ecfccb; --color-lime-200: #d9f99d; --color-lime-300: #bef264; --color-lime-400: #a3e635; --color-lime-500: #84cc16; --color-lime-600: #65a30d; --color-lime-700: #4d7c0f; --color-lime-800: #3f6212; --color-lime-900: #365314; --color-lime-950: #1a2e05;
@@ -252,6 +252,8 @@
   .btn-primary:hover:not(:disabled),
   .btn--primary:hover:not(:disabled) {
     background-color: var(--btn-primary-bg-hover, color-mix(in oklab, var(--btn-primary-bg) 90%, var(--ink-1)));
+    /* Round 14 (the owner: "a little halo to set things off"): a soft glow of the button's own blue under it */
+    box-shadow: var(--btn-primary-edge, inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 2px rgba(var(--shade), .14)), var(--glow-brand);
   }
 
   /* The clear glass's edge: a theme layer may give it a softer one (--btn-secondary-edge, theme/fx-liquid.css: no ring,
@@ -288,20 +290,30 @@
     background-color: color-mix(in oklab, var(--err-ink) 86%, var(--ink-1));
   }
 
+  /* Round 14: the status inks are a step lighter, so the solid status buttons take a touch of the ink under white words
+     (success, 4.6:1), and the warning is a yellow button with dark gold words (as a caution sign), not white on gold. */
   .btn-success {
-    background-color: var(--ok-ink);
-    color: var(--ink-inverse);
+    background-color: color-mix(in oklab, var(--ok-ink) 90%, #000);
+    color: #ffffff;
   }
   .btn-success:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--ok-ink) 86%, var(--ink-1));
+    background-color: color-mix(in oklab, var(--ok-ink) 80%, #000);
   }
 
   .btn-warning {
-    background-color: var(--warn-ink);
-    color: var(--ink-inverse);
+    background-color: var(--warn);
+    color: #3a2c00;
   }
   .btn-warning:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--warn-ink) 86%, var(--ink-1));
+    background-color: color-mix(in oklab, var(--warn) 88%, #3a2c00);
+  }
+  /* Dark: the light green ink under the page's dark words, as before */
+  .dark .btn-success {
+    background-color: var(--ok-ink);
+    color: var(--ink-inverse);
+  }
+  .dark .btn-success:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--ok-ink) 86%, var(--ink-1));
   }
 
   .btn-sm,
@@ -346,20 +358,23 @@
     width: 100%;
     min-height: 36px;
     padding: 0.4375rem 0.75rem;
-    border: 1px solid var(--line-strong);
+    /* Round 14: a faint edge, lighter at the top than at the bottom (as the paper's), never a hard frame */
+    border: 1px solid var(--input-line, var(--line-strong));
+    border-bottom-color: var(--input-line-bottom, var(--line-strong));
     border-radius: var(--r-ctl);
     background-color: var(--surface-base);
     color: var(--ink-1);
     font-size: var(--fs-ui);
     line-height: 1.45;
-    transition: border-color var(--motion-fast), box-shadow var(--motion-fast), background-color var(--motion-fast);
+    transition: border-color var(--motion-base) var(--ease-out-soft), box-shadow var(--motion-base) var(--ease-out-soft), background-color var(--motion-fast);
   }
   .input::placeholder { color: var(--ink-placeholder); }
-  .input:hover:not(:disabled):not(:focus) { border-color: color-mix(in oklab, var(--line-strong) 55%, var(--ink-3)); }
+  .input:hover:not(:disabled):not(:focus) { border-color: color-mix(in oklab, var(--input-line-bottom, var(--line-strong)) 70%, var(--ink-4)); }
   .input:focus {
     outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    /* mixed with the opaque surface, not the translucent line, so the focused edge keeps its weight (3:1) */
+    border-color: color-mix(in oklab, var(--accent) 78%, var(--surface-base));
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--glow-focus);
   }
   .input:disabled {
     cursor: not-allowed;
@@ -744,7 +759,7 @@
 
   /* 开着的开关是状态（启用、可调度），用成功绿，不用交互色：一列全开的开关不会变成一条交互色竖带 */
   .switch-active {
-    background-color: var(--ok);
+    background-color: var(--switch-on);
   }
 
   .switch-thumb {

@@ -121,43 +121,34 @@
               <span class="ld-num ld-muted">#{{ value }}</span>
             </template>
 
-            <!-- The key: its name over the masked value and its copy button (the copy says so in place). On a phone the
-                 frozen identity column, the masked value under the name. -->
+            <!-- Round 14 (the owner: "the key shows twice; take it out of the name column"): the name column is the name (and
+                 the IP-restriction shield) only; the key has its own column. On a phone, where the key column scrolls
+                 out of sight behind the frozen identity column, the masked value stays under the name unless the key
+                 column is shown. -->
             <template #cell-name="{ value, row }">
-              <TableIdentityCell v-if="phone" :primary="value" :secondary="keyMask(row.key)" data-test="key-name" />
+              <TableIdentityCell v-if="phone" :primary="value" :secondary="isColumnVisible('key') ? undefined : keyMask(row.key)" data-test="key-name" />
               <div v-else class="ld-c kd-id" data-test="key-name">
                 <span class="ld-c__p ld-c__p--strong">
                   {{ value }}<Icon v-if="row.ip_whitelist?.length > 0 || row.ip_blacklist?.length > 0" v-tip="t('keys.ipRestrictionEnabled')" name="shield" size="xs" class="kd-shield" :aria-label="t('keys.ipRestrictionEnabled')" />
                 </span>
-                <span class="ld-c__s kd-keyline">
-                  <code class="num">{{ keyMask(row.key) }}</code>
-                  <button
-                    type="button"
-                    class="kd-copy"
-                    :class="{ 'is-done': copiedKeyId === row.id }"
-                    :aria-label="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
-                    data-test="key-copy"
-                    @click.stop="copyToClipboard(row.key, row.id)"
-                  >
-                    <Icon :name="copiedKeyId === row.id ? 'check' : 'copy'" size="xs" /><span>{{ copiedKeyId === row.id ? t('userInsight.keys.copied') : t('userInsight.keys.copy') }}</span>
-                  </button>
-                </span>
               </div>
             </template>
 
+            <!-- Round 14: the key is one chip that copies on a click — the masked value in the code face and a copy mark that
+                 shows under the pointer; once copied the chip washes green and the mark turns to a tick, in place (the
+                 width never changes), and the label says so for a screen reader. -->
             <template #cell-key="{ value, row }">
-              <span class="kd-keyline">
-                <code class="num">{{ keyMask(value) }}</code>
-                <button
-                  type="button"
-                  class="kd-copy"
-                  :class="{ 'is-done': copiedKeyId === row.id }"
-                  :aria-label="copiedKeyId === row.id ? t('keys.copied') : t('keys.copyToClipboard')"
-                  @click.stop="copyToClipboard(value, row.id)"
-                >
-                  <Icon :name="copiedKeyId === row.id ? 'check' : 'copy'" size="xs" /><span>{{ copiedKeyId === row.id ? t('userInsight.keys.copied') : t('userInsight.keys.copy') }}</span>
-                </button>
-              </span>
+              <button
+                type="button"
+                class="kd-key"
+                :class="{ 'is-done': copiedKeyId === row.id }"
+                :aria-label="copiedKeyId === row.id ? t('keys.copied') : `${t('keys.copyToClipboard')} ${keyMask(value)}`"
+                data-test="key-copy"
+                @click.stop="copyToClipboard(value, row.id)"
+              >
+                <code class="kd-key__v">{{ keyMask(value) }}</code>
+                <span class="kd-key__i" aria-hidden="true"><Icon :name="copiedKeyId === row.id ? 'check' : 'copy'" size="xs" /></span>
+              </button>
             </template>
 
             <template #cell-group="{ row }">
@@ -1067,15 +1058,20 @@ const allColumns = computed<Column[]>(() => [
 ])
 
 const ALWAYS_VISIBLE_COLUMNS = new Set(['name', 'actions'])
-const DEFAULT_HIDDEN_COLUMNS = ['id', 'key', 'rate_limit', 'last_used_at', 'last_used_ip']
+const DEFAULT_HIDDEN_COLUMNS = ['id', 'rate_limit', 'last_used_at', 'last_used_ip']
 const HIDDEN_COLUMNS_KEY = 'api-key-hidden-columns'
 const COLUMN_SETTINGS_VERSION_KEY = 'api-key-column-settings-version'
-const COLUMN_SETTINGS_VERSION = 4
+const COLUMN_SETTINGS_VERSION = 5
 const VERSION_NEW_HIDDEN_COLUMNS: Record<number, string[]> = {
   2: ['last_used_ip'],
   3: ['id'],
-  // Batch 4: the masked key and its copy sit under the name.
+  // Batch 4: the masked key and its copy sat under the name (undone in 5).
   4: ['key']
+}
+/** Columns a version brings back into view. Round 14: the key leaves the name column for its own column again, so
+ *  everyone who had it hidden by version 4's default sees it once more (it can still be hidden). */
+const VERSION_NEW_SHOWN_COLUMNS: Record<number, string[]> = {
+  5: ['key']
 }
 
 const toggleableColumns = computed(() =>
@@ -1115,6 +1111,7 @@ const loadSavedColumns = () => {
               hiddenColumns.add(key)
             }
           }
+          for (const key of VERSION_NEW_SHOWN_COLUMNS[v] ?? []) hiddenColumns.delete(key)
         }
         saveColumnsToStorage()
       } else {

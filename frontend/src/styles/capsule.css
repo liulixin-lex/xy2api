@@ -11,7 +11,7 @@
  *
  * 每个钩子在自己的元素上给出同一组量，胶囊只读这一组，所以一种画法管所有色：
  *   --cap       点、图标、细边的本色
- *   --cap-ink   字（各色令牌已按对比度算好：纸、页面底、淡底、--cap-sel 上都 ≥ 4.5:1）
+ *   --cap-ink   字（第十四轮：上游 Tailwind 600 一档，纸上 3.9–4.6:1，淡底和 --cap-sel 上 ≥ 3.3:1，金黄 ≥ 3:1）
  *   --cap-fill  淡底
  *   --cap-line  细边：本色按 --cap-line-mix 透明，画成 1px 内描边（box-shadow inset，不占位，不改尺寸）。
  *               细边只为轮廓清楚，不承载含义（含义由淡底和字承担），所以不要求 3:1。
@@ -23,13 +23,13 @@
  *   - .cat-tag（CategoryTag、表格里的类别签）就是 .capsule 的一种，几何沿用原值。
  */
 :root {
-  --cap-line-mix: 30%;
-  --cap-neutral-line: color-mix(in oklab, var(--ink-1) 12%, transparent);
+  /* 第十四轮：负责人「边框淡化，与周围衔接」——细边从 30% 收到 14%，只够勾出轮廓，不成一圈框（上游的分组胶囊没有边，平台徽标是 500/30）。 */
+  --cap-line-mix: 14%;
+  --cap-neutral-line: color-mix(in oklab, var(--ink-1) 8%, transparent);
 }
 :root.dark {
-  /* 深色里亮的本色 30% 读成一圈亮框，比淡底还抢眼：收到 22% */
-  --cap-line-mix: 22%;
-  --cap-neutral-line: color-mix(in oklab, var(--ink-1) 14%, transparent);
+  --cap-line-mix: 14%;
+  --cap-neutral-line: color-mix(in oklab, var(--ink-1) 10%, transparent);
 }
 
 /* 中性：没有钩子的胶囊 */
@@ -69,6 +69,7 @@
 
 /* 画法 */
 :is(.capsule, .cat-tag) {
+  --cap-window: color-mix(in oklab, var(--cap) var(--cap-window-mix, 15%), transparent);
   background: var(--cap-fill);
   color: var(--cap-ink);
   box-shadow: inset 0 0 0 1px var(--cap-line);
@@ -93,11 +94,13 @@
   font-weight: var(--fw-regular, 400);
 }
 .capsule--hover {
-  transition: background-color var(--motion-fast) var(--ease-out);
+  transition: background-color var(--motion-base) var(--ease-out-soft), box-shadow var(--motion-base) var(--ease-out-soft);
 }
 @media (hover: hover) {
+  /* Round 14: under the pointer the wash deepens and a soft halo of the capsule's own hue spreads around it */
   .capsule--hover:hover {
     background: var(--cap-sel);
+    box-shadow: inset 0 0 0 1px var(--cap-line), 0 0 0 3px color-mix(in oklab, var(--cap) 12%, transparent);
   }
 }
 .capsule--hover:focus-visible {
@@ -138,12 +141,16 @@
   --pf-line: var(--cap-neutral-line);
 }
 
-/* A window in a capsule (a group's rate, a plaza group's rate): the surface's own colour, see-through, so what is written
-   in it (a rate in its band's ink) reads as one with any platform's wash around it. Light: the white paper at 72%;
-   dark: the sunk surface at 50%, a quiet recess rather than a grey patch. */
+/* A window in a capsule (a group's rate, a plaza group's rate). Round 14, the owner: "the rate part's white ground is
+   jarring; as upstream sub2api, a shaded ground sets it off". Upstream lays bg-black/10 (dark: bg-white/10) under the
+   rate inside the badge; here it is the capsule's own hue, a step deeper (light) or brighter (dark) than its wash, so
+   the rate reads as part of the capsule, written in the capsule's own ink. --cap-window is worked out on the capsule
+   itself (the painting rule above), where its hook has set --cap: a platform's colour, or the neutral ink. */
 :root {
-  --cap-window: color-mix(in oklab, var(--surface-elevated) 72%, transparent);
+  --cap-window-mix: 15%;
+  --cap-window-edge: inset 0 1px 1px rgba(var(--shade), .06);
 }
 :root.dark {
-  --cap-window: color-mix(in oklab, var(--surface-sunk, var(--surface-recessed)) 50%, transparent);
+  --cap-window-mix: 22%;
+  --cap-window-edge: inset 0 1px 0 rgba(255, 255, 255, .04);
 }

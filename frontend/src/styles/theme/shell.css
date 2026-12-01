@@ -80,7 +80,7 @@ input { font: inherit; color: inherit; }
 .nav-link[aria-expanded="true"] .nav-link__caret { transform: rotate(180deg); }
 .nav-link.is-active { color: var(--brand-ink); font-weight: var(--fw-medium); background: var(--brand-soft); }   /* 当前项是交互色（第十一轮 C3：天蓝；字、图标、淡底） */
 .nav-link.is-active .ic { color: var(--brand); }
-.nav-link.is-active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: var(--r-round); background: var(--accent); }
+.nav-link.is-active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: var(--r-round); background: var(--accent); box-shadow: 0 0 8px 0 color-mix(in oklab, var(--accent) 55%, transparent); }   /* 第十四轮：竖条带一点同色光晕 */
 .nav-link--sub { height: 34px; padding-left: 44px; font-size: var(--fs-small); }
 .sidebar__foot { flex: none; border-top: 1px solid var(--line); padding: 6px 0; }
 

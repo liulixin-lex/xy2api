@@ -29,8 +29,10 @@
           </div>
         </template>
 
+        <!-- Round 14 (the owner: "the error requests page is badly out of line"): a table cell is nowrap (DataTable), so every
+             capped block below says it wraps — the message ran 850–2000px past its 320px cap, over the time column. -->
         <template #cell-endpoint="{ row }">
-          <div class="max-w-[320px] text-xs">
+          <div class="max-w-[320px] whitespace-normal text-xs">
             <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
               <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '-' }}</span>
@@ -42,27 +44,33 @@
           <span class="status" :data-tone="statusTone(row.status_code)" data-testid="error-status"><i class="status__dot"></i><span class="num">{{ row.status_code || '-' }}</span></span>
         </template>
 
+        <!-- Round 14: the kind of error as a capsule in its colour (utils/categoryTone.ts errorCategory), as the usage list's
+             request type and billing mode beside it. -->
         <template #cell-category="{ row }">
-          <span class="text-sm text-gray-900 dark:text-fg-primary">{{ t('usage.errors.categories.' + row.category) }}</span>
+          <span class="cat-tag" :data-cat="categoryCat('errorCategory', row.category)" data-testid="error-category">{{ t('usage.errors.categories.' + row.category) }}</span>
         </template>
 
+        <!-- The message, the row's main text: whole (never cut), wrapping inside 280–440px. -->
         <template #cell-message="{ row }">
-          <span v-if="row.message" class="block max-w-[320px] wrap-anywhere text-sm text-gray-600 dark:text-gray-400">{{ row.message }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <span v-if="row.message" class="ue-msg block min-w-[280px] max-w-[440px] whitespace-normal wrap-anywhere text-sm" data-testid="error-message">{{ row.message }}</span>
+          <span v-else class="tx-empty text-sm">-</span>
         </template>
 
+        <!-- The group as the usage list writes it: a capsule in its platform's colour with the platform's mark. -->
         <template #cell-group="{ row }">
-          <span v-if="row.group_name" class="text-sm text-gray-900 dark:text-fg-primary">{{ row.group_name }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <GroupBadge v-if="row.group_name" :name="row.group_name" :platform="groupPlatform(row.platform)" :show-rate="false" data-testid="error-group" />
+          <span v-else class="tx-empty text-sm">-</span>
         </template>
 
         <template #cell-type="{ row }">
-          <span v-if="requestTypeBadge(row)" class="text-sm text-gray-900 dark:text-fg-primary">{{ requestTypeBadge(row)!.label }}</span>
-          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+          <span v-if="requestTypeBadge(row)" class="cat-tag" :data-cat="requestTypeBadge(row)!.cat" data-testid="error-type">{{ requestTypeBadge(row)!.label }}</span>
+          <span v-else class="tx-empty text-sm">-</span>
         </template>
 
+        <!-- The platform: its mark and name in the platform's own ink (the group capsule beside it carries the wash). -->
         <template #cell-platform="{ row }">
-          <span class="text-sm text-gray-900 dark:text-fg-primary">{{ row.platform || '-' }}</span>
+          <span v-if="row.platform" class="ue-pf inline-flex items-center gap-1.5 text-sm" :data-pf="row.platform" data-testid="error-platform"><PlatformIcon :platform="groupPlatform(row.platform)!" size="xs" />{{ platformLabel(row.platform) }}</span>
+          <span v-else class="tx-empty text-sm">-</span>
         </template>
 
         <template #cell-client_ip="{ row }">
@@ -80,7 +88,7 @@
         </template>
 
         <template #cell-user_agent="{ row }">
-          <span v-if="row.user_agent" class="block max-w-[320px] wrap-anywhere text-sm text-gray-600 dark:text-gray-400">{{ row.user_agent }}</span>
+          <span v-if="row.user_agent" class="block max-w-[320px] whitespace-normal wrap-anywhere text-sm text-gray-600 dark:text-gray-400">{{ row.user_agent }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
@@ -138,9 +146,13 @@ import Pagination from '@/components/common/Pagination.vue'
 import UserErrorDetailModal from '@/components/user/UserErrorDetailModal.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import IpGeoBatchToolbar from '@/components/common/IpGeoBatchToolbar.vue'
+import GroupBadge from '@/components/common/GroupBadge.vue'
+import PlatformIcon from '@/components/common/PlatformIcon.vue'
+import { platformLabel } from '@/utils/platformColors'
+import { categoryCat } from '@/utils/categoryTone'
 import { formatDateTime } from '@/utils/format'
 import { mapErrorSortKey, numericRequestTypeKind, requestTypeLabelKey } from '@/utils/errorBadges'
-import type { UserErrorRequest } from '@/types'
+import type { GroupPlatform, UserErrorRequest } from '@/types'
 import type { Column } from '@/components/common/types'
 
 const props = defineProps<{
@@ -206,11 +218,14 @@ const columns = computed<Column[]>(() => [
   { key: 'actions', label: t('usage.errors.detail.button'), class: 'w-11 min-w-11 !px-0 text-center' },
 ])
 
-function requestTypeBadge(row: UserErrorRequest): { label: string } | null {
+function requestTypeBadge(row: UserErrorRequest): { label: string; cat: ReturnType<typeof categoryCat> } | null {
   const kind = numericRequestTypeKind(row.request_type, row.stream)
   if (!kind) return null
-  return { label: t(requestTypeLabelKey(kind)) }
+  return { label: t(requestTypeLabelKey(kind)), cat: categoryCat('requestType', kind) }
 }
+
+/** The row's platform as the group capsule and the platform mark take it (none for an empty value). */
+const groupPlatform = (platform: string | null | undefined): GroupPlatform | undefined => (platform || undefined) as GroupPlatform | undefined
 
 const showDetail = ref(false)
 const selectedId = ref<number | null>(null)

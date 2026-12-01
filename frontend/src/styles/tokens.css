@@ -22,6 +22,12 @@
   --color-bg-seg: color-mix(in oklab, var(--surface-base) 94%, var(--ink-1));
   --color-bg-seg-active: var(--surface-elevated);
 
+  /* Halos (round 14, the owner: "a little halo to set things off"): soft glows of the interaction blue under a primary
+     button the pointer is on and around a focused field; the status dots carry their own (styles/status.css). Static
+     shadows, faded in by the element's own box-shadow transition. */
+  --glow-brand: 0 6px 18px -8px color-mix(in oklab, var(--brand) 55%, transparent);
+  --glow-focus: 0 2px 12px -4px color-mix(in oklab, var(--accent) 32%, transparent);
+
   /* Lines */
   --color-line-row: var(--line);
   --color-line-strong: var(--line-strong);
@@ -36,7 +42,7 @@
   /* Switches (scheduling and IQ checks): green when on (--ok), not the interaction sky: an "on" switch is a state of the
      account (taking part), and a column of switches all on stays a quiet green line instead of an orange band
      (round 10, T1); a hollow ink ring off */
-  --color-switch-on: var(--switch-on);   /* round 12 (A): a calmer mint than --ok, so a column of switches is not a saturated band */
+  --color-switch-on: var(--switch-on);   /* round 12 (A): a calmer green than --ok, so a column of switches is not a saturated band */
   --color-switch-off: var(--ink-4);
   --color-switch-thumb: #ffffff;
   --color-switch-thumb-off: var(--surface-elevated);

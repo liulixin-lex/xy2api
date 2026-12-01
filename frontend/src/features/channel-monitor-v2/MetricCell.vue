@@ -42,8 +42,8 @@ const missingValue = computed(() => {
 const resolvedBand = computed(() => (missingValue.value ? undefined : props.band))
 
 /**
- * The value large in its band's bright display colour (round 11, the owner's third reference: a healthy figure in the
- * bright mint, a warning or a failure in theirs; large type, so 3:1 holds). An unrated figure keeps the body ink.
+ * The value large in its band's bright display colour (a healthy figure green, a warning yellow, a failure red; large
+ * type). An unrated figure keeps the body ink.
  */
 const bandClass = computed(() => {
   if (missingValue.value) return 'is-none'

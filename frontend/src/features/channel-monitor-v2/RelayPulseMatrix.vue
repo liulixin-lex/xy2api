@@ -10,7 +10,8 @@
       <span class="v2-viz__sp"></span>
       <span class="v2-scale" :aria-label="t('channelMonitorV2.matrix.legendAria')">
         <span>{{ t('channelMonitorV2.matrix.bad') }}</span>
-        <i class="score-legend bg-[linear-gradient(90deg,var(--probe-fail),var(--warn)_75%,var(--probe-slow)_75%,var(--probe-ok))]"></i>
+        <!-- Round 14: the legend in the matrix's three pure hues, side by side (a smooth ramp passed through orange) -->
+        <i class="score-legend bg-[linear-gradient(90deg,var(--probe-fail)_0_33.4%,var(--probe-slow)_33.4%_66.7%,var(--probe-ok)_66.7%)]"></i>
         <span>{{ t('channelMonitorV2.matrix.good') }}</span>
       </span>
       <button type="button" class="btn btn-ghost btn-sm" :disabled="!zoomed" @click="resetMatrixZoom">
@@ -487,9 +488,8 @@ function formatBucketRange(value: string) {
   border-radius: var(--r-round);
 }
 
-/* The score's fill comes from monitorFormat's healthFillClass (rose → the warning colour, then the pale mint → mint
-   over the 11 bands; the two halves meet at a step, never mixed through a muddy midpoint); no data is the pale
-   --probe-empty. The legend runs the same ramp. */
+/* The score's fill comes from monitorFormat's healthFillClass (round 14: red, yellow, green over the 11 bands, each a
+   step of one pure hue, never two hues blended); no data is the pale --probe-empty. The legend runs the same ramp. */
 .health-unknown { background: var(--probe-empty); }
 
 .score-legend {

@@ -396,7 +396,7 @@ async function save(confirm: { mixed?: boolean; overwrite?: boolean } = {}) {
   width: 12px;
   height: 12px;
   flex: none;
-  border: 1px solid var(--ink-4);
+  border: 1px solid color-mix(in oklab, var(--ink-4) 62%, transparent);
   border-radius: var(--r-ctl);
 }
 .af__chk:has(input:checked) {

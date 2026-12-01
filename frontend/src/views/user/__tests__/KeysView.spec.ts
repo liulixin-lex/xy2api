@@ -7,6 +7,7 @@ import { keysAPI } from '@/api'
 import CcSwitchImportDialog from '@/components/keys/CcSwitchImportDialog.vue'
 import type { CcSwitchImportOptions } from '@/utils/ccswitchImport'
 import KeysView from '../KeysView.vue'
+import { keyMask } from '@/components/user/keys/keyRows'
 
 const routeState = vi.hoisted(() => ({ query: {} as Record<string, string>, replace: vi.fn() }))
 vi.mock('vue-router', () => ({
@@ -185,6 +186,12 @@ const DataTableStub = {
           <slot name="cell-id" :value="row.id" :row="row" />
         </div>
         <slot name="cell-name" :value="row.name" :row="row" />
+        <div
+          v-if="columns.some((col) => col.key === 'key')"
+          data-test="key-cell"
+        >
+          <slot name="cell-key" :value="row.key" :row="row" />
+        </div>
         <div data-test="key-group-cell">
           <slot name="cell-group" :value="row.group" :row="row" />
         </div>
@@ -409,9 +416,11 @@ describe('user KeysView column settings', () => {
   it('uses the default API key columns with low-frequency columns hidden', async () => {
     const wrapper = await mountView()
 
-    // Batch 4: the masked key and its copy sit under the name, so the key's own column starts hidden.
+    // Round 14 (the owner: "API keys: remove the key from the name column, simplify the key column"): the name cell is
+    // the name alone, and the key's own column (one chip that copies) is shown by default again.
     expect(visibleColumnKeys(wrapper)).toEqual([
       'name',
+      'key',
       'group',
       'current_concurrency',
       'usage',
@@ -420,7 +429,6 @@ describe('user KeysView column settings', () => {
       'created_at',
       'actions',
     ])
-    expect(visibleColumnKeys(wrapper)).not.toContain('key')
     expect(visibleColumnKeys(wrapper)).not.toContain('rate_limit')
     expect(visibleColumnKeys(wrapper)).not.toContain('last_used_at')
     expect(visibleColumnKeys(wrapper)).not.toContain('last_used_ip')
@@ -496,9 +504,9 @@ describe('user KeysView column settings', () => {
 
     expect(visibleColumnKeys(wrapper)).toContain('rate_limit')
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['id', 'key', 'last_used_at', 'last_used_ip'])
+      JSON.stringify(['id', 'last_used_at', 'last_used_ip'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('4')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('5')
   })
 
   it('shows the API key ID column when toggled', async () => {
@@ -537,8 +545,10 @@ describe('user KeysView column settings', () => {
 
     const wrapper = await mountView()
 
+    // versions 2–4 hide the IP, the ID and (batch 4) the key; version 5 (round 14) brings the key back
     expect(visibleColumnKeys(wrapper)).toEqual([
       'name',
+      'key',
       'current_concurrency',
       'usage',
       'rate_limit',
@@ -548,9 +558,36 @@ describe('user KeysView column settings', () => {
       'actions',
     ])
     expect(localStorage.getItem('api-key-hidden-columns')).toBe(
-      JSON.stringify(['group', 'created_at', 'last_used_ip', 'id', 'key'])
+      JSON.stringify(['group', 'created_at', 'last_used_ip', 'id'])
     )
-    expect(localStorage.getItem('api-key-column-settings-version')).toBe('4')
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('5')
+  })
+
+  // Round 14: everyone whose key column was hidden by batch 4's default (version 4) sees it once more on upgrade
+  it('brings the key column back once for a version-4 preference', async () => {
+    localStorage.setItem('api-key-hidden-columns', JSON.stringify(['id', 'key', 'rate_limit', 'last_used_at', 'last_used_ip']))
+    localStorage.setItem('api-key-column-settings-version', '4')
+
+    const wrapper = await mountView()
+
+    expect(visibleColumnKeys(wrapper)).toContain('key')
+    expect(localStorage.getItem('api-key-hidden-columns')).toBe(
+      JSON.stringify(['id', 'rate_limit', 'last_used_at', 'last_used_ip'])
+    )
+    expect(localStorage.getItem('api-key-column-settings-version')).toBe('5')
+    wrapper.unmount()
+  })
+
+  // ... and the column can still be hidden: a version-5 preference that hides it is kept
+  it('keeps the key column hidden when a current preference hides it', async () => {
+    localStorage.setItem('api-key-hidden-columns', JSON.stringify(['id', 'key']))
+    localStorage.setItem('api-key-column-settings-version', '5')
+
+    const wrapper = await mountView()
+
+    expect(visibleColumnKeys(wrapper)).not.toContain('key')
+    expect(localStorage.getItem('api-key-hidden-columns')).toBe(JSON.stringify(['id', 'key']))
+    wrapper.unmount()
   })
 
   it('does not include always-visible columns in the toggleable menu', async () => {
@@ -639,16 +676,41 @@ describe('user KeysView column settings', () => {
     wrapper.unmount()
   })
 
-  // Batch 4: the copy says so in place (the toast as before), and holds for 2 s.
-  it('marks the copy button as copied in place', async () => {
+  // Round 14 (the owner: "simplify the key column"): the key column is one chip — a button holding the masked key in the
+  // code face and a copy mark; a click anywhere on it copies, and it says so in place (green, a tick, its label), with
+  // no toast. The name cell no longer carries the key or a copy button.
+  it('copies from the key chip and marks it as copied in place', async () => {
     copyToClipboard.mockResolvedValue(true)
     const wrapper = await mountView()
-    await wrapper.get('[data-test="key-copy"]').trigger('click')
+    const chip = wrapper.get('[data-test="key-copy"]')
+    expect(chip.element.tagName).toBe('BUTTON')
+    expect(chip.attributes('type')).toBe('button')
+    expect(chip.classes()).toEqual(['kd-key'])
+    expect(chip.get('code.kd-key__v').text()).toBe(keyMask('sk-test-key'))
+    expect(chip.get('code.kd-key__v').text()).not.toBe('sk-test-key')
+    expect(chip.get('.kd-key__i').text()).toBe('copy')
+    expect(chip.attributes('aria-label')).toContain(keyMask('sk-test-key'))
+    await chip.trigger('click')
     await flushPromises()
     expect(copyToClipboard).toHaveBeenCalledWith('sk-test-key')
     const copy = wrapper.get('[data-test="key-copy"]')
     expect(copy.classes()).toContain('is-done')
-    expect(copy.text()).toContain('userInsight.keys.copied')
+    expect(copy.get('.kd-key__i').text()).toBe('check')
+    expect(copy.attributes('aria-label')).toBe(messages['keys.copied'] ?? 'keys.copied')
+    // the masked value stays in place (the chip never changes width)
+    expect(copy.get('code.kd-key__v').text()).toBe(keyMask('sk-test-key'))
+    expect(showSuccess).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps the key out of the name cell on desktop', async () => {
+    const wrapper = await mountView()
+    const name = wrapper.get('[data-test="key-name"]')
+    expect(name.text()).toBe('test-key')
+    expect(name.find('code').exists()).toBe(false)
+    expect(name.find('[data-test="key-copy"]').exists()).toBe(false)
+    expect(name.find('.kd-copy').exists()).toBe(false)
+    expect(name.text()).not.toContain(keyMask('sk-test-key'))
     wrapper.unmount()
   })
 

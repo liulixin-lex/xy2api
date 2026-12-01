@@ -3,6 +3,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 import UiSwitch from '../UiSwitch.vue'
+import { springs } from '@/utils/interactionSpring'
 
 const wrappers: VueWrapper[] = []
 
@@ -83,18 +84,20 @@ describe('UiSwitch', () => {
     const xOf = (frame: Keyframe) => Number(/translateX\(([-\d.e]+)px\)/.exec(String(frame.transform))?.[1])
     const sOf = (frame: Keyframe) => Number(/scaleX\(([-\d.e]+)\)/.exec(String(frame.transform))?.[1])
 
-    it('carries the knob across on the fast spring after a change, from a click or from outside', async () => {
+    // Round 14 (the owner: "interactions can be a little elastic and fluid"): the knob crosses on the elastic spring,
+    // a small visible bounce past the end (was the fast spring's ~2%)
+    it('carries the knob across on the elastic spring after a change, from a click or from outside', async () => {
       const { w, tracks } = rig()
       await w.trigger('click')
       await nextTick()
       expect(tracks).toHaveLength(1)
       expect(xOf(tracks[0].frames[0])).toBe(0)
       expect(xOf(tracks[0].frames.at(-1)!)).toBe(12)
-      expect(tracks[0].timing.duration).toBe(180)
-      // A light overshoot past the end, never more than 5% of the travel
+      expect(tracks[0].timing.duration).toBe(springs.elastic.duration)
+      // An elastic bounce past the end: visible (≥ 6% of the travel), never a wobble (≤ 8%)
       const peak = Math.max(...tracks[0].frames.map(xOf))
-      expect(peak).toBeGreaterThan(12)
-      expect(peak).toBeLessThanOrEqual(12 * 1.05)
+      expect(peak).toBeGreaterThanOrEqual(12 * 1.06)
+      expect(peak).toBeLessThanOrEqual(12 * 1.08)
 
       await w.setProps({ modelValue: false })
       await nextTick()

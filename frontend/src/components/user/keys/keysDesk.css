@@ -12,18 +12,52 @@
 /* ---- the name cell: name, then the masked key and its copy ---- */
 .kd-id .ld-c__p { display: inline-flex; align-items: center; gap: 6px; }
 .kd-shield { flex: none; color: var(--ink-3); }
-.kd-keyline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-/* The masked key as a small capsule in the code face (round 11, the owner's reference) */
-.kd-keyline code {
-  padding: 2px 6px; border-radius: var(--r-tag); background: var(--tone-neutral-fill);
-  font-family: var(--tp-code, var(--font-mono)); font-size: var(--fs-micro); line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere;
+/* Round 14: the key is one chip that copies on a click (the owner: "the key shows twice … simplify the key column, make
+   the interaction smoother and quicker, the display fresher"). The masked value in the code face on a faint neutral
+   wash; a copy mark at its right end that is faint at rest and comes up under the pointer or focus; a click washes the
+   chip green and turns the mark to a tick with a small elastic pop. The chip never changes width. */
+.kd-key {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  height: 24px; padding: 0 4px 0 8px; border: 0; border-radius: var(--r-chip, 6px);
+  background: var(--tone-neutral-fill); color: var(--ink-2); cursor: copy; text-align: left;
+  box-shadow: inset 0 0 0 1px var(--cap-neutral-line, transparent);
+  transition: background-color var(--motion-base) var(--ease-out-soft), color var(--motion-base) var(--ease-out-soft),
+    box-shadow var(--motion-base) var(--ease-out-soft);
 }
-/* Round 11 D2: the copy beside the key's capsule is a quiet word, not a second framed box; the hover wash shows it is a
-   button. */
+.kd-key::after { content: ''; position: absolute; inset: -6px -4px; }
+.kd-key__v {
+  font-family: var(--tp-code, var(--font-mono)); font-size: var(--fs-micro); line-height: 1.35; letter-spacing: .01em;
+  white-space: nowrap; overflow: hidden; text-overflow: clip;
+}
+.kd-key__i {
+  display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: var(--r-tag, 4px);
+  color: var(--hint, var(--ink-4)); opacity: .55;
+  transition: opacity var(--motion-base) var(--ease-out-soft), color var(--motion-base) var(--ease-out-soft),
+    transform var(--spring-elastic-dur, 220ms) var(--spring-elastic, var(--ease-out));
+}
+.kd-key__i svg { width: 12px; height: 12px; }
+@media (hover: hover) {
+  .kd-key:hover { background: color-mix(in oklab, var(--accent) 8%, var(--surface-base)); color: var(--ink-1);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent), 0 0 0 3px color-mix(in oklab, var(--accent) 8%, transparent); }
+  .kd-key:hover .kd-key__i { opacity: 1; color: var(--accent-ink); }
+}
+.kd-key:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.kd-key:focus-visible .kd-key__i { opacity: 1; color: var(--accent-ink); }
+.kd-key.is-done,
+.kd-key.is-done:hover { background: var(--ok-soft); color: var(--ok-ink); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ok) 26%, transparent), 0 0 0 3px color-mix(in oklab, var(--ok) 10%, transparent); }
+.kd-key.is-done .kd-key__i { opacity: 1; color: var(--ok-ink); transform: scale(1.12); }
+@media (pointer: coarse) {
+  .kd-key { height: 32px; padding: 0 6px 0 10px; }
+  .kd-key__i { opacity: 1; }
+}
+
+/* The drawer's key line (KeyDrawer): the masked value and a quiet copy word beside it (round 11 D2: not a second framed
+   box; the hover wash shows it is a button). */
 .kd-copy {
   position: relative; display: inline-flex; align-items: center; gap: 4px; flex: none;
   height: 22px; padding: 0 6px; border: 0; border-radius: var(--r-tag);
   background: transparent; color: var(--ink-3); font-size: var(--fs-micro); line-height: 1; cursor: pointer;
+  transition: background-color var(--motion-base) var(--ease-out-soft), color var(--motion-base) var(--ease-out-soft);
 }
 .kd-copy::after { content: ''; position: absolute; inset: -9px -4px; }
 .kd-copy svg { width: 12px; height: 12px; }
@@ -43,6 +77,9 @@
   background: transparent; color: inherit; cursor: pointer; text-align: left;
 }
 .kd-group__i { flex: none; width: 12px; height: 12px; color: var(--ink-3); }
+/* Round 14 (column widths by measure): most group capsules are 200–230px; one with a peak window ran to 450px and set
+   the whole column's width. The capsule stops at 260px and its peak window wraps under the name, inside the capsule. */
+.kd-group .group-badge { max-width: 260px; flex-wrap: wrap; row-gap: 2px; white-space: normal; }
 @media (hover: hover) {
   .kd-group:hover { background: var(--surface-hover); }
 }

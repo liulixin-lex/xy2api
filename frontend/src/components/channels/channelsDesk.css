@@ -22,9 +22,11 @@
   text-align: left;
   white-space: nowrap;
 }
+/* Round 14 (visual alignment): the paper's 20px, so the first column lines up with the search box above it (the table's
+   scroll box is a paper of its own, where --cell-pad-x falls back to the root's 12px and the column sat 7px off). */
 .ac-table thead th:first-child,
 .ac-table td.ac-name {
-  padding-left: var(--cell-pad-x, 20px);
+  padding-left: 20px;
 }
 .ac-col-name {
   width: 240px;

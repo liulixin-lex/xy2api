@@ -77,7 +77,7 @@ function go(on: boolean, s: number) {
   k.style.transformOrigin = '0 50%'
   // The stylesheet places a knob at rest; a stretched one keeps its pose inline until it is let go.
   k.style.transform = s === 1 ? '' : `translateX(${pose.x}px) scaleX(${s})`
-  spring.move(k, start, [pose.x, pose.s], 'fast', ([x, sx]) => `translateX(${x}px) scaleX(${sx})`)
+  spring.move(k, start, [pose.x, pose.s], 'elastic', ([x, sx]) => `translateX(${x}px) scaleX(${sx})`)
 }
 
 function hold(event: PointerEvent) {

@@ -9,19 +9,24 @@
  * Use <StatusDot tone="…" /> or the classes directly: .status-dot.status-dot--<tone>, .status-text-normal.
  */
 .status-dot {
+  --dot-c: var(--color-status-ok);
   display: inline-block;
   flex: none;
   width: var(--dot-size, 7px);
   height: var(--dot-size, 7px);
   border-radius: 50%;
-  background: var(--color-status-ok);
+  background: var(--dot-c);
+  /* Round 14 (the owner: "a little halo to set things off"): a soft ring of the dot's own colour around it. Not inside
+     a capsule or a pill, where the capsule's wash already sets the dot off. */
+  box-shadow: 0 0 0 var(--dot-halo-w, 3px) color-mix(in oklab, var(--dot-c) var(--dot-halo, 18%), transparent);
 }
-.status-dot--ok { background: var(--color-status-ok); }
-.status-dot--back { background: var(--color-status-back); }
-.status-dot--exempt { background: var(--color-status-exempt); }
-.status-dot--observe { background: var(--color-status-observe); }
-.status-dot--error { background: var(--color-status-error); }
-.status-dot--info { background: var(--color-status-info); }
+:is(.capsule, .cat-tag, .pill, .alias-pill, .st-pill, .ld-state, .pf-state, .set-state) .status-dot { --dot-halo-w: 0px; }
+.status-dot--ok { --dot-c: var(--color-status-ok); }
+.status-dot--back { --dot-c: var(--color-status-back); }
+.status-dot--exempt { --dot-c: var(--color-status-exempt); }
+.status-dot--observe { --dot-c: var(--color-status-observe); --dot-halo-w: 0px; }
+.status-dot--error { --dot-c: var(--color-status-error); }
+.status-dot--info { --dot-c: var(--color-status-info); }
 /* Not taking part: a 1.5px ring, no fill */
 .status-dot--off {
   background: transparent;
@@ -34,9 +39,9 @@
  * A status pill (round 9): the state's word on a wash of its colour, the dot in front. Every .ld-state (the list
  * desk's status, drawers included), .pf-state (profile), .set-state (settings) and .st-pill takes its tone from the
  * StatusDot inside it, so the pages name the
- * state once, through the dot: ok mint, back coral, error rose, info cyan, exempt violet, observe and off neutral (the
- * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone; data-tone="slow" is the paler
- * mint of a slow or degraded state (round 11 C3). Colours: theme/accents.css, theme/graphite-*.css.
+ * state once, through the dot (round 14, pure hues): ok green, back yellow, error red, info blue, exempt violet, observe
+ * and off neutral (the off dot stays the hollow ring). A pill without a dot can name its tone with data-tone;
+ * data-tone="slow" is the light yellow of a slow or degraded state. Colours: theme/accents.css, theme/graphite-*.css.
  * Round 11 (C3): a small rounded rectangle (--r-tag), no longer a full capsule.
  */
 :is(.st-pill, .ld-state, .pf-state, .set-state) {
@@ -98,7 +103,7 @@
 
 /* Words that carry meaning. [class] lifts each rule over a cell's own ink (.ld-c__p and the like load after this
    file), so the class wins wherever it is put. */
-/* A rate multiplier's tier (utils/rateTier.ts): under 1× teal, over 1× coral; 1× keeps the surrounding ink. */
+/* A rate multiplier's tier (utils/rateTier.ts): under 1× blue, over 1× orange; 1× keeps the surrounding ink. */
 .rate-low[class] {
   color: var(--rate-low);
 }
@@ -219,7 +224,7 @@
   color: var(--amt-account);
 }
 
-/* A ranking's first three: mint, silver and coral numerals (data-rank="1" … "3"; round 11 C3: no earthy gold); the rest keep their ink. A
+/* A ranking's first three: gold, silver and bronze numerals (data-rank="1" … "3"; round 14); the rest keep their ink. A
    page's own rank ink applies to the others only (:not([data-rank])), so it never outweighs these. */
 [data-rank='1'][class] {
   color: var(--medal-1);
@@ -232,7 +237,7 @@
 }
 
 /* A kind named by a small tag in its own hue (an administrator's role, an error's type or level): the wash and the
-   word of one ramp, -700 on -500 in light, -300 on -400 in dark. .hue-tag--<hue> picks the ramp; with data-pf the
+   word of one ramp, -600 on -500 in light (round 14: -700 read deep), -300 on -400 in dark. .hue-tag--<hue> picks the ramp; with data-pf the
    platform's colours (theme/accents.css); with neither it is neutral. */
 .hue-tag {
   --h5: var(--ink-4);
@@ -259,12 +264,12 @@
   background: var(--pf-fill);
   color: var(--pf-ink);
 }
-.hue-tag--red { --h5: var(--color-red-500); --h7: var(--color-red-700); --h4: var(--color-red-400); --h3: var(--color-red-300); }
-.hue-tag--orange { --h5: var(--color-orange-500); --h7: var(--color-orange-700); --h4: var(--color-orange-400); --h3: var(--color-orange-300); }
-/* amber is the coral ramp since round 11 C3 (theme/accents.css): the class name stays for the pages that use it */
-.hue-tag--amber { --h5: var(--color-amber-500); --h7: var(--color-amber-700); --h4: var(--color-amber-400); --h3: var(--color-amber-300); }
-.hue-tag--emerald { --h5: var(--color-emerald-500); --h7: var(--color-emerald-700); --h4: var(--color-emerald-400); --h3: var(--color-emerald-300); }
-.hue-tag--sky { --h5: var(--color-sky-500); --h7: var(--color-sky-700); --h4: var(--color-sky-400); --h3: var(--color-sky-300); }
-.hue-tag--blue { --h5: var(--color-blue-500); --h7: var(--color-blue-700); --h4: var(--color-blue-400); --h3: var(--color-blue-300); }
-.hue-tag--violet { --h5: var(--color-violet-500); --h7: var(--color-violet-700); --h4: var(--color-violet-400); --h3: var(--color-violet-300); }
-.hue-tag--purple { --h5: var(--color-purple-500); --h7: var(--color-purple-700); --h4: var(--color-purple-400); --h3: var(--color-purple-300); }
+.hue-tag--red { --h5: var(--color-red-500); --h7: var(--color-red-600); --h4: var(--color-red-400); --h3: var(--color-red-300); }
+.hue-tag--orange { --h5: var(--color-orange-500); --h7: var(--color-orange-600); --h4: var(--color-orange-400); --h3: var(--color-orange-300); }
+/* amber is the yellow ramp (theme/accents.css); its words take the warning's gold, not -600's lighter gold */
+.hue-tag--amber { --h5: var(--color-amber-500); --h7: var(--warn-ink); --h4: var(--color-amber-400); --h3: var(--color-amber-300); }
+.hue-tag--emerald { --h5: var(--color-emerald-500); --h7: var(--color-emerald-600); --h4: var(--color-emerald-400); --h3: var(--color-emerald-300); }
+.hue-tag--sky { --h5: var(--color-sky-500); --h7: var(--color-sky-600); --h4: var(--color-sky-400); --h3: var(--color-sky-300); }
+.hue-tag--blue { --h5: var(--color-blue-500); --h7: var(--color-blue-600); --h4: var(--color-blue-400); --h3: var(--color-blue-300); }
+.hue-tag--violet { --h5: var(--color-violet-500); --h7: var(--color-violet-600); --h4: var(--color-violet-400); --h3: var(--color-violet-300); }
+.hue-tag--purple { --h5: var(--color-purple-500); --h7: var(--color-purple-600); --h4: var(--color-purple-400); --h3: var(--color-purple-300); }

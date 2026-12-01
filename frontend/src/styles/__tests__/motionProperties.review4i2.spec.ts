@@ -61,7 +61,7 @@ describe('transitions (4I-2 · review 4 #22)', () => {
 
   // Review 9 #10: the liquid layer (the floating bars' stuck shadow, the dark switch knob) and the usage list (the cost
   // detail button's colour) as well.
-  it.each([['components/auth/auth.css'], ['components/user/keys/keysDesk.css'], ['views/user/KeysView.vue'], ['components/auth/PendingOAuthCreateAccountForm.vue'], ['styles/theme/fx-liquid.css'], ['components/admin/usage/UsageTable.vue']])(
+  it.each([['components/auth/auth.css'], ['views/user/KeysView.vue'], ['components/auth/PendingOAuthCreateAccountForm.vue'], ['styles/theme/fx-liquid.css'], ['components/admin/usage/UsageTable.vue']])(
     '%s animates only transform and opacity; colors, borders and shadows switch at once',
     (path: string) => {
       const text = source(path)
@@ -70,6 +70,28 @@ describe('transitions (4I-2 · review 4 #22)', () => {
       expect(tailwindTransitions(text.replace(/transition(-property)?\s*:/g, ''))).toEqual([])
     }
   )
+
+  // Round 14 (the owner: 「交互有一点弹性、流畅」; of the keys page: 「简化密钥列，交互更顺滑、更快，显示更清爽」): the key chip
+  // (.kd-key) and the drawer's copy word (.kd-copy) fade their wash, words and ring in one short step instead of switching
+  // at once, and the copy mark pops on the elastic spring. Still nothing that moves layout: only paint (background, colour,
+  // shadow) at the base duration, and transform / opacity.
+  it('components/user/keys/keysDesk.css fades only paint (wash, words, ring) in one short step and moves only by transform', () => {
+    const text = source('components/user/keys/keysDesk.css')
+    const PAINT = new Set(['background-color', 'color', 'box-shadow'])
+    const names = transitioned(text)
+    expect(names.length).toBeGreaterThan(0)
+    expect(names.filter((name) => !ALLOWED.has(name) && !PAINT.has(name))).toEqual([])
+    expect(tailwindTransitions(text.replace(/transition(-property)?\s*:/g, ''))).toEqual([])
+    // every paint fade is one short step: the base motion duration, never a slow colour drift
+    for (const m of text.matchAll(/transition(?:-property)?\s*:\s*([^;}]+)[;}]/g)) {
+      for (const part of topLevel(m[1])) {
+        const [name, duration] = part.trim().split(/\s+/)
+        if (PAINT.has(name)) expect(duration, part.trim()).toMatch(/^var\(--motion-(base|fast)\)$/)
+      }
+    }
+    // the copy mark moves on the elastic spring (round 14's fourth profile)
+    expect(text).toMatch(/\.kd-key__i \{[^}]*transform var\(--spring-elastic-dur[^)]*\) var\(--spring-elastic/)
+  })
 
   // Review 9 #10: the floating bars' own rule (shell.css; the rest of that file keeps its colour fades): sticking at the
   // top switches the shadow and the background at once.

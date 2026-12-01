@@ -120,10 +120,10 @@
       <tbody ref="bodyRef" class="table-body bg-surface" :style="dimmed ? DIMMED_BODY : undefined">
         <!-- Loading skeleton: only while there is nothing to show yet -->
         <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border">
-          <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-4', builtinSelectStickyClass]">
+          <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-3', builtinSelectStickyClass]">
             <div class="mx-auto h-4 w-4 animate-pulse rounded bg-surface-pill"></div>
           </td>
-          <td v-for="column in columns" :key="column.key" :class="['whitespace-nowrap py-4', getAdaptivePaddingClass()]">
+          <td v-for="column in columns" :key="column.key" :class="['whitespace-nowrap py-3', getAdaptivePaddingClass()]">
             <div class="animate-pulse">
               <div class="h-4 w-3/4 rounded bg-surface-pill"></div>
             </div>
@@ -1043,21 +1043,22 @@ const getStickyColumnClass = (column: Column, index: number) => {
   return classes.join(' ')
 }
 
-// 根据列数自适应调整内边距
-const getAdaptivePaddingClass = () => {
-  const columnCount = props.columns.length
-
-  // 列数越多，内边距越小
-  if (columnCount >= 10) {
-    return 'px-2' // 8px
-  } else if (columnCount >= 7) {
-    return 'px-3' // 12px
-  } else if (columnCount >= 5) {
-    return 'px-4' // 16px
-  } else {
-    return 'px-6' // 24px (原始值)
-  }
-}
+/*
+ * A cell's side padding (round 14, the owner: "work out the column spacing mathematically, so the tables are comfortable
+ * to look at and still show the information"). Until round 13 it went by the column count: 8px a side from ten columns
+ * (a 16px gap, 1.2em of 13px text, where two-line cells ran into each other), up to 24px under five (a 48px gap, 3.7em,
+ * where the eye loses the row). Now by the room the table has, whatever the count (.dt-px, --dt-pad-x below):
+ * - the gap between two columns, 2p, is 1/70 of the content width (≈ 1.4%; with the 8–13 columns of the console's lists
+ *   that is 12–19% of a table's width as gaps, the rest for content), bounded to 16–24px (1.2–1.85em of 13px text):
+ *   at least clearly wider than anything inside a cell (the 4–8px between a figure and its unit or icon, the 2–4px
+ *   between its lines), so a column reads as one block (proximity), and at most well under 3em, so a row reads across;
+ *   24px from a 1920px screen, about 17px at 1440 (where the wide lists would otherwise scroll sideways sooner);
+ * - the first and last columns take the surrounding content's inset instead (--dt-inset: the paper's 20px), so the
+ *   table's text lines up with the tool row and the tabs above it;
+ * - rows: 12px above and below, so a one-line row is 20 + 2 × 12 = 44px (the touch-target size) and a two-line row 60px,
+ *   on the 4px grid.
+ */
+const getAdaptivePaddingClass = () => 'dt-px'
 
 /**
  * The flex column (round 12, Column.flex): it takes the room the other columns leave. With one, from 768px every other
@@ -1077,7 +1078,7 @@ const stickyColumnClasses = computed(() => props.columns.map((column, index) => 
 /** A body cell's classes per column, joined here once: a row renders them as they are. */
 const cellClasses = computed(() =>
   props.columns.map((column, index) =>
-    normalizeClass(['whitespace-nowrap py-4 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], fillClass(column), column.class])
+    normalizeClass(['whitespace-nowrap py-3 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], fillClass(column), column.class])
   )
 )
 
@@ -1371,6 +1372,31 @@ defineExpose({
     max-width: calc(var(--dt-view-w, 100vw) * 0.4);
   }
 }
+/* ---- The gap between columns (round 14; see getAdaptivePaddingClass) ----
+   p = clamp(8px, (content width) / 140, 12px), the content width being the viewport less the sidebar and the page's
+   gutters (274px). */
+.table-wrapper {
+  --dt-pad-x: clamp(8px, calc((100vw - 274px) / 140), 12px);
+}
+.table-wrapper :deep(:where(.dt-px)) {
+  padding-left: var(--dt-pad-x);
+  padding-right: var(--dt-pad-x);
+}
+
+/* ---- The edges (round 14) ----
+   The first and last cells of a row take the surrounding content's inset (--dt-inset, default the paper's --cell-pad-x:
+   20px inside paper, 12px elsewhere), so a table's first column lines up with the tool row and tabs above it (until
+   round 13 the usage lists started 8px in under a 20px tool row). The built-in check box column and a frozen icon
+   column keep their own exact widths. Both this and the gap above sit in :where(), so they weigh no more than
+   .table-wrapper itself: any page rule for its cells (the list desk's 20 / 16px edges, the accounts table's measured
+   10px, a touch select cell's 0) still wins, as it did over the old utility classes. */
+.table-wrapper :deep(:where(:is(th, td):first-child:not(.dt-select):not(.sticky-col-right))) {
+  padding-left: var(--dt-inset, var(--cell-pad-x));
+}
+.table-wrapper :deep(:where(:is(th, td):last-child:not(.dt-select):not(.sticky-col-right))) {
+  padding-right: var(--dt-inset, var(--cell-pad-x));
+}
+
 /* ---- A flex column (round 12, Column.flex; see flexKey) ---- */
 /* From 768px (a phone keeps its frozen identity and "⋯" columns as they are): every other column is 1px wide in the
    table's sizing, so it is as wide as its content, and the flex column, the only one without a width, takes the rest.
@@ -1386,8 +1412,10 @@ defineExpose({
   .dt-fill th.dt-fixed {
     width: var(--dt-w);
   }
-  /* The outermost such block only: an inner one as wide as its whole text would run past its parent's cap. */
-  .dt-fill :deep(td.dt-hug :is(.ld-c, .cd-wrap, .table-identity):not(:is(.ld-c, .cd-wrap, .table-identity) *)) {
+  /* The outermost such block only: an inner one as wide as its whole text would run past its parent's cap. Round 14: a
+     page's own identity box (.table-identity-box: the admin error requests' user, the usage lists' key name) too — at
+     1px its column sized to the e-mail's narrowest wrap (56–69px), two characters a line, rows up to 460px tall. */
+  .dt-fill :deep(td.dt-hug :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box):not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box) *)) {
     width: max-content;
   }
 }
@@ -1407,10 +1435,15 @@ defineExpose({
 }
 .table-wrapper.dt-builtin-select :deep(.dt-check) {
   display: flex;
+  box-sizing: border-box;
   width: 44px;
   min-height: 40px;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  /* Round 14 (visual alignment): the box starts at the surrounding content's inset when that is wider than centring it
+     (the paper's 20px: the box lines up with the tool row's first control above), centred (14px) otherwise. The whole
+     44px cell stays the click target. */
+  padding-left: max(14px, var(--dt-inset, var(--cell-pad-x)));
   cursor: pointer;
 }
 /* A sortable header is one button across its cell: the button keeps the header's look, its ::after takes the whole

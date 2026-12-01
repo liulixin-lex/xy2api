@@ -191,12 +191,32 @@ describe('OpsErrorLogTable badges', () => {
     }
   })
 
-  it('draws the type in its hue and the platform in the platform colour', () => {
+  it('draws the type in its hue and the platform, by its display name, in the platform colour', () => {
     const wrapper = mountRow({ phase: 'upstream', error_owner: 'provider', platform: 'anthropic' })
     expect(tag(wrapper, 'admin.ops.errorLog.typeUpstream')!.classes()).toContain('hue-tag--red')
-    expect(tag(wrapper, 'anthropic')!.attributes('data-pf')).toBe('anthropic')
+    expect(tag(wrapper, 'Anthropic')!.attributes('data-pf')).toBe('anthropic')
+    // Round 14 ("some capsules are coloured, some still are not"): internal is coloured too, violet
     const internal = mountRow({ phase: 'internal', error_owner: 'platform' })
-    expect(tag(internal, 'admin.ops.errorLog.typeInternal')!.classes()).toEqual(['hue-tag'])
+    expect(tag(internal, 'admin.ops.errorLog.typeInternal')!.classes()).toContain('hue-tag--violet')
+  })
+
+  it('reads a phase with an unusual owner as its phase, in the phase colour, not a grey raw name (round 14)', () => {
+    for (const [phase, owner, label, hue] of [
+      ['request', 'platform', 'admin.ops.errorLog.typeRequest', 'amber'],
+      ['routing', 'client', 'admin.ops.errorLog.typeRouting', 'purple'],
+      ['auth', 'platform', 'admin.ops.errorLog.typeAuth', 'blue'],
+    ]) {
+      expect(tag(mountRow({ phase, error_owner: owner }), label)!.classes()).toContain(`hue-tag--${hue}`)
+    }
+    // a phase the console does not know stays as written, neutral
+    expect(tag(mountRow({ phase: 'mystery', error_owner: 'client' }), 'mystery')!.classes()).toEqual(['hue-tag'])
+  })
+
+  it('draws the category as a capsule in its colour', () => {
+    const wrapper = mountRow({ phase: 'upstream', error_owner: 'provider' })
+    const cat = wrapper.find('[data-testid="ops-error-category"]')
+    expect(cat.classes()).toContain('cat-tag')
+    expect(cat.attributes('data-cat')).toBeTruthy()
   })
 
   it('writes the deleted key at 12px', () => {

@@ -931,7 +931,7 @@ onBeforeUnmount(() => {
 }
 .version-badge:hover {
   color: var(--ink-1);
-  border-color: var(--ink-4);
+  border-color: color-mix(in oklab, var(--ink-4) 50%, var(--line-strong));
 }
 .version-badge:focus-visible {
   outline: 2px solid var(--focus-ring);
