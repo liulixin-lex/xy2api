@@ -167,12 +167,16 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
 })
 
 describe('dark theme', () => {
-  it('is the cool charcoal of reference three (round 11, C3), with ink-3 at 7:1 or more on the paper', () => {
-    // reference three: page oklch(.209 .015 267), card about .245–.257 at .02; round 10's warm charcoal read as brown
+  it('is a clean blue-black (round 12, A), with ink-3 at 7:1 or more on the paper', () => {
+    // round 11's charcoal (page .205, paper .246, sheet .305) sat in the mid greys; round 12 lowers the black point the way
+    // Primer (#0d1117 / #151b23) and shadcn (.145 / .205) do, a touch of blue, steps by lightness only
     const [L, C] = oklch(hex(themes.dark, '--surface-recessed'))
-    expect(L).toBeGreaterThanOrEqual(0.19)
-    expect(L).toBeLessThanOrEqual(0.22)
-    expect(C).toBeGreaterThanOrEqual(0.008)
+    expect(L).toBeGreaterThanOrEqual(0.15)
+    expect(L).toBeLessThanOrEqual(0.19)
+    expect(C).toBeGreaterThanOrEqual(0.012)
+    const ladder = ['--surface-recessed', '--surface-sunk', '--surface-base', '--surface-raised', '--surface-elevated'].map((t) => oklch(hex(themes.dark, t))[0])
+    for (let i = 1; i < ladder.length; i++) expect(ladder[i]).toBeGreaterThan(ladder[i - 1])
+    expect(ladder[4]).toBeLessThanOrEqual(0.26)
     for (const t of SURFACES) {
       const [, c, h] = oklch(hex(themes.dark, t))
       expect(c, t).toBeLessThanOrEqual(0.02)

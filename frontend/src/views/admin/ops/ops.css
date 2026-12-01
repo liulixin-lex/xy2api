@@ -16,7 +16,7 @@
 :root[data-page="ops"] .cbar__actions .btn .ic { flex: none; }
 
 /* ---------- band ---------- */
-.ops-band { background: var(--surface-raised); }
+.ops-band { background: var(--surface-sunk, var(--surface-raised)); }
 .ops-band > .kpi { min-height: 170px; border-bottom: 0; }
 .ops-band .kpi__sub { gap: 2px 12px; min-height: 32px; }
 .ops-band .kpi__spark { height: 40px; padding-top: 8px; }

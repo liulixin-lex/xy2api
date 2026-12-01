@@ -100,9 +100,23 @@
 .kd-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 16px; }
 .kd-actions .kd-danger { color: var(--err-ink); }
 
-/* ---- the key form: provider choices as square tiles, icons in ink ---- */
-.kd-provider { border-radius: var(--r-ctl) !important; }
-.kd-provider__icon { background: transparent !important; color: var(--ink-2) !important; }
+/* ---- the key form: provider choices as tiles in their platform's colour (round 12, A) ----
+   Each tile carries data-pf (utils/keyGroupProviders.ts KEY_GROUP_PROVIDER_TONE): its marks in their own platform
+   colours, its name in the platform's ink, a hairline at rest; under the pointer the edge takes the platform tint; chosen,
+   a solid 1px edge in the platform colour and its wash (the light 22–29% / dark 10–18% -soft tint), the check a dot of
+   the same colour. No gradient, no gloss, no extra shadow. */
+.kd-provider {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-ctl);
+  background: transparent;
+}
+.kd-provider__icon { color: var(--pf-solid); }
+.kd-provider__name { color: var(--pf-ink); }
+.kd-provider.is-live:hover { border-color: color-mix(in oklab, var(--pf) 55%, var(--line-strong)); }
+.peer:checked + .kd-provider { border-color: var(--pf); background: var(--pf-fill); box-shadow: inset 0 0 0 0.5px var(--pf); }
+.peer:focus-visible + .kd-provider { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.peer:disabled + .kd-provider { opacity: .4; }
+.kd-provider__check { background: var(--pf); color: var(--ink-inverse); }
 
 /* ---- the group switcher: the shared pop material, a search on top ---- */
 .kd-gpop { width: min(400px, calc(100vw - 16px)); max-width: calc(100vw - 16px); padding: 0; overflow: hidden; pointer-events: auto; }
