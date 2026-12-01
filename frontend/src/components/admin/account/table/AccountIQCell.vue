@@ -199,14 +199,12 @@ function tipCard(): TipCard {
 .iq--off .iq-pill {
   opacity: 0.6;
 }
-/* Not switched on: a faint dashed outline (prototype). */
+/* Not switched on: the word in the third ink beside the switch. Round 12: no dashed outline (lane A's count: one in
+   every OpenAI row, most of the 60 dashed edges a screen); the switch already shows it is off. */
 .iq-off {
   display: inline-flex;
   height: 20px;
   align-items: center;
-  padding: 0 8px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-round);
   color: var(--ink-3);
   font-size: var(--fs-micro);
   white-space: nowrap;

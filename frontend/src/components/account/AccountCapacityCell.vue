@@ -200,13 +200,13 @@ const windows = computed(() => {
 
 <style scoped>
 /* A small grid (prototype): name · value · 2px bar. The value is written whole (tabular digits), the bar takes what is
-   left (none when a long amount takes it all). The concurrency's value starts its line, its name in the header. */
+   left (none when a long amount takes it all). The concurrency's value starts its line, its name in the header. Lines
+   are 18px with nothing between them (round 12), as the recent status's: three lines are 54px, inside the 68px row. */
 .cap {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
   align-items: center;
   column-gap: 6px;
-  row-gap: 1px;
   min-width: 0;
 }
 .cap__l {
@@ -246,9 +246,11 @@ const windows = computed(() => {
   color: var(--ink-3);
   font-weight: normal;
 }
+/* The smaller suffix ("[T]") keeps to its line: at the line's 18px it sat a pixel lower and made the line 19px. */
 .cap__suffix {
   margin-left: 3px;
   font-size: var(--fs-micro);
+  line-height: 1;
 }
 .cap__bar {
   display: block;

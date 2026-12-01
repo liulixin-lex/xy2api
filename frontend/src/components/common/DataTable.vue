@@ -4,7 +4,8 @@
     class="table-wrapper dt-layout-table"
     :class="{
       'is-scrollable': isScrollable,
-      'dt-builtin-select': selectable
+      'dt-builtin-select': selectable,
+      'dt-fill': !!flexKey
     }"
     :style="freezePadding"
     :tabindex="scrollLabel && isScrollable ? 0 : undefined"
@@ -64,9 +65,11 @@
                 getAdaptivePaddingClass(),
                 { 'cursor-pointer hover:bg-surface-control-hover': cell.column.sortable },
                 getStickyColumnClass(cell.column, cell.index),
+                fillClass(cell.column),
                 cell.column.class,
                 cell.column.headerClass
               ]"
+              :style="fillWidth(cell.column)"
               @click="cell.column.sortable && handleSort(cell.column.key)"
             >
               <!-- A sortable header is a button across its whole cell (mobile list plan): a click anywhere on the cell, or
@@ -574,6 +577,8 @@ const getColumnAriaSort = (key: string) => {
 }
 
 const getHeaderContentAlignmentClass = (column: Column) => {
+  // The actions taking the room left over: its name over the buttons, at the row's right edge.
+  if (column.flex && column.key === 'actions') return 'justify-end'
   const className = column.class || ''
   if (className.includes('text-center')) return 'justify-center'
   if (className.includes('text-right')) return 'justify-end'
@@ -1054,13 +1059,25 @@ const getAdaptivePaddingClass = () => {
   }
 }
 
+/**
+ * The flex column (round 12, Column.flex): it takes the room the other columns leave. With one, from 768px every other
+ * column is 1px wide in the table's sizing, so it is as wide as its content (the table stays at least as wide as
+ * every column's content, `min-w-max`, so nothing is squeezed below it), and the browser gives the whole excess to the
+ * one column without a width. Without one, the browser shares it out between all the columns by their content's width:
+ * at 1920 each column of a list had 60–260px of blank on its right. This is rc-table's fill rule (the columns without a
+ * width take the rest, useWidthColumns.tsx:29-64) and Ant Design's advice to leave one column without a width.
+ */
+const flexKey = computed(() => props.columns.find((column) => column.flex)?.key ?? null)
+const fillClass = (column: Column) => (!flexKey.value ? '' : column.key === flexKey.value ? 'dt-flex' : column.width ? 'dt-fixed' : 'dt-hug')
+const fillWidth = (column: Column) => (flexKey.value && column.width && column.key !== flexKey.value ? { '--dt-w': `${column.width}px` } : undefined)
+
 // 传给行组件的派生值保持引用稳定，避免滚动时整窗口的行因 props 变化而重渲染
 const adaptivePaddingClass = computed(() => getAdaptivePaddingClass())
 const stickyColumnClasses = computed(() => props.columns.map((column, index) => getStickyColumnClass(column, index)))
 /** A body cell's classes per column, joined here once: a row renders them as they are. */
 const cellClasses = computed(() =>
   props.columns.map((column, index) =>
-    normalizeClass(['whitespace-nowrap py-4 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], column.class])
+    normalizeClass(['whitespace-nowrap py-4 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], fillClass(column), column.class])
   )
 )
 
@@ -1343,6 +1360,26 @@ defineExpose({
   .table-wrapper :deep(.sticky-col .table-identity),
   .table-wrapper :deep(.sticky-col .table-identity-box) {
     max-width: calc(var(--dt-view-w, 100vw) * 0.4);
+  }
+}
+/* ---- A flex column (round 12, Column.flex; see flexKey) ---- */
+/* From 768px (a phone keeps its frozen identity and "⋯" columns as they are): every other column is 1px wide in the
+   table's sizing, so it is as wide as its content, and the flex column, the only one without a width, takes the rest.
+   Their headers stay on one line (a label wider than its values would otherwise break between characters), and a
+   cell's own wrapping block (two-line cells, capped e-mails and names, the identity cell) is as wide as its content up
+   to its own cap: at 1px its column would size to the block's narrowest wrap. A column with a width (Column.width) has
+   it, padding included. */
+@media (min-width: 768px) {
+  .dt-fill th.dt-hug {
+    width: 1px;
+    white-space: nowrap;
+  }
+  .dt-fill th.dt-fixed {
+    width: var(--dt-w);
+  }
+  /* The outermost such block only: an inner one as wide as its whole text would run past its parent's cap. */
+  .dt-fill :deep(td.dt-hug :is(.ld-c, .cd-wrap, .table-identity):not(:is(.ld-c, .cd-wrap, .table-identity) *)) {
+    width: max-content;
   }
 }
 /* ---- The table layout (mobile list plan) ---- */

@@ -321,7 +321,7 @@ let abortController: AbortController | null = null
 let searchTimeout: ReturnType<typeof setTimeout> | null = null
 
 const columns = computed<Column[]>(() => [
-  { key: 'name', label: t('admin.channelMonitor.columns.name'), sortable: false },
+  { key: 'name', label: t('admin.channelMonitor.columns.name'), sortable: false, flex: true },
   { key: 'provider', label: t('admin.channelMonitor.columns.provider'), sortable: false },
   { key: 'primary_model', label: t('admin.channelMonitor.columns.primaryModel'), sortable: false },
   { key: 'availability_7d', label: t('admin.channelMonitor.columns.availability7d'), sortable: false, class: 'text-right' },

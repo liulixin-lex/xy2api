@@ -212,7 +212,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'type', label: t('admin.ops.errorLog.type') },
   { key: 'category', label: t('usage.errors.category') },
   { key: 'status', label: t('admin.ops.errorLog.status'), sortable: true },
-  { key: 'message', label: t('admin.ops.errorLog.message') },
+  { key: 'message', label: t('admin.ops.errorLog.message'), flex: true },
   { key: 'created_at', label: t('admin.ops.errorLog.time'), sortable: true },
   { key: 'user_agent', label: t('usage.userAgent') },
   { key: 'client_ip', label: t('admin.ops.errorLog.ip') },

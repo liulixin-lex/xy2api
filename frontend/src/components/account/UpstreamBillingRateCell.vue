@@ -1,7 +1,7 @@
 <template>
   <div v-if="eligible" class="ratio" :class="{ 'ratio--stale': dimmed }">
     <!-- Information only, no control in it: the app's plain tip (7c, 7i-6), shown at once on a tap (touch has no hover). -->
-    <span class="ratio__v" :class="tierClass" v-tip="rateTip" data-stop data-testid="upstream-billing-rate" @click="showTipNow($event.currentTarget)">{{ primaryValue }}</span>
+    <span class="ratio__v" :class="[tierClass, { 'ratio__v--none': primaryValue === '—' }]" v-tip="rateTip" data-stop data-testid="upstream-billing-rate" @click="showTipNow($event.currentTarget)">{{ primaryValue }}</span>
     <button
       type="button"
       class="ratio__btn"
@@ -129,9 +129,13 @@ function rateTip(): string {
   white-space: nowrap;
   cursor: help;
 }
-.ratio--stale .ratio__v,
-.ratio__none {
+.ratio--stale .ratio__v {
   color: var(--color-text-muted);
+}
+/* No rate (round 12, lane A's count): the faint ink of an empty value, as CellEmpty. */
+.ratio__none,
+.ratio__v.ratio__v--none {
+  color: var(--ink-4);
 }
 .ratio__btn {
   display: inline-grid;

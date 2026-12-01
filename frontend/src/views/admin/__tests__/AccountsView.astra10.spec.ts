@@ -206,7 +206,8 @@ describe('AccountsView: a value with details is not a row click (Astra round-10 
     expect(drawerOpen()).toBe(true)
     await reset(wrapper)
     expect(drawerOpen()).toBe(false)
-    press(cell(0, 'sq_recent')!.querySelector('[data-test="account-recent"]')!, 'mouse')
+    // Round 12: an OpenAI account without recent data shows the empty cell's one "—"; a press on it opens the drawer.
+    press(cell(0, 'sq_recent')!.querySelector('[data-test="cell-empty"]')!, 'mouse')
     await flushPromises()
     expect(drawerOpen()).toBe(true)
     wrapper.unmount()

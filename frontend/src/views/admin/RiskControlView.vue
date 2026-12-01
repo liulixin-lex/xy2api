@@ -1731,7 +1731,7 @@ const recordColumns = computed<Column[]>(() => [
   { key: 'highest', label: t('admin.riskControl.table.highest') },
   { key: 'action', label: t('admin.riskControl.table.actionMeta') },
   { key: 'latency', label: t('admin.riskControl.table.latency'), class: 'text-right', headerClass: 'text-right' },
-  { key: 'input', label: t('admin.riskControl.table.input') },
+  { key: 'input', label: t('admin.riskControl.table.input'), flex: true },
   { key: 'actions', label: t('admin.riskControl.inputDetailTitle') },
 ])
 /** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */

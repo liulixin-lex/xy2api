@@ -56,7 +56,7 @@ const muted = (text: string) => ({ text, tone: 'muted' })
 // Recent status: the whole account's values, each in its band's latency colour (accountRecent.spec.ts has the bands).
 describe('AccountRecentCell', () => {
   // Prototype (2C): a value in the good band stays in ink; warn and critical take their status ink.
-  it('marks each value with its band (good, warn and critical in their status inks); the names are for screen readers', () => {
+  it('marks each value with its band (good, warn and critical in their status inks), each beside its short name', () => {
     expect(cells(quality({ error: { n: 100, short: false, red: true, rate: 0.12, failed: 12 } }))).toEqual([
       { dim: 'ttfo', text: '7.0s', cls: ['num', 'recent__v--warn'] },
       { dim: 'error', text: '12%', cls: ['num', 'recent__v--critical'] },
@@ -67,10 +67,12 @@ describe('AccountRecentCell', () => {
       { dim: 'error', text: '0.1%', cls: ['num', 'recent__v--good'] },
       { dim: 'cache', text: '93%', cls: ['num', 'recent__v--good'] }
     ])
-    // Round 10: the names are in the column's header; the cell keeps them for screen readers only.
-    const labels = mountCell(quality()).findAll('.recent__k')
-    expect(labels.map((label) => label.text())).toEqual(['admin.accounts.table.dimsShort.ttfo', 'admin.accounts.table.dimsShort.error', 'admin.accounts.table.dimsShort.cache'])
-    expect(labels.every((label) => label.classes().join(' ') === 'recent__k sr-only')).toBe(true)
+    // Round 12 (v0.7.0's layout again): three lines, each the short name shown and then its value; round 10 had moved the
+    // names into the header and kept them here for screen readers only.
+    const cell = mountCell(quality())
+    const order = cell.findAll('.recent > span').map((el) => (el.classes('recent__k') ? `k:${el.text()}` : `v:${el.attributes('data-dim')}`))
+    expect(order).toEqual(['k:admin.accounts.table.dimsShort.ttfo', 'v:ttfo', 'k:admin.accounts.table.dimsShort.error', 'v:error', 'k:admin.accounts.table.dimsShort.cache', 'v:cache'])
+    expect(cell.findAll('.recent__k').every((label) => label.classes().join(' ') === 'recent__k')).toBe(true)
   })
 
   it('writes first token as the median in seconds, "超时" (red) when the median is a timeout, "—" (muted) without samples', () => {
@@ -130,7 +132,9 @@ describe('AccountRecentCell', () => {
     expect(rowsOf(quality({ cache: { ratio: 0.2, turns: 20 } }))[3]).toEqual(['admin.accounts.table.recent.cacheTurns', '20%', json('turns', { n: 20 })])
     expect(cells(quality({ cache: { ratio: 0.2, turns: 19 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['num', 'recent__v--critical'] })
     expect(cells(quality({ cache: { ratio: 0.2, turns: 20 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['num', 'recent__v--critical'] })
-    expect(cells(null).map((cell) => [cell.text, cell.cls])).toEqual([['—', ['num', 'recent__v--na']], ['—', ['num', 'recent__v--na']], ['—', ['num', 'recent__v--na']]])
+    // A value missing beside others: its line stays, a faint "—" (no data at all is one "—", tested below).
+    const noCache = quality({ cache: { ratio: null, turns: 0 } })
+    expect(cells(noCache)[2]).toEqual({ dim: 'cache', text: '—', cls: ['num', 'recent__v--na'] })
   })
 
   // The backend says when a reset shortened the window; the browser's clock no longer decides. Local HH:MM only, even
@@ -145,7 +149,8 @@ describe('AccountRecentCell', () => {
     expect(title(quality({ recent_since: new Date(2026, 10, 19, 21, 7).toISOString() }))).toBe(json('recentSince', { time: '21:07' }))
     const resetJustNow = { ...quality(), reset_at: new Date(2026, 10, 20, 0, 4).toISOString() } as Quality
     expect(title(resetJustNow)).toBe('admin.accounts.table.tip.recentTitle')
-    expect(title(null)).toBe('')
+    // No quality data: the cell is the empty cell's "—", with no card.
+    expect(mountCell(null).find('.recent').exists()).toBe(false)
   })
 
   // The tip opens from the keyboard too: the cell takes focus when it has a tip, and the tip describes it (v-tip).
@@ -222,9 +227,9 @@ describe('AccountRecentCell', () => {
       .get('[data-dim="ttfo"] .sr-only').text()).toBe('Timeout')
   })
 
-  // N1: the cell is 72px (label 24 + gap 8 + value ≤ 40): "100ms" (~42px) does not fit, so first token is written in
-  // seconds, hundredths under a second, and the tip card and the panel write it the same way. The widest values the
-  // cell can show stay "0.99s", "59.9s", "100%".
+  // N1: a value has 38px (round 12: label 24 + gap 10 + value 38 in the column's 76px): "100ms" (~42px) does not fit, so
+  // first token is written in seconds, hundredths under a second, and the tip card and the panel write it the same way.
+  // The widest values the cell can show stay "0.99s", "59.9s", "100%".
   it('writes first token in seconds, the same in the cell and its card, never cut', () => {
     // A variable, not a literal: Vite rewrites new URL('<literal>', import.meta.url) into an asset URL.
     const file = '../AccountRecentCell.vue'
@@ -238,7 +243,44 @@ describe('AccountRecentCell', () => {
     expect([50, 994, 996, 1000, 59_940, 99_960, 123_400].map(ttfo)).toEqual(['0.05s', '0.99s', '1.0s', '1.0s', '59.9s', '100s', '123s'])
   })
 
-  // English "Errors"/"Cache" (34/36px) leave no room in 72px: the table cell has short labels, the tip the full ones.
+  // English "Errors"/"Cache" (34/36px) leave no room in the 76px column: the table cell has short labels, the tip the
+  // full ones.
+  // Round 12 (lane A's count: 60 "—" a screen on the accounts page, three a row from this cell): an account with no
+  // value at all shows one faint "—", as any empty cell, and nothing to focus; one value is enough for the three lines.
+  it('is one faint "—" without any value, and three lines as soon as one value is there', () => {
+    const none = quality({ first_output: { n: 0, timeouts: 0, p50_ms: null }, slow_10s: { n: 0, slow: 0, timeouts: 0 }, error: { n: 0, short: true, red: false, rate: null, failed: 0 }, cache: { ratio: null, turns: 0 } })
+    for (const q of [null, none]) {
+      const cell = mountCell(q)
+      expect(cell.find('.recent').exists()).toBe(false)
+      expect(cell.get('[data-test="cell-empty"]').text()).toBe('—')
+      expect(cell.findAll('[tabindex]')).toHaveLength(0)
+    }
+    const oneValue = quality({ first_output: { n: 0, timeouts: 0, p50_ms: null }, error: { n: 0, short: true, red: false, rate: null, failed: 0 }, cache: { ratio: 0.93, turns: 29 } })
+    expect(cells(oneValue).map((cell) => cell.text)).toEqual(['—', '—', '93%'])
+    expect(cells(oneValue).map((cell) => cell.cls[1])).toEqual(['recent__v--na', 'recent__v--na', 'recent__v--good'])
+    // The empty cell's dash is the faintest ink (CellEmpty), as a missing value's (recent__v--na).
+    const read = (file: string) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
+    const emptyFile = '../../../../common/CellEmpty.vue'
+    expect(read(emptyFile)).toMatch(/\.cell-empty \{\s*color: var\(--ink-4\);/)
+    const cellFile = '../AccountRecentCell.vue'
+    expect(read(cellFile)).toMatch(/\.recent__v--na \{\s*color: var\(--ink-4\);/)
+    expect(read(cellFile)).toMatch(/\.recent-empty \{\s*color: var\(--ink-4\);/)
+  })
+
+  // Round 12: three lines of name and value, as v0.7.0 drew them; the column's header carries only its own name.
+  it('lays the three lines out as name and right-aligned value, and the header has no names of its own', () => {
+    const file = '../AccountRecentCell.vue'
+    const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
+    const rule = (selector: string) => new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(source)?.[1] ?? ''
+    expect(rule('.recent')).toMatch(/grid-template-columns: auto auto;/)
+    expect(rule('.recent')).not.toMatch(/row-gap/)
+    expect(rule('.recent__k')).toMatch(/line-height: 18px;/)
+    expect(rule('.recent__v')).toMatch(/min-width: 38px;[\s\S]*line-height: 18px;[\s\S]*text-align: right;/)
+    const viewFile = '../../../../../views/admin/AccountsView.vue'
+    const view = readFileSync(fileURLToPath(new URL(viewFile, import.meta.url)), 'utf8')
+    expect(view).not.toMatch(/#header-sq_recent|ahead__k--recent/)
+  })
+
   it('labels the table cell with the short names', () => {
     const labels = mountCell(quality()).findAll('.recent__k').map((el) => el.text())
     expect(labels).toEqual(['admin.accounts.table.dimsShort.ttfo', 'admin.accounts.table.dimsShort.error', 'admin.accounts.table.dimsShort.cache'])

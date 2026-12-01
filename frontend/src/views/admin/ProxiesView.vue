@@ -589,7 +589,7 @@ const PROXY_NETWORK_FIELDS = ['protocol', 'host', 'port', 'username', 'password'
 // The address column carries the credentials on its second line (the old auth column); the creation time is in the
 // drawer's overview, so the table fits the paper from 1280px and the page scrolls whole (batch 3F).
 const columns = computed<Column[]>(() => [
-  { key: 'name', label: t('admin.proxies.columns.name'), sortable: true },
+  { key: 'name', label: t('admin.proxies.columns.name'), sortable: true, flex: true },
   { key: 'protocol', label: t('admin.proxies.columns.protocol'), sortable: true },
   { key: 'address', label: t('admin.proxies.columns.address'), sortable: false },
   { key: 'location', label: t('admin.proxies.columns.location'), sortable: false },

@@ -7,22 +7,27 @@ const DEFAULTS = ['select', 'status', 'schedulable', 'groups', 'sq_recent', 'iq_
 // The owner's thirteen columns (round 10), in their order, the name left out.
 const OWNER = ['select', 'capacity', 'status', 'upstream_balance', 'upstream_billing_rate', 'priority', 'today_stats', 'schedulable', 'groups', 'sq_recent', 'iq_check', 'last_used_at', 'actions']
 
-describe('accountColumnLayout (2C, round 10)', () => {
-  it('fits the default columns in the 1158px paper at 1440 with the navigation open', () => {
+describe('accountColumnLayout (2C, round 10, round 12)', () => {
+  it('fits the default columns in the 1158px paper at 1440 with the navigation open, 194px left for the name', () => {
     const layout = accountColumnLayout(DEFAULTS, 1158)
     expect(layout.roomy).toBe(false)
-    expect(layout.min).toBe(1150)
+    expect(layout.min).toBe(1112)
+    expect(layout.columns).toBe(964)
     expect(layout.widths.upstream_billing_rate).toBe(88)
     expect(layout.widths.capacity).toBe(124)
-    // At 1366 with the navigation open (a 1084px paper) the same table scrolls sideways.
-    expect(accountColumnLayout(DEFAULTS, 1084).min).toBeGreaterThan(1084)
+    expect(layout.tail).toBe(0)
+    // At 1024 with the navigation folded (a 958px paper) the same table scrolls sideways.
+    expect(accountColumnLayout(DEFAULTS, 958).min).toBeGreaterThan(958)
   })
 
   it('fits the owner\'s thirteen columns in the 1638px paper at 1920, the switch alone beside the priority column', () => {
     const layout = accountColumnLayout(OWNER, 1638)
     expect(layout.roomy).toBe(false)
-    expect(layout.min).toBe(1598)
+    expect(layout.min).toBe(1560)
     expect(layout.widths.schedulable).toBe(64)
+    // Below NAME_MAX the name column has all that is left: nothing at the end of the row.
+    expect(layout.tail).toBe(0)
+    expect(1638 - layout.columns).toBe(226)
     // Hidden priority column: the switch has the priority under it, in its wider column.
     expect(accountColumnLayout(OWNER.filter((key) => key !== 'priority'), 1638).widths.schedulable).toBe(84)
     // At 1440 they scroll sideways.
@@ -33,24 +38,30 @@ describe('accountColumnLayout (2C, round 10)', () => {
     const { widths } = accountColumnLayout([...OWNER, 'id', 'platform_type', 'usage', 'proxy', 'rate_multiplier', 'created_at', 'expires_at', 'notes'], 0)
     // Content is the width less the padding: 10px a side, the groups 8px.
     expect(widths.groups - 16).toBeGreaterThanOrEqual(3 * 50 + 2 * 4)
-    expect(widths.sq_recent - 20).toBeGreaterThanOrEqual(3 * 34 + 2 * 6)
+    // Recent (round 12): three lines of a short name (24px, English "First" 26px), 10px, a value in at least 38px.
+    expect(widths.sq_recent - 20).toBeGreaterThanOrEqual(26 + 10 + 38)
     expect(widths.today_stats - 20).toBeGreaterThanOrEqual(2 * 69 + 10)
     expect(widths.iq_check - 20).toBeGreaterThanOrEqual(28 + 8 + 104)
     expect(widths.status - 20).toBeGreaterThanOrEqual(97)
     expect(widths.priority - 20).toBeGreaterThanOrEqual(82)
   })
 
-  it('switches to the roomy widths from 1328px and shares what is left only between the content columns', () => {
-    expect(accountColumnLayout(DEFAULTS, 1327).roomy).toBe(false)
-    expect(accountColumnLayout(DEFAULTS, 1328).roomy).toBe(true)
-    // 1920 with the navigation open, a 1638px paper: 1638 - 1088 - 240 = 310px for four content columns.
-    const { roomy, widths } = accountColumnLayout(DEFAULTS, 1638)
-    expect(roomy).toBe(true)
-    expect([widths.select, widths.schedulable, widths.upstream_billing_rate, widths.actions]).toEqual([40, 92, 96, 92])
-    expect(widths.status - 128).toBeCloseTo(310 / 4)
-    // Capacity keeps its content's width however wide the table.
-    expect(widths.capacity).toBe(140)
-    expect(accountColumnLayout(DEFAULTS, 2400).widths.capacity).toBe(140)
+  // Round 12: the owner's 1920 screenshot had blank columns right of the status and the IQ check, the room past the name's
+  // cap shared between the content columns. Every column now keeps its width and the rest goes to the end of the row.
+  it('switches to the roomy widths from 1288px and puts the room past NAME_MAX at the end of the row, in the actions column', () => {
+    expect(accountColumnLayout(DEFAULTS, 1287).roomy).toBe(false)
+    expect(accountColumnLayout(DEFAULTS, 1288).roomy).toBe(true)
+    // 1920 with the navigation open, a 1638px paper: 1638 - 1048 - 240 = 350px at the end of the row.
+    const open = accountColumnLayout(DEFAULTS, 1638)
+    expect(open.roomy).toBe(true)
+    expect(open.tail).toBe(350)
+    expect(open.widths).toEqual({ select: 40, status: 128, schedulable: 92, groups: 184, sq_recent: 104, iq_check: 172, capacity: 140, upstream_billing_rate: 96, actions: 92 + 350 })
+    // Folded navigation (1814px) or wider: the content columns keep their widths whatever the table's width.
+    for (const width of [1814, 2400]) {
+      const { widths, tail } = accountColumnLayout(DEFAULTS, width)
+      expect(tail).toBe(width - 1048 - 240)
+      expect({ ...widths, actions: widths.actions - tail }).toEqual({ ...open.widths, actions: 92 })
+    }
   })
 
   it('keeps the name column between 148 and 240px from the compact minimum to past the switch', () => {
@@ -59,19 +70,19 @@ describe('accountColumnLayout (2C, round 10)', () => {
       const { min, widths } = accountColumnLayout(DEFAULTS, width)
       return +(Math.max(width, min) - Object.values(widths).reduce((total, w) => total + w, 0)).toFixed(3)
     }
-    expect([1100, 1150, 1170, 1200, 1327, 1328, 1600].map(name)).toEqual([148, 148, 168, 198, 240, 240, 240])
-    // Compact past the cap, the room goes to the four content columns only: 1327 - 1002 - 240 = 85px.
-    const { roomy, widths } = accountColumnLayout(DEFAULTS, 1327)
+    expect([1100, 1112, 1150, 1158, 1200, 1287, 1288, 1600].map(name)).toEqual([148, 148, 186, 194, 236, 240, 240, 240])
+    // Compact past the cap the room goes to the end of the row: 1287 - 964 - 240 = 83px.
+    const { roomy, widths, tail } = accountColumnLayout(DEFAULTS, 1287)
     expect(roomy).toBe(false)
-    expect([widths.select, widths.schedulable, widths.capacity, widths.upstream_billing_rate, widths.actions]).toEqual([36, 84, 124, 88, 84])
-    expect(widths.groups - 174).toBeCloseTo(85 / 4)
+    expect(tail).toBe(83)
+    expect([widths.status, widths.groups, widths.sq_recent, widths.iq_check, widths.actions]).toEqual([118, 174, 96, 160, 84 + 83])
   })
 
-  it('gives an optional column its share, except the account rate', () => {
-    const { widths } = accountColumnLayout([...DEFAULTS, 'usage', 'rate_multiplier'], 1800)
+  it('gives an optional column its own width only', () => {
+    const { widths, tail } = accountColumnLayout([...DEFAULTS, 'usage', 'rate_multiplier'], 1800)
     expect(widths.rate_multiplier).toBe(96)
-    expect(widths.usage - 240).toBeCloseTo(widths.status - 128)
-    expect(widths.usage).toBeGreaterThan(240)
+    expect(widths.usage).toBe(240)
+    expect(tail).toBe(1800 - (1048 + 240 + 96) - 240)
   })
 
   // Mobile list plan: a phone's identity column comes from CSS, its "⋯" column is 44px; touch widens the check box.
@@ -83,6 +94,9 @@ describe('accountColumnLayout (2C, round 10)', () => {
     expect(phone.widths.select).toBe(44)
     expect(phone.columns).toBe(desk.columns - 84 + 44 - 36 + 44)
     expect(phone.min - phone.columns).toBe(148)
+    // Only "⋯" in the row: its frozen 44px column never takes the room left over (the name column does).
+    const roomyPhone = accountColumnLayout(PHONE, 2000, { phone: true, touch: true })
+    expect([roomyPhone.tail, roomyPhone.widths.actions]).toEqual([0, 44])
     // A mouse on a phone-sized window keeps the 36px check box.
     expect(accountColumnLayout(PHONE, 0, { phone: true }).widths.select).toBe(36)
   })
