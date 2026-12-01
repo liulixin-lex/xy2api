@@ -155,6 +155,17 @@ button.aseg:focus-visible {
 .aseg.is-selected::after {
   background: var(--accent);
 }
+/* Round 12 (A): a chosen status segment's edge takes its own status colour (normal mint, error rose, limited coral), so
+   the band says which state the list below is filtered to; "All" and the neutral states keep the accent. */
+.aseg.is-selected[data-tone='ok']::after {
+  background: var(--ok);
+}
+.aseg.is-selected[data-tone='warn']::after {
+  background: var(--warn);
+}
+.aseg.is-selected[data-tone='err']::after {
+  background: var(--err);
+}
 /* A label is written whole, as one run of text: in a narrow segment its words wrap under the dot, the dot staying
    on the first line (round 10: never alone on a line, never a column of single characters). A Chinese label is one
    word too ("不可调度" broke as "不可调/度"): it wraps only between words, and its segment is at least that wide (the
