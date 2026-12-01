@@ -20,6 +20,8 @@
 .ops-band > .kpi { min-height: 170px; border-bottom: 0; }
 .ops-band .kpi__sub { gap: 2px 12px; min-height: 32px; }
 .ops-band .kpi__spark { height: 40px; padding-top: 8px; }
+/* The spark fills the 40px slot: its own 44px would run past the cell's bottom, which clips it. */
+.ops-band .kpi__spark > .xy-spark { height: 100%; }
 .ops-band.is-reading .kpi__at { color: var(--ink-1); }
 .ops-band .kpi__at .num { font-size: var(--fs-micro); }
 /* Round 10: the band's figures in their meaning colours: successes green, errors red and business limits amber
