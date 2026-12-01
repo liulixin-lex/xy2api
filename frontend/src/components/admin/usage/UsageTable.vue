@@ -273,18 +273,27 @@
                 </div>
               </div>
             </div>
-            <!-- Token Detail Tooltip（账单明细只有 usage 行才有；触屏没有悬停，明细在抽屉里） -->
-            <div
+            <!-- Token Detail Tooltip（账单明细只有 usage 行才有；触屏没有悬停，明细在抽屉里）。Round 13 review 6: a button, as
+                 the cost's ⓘ beside it, so the keyboard reaches it too: focus shows the tip, Escape and blur close it, and
+                 :focus-visible takes the hint's blue. A click (or Enter) keeps it shown and does not open the row. -->
+            <button
               v-if="!isUnbilled(row)"
-              class="hint-host relative [@media(hover:none)]:hidden"
+              type="button"
+              class="hint-host relative flex cursor-help rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [@media(hover:none)]:hidden"
+              :aria-label="word('usage.tokenDetails')"
+              :aria-describedby="tokenTooltipVisible && tokenTooltipData === row ? TOKEN_TIP_ID : undefined"
               data-testid="usage-token-tip"
               @mouseenter="showTokenTooltip($event, row)"
               @mouseleave="hideTokenTooltip"
+              @focus="showTokenTooltip($event, row)"
+              @blur="hideTokenTooltip"
+              @keydown.esc="hideTokenTooltip"
+              @click.stop="showTokenTooltip($event, row)"
             >
-              <div class="hint-disc flex h-4 w-4 cursor-help items-center justify-center rounded-full">
+              <div class="hint-disc flex h-4 w-4 items-center justify-center rounded-full">
                 <svg class="hint-mark h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
               </div>
-            </div>
+            </button>
           </div>
         </template>
 
@@ -477,7 +486,9 @@
   <Teleport to="body">
     <div
       v-if="tokenTooltipVisible"
+      :id="TOKEN_TIP_ID"
       ref="tokenTipEl"
+      role="tooltip"
       class="fixed z-[9999] pointer-events-none -translate-y-1/2"
       :style="{ left: tokenTip.x + 'px', top: tokenTip.y + 'px' }"
     >
@@ -814,7 +825,9 @@ const hideTooltip = () => {
 }
 
 // Token tooltip functions
-const showTokenTooltip = (event: MouseEvent, row: AdminUsageLog) => {
+/** The Token tip's id: one tip at a time, named by its focused or pointed button (aria-describedby). */
+const TOKEN_TIP_ID = 'usage-token-tip-bubble'
+const showTokenTooltip = (event: Event, row: AdminUsageLog) => {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
   tokenTooltipData.value = row
   tokenTooltipVisible.value = true

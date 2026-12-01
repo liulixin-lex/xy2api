@@ -48,11 +48,13 @@
   --lat-warn: #a6560a;        /* oklch(.54 .130 55): 5.3 / 4.7 */
   --lat-slow: #bd3b26;        /* oklch(.54 .170 32): 5.5 / 4.9 */
   --lat-crit: #bd1f3d;        /* oklch(.52 .190 18): 6.1 / 5.5 */
-  --lat-good-bar: #24ae56;
-  --lat-warn-bar: #e48233;
-  --lat-slow-bar: #e4573f;
-  --lat-crit-bar: #e2314e;
-  --lat-none-bar: var(--hint);
+  /* The bars: the band's hue a step lighter than its words, still 3:1 or more on every row ground (round 13 review 3:
+     green and orange were 2.9 / 2.8 on the paper, 2.6 / 2.5 on a ticked row under the pointer) */
+  --lat-good-bar: #049d48;    /* oklch(.61 .167 150): 3.55 paper, 3.17 ticked + hovered */
+  --lat-warn-bar: #c9690c;    /* oklch(.62 .150 55): 3.81 / 3.41 */
+  --lat-slow-bar: #e4573f;    /* oklch(.64 .180 32): 3.66 / 3.27 */
+  --lat-crit-bar: #e2314e;    /* oklch(.60 .210 18): 4.39 / 3.92 */
+  --lat-none-bar: #7e8794;    /* oklch(.62 .022 257), no figure: 3.63 / 3.25 */
 }
 .dark {
   --tx-1: var(--ink-1);
@@ -80,6 +82,7 @@
   --lat-warn-bar: #ffa666;
   --lat-slow-bar: #f87b5c;
   --lat-crit-bar: #f56b76;
+  --lat-none-bar: var(--hint);  /* 4.6 on the paper, 3.9 ticked + hovered */
 }
 
 /*

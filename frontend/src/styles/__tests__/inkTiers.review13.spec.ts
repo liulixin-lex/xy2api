@@ -8,7 +8,9 @@
  * - a table body takes the tiers for the old palette's text steps and the theme's inks, and no body word stays under
  *   4.5:1 (light gray-400 was 2.7:1, dark gray-500 3.6:1);
  * - the Token marks: input green, output blue, cache violet (not teal), each glyph 3:1, each figure 4.5:1;
- * - the ⓘ and row tools: faint but 3:1 at rest; the latency bands four distinct hues, none amber or yellow.
+ * - the ⓘ and row tools: faint but 3:1 at rest; the latency bands four distinct hues, none amber or yellow;
+ * - review 3: each latency band's bar (and the no-figure bar) 3:1 or more on every row ground and on the request
+ *   drawer's surface, both themes; the bars' hues as far apart as the words'.
  * Colours are read from the stylesheets and mixed the way the browser mixes them (color-mix in oklab).
  */
 import { readFileSync } from 'node:fs'
@@ -74,6 +76,8 @@ const rows = (t: Theme) => [
   ...['--color-bg-surface', '--color-bg-row-hover', '--color-bg-selected', '--color-bg-selected-hover', '--color-bg-target'].map((n) => [n, tok(t, n)]),
   ['usage open row', colour(t, 'color-mix(in oklab, var(--surface-base) 91%, var(--accent))')],
 ] as const
+/** The request drawer's surface (the drawer is a panel on --surface-elevated) and the page under a bar at the edge. */
+const grounds = (t: Theme) => [...rows(t), ['drawer', tok(t, '--surface-elevated')], ['page', tok(t, '--surface-recessed')]] as const
 const minOnRows = (t: Theme, fg: string) => Math.min(...rows(t).map(([, bg]) => contrast(fg, bg)))
 const THEMES: Theme[] = ['light', 'dark']
 
@@ -145,5 +149,18 @@ describe('round 13: ink tiers and mark colours', () => {
       expect(h >= 60 && h <= 115, `${n} ${h.toFixed(0)}`).toBe(false)
     }
     for (let i = 1; i < hues.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(hues[i] - hues[j]), `${bands[i]} vs ${bands[j]}`).toBeGreaterThanOrEqual(12)
+  })
+
+  // Review 3 (Astra): the light green and orange bars were 2.89 / 2.79 on the paper and 2.58 / 2.49 on a ticked row
+  // under the pointer. The bar carries the band (beside a figure in the same hue), a non-text mark: 3:1 or more.
+  it.each(THEMES)('%s: every latency bar reads 3:1 or more on every row ground and the drawer, the bands apart', (t) => {
+    const bars = ['good', 'warn', 'slow', 'crit', 'none'].map((b) => [b, tok(t, `--lat-${b}-bar`)] as const)
+    for (const [b, hex] of bars) {
+      for (const [ground, bg] of grounds(t)) expect(contrast(hex, bg), `${t} ${b} bar on ${ground} ${bg}`).toBeGreaterThanOrEqual(3)
+    }
+    const hues = bars.slice(0, 4).map(([, hex]) => hue(hex))
+    for (let i = 1; i < hues.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(hues[i] - hues[j]), `bar ${i} vs ${j}`).toBeGreaterThanOrEqual(12)
+    // The bar stays a lighter step than its band's words (fresh, not the words' depth), in light
+    if (t === 'light') for (const b of ['good', 'warn', 'slow', 'crit']) expect(lum(tok(t, `--lat-${b}-bar`)), b).toBeGreaterThan(lum(tok(t, `--lat-${b}`)))
   })
 })
