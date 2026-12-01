@@ -58,13 +58,18 @@
   font-size: var(--fs-ui);
   text-align: center;
 }
-/* The platform: a capsule in its colour (upstream: a bordered uppercase badge), its icon and key */
+/* The platform: a capsule in its colour (upstream: a bordered badge), its icon and its name as the other pages write it
+   ("OpenCode", "Command Code"; round 13: the uppercase key, ANTIGRAVITY or OPENCODE_GO, ran past the 140px column). A
+   two-word name may wrap inside the capsule rather than run past it. */
 .ac-platform {
   gap: 5px;
-  padding: 0 7px;
+  max-width: 100%;
+  padding: 1px 7px;
   font-size: var(--fs-micro);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+}
+.ac-platform__n {
+  min-width: 0;
+  white-space: normal;
 }
 .ac-groups {
   display: flex;

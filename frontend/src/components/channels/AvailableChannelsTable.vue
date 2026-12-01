@@ -35,7 +35,7 @@
             </div>
           </td>
           <td>
-            <span class="ac-platform capsule" :data-pf="section.platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />{{ section.platform }}</span>
+            <span class="ac-platform capsule" :data-pf="section.platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" /><span class="ac-platform__n">{{ platformLabel(section.platform) }}</span></span>
           </td>
           <td>
             <div class="ac-groups">
@@ -90,7 +90,7 @@
           <p class="ac-card__d">{{ channel.description || '-' }}</p>
         </header>
         <div v-for="section in channel.platforms" :key="`mobile-${channel.name}-${section.platform}`" class="ac-part">
-          <span class="ac-platform capsule" :data-pf="section.platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" />{{ section.platform }}</span>
+          <span class="ac-platform capsule" :data-pf="section.platform"><PlatformIcon :platform="section.platform as GroupPlatform" size="xs" /><span class="ac-platform__n">{{ platformLabel(section.platform) }}</span></span>
           <dl class="ac-dl">
             <div class="min-w-0">
               <dt>{{ columns.groups }}</dt>
@@ -150,6 +150,7 @@ import type { GroupPlatform, SubscriptionType } from '@/types'
 import '@/components/desk/list/listDesk.css'
 import './channelsDesk.css'
 import { useAppStore } from '@/stores/app'
+import { platformLabel } from '@/utils/platformColors'
 import { hasPeakRate as groupHasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 
 const props = defineProps<{
