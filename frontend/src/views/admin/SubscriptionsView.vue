@@ -97,7 +97,7 @@
               @clear="clearFilterUser"
             />
           </template>
-          <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
+          <UiSegmented :model-value="filters.status" size="sm" class="seg--tone" :options="statusSegments" :aria-label="t('admin.subscriptions.columns.status')" data-test="subscription-status-filter" @update:model-value="setFilter('status', $event)" />
           <Select :model-value="filters.group_id" :options="groupOptions" :placeholder="t('admin.subscriptions.allGroups')" :aria-label="t('admin.subscriptions.columns.group')" size="sm" class="ld-select ld-select--wide" data-test="subscription-group-filter" @update:model-value="setFilter('group_id', String($event ?? ''))" />
           <Select :model-value="filters.platform" :options="platformFilterOptions" :placeholder="t('admin.subscriptions.allPlatforms')" :aria-label="t('admin.subscriptionsDesk.platform')" size="sm" class="ld-select" data-test="subscription-platform-filter" @update:model-value="setFilter('platform', String($event ?? ''))" />
           <template #tools>
@@ -143,7 +143,7 @@
               <RouterLink
                 v-if="!phone"
                 :to="{ path: '/admin/usage', query: { user_id: row.user_id } }"
-                class="ld-op sv-user__link"
+                class="ld-op sv-user__link row-tool"
                 :aria-label="`${t('admin.usage.title')} · ${subscriptionUserName(row)}`"
                 v-tip="t('admin.usage.title')"
                 data-test="subscription-user-link"
@@ -152,19 +152,22 @@
           </template>
 
           <template #cell-group="{ row }">
+            <!-- Round 11: the name, then the platform in its colour and the rate in its band (mono figures). Two lines, not a
+                 pill: these group names run long, and a pill would wrap inside itself and widen the column. -->
             <div v-if="row.group" class="ld-c sv-group">
               <span class="ld-c__p">{{ row.group.name }}</span>
-              <span class="ld-c__s">{{ platformName(row.group.platform) }}<span class="ld-sep">·</span><span class="ld-num">×{{ row.group.rate_multiplier }}</span></span>
+              <span class="ld-c__s"><span class="sv-pf" :data-pf="row.group.platform">{{ platformName(row.group.platform) }}</span><span class="ld-sep">·</span><span class="ld-num sv-rate" :class="rateBandClass(row.group.rate_multiplier)">×{{ row.group.rate_multiplier }}</span></span>
             </div>
             <CellEmpty v-else />
           </template>
 
-          <!-- One line per limited window: its name, the use against the limit, a thin bar; when it resets, in its tip. -->
+          <!-- One line per limited window: its name, the use against the limit, a thin bar; when it resets, in its tip.
+               The bar alone carries how full the window is (round 11 D1): the figure beside it in the same hue said it twice. -->
           <template #cell-usage="{ row }">
             <div v-if="windows(row).length" class="sv-usage">
               <div v-for="window in windows(row)" :key="window.key" class="sv-win" v-tip="window.reset" tabindex="0">
                 <span class="sv-win__k">{{ window.label }}</span>
-                <span class="sv-win__v ld-num"><span :class="window.tone ? `ld-${window.tone}` : ''">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
+                <span class="sv-win__v ld-num"><span data-test="sv-win-used">{{ money(window.used) }}</span><span class="ld-muted"> / {{ money(window.limit) }}</span></span>
                 <span class="ld-meter sv-win__bar" aria-hidden="true"><i :class="window.tone ? `is-${window.tone}` : ''" :style="{ width: `${window.percent}%` }"></i></span>
               </div>
             </div>
@@ -513,6 +516,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/rowTools.css'
 import UiHint from '@/components/ui/UiHint.vue'
 import type { Column } from '@/components/common/types'
 import type { IconName, MenuItem } from '@/components/ui/types'
@@ -536,6 +540,7 @@ import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
@@ -544,6 +549,7 @@ import { useTableViewport } from '@/composables/useTableViewport'
 import { vTip } from '@/utils/tip'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 import { GROUP_PLATFORM_OPTIONS } from '@/constants/platforms'
+import { rateBandClass } from '@/utils/rateTier'
 
 const { t } = useI18n()
 const { phone, desktop } = useTableViewport()
@@ -801,6 +807,7 @@ const platformFilterOptions = computed(() => [
   { value: '', label: t('admin.subscriptions.allPlatforms') },
   ...GROUP_PLATFORM_OPTIONS
 ])
+const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
 
 // Group options for assign (only subscription type groups)
 const subscriptionGroupOptions = computed(() =>
@@ -1212,8 +1219,7 @@ const setFilter = (key: FilterKey, value: string) => {
   filters[key] = value
   applyFilters()
 }
-const statusSegments = computed(() => statusOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
-const platformName = (platform: string) => GROUP_PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
+const statusSegments = computed(() => statusOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('recordState', option.value) })))
 /** The user's second line: the other name (when it differs) and the id. */
 const userSecondLine = (row: UserSubscription) => {
   const other = userColumnMode.value === 'email' ? row.user?.username : row.user?.email
@@ -1344,6 +1350,12 @@ onUnmounted(() => {
 }
 .sv-group {
   max-width: 200px;
+}
+.sv-pf[data-pf] {
+  color: var(--pf-ink);
+}
+.sv-rate {
+  font-family: var(--font-mono);
 }
 /* The usage windows: the name, the use against the limit and a thin bar, one line each; its reset in its tip. */
 .sv-usage {

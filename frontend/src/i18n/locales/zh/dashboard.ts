@@ -125,6 +125,7 @@ export default {
     lastUsedAt: '上次使用时间',
     lastUsedIP: '最近使用 IP',
     useKey: '使用密钥',
+    useKeyShort: '使用',
     useKeyModal: {
       title: '使用 API 密钥',
       description: '将以下环境变量添加到您的终端配置文件或直接在终端中运行。',
@@ -574,9 +575,12 @@ export default {
     extraModelsEmpty: '无附加模型',
     latencyEmpty: '—',
     availabilityPrefix: '可用性',
+    availability: '可用率',
     dialogLatency: '响应时间',
     endpointPing: '端点 PING',
     history60pts: '近 {n} 次记录',
+    past: 'PAST',
+    now: 'NOW',
     nextUpdateIn: '{n}s 后刷新',
     maintenancePaused: '维护中 · 已暂停时间线采集',
     extraModelsCount: '+ {n} 模型',
@@ -588,6 +592,8 @@ export default {
 
   // Channel Status (user-facing read-only view)
   channelStatus: {
+    providerCount: '{n} 项',
+    userRate: '用户倍率',
     loadError: '加载渠道状态失败',
     detailLoadError: '加载渠道详情失败',
     detailTitle: '渠道详情',
@@ -701,6 +707,8 @@ export default {
       paidPrice: '实付价格(折后)',
       officialPrice: '官方价格',
       rate: '折扣倍率',
+      rateCaption: '折扣倍率 {rate}',
+      rateCaptionWas: '折扣倍率 {rate}，原倍率 {was}',
       unitPerMillion: '$ / 1M token',
       perUnitRequest: '/ 次',
       perUnitImage: '/ 张',

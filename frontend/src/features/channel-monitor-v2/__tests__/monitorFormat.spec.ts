@@ -137,12 +137,22 @@ describe('monitorFormat accuracy', () => {
     expect(formatLatencyPrivacy(null, null)).toBe('-')
   })
 
-  it('fills the 11 score bands green → amber → red and leaves no data to its own grey', () => {
-    expect(healthFillClass('health-score10')).toBe('bg-emerald-500')
-    expect(healthFillClass('health-score5')).toBe('bg-amber-400')
-    expect(healthFillClass('health-score0')).toBe('bg-red-500')
-    expect(healthFillClass('health-warning')).toBe('bg-amber-500')
+  // Round 11, the owner's third reference: mint, a paler mint, rose, the warning colour between; the two runs meet at
+  // a step (the healthy bands never mix with the warning or failing hues, which would pass through a dull beige).
+  it('fills the 11 score bands: mint into the paler mint while healthy, the warning colour into rose below', () => {
+    expect(healthFillClass('health-score10')).toBe('bg-(--probe-ok)')
+    expect(healthFillClass('health-score9')).toBe('bg-[color-mix(in_oklab,var(--probe-ok)_50%,var(--probe-slow))]')
+    expect(healthFillClass('health-score8')).toBe('bg-(--probe-slow)')
+    expect(healthFillClass('health-score7')).toBe('bg-(--warn)')
+    expect(healthFillClass('health-score3')).toBe('bg-[color-mix(in_oklab,var(--warn)_40%,var(--probe-fail))]')
+    expect(healthFillClass('health-score0')).toBe('bg-(--probe-fail)')
+    expect(healthFillClass('health-warning')).toBe('bg-(--warn)')
     expect(healthFillClass('health-unknown')).toBe('')
+    const mixes = Object.values(Array.from({ length: 11 }, (_, i) => healthFillClass(`health-score${i}`)))
+    for (const fill of mixes) {
+      // no band mixes a mint with the warning colour or rose
+      expect(/probe-(ok|slow)\)_\d+%,var\(--(warn|probe-fail)/.test(fill) || /--(warn|probe-fail)\)_\d+%,var\(--probe-(ok|slow)/.test(fill)).toBe(false)
+    }
   })
 
   it('bands a metric by the backend state, never by a score cut of its own', () => {

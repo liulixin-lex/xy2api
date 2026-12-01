@@ -17,8 +17,17 @@ const FALLBACKS: Record<string, string> = {
   '--ease-emphasized': 'cubic-bezier(0.16, 1, 0.3, 1)'
 }
 
+// Read once per motion setting (round 11, M): getComputedStyle on <html> right after a click recalculates the whole
+// page's style first. The tokens change only with <html data-motion>, which is part of the key.
+const tokens = new Map<string, string>()
 function token(name: string) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || FALLBACKS[name]
+  const key = `${name}|${document.documentElement.dataset.motion ?? ''}`
+  let value = tokens.get(key)
+  if (value === undefined) {
+    value = getComputedStyle(document.documentElement).getPropertyValue(name).trim() || FALLBACKS[name]
+    tokens.set(key, value)
+  }
+  return value
 }
 
 /** Duration token in seconds, e.g. motionDuration('--motion-slow') = 0.42. */

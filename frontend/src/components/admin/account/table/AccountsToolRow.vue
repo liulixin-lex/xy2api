@@ -16,7 +16,7 @@
       />
     </label>
     <UiSegmented
-      class="acct-plat"
+      class="acct-plat seg--tone seg--pf"
       size="sm"
       :model-value="filters.platform ?? ''"
       :options="platformOptions"
@@ -52,7 +52,7 @@
     </button>
     <span class="acct-tools__sp"></span>
     <TableSortHint v-if="sortHint" :label="sortHint.label" :order="sortHint.order" />
-    <span class="acct-tools__range num" data-test="accounts-range">{{ rangeText }}</span>
+    <span class="acct-tools__range num" :class="{ 'is-empty': range.total <= 0 }" :aria-hidden="range.total <= 0 ? 'true' : undefined" data-test="accounts-range">{{ rangeText }}</span>
     <slot name="tools" />
 
     <UiPopover
@@ -293,6 +293,18 @@ defineExpose({ focusSearch: () => searchRef.value?.focus() })
   color: var(--ink-2);
   font-size: var(--fs-small);
   white-space: nowrap;
+}
+/* Round 11 D1, as the list desk's tool row (D2): over an empty list the count stays unseen (the table's one line says
+   so) and keeps its room, so the row does not reflow when the first page lands; from 1024px the pager writes the range
+   in full ("第 1–100 条，共 111 条"), so the row does not repeat it as "1–100 / 111" above the table. A narrower screen,
+   whose pager says only "第 1/2 页", keeps it. */
+.acct-tools__range.is-empty {
+  visibility: hidden;
+}
+@media (min-width: 1024px) {
+  .accounts-layout:has(.pager-bar) .acct-tools__range {
+    display: none;
+  }
 }
 
 /* The filter popover: one row per filter, its name and its list. */

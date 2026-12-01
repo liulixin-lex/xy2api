@@ -116,6 +116,7 @@
             :loading="loading"
             row-key="id"
             :row-class="accountRowClass"
+            :dimmed="transitioning"
             clickable-rows
             @row-click="onRowClick"
             :server-side-sort="true"
@@ -292,7 +293,7 @@
             <template #cell-rate_multiplier="{ row }">
               <div class="acell acell--row">
                 <span class="acc-rate">
-                  <span class="acc-rate__v" :class="rateTierClass(row.rate_multiplier ?? 1)">{{ rateText(row) }}</span>
+                  <span class="acc-rate__v" :class="rateBandClass(row.rate_multiplier ?? 1)">{{ rateText(row) }}</span>
                   <span v-if="row.extra?.upstream_billing_rate_sync_enabled === true" class="inline-flex flex-none cursor-help text-fg-secondary" :aria-label="t('admin.accounts.upstreamBilling.syncedRateTooltip')" :title="t('admin.accounts.upstreamBilling.syncedRateTooltip')" data-testid="account-rate-sync-indicator"><Icon name="sync" size="xs" /></span>
                 </span>
               </div>
@@ -533,7 +534,7 @@ import { formatRate } from '@/utils/formatters'
 import { accountColumnLayout } from '@/components/admin/account/table/accountColumns'
 import { RECENT_DIMS } from '@/components/admin/account/table/accountRecent'
 import { lastUsedAge } from '@/components/admin/account/table/accountTime'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBandClass } from '@/utils/rateTier'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
 import { hideTip, vTip } from '@/utils/tip'
 import { getAccountPlanType, getAntigravityTier, getOpenAIAuthMode, getOpenAICompactMeta, getOpenAICompactTitle } from './accountRowMeta'
@@ -683,11 +684,12 @@ const live = useAccountsLiveTable({
 })
 const table = live.table
 schedLayers.bind(table)
-const { rows, loading, total, pending, status: liveStatus } = table
+const { rows, loading, total, pending, status: liveStatus, transitioning } = table
 // A ticked account reads in the shared table's selected background (12.1-3), at every width.
 const accountRowClass = (row: LiveAccount) => [
   {
-    'opacity-60': table.transitioning.value || table.isDimmed(row.id),
+    // While a reload is on its way the whole body dims (DataTable `dimmed`, F1): the flag is read only by a dimmed row.
+    'opacity-60': table.isDimmed(row.id) && !transitioning.value,
     'is-selected': isSelected(row.id),
     'is-active': drawer.open && drawer.id === row.id,
     // The recent error rate above a group's line: the summary's own judgement (prototype: a 2px red edge on the left).
@@ -1992,34 +1994,6 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(th.acol-today_stats > div > *) {
   width: 100%;
 }
-/* Frozen columns while the table scrolls sideways (round 10): a soft shade off the frozen edge, over the cells that
-   pass under it, rather than a hard line; the frozen cells are solid (DataTable), so nothing shows through them. */
-.account-table :deep(.is-scrollable .sticky-col-left-second::after),
-.account-table :deep(.is-scrollable .sticky-col-right::before) {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 14px;
-  content: '';
-  pointer-events: none;
-}
-.account-table :deep(.is-scrollable .sticky-col-left-second::after) {
-  left: 100%;
-  background: linear-gradient(90deg, var(--acc-freeze-shade), transparent);
-}
-.account-table :deep(.is-scrollable .sticky-col-right::before) {
-  right: 100%;
-  background: linear-gradient(270deg, var(--acc-freeze-shade), transparent);
-}
-/* The shade's strength per theme (Astra round-10 review #8). The dark one is a complete global selector, one class
-   stronger than the scoped light one: a scoped `:global(.dark) .account-table` compiles to a bare `.dark` rule on
-   <html>, which the table's own light value then overrode, so the dark theme drew the light shade. */
-.account-table {
-  --acc-freeze-shade: rgba(var(--shade), 0.1);
-}
-:global(:root.dark .account-table) {
-  --acc-freeze-shade: rgba(var(--shade), 0.34);
-}
 /* Last used: within the hour in the body ink, within the week the secondary, older (or never) the faint. */
 .acc-age {
   color: var(--ink-2);
@@ -2180,7 +2154,9 @@ onUnmounted(() => cancelModalPrefetch?.())
   font-variant-numeric: tabular-nums;
   line-height: var(--line-height-body);
 }
+/* Round 11 (reference two): a rate is a figure label — mono numerals, coloured by its band (utils/rateTier) */
 .acc-rate__v {
+  font-family: var(--font-mono);
   white-space: nowrap;
 }
 .acc-check {

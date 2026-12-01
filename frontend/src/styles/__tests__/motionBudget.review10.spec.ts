@@ -30,11 +30,9 @@ function endless(css: string): Array<{ selector: string; value: string }> {
 describe('endless animations in the shell (round 10, T7)', () => {
   const all = FILES.flatMap((f) => endless(theme(f)).map((a) => ({ ...a, file: f })))
 
-  it('moves the far layer’s drift in steps where the primary pointer is touch', () => {
-    const drift = all.filter((a) => a.value.startsWith('sp-drift'))
-    expect(drift).toHaveLength(1)
-    const coarse = theme('fx-space').match(/@media \(pointer: coarse\)\s*\{([\s\S]*?\})\s*\}/)?.[1] ?? ''
-    expect(coarse).toMatch(/\.fx-sky\s*\{\s*animation-timing-function:\s*steps\(\d+/)
+  it('has no far-layer drift at all (round 11: the page ground is flat, nothing moves behind the content)', () => {
+    expect(all.filter((a) => a.value.startsWith('sp-drift'))).toHaveLength(0)
+    expect(theme('fx-space')).not.toMatch(/@keyframes sp-drift|\.fx-sky/)
   })
 
   it('counts the auto-refresh ring down in steps', () => {

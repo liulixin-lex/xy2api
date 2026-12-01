@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="kind !== null"
     :title="title"
     :sub="sub"

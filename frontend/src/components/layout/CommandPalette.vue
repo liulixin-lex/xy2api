@@ -89,7 +89,6 @@ import { usePhoneShell } from './phoneShell'
 import { searchEntries, useCommandPalette, type CommandEntry } from '@/composables/useCommandPalette'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
-import { watchLens } from '@/utils/liquidGlass'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -119,17 +118,12 @@ watch(query, () => {
   activeIndex.value = 0
 })
 
-// The palette is the same water glass as the bars (theme/fx-liquid.css): its lens is drawn for its size once open.
-let unlens: (() => void) | null = null
 watch(open, async (isOpen) => {
-  unlens?.()
-  unlens = null
   if (!isOpen) return
   previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   query.value = ''
   activeIndex.value = 0
   await nextTick()
-  if (panelRef.value) unlens = watchLens(panelRef.value, 'pop')
   inputRef.value?.focus()
 })
 
@@ -210,40 +204,35 @@ onMounted(() => {
   window.addEventListener('keydown', onGlobalKeydown)
 })
 
+// The frame stays mounted across pages (App.vue): a page change made any other way (Back, a link behind it) puts the
+// palette away, as remounting the frame used to.
+watch(
+  () => route.path,
+  () => closePalette()
+)
+
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
-  // 布局随路由重建；打开状态是模块级的，卸载时收起，免得新页面带着未聚焦的面板出现
+  // 打开状态是模块级的，卸载时收起，免得新页面带着未聚焦的面板出现
   closePalette()
-  unlens?.()
 })
 </script>
 
 <style scoped>
-/* ⌘K (theme/fx-liquid.css): water glass over a thin, tinted scrim; results write their whole name (no ellipsis). */
+/* ⌘K (round 11): an acrylic sheet (C3: the overlays' frost, theme/fx-optics.css; solid with reduced transparency) with
+   a fine edge, a light line along the top and one soft shadow over the neutral scrim (no lens); results write their whole
+   name (no ellipsis). */
 .cp-overlay {
-  background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 80%, var(--fx-amb, transparent)) 14%, transparent);
-}
-:root[data-theme='dark'] .cp-overlay {
-  background: color-mix(in oklab, color-mix(in oklab, #080604 88%, var(--fx-amb, transparent)) 58%, transparent);
+  background: var(--scrim);
 }
 .cp-panel {
   position: relative;
   overflow: hidden;
   border-radius: var(--r-dialog);
-  background:
-    radial-gradient(90% 60% at 14% -20%, var(--fx-sheen, transparent) 0%, transparent 62%),
-    color-mix(in oklab, var(--fx-tint, var(--surface-elevated)) 72%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(var(--fx-sat, 1.5));
-  backdrop-filter: blur(20px) saturate(var(--fx-sat, 1.5));
-  box-shadow: var(--fx-drop-stuck, var(--drawer-shadow));
-}
-.cp-panel.fx-lensed {
-  backdrop-filter: var(--fx-lens) saturate(var(--fx-sat, 1.5));
-}
-:root[data-transparency='reduce'] .cp-panel {
-  background: var(--surface-elevated);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background: var(--acrylic-pop-bg, var(--surface-elevated));
+  -webkit-backdrop-filter: var(--acrylic-pop-filter, none);
+  backdrop-filter: var(--acrylic-pop-filter, none);
+  box-shadow: 0 0 0 1px var(--acrylic-line, var(--line-strong)), var(--drawer-shadow), var(--acrylic-glint, 0 0 #0000);
 }
 .cp-input {
   display: flex;

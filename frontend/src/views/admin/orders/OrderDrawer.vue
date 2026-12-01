@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="order ? `#${order.id}` : ''"
     :width="560"
@@ -12,7 +13,7 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="order" class="ld-muted">{{ typeLabel }}<span class="ld-sep">·</span><span class="cd-code__t od-trade" data-test="order-drawer-trade">{{ order.out_trade_no }}</span></span>
+      <span v-if="order" class="ld-muted"><CategoryTag ink kind="orderType" :value="order.order_type">{{ typeLabel }}</CategoryTag><span class="ld-sep">·</span><span class="cd-code__t od-trade" data-test="order-drawer-trade">{{ order.out_trade_no }}</span></span>
     </template>
     <template v-if="order" #header>
       <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="order-drawer-head">
@@ -43,7 +44,7 @@
             <dt>{{ t('admin.ordersDesk.user') }}</dt>
             <dd>{{ userText }}</dd>
             <dt>{{ t('payment.orders.paymentMethod') }}</dt>
-            <dd>{{ t(paymentMethodLabelKey(order.payment_type, true), order.payment_type) }}</dd>
+            <dd><CategoryTag kind="paymentMethod" :value="order.payment_type" data-test="order-drawer-method">{{ t(paymentMethodLabelKey(order.payment_type, true), order.payment_type) }}</CategoryTag></dd>
             <dt>{{ t('payment.admin.feeRate') }}</dt>
             <dd class="num">{{ order.fee_rate }}%</dd>
             <template v-if="(order.bonus_amount ?? 0) > 0">
@@ -120,6 +121,8 @@ import UiSegmented from '@/components/ui/UiSegmented.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { formatOrderDateTime } from '@/components/payment/orderUtils'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { currencySymbol } from '@/components/payment/currency'
 import type { PaymentOrder } from '@/types/payment'
 import type { OrderAction, OrderActionKey } from './orderActions'

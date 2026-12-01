@@ -187,6 +187,15 @@ describe('the floating bar', () => {
     expect(menu!.textContent).toContain('op@example.com')
   })
 
+  // Round 11 A0 M-07: under a coarse pointer every tool on the bar, the account button too, takes the same 40px hit area.
+  it('gives the account button the same touch hit area as the other tools', () => {
+    const w = mountShell(() => null)
+    mounted.push(w)
+    const tools = w.findAll('.header-tools > button.tool')
+    expect(tools.length).toBeGreaterThan(2)
+    for (const tool of tools) expect(tool.classes(), tool.attributes('aria-label')).toContain('header-hit')
+  })
+
   // Review 1A-4: a title that does not fit beside the tools even with everything else folded takes a row of its own.
   it('moves the whole title to its own row under the bars when nothing else can give way', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
@@ -218,5 +227,126 @@ describe('the floating bar', () => {
     await flushPromises()
     expect(w.find('.bars__title').exists()).toBe(false)
     expect(w.get('.cbar__title').text()).toBe('nav.accounts')
+  })
+
+  // Round 11 (M): a refresh (a new time in the stamp, the ring starting over) keeps the bar at the level it is folded to
+  // while that still fits: one measure, instead of unfolding it and laying the page out once per level again.
+  it('re-checks only its own fold level on a refresh, and starts over when the content changes', async () => {
+    let reads = 0
+    // The bar overflows unless at least the first fold step is on
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (!this.classList.contains('cbar__main')) return 0
+      reads++
+      return this.closest('.cbar')?.classList.contains('fit-1') ? 150 : 260
+    })
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('cbar__main') ? 200 : 0
+    })
+    let bar!: ReturnType<typeof createShellBar>
+    const Shell = defineComponent({
+      setup() {
+        bar = createShellBar()
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main')])
+      }
+    })
+    try {
+      const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+      mounted.push(w)
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(w.get('.cbar').classes()).toContain('fit-1')
+      reads = 0
+      bar.state.revision++
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(reads).toBe(1)
+      expect(w.get('.cbar').classes()).toContain('fit-1')
+      reads = 0
+      bar.state.title = 'A different title'
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(reads).toBe(2)
+      expect(w.get('.cbar').classes()).toContain('fit-1')
+    } finally {
+      width.mockRestore()
+      client.mockRestore()
+    }
+  })
+
+  // Round 11, F1: the refresh check read the bar's width in the animation frame of the change that caused it, which on
+  // a list page is the frame that brings the new rows: the read laid the whole page out there and then (160–176ms at 4x
+  // CPU on the admin usage page). It waits until that frame is out, when the layout is done and the read costs nothing.
+  it('checks its fold level on a refresh after the frame is out, not inside it', async () => {
+    let reads = 0
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('cbar__main')) reads++
+      return 0
+    })
+    let bar!: ReturnType<typeof createShellBar>
+    const Shell = defineComponent({
+      setup() {
+        bar = createShellBar()
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main')])
+      }
+    })
+    try {
+      const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+      mounted.push(w)
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      const frames: FrameRequestCallback[] = []
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => (frames.push(cb), frames.length))
+      try {
+        reads = 0
+        bar.state.revision++
+        await nextTick()
+        while (frames.length) frames.shift()!(0)
+        expect(reads).toBe(0)
+        await new Promise((r) => setTimeout(r, 0))
+        expect(reads).toBe(1)
+      } finally {
+        raf.mockRestore()
+      }
+    } finally {
+      width.mockRestore()
+    }
+  })
+
+  // Round 11, F1: the bar watched its content through a getter that returned a new array on each run, so every update
+  // of the page's bar (the same stamp and refresh handed again, as a list page does on each reload) refitted the bar from
+  // the unfolded state, reading its width in the frame of the new rows (43–221ms at 4x CPU on the admin usage page).
+  it('does not refit when the page hands the same content again', async () => {
+    let reads = 0
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('cbar__main')) reads++
+      return 0
+    })
+    let bar!: ReturnType<typeof createShellBar>
+    const Shell = defineComponent({
+      setup() {
+        bar = createShellBar()
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main')])
+      }
+    })
+    try {
+      const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+      mounted.push(w)
+      bar.state.title = 'Usage'
+      bar.state.stamp = { time: '21:40', label: 'Updated', tone: undefined } as never
+      bar.state.refresh = { onRefresh: () => {}, autoRefresh: false } as never
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      reads = 0
+      bar.state.stamp = { time: '21:40', label: 'Updated', tone: undefined } as never
+      bar.state.refresh = { onRefresh: () => {}, autoRefresh: true } as never
+      await new Promise((r) => setTimeout(r, 40))
+      await flushPromises()
+      expect(reads).toBe(0)
+    } finally {
+      width.mockRestore()
+    }
   })
 })

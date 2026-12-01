@@ -954,20 +954,20 @@ onBeforeUnmount(() => {
   background: var(--grid);
 }
 
+/* Round 11 (M): opacity and transform only (was transition: all), the menu springs in and leaves on the fast spring. */
 .dropdown-enter-active,
-.dropdown-leave-active {
-  transition: all 0.2s ease;
+.rollback-enter-active {
+  transition: opacity 160ms var(--ease-out), transform var(--spring-standard-dur, 200ms) var(--spring-standard, var(--ease-out));
+}
+.dropdown-leave-active,
+.rollback-leave-active {
+  transition: opacity 120ms var(--ease-in), transform var(--spring-fast-dur, 120ms) var(--spring-fast, var(--ease-in));
 }
 
 .dropdown-enter-from,
 .dropdown-leave-to {
   opacity: 0;
   transform: scale(0.95) translateY(-4px);
-}
-
-.rollback-enter-active,
-.rollback-leave-active {
-  transition: all 0.2s ease;
 }
 
 .rollback-enter-from,

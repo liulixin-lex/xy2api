@@ -1,15 +1,16 @@
-/* The accent ramps (round 9, R2; round 10, T1): Tailwind's hues on the warm graphite theme.
+/* The accent ramps (round 9, R2; round 10, T1; round 11, C2, C3): Tailwind's hues on the graphite theme.
 
    The pages write the old palette classes (text-emerald-600, bg-orange-50, dark:text-sky-300 …); this file redefines
-   those ramps so the same classes sit with the warm neutrals in both themes:
+   those ramps so the same classes sit with the theme's neutrals in both themes (round 11, C2: cool-neutral):
    - one lightness ladder for every hue, so a -700 word or a -50 fill carries the same weight whatever the hue (a green
      status pill and an orange platform badge read as equals), -600 and -700 words pass 4.5:1 on the light paper and
      -300 and -400 on the dark one. The ladder: 50 .975 · 100 .948 · 200 .900 · 300 .830 · 400 .752 · 500 .665 ·
      600 .548 · 700 .490 · 800 .425 · 900 .370 · 950 .270;
    - each hue's own chroma curve from Tailwind v4, at 105% (round 9 had 80%; the owner, round 10: warm, bright, high
-     contrast, high saturation), fitted into sRGB;
-   - zinc (Grok, the neutral platform) takes the warm neutrals' hue (66) and stone's chroma, so it reads as part of the
-     page's greys; emerald turns 4° toward the status green (--ok, 170) and red 6° toward the error rose (--err, 15–17),
+     contrast, high saturation), fitted into sRGB; round 11 (C1, "fresh, bright, more saturated"): steps 300 to 800
+     another 20–25% more chroma, up to the sRGB edge, so a word or a dot never reads dull teal or brown;
+   - zinc (Grok, the neutral platform) takes the neutrals' hue (round 11, C2: the cool 252 of the page ground and the
+     inks) and a little chroma, so it reads as part of the page's greys; emerald turns 4° toward the status green (--ok, 170) and red 6° toward the error rose (--err, 15–17),
      so a paid amount and a status pill read as one green, an error word and a red class as one red.
 
    Each value is Tailwind v4's oklch() for that step with L replaced by the ladder and C scaled, then lowered until the
@@ -19,7 +20,7 @@
   --color-emerald-50: oklch(97.5% 0.022 170.1);
   --color-emerald-100: oklch(94.8% 0.055 167.1);
   --color-emerald-200: oklch(90.0% 0.098 168.2);
-  --color-emerald-300: oklch(83.0% 0.15 169.0);
+  --color-emerald-300: oklch(83.0% 0.164 169.0);
   --color-emerald-400: oklch(75.2% 0.153 167.2);
   --color-emerald-500: oklch(66.5% 0.136 166.5);
   --color-emerald-600: oklch(54.8% 0.111 167.2);
@@ -30,7 +31,7 @@
   --color-green-50: oklch(97.5% 0.019 155.8);
   --color-green-100: oklch(94.8% 0.046 156.7);
   --color-green-200: oklch(90.0% 0.088 156.0);
-  --color-green-300: oklch(83.0% 0.158 154.4);
+  --color-green-300: oklch(83.0% 0.190 154.4);
   --color-green-400: oklch(75.2% 0.198 151.7);
   --color-green-500: oklch(66.5% 0.185 149.6);
   --color-green-600: oklch(54.8% 0.154 149.2);
@@ -41,7 +42,7 @@
   --color-teal-50: oklch(97.5% 0.015 180.7);
   --color-teal-100: oklch(94.8% 0.054 180.8);
   --color-teal-200: oklch(90.0% 0.101 180.4);
-  --color-teal-300: oklch(83.0% 0.145 181.1);
+  --color-teal-300: oklch(83.0% 0.147 181.1);
   --color-teal-400: oklch(75.2% 0.135 181.9);
   --color-teal-500: oklch(66.5% 0.118 182.5);
   --color-teal-600: oklch(54.8% 0.096 184.7);
@@ -52,10 +53,10 @@
   --color-cyan-50: oklch(97.5% 0.02 200.9);
   --color-cyan-100: oklch(94.8% 0.047 203.4);
   --color-cyan-200: oklch(90.0% 0.084 205.0);
-  --color-cyan-300: oklch(83.0% 0.133 207.1);
+  --color-cyan-300: oklch(83.0% 0.140 207.1);
   --color-cyan-400: oklch(75.2% 0.131 211.5);
   --color-cyan-500: oklch(66.5% 0.117 215.2);
-  --color-cyan-600: oklch(54.8% 0.1 221.7);
+  --color-cyan-600: oklch(54.8% 0.100 221.7);
   --color-cyan-700: oklch(49.0% 0.091 223.1);
   --color-cyan-800: oklch(42.5% 0.079 224.3);
   --color-cyan-900: oklch(37.0% 0.072 227.4);
@@ -66,7 +67,7 @@
   --color-sky-300: oklch(83.0% 0.105 230.3);
   --color-sky-400: oklch(75.2% 0.153 232.7);
   --color-sky-500: oklch(66.5% 0.145 237.3);
-  --color-sky-600: oklch(54.8% 0.13 242.0);
+  --color-sky-600: oklch(54.8% 0.130 242.0);
   --color-sky-700: oklch(49.0% 0.118 242.7);
   --color-sky-800: oklch(42.5% 0.098 240.8);
   --color-sky-900: oklch(37.0% 0.085 240.9);
@@ -78,8 +79,8 @@
   --color-blue-400: oklch(75.2% 0.129 254.6);
   --color-blue-500: oklch(66.5% 0.178 259.8);
   --color-blue-600: oklch(54.8% 0.249 262.9);
-  --color-blue-700: oklch(49.0% 0.255 264.4);
-  --color-blue-800: oklch(42.5% 0.209 265.6);
+  --color-blue-700: oklch(49.0% 0.285 264.4);
+  --color-blue-800: oklch(42.5% 0.251 265.6);
   --color-blue-900: oklch(37.0% 0.153 265.5);
   --color-blue-950: oklch(27.0% 0.096 267.9);
   --color-indigo-50: oklch(97.5% 0.011 272.3);
@@ -89,15 +90,15 @@
   --color-indigo-400: oklch(75.2% 0.128 276.9);
   --color-indigo-500: oklch(66.5% 0.179 277.1);
   --color-indigo-600: oklch(54.8% 0.253 277.0);
-  --color-indigo-700: oklch(49.0% 0.252 277.0);
-  --color-indigo-800: oklch(42.5% 0.205 277.4);
+  --color-indigo-700: oklch(49.0% 0.290 277.0);
+  --color-indigo-800: oklch(42.5% 0.246 277.4);
   --color-indigo-900: oklch(37.0% 0.151 278.7);
   --color-indigo-950: oklch(27.0% 0.095 281.3);
   --color-violet-50: oklch(97.5% 0.013 293.8);
   --color-violet-100: oklch(94.8% 0.027 294.6);
   --color-violet-200: oklch(90.0% 0.053 293.3);
   --color-violet-300: oklch(83.0% 0.094 293.6);
-  --color-violet-400: oklch(75.2% 0.14 293.5);
+  --color-violet-400: oklch(75.2% 0.140 293.5);
   --color-violet-500: oklch(66.5% 0.195 292.7);
   --color-violet-600: oklch(54.8% 0.277 293.0);
   --color-violet-700: oklch(49.0% 0.273 292.6);
@@ -108,8 +109,8 @@
   --color-purple-100: oklch(94.8% 0.032 307.2);
   --color-purple-200: oklch(90.0% 0.061 306.7);
   --color-purple-300: oklch(83.0% 0.108 306.4);
-  --color-purple-400: oklch(75.2% 0.16 305.5);
-  --color-purple-500: oklch(66.5% 0.22 303.9);
+  --color-purple-400: oklch(75.2% 0.160 305.5);
+  --color-purple-500: oklch(66.5% 0.220 303.9);
   --color-purple-600: oklch(54.8% 0.288 302.3);
   --color-purple-700: oklch(49.0% 0.258 301.9);
   --color-purple-800: oklch(42.5% 0.222 303.7);
@@ -119,10 +120,10 @@
   --color-fuchsia-100: oklch(94.8% 0.039 318.9);
   --color-fuchsia-200: oklch(90.0% 0.078 319.6);
   --color-fuchsia-300: oklch(83.0% 0.142 321.4);
-  --color-fuchsia-400: oklch(75.2% 0.22 322.2);
+  --color-fuchsia-400: oklch(75.2% 0.220 322.2);
   --color-fuchsia-500: oklch(66.5% 0.309 322.1);
   --color-fuchsia-600: oklch(54.8% 0.259 322.9);
-  --color-fuchsia-700: oklch(49.0% 0.23 323.9);
+  --color-fuchsia-700: oklch(49.0% 0.230 323.9);
   --color-fuchsia-800: oklch(42.5% 0.199 324.6);
   --color-fuchsia-900: oklch(37.0% 0.173 325.6);
   --color-fuchsia-950: oklch(27.0% 0.126 325.7);
@@ -131,10 +132,10 @@
   --color-pink-200: oklch(90.0% 0.064 343.2);
   --color-pink-300: oklch(83.0% 0.117 346.0);
   --color-pink-400: oklch(75.2% 0.179 349.8);
-  --color-pink-500: oklch(66.5% 0.253 354.3);
+  --color-pink-500: oklch(66.5% 0.254 354.3);
   --color-pink-600: oklch(54.8% 0.221 0.6);
   --color-pink-700: oklch(49.0% 0.197 4.0);
-  --color-pink-800: oklch(42.5% 0.17 3.8);
+  --color-pink-800: oklch(42.5% 0.170 3.8);
   --color-pink-900: oklch(37.0% 0.149 2.4);
   --color-pink-950: oklch(27.0% 0.108 3.9);
   --color-rose-50: oklch(97.5% 0.012 12.4);
@@ -152,17 +153,17 @@
   --color-red-100: oklch(94.8% 0.026 11.7);
   --color-red-200: oklch(90.0% 0.052 12.3);
   --color-red-300: oklch(83.0% 0.096 13.6);
-  --color-red-400: oklch(75.2% 0.15 16.2);
+  --color-red-400: oklch(75.2% 0.150 16.2);
   --color-red-500: oklch(66.5% 0.223 19.3);
-  --color-red-600: oklch(54.8% 0.22 21.3);
+  --color-red-600: oklch(54.8% 0.220 21.3);
   --color-red-700: oklch(49.0% 0.197 21.5);
   --color-red-800: oklch(42.5% 0.171 20.9);
   --color-red-900: oklch(37.0% 0.148 19.7);
   --color-red-950: oklch(27.0% 0.097 20.0);
-  --color-orange-50: oklch(97.5% 0.017 73.7);
-  --color-orange-100: oklch(94.8% 0.04 75.2);
-  --color-orange-200: oklch(90.0% 0.076 70.7);
-  --color-orange-300: oklch(83.0% 0.126 66.3);
+  --color-orange-50: oklch(97.5% 0.017 58.0);
+  --color-orange-100: oklch(94.8% 0.040 56.0);
+  --color-orange-200: oklch(90.0% 0.076 54.0);
+  --color-orange-300: oklch(83.0% 0.126 52.0);
   --color-orange-400: oklch(75.2% 0.173 55.9);
   --color-orange-500: oklch(66.5% 0.182 47.6);
   --color-orange-600: oklch(54.8% 0.168 41.1);
@@ -170,33 +171,48 @@
   --color-orange-800: oklch(42.5% 0.141 37.3);
   --color-orange-900: oklch(37.0% 0.12 38.2);
   --color-orange-950: oklch(27.0% 0.083 36.3);
-  --color-amber-50: oklch(97.5% 0.023 95.3);
-  --color-amber-100: oklch(94.8% 0.062 95.6);
-  --color-amber-200: oklch(90.0% 0.126 95.7);
-  --color-amber-300: oklch(83.0% 0.169 91.6);
-  --color-amber-400: oklch(75.2% 0.153 84.4);
-  --color-amber-500: oklch(66.5% 0.143 70.1);
-  --color-amber-600: oklch(54.8% 0.13 58.3);
-  --color-amber-700: oklch(49.0% 0.131 49.0);
-  --color-amber-800: oklch(42.5% 0.119 46.2);
-  --color-amber-900: oklch(37.0% 0.104 45.9);
-  --color-amber-950: oklch(27.0% 0.077 45.6);
-  --color-zinc-50: oklch(97.5% 0.001 66.0);
-  --color-zinc-100: oklch(94.8% 0.001 66.0);
-  --color-zinc-200: oklch(90.0% 0.003 66.0);
-  --color-zinc-300: oklch(83.0% 0.005 66.0);
-  --color-zinc-400: oklch(75.2% 0.01 66.0);
-  --color-zinc-500: oklch(66.5% 0.013 66.0);
-  --color-zinc-600: oklch(54.8% 0.011 66.0);
-  --color-zinc-700: oklch(49.0% 0.01 66.0);
-  --color-zinc-800: oklch(42.5% 0.007 66.0);
-  --color-zinc-900: oklch(37.0% 0.006 66.0);
-  --color-zinc-950: oklch(27.0% 0.004 66.0);
+  /* Round 11 (C3, "no earthy yellow, no amber"): amber and yellow are one soft coral-orange ramp, the warning's hue
+     (--warn, H 42 at 500), leaning red not yellow and kept apart from the rose of errors (H 14). The pages' amber-* and
+     yellow-* classes (warnings, expiring, rate limits) turn coral without touching the pages; light washes start a little
+     peachy (H 48) so a -50 fill never reads cream. Same lightness ladder as every ramp here. */
+  --color-amber-50: oklch(97.5% 0.016 48.0);
+  --color-amber-100: oklch(94.8% 0.038 47.0);
+  --color-amber-200: oklch(90.0% 0.072 46.0);
+  --color-amber-300: oklch(83.0% 0.120 45.0);
+  --color-amber-400: oklch(75.2% 0.165 44.0);
+  --color-amber-500: oklch(66.5% 0.180 42.0);
+  --color-amber-600: oklch(54.8% 0.168 40.0);
+  --color-amber-700: oklch(49.0% 0.159 39.0);
+  --color-amber-800: oklch(42.5% 0.141 38.0);
+  --color-amber-900: oklch(37.0% 0.120 38.0);
+  --color-amber-950: oklch(27.0% 0.083 37.0);
+  --color-yellow-50: oklch(97.5% 0.016 48.0);
+  --color-yellow-100: oklch(94.8% 0.038 47.0);
+  --color-yellow-200: oklch(90.0% 0.072 46.0);
+  --color-yellow-300: oklch(83.0% 0.120 45.0);
+  --color-yellow-400: oklch(75.2% 0.165 44.0);
+  --color-yellow-500: oklch(66.5% 0.180 42.0);
+  --color-yellow-600: oklch(54.8% 0.168 40.0);
+  --color-yellow-700: oklch(49.0% 0.159 39.0);
+  --color-yellow-800: oklch(42.5% 0.141 38.0);
+  --color-yellow-900: oklch(37.0% 0.120 38.0);
+  --color-yellow-950: oklch(27.0% 0.083 37.0);
+  --color-zinc-50: oklch(97.5% 0.001 252.0);
+  --color-zinc-100: oklch(94.8% 0.002 252.0);
+  --color-zinc-200: oklch(90.0% 0.004 252.0);
+  --color-zinc-300: oklch(83.0% 0.006 252.0);
+  --color-zinc-400: oklch(75.2% 0.012 252.0);
+  --color-zinc-500: oklch(66.5% 0.015 252.0);
+  --color-zinc-600: oklch(54.8% 0.013 252.0);
+  --color-zinc-700: oklch(49.0% 0.012 252.0);
+  --color-zinc-800: oklch(42.5% 0.009 252.0);
+  --color-zinc-900: oklch(37.0% 0.007 252.0);
+  --color-zinc-950: oklch(27.0% 0.005 252.0);
 }
 
 /* ---- Where colour carries meaning (round 9; round 10: brighter) ----
-   Pages and shared pieces read these names; the frame (bars, paper, lines, navigation, body text) stays in the warm
-   neutrals, and the brand orange (--brand*) only marks interaction (primary action, current, selected, focus). Light: words at -700 on a -500 wash; dark: words at -300 on a -400 wash. Status tones use the graphite
+   Pages and shared pieces read these names; the frame (bars, paper, lines, navigation, body text) stays in the
+   neutrals, and the interaction colour (--brand*, round 11 C3: sky) only marks interaction (primary action, current, selected, focus). Light: words at -700 on a -500 wash; dark: words at -300 on a -400 wash. Status tones use the graphite
    theme's own --ok / --warn / --err so a pill, a dot and a switch of one state are the same colour everywhere. */
 :root {
   /* Status pills: a wash and a word (the dot keeps its own colour). Info is the theme's sky (--info), exempt violet,
@@ -221,16 +237,16 @@
   --amt-paid: var(--color-emerald-700);
   --amt-account: var(--color-orange-700);
 
-  /* Rate multipliers: under 1× green, 1× neutral, over 1× amber (the warning ink: amber-700 leans orange-brown, too
-     near the brand orange's words; round 10). */
-  --rate-low: var(--color-emerald-700);
-  --rate-high: var(--warn-ink);
+  /* Rate multipliers, two-way (rateTierClass): under 1× the discount band's teal, over 1× the premium band's coral
+     (round 11: the same inks as the five bands, styles/category.css). */
+  --rate-low: var(--tier-2-ink);
+  --rate-high: var(--tier-4-ink);
 
-  /* A ranking's first three: faint gold, silver and bronze words (no medal blocks). Their own names: --rank-1 … -5
-     are the charts' ramp from the metric colour (theme/core.css, re-set on every data-rank-scope). */
-  --medal-1: oklch(54% 0.12 86);
-  --medal-2: oklch(53% 0.014 66);
-  --medal-3: oklch(53% 0.12 46);
+  /* A ranking's first three: mint, silver and coral words (no medal blocks; round 11 C3: no earthy gold, the first is the
+     palette's mint). Their own names: --rank-1 … -5 are the charts' ramp from the metric colour (theme/core.css). */
+  --medal-1: oklch(51% 0.11 166);
+  --medal-2: oklch(53% 0.014 252);
+  --medal-3: oklch(53% 0.15 40);
 }
 .dark {
   --tone-exempt-ink: var(--color-violet-300);
@@ -238,44 +254,34 @@
   --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 9%, transparent);
   --amt-paid: var(--color-emerald-300);
   --amt-account: var(--color-orange-300);
-  --rate-low: var(--color-emerald-300);
-  --medal-1: oklch(86% 0.12 88);
-  --medal-2: oklch(85% 0.012 66);
-  --medal-3: oklch(80% 0.10 52);
+  --medal-1: oklch(85% 0.12 166);
+  --medal-2: oklch(85% 0.012 252);
+  --medal-3: oklch(80% 0.11 42);
 }
 
 /* Platform identity: an element with data-pf="<platform>" gets --pf-ink (words), --pf-fill (a wash), --pf-line (a
-   hairline) and --pf-solid (a dot or a bar) in that platform's hue: OpenAI green, Anthropic orange, Gemini sky,
-   Antigravity fuchsia, Grok zinc, Kimi pink, Zhipu indigo, DeepSeek teal, MiniMax rose, the composite cyan (as
-   GroupBadge before the redesign). A platform not listed keeps the neutral values. */
+   hairline), --pf-solid (a dot, a bar or an icon) and --pf-sel (the chosen wash) from the platform's own tokens in
+   styles/category.css (round 11: --plat-<id>, --plat-<id>-ink, --plat-<id>-soft). utils/platformColors.ts uses the
+   same tokens, so a platform is one colour everywhere. A platform not listed keeps the neutral values. */
 [data-pf] {
-  --pf-ink: var(--ink-2);
-  --pf-fill: color-mix(in oklab, var(--ink-1) 6%, transparent);
-  --pf-line: var(--line-strong);
-  --pf-solid: var(--ink-4);
+  --pf: var(--plat-default);
+  --pf-ink: var(--plat-default-ink);
+  --pf-fill: var(--plat-default-soft);
+  --pf-line: color-mix(in oklab, var(--pf) 30%, transparent);
+  --pf-solid: var(--pf);
+  --pf-sel: color-mix(in oklab, var(--pf) var(--sel-mix), transparent);
 }
-[data-pf='openai'] { --pf-700: var(--color-green-700); --pf-500: var(--color-green-500); --pf-300: var(--color-green-300); --pf-400: var(--color-green-400); }
-[data-pf='anthropic'] { --pf-700: var(--color-orange-700); --pf-500: var(--color-orange-500); --pf-300: var(--color-orange-300); --pf-400: var(--color-orange-400); }
-[data-pf='gemini'] { --pf-700: var(--color-sky-700); --pf-500: var(--color-sky-500); --pf-300: var(--color-sky-300); --pf-400: var(--color-sky-400); }
-[data-pf='antigravity'] { --pf-700: var(--color-fuchsia-700); --pf-500: var(--color-fuchsia-500); --pf-300: var(--color-fuchsia-300); --pf-400: var(--color-fuchsia-400); }
-[data-pf='grok'] { --pf-700: var(--color-zinc-700); --pf-500: var(--color-zinc-500); --pf-300: var(--color-zinc-300); --pf-400: var(--color-zinc-400); }
-[data-pf='kimi'] { --pf-700: var(--color-pink-700); --pf-500: var(--color-pink-500); --pf-300: var(--color-pink-300); --pf-400: var(--color-pink-400); }
-[data-pf='zhipu'] { --pf-700: var(--color-indigo-700); --pf-500: var(--color-indigo-500); --pf-300: var(--color-indigo-300); --pf-400: var(--color-indigo-400); }
-[data-pf='deepseek'] { --pf-700: var(--color-teal-700); --pf-500: var(--color-teal-500); --pf-300: var(--color-teal-300); --pf-400: var(--color-teal-400); }
-[data-pf='minimax'] { --pf-700: var(--color-rose-700); --pf-500: var(--color-rose-500); --pf-300: var(--color-rose-300); --pf-400: var(--color-rose-400); }
-[data-pf='composite'] { --pf-700: var(--color-cyan-700); --pf-500: var(--color-cyan-500); --pf-300: var(--color-cyan-300); --pf-400: var(--color-cyan-400); }
-[data-pf='opencode_go'] { --pf-700: var(--color-amber-700); --pf-500: var(--color-amber-500); --pf-300: var(--color-amber-300); --pf-400: var(--color-amber-400); }
-[data-pf='typesafe'] { --pf-700: var(--color-blue-700); --pf-500: var(--color-blue-500); --pf-300: var(--color-blue-300); --pf-400: var(--color-blue-400); }
-[data-pf='cline'] { --pf-700: var(--color-violet-700); --pf-500: var(--color-violet-500); --pf-300: var(--color-violet-300); --pf-400: var(--color-violet-400); }
-[data-pf]:is([data-pf='openai'], [data-pf='anthropic'], [data-pf='gemini'], [data-pf='antigravity'], [data-pf='grok'], [data-pf='kimi'], [data-pf='zhipu'], [data-pf='deepseek'], [data-pf='minimax'], [data-pf='composite'], [data-pf='opencode_go'], [data-pf='typesafe'], [data-pf='cline']) {
-  --pf-ink: var(--pf-700);
-  --pf-fill: color-mix(in oklab, var(--pf-500) 12%, transparent);
-  --pf-line: color-mix(in oklab, var(--pf-500) 26%, transparent);
-  --pf-solid: var(--pf-500);
-}
-.dark [data-pf]:is([data-pf='openai'], [data-pf='anthropic'], [data-pf='gemini'], [data-pf='antigravity'], [data-pf='grok'], [data-pf='kimi'], [data-pf='zhipu'], [data-pf='deepseek'], [data-pf='minimax'], [data-pf='composite'], [data-pf='opencode_go'], [data-pf='typesafe'], [data-pf='cline']) {
-  --pf-ink: var(--pf-300);
-  --pf-fill: color-mix(in oklab, var(--pf-400) 15%, transparent);
-  --pf-line: color-mix(in oklab, var(--pf-400) 26%, transparent);
-  --pf-solid: var(--pf-400);
-}
+[data-pf='openai'] { --pf: var(--plat-openai); --pf-ink: var(--plat-openai-ink); --pf-fill: var(--plat-openai-soft); }
+[data-pf='anthropic'] { --pf: var(--plat-anthropic); --pf-ink: var(--plat-anthropic-ink); --pf-fill: var(--plat-anthropic-soft); }
+[data-pf='gemini'] { --pf: var(--plat-gemini); --pf-ink: var(--plat-gemini-ink); --pf-fill: var(--plat-gemini-soft); }
+[data-pf='antigravity'] { --pf: var(--plat-antigravity); --pf-ink: var(--plat-antigravity-ink); --pf-fill: var(--plat-antigravity-soft); }
+[data-pf='grok'] { --pf: var(--plat-grok); --pf-ink: var(--plat-grok-ink); --pf-fill: var(--plat-grok-soft); }
+[data-pf='kimi'] { --pf: var(--plat-kimi); --pf-ink: var(--plat-kimi-ink); --pf-fill: var(--plat-kimi-soft); }
+[data-pf='zhipu'] { --pf: var(--plat-zhipu); --pf-ink: var(--plat-zhipu-ink); --pf-fill: var(--plat-zhipu-soft); }
+[data-pf='deepseek'] { --pf: var(--plat-deepseek); --pf-ink: var(--plat-deepseek-ink); --pf-fill: var(--plat-deepseek-soft); }
+[data-pf='minimax'] { --pf: var(--plat-minimax); --pf-ink: var(--plat-minimax-ink); --pf-fill: var(--plat-minimax-soft); }
+[data-pf='composite'] { --pf: var(--plat-composite); --pf-ink: var(--plat-composite-ink); --pf-fill: var(--plat-composite-soft); }
+[data-pf='opencode_go'] { --pf: var(--plat-opencode_go); --pf-ink: var(--plat-opencode_go-ink); --pf-fill: var(--plat-opencode_go-soft); }
+[data-pf='typesafe'] { --pf: var(--plat-typesafe); --pf-ink: var(--plat-typesafe-ink); --pf-fill: var(--plat-typesafe-soft); }
+[data-pf='command_code'] { --pf: var(--plat-command_code); --pf-ink: var(--plat-command_code-ink); --pf-fill: var(--plat-command_code-soft); }
+[data-pf='cline'] { --pf: var(--plat-cline); --pf-ink: var(--plat-cline-ink); --pf-fill: var(--plat-cline-soft); }

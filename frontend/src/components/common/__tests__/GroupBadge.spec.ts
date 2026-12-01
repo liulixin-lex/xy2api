@@ -24,14 +24,16 @@ describe('GroupBadge', () => {
     expect(mountBadge({ rateMultiplier: 1 }).attributes('data-pf')).toBeUndefined()
   })
 
-  it('colours the rate by its tier: under 1× low, over 1× high, 1× none', () => {
+  it('colours the rate by its band, cool to warm (round 11): 0.001× blue, 0.1× cyan, 1× green, 1.2× amber, 1.25× coral', () => {
     const label = (props: Record<string, unknown>) => mountBadge({ platform: 'openai', ...props }).get('.group-badge__label').classes()
-    expect(label({ rateMultiplier: 0.8 })).toContain('rate-low')
-    expect(label({ rateMultiplier: 1.5 })).toContain('rate-high')
-    expect(label({ rateMultiplier: 1 })).toEqual(['group-badge__label'])
-    // A user's own rate: the struck default stays plain, the own rate takes its tier
+    expect(label({ rateMultiplier: 0.001 })).toContain('rate-t1')
+    expect(label({ rateMultiplier: 0.1 })).toContain('rate-t2')
+    expect(label({ rateMultiplier: 1 })).toContain('rate-t3')
+    expect(label({ rateMultiplier: 1.2 })).toContain('rate-t4')
+    expect(label({ rateMultiplier: 1.25 })).toContain('rate-t5')
+    // A user's own rate: the struck default stays plain, the own rate takes its band
     const own = mountBadge({ platform: 'openai', rateMultiplier: 1.5, userRateMultiplier: 0.9 })
-    expect(own.get('.group-badge__own').classes()).toContain('rate-low')
+    expect(own.get('.group-badge__own').classes()).toContain('rate-t2')
     expect(own.get('.group-badge__label').classes()).toEqual(['group-badge__label'])
   })
 

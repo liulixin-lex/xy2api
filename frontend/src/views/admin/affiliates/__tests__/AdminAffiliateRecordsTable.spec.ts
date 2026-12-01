@@ -204,3 +204,30 @@ describe('AdminAffiliateRecordsTable', () => {
     wrapper.unmount()
   })
 })
+
+// Review 11 (P3-06): the rebate's payment method and the outflow's kind are tags in their hues (the same map as the
+// orders list), not neutral words beside a coloured status.
+describe('AdminAffiliateRecordsTable kinds (review 11)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+  it('tags the payment method of a rebate in its hue', async () => {
+    listRebateRecords.mockResolvedValue(page([
+      { inviter_id: 1, inviter_email: 'a@example.com', invitee_id: 2, invitee_email: 'b@example.com', order_id: 9, payment_type: 'wxpay', order_status: 'COMPLETED', order_amount: 10, pay_amount: 10, rebate_amount: 1, created_at: '2026-01-01T00:00:00Z' },
+      { inviter_id: 1, inviter_email: 'a@example.com', invitee_id: 3, invitee_email: 'c@example.com', order_id: 10, payment_type: 'alipay', order_status: 'COMPLETED', order_amount: 10, pay_amount: 10, rebate_amount: 1, created_at: '2026-01-01T00:00:00Z' },
+    ]))
+    const wrapper = mountTable('rebates')
+    await flushPromises()
+    const tags = wrapper.findAll('[data-test="affiliate-method"]')
+    expect(tags.map((t) => [t.classes(), t.attributes('data-cat')])).toEqual([[['cat-tag'], '7'], [['cat-tag'], '1']])
+  })
+  it('tags a transfer into the balance and an offline withdrawal apart', async () => {
+    listTransferRecords.mockResolvedValue(page([
+      { user_id: 1, user_email: 'a@example.com', action: 'transfer', amount: 1, created_at: '2026-01-01T00:00:00Z' },
+      { user_id: 2, user_email: 'b@example.com', action: 'withdraw', amount: 2, created_at: '2026-01-01T00:00:00Z' },
+    ]))
+    const wrapper = mountTable('transfers')
+    await flushPromises()
+    expect(wrapper.findAll('[data-test="affiliate-outflow"]').map((t) => t.attributes('data-cat'))).toEqual(['3', '5'])
+  })
+})

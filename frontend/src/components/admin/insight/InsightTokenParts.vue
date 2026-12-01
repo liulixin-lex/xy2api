@@ -18,7 +18,7 @@
 <script setup lang="ts">
 /*
  * The Token read-out's parts as toggles (see tokenParts.ts): the bucket's input, output, cache read, cache write and
- * hit rate; the pressed one is what the main chart draws.
+ * hit rate; the pressed one is what the main chart draws, its figure in its hue, the rest in ink.
  */
 import { useI18n } from 'vue-i18n'
 import type { TrendDataPoint } from '@/types'
@@ -64,8 +64,8 @@ const { t } = useI18n()
 .tparts__b.is-hit[aria-pressed='true'] {
   box-shadow: inset 0 -2px 0 var(--m-cache);
 }
-/* Each part's figure in the usage list's colour for it (UsageTable's Token cell): input green, output violet, cache read
-   and its hit rate sky, cache write amber. The labels stay ink. */
+/* Each part's hue (UsageTable's Token cell): input green, output violet, cache read sky, cache write amber; shown on the
+   pressed part's figure only (below). The labels stay ink. */
 .tparts__b[data-part='input'] { --tp-ink: var(--color-emerald-600); }
 .tparts__b[data-part='output'] { --tp-ink: var(--color-violet-600); }
 .tparts__b[data-part='cache_read'],
@@ -79,9 +79,14 @@ const { t } = useI18n()
 .dark .tparts__b[data-part='cache_read'],
 .dark .tparts__b[data-part='hit_rate'] { --tp-ink: var(--color-sky-400); }
 .dark .tparts__b[data-part='cache_write'] { --tp-ink: var(--color-amber-400); }
+/* Round 11 D1 (the lead's C2): only the part the chart draws shows its hue, as a KPI band has one coloured figure; the
+   others read in ink, and so does the hit rate (a ratio, not a Token part) even while pressed. */
 .tparts__b b {
-  color: var(--tp-ink, var(--ink-1));
+  color: var(--ink-1);
   font-weight: var(--fw-medium);
+}
+.tparts__b[aria-pressed='true']:not(.is-hit) b {
+  color: var(--tp-ink, var(--ink-1));
 }
 @media (pointer: coarse) {
   .tparts__b {

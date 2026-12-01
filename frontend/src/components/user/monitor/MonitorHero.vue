@@ -19,10 +19,13 @@
         @update:model-value="(v: MonitorWindow) => emit('update:window', v)"
       />
     </template>
-    <template v-if="overallStatus !== 'none'" #filters>
-      <span class="mstate" :class="monitorPillClass(overallStatus)" data-testid="monitor-overall">
-        <i :class="monitorDotClass(overallStatus)" aria-hidden="true"></i>{{ overallLabel }}
+    <!-- While the first list loads, an invisible capsule of the same words holds the state's place: on a narrow bar its
+         arrival would otherwise fold the bar onto two lines and push the page down. -->
+    <template v-if="overallStatus !== 'none' || loading" #filters>
+      <span v-if="overallStatus !== 'none'" class="mstate" :class="monitorPillClass(overallStatus)" data-testid="monitor-overall">
+        <i aria-hidden="true"></i>{{ overallLabel }}
       </span>
+      <span v-else class="mstate mh-hold" aria-hidden="true" data-testid="monitor-overall-hold"><i></i>{{ t('monitorDesk.overall.operational') }}</span>
     </template>
     <template v-if="autoRefresh" #actions>
       <button
@@ -59,7 +62,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import PageBar from '@/components/layout/PageBar.vue'
 import { stampTime } from '@/components/layout/shellBar'
-import { monitorDotClass, monitorPillClass } from '@/components/admin/monitor/monitorStatus'
+import { monitorPillClass } from '@/components/admin/monitor/monitorStatus'
 import './monitorDesk.css'
 import Icon from '@/components/icons/Icon.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
@@ -112,6 +115,9 @@ const periodItems = computed<MenuItem[]>(() =>
 </script>
 
 <style scoped>
+.mh-hold {
+  visibility: hidden;
+}
 .mh-period {
   gap: 4px;
   font-size: var(--fs-small);

@@ -68,7 +68,10 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 }
 .ops-health__row:hover { background: var(--surface-hover); }
 .ops-health__row:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
-.ops-health__k { display: inline-flex; align-items: center; gap: 7px; color: var(--ink-2); white-space: nowrap; }
+/* Round 11: the key's baseline is its words' (align-items: baseline), not the empty dot's bottom edge — with "center"
+   the dot gave the box its baseline and the key sat 2px off the value beside it. The dot stays centred on its own. */
+.ops-health__k { display: inline-flex; align-items: baseline; gap: 7px; color: var(--ink-2); white-space: nowrap; }
+.ops-health__k > .ops-dot { align-self: center; }
 .ops-health__v { color: var(--ink-1); font-weight: var(--fw-medium); text-align: right; }
 .ops-health__v small { display: inline-block; white-space: nowrap; margin-left: 5px; color: var(--ink-3); font-size: var(--fs-micro); font-weight: 400; }
 .ops-health__row[data-tone="err"] .ops-health__v { color: var(--err-ink); }
@@ -101,6 +104,13 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 .ops-banner { margin: 0 0 12px; padding: 10px var(--cell-pad-x); font-size: var(--fs-small); color: var(--err-ink); background: var(--err-soft); border-radius: var(--r-ctl); }
 /* the head's read-out (never a floating tip) */
 .ops-read { gap: 6px 16px; }
+/* Round 11 D1: from 1280px the read-out takes the head's free width and wraps inside it, so the head's own buttons stay
+   together at the end of its first line (the chart download fell alone onto a second line, the error buttons onto a
+   third). Narrower, the read-out has its own line below (the rule under 1280px). */
+@media (min-width: 1280px) {
+  :is(.ops-thr, .ops-errc, .ops-swc) > .cell-head > .cell-head__read { flex: 1 1 0; }
+  :is(.ops-thr, .ops-errc, .ops-swc) > .cell-head > .cell-head__spacer { display: none; }
+}
 .ops-read > span { white-space: nowrap; }
 .ops-read__t { color: var(--ink-1); font-weight: var(--fw-medium); }
 .ops-read__v { font-size: var(--fs-ui); font-weight: var(--fw-strong); color: var(--ink-1); }
@@ -129,6 +139,12 @@ a.ops-link { color: var(--accent-ink, var(--ink-1)); }
 
 /* throughput: the split by platform / group under the chart */
 .ops-thr__split { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 0 calc(var(--cell-pad-x) - 8px) 12px; }
+/* Round 11 (load shift): before the first data the split keeps one line of parts' height */
+.ops-thr__split.is-pending { min-height: 40px; }
+/* …and the health score's list, which wraps its readings to a second line once they have values on a main column of
+   1000–1400px (1280–1600px screens; measured 163px loaded), keeps that height, so the band does not grow under the
+   page when they come. A wider column holds them on one line. */
+@container maincol (min-width: 1000px) and (max-width: 1400px) { .ops-page.is-skeleton .ops-health__body { min-height: 163px; } }
 .ops-thr__part {
   all: unset; box-sizing: border-box; cursor: pointer; position: relative; display: inline-flex; align-items: baseline; gap: 6px; height: 28px; padding: 5px 8px;
   border-radius: var(--btn-radius); font-size: var(--fs-small); color: var(--ink-2); transition: background-color var(--motion-fast), color var(--motion-fast);

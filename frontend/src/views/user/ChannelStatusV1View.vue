@@ -17,6 +17,7 @@
       :countdown-seconds="countdown"
       :loading="loading"
       :detail-cache="detailCache"
+      :rates="groupRates"
       @card-click="openDetail"
     />
 
@@ -24,6 +25,8 @@
       :show="showDetail"
       :monitor-id="detailTarget?.id ?? null"
       :title="detailTitle"
+      :timeline="detailTarget?.timeline ?? null"
+      :countdown-seconds="countdown"
       @close="closeDetail"
     />
   </AppLayout>
@@ -49,6 +52,7 @@ import MonitorCardGrid from '@/components/user/monitor/MonitorCardGrid.vue'
 import MonitorDetailDialog from '@/components/user/MonitorDetailDialog.vue'
 import { DEFAULT_INTERVAL_SECONDS, STATUS_OPERATIONAL } from '@/constants/channelMonitor'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { userGroupsAPI } from '@/api/groups'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -59,10 +63,32 @@ const loading = ref(false)
 const currentWindow = ref<MonitorWindow>('7d')
 const detailCache = reactive<Record<number, UserMonitorDetail>>({})
 const showDetail = ref(false)
-const detailTarget = ref<UserMonitorView | null>(null)
+/**
+ * The channel the detail is open for, by id: the detail reads it from the current list, so a refresh's new checks show
+ * in it as they do on its card (review 11, G1 #3); a channel gone from the list closes it.
+ */
+const detailId = ref<number | null>(null)
+const detailTarget = computed(() => (detailId.value === null ? null : items.value.find((it) => it.id === detailId.value) ?? null))
 const syncedAt = ref<Date | null>(null)
 
 let abortController: AbortController | null = null
+
+/** The user's rate for each of their groups by name (their own rate where they have one): a card's rate capsule. */
+const groupRates = ref<Record<string, number> | null>(null)
+async function loadGroupRates() {
+  try {
+    const [groups, own] = await Promise.all([userGroupsAPI.getAvailable(), userGroupsAPI.getUserGroupRates()])
+    const map: Record<string, number> = {}
+    for (const g of groups ?? []) {
+      const rate = own[g.id] ?? g.rate_multiplier
+      if (typeof rate === 'number' && Number.isFinite(rate)) map[g.name] = rate
+    }
+    groupRates.value = map
+  } catch {
+    // The rate is extra: without it the cards show no rate capsule.
+    groupRates.value = null
+  }
+}
 
 const autoRefresh = useAutoRefresh({
   storageKey: 'channel-status-auto-refresh',
@@ -140,14 +166,18 @@ async function handleWindowChange(value: MonitorWindow) {
 }
 
 function openDetail(row: UserMonitorView) {
-  detailTarget.value = row
+  detailId.value = row.id
   showDetail.value = true
 }
 
 function closeDetail() {
   showDetail.value = false
-  detailTarget.value = null
+  detailId.value = null
 }
+
+watch(detailTarget, (target) => {
+  if (!target && showDetail.value) closeDetail()
+})
 
 watch(items, () => {
   void ensureDetailsForWindow()
@@ -163,6 +193,7 @@ watch(
 
 onMounted(() => {
   void reload(false)
+  void loadGroupRates()
   if (appStore.cachedPublicSettings?.channel_monitor_enabled !== false) {
     autoRefresh.setEnabled(autoRefresh.enabled.value)
   }

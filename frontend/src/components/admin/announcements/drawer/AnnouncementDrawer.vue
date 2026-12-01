@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="item?.title ?? ''"
     :width="560"
@@ -24,7 +25,7 @@
         </div>
         <div>
           <dt>{{ t('admin.announcements.columns.notifyMode') }}</dt>
-          <dd>{{ t(`admin.announcements.notifyModeLabels.${item.notify_mode === 'popup' ? 'popup' : 'silent'}`) }}</dd>
+          <dd><CategoryTag kind="notifyMode" :value="item.notify_mode">{{ t(`admin.announcements.notifyModeLabels.${item.notify_mode === 'popup' ? 'popup' : 'silent'}`) }}</CategoryTag></dd>
         </div>
         <div>
           <dt>{{ t('admin.annDesk.starts') }}</dt>
@@ -102,6 +103,8 @@ import { sanitizeHtml } from '@/utils/sanitize'
 import '@/styles/announcement-markdown.css'
 import { announcementStatusLabel, announcementTone, targetingLines } from '../announcementRows'
 import AnnouncementDrawerEdit from './AnnouncementDrawerEdit.vue'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 
 export type AnnouncementAct = 'preview' | 'reads' | 'edit' | 'delete'
 

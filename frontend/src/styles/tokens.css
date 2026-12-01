@@ -8,7 +8,7 @@
   /* Surfaces */
   --color-bg-page: var(--surface-recessed);
   --color-bg-surface: var(--surface-base);
-  --color-bg-header: var(--surface-base);   /* tables have no grey header band */
+  --color-bg-header: var(--surface-head);   /* round 11 (C2, reference 2): a faint neutral header band, one step off the white rows */
   --color-bg-row-hover: color-mix(in oklab, var(--surface-base) 96%, var(--ink-1));
   --color-bg-raised: var(--surface-elevated);
   --color-bg-control: var(--surface-base);
@@ -31,7 +31,7 @@
   --color-text-muted: var(--ink-3);
   --color-text-muted-on-pill: var(--ink-3);
 
-  /* Switches (scheduling and IQ checks): green when on (--ok), not the brand orange: an "on" switch is a state of the
+  /* Switches (scheduling and IQ checks): green when on (--ok), not the interaction sky: an "on" switch is a state of the
      account (taking part), and a column of switches all on stays a quiet green line instead of an orange band
      (round 10, T1); a hollow ink ring off */
   --color-switch-on: var(--ok);
@@ -106,10 +106,13 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --radius-xs: 3px;
+  /* Radii (round 11, C3: one step smaller, "less rounded, the joins flowing"): Tailwind's rounded-lg reads --radius-lg,
+     so the pages' 400-odd controls and cards on rounded-lg come down to the control step (6px) with the theme's
+     --r-ctl; rounded-xl / -2xl / -3xl follow in style.css (8 / 12 / 16). */
+  --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-lg: 6px;
   --radius-full: 999px;
 
   /* Dense table sizes (the accounts page) */

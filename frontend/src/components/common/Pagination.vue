@@ -6,7 +6,7 @@
     <div class="flex min-w-0 flex-1 items-center justify-between gap-3 lg:hidden" data-test="pagination-compact">
       <div v-if="showPageSizeSelector" class="page-size-select w-20">
         <Select
-          :model-value="pageSize"
+          :model-value="perPage"
           :options="pageSizeSelectOptions"
           :aria-label="t('pagination.perPage')"
           @update:model-value="handlePageSizeChange"
@@ -56,7 +56,7 @@
           >
           <div class="page-size-select w-20 shrink-0">
             <Select
-              :model-value="pageSize"
+              :model-value="perPage"
               :options="pageSizeSelectOptions"
               :aria-label="t('pagination.perPage')"
               @update:model-value="handlePageSizeChange"
@@ -153,6 +153,11 @@ interface Props {
    * narrow line "第 2 页" / "Page 2", with no total; the page buttons and "next" still go by `total`.
    */
   totalExact?: boolean
+  /**
+   * The most a page holds where the list's API caps it (review 11, G1 #1: the risk records serve at most 100): larger
+   * configured sizes are not offered, and a size above it counts as it.
+   */
+  maxPageSize?: number
 }
 
 interface Emits {
@@ -168,24 +173,36 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<Emits>()
 
-const totalPages = computed(() => Math.ceil(props.total / props.pageSize))
+/** The list's own cap, when it has one (maxPageSize). */
+const capOf = (size: number) => (props.maxPageSize && props.maxPageSize > 0 ? Math.min(size, props.maxPageSize) : size)
+/** The page size the range and the paging go by: the one given, no more than the cap. */
+const perPage = computed(() => capOf(props.pageSize))
+
+const totalPages = computed(() => Math.ceil(props.total / perPage.value))
 
 const fromItem = computed(() => {
   if (props.total === 0) return 0
-  return (props.page - 1) * props.pageSize + 1
+  return (props.page - 1) * perPage.value + 1
 })
 
 const toItem = computed(() => {
-  const to = props.page * props.pageSize
+  const to = props.page * perPage.value
   return to > props.total ? props.total : to
 })
 
+// The current page size is always one of the choices (round 11, from P3): a size the request or a saved preference
+// carries that the configured list lacks (12) would otherwise leave the select on its placeholder ("Select").
+// Above a list's cap (maxPageSize) a size is not offered: the cap itself is, in its place.
 const pageSizeSelectOptions = computed(() => {
+  const current = Number(props.pageSize)
   const options = Array.from(
-    new Set([
-      ...getConfiguredTablePageSizeOptions(),
-      normalizeTablePageSize(props.pageSize)
-    ])
+    new Set(
+      [
+        ...getConfiguredTablePageSizeOptions(),
+        normalizeTablePageSize(props.pageSize),
+        ...(Number.isInteger(current) && current > 0 ? [current] : [])
+      ].map(capOf)
+    )
   ).sort((a, b) => a - b)
 
   return options.map((size) => ({
@@ -249,6 +266,13 @@ const visiblePages = computed(() => {
   return pages
 })
 
+/**
+ * Below 1024px the wide row is hidden (the narrow row shows no page buttons): nothing to fit, and reading its width
+ * would still lay the page out in the frame a new list arrives in (round 11, P2: 130ms on a 980t profile). The media
+ * query is read, not the layout.
+ */
+const narrowViewport = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !window.matchMedia('(min-width: 1024px)').matches
+
 /** Shows as many pages around the current one as the wide row holds without running past its edge. */
 let fitting = false
 let fitAgain = false
@@ -263,6 +287,7 @@ async function fitPages() {
       fitAgain = false
       siblings.value = 2
       wrapRow.value = false
+      if (narrowViewport()) continue
       await nextTick()
       const row = wideRef.value
       // Hidden below 1024px (the narrow row shows no page buttons).
@@ -318,7 +343,7 @@ const goToPage = (newPage: number) => {
 
 const handlePageSizeChange = (value: string | number | boolean | null) => {
   if (value === null || typeof value === 'boolean') return
-  const newPageSize = normalizeTablePageSize(typeof value === 'string' ? parseInt(value, 10) : value)
+  const newPageSize = capOf(normalizeTablePageSize(typeof value === 'string' ? parseInt(value, 10) : value))
   setPersistedPageSize(newPageSize)
   emit('update:pageSize', newPageSize)
 }

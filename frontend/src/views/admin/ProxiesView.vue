@@ -89,7 +89,7 @@
           :sort-hint="sortHint"
           @update:search="onSearchInput"
         >
-          <UiSegmented :model-value="filters.protocol" size="sm" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
+          <UiSegmented :model-value="filters.protocol" size="sm" class="seg--tone" :options="protocolSegments" :aria-label="t('admin.proxies.columns.protocol')" data-test="proxy-protocol-filter" @update:model-value="setFilter('protocol', $event)" />
           <Select :model-value="filters.status" :options="statusOptions" :placeholder="t('admin.proxies.allStatus')" :aria-label="t('admin.proxies.columns.status')" size="sm" class="ld-select" data-test="proxy-status-filter" @update:model-value="setFilter('status', String($event ?? ''))" />
           <template v-if="toolItems.length" #tools>
             <button ref="moreButtonRef" type="button" class="ld-tool-btn-text" aria-haspopup="menu" :aria-expanded="moreMenuOpen ? 'true' : 'false'" data-test="proxy-more-actions" @click.stop="moreMenuOpen = !moreMenuOpen">
@@ -130,7 +130,7 @@
           </template>
 
           <template #cell-protocol="{ value }">
-            <span v-if="value" class="px-proto" :class="{ 'is-socks': value.startsWith('socks5') }">{{ value.toUpperCase() }}</span>
+            <CategoryTag v-if="value" kind="proxyProtocol" :value="value" class="px-proto">{{ value.toUpperCase() }}</CategoryTag>
             <CellEmpty v-else />
           </template>
 
@@ -141,7 +141,8 @@
                 <code class="ld-code px-addr__v">{{ row.host }}:{{ row.port }}</code>
                 <button
                   type="button"
-                  class="ld-op ld-op--inline"
+                  class="ld-op ld-op--inline row-tool"
+                  :class="{ 'is-done': copiedKey === `url:${row.id}`, 'is-open': copyMenu?.row.id === row.id }"
                   :aria-label="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
                   v-tip="copiedKey === `url:${row.id}` ? t('common.copied') : t('admin.proxies.copyProxyUrl')"
                   data-test="proxy-copy"
@@ -158,7 +159,8 @@
                 <button
                   v-if="row.password"
                   type="button"
-                  class="ld-op ld-op--inline"
+                  class="ld-op ld-op--inline row-tool"
+                  :class="{ 'is-open': visiblePasswordIds.has(row.id) }"
                   :aria-label="t(visiblePasswordIds.has(row.id) ? 'admin.proxiesDesk.hidePassword' : 'admin.proxiesDesk.showPassword')"
                   @click.stop="visiblePasswordIds.has(row.id) ? visiblePasswordIds.delete(row.id) : visiblePasswordIds.add(row.id)"
                 >
@@ -273,6 +275,7 @@
     <BaseDialog :show="showCreateModal" :title="t('admin.proxies.createProxy')" width="normal" @close="closeCreateModal">
       <UiSegmented v-model="createMode" size="sm" class="px-mode" :options="createModeOptions" :aria-label="t('admin.proxies.createProxy')" data-test="proxy-create-mode" />
 
+      <SwapIn>
       <form v-if="createMode === 'standard'" id="create-proxy-form" class="fd space-y-4" @submit.prevent="handleCreateProxy">
         <div class="fd-row">
           <label class="input-label" for="px-create-name">{{ t('admin.proxies.name') }}</label>
@@ -341,6 +344,7 @@
           </div>
         </div>
       </div>
+      </SwapIn>
 
       <template #footer>
         <div class="flex justify-end gap-3">
@@ -516,6 +520,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -539,12 +544,15 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/rowTools.css'
 import Select from '@/components/common/Select.vue'
 import StatusDot from '@/components/common/StatusDot.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiBulkBar from '@/components/ui/UiBulkBar.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
@@ -883,7 +891,7 @@ const onSearchInput = (value: string) => {
   handleSearch()
 }
 /** The protocol as the tool row's segments: all, then each protocol. */
-const protocolSegments = computed(() => protocolOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const protocolSegments = computed(() => protocolOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('proxyProtocol', option.value) })))
 /** The page's rows on the tool row: "21–40 / 128". */
 const pageRange = computed(() => {
   const count = proxies.value.length
@@ -1858,16 +1866,11 @@ onUnmounted(() => {
   max-width: 11em;
   white-space: normal;
 }
-/* The protocol: its name in small caps of the secondary ink; SOCKS in the body ink. No coloured chip. */
+/* Round 11: the protocol is a tag in its category colour (utils/categoryTone.ts), the same in the tool row's
+   segments, so a column of HTTP / HTTPS / SOCKS5 reads at a glance. */
 .px-proto {
-  color: var(--ink-2);
   font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-}
-.px-proto.is-socks {
-  color: var(--ink-1);
+  letter-spacing: 0.04em;
 }
 .px-addr {
   display: inline-flex;

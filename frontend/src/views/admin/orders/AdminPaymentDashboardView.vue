@@ -17,15 +17,20 @@
       <KpiBand class="pd-kpis" :cells="cells" :model-value="metric" :values="kpiValues" :aria-label="t('payment.admin.dailyRevenue')" @update:model-value="metric = $event as PayMetric">
         <template #at-revenue>{{ t('admin.payDesk.days', { n: days }) }}</template>
         <template #at-orders>{{ t('admin.payDesk.days', { n: days }) }}</template>
+        <!-- Each sub line holds its line before the first answer (review 11): the band keeps its height when the
+             figures arrive, so the chart and the breakdowns under it do not jump (980t load CLS). -->
         <template #sub-revenue>
-          <span v-if="stats && otherAmounts(stats.total_amount, lead)">{{ otherAmounts(stats.total_amount, lead) }}</span>
-          <span v-else-if="stats">{{ t('admin.payDesk.ordersN', { n: stats.total_count.toLocaleString() }) }}</span>
+          <span v-if="!stats" class="pd-hold" aria-hidden="true" data-test="pay-sub-hold">&#8203;</span>
+          <span v-else-if="otherAmounts(stats.total_amount, lead)">{{ otherAmounts(stats.total_amount, lead) }}</span>
+          <span v-else>{{ t('admin.payDesk.ordersN', { n: stats.total_count.toLocaleString() }) }}</span>
         </template>
         <template #sub-orders>
-          <span v-if="stats">{{ t('admin.payDesk.today') }} {{ stats.today_count.toLocaleString() }}</span>
+          <span v-if="!stats" class="pd-hold" aria-hidden="true" data-test="pay-sub-hold">&#8203;</span>
+          <span v-else>{{ t('admin.payDesk.today') }} {{ stats.today_count.toLocaleString() }}</span>
         </template>
         <template #sub-today>
-          <span v-if="stats">{{ [t('admin.payDesk.ordersN', { n: stats.today_count.toLocaleString() }), otherAmounts(stats.today_amount, lead)].filter(Boolean).join(' · ') }}</span>
+          <span v-if="!stats" class="pd-hold" aria-hidden="true" data-test="pay-sub-hold">&#8203;</span>
+          <span v-else>{{ [t('admin.payDesk.ordersN', { n: stats.today_count.toLocaleString() }), otherAmounts(stats.today_amount, lead)].filter(Boolean).join(' · ') }}</span>
         </template>
         <template #sub-avg>
           <span v-if="stats && otherAmounts(stats.avg_amount, lead)">{{ otherAmounts(stats.avg_amount, lead) }}</span>
@@ -54,8 +59,8 @@
           <p v-if="!stats?.payment_methods?.length" class="pd-empty pd-empty--cell">{{ t('payment.admin.noData') }}</p>
           <ul v-else class="pd-methods">
             <li v-for="method in methods" :key="method.type" class="pd-methods__row">
-              <span class="pd-methods__name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
-              <HBar class="pd-methods__bar" :value="method.share" :max="1" color="var(--m-cost)" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
+              <span class="pd-methods__name" data-test="pay-method-name">{{ t(paymentMethodLabelKey(method.type, true), method.type) }}</span>
+              <HBar class="pd-methods__bar" :value="method.share" :max="1" :color="toneMark(categoryTone('paymentMethod', method.type))" :aria-label="t(paymentMethodLabelKey(method.type, true), method.type)" />
               <span class="pd-methods__v num">
                 <span v-for="[currency, amount] in method.amounts" :key="currency" class="pd-methods__amt amt-paid">{{ money(currency, amount) }}</span>
                 <span class="pd-methods__n">{{ t('admin.payDesk.ordersN', { n: method.count.toLocaleString() }) }}</span>
@@ -89,6 +94,7 @@ import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
+import { categoryTone, toneMark } from '@/utils/categoryTone'
 import type { DashboardStats, DailyPaymentStats } from '@/types/payment'
 import type { KpiCellDef, SegmentedOption } from '@/components/ui/types'
 import type { AreaChartData, MorphMode, ReadHow } from '@/components/viz/types'
@@ -103,6 +109,7 @@ import AreaChart from '@/components/viz/AreaChart.vue'
 import HBar from '@/components/viz/HBar.vue'
 import RankBars, { type RankItem } from '@/components/viz/RankBars.vue'
 import { usePhoneViewport } from '@/composables/useTableViewport'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 import { chartGridStep, countAxis, currencies, dayStart, daySeries, money, moneyAxis, moneyChip, moneyHero, otherAmounts } from './paymentDashboard'
 
 type PayMetric = 'revenue' | 'orders'
@@ -181,6 +188,7 @@ const methods = computed(() => {
     .sort((a, b) => b.count - a.count)
     .map((m) => ({ type: m.type, count: m.count, share: m.count / total, amounts: Object.entries(m.amount || {}).sort(([a], [b]) => a.localeCompare(b)) }))
 })
+/** A method's bar in its hue (the same as its tag on the orders and rebates); an unknown method in neutral ink. */
 const topGroups = computed(() =>
   Object.entries(stats.value?.top_users ?? {})
     .filter(([, users]) => users.length > 0)
@@ -294,9 +302,12 @@ onMounted(() => loadDashboard())
 .pd-methods__row:last-child {
   border-bottom: 0;
 }
+/* The method's share bar in its hue (utils/categoryTone.ts: Alipay sky, WeChat green, Stripe indigo …); its name beside the
+   bar in the body ink (round 11 D1: the name in the same hue said the method twice on one line). */
 .pd-methods__name {
+  justify-self: start;
   color: var(--ink-1);
-  overflow-wrap: anywhere;
+  font-weight: var(--fw-medium);
 }
 .pd-methods__v {
   display: flex;

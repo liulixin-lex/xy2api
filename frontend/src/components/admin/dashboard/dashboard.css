@@ -29,6 +29,9 @@
   .dash-cell + .dash-cell { border-left: 0; border-top: 1px solid var(--line); }
 }
 
+/* The models' list while it first loads: six rows of the flow list (46px each, 6px above and below) */
+.dash-models__wait { height: calc(6 * 46px + 12px); }
+
 .dash-trend__head { min-height: 50px; }
 .dash-read { gap: 6px 16px; }
 .dash-read > span { white-space: nowrap; }

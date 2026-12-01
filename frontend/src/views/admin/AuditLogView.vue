@@ -75,7 +75,7 @@
           @clear="clearMore"
         >
           <UiSegmented v-if="!wide" ref="rowRangeRef" size="sm" :model-value="timeRange" :options="rangeOptions" :aria-label="t('admin.dashboard.timeRange')" data-test="audit-range-seg" @update:model-value="onRange" />
-          <UiSegmented size="sm" :model-value="filters.success" :options="resultSegments" :aria-label="t('admin.audit.filters.result')" data-test="audit-result-seg" @update:model-value="setFilter('success', $event)" />
+          <UiSegmented size="sm" class="seg--tone" :model-value="filters.success" :options="resultSegments" :aria-label="t('admin.audit.filters.result')" data-test="audit-result-seg" @update:model-value="setFilter('success', $event)" />
           <Select size="sm" class="audit-method" :model-value="filters.method" :options="methodOptions" :aria-label="t('admin.audit.filters.method')" data-test="audit-method" @update:model-value="setFilter('method', $event)" />
           <template #more>
             <label v-for="f in textFilters" :key="f.key" class="ld-filter__row" :data-filter="f.key">
@@ -121,7 +121,7 @@
             <template #cell-action="{ row }">
               <div class="ld-c audit-action">
                 <span class="ld-c__p audit-code"><template v-for="(piece, i) in breakPoints(row.action)" :key="i">{{ piece }}<wbr /></template></span>
-                <span class="ld-c__s audit-code">{{ row.method }} <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
+                <span class="ld-c__s audit-code"><CategoryTag ink kind="httpMethod" :value="row.method">{{ row.method }}</CategoryTag> <template v-for="(piece, i) in breakPoints(row.path)" :key="i">{{ piece }}<wbr /></template></span>
               </div>
             </template>
 
@@ -146,7 +146,9 @@
             </template>
             <template #cell-actions="{ row }">
               <div class="ld-ops">
-                <button type="button" class="ld-op" :aria-label="t('admin.auditDesk.open')" v-tip="t('admin.auditDesk.open')" data-test="audit-open" @click.stop="openDrawer(row)">
+                <!-- The whole row opens the entry; its arrow is the keyboard's way in and shows on the row's hover or
+                     focus with a mouse (round 11 D1), not a hundred arrows down the edge of the table. -->
+                <button type="button" class="ld-op row-tool" :aria-label="t('admin.auditDesk.open')" v-tip="t('admin.auditDesk.open')" data-test="audit-open" @click.stop="openDrawer(row)">
                   <Icon name="chevronRight" size="sm" />
                 </button>
               </div>
@@ -159,11 +161,11 @@
           </DataTable>
         </div>
         <!-- The page scrolls (from 1024px, the table fitting its paper): the pager is the paper's foot. -->
-        <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && total > 0" class="ld-pager" :total="total" :page="page" :page-size="pageSize" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && total > 0" #pagination>
-        <Pagination :total="total" :page="page" :page-size="pageSize" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination :total="total" :page="page" :page-size="pageSize" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -245,15 +247,19 @@ import AccountBarChips, { type BarChip } from '@/components/desk/AccountBarChips
 import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
+import '@/components/admin/rowTools.css'
 import AuditLogDrawer from '@/components/admin/audit/AuditLogDrawer.vue'
 import AuditRangePopover from '@/components/admin/audit/AuditRangePopover.vue'
 import { rangeQuery, shortLocal, type AuditRange } from '@/components/admin/audit/auditRange'
 import { auditAuthLabel, auditResultText, auditStatusTone, breakPoints } from '@/components/admin/audit/auditRows'
 import { useTableViewport } from '@/composables/useTableViewport'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { formatListDateTime } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { vTip } from '@/utils/tip'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import { useAppStore } from '@/stores'
 import { useAdminPermission } from '@/composables/useAdminPermission'
 
@@ -268,6 +274,8 @@ const loading = ref(false)
 const logs = ref<AuditLog[]>([])
 const total = ref(0)
 const page = ref(1)
+/** The audit log API serves at most 200 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.auditLogs
 const pageSize = ref(getPersistedPageSize())
 const updatedAt = ref<Date | null>(null)
 const barStamp = computed(() => (updatedAt.value ? stampTime(updatedAt.value) : null))
@@ -339,7 +347,7 @@ const resultOptions = computed(() => [
   { value: 'true', label: t('admin.audit.filters.resultSuccess') },
   { value: 'false', label: t('admin.audit.filters.resultFailure') }
 ])
-const resultSegments = computed(() => resultOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.auditDesk.rangeAll') })))
+const resultSegments = computed(() => resultOptions.value.map((o) => ({ value: o.value, label: o.value ? o.label : t('admin.auditDesk.rangeAll'), tone: categoryTone('outcome', o.value) })))
 const textFilters = computed<Array<{ key: TextKey; label: string }>>(() => [
   { key: 'actor_email', label: t('admin.audit.filters.actorEmail') },
   { key: 'action', label: t('admin.audit.filters.action') },
@@ -432,7 +440,7 @@ const authLabel = auditAuthLabel
 function buildQuery() {
   return {
     page: page.value,
-    page_size: pageSize.value,
+    page_size: Math.min(pageSize.value, PAGE_SIZE_MAX),
     q: filters.q.trim() || undefined,
     actor_email: filters.actor_email || undefined,
     action: filters.action || undefined,
@@ -453,6 +461,7 @@ async function fetchLogs() {
     if (mine !== seq) return
     logs.value = res.items
     total.value = res.total
+    if (res.page_size > 0) pageSize.value = res.page_size
     updatedAt.value = new Date()
   } catch (err) {
     if (mine === seq) appStore.showError(extractApiErrorMessage(err, t('admin.audit.loadFailed')))

@@ -11,6 +11,7 @@
         enter-from-class="toast-enter-from"
         leave-active-class="toast-leave-active"
         leave-to-class="toast-leave-to"
+        move-class="toast-move"
       >
         <div
           v-for="toast in toasts"
@@ -152,6 +153,15 @@ const removeToast = (id: string) => {
 .toast-enter-from {
   opacity: 0;
   transform: translateX(24px);
+}
+/* Round 11 (M): a toast that goes leaves the flow at once, so the ones below slide up on the standard spring (the group's
+   move) instead of jumping once it is gone. */
+.toast-leave-active {
+  position: absolute;
+  right: 0;
+}
+.toast-move {
+  transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out));
 }
 .toast-leave-to {
   opacity: 0;

@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="t('admin.ops.board.kpi.health')"
     :sub="sub"

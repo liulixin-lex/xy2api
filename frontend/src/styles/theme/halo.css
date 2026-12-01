@@ -1,128 +1,58 @@
 /* Ported from the approved prototype (设计规划/原型/第八轮/visual/sage.css, sections 2 and 3: the material halo and the type sage-type). Keep token names and selectors in step with it. */
 
 /* ---------------------------------------------------------------------
-   2. 材质 halo：若隐若现的光晕 + 磨砂 KPI 带 + 胶囊浮条
+   2. 材质 halo（第十一轮：实心哑光）
+   负责人 11-30：「减弱其空间立体感，玻璃效果等……采用现在最流行的前端设计风格和材质质感」。
+   - 内容面（纸、格、表格、KPI 带）是不透明的实心面：清楚的细边线 + 一层柔和的影（fx-space.css §3）；
+   - 浮条和浮层是磨砂、亚克力（第十一轮 C3，fx-optics.css）：半透明、背景模糊、轻微提亮，不加颗粒，不支持或「降低透明度」时是实色；
+   - 光晕、天光、回光和光晕底都去掉，页面底是干净的实色（fx-space.css §2）。
+   名字仍叫 halo：<html data-material="halo"> 是外壳的开关，胶囊形状的令牌也在这里。
    --------------------------------------------------------------------- */
 :root[data-material="halo"] {
   --hero-space: 20px;
 
-  /* 浮条：胶囊，半透明白加磨砂，浮在光晕上；纸、格、表格是 --r-struct 的圆角（第九轮） */
-  --bar-radius: 999px;
-  --seg-radius: 999px;
-  --seg-thumb-radius: 999px;
-  --chip-radius: 999px;
-  --btn-radius: 999px;
-  --readout-radius: 999px;
-  --bar-bg: color-mix(in oklab, var(--surface-base) 62%, transparent);
-  --bar-border: color-mix(in oklab, var(--surface-base) 88%, transparent);
-  --bar-rest-filter: blur(20px) saturate(1.35);
-  --bar-rest-shadow: 0 10px 28px -16px rgba(var(--shade), .16), 0 22px 44px -26px rgba(var(--shade), .12);
-  --glass-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
-  --glass-blur: 20px;
+  /* 形状（第十一轮 C3：不再是胶囊，刚柔并济）：浮条和弹层 --r-float（10），分段控件、按钮 --r-ctl（6），底片同心 4，
+     筛选片 --r-chip（6），读数小签 --r-tag（4）；纸、格、表格是 --r-struct（8） */
+  --bar-radius: var(--r-float);
+  --seg-radius: var(--r-ctl);
+  --seg-thumb-radius: calc(var(--r-ctl) - 2px);
+  --chip-radius: var(--r-chip);
+  --btn-radius: var(--r-ctl);
+  --readout-radius: var(--r-tag);
+  /* 浮条（磨砂，fx-optics.css §3）：半透明的纸色 + 背景模糊、提彩、微微提亮；静止时也透出悬浮背景，吸顶后滚过的内容在下面变成柔和的色块 */
+  --bar-bg: var(--acrylic-bar-bg);
+  --bar-border: var(--acrylic-line);
+  --bar-rest-filter: var(--acrylic-filter);
+  --bar-rest-shadow: 0 1px 2px rgba(var(--shade), .04), 0 6px 16px -10px rgba(var(--shade), .14);
+  --glass-bg: var(--acrylic-bar-bg);
+  --glass-blur: 18px;
   --glass-solid: var(--surface-base);
-  --sidebar-bg: color-mix(in oklab, var(--surface-base) 42%, transparent);
+  --sidebar-bg: var(--shell-side, var(--surface-recessed));
   --sidebar-border: var(--line);
 
-  /* 纸：柔和的多层投影（带环境色），直角发丝线框不变 */
-  --paper-shadow: 0 1px 2px rgba(var(--shade), .05), 0 10px 28px -14px rgba(var(--shade), .12), 0 36px 72px -40px rgba(var(--shade), .22);
-  --paper-edge: none;                  /* 白纸上的白高光看不见，反而会洗掉选中格顶边；磨砂格自带 --band-edge */
+  --paper-edge: none;
   --backdrop: var(--palette-backdrop);
   --mark-display: block;
 
-  /* 磨砂 KPI 带：未选中格半透明，选中格是实心纸 */
-  --band-bg: color-mix(in oklab, var(--surface-base) 40%, transparent);
-  --band-bg-hover: color-mix(in oklab, var(--surface-base) 64%, transparent);
-  --band-edge: inset 0 1px 0 rgba(255, 255, 255, .75);
-
-  /* 光晕：强度、位置、换色时长 */
-  --halo-a: .34;                       /* 中心不透明度（光晕色本身很亮，叠出来约等于 10–14% 的数据色） */
-  --halo-dur: 520ms;
-  --halo-ease: cubic-bezier(.4, 0, .2, 1);
-}
-:root[data-material="halo"][data-theme="dark"] {
-  --bar-bg: color-mix(in oklab, var(--surface-base) 60%, transparent);
-  --bar-border: rgba(252, 236, 217, .08);
-  --bar-rest-shadow: 0 10px 28px -16px rgba(0, 0, 0, .55);
-  --glass-bg: color-mix(in oklab, var(--surface-base) 76%, transparent);
-  --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 55%, transparent);
-  --paper-shadow: 0 0 0 1px rgba(0, 0, 0, .22), 0 18px 44px -22px rgba(0, 0, 0, .62);
-  --paper-edge: inset 0 1px 0 rgba(255, 255, 255, .055);   /* 深色纸顶 1px 高光，底座画在 .paper::after */
-  --band-bg: color-mix(in oklab, var(--surface-base) 44%, transparent);
-  --band-bg-hover: color-mix(in oklab, var(--surface-base) 66%, transparent);
-  --band-edge: inset 0 1px 0 rgba(255, 255, 255, .045);
-  --halo-a: .20;
-}
-/* 透明度降级：浮条、侧栏、KPI 带都改成实色；光晕留在页面底上，层次靠纸的投影和浮条的投影保住 */
-:root[data-material="halo"][data-transparency="reduce"] {
-  --bar-bg: var(--surface-base);
-  --bar-border: var(--line);
-  --bar-rest-filter: none;
-  --bar-rest-shadow: 0 8px 24px -14px rgba(var(--shade), .2);
-  --glass-bg: var(--glass-solid);
-  --glass-blur: 0px;
-  --sidebar-bg: var(--surface-recessed);
+  /* KPI 带：未选中格是比纸低半档的实色，选中格就是纸 */
   --band-bg: var(--surface-raised);
   --band-bg-hover: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
   --band-edge: none;
 }
-:root[data-material="halo"][data-theme="dark"][data-transparency="reduce"] {
-  --bar-border: var(--line-strong);
-  --bar-rest-shadow: 0 10px 26px -14px rgba(0, 0, 0, .6);
+:root[data-material="halo"][data-theme="dark"] {
+  --bar-rest-shadow: 0 2px 8px rgba(0, 0, 0, .28);
+  --sidebar-bg: var(--shell-side, var(--surface-recessed));
+  --paper-edge: none;
 }
-:root[data-material="halo"][data-motion="reduce"],
-:root[data-material="halo"][data-static] { --halo-dur: 0ms; }
-
-/* ---------- 2a. 光晕：四层固定颜色，按所选指标只动 opacity 交叉淡化 ----------
-   .bg-2::before Token 绿（默认，也给没有指标页签的账号、运维页）
-   .bg-2::after  费用珊瑚
-   .bg-3::before 缓存紫
-   .bg-3::after  请求中性灰绿
-   每层两团：主光晕躲在 KPI 带后面偏右，副光晕在右上角更淡。没有 filter，没有动画，只有静态渐变。 */
-:root[data-material="halo"] .app-bg .bg-2,
-:root[data-material="halo"] .app-bg .bg-3 { display: block; }
-:root[data-material="halo"] .app-bg .bg-2::before,
-:root[data-material="halo"] .app-bg .bg-2::after,
-:root[data-material="halo"] .app-bg .bg-3::before,
-:root[data-material="halo"] .app-bg .bg-3::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
-  --hc: var(--halo-token);
-  background:
-    radial-gradient(58% 38% at 56% 12%,
-      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 100%), transparent) 0%,
-      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 62%), transparent) 34%,
-      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 24%), transparent) 62%,
-      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 6%), transparent) 84%,
-      transparent 100%),
-    radial-gradient(26% 26% at 96% -2%,
-      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 60%), transparent) 0%,
-      color-mix(in oklab, var(--hc) calc(var(--halo-a) * 22%), transparent) 52%,
-      transparent 100%);
-  opacity: 0;
-  transition: opacity var(--halo-dur) var(--halo-ease);
-  will-change: opacity;
+/* 透明度降级：浮条也是实色 */
+:root[data-material="halo"][data-transparency="reduce"] {
+  --bar-bg: var(--surface-base);
+  --bar-rest-filter: none;
+  --glass-bg: var(--glass-solid);
+  --glass-blur: 0px;
 }
-:root[data-material="halo"] .app-bg .bg-2::before { --hc: var(--halo-token); opacity: 1; }
-:root[data-material="halo"] .app-bg .bg-2::after { --hc: var(--halo-cost); }
-:root[data-material="halo"] .app-bg .bg-3::before { --hc: var(--halo-cache); }
-:root[data-material="halo"] .app-bg .bg-3::after { --hc: var(--halo-request); }
 
-/* 所选指标：.app-bg[data-metric]（token|request|cost|cache，底座维护；只写在光场上，切换时只重算光场）。没有指标的页面不挂，留在 Token 绿 */
-:root[data-material="halo"] .app-bg[data-metric="cost"] .bg-2::after,
-:root[data-material="halo"] .app-bg[data-metric="cache"] .bg-3::before,
-:root[data-material="halo"] .app-bg[data-metric="request"] .bg-3::after { opacity: 1; }
-:root[data-material="halo"] .app-bg[data-metric="cost"] .bg-2::before,
-:root[data-material="halo"] .app-bg[data-metric="cache"] .bg-2::before,
-:root[data-material="halo"] .app-bg[data-metric="request"] .bg-2::before { opacity: 0; }
-
-/* 表格为主的页面，光晕再收一档 */
-:root[data-material="halo"][data-page="accounts"] .app-bg .bg-2,
-:root[data-material="halo"][data-page="accounts"] .app-bg .bg-3,
-:root[data-material="halo"][data-page="usage"] .app-bg .bg-2,
-:root[data-material="halo"][data-page="usage"] .app-bg .bg-3 { opacity: .78; }
-
-/* ---------- 2b. 磨砂 KPI 带：纸在带的位置变透明，其余格子回到实心纸 ----------
-   钩子：.kpi-band（带）、.kpi-band__cell（格）、.is-selected（选中格），四页统一。
-   带所在的那张纸整体透明；纸的其余直接子元素用 0 特异度补回纸底，页面自己写了底色的（如上下文行）仍以页面为准。 */
+/* KPI 带：所在的纸不画底（选中格和下面的图连成一张），格子各自是实色 */
 :root[data-material="halo"] .paper:has(> .kpi-band) { background: transparent; }
 /* 第十轮（T7 流畅度）：「纸的其余直接子元素补回纸底」原来写成 .paper:has(> .kpi-band) > …，:has() 不在主体位置。
    Chromium 对这种写法很粗：纸里任何一处 DOM 变化（虚拟滚动换行、改一个数字）都让整张纸的子树重算样式，账号表一次两千多个元素。
@@ -136,8 +66,6 @@
 :root[data-material="halo"] .kpi-band > .kpi-band__cell:not(.is-selected):is(button, [role="tab"]):hover { background: var(--band-bg-hover); }
 /* 选中格：实心纸，和下面连成一张（顶边 2px 由底座的 ::after 画） */
 :root[data-material="halo"] .kpi-band > .kpi-band__cell.is-selected { background: var(--surface-base); box-shadow: none; }
-/* 磨砂格上的迷你曲线：底座 .6，透光后再淡就看不清，提到 .72 */
-:root[data-material="halo"] .kpi-band > .kpi-band__cell:not(.is-selected) .kpi__spark { opacity: .72; }
 
 /* ---------------------------------------------------------------------
    3. 字体 sage-type

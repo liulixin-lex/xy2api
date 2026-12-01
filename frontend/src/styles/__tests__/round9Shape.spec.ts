@@ -26,17 +26,40 @@ describe('round nine: no grain anywhere', () => {
 describe('round nine: one radius scale', () => {
   const core = source('styles/theme/core.css')
 
-  it('defines the scale of the task: structure 12, control 8, float 12, dialog 16, sheet 20, inner 8, capsule', () => {
-    expect(token(core, '--r-struct')).toBe('12px')
-    expect(token(core, '--r-ctl')).toBe('8px')
+  it('defines the scale of the task, one step smaller since round 11 C3: probe 2, tag 4, control and chip 6, structure 8, float 10, dialog 12, sheet 16', () => {
+    // owner (round 11, supplement three): 「有点过于圆润了……还是要削弱一点边框的圆润，让衔接更流畅」
+    expect(token(core, '--r-probe')).toBe('2px')
+    expect(token(core, '--r-tag')).toBe('4px')
+    expect(token(core, '--r-chip')).toBe('6px')
+    expect(token(core, '--r-ctl')).toBe('6px')
     expect(token(core, '--r-check')).toBe('4px')
-    expect(token(core, '--r-float')).toBe('12px')
-    expect(token(core, '--r-tip')).toBe('8px')
-    expect(token(core, '--r-dialog')).toBe('16px')
-    expect(token(core, '--r-sheet')).toBe('20px')
-    expect(token(core, '--r-inner')).toBe('8px')
-    expect(token(core, '--r-tag')).toBe('6px')
+    expect(token(core, '--r-struct')).toBe('8px')
+    expect(token(core, '--r-float')).toBe('10px')
+    expect(token(core, '--r-tip')).toBe('6px')
+    expect(token(core, '--r-dialog')).toBe('12px')
+    expect(token(core, '--r-sheet')).toBe('16px')
+    expect(token(core, '--r-inner')).toBe('6px')
     expect(token(core, '--r-round')).toBe('999px')
+  })
+
+  it('has no full capsule for controls and labels any more: the halo shape hooks sit on the scale (round 11, C3)', () => {
+    const halo = source('styles/theme/halo.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const hook of ['--bar-radius', '--seg-radius', '--seg-thumb-radius', '--chip-radius', '--btn-radius', '--readout-radius']) {
+      const v = token(halo, hook)
+      expect(v, hook).toBeDefined()
+      expect(v, hook).not.toMatch(/999|9999|50%/)
+    }
+    const status = source('styles/status.css')
+    for (const sel of [':is(.st-pill, .ld-state, .pf-state, .set-state) {', '.hue-tag {']) {
+      const block = status.slice(status.indexOf(sel), status.indexOf('}', status.indexOf(sel)))
+      expect(block, sel).toMatch(/border-radius: var\(--r-tag, 4px\);/)
+    }
+    // Tailwind's larger steps come down with the scale: rounded-lg 6, -xl 8, -2xl 12, -3xl 16
+    expect(token(source('styles/tokens.css'), '--radius-lg')).toBe('6px')
+    const tw = source('style.css')
+    expect(token(tw, '--radius-xl')).toBe('0.5rem')
+    expect(token(tw, '--radius-2xl')).toBe('0.75rem')
+    expect(token(tw, '--radius-3xl')).toBe('1rem')
   })
 
   it('never reaches 24px outside the capsule', () => {
@@ -84,8 +107,8 @@ describe('round nine: soft, liquid glass', () => {
     expect(drop).not.toMatch(/0 1px 2px/)
   })
 
-  it('the clear secondary button keeps its ring only as a fallback: the liquid layer replaces it', () => {
+  it('the secondary button keeps its clear 1px ring (round 11: the liquid layer no longer softens it)', () => {
     expect(source('style.css')).toMatch(/box-shadow: var\(--btn-secondary-edge, inset 0 0 0 1px var\(--line-strong\)\)/)
-    expect(source('styles/theme/fx-liquid.css')).toMatch(/--btn-secondary-edge:\s*\n\s*inset 0 0 1\.5px 0/)
+    expect(source('styles/theme/fx-liquid.css')).not.toMatch(/--btn-secondary-edge/)
   })
 })

@@ -77,11 +77,11 @@
                 </button>
               </div>
               <div v-else class="ld-c">
-                <span class="cd-code">
+                <span class="cd-code cd-code--pill">
                   <span class="cd-code__t ld-c__p--strong">{{ row.code }}</span>
                   <button
                     type="button"
-                    class="cd-copy"
+                    class="cd-copy row-tool"
                     :class="{ 'is-done': copiedCode === row.code }"
                     :aria-label="copiedCode === row.code ? t('admin.promo.copied') : t('keys.copyToClipboard')"
                     v-tip="copiedCode === row.code ? t('admin.commerceDesk.copied') : t('admin.commerceDesk.copy')"
@@ -125,21 +125,20 @@
 
             <template #cell-actions="{ row }">
               <div class="ld-ops">
-                <button v-if="canIssue && !phone" type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.code}`" data-test="row-edit" @click="handleEdit(row)">
-                  <Icon name="edit" size="sm" />
+                <button v-if="canIssue && !phone" type="button" class="ld-op cd-op--text cd-op--stack" :aria-label="`${t('common.edit')} ${row.code}`" data-test="row-edit" @click="handleEdit(row)">
+                  <Icon name="edit" size="sm" /><span class="cd-op__w">{{ t('common.edit') }}</span>
                 </button>
                 <button
                   type="button"
-                  class="ld-op"
+                  class="ld-op cd-op--text cd-op--stack"
                   :class="{ 'is-open': rowMenu.open && rowMenu.row?.id === row.id }"
-                  v-tip="t('common.more')"
                   :aria-label="`${t('common.more')} ${row.code}`"
                   aria-haspopup="menu"
                   :aria-expanded="rowMenu.open && rowMenu.row?.id === row.id ? 'true' : 'false'"
                   data-test="row-more"
                   @click="openRowMenu(row, $event)"
                 >
-                  <Icon name="more" size="sm" />
+                  <Icon name="more" size="sm" /><span class="cd-op__w">{{ t('common.more') }}</span>
                 </button>
               </div>
             </template>
@@ -316,6 +315,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/desk/list/formDialog.css'
+import '@/components/admin/rowTools.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import PromoDrawer from '@/components/admin/promo/PromoDrawer.vue'
 import { promoRegisterLink, promoState, type PromoDrawerTab } from '@/components/admin/promo/promoState'

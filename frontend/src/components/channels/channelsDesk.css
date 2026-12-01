@@ -44,9 +44,8 @@
 .ac-sub > td {
   border-top: 1px solid var(--line);
 }
-.ac-name {
-  border-right: 1px solid var(--line);
-}
+/* Round 11 D2: no column rule beside the channel's name; its block reads by the stronger rule between channels and the
+   name standing alone at the block's top (a table keeps its horizontal lines only). */
 .ac-desc {
   margin-top: 2px;
   font-size: var(--fs-small);

@@ -2,12 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
-const liquid = vi.hoisted(() => ({ moveSwitchKnob: vi.fn() }))
-vi.mock('@/utils/liquidGlass', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/utils/liquidGlass')>()),
-  moveSwitchKnob: liquid.moveSwitchKnob
-}))
-
 import UiSwitch from '../UiSwitch.vue'
 
 const wrappers: VueWrapper[] = []
@@ -24,8 +18,9 @@ function vmodel(props: Record<string, unknown> = {}) {
 
 afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount())
-  liquid.moveSwitchKnob.mockClear()
   document.body.innerHTML = ''
+  delete document.documentElement.dataset.motion
+  vi.restoreAllMocks()
 })
 
 describe('UiSwitch', () => {
@@ -66,15 +61,82 @@ describe('UiSwitch', () => {
     expect(vmodel().find('.tgl__label').exists()).toBe(false)
   })
 
-  it('runs the knob droplet after every state change, from a click or from outside', async () => {
-    const w = vmodel()
-    await w.trigger('click')
-    await nextTick()
-    expect(liquid.moveSwitchKnob).toHaveBeenLastCalledWith(w.element, true)
+  describe('knob spring', () => {
+    type Track = { frames: Keyframe[]; timing: KeyframeAnimationOptions; anim: { currentTime: number; cancel: () => void; onfinish: null | (() => void) } }
+    /** A switch with a 26px track and a 10px knob 2px in (12px of travel), recording the knob's WAAPI calls. */
+    function rig(props: Record<string, unknown> = {}) {
+      document.documentElement.dataset.motion = 'full'
+      const w = vmodel(props)
+      const knob = w.get('.tgl__knob').element as HTMLElement
+      const track = w.get('.tgl__track').element as HTMLElement
+      Object.defineProperty(track, 'clientWidth', { value: 26 })
+      Object.defineProperty(knob, 'offsetWidth', { value: 10 })
+      Object.defineProperty(knob, 'offsetLeft', { value: 2 })
+      const tracks: Track[] = []
+      knob.animate = ((frames: Keyframe[], timing: KeyframeAnimationOptions) => {
+        const anim = { currentTime: 0, cancel: vi.fn(), onfinish: null }
+        tracks.push({ frames, timing, anim })
+        return anim
+      }) as unknown as HTMLElement['animate']
+      return { w, knob, tracks }
+    }
+    const xOf = (frame: Keyframe) => Number(/translateX\(([-\d.e]+)px\)/.exec(String(frame.transform))?.[1])
+    const sOf = (frame: Keyframe) => Number(/scaleX\(([-\d.e]+)\)/.exec(String(frame.transform))?.[1])
 
-    await w.setProps({ modelValue: false })
-    await nextTick()
-    expect(liquid.moveSwitchKnob).toHaveBeenLastCalledWith(w.element, false)
-    expect(liquid.moveSwitchKnob).toHaveBeenCalledTimes(2)
+    it('carries the knob across on the fast spring after a change, from a click or from outside', async () => {
+      const { w, tracks } = rig()
+      await w.trigger('click')
+      await nextTick()
+      expect(tracks).toHaveLength(1)
+      expect(xOf(tracks[0].frames[0])).toBe(0)
+      expect(xOf(tracks[0].frames.at(-1)!)).toBe(12)
+      expect(tracks[0].timing.duration).toBe(180)
+      // A light overshoot past the end, never more than 5% of the travel
+      const peak = Math.max(...tracks[0].frames.map(xOf))
+      expect(peak).toBeGreaterThan(12)
+      expect(peak).toBeLessThanOrEqual(12 * 1.05)
+
+      await w.setProps({ modelValue: false })
+      await nextTick()
+      expect(tracks).toHaveLength(2)
+      expect(xOf(tracks[1].frames.at(-1)!)).toBe(0)
+    })
+
+    it('reverses mid-way from where the knob is, not from the far end', async () => {
+      const { w, tracks } = rig()
+      await w.trigger('click')
+      await nextTick()
+      tracks[0].anim.currentTime = 60
+      await w.trigger('click')
+      await nextTick()
+      const at60 = xOf(tracks[1].frames[0])
+      expect(at60).toBeGreaterThan(3)
+      expect(at60).toBeLessThan(12.6)
+      expect(xOf(tracks[1].frames.at(-1)!)).toBe(0)
+    })
+
+    it('stretches while held and springs back when let go without a change', async () => {
+      const { w, knob, tracks } = rig()
+      w.element.dispatchEvent(new MouseEvent('pointerdown', { button: 0 }))
+      expect(sOf(tracks[0].frames.at(-1)!)).toBe(1.25)
+      expect(knob.style.transform).toBe('translateX(0px) scaleX(1.25)')
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+        cb(0)
+        return 0
+      })
+      await w.trigger('pointerleave')
+      expect(tracks).toHaveLength(2)
+      expect(sOf(tracks[1].frames.at(-1)!)).toBe(1)
+      expect(knob.style.transform).toBe('')
+    })
+
+    it('lands at once with reduced motion', async () => {
+      const { w, knob, tracks } = rig()
+      document.documentElement.dataset.motion = 'reduce'
+      await w.trigger('click')
+      await nextTick()
+      expect(tracks).toHaveLength(0)
+      expect(knob.style.transform).toBe('')
+    })
   })
 })

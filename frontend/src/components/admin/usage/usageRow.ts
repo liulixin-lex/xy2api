@@ -110,6 +110,11 @@ export function groupLabel(row: AdminUsageLog, showFallbackOrigin: boolean): str
   return row.group?.name || ''
 }
 
+/** The group cell shows the serving group itself (so its platform and rate are known), not a fallback's original. */
+export function servedGroupShown(row: AdminUsageLog, showFallbackOrigin: boolean): boolean {
+  return !(showFallbackOrigin && row.origin_group_id) && !!row.group
+}
+
 /**
  * Served by another group than the request's (admin page only): judged by the original and the serving group ids, both
  * known and different (the bill's fallback flag means a rear account took the request, not another group).

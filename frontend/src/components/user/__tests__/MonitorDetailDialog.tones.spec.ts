@@ -19,7 +19,9 @@ enableAutoUnmount(afterEach)
 const src = resolve(__dirname, '../../..')
 /** The page's own stylesheets: plain CSS outside Tailwind's layers, so any colour they set on an element beats a utility. */
 const UNLAYERED = ['components/user/monitor/monitorDesk.css', 'components/desk/list/listDesk.css']
-const HUE = /^text-(emerald|amber|red)-\d+$/
+/** A band's hue on a reading: the small ink in the table, the bright display colour on the card's large figures. The
+    middle band reads in the slow ink (round 11: the paler mint, no amber). */
+const HUE = /^text-\(--(ok|slow|err)-(ink|display)\)$/
 
 /** Unlayered rules that set a colour on this very element: each would cover the band's utility on it. */
 function colourRulesOn(el: Element): string[] {
@@ -47,11 +49,11 @@ function colourRulesOn(el: Element): string[] {
 function inked(cell: DOMWrapper<Element>) {
   const all = [cell, ...cell.findAll('*')]
   const el = all.find((w) => w.classes().some((c) => HUE.test(c)))
-  return { el, hue: el?.classes().find((c) => HUE.test(c)) }
+  return { el, hue: el?.classes().map((c) => HUE.exec(c)?.[1]).find(Boolean) }
 }
 
 describe('MonitorDetailDialog: the five readings keep the card’s band colours', () => {
-  it('paints 4200 ms, 94%, 97%, 100% and 12000 ms amber, red, amber, green and red, with nothing unlayered covering them', async () => {
+  it('paints 4200 ms, 94%, 97%, 100% and 12000 ms slow, red, slow, green and red, with nothing unlayered covering them', async () => {
     mocks.status.mockResolvedValue({
       id: 1, name: 'Claude', provider: 'anthropic', group_name: '',
       models: [{ model: 'claude-sonnet-4-8', latest_status: 'degraded', latest_latency_ms: 4200, availability_7d: 94, availability_15d: 97, availability_30d: 100, avg_latency_7d_ms: 12000 }],
@@ -62,7 +64,7 @@ describe('MonitorDetailDialog: the five readings keep the card’s band colours'
     })
     await flushPromises()
     const cells = wrapper.findAll('tbody td.md-num')
-    expect(cells.map((c) => inked(c).hue)).toEqual(['text-amber-600', 'text-red-600', 'text-amber-600', 'text-emerald-600', 'text-red-600'])
+    expect(cells.map((c) => inked(c).hue)).toEqual(['slow', 'err', 'slow', 'ok', 'err'])
     for (const cell of cells) expect(colourRulesOn(inked(cell).el!.element)).toEqual([])
   })
 
@@ -83,7 +85,8 @@ describe('MonitorDetailDialog: the five readings keep the card’s band colours'
         window: '7d', availabilityValue: reading.availability, countdownSeconds: 30,
       },
     })
-    const [cardLatency, , cardAvailability] = card.findAll('.mc-fig__v')
+    const cardLatency = card.get('[data-testid="monitor-latency"]')
+    const cardAvailability = card.get('[data-testid="monitor-availability"]')
     const [dialogLatency, dialogAvailability] = dialog.findAll('tbody td.md-num')
     expect(inked(dialogLatency).hue).toBe(inked(cardLatency).hue)
     expect(inked(dialogAvailability).hue).toBe(inked(cardAvailability).hue)

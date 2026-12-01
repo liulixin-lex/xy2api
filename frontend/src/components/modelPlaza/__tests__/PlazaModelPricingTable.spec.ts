@@ -77,9 +77,9 @@ describe('PlazaModelPricingTable', () => {
     })
     try {
       expect(wrapper.text()).toContain(`$${(2 * tc.expected).toFixed(2)}`)
-      const rateCell = wrapper.findAll('tbody tr td').at(-1)!
-      if (tc.enabled) expect(rateCell.text()).toBe(`${tc.expected}×`)
-      else expect(rateCell.text()).toContain(`${tc.expected}×`)
+      // 独立倍率和分组倍率不同:行里写自己的倍率;关闭时就是分组倍率,卡片头的胶囊已写,表里不画倍率列
+      if (tc.enabled) expect(wrapper.findAll('tbody tr td').at(-1)!.text()).toBe(`${tc.expected}×`)
+      else expect(wrapper.find('.pz-td--rate').exists()).toBe(false)
     } finally {
       wrapper.unmount()
     }
@@ -109,8 +109,8 @@ describe('PlazaModelPricingTable', () => {
     // 缓存写 / 读(超过 2 位小数原样保留)
     expect(text).toContain('$3.75')
     expect(text).toContain('$0.30')
-    // 倍率列
-    expect(text).toContain('1×')
+    // 倍率:各行都是分组倍率,卡片头的胶囊已写,表里只给读屏留一句
+    expect(wrapper.get('caption.sr-only').text()).toBe('modelPlaza.table.rateCaption')
   })
 
   it('shows all configured reasoning multipliers in level order', () => {
@@ -145,7 +145,7 @@ describe('PlazaModelPricingTable', () => {
     // 官方价原值仍在(官方列不乘倍率)
     expect(text).toContain('$3.00')
     expect(text).toContain('$15.00')
-    expect(text).toContain('0.5×')
+    expect(wrapper.find('.pz-td--rate').exists()).toBe(false)
   })
 
   it('用户专属倍率覆盖分组倍率,并划线展示原倍率', () => {
@@ -154,11 +154,9 @@ describe('PlazaModelPricingTable', () => {
     // 实付按 0.8:3 × 0.8 = 2.4
     expect(text).toContain('$2.40')
     expect(text).toContain('$12.00')
-    // 倍率列:原倍率划线 + 专属倍率
-    const struck = wrapper.find('td .pz-rate--was')
-    expect(struck.exists()).toBe(true)
-    expect(struck.text()).toBe('1×')
-    expect(text).toContain('0.8×')
+    // 倍率:划线的原倍率和专属倍率写在卡片头的胶囊里(PlazaRateColumn.f3.spec.ts),表里不重复,读屏标题带原倍率
+    expect(wrapper.find('.pz-rate').exists()).toBe(false)
+    expect(wrapper.get('caption.sr-only').text()).toBe('modelPlaza.table.rateCaptionWas')
   })
 
   it('模型按官方输出价从高到低排序,无官方价的排最后', () => {
@@ -255,8 +253,8 @@ describe('PlazaModelPricingTable', () => {
     const text = wrapper.text()
     expect(text).toContain('modelPlaza.table.paidPrice')
     expect(text).toContain('modelPlaza.table.officialPrice')
-    // token 行:模型 + 实付 3 列 + 官方 3 列 + 倍率
-    expect(wrapper.findAll('tbody td')).toHaveLength(8)
+    // token 行:模型 + 实付 3 列 + 官方 3 列(倍率是分组倍率,写在卡片头的胶囊里)
+    expect(wrapper.findAll('tbody td')).toHaveLength(7)
   })
 
   it('官方价包含 1h 缓存写入价(单独一行);official_pricing 为 null 时官方三列显示 —', () => {
@@ -459,8 +457,8 @@ describe('PlazaModelPricingTable', () => {
     const wrapper = mountTable([model], 0.1, null, { imageRateIndependent: false })
     const text = wrapper.text()
     expect(text).toContain('$0.02')
-    const rateCell = wrapper.findAll('tbody tr td').at(-1)!
-    expect(rateCell.text()).toBe('0.1×')
+    // 用的就是分组倍率:胶囊已写,表里不画倍率列
+    expect(wrapper.find('.pz-td--rate').exists()).toBe(false)
   })
 
   it('按图模型主行展示阶梯芯片,不把 image_output_price(每 token)当按次价', () => {

@@ -173,7 +173,7 @@ async function load() {
     pagination.total = res.total
     pagination.pages = res.pages
     pagination.page = res.page
-    pagination.page_size = res.page_size
+    // The page size stays the one asked for (review 11, P3-03), so the per-page select keeps a value it offers.
   } catch (error: any) {
     if (
       signal.aborted ||

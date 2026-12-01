@@ -3,6 +3,7 @@ import { RouterView, useRouter, useRoute } from 'vue-router'
 import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, watch } from 'vue'
 import Toast from '@/components/common/Toast.vue'
 import NavigationProgress from '@/components/common/NavigationProgress.vue'
+import ShellFrame from '@/components/layout/ShellFrame.vue'
 import AdminComplianceDialog from '@/components/admin/AdminComplianceDialog.vue'
 import { applyDocumentTitle, resolveRouteDocumentTitle, setDocumentTitleBadge } from '@/router/title'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
@@ -17,6 +18,11 @@ import { useSupportBadges } from '@/features/support-chat/useSupportBadges'
 import { useSupportStaffAlerts } from '@/features/support-chat/useSupportStaffAlerts'
 import { useSupportChatIdentityReset } from '@/features/support-chat/useSupportChatIdentityReset'
 import { useMediaQuery } from '@vueuse/core'
+
+// The app's frame (sidebar, floating bars, ⌘K) stays mounted across the routes marked meta.shell: moving between them
+// only swaps the page in <main> (round 11: remounting the whole frame on every route change made each visit to a page
+// a long frame). Pages that frame themselves (the login, public pages, ops in full screen) render as before.
+const framed = computed(() => route.meta.shell === true)
 
 // Floating support chat; its chunk only loads when the bubble is shown.
 const SupportWidget = defineAsyncComponent(() => import('@/features/support-widget/SupportWidget.vue'))
@@ -228,7 +234,8 @@ onMounted(async () => {
 
 <template>
   <NavigationProgress />
-  <RouterView />
+  <ShellFrame v-if="framed"><RouterView /></ShellFrame>
+  <RouterView v-else />
   <Toast />
   <AnnouncementPopup />
   <SupportWidget v-if="supportWidgetVisible" />

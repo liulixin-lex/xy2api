@@ -33,7 +33,7 @@
         </div>
         <div>
           <dt>{{ t('admin.audit.filters.method') }}</dt>
-          <dd class="ad-code">{{ log.method }}</dd>
+          <dd class="ad-code"><CategoryTag ink kind="httpMethod" :value="log.method">{{ log.method }}</CategoryTag></dd>
         </div>
         <div>
           <dt>{{ t('admin.audit.columns.clientIp') }}</dt>
@@ -100,6 +100,7 @@ import UiDrawer from '@/components/ui/UiDrawer.vue'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/format'
 import { auditAuthLabel, auditResultText, auditStatusTone, breakPoints } from './auditRows'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 
 const props = defineProps<{
   open: boolean

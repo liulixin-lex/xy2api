@@ -4,7 +4,7 @@
 
     <!-- The settings-type page (batch 3 page guide §2): a sticky section directory, one paper per section, the
          destructive action in the last section. -->
-    <SettingsDesk data-testid="profile-shell" class="pf-desk" :aria-label="t('profileDesk.directory')">
+    <SettingsDesk data-testid="profile-shell" class="pf-desk" sheet :aria-label="t('profileDesk.directory')">
       <ProfileInfoCard
         :user="user"
         :contact-info="contactInfo"

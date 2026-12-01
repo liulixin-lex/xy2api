@@ -1,6 +1,7 @@
 <template>
-  <!-- The row's four actions as 30px icon buttons (40px on touch, 8px apart), each named for a screen reader and in its
-       tip: check now, duplicate, edit, delete. -->
+  <!-- The row's frequent actions as 30px icon buttons (40px on touch, 8px apart), each named for a screen reader and in
+       its tip: check now and edit; duplicate and delete are less frequent and wait in the "⋯" menu (round 11 D1: four
+       icons on every row became two and the menu, as on the other lists). -->
   <div class="ld-ops">
     <button
       type="button"
@@ -13,33 +14,45 @@
       <Icon name="refresh" size="sm" :class="running ? 'animate-spin' : ''" />
       <span class="sr-only">{{ t('admin.channelMonitor.runNow') }}</span>
     </button>
-    <button
-      type="button"
-      class="ld-op"
-      data-testid="monitor-duplicate"
-      :title="duplicateTitle"
-      :disabled="duplicating || Boolean(row.api_key_decrypt_failed)"
-      @click.stop="$emit('duplicate', row)"
-    >
-      <Icon name="copy" size="sm" />
-      <span class="sr-only">{{ duplicating ? t('admin.channelMonitor.duplicating') : t('admin.channelMonitor.duplicate') }}</span>
-    </button>
     <button type="button" class="ld-op" v-tip="t('common.edit')" data-testid="monitor-edit" @click.stop="$emit('edit', row)">
       <Icon name="edit" size="sm" />
       <span class="sr-only">{{ t('common.edit') }}</span>
     </button>
-    <button type="button" class="ld-op mac-delete" v-tip="t('common.delete')" data-testid="monitor-delete" @click.stop="$emit('delete', row)">
-      <Icon name="trash" size="sm" />
-      <span class="sr-only">{{ t('common.delete') }}</span>
+    <button
+      ref="moreButton"
+      type="button"
+      class="ld-op"
+      :class="{ 'is-open': menuOpen }"
+      :aria-label="`${t('common.more')} ${row.name}`"
+      aria-haspopup="menu"
+      :aria-expanded="menuOpen ? 'true' : 'false'"
+      v-tip="t('common.more')"
+      data-testid="monitor-more"
+      @click.stop="menuOpen = !menuOpen"
+    >
+      <Icon name="more" size="sm" />
     </button>
+    <UiMenu
+      :open="menuOpen"
+      :anchor="moreButton"
+      placement="bottom-end"
+      :items="menuItems"
+      :aria-label="`${t('common.more')} ${row.name}`"
+      @update:open="(open: boolean) => (menuOpen = open)"
+      @select="onSelect"
+    >
+      <p v-if="row.api_key_decrypt_failed" class="mac-note" data-testid="monitor-duplicate-note">{{ t('admin.channelMonitor.duplicateKeyUnavailable') }}</p>
+    </UiMenu>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 import Icon from '@/components/icons/Icon.vue'
+import UiMenu from '@/components/ui/UiMenu.vue'
+import type { MenuItem } from '@/components/ui/types'
 import { vTip } from '@/utils/tip'
 
 const props = defineProps<{
@@ -48,7 +61,7 @@ const props = defineProps<{
   duplicating: boolean
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'run', row: ChannelMonitor): void
   (e: 'duplicate', row: ChannelMonitor): void
   (e: 'edit', row: ChannelMonitor): void
@@ -56,18 +69,39 @@ defineEmits<{
 }>()
 
 const { t } = useI18n()
+const moreButton = ref<HTMLElement | null>(null)
+const menuOpen = ref(false)
 
-const duplicateTitle = computed(() => {
-  if (props.row.api_key_decrypt_failed) return t('admin.channelMonitor.duplicateKeyUnavailable')
-  if (props.duplicating) return t('admin.channelMonitor.duplicating')
-  return t('admin.channelMonitor.duplicate')
+/** Duplicate (its word while it runs; off while the stored key does not decrypt, the reason under the items), then
+ *  delete. */
+const menuItems = computed<MenuItem[]>(() => {
+  const keyUnavailable = Boolean(props.row.api_key_decrypt_failed)
+  return [
+    {
+      key: 'duplicate',
+      icon: 'copy',
+      label: props.duplicating ? t('admin.channelMonitor.duplicating') : t('admin.channelMonitor.duplicate'),
+      disabled: props.duplicating || keyUnavailable
+    },
+    { key: 'delete', icon: 'trash', label: t('common.delete'), danger: true }
+  ]
 })
+
+function onSelect(item: MenuItem) {
+  if (item.key === 'duplicate') emit('duplicate', props.row)
+  else if (item.key === 'delete') emit('delete', props.row)
+}
 </script>
 
 <style scoped>
-@media (hover: hover) {
-  .mac-delete:hover:not(:disabled) {
-    color: var(--err-ink);
-  }
+/* Why duplicate is off: a short muted note under the items, wrapping within the menu's width. */
+.mac-note {
+  max-width: 240px;
+  margin: 4px 0 0;
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 1.5;
 }
 </style>

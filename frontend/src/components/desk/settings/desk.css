@@ -60,19 +60,39 @@
   max-width: 520px;
 }
 
-/* A block of fields belonging to one item (an endpoint, a provider, a document) */
+/* A block of fields belonging to one item (an endpoint, a provider, a document). Round 11 (after P3's settings page,
+   "one task, one sheet"): a block of the section's own sheet under a hairline that fades at both ends, not a bordered
+   box nested in the paper. A panel holding code or a table of its own (recessed, flush) and an editor being filled keep
+   their frame. */
 .set-panel {
   position: relative;
+  margin-top: 8px;
+  padding: 6px 0 4px;
+}
+.set-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 10%, var(--line-strong) 90%, transparent);
+  pointer-events: none;
+}
+.set-panel:is(.set-panel--recessed, .set-panel--flush, .set-editor) {
   margin-top: 12px;
   padding: 4px 16px 4px;
   border: 1px solid var(--line);
   border-radius: var(--r-inner);
   background: color-mix(in oklab, var(--surface-base) 60%, transparent);
 }
-.set-panel--recessed {
+.set-panel:is(.set-panel--recessed, .set-panel--flush, .set-editor)::after {
+  content: none;
+}
+.set-panel.set-panel--recessed {
   background: var(--surface-recessed);
 }
-.set-panel--flush {
+.set-panel.set-panel--flush {
   padding: 0;
 }
 .set-panel > .set-row:first-child::before,
@@ -300,12 +320,16 @@
   outline-offset: 2px;
 }
 
-/* A destructive action: the error ink on a ghost button, no red block */
-.btn.set-danger-btn {
+/* A destructive action in words (remove, delete, revoke, uninstall): at rest the ink of the buttons beside it; the error
+   ink and wash only under the pointer or keyboard focus, like a remove icon (round 11 F3, after F2's icons). The one in
+   a page's danger section (it weakens the whole account, set apart in a block of its own) keeps the error ink at rest.
+   The confirmation after the click keeps its red button. */
+.btn.set-danger-btn:hover:not(:disabled),
+.btn.set-danger-btn:focus-visible {
+  background: var(--err-soft);
   color: var(--err-ink);
 }
-.btn.set-danger-btn:hover:not(:disabled) {
-  background: var(--err-soft);
+.set-sec--danger .btn.set-danger-btn {
   color: var(--err-ink);
 }
 
@@ -324,12 +348,38 @@
   width: 16px;
   height: 16px;
 }
-.set-desk .icon-btn--danger {
-  color: var(--err-ink);
-}
-.set-desk .icon-btn--danger:hover:not(:disabled) {
+/* Remove (a repeated entry's trash): at rest the neutral ink of the icon buttons beside it; the error ink and wash only
+   under the pointer or keyboard focus (round 11 F2: a list of entries no longer shows a column of red icons). The
+   click and any confirmation after it are the page's, unchanged. */
+.set-desk .icon-btn--danger:hover:not(:disabled),
+.set-desk .icon-btn--danger:focus-visible {
   background: var(--err-soft);
   color: var(--err-ink);
+}
+
+/* A setting's ⓘ (round 11 F2: some 220 on the system settings page) stays out of sight until its line is pointed at or
+   holds keyboard focus: a row (its label's ⓘ, or one beside its value), a section's head, a sub-heading, the advanced
+   block's summary. Only where the primary pointer can hover (a mouse); on touch it stays shown, there is no hover to
+   find it by. Opacity only: nothing on the line moves, and the button keeps its place, its name and its tip for a
+   screen reader. Shown while its tip is open (v-tip sets aria-describedby then). */
+@media (hover: hover) and (pointer: fine) {
+  .set-row__k > .ui-hint,
+  .set-row__v .ui-hint,
+  .set-sec__head > .ui-hint,
+  .set-sub__title > .ui-hint,
+  .set-advanced__sum > .ui-hint {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  .set-row:is(:hover, :focus-within) > .set-row__k > .ui-hint,
+  .set-row:is(:hover, :focus-within) > .set-row__v .ui-hint,
+  .set-sec__head:is(:hover, :focus-within) > .ui-hint,
+  .set-sub__title:is(:hover, :focus-within) > .ui-hint,
+  .set-block__head:is(:hover, :focus-within) > .set-sub__title > .ui-hint,
+  .set-advanced__sum:is(:hover, :focus-visible) > .ui-hint,
+  :is(.set-row__k, .set-row__v, .set-sec__head, .set-sub__title, .set-advanced__sum) .ui-hint[aria-describedby] {
+    opacity: 1;
+  }
 }
 
 /* A panel's head: its name on the left, its own actions on the right */
@@ -987,3 +1037,54 @@ textarea.set-autogrow {
 :where(.set-desk) :is(.rounded-xl, .rounded-2xl, .rounded-3xl) {
   border-radius: var(--r-float);
 }
+
+/* ---------------------------------------------------------------------------------------------------------------
+   One sheet (round 11, A0 P1-06 / P1-07: "one task, one sheet"): with SettingsDesk's `sheet`, the main column is the
+   surface (the paper's own fill, edge, radius and shadow tokens) and its sections lie flat on it, each after the first
+   parted from the one before by a 1px rule fading at both ends, in the section's own side padding. The sections keep
+   their headings, rows, feet and anchors (the directory still scrolls to them).
+   --------------------------------------------------------------------------------------------------------------- */
+.set-desk--sheet > .set-desk__main {
+  position: relative;
+  border: 1px solid var(--sp-edge, var(--line-strong));
+  border-radius: var(--r-struct);
+  background: var(--sp-paper, var(--surface-base));
+  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
+}
+/* The sections flat on the sheet (the theme's paper rules are :root-scoped, hence the :root and the main column here) */
+:root .set-desk--sheet > .set-desk__main .set-sec.paper {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper > *,
+:root .set-desk--sheet > .set-desk__main .set-sec.paper::after {
+  background-color: transparent;
+  box-shadow: none;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper ~ .set-sec.paper {
+  margin-top: 0;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper::before {
+  content: none;
+}
+:root .set-desk--sheet > .set-desk__main .set-sec.paper ~ .set-sec.paper::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--set-pad-x, 28px) auto;
+  z-index: 0;
+  height: 1px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent);
+  pointer-events: none;
+}
+/* Nothing in a list on the sheet: one quiet line where the rows would start, not a dashed box of its own */
+:root .set-desk--sheet > .set-desk__main .set-empty {
+  padding: 2px 0 8px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+}
+

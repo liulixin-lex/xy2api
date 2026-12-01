@@ -1,19 +1,18 @@
 <template>
   <div class="plaza">
-    <!-- 页头(独立形态下展示标题;后台形态 AppHeader 已有页面标题) -->
-    <header v-if="!embedded" class="plaza__head">
-      <h1 class="plaza__title">{{ t('modelPlaza.title') }}</h1>
-      <!-- 未登录:专属分组与倍率的提示收进 ⓘ -->
-      <UiHint v-if="!isAuthenticated" :text="t('modelPlaza.anonymousHint')" />
+    <!-- 页头(独立形态下展示标题;后台形态 AppHeader 已有页面标题),管理员配置的价格说明(Markdown)紧接在标题下,
+         作为页头的一段导语,不再单独占一张纸(第十一轮:一行字配一张高卡,把标题、筛选和结果隔成了几块) -->
+    <header v-if="!embedded || descriptionHtml" class="plaza__head">
+      <div v-if="!embedded" class="plaza__title-row">
+        <h1 class="plaza__title">{{ t('modelPlaza.title') }}</h1>
+        <!-- 未登录:专属分组与倍率的提示收进 ⓘ -->
+        <UiHint v-if="!isAuthenticated" :text="t('modelPlaza.anonymousHint')" />
+      </div>
+      <div v-if="descriptionHtml" class="plaza__lead pub-prose plaza-description" data-testid="plaza-description" v-html="descriptionHtml"></div>
     </header>
 
-    <!-- 全局价格说明(管理员配置,Markdown) -->
-    <section v-if="descriptionHtml" class="paper plaza__note">
-      <div class="plaza__note-body pub-prose plaza-description" v-html="descriptionHtml"></div>
-    </section>
-
     <!-- 加载/错误/空 -->
-    <section v-if="loading" class="paper plaza__state" role="status" :aria-label="t('common.loading')">
+    <section v-if="loading" class="paper plaza__state plaza__state--busy" role="status" :aria-label="t('common.loading')">
       <div class="plaza__state-body"><span class="plaza__busy" aria-hidden="true"><i></i></span></div>
     </section>
     <section v-else-if="error" class="paper plaza__state">
@@ -140,12 +139,22 @@ const filteredGroups = computed(() => {
 
 <style scoped>
 /* The model plaza: a heading in the air, the filter rows, then one sheet of the app's paper per group */
+/* One rhythm down the page (round 11): the heading and its lead, 16px to the filters (a toolbar to its content), 20px
+   to the first group and between groups (one sheet per group). */
 .plaza { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
-.plaza__head { display: flex; align-items: center; gap: 10px; padding-top: 8px; }
+.plaza__head { display: grid; gap: 6px; padding-top: 8px; min-width: 0; margin-bottom: -4px; }
+.plaza__title-row { display: flex; align-items: center; gap: 10px; }
 .plaza__title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); }
-.plaza__note-body { padding: 20px 24px; max-width: none; font-size: var(--fs-ui); }
+/* The admin's note under the heading: body text in the secondary ink at a reading measure, its own paragraphs' margins
+   kept inside (pub-prose), none above the first or under the last. */
+.plaza__lead { max-width: 78ch; font-size: var(--fs-ui); color: var(--ink-2); }
+.plaza__lead > :first-child { margin-top: 0; }
+.plaza__lead > :last-child { margin-bottom: 0; }
 .plaza__groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .plaza__state-body { position: relative; min-height: 200px; display: grid; place-items: center; padding: 40px 24px; }
+/* While the plaza loads its sheet takes the screen's height, so the footer is not first drawn high and then pushed
+   down when the groups arrive (round 11: a 836px shift at 1440). */
+.plaza__state--busy .plaza__state-body { min-height: max(200px, calc(100dvh - 120px)); }
 .plaza__msg { margin: 0; font-size: var(--fs-ui); color: var(--ink-3); text-align: center; }
 .plaza__msg--err { color: var(--err-ink); }
 .plaza__busy { position: absolute; left: 0; right: 0; top: 0; height: 2px; overflow: hidden; }

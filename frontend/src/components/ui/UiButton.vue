@@ -18,7 +18,7 @@
 /*
  * The redesign's button (style.css .btn, fx-liquid.css): primary is an ink drop, secondary clear glass without a
  * border, ghost text on hover glass, danger the error ink. With `icon-only` the label becomes its accessible name
- * and tip.
+ * and tip. A press sinks it to .98 and lets it spring back (utils/interactionSpring.ts, one listener for all buttons).
  */
 import Icon from '@/components/icons/Icon.vue'
 import type { IconName } from './types'

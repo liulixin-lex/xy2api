@@ -265,3 +265,94 @@ describe('overlay focus rules', () => {
     expect(document.activeElement).toBe(other)
   })
 })
+
+// Round 11 (M): turning the page inert restyles all of it (~200ms with 4x CPU on a 10k-element page). With motion the
+// page turns inert once the layer's entrance has played; without, at once; it always stops being inert at once.
+describe('the page under a modal layer', () => {
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+  afterEach(() => {
+    delete proto.animate
+    delete document.documentElement.dataset.motion
+  })
+
+  it('turns inert once the entrance has played when things animate, and at once when the layer goes', async () => {
+    const { PAGE_INERT_DELAY_MS } = await import('../overlayStack')
+    vi.useFakeTimers()
+    proto.animate = () => ({ cancel() {} })
+    document.documentElement.dataset.motion = 'full'
+    const app = page()
+    const dialog = layer('dialog')
+    dialog.open()
+    expect(document.body.classList.contains('modal-open')).toBe(true)
+    expect(app.inert).toBeFalsy()
+    vi.advanceTimersByTime(PAGE_INERT_DELAY_MS)
+    expect(app.inert).toBe(true)
+    dialog.close()
+    // released two frames later, once the exit has started
+    vi.advanceTimersToNextFrame()
+    vi.advanceTimersToNextFrame()
+    expect(app.inert).toBe(false)
+
+    // Closed before its entrance was over: the page never turns inert
+    dialog.open()
+    vi.advanceTimersByTime(100)
+    dialog.close()
+    vi.advanceTimersByTime(PAGE_INERT_DELAY_MS)
+    expect(app.inert).toBe(false)
+  })
+
+  it('turns inert at once with reduced motion', () => {
+    proto.animate = () => ({ cancel() {} })
+    document.documentElement.dataset.motion = 'reduce'
+    const app = page()
+    const dialog = layer('dialog')
+    dialog.open()
+    expect(app.inert).toBe(true)
+    dialog.close()
+    expect(app.inert).toBe(false)
+  })
+})
+
+describe('the page under a modal layer · closing', () => {
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+  afterEach(() => {
+    delete proto.animate
+    delete document.documentElement.dataset.motion
+  })
+
+  it('stops being inert two frames after the close, and focus goes back to the opener then', async () => {
+    const { PAGE_INERT_DELAY_MS } = await import('../overlayStack')
+    vi.useFakeTimers()
+    proto.animate = () => ({ cancel() {} })
+    document.documentElement.dataset.motion = 'full'
+    const app = page()
+    // jsdom does not reflect inert to the attribute (Chrome does): what makes the page unfocusable here
+    Object.defineProperty(app, 'inert', {
+      configurable: true,
+      get() {
+        return app.hasAttribute('inert')
+      },
+      set(v: boolean) {
+        app.toggleAttribute('inert', !!v)
+      }
+    })
+    const opener = button(app, 'open')
+    opener.focus()
+    const dialog = layer('dialog')
+    dialog.open()
+    dialog.panel.focus()
+    vi.advanceTimersByTime(PAGE_INERT_DELAY_MS)
+    expect(app.inert).toBe(true)
+    dialog.close()
+    // The exit starts first: the page is still inert, focus still on the leaving panel
+    expect(app.inert).toBe(true)
+    expect(document.activeElement).toBe(dialog.panel)
+    vi.advanceTimersToNextFrame()
+    expect(app.inert).toBe(true)
+    vi.advanceTimersToNextFrame()
+    expect(app.inert).toBe(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(document.activeElement).toBe(opener)
+  })
+})

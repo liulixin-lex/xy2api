@@ -38,8 +38,15 @@
   content: '';
   pointer-events: none;
 }
-.ld-layout .ld-pager {
-  border-top: 1px solid var(--line);
+/* The pager at the paper's foot is its recessed band (Pagination: the paper's lower half-step); the band's tint is the
+   one separation, no rule on top of it (round 11 D2). */
+/* Round 11 D2: from 1024px the pager writes the range in full ("第 1–20 条，共 128 条"), so the tool row does not
+   repeat it as "1–20 / 128" above the table; a list without a pager, and a narrower screen (whose pager says only
+   "第 1/7 页"), keep the tool row's count. */
+@media (min-width: 1024px) {
+  .ld-layout:has(.pager-bar) :is(.ld-tools__range, .pd-tools__range) {
+    display: none;
+  }
 }
 
 /* ---- The table ---- */

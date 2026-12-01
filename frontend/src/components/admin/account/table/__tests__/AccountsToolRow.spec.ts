@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 
@@ -85,6 +87,24 @@ describe('AccountsToolRow', () => {
     await wrapper.setProps({ range: { from: 0, to: 0, total: 0 } })
     expect(wrapper.get('[data-test="accounts-range"]').text()).toBe('0 / 0')
     wrapper.unmount()
+  })
+
+  // Round 11 D1, as the list desk's tool row (D2): no "0 / 0" over an empty list (unseen, its room kept), and from
+  // 1024px no range above a table whose pager writes it in full.
+  it('keeps the empty count unseen and leaves the range to the pager from 1024px', async () => {
+    const wrapper = mountRow()
+    await flushPromises()
+    const range = () => wrapper.get('[data-test="accounts-range"]')
+    expect(range().classes()).not.toContain('is-empty')
+    expect(range().attributes('aria-hidden')).toBeUndefined()
+    await wrapper.setProps({ range: { from: 0, to: 0, total: 0 } })
+    expect(range().classes()).toContain('is-empty')
+    expect(range().attributes('aria-hidden')).toBe('true')
+    wrapper.unmount()
+    const text = readFileSync(resolve(__dirname, '../AccountsToolRow.vue'), 'utf8')
+    const css = [...text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toMatch(/\.acct-tools__range\.is-empty \{\s*visibility: hidden;\s*\}/)
+    expect(css).toMatch(/@media \(min-width: 1024px\) \{\s*\.accounts-layout:has\(\.pager-bar\) \.acct-tools__range \{\s*display: none;\s*\}\s*\}/)
   })
 
   it('loads the group categories and offers their filter in the popover', async () => {

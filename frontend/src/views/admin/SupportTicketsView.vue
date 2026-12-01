@@ -43,12 +43,15 @@
       </template>
     </PageBar>
 
+    <SwapIn>
     <AdminSupportChatInbox v-if="tab === 'chats'" />
     <AdminTicketList v-else ref="listRef" @synced="(at: Date) => (syncedAt = at)" @update:loading="(v: boolean) => (listLoading = v)" />
+    </SwapIn>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 /**
  * 客户服务 for staff (batch 3): the chat inbox and the ticket list, switched in the floating bar (?tab=chats|tickets)
  * with the number waiting on each. The staff's sound and desktop-notification alerts sit at the bar's end as two

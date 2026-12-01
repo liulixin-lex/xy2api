@@ -23,14 +23,50 @@ export function animOK(): boolean {
 export const easeOut = (t: number) => 1 - (1 - t) ** 4
 export const linear = (t: number) => t
 
+/*
+ * The document's duration tokens are read once per motion setting (round 11, M): every chart update asked
+ * getComputedStyle for them, and right after a click (styles dirty) that recalculated the whole page's style first:
+ * 55ms of one tip's click on the user dashboard, from the sparklines' morphs. The tokens only change with
+ * <html data-motion> (reduced motion sets them to 0ms), which is part of the key.
+ */
+const rootTokens = new Map<string, number | null>()
+/**
+ * The site's motion tokens, read together on the first miss of a setting (F1): read one by one, the first chart on the
+ * next page to use another token (the usage page's fade after the dashboard's slow morph) recalculated the page's style
+ * again, right as its data arrived (53ms at 1440).
+ */
+const MOTION_TOKENS = ['--motion-fast', '--motion-base', '--motion-slow', '--motion-fade', '--motion-exit', '--motion-panel', '--motion-roll', '--motion-stagger', '--motion-swap', '--motion-switch']
+
+function parseMs(raw: string): number | null {
+  const v = raw.trim()
+  if (!v) return null
+  const n = parseFloat(v)
+  if (Number.isNaN(n)) return null
+  return v.endsWith('ms') ? n : v.endsWith('s') ? n * 1000 : n
+}
+
+function readMs(el: Element, name: string): number | null {
+  return parseMs(getComputedStyle(el).getPropertyValue(name))
+}
+
 /** A duration token in ms (e.g. --motion-slow), falling back when unset. */
 export function cssMs(name: string, fallback: number, el?: Element | null): number {
   if (typeof getComputedStyle !== 'function' || typeof document === 'undefined') return fallback
-  const v = getComputedStyle(el ?? document.documentElement).getPropertyValue(name).trim()
-  if (!v) return fallback
-  const n = parseFloat(v)
-  if (Number.isNaN(n)) return fallback
-  return v.endsWith('ms') ? n : v.endsWith('s') ? n * 1000 : n
+  if (el) return readMs(el, name) ?? fallback
+  const root = document.documentElement
+  const setting = root.dataset.motion ?? ''
+  const key = `${name}|${setting}`
+  if (!rootTokens.has(key)) {
+    const style = getComputedStyle(root)
+    for (const token of MOTION_TOKENS) rootTokens.set(`${token}|${setting}`, parseMs(style.getPropertyValue(token)))
+    if (!rootTokens.has(key)) rootTokens.set(key, parseMs(style.getPropertyValue(name)))
+  }
+  return rootTokens.get(key) ?? fallback
+}
+
+/** Tests: forget the tokens read so far. */
+export function resetCssMsForTests() {
+  rootTokens.clear()
 }
 
 /**

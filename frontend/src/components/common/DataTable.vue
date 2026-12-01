@@ -3,7 +3,6 @@
     ref="tableWrapperRef"
     class="table-wrapper dt-layout-table"
     :class="{
-      'actions-expanded': actionsExpanded,
       'is-scrollable': isScrollable,
       'dt-builtin-select': selectable
     }"
@@ -15,8 +14,9 @@
     @scroll.passive="onWrapperScroll"
     :aria-busy="loading ? 'true' : undefined"
   >
-    <!-- Reload with rows on screen: a thin bar on the top edge of the table; it takes no layout space. -->
-    <div v-if="refreshing" class="table-progress table-progress--table" aria-hidden="true" data-test="table-progress">
+    <!-- Reload with rows on screen: a thin bar on the top edge of the table; it takes no layout space. Always there and
+         shown or hidden (round 11, G4): inserted before the table, it restyled every row of it (6ms on 100 rows). -->
+    <div v-show="refreshing" class="table-progress table-progress--table" aria-hidden="true" data-test="table-progress">
       <div class="table-progress__bar"></div>
     </div>
     <table class="w-full min-w-max">
@@ -114,7 +114,7 @@
           </template>
         </tr>
       </thead>
-      <tbody class="table-body bg-surface">
+      <tbody ref="bodyRef" class="table-body bg-surface" :style="dimmed ? DIMMED_BODY : undefined">
         <!-- Loading skeleton: only while there is nothing to show yet -->
         <tr v-if="showSkeleton" v-for="i in 5" :key="i" class="table-row-border">
           <td v-if="selectable" :class="['dt-select w-11 min-w-11 px-3 py-4', builtinSelectStickyClass]">
@@ -157,22 +157,20 @@
             </tr>
             <DataTableRow
               v-for="item in windowRows"
-              :key="resolveRowKey(item.row, item.index)"
+              :key="reuseRows ? item.index : resolveRowKey(item.row, item.index)"
               :ref="item.measure ? measureRowComponent : undefined"
               :data-row-id="resolveRowKey(item.row, item.index)"
               :data-index="item.index"
               :row="item.row"
               :index="item.index"
               :columns="columns"
-              :sticky-classes="stickyColumnClasses"
+              :cell-classes="cellClasses"
               :select-class="builtinSelectStickyClass"
-              :padding-class="adaptivePaddingClass"
               :selectable="selectable"
               :selected="selectable && isRowSelected(item.row, item.index)"
               :selection-disabled="!isRowSelectable(item.row)"
               :selection-label="selectable ? getRowSelectionLabel(item.row, item.index) : ''"
               :clickable="clickableRows"
-              :expanded="actionsExpanded"
               :cell-slots="$slots"
               :row-class="rowClass"
               @toggle="toggleRowSelection"
@@ -191,13 +189,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, onMounted, onUnmounted, watch, nextTick, type ComponentPublicInstance } from 'vue'
+import { computed, inject, ref, onMounted, onUnmounted, watch, nextTick, normalizeClass, type ComponentPublicInstance } from 'vue'
 import { useVirtualizer, observeElementRect as observeElementRectDefault, type Virtualizer } from '@tanstack/vue-virtual'
 import { useI18n } from 'vue-i18n'
 import type { Column } from './types'
 import Icon from '@/components/icons/Icon.vue'
 import DataTableRow, { DataTableWindow, type DataTableWindowState } from './DataTableRow'
 import { TABLE_REGION_KEY } from '@/components/layout/tableRegion'
+import { isNewResult } from '@/utils/resultSwap'
+import { motionAllowed } from '@/utils/interactionSpring'
 
 const { t } = useI18n()
 
@@ -218,7 +218,6 @@ const onWrapperScroll = () => {
   const next = !!el && el.scrollTop > 0
   if (next !== scrolledY.value) scrolledY.value = next
 }
-const actionsColumnNeedsExpanding = ref(false)
 
 // --- 虚拟滚动「整表空白」根治 ---
 // 根因:本组件根 .table-wrapper 为 flex:1 / min-h-0,高度由父级 flex 链决定。@tanstack 虚拟化器
@@ -303,57 +302,6 @@ const checkScrollable = () => {
   }
 }
 
-// 检查操作列是否需要展开
-const checkActionsColumnWidth = () => {
-  if (!props.expandableActions) {
-    actionsColumnNeedsExpanding.value = false
-    actionsExpanded.value = false
-    return
-  }
-  if (!tableWrapperRef.value) return
-
-  // 查找第一行的操作列单元格
-  const firstActionCell = tableWrapperRef.value.querySelector('tbody tr:first-child td:last-child')
-  if (!firstActionCell) return
-
-  // 查找操作列内容的容器div
-  const actionsContainer = firstActionCell.querySelector('div')
-  if (!actionsContainer) return
-
-  // 临时展开以测量完整宽度
-  const wasExpanded = actionsExpanded.value
-  actionsExpanded.value = true
-
-  // 等待DOM更新
-  nextTick(() => {
-    // 测量所有按钮的总宽度
-    const actionItems = actionsContainer.querySelectorAll('button, a, [role="button"]')
-    if (actionItems.length <= 2) {
-      actionsColumnNeedsExpanding.value = false
-      actionsExpanded.value = wasExpanded
-      return
-    }
-
-    // 计算所有按钮的总宽度（包括gap）
-    let totalWidth = 0
-    actionItems.forEach((item, index) => {
-      totalWidth += (item as HTMLElement).offsetWidth
-      if (index < actionItems.length - 1) {
-        totalWidth += 4 // gap-1 = 4px
-      }
-    })
-
-    // 获取单元格可用宽度（减去padding）
-    const cellWidth = (firstActionCell as HTMLElement).clientWidth - 32 // 减去左右padding
-
-    // 如果总宽度超过可用宽度，需要展开功能
-    actionsColumnNeedsExpanding.value = totalWidth > cellWidth
-
-    // 恢复原来的展开状态
-    actionsExpanded.value = wasExpanded
-  })
-}
-
 // 监听尺寸变化
 let resizeObserver: ResizeObserver | null = null
 let resizeHandler: (() => void) | null = null
@@ -380,16 +328,12 @@ const measureHead = () => {
 
 const attachTableTracking = () => {
   checkScrollable()
-  checkActionsColumnWidth()
   measureHead()
   if (tableWrapperRef.value && typeof ResizeObserver !== 'undefined') {
     const wrapper = tableWrapperRef.value
     const head = wrapper.querySelector(':scope > table > thead')
     resizeObserver = new ResizeObserver((entries) => {
       checkScrollable()
-      // Only the wrapper's own size changes the room of the actions column; a change of the table alone just
-      // re-checks the sideways scroll (spec 7g-4).
-      if (entries.some((entry) => entry.target === wrapper)) checkActionsColumnWidth()
       if (head && entries.some((entry) => entry.target === head)) measureHead()
     })
     resizeObserver.observe(wrapper)
@@ -403,7 +347,6 @@ const attachTableTracking = () => {
     // 降级方案：不支持 ResizeObserver 时使用 window resize
     resizeHandler = () => {
       checkScrollable()
-      checkActionsColumnWidth()
       measureHead()
     }
     window.addEventListener('resize', resizeHandler)
@@ -425,8 +368,12 @@ interface Props {
   loading?: boolean
   stickyFirstColumn?: boolean
   stickyActionsColumn?: boolean
+  /**
+   * Kept for the pages that still pass them; they change nothing. The table used to open its actions column for a
+   * measure on every resize and close it again (two renders of every row, round 11 F1), and nothing read the result.
+   */
   expandableActions?: boolean
-  actionsCount?: number // 操作按钮总数，用于判断是否需要展开功能
+  actionsCount?: number
   rowKey?: string | ((row: any) => string | number)
   /**
    * Default sort configuration (only applied when there is no persisted sort state)
@@ -481,6 +428,20 @@ interface Props {
    * parent and re-renders every row.
    */
   rowClass?: (row: any, index: number) => unknown
+  /**
+   * The rows on screen are about to be replaced (a live page's new page, sort or filter on its way): the body dims as a
+   * whole, one inline opacity (round 11, F1). Not a class on the rows or an ancestor: either restyled every cell, and a
+   * flag read in each row's render re-rendered every row.
+   */
+  dimmed?: boolean
+  /**
+   * Rows are kept by their place, not their record (round 11, G4): a sort or a new page writes the new records into the
+   * rows already there instead of unmounting every row and mounting new ones (a page of 100 usage records: 80–110ms
+   * of mounting and laying out from scratch). Only for a read-only table whose cells follow their props: no row
+   * selection, no state of their own. A row that takes another record gives up the focus it holds (as a replaced row
+   * would), and a layer opened from it returns focus to its record's row (utils/overlayStack, data-row-id).
+   */
+  reuseRows?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -488,7 +449,6 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   stickyFirstColumn: true,
   stickyActionsColumn: true,
-  expandableActions: true,
   defaultSortOrder: 'asc',
   serverSideSort: false,
   selectable: false,
@@ -502,15 +462,38 @@ const props = withDefaults(defineProps<Props>(), {
 const tableRegion = inject(TABLE_REGION_KEY, null)
 const windowedHere = computed(() => tableRegion?.value === true)
 
+const DIMMED_BODY = { opacity: 0.6 }
+
 // A reload keeps the rows it already has (same DOM nodes, same scroll position) and shows a thin progress bar; the
 // skeleton is only for a load with nothing on screen yet. The table stays clickable throughout (no inert).
 const hasRows = computed(() => (props.data?.length ?? 0) > 0)
 const showSkeleton = computed(() => props.loading && !hasRows.value)
 const refreshing = computed(() => props.loading && hasRows.value)
 
+// The swap (round 11, S-08 / S-20): when the rows that arrive are a new result (another page, filter or order) the
+// body fades in from .5 over 180ms, once, as a block; rows refreshed in place, or one coming in or going, change only
+// themselves. Opacity only (the rows are laid out at once, the scroll position and the bars stay put).
+const bodyRef = ref<HTMLElement | null>(null)
+let shownKeys: string[] = []
+const keysOf = (rows: readonly any[] | null | undefined) => (rows ?? []).map((row, i) => String(resolveRowKey(row, i)))
+onMounted(() => {
+  shownKeys = keysOf(props.data)
+})
+watch(
+  () => props.data,
+  (rows) => {
+    const keys = keysOf(rows)
+    const before = shownKeys
+    shownKeys = keys
+    const body = bodyRef.value
+    if (!body || !isNewResult(before, keys) || !motionAllowed() || typeof body.animate !== 'function') return
+    body.animate([{ opacity: 0.5 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+  },
+  { flush: 'post' }
+)
+
 const sortKey = ref<string>('')
 const sortOrder = ref<'asc' | 'desc'>('asc')
-const actionsExpanded = ref(false)
 
 type PersistedSortState = {
   key: string
@@ -693,11 +676,10 @@ const observeFrozenCells = () => {
   row?.querySelectorAll('.sticky-col-left, .sticky-col-left-first, .sticky-col-left-second, .sticky-col-right').forEach((th) => resizeObserver?.observe(th))
 }
 
-// The table's size tracking (sideways scroll, the actions column's room), from its first render.
+// The table's size tracking (sideways scroll, the frozen edges, the header's height), from its first render.
 onMounted(attachTableTracking)
 
 // 数据/列变化时重新检查滚动状态
-// 注意：不能监听 actionsExpanded，因为 checkActionsColumnWidth 会临时修改它，会导致无限循环
 // The sideways scroll is read in the ResizeObserver's callback only (after layout, no forced reflow): new rows or
 // columns resize the table, and newly observed frozen cells report at once. Reading scrollWidth here, right after the
 // rows change, made a full-page table lay out twice per filter switch.
@@ -707,16 +689,9 @@ watch(
     await nextTick()
     if (resizeObserver) observeFrozenCells()
     else checkScrollable()
-    checkActionsColumnWidth()
   },
   { flush: 'post' }
 )
-
-// 单独监听展开状态变化，只更新滚动状态
-watch(actionsExpanded, async () => {
-  await nextTick()
-  if (!resizeObserver) checkScrollable()
-})
 
 const handleSort = (key: string) => {
   scrollToTop()
@@ -1005,6 +980,23 @@ const renderRows = computed<Array<{ index: number; row: any; measure: boolean }>
 /** Read by the window of rows in its own render, so only it follows the scroll (one stable function for its prop). */
 const windowSource = (): DataTableWindowState => ({ rows: renderRows.value, top: virtualPaddingTop.value, bottom: virtualPaddingBottom.value })
 
+// Reused rows (reuseRows): before the rows are patched, focus inside a row that is about to show another record is
+// let go, as a replaced row's would be: it never stays on a control that now belongs to a different record.
+watch(
+  () => (props.reuseRows ? sortedData.value : null),
+  (rows) => {
+    const body = bodyRef.value
+    const active = typeof document === 'undefined' ? null : document.activeElement
+    if (!rows || !body || !(active instanceof HTMLElement) || !body.contains(active)) return
+    const tr = active.closest<HTMLElement>('tr[data-index]')
+    if (!tr || !body.contains(tr)) return
+    const index = Number(tr.dataset.index)
+    const next = rows[index]
+    if (next == null || String(resolveRowKey(next, index)) !== tr.dataset.rowId) active.blur()
+  },
+  { flush: 'pre' }
+)
+
 
 const hasSelectColumn = computed(() => {
   return props.columns.length > 0 && props.columns[0].key === 'select'
@@ -1065,6 +1057,12 @@ const getAdaptivePaddingClass = () => {
 // 传给行组件的派生值保持引用稳定，避免滚动时整窗口的行因 props 变化而重渲染
 const adaptivePaddingClass = computed(() => getAdaptivePaddingClass())
 const stickyColumnClasses = computed(() => props.columns.map((column, index) => getStickyColumnClass(column, index)))
+/** A body cell's classes per column, joined here once: a row renders them as they are. */
+const cellClasses = computed(() =>
+  props.columns.map((column, index) =>
+    normalizeClass(['whitespace-nowrap py-4 text-sm text-fg-primary', adaptivePaddingClass.value, stickyColumnClasses.value[index], column.class])
+  )
+)
 
 // Init + keep the sort consistent with the current columns (a sort the table owns)
 /** The page owns the sort: the headers follow it, whatever columns are shown. */
@@ -1154,8 +1152,8 @@ defineExpose({
 }
 
 /* 表头容器，确保在滚动时覆盖表体内容。颜色全部来自 styles/tokens.css 与 theme/ 的令牌。
-   表头没有灰底：静止时透明，落在纸上；表体滚过它时（is-scrolled-y）换成实心的纸面色，盖住滚过去的行。用实色而不是
-   原型的 95%：真实表格的格子密，5% 的透出会在固定列下面留一层看得见的残字；纸本身 80% 叠在天光上，和实色几乎看不出差别 */
+   第十一轮 C2（参考图二「白底、浅表头」）：表头格铺一层实心的浅表头色 --color-bg-header（比白色的行略深的中性浅灰），
+   静止和表体滚过它时（is-scrolled-y）都是这一色，实色盖住滚过去的行；固定列的表头格同色。行仍是白底，不画斑马纹 */
 .table-wrapper {
   --dt-solid: var(--surface-base);
   --dt-line: var(--color-line-row);
@@ -1227,6 +1225,7 @@ defineExpose({
   color: var(--ink-3);
   text-transform: none;
   letter-spacing: var(--tp-track-cjk, .02em);
+  background-color: var(--color-bg-header);
   background-image: linear-gradient(var(--dt-line-head), var(--dt-line-head));
   background-position: left bottom;
   background-size: 100% 1px;
@@ -1239,7 +1238,16 @@ defineExpose({
   background-image: linear-gradient(270deg, transparent 0, transparent 12px, var(--dt-line-head) 40px);
 }
 .table-wrapper .table-header.is-scrolled-y .sticky-header-cell {
-  background-color: var(--dt-solid);
+  background-color: var(--color-bg-header);
+}
+/* Inside the header the solid fill is the header band: the pages' own stuck-header rules (desk/list/listDesk.css, the
+   accounts page) paint var(--dt-solid) on the header cells, and the 9px strip they draw above the header (::before)
+   stays the paper, as the air it fills is. */
+.table-wrapper .sticky-header-cell {
+  --dt-solid: var(--color-bg-header);
+}
+.table-wrapper .sticky-header-cell::before {
+  --dt-solid: var(--surface-base);
 }
 
 /* Sticky 列基础样式（表体单元格由 DataTableRow 渲染，需 :deep 才能命中） */
@@ -1277,9 +1285,11 @@ defineExpose({
 .table-wrapper :deep(tbody .sticky-col) {
   background-color: transparent;
 }
-.table-wrapper.is-scrollable :deep(tbody .sticky-col),
-.table-wrapper.is-scrollable .sticky-header-cell.sticky-col {
+.table-wrapper.is-scrollable :deep(tbody .sticky-col) {
   background-color: var(--dt-solid);
+}
+.table-wrapper.is-scrollable .sticky-header-cell.sticky-col {
+  background-color: var(--color-bg-header);
 }
 
 /* hover 状态保持 */
@@ -1298,14 +1308,28 @@ defineExpose({
   background-color: var(--color-bg-selected-hover);
 }
 
-/* 固定列的分隔线只在确实可以横向滚动时显示（规格 7b）：靠滚动区一侧 1px，表头与表体连成一条 */
-.is-scrollable :deep(.sticky-col-left),
-.is-scrollable :deep(.sticky-col-left-second) {
-  box-shadow: inset -1px 0 0 var(--color-line-row);
+/* Frozen columns while the table can scroll sideways (spec 7b): no rule on their edge (a table keeps its horizontal
+   lines only), a soft shade off it over the cells that pass under, header and body in one (round 11 F2: the round-10
+   accounts shade, now every table's). The frozen cells are solid then, so nothing shows through them. ::after, as the
+   phone's touch strip on the actions column is its ::before. */
+.is-scrollable :deep(.sticky-col-left)::after,
+.is-scrollable :deep(.sticky-col-left-second)::after,
+.is-scrollable :deep(.sticky-col-right)::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  content: '';
+  pointer-events: none;
 }
-
-.is-scrollable :deep(.sticky-col-right) {
-  box-shadow: inset 1px 0 0 var(--color-line-row);
+.is-scrollable :deep(.sticky-col-left)::after,
+.is-scrollable :deep(.sticky-col-left-second)::after {
+  left: 100%;
+  background: linear-gradient(90deg, var(--dt-freeze-shade), transparent);
+}
+.is-scrollable :deep(.sticky-col-right)::after {
+  right: 100%;
+  background: linear-gradient(270deg, var(--dt-freeze-shade), transparent);
 }
 /* The scroll area itself takes keyboard focus while it scrolls sideways (scrollLabel): its ring is drawn inside. */
 .table-wrapper:focus-visible {
@@ -1410,7 +1434,7 @@ defineExpose({
 }
 /* Touch on a phone: the frozen right column starts with an 8px opaque strip that takes a tap, so a control scrolled
    half under it (an account's scheduling switch) stays 8px clear of "⋯" and a tap beside "⋯" cannot reach it
-   (step 2 acceptance, plan item 17). The strip carries the column's edge line. */
+   (step 2 acceptance, plan item 17). The column's shade starts past the strip. */
 @media (max-width: 767px) and (pointer: coarse) {
   .dt-layout-table :deep(.sticky-col-right)::before {
     position: absolute;
@@ -1421,11 +1445,8 @@ defineExpose({
     background: inherit;
     content: '';
   }
-  .is-scrollable :deep(.sticky-col-right) {
-    box-shadow: none;
-  }
-  .is-scrollable :deep(.sticky-col-right)::before {
-    box-shadow: inset 1px 0 0 var(--color-line-row);
+  .is-scrollable :deep(.sticky-col-right)::after {
+    right: calc(100% + 8px);
   }
 }
 /* Touch (pointer: coarse): rows at least 48px, the header 40px, a check box's hit area 40px (the box itself keeps
@@ -1481,6 +1502,15 @@ defineExpose({
 </style>
 
 <style>
+/* The frozen columns' edge shade per theme (round 10 strengths: light .1, dark .34 of the theme's shade colour). Unscoped
+   so the dark value is a whole selector, a class stronger than the light one. */
+.table-wrapper {
+  --dt-freeze-shade: rgba(var(--shade), 0.1);
+}
+:root.dark .table-wrapper {
+  --dt-freeze-shade: rgba(var(--shade), 0.34);
+}
+
 /* ==========================================================================
    终极悬浮滚动条防丢器 (Sledgehammer Override)
    绕过 style.css 中 `* { scrollbar-color: transparent }` 的全局悬停隐身诅咒！

@@ -15,13 +15,6 @@
 }
 
 /* ---------------------------------------------------------------------
-   Pages without a metric (accounts, ops and every page but the dashboard and usage): the plain sky's light behind the
-   band, never Token green; the sticky fog takes the same light. The prototype wrote this for its two such pages.
-   --------------------------------------------------------------------- */
-:root[data-material="halo"] .app-bg:not([data-metric]) .bg-2::before { --hc: var(--halo-day); }
-:root[data-fx~="space"] .bars:not([data-metric])::before { --sp-fog-hc: var(--halo-day, var(--halo-request)); }
-
-/* ---------------------------------------------------------------------
    Main column
    --------------------------------------------------------------------- */
 .main-col { padding-bottom: var(--shell-bottom); }
@@ -32,8 +25,8 @@
    every other screen, so nothing else moves). The phone shell keeps its own (phone.css). */
 :root { --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); }
 .sidebar { left: var(--safe-l); }
-.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); --fog-x: calc(var(--sidebar-w) + var(--safe-l)); }
-:root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); --fog-x: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }
+.main-col { margin-left: calc(var(--sidebar-w) + var(--safe-l)); padding-right: calc(var(--gutter) + var(--safe-r)); }
+:root.sidebar-collapsed .main-col { margin-left: calc(var(--sidebar-w-collapsed) + var(--safe-l)); }
 
 /* ---------------------------------------------------------------------
    Sidebar: the site's own logo and name, the version badge, entry badges, the personal section
@@ -101,7 +94,7 @@
   /* Over the page the drawer is solid: the space layer's see-through sidebar (fx-space §5) is for beside the page. */
   :root[data-fx~="space"][data-material] .sidebar { background: var(--surface-elevated); box-shadow: var(--drawer-shadow); }
   .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: var(--scrim); }
-  .main-col { margin-left: 0; padding-left: calc(var(--gutter) + var(--safe-l)); --fog-x: var(--safe-l); }
+  .main-col { margin-left: 0; padding-left: calc(var(--gutter) + var(--safe-l)); }
 }
 
 /* ---------------------------------------------------------------------
@@ -193,40 +186,21 @@
 }
 
 /* ---------------------------------------------------------------------
-   The pop's glass for the app's own panels (Select, .dropdown): the same water glass as .pop
-   (fx-liquid.css §5) without its open and close states, which those panels animate themselves. Solid with reduced
-   transparency. One backdrop-filter each, open one at a time.
+   The app's own panels (Select, .dropdown) and the notification queue (Toast.vue): the pop's material, solid (round 11:
+   a floating layer is a solid sheet with a fine edge and one soft shadow; no frost, so they add no backdrop-filter).
    --------------------------------------------------------------------- */
 .xy-glass-pop, .dropdown {
   background: var(--surface-elevated);
   border: 0;
   border-radius: var(--r-float);
-  box-shadow: var(--pop-shadow);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--pop-shadow);
 }
-:root[data-fx~="liquid"]:not([data-transparency="reduce"]) :is(.xy-glass-pop, .dropdown) {
-  --fx-a: 64%;
-  --fx-a-edge: 50%;
-  background:
-    radial-gradient(90% 60% at 14% -20%, var(--fx-sheen) 0%, transparent 62%),
-    linear-gradient(180deg, color-mix(in oklab, var(--fx-tint) var(--fx-a-edge), transparent) 0%, color-mix(in oklab, var(--fx-tint) var(--fx-a), transparent) 14%);
-  -webkit-backdrop-filter: blur(20px) saturate(var(--fx-sat)) brightness(var(--fx-bright));
-  backdrop-filter: blur(20px) saturate(var(--fx-sat)) brightness(var(--fx-bright));
-  box-shadow: var(--fx-drop-stuck);
-}
-:root[data-fx~="liquid"][data-theme="dark"]:not([data-transparency="reduce"]) :is(.xy-glass-pop, .dropdown) { --fx-a: 72%; --fx-a-edge: 56%; }
-:root[data-fx~="liquid"][data-transparency="reduce"] :is(.xy-glass-pop, .dropdown) { box-shadow: var(--fx-drop-stuck); }
 /* Rows inside: a faint ink wash under the pointer or the keyboard, the chosen one in the accent's ink. */
 .xy-glass-pop { --pop-row-hover: color-mix(in oklab, var(--ink-1) 6%, transparent); --pop-row-on: color-mix(in oklab, var(--accent) 10%, transparent); }
-/* The notification queue (Toast.vue): the pop's look, solid. The screen's backdrop-filter budget is four (the two bars,
-   the fog band and one open pop), and toasts stack up beside an open pop: however many there are, they add none. */
 .xy-toast-pane {
   background: var(--surface-elevated);
   border-radius: var(--r-float);
-  box-shadow: var(--pop-shadow);
-}
-:root[data-fx~="liquid"] .xy-toast-pane {
-  background: radial-gradient(90% 60% at 14% -20%, var(--fx-sheen) 0%, transparent 62%), var(--fx-tint);
-  box-shadow: var(--fx-drop-stuck);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--pop-shadow);
 }
 
 /* ---------------------------------------------------------------------

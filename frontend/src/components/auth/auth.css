@@ -208,26 +208,12 @@
 .au-docs__title { flex: 1 1 auto; min-width: 0; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
 .au-docs__go { color: var(--ink-3); flex: none; }
 
-/* The dialogs of this family (two-step code, step-up): the app's dialog material, solid with a soft lit edge, on the
-   ambient-tinted mist; no backdrop-filter. */
+/* The dialogs of this family (two-step code, step-up): the app's dialog material (round 11): a solid sheet with a fine
+   edge and one soft shadow, on the neutral scrim; no backdrop-filter. */
 .au-scrim { position: fixed; inset: 0; background: var(--scrim); }
-:root[data-fx~="liquid"] .au-scrim { background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 80%, var(--fx-amb, var(--accent))) 14%, transparent); }
-:root[data-fx~="liquid"][data-theme="dark"] .au-scrim { background: color-mix(in oklab, color-mix(in oklab, rgb(var(--shade)) 88%, var(--fx-amb, var(--accent))) 58%, transparent); }
 .au-dialog {
   position: relative; width: 100%; max-width: 420px; padding: 32px 32px 28px; border-radius: var(--r-float);
-  background: var(--surface-elevated); box-shadow: var(--pop-shadow); outline: none;
-}
-:root[data-fx~="liquid"] .au-dialog {
-  box-shadow:
-    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light, var(--surface-base)) 70%, transparent),
-    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light, var(--surface-base)) 70%, transparent),
-    var(--fx-drop-stuck, var(--pop-shadow));
-}
-:root[data-fx~="liquid"][data-theme="dark"] .au-dialog {
-  box-shadow:
-    inset 10px 0 14px -12px color-mix(in oklab, var(--fx-light, var(--surface-base)) 9%, transparent),
-    inset 0 10px 14px -12px color-mix(in oklab, var(--fx-light, var(--surface-base)) 9%, transparent),
-    var(--fx-drop-stuck, var(--pop-shadow));
+  background: var(--surface-elevated); box-shadow: 0 0 0 1px var(--line-strong), var(--pop-shadow); outline: none;
 }
 .au-dialog--wide { max-width: 560px; }
 .au-dialog :is(p, dd, li, label) { text-wrap: pretty; }

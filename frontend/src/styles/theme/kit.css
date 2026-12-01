@@ -10,7 +10,8 @@
 .roll .n { display: inline-flex; }
 .roll__ch { display: inline-block; }
 .digit { display: inline-block; height: 1lh; overflow: hidden; vertical-align: bottom; }
-.digit__strip { display: block; transform: translateY(calc(var(--d, 0) * -10%)); transition: transform var(--motion-roll) var(--ease-out); }
+/* 第十一轮第二波（M）：逐位滚动改走快档弹簧（约 180ms，轻微过冲后停稳，utils/interactionSpring.ts）；不支持 linear() 时退回 400ms ease-out */
+.digit__strip { display: block; transform: translateY(calc(var(--d, 0) * -10%)); transition: transform var(--spring-fast-dur, var(--motion-roll)) var(--spring-fast, var(--ease-out)); }
 .digit__strip > span { display: block; height: 1lh; text-align: center; }
 .roll--instant .digit__strip { transition: none; }
 
@@ -64,7 +65,7 @@
 .tgl::after { content: ""; position: absolute; inset: -6px -4px; }
 .tgl__track { width: 26px; height: 14px; border-radius: var(--r-round); background: var(--ink-4); position: relative; transition: background-color var(--motion-fast); flex: none; }
 .tgl__knob { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--surface-elevated); transition: transform var(--motion-base) var(--ease-move); }
-.tgl[aria-checked="true"] .tgl__track { background: var(--ok); }   /* 第十轮：开着是状态，用成功绿（同账号表的调度开关），不用品牌橘 */
+.tgl[aria-checked="true"] .tgl__track { background: var(--ok); }   /* 第十轮：开着是状态，用成功绿（同账号表的调度开关），不用交互色 */
 .tgl[aria-checked="true"] .tgl__knob { transform: translateX(12px); }
 .tgl[aria-checked="true"] .tgl__label { color: var(--ink-1); }
 .tgl:focus-visible .tgl__track { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -115,7 +116,7 @@
 .overlays { position: relative; z-index: var(--z-pop); }
 .pop {
   position: fixed; z-index: var(--z-pop); min-width: 180px; max-width: min(420px, calc(100vw - 16px));
-  background: var(--surface-elevated); border: 1px solid var(--line); border-radius: var(--r-float);
+  background: var(--surface-elevated); border: 1px solid var(--line-strong); border-radius: var(--r-float);
   box-shadow: var(--pop-shadow); padding: 6px;
   opacity: 0; transform: translateY(-4px);
   transition: opacity var(--motion-exit) var(--ease-in), transform var(--motion-exit) var(--ease-in);
@@ -147,7 +148,7 @@
   position: absolute; top: var(--gutter); right: var(--gutter); bottom: var(--gutter);
   width: min(var(--drawer-w, 560px), calc(100vw - 2 * var(--gutter)));
   display: flex; flex-direction: column; outline: none;
-  background: var(--surface-elevated); border: 1px solid var(--line); border-radius: var(--r-struct);
+  background: var(--surface-elevated); border: 1px solid var(--line-strong); border-radius: var(--r-struct);
   box-shadow: var(--drawer-shadow);
   opacity: 0; transform: translateX(24px);
   transition: opacity var(--motion-exit) var(--ease-in), transform var(--motion-exit) var(--ease-in);
@@ -199,7 +200,7 @@
 }
 .modal-content {
   display: flex; flex-direction: column; width: 100%; max-height: 95vh;
-  background-color: var(--surface-elevated); border-radius: var(--r-dialog); box-shadow: var(--drawer-shadow);
+  background-color: var(--surface-elevated); border-radius: var(--r-dialog); box-shadow: 0 0 0 1px var(--line-strong), var(--drawer-shadow);
 }
 .modal-header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .modal-title { font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-strong); letter-spacing: var(--track-title); color: var(--ink-1); }
@@ -212,19 +213,22 @@
 }
 /* 进出场（时长与缓动见 styles/motion.css）。遮罩的进场时长不短于面板：Vue 以根元素（遮罩）的过渡时长判断结束，遮罩更短
    会提前移除 enter-active，面板动画被截断。 */
-.modal-enter-active { transition: opacity 320ms var(--ease-out-soft); }
-.modal-leave-active { transition: opacity var(--motion-exit) var(--ease-in); }
+/* 第十一轮第二波（M）：面板以标准档弹簧进入（上移 8px、由 .98 放大），快档退出；遮罩 200ms 淡入、140ms 淡出。弹簧由
+   utils/interactionSpring.ts 写在 <html> 上，不支持 linear() 时退回 cubic-bezier。 */
+.modal-enter-active { transition: opacity 240ms var(--ease-out); }
+.modal-leave-active { transition: opacity 150ms var(--ease-in); }
 .modal-enter-from, .modal-leave-to { opacity: 0; }
-.modal-enter-active .modal-content { transition: transform var(--fx-dur-pop, 320ms) var(--fx-ease-pop, var(--ease-out)), opacity var(--motion-base) var(--ease-out-soft); }
-.modal-leave-active .modal-content { transition: transform var(--motion-exit) var(--ease-in), opacity var(--motion-exit) var(--ease-in); }
-.modal-enter-from .modal-content { transform: translate3d(0, 12px, 0) scale(0.97); opacity: 0; }
-.modal-leave-to .modal-content { transform: translate3d(0, 6px, 0) scale(0.985); opacity: 0; }
+.modal-enter-active .modal-content { transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out)), opacity 200ms var(--ease-out); }
+.modal-leave-active .modal-content { transition: transform var(--spring-fast-dur, 150ms) var(--spring-fast, var(--ease-in)), opacity 140ms var(--ease-in); }
+.modal-enter-from .modal-content { transform: translate3d(0, 8px, 0) scale(0.98); opacity: 0; }
+.modal-leave-to .modal-content { transform: translate3d(0, 4px, 0) scale(0.99); opacity: 0; }
 .modal-enter-to .modal-content, .modal-leave-from .modal-content { transform: none; opacity: 1; }
 /* 底部面板（BaseDialog placement="sheet"，手机上的每个对话框）：贴底、整屏宽、只有上角圆（--r-sheet，phone.css），让出 home 指示条；从底边滑上来，
    减少动效时只淡入淡出（motion.css 缩短过渡）。 */
 .modal-overlay--sheet { align-items: flex-end; padding: 0; }
 .modal-content--sheet { width: 100%; max-width: none; max-height: 85dvh; padding-bottom: env(safe-area-inset-bottom); border-bottom-right-radius: 0; border-bottom-left-radius: 0; }
 .modal-enter-from .modal-content--sheet { transform: translate3d(0, 24px, 0); }
+.modal-enter-active .modal-content--sheet { transition: transform var(--spring-soft-dur, 300ms) var(--spring-soft, var(--ease-out)), opacity 200ms var(--ease-out); }
 .modal-leave-to .modal-content--sheet { transform: translate3d(0, 16px, 0); }
 
 /* ---------------------------------------------------------------------

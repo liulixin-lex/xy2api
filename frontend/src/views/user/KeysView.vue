@@ -195,11 +195,12 @@
               <span class="ld-num" :class="{ 'ld-muted': !(value ?? 0) }">{{ value ?? 0 }}</span>
             </template>
 
-            <!-- Charged today over the 30 days; under them the quota's bar when a quota is set. -->
+            <!-- Charged today, then over the 30 days: two labelled lines (round 11, the owner's reference); under them the
+                 quota's bar when a quota is set. -->
             <template #cell-usage="{ row }">
               <div class="ld-c ld-c--end kd-usage">
-                <span class="ld-c__p ld-num" :class="{ 'amt-paid': (usageStats[row.id]?.today_actual_cost ?? 0) > 0 }">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span>
-                <span class="ld-c__s">{{ t('keys.total') }} <span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
+                <span class="kd-usage__line"><span class="kd-usage__k">{{ t('keys.today') }}</span><span class="ld-num" :class="{ 'amt-paid': (usageStats[row.id]?.today_actual_cost ?? 0) > 0 }">{{ money4(usageStats[row.id]?.today_actual_cost) }}</span></span>
+                <span class="kd-usage__line"><span class="kd-usage__k">{{ t('keys.total') }}</span><span class="ld-num">{{ money4(usageStats[row.id]?.total_actual_cost) }}</span></span>
                 <span v-if="row.quota > 0" class="kd-bar" data-test="key-quota">
                   <HBar :value="row.quota_used" :max="row.quota" :warn-at="80" :tone="healthyTone(row.quota_used, row.quota)" :aria-label="t('keys.quota')" />
                   <span class="ld-num">{{ usd(row.quota_used) }} / {{ usd(row.quota) }}</span>
@@ -254,21 +255,23 @@
               <span class="ld-num ld-muted">{{ formatListDateTime(value) }}</span>
             </template>
 
-            <!-- From 768px: use the key, edit, and "⋯" (CC Switch, enable or disable, delete); a phone: "⋯" alone. -->
+            <!-- From 768px: use the key and edit, each its icon over its word (round 11, the owner's reference), then "⋯"
+                 (CC Switch, enable or disable, delete): the rare ones, so the glyph alone with its name in the tip (round 11
+                 D2: the word under "⋯" only repeated it). A phone: "⋯" alone. -->
             <template #cell-actions="{ row }">
-              <div class="ld-ops">
+              <div class="ld-ops" :class="{ 'kd-ops': !phone }">
                 <template v-if="!phone">
-                  <button type="button" class="ld-op" v-tip="t('keys.useKey')" :aria-label="`${t('keys.useKey')} ${row.name}`" data-test="row-use" @click.stop="openUseKeyModal(row)">
-                    <Icon name="terminal" size="sm" />
+                  <button type="button" class="ld-op kd-op" :aria-label="`${t('keys.useKey')} ${row.name}`" data-test="row-use" @click.stop="openUseKeyModal(row)">
+                    <Icon name="terminal" size="sm" /><span class="kd-op__t" aria-hidden="true">{{ t('keys.useKeyShort') }}</span>
                   </button>
-                  <button type="button" class="ld-op" v-tip="t('common.edit')" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click.stop="editKey(row)">
-                    <Icon name="edit" size="sm" />
+                  <button type="button" class="ld-op kd-op" :aria-label="`${t('common.edit')} ${row.name}`" data-test="row-edit" @click.stop="editKey(row)">
+                    <Icon name="edit" size="sm" /><span class="kd-op__t" aria-hidden="true">{{ t('common.edit') }}</span>
                   </button>
                 </template>
                 <button
                   type="button"
                   class="ld-op"
-                  :class="{ 'is-open': rowMenu.id === row.id }"
+                  :class="{ 'is-open': rowMenu.id === row.id, 'kd-op kd-op--glyph': !phone }"
                   v-tip="t('common.more')"
                   :aria-label="`${t('common.more')} ${row.name}`"
                   aria-haspopup="menu"
@@ -1203,7 +1206,10 @@ const ccsImportKey = ref<ApiKey | null>(null)
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
-const publicSettings = ref<PublicSettings | null>(null)
+// Starts from the settings the app already holds (the backend puts them in the page), so the endpoints sit in the
+// toolbar from the first frame instead of arriving with the fresh copy and wrapping the row under the table's top
+// (round 11: 980t load shift); the fresh copy still replaces them.
+const publicSettings = ref<PublicSettings | null>(appStore.cachedPublicSettings ? { ...appStore.cachedPublicSettings } : null)
 const dropdownRef = ref<HTMLElement | null>(null)
 	// A sub-layer of the overlay stack (design spec 0.2): while open, Escape closes it before the layer or page
 	// below, re-renders below keep their hands off its focus, and a dialog opening above closes it.
@@ -1372,12 +1378,18 @@ const filteredGroupOptions = computed(() => {
   })
 })
 
+// Timers that outlive a click; cleared on unmount so none fires after the page has gone.
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+let ccsFocusTimer: ReturnType<typeof setTimeout> | undefined
+
 /** The key's copy button (and the drawer's) answer in place for a moment; no toast. */
 const copyToClipboard = async (text: string, keyId: number) => {
   const success = await clipboardCopy(text)
   if (success) {
     copiedKeyId.value = keyId
-    setTimeout(() => {
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => {
+      copiedTimer = undefined
       if (copiedKeyId.value === keyId) copiedKeyId.value = null
     }, COPY_FEEDBACK_MS)
   }
@@ -1842,7 +1854,9 @@ const executeCcsImport = (row: ApiKey, options: CcSwitchImportOptions) => {
     window.open(deeplink, '_self')
 
     // Check if the protocol handler worked by detecting if we're still focused
-    setTimeout(() => {
+    clearTimeout(ccsFocusTimer)
+    ccsFocusTimer = setTimeout(() => {
+      ccsFocusTimer = undefined
       if (document.hasFocus()) {
         // Still focused means the protocol handler likely failed
         appStore.showError(t('keys.ccSwitchNotInstalled'))
@@ -2032,6 +2046,8 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(autoTimer)
   clearTimeout(searchTimer)
+  clearTimeout(copiedTimer)
+  clearTimeout(ccsFocusTimer)
   document.removeEventListener('click', closeGroupSelector)
   if (resetTimer) clearInterval(resetTimer)
 })

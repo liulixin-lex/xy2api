@@ -308,7 +308,7 @@ describe('DataTable below 1024px', () => {
     const before = wrapper.get('tbody tr[data-row-id="1"]').element
     await wrapper.setProps({ loading: true })
     expect(wrapper.get('tbody tr[data-row-id="1"]').element).toBe(before)
-    expect(wrapper.find('[data-test="table-progress"]').exists()).toBe(true)
+    expect((wrapper.get('[data-test="table-progress"]').element as HTMLElement).style.display).not.toBe('none')
     await wrapper.setProps({ data: [{ id: 1, name: 'row-1 (new)' }, { id: 2, name: 'row-2' }], loading: false })
     expect(wrapper.get('tbody tr[data-row-id="1"]').element).toBe(before)
     expect(wrapper.get('tbody tr[data-row-id="1"]').text()).toContain('row-1 (new)')

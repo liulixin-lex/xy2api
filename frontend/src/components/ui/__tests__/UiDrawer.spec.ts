@@ -259,3 +259,98 @@ describe('UiDrawer · focus trap', () => {
     expect(document.activeElement).toBe(byLabel('nav.nextItem'))
   })
 })
+
+describe('UiDrawer · spring', () => {
+  type Run = { el: Element; frames: Keyframe[]; timing: KeyframeAnimationOptions; anim: { currentTime: number; cancel: () => void; onfinish: null | (() => void) } }
+  let runs: Run[] = []
+  const original = HTMLElement.prototype.animate
+  beforeEach(() => {
+    runs = []
+    html.dataset.motion = 'full'
+    HTMLElement.prototype.animate = function (this: Element, frames: Keyframe[], timing: KeyframeAnimationOptions) {
+      const anim = { currentTime: 0, cancel: vi.fn(), onfinish: null }
+      runs.push({ el: this, frames, timing, anim })
+      return anim
+    } as unknown as HTMLElement['animate']
+  })
+  afterEach(() => {
+    HTMLElement.prototype.animate = original
+  })
+  const xOf = (f: Keyframe) => Number(/translateX\(([-\d.e]+)px\)/.exec(String(f.transform))?.[1])
+
+  it('comes in 16px on the soft spring while it fades in, and leaves on the fast one', async () => {
+    const w = await opened({ title: 'Account' })
+    expect(runs).toHaveLength(1)
+    expect(runs[0].el).toBe(panel())
+    expect(xOf(runs[0].frames[0])).toBe(16)
+    expect(xOf(runs[0].frames.at(-1)!)).toBe(0)
+    expect(runs[0].timing.duration).toBe(310)
+    expect(panel().style.transition).toBe('opacity 180ms ease-out')
+    expect(host()!.classList.contains('is-open')).toBe(true)
+    runs[0].anim.currentTime = 400
+    await w.setProps({ open: false })
+    await settle()
+    expect(runs).toHaveLength(2)
+    expect(xOf(runs[1].frames[0])).toBe(0)
+    expect(xOf(runs[1].frames.at(-1)!)).toBe(16)
+    expect(runs[1].timing.duration).toBe(180)
+    expect(panel().style.transition).toBe('opacity 140ms ease-in')
+    // Unmounted once the spring is done, not on a timer
+    runs[1].anim.onfinish?.()
+    await settle()
+    expect(host()).toBeNull()
+  })
+
+  it('closed mid-way it turns back from where it is, not from the far end', async () => {
+    const w = await opened({ title: 'Account' })
+    runs[0].anim.currentTime = 60
+    await w.setProps({ open: false })
+    await settle()
+    const start = xOf(runs[1].frames[0])
+    expect(start).toBeGreaterThan(0.5)
+    expect(start).toBeLessThan(16)
+    expect(xOf(runs[1].frames.at(-1)!)).toBe(16)
+  })
+
+  it('a sheet the finger flicked shut is left to its spring', async () => {
+    const w = await opened({ title: 'Account' })
+    panel().classList.add('is-dragging')
+    await w.setProps({ open: false })
+    await settle()
+    expect(runs).toHaveLength(1)
+    expect(host()!.classList.contains('is-open')).toBe(false)
+    vi.advanceTimersByTime(190)
+    await settle()
+    expect(host()).toBeNull()
+  })
+})
+
+// F1: a drawer's tabs swapped its body in one frame. A new swap key (the tab) brings the body in as v-swap-in does;
+// nothing when the drawer opens, on the same key, or with reduced motion.
+describe('UiDrawer · tab swap', () => {
+  const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+  afterEach(() => {
+    delete proto.animate
+  })
+
+  it('brings the body in when its swap key changes while open', async () => {
+    html.dataset.motion = 'full'
+    const w = await opened({ swapKey: 'overview' }, { default: '<p>body</p>' })
+    const calls: Element[] = []
+    proto.animate = function (this: Element) {
+      calls.push(this)
+      return { cancel() {}, finished: Promise.resolve(), addEventListener() {}, onfinish: null }
+    }
+    await w.setProps({ swapKey: 'overview' })
+    await settle()
+    expect(calls.filter((el) => el.classList.contains('drawer__body'))).toHaveLength(0)
+    await w.setProps({ swapKey: 'edit' })
+    await settle()
+    expect(calls.filter((el) => el.classList.contains('drawer__body')).length).toBeGreaterThan(0)
+    calls.length = 0
+    html.dataset.motion = 'reduce'
+    await w.setProps({ swapKey: 'overview' })
+    await settle()
+    expect(calls.filter((el) => el.classList.contains('drawer__body'))).toHaveLength(0)
+  })
+})

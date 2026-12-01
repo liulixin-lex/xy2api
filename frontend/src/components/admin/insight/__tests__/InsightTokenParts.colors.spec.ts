@@ -22,19 +22,40 @@ afterEach(() => {
   setTheme('light')
 })
 
-describe('InsightTokenParts colours (review 9 #6)', () => {
-  it.each<Theme>(['light', 'dark'])('%s: each part’s figure in its ramp’s step for the theme, at least 4.5:1 on the paper', async (theme) => {
+const PARTS = ['input', 'output', 'cache_read', 'cache_write', 'hit_rate'] as const
+
+// Round 11 D1 (the lead's C2): one coloured figure in the read-out, the part the chart draws; the rest in ink, and the
+// hit rate (a ratio) in ink even while pressed. The pressed part keeps its ramp's step and reads at 4.5:1 or more.
+describe('InsightTokenParts colours (review 9 #6, round 11 D1)', () => {
+  it.each<Theme>(['light', 'dark'])('%s: no part pressed, every figure in ink', async (theme) => {
     setTheme(theme)
     const w = mount(InsightTokenParts, { props: { row, selected: null }, attachTo: document.body })
     remove = await applyAppStyles({ sfc: [['components/admin/insight/InsightTokenParts.vue', InsightTokenParts]] })
-    const surface = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--surface-base'))
-    for (const button of w.findAll('button')) {
-      const part = button.attributes('data-part')!
-      const figure = button.get('b').element
-      const want = parseColor(getComputedStyle(document.documentElement).getPropertyValue(`--color-${RAMP[part]}-${STEP[theme]}`))
-      const got = textColor(figure)
-      expect(sameColor(got, want), `${part}: ${got} ≠ ${RAMP[part]}-${STEP[theme]} ${want}`).toBe(true)
-      for (const paper of [MEASURED_PAPER[theme], surface]) expect(contrast(got, paper), `${part} on ${paper}`).toBeGreaterThanOrEqual(4.5)
+    const ink = parseColor(getComputedStyle(document.documentElement).getPropertyValue('--ink-1'))
+    for (const button of w.findAll('button')) expect(sameColor(textColor(button.get('b').element), ink), button.attributes('data-part')).toBe(true)
+    w.unmount()
+  })
+
+  it.each<Theme>(['light', 'dark'])('%s: the pressed part alone in its ramp\'s step, at least 4.5:1 on the paper; the hit rate in ink', async (theme) => {
+    setTheme(theme)
+    const w = mount(InsightTokenParts, { props: { row, selected: 'input' }, attachTo: document.body })
+    remove = await applyAppStyles({ sfc: [['components/admin/insight/InsightTokenParts.vue', InsightTokenParts]] })
+    const root = getComputedStyle(document.documentElement)
+    const ink = parseColor(root.getPropertyValue('--ink-1'))
+    const surface = parseColor(root.getPropertyValue('--surface-base'))
+    for (const selected of PARTS) {
+      await w.setProps({ selected })
+      for (const button of w.findAll('button')) {
+        const part = button.attributes('data-part')!
+        const got = textColor(button.get('b').element)
+        if (part === selected && part !== 'hit_rate') {
+          const want = parseColor(root.getPropertyValue(`--color-${RAMP[part]}-${STEP[theme]}`))
+          expect(sameColor(got, want), `${part}: ${got} ≠ ${RAMP[part]}-${STEP[theme]} ${want}`).toBe(true)
+          for (const paper of [MEASURED_PAPER[theme], surface]) expect(contrast(got, paper), `${part} on ${paper}`).toBeGreaterThanOrEqual(4.5)
+        } else {
+          expect(sameColor(got, ink), `${part} with ${selected} pressed: ${got} is not ink`).toBe(true)
+        }
+      }
     }
     w.unmount()
   })

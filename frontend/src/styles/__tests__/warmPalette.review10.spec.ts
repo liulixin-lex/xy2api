@@ -4,10 +4,16 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 /* Round 10 (T1): the owner found the console "颜色过于暗调灰蒙，非常压抑" and asked for warm, bright, high-contrast,
-   saturated colour. The contract the other lanes colour with (批6 共同规格 1): warm neutrals in both themes, a brand
-   orange for interaction (--brand, --brand-ink, --brand-soft, --on-brand), meaning colours at full chroma, words at
-   4.5:1 or more and dots and bars at 3:1 or more on the paper. These read the theme files themselves; the contrast
-   table measured in the browser on the production build is in 设计规划/开发/T1/报告.md. */
+   saturated colour. The contract the other lanes colour with (批6 共同规格 1): a brand orange for interaction (--brand,
+   --brand-ink, --brand-soft, --on-brand), meaning colours at full chroma, words at 4.5:1 or more and dots and bars at
+   3:1 or more on the paper.
+   Round 11 (C2): the owner, with two reference screenshots, 「适当参考这类材质和风格。界面清爽一些。」 The neutrals turn
+   from warm to cool-neutral: white cards on a very light cool grey page, neutral charcoal in dark (no brown); the status
+   colours are brighter, and big figures have their own 3:1 tokens (--ok-display …).
+   Round 11 (C3): 「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色」 — the interaction colour turns from the brand
+   orange to a fresh sky leaning cyan, the warning from amber to a soft coral-orange, slow and degraded become a paler
+   mint (--slow), information moves to cyan, and the dark theme is the cool charcoal of reference three. These read
+   the theme files themselves; the browser-measured tables are in 设计规划/开发/C2/报告.md and C3/报告.md. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const src = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
@@ -57,34 +63,82 @@ const SURFACES = ['--surface-recessed', '--surface-base', '--surface-raised', '-
 const INKS = ['--ink-1', '--ink-2', '--ink-3', '--ink-4']
 const WORDS = ['--ink-1', '--ink-2', '--ink-3', '--brand-ink', '--m-token-ink', '--m-request-ink', '--m-cost-ink', '--m-cache-ink', '--ok-ink', '--warn-ink', '--err-ink', '--info-ink']
 const MARKS = ['--brand', '--m-token', '--m-request', '--m-cost', '--m-cache', '--ok', '--warn', '--err', '--info']
+/** Hues that read as amber, earthy yellow or yellow (oklch): none of the meaning colours may sit here (round 11, C3). */
+const isAmberOrYellow = (h: string) => {
+  const [, C, H] = oklch(h)
+  return C >= 0.06 && H >= 60 && H <= 115
+}
 
 describe.each(Object.entries(themes))('%s theme', (name, css) => {
-  it('the neutrals are warm (hue 45–90 wherever they carry colour, chroma at most .016), not the cold steel of round 9', () => {
+  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .016 in light, .02 in dark): no beige, no brown', () => {
+    // Round 11 (C2) replaces round 10's warm neutrals (hue 45–90): the reference look is white on a faint cool grey;
+    // C3 gives the dark theme the cool charcoal of reference three (chroma about .015 at hue 262).
     for (const t of [...SURFACES, ...INKS]) {
       const [, C, H] = oklch(hex(css, t))
-      expect(C, t).toBeLessThanOrEqual(0.016)
+      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.02 : 0.016)
       if (C >= 0.003) {
-        expect(H, t).toBeGreaterThanOrEqual(45)
-        expect(H, t).toBeLessThanOrEqual(90)
+        expect(H, t).toBeGreaterThanOrEqual(230)
+        expect(H, t).toBeLessThanOrEqual(290)
       }
     }
   })
 
-  it('has the brand orange, and the accent and the primary button are it', () => {
+  it('has a 3:1 token for big figures in each status colour (availability, KPI numbers)', () => {
+    for (const s of ['--ok-display', '--warn-display', '--err-display', '--info-display']) {
+      expect(contrast(hex(css, s), hex(css, '--surface-base')), s).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('has the interaction sky (round 11, C3: sky leaning cyan, no longer the brand orange), and the accent and the primary button are it', () => {
     const [, C, H] = oklch(hex(css, '--brand'))
-    expect(H).toBeGreaterThanOrEqual(40)
-    expect(H).toBeLessThanOrEqual(60)
-    expect(C).toBeGreaterThanOrEqual(0.15)
-    for (const t of ['--brand-ink', '--brand-soft', '--on-brand']) token(css, t)
+    expect(H).toBeGreaterThanOrEqual(218)
+    expect(H).toBeLessThanOrEqual(236)
+    expect(C).toBeGreaterThanOrEqual(0.11)
+    for (const t of ['--brand-ink', '--brand-soft', '--on-brand', '--brand-strong']) token(css, t)
     expect(token(css, '--accent')).toBe('var(--brand)')
     expect(token(css, '--accent-ink')).toBe('var(--brand-ink)')
-    expect(token(css, '--btn-primary-bg')).toBe('var(--brand)')
     expect(token(css, '--btn-primary-ink')).toBe('var(--on-brand)')
     expect(token(css, '--focus-ring')).toBe('var(--brand)')
+    // the button is the sky itself or one step deeper of the same hue (light: white words need the deeper step)
+    expect(hueGap(oklch(hex(css, '--btn-primary-bg'))[2], H)).toBeLessThanOrEqual(4)
   })
 
   it('the primary button reads at 4.5:1 or more', () => {
-    expect(contrast(hex(css, '--on-brand'), hex(css, '--brand'))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(hex(css, '--on-brand'), hex(css, '--btn-primary-bg'))).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the focus ring and the selected outline read at 3:1 or more on the paper and the page', () => {
+    for (const bg of ['--surface-base', '--surface-recessed']) {
+      expect(contrast(hex(css, '--focus-ring'), hex(css, bg)), bg).toBeGreaterThanOrEqual(3)
+      expect(contrast(hex(css, '--brand-ring'), hex(css, bg)), bg).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('has no amber and no earthy yellow among the interaction, status and big-figure colours (round 11, C3)', () => {
+    for (const t of ['--brand', '--brand-ink', '--ok', '--ok-ink', '--slow', '--slow-ink', '--warn', '--warn-ink', '--err', '--err-ink', '--info', '--info-ink', '--ok-display', '--warn-display', '--err-display', '--info-display']) {
+      expect(isAmberOrYellow(hex(css, t)), t).toBe(false)
+    }
+  })
+
+  it('the warning is a soft coral-orange leaning red, kept apart from the error rose; information is cyan, apart from the sky', () => {
+    const warn = oklch(hex(css, '--warn'))[2]
+    const err = oklch(hex(css, '--err'))[2]
+    expect(warn).toBeGreaterThanOrEqual(30)
+    expect(warn).toBeLessThanOrEqual(52)
+    expect(hueGap(warn, err)).toBeGreaterThanOrEqual(24)
+    expect(hueGap(oklch(hex(css, '--info'))[2], oklch(hex(css, '--brand'))[2])).toBeGreaterThanOrEqual(15)
+  })
+
+  it('slow and degraded are a paler mint of the healthy mint (reference three), with words of their own at 4.5:1', () => {
+    const [Lok, , Hok] = oklch(hex(css, '--ok'))
+    const [Lslow, , Hslow] = oklch(hex(css, '--slow'))
+    expect(Lslow).toBeGreaterThan(Lok + 0.05)
+    expect(hueGap(Hslow, Hok)).toBeLessThanOrEqual(12)
+    for (const bg of ['--surface-base', '--surface-recessed']) {
+      expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(4.5)
+    }
+    // the slow words lean a little toward cyan, so a slow pill reads apart from a healthy one (主控 11-30)
+    expect(oklch(hex(css, '--slow-ink'))[2] - oklch(hex(css, '--ok-ink'))[2]).toBeGreaterThanOrEqual(10)
   })
 
   it('every word token reads at 4.5:1 or more on the paper and the page', () => {
@@ -93,15 +147,15 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     }
   })
 
-  it('every dot and bar colour reads at 3:1 or more on the paper', () => {
-    for (const m of MARKS) expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(3)
+  it('every dot and bar colour reads at 3:1 or more on the paper (round 11 C3: the amber exception is gone)', () => {
+    for (const m of MARKS) {
+      expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(3)
+    }
   })
 
-  it('the cost coral and the error rose stand apart from the brand orange', () => {
+  it('the warm colours (cost coral, warning, error) stand well apart from the interaction sky', () => {
     const brand = oklch(hex(css, '--brand'))[2]
-    expect(hueGap(oklch(hex(css, '--m-cost'))[2], brand)).toBeGreaterThanOrEqual(18)
-    expect(hueGap(oklch(hex(css, '--err'))[2], brand)).toBeGreaterThanOrEqual(30)
-    expect(hueGap(oklch(hex(css, '--warn'))[2], brand)).toBeGreaterThanOrEqual(25)
+    for (const t of ['--m-cost', '--err', '--warn']) expect(hueGap(oklch(hex(css, t))[2], brand), t).toBeGreaterThanOrEqual(90)
   })
 
   it('the meaning colours are saturated (round 9 had calmed the dark ones; mean chroma .136 there)', () => {
@@ -113,9 +167,31 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
 })
 
 describe('dark theme', () => {
-  it('is warm charcoal one step brighter than dead black, with ink-3 at 7:1 or more on the paper', () => {
-    expect(oklch(hex(themes.dark, '--surface-recessed'))[0]).toBeGreaterThanOrEqual(0.165)
+  it('is the cool charcoal of reference three (round 11, C3), with ink-3 at 7:1 or more on the paper', () => {
+    // reference three: page oklch(.209 .015 267), card about .245–.257 at .02; round 10's warm charcoal read as brown
+    const [L, C] = oklch(hex(themes.dark, '--surface-recessed'))
+    expect(L).toBeGreaterThanOrEqual(0.19)
+    expect(L).toBeLessThanOrEqual(0.22)
+    expect(C).toBeGreaterThanOrEqual(0.008)
+    for (const t of SURFACES) {
+      const [, c, h] = oklch(hex(themes.dark, t))
+      expect(c, t).toBeLessThanOrEqual(0.02)
+      expect(h, t).toBeGreaterThanOrEqual(245)
+      expect(h, t).toBeLessThanOrEqual(275)
+    }
     expect(contrast(hex(themes.dark, '--ink-3'), hex(themes.dark, '--surface-base'))).toBeGreaterThanOrEqual(7)
+  })
+})
+
+describe('light theme (round 11, C2)', () => {
+  it('lays white cards on a very light cool grey page', () => {
+    expect(hex(themes.light, '--surface-base').toLowerCase()).toBe('#ffffff')
+    const [L, C, H] = oklch(hex(themes.light, '--surface-recessed'))
+    expect(L).toBeGreaterThanOrEqual(0.965)
+    expect(L).toBeLessThanOrEqual(0.98)
+    expect(C).toBeLessThanOrEqual(0.008)
+    expect(H).toBeGreaterThanOrEqual(230)
+    expect(H).toBeLessThanOrEqual(270)
   })
 })
 

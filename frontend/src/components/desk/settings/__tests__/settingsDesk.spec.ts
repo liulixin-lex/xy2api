@@ -189,4 +189,29 @@ describe('SettingsDesk', () => {
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
     w.unmount()
   })
+
+  it('brings the new group in once it is switched to (round 11, A0 M-04)', async () => {
+    document.documentElement.dataset.motion = 'full'
+    const calls: Array<{ el: Element; frames: Keyframe[] }> = []
+    const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+    proto.animate = function (this: Element, frames: Keyframe[]) {
+      calls.push({ el: this, frames })
+      return { cancel() {} }
+    }
+    try {
+      const w = mount(Page, { attachTo: document.body, global: { plugins: [i18n()] } })
+      await flushPromises()
+      expect(calls).toHaveLength(0)
+      await w.findAll('.set-nav__group')[1].trigger('click')
+      await flushPromises()
+      const security = w.get('[data-settings-group="security"]').element
+      expect(calls.map((c) => c.el)).toEqual([security, security])
+      expect(calls[0].frames).toEqual([{ opacity: 0.4 }, { opacity: 1 }])
+      expect(String(calls[1].frames[0].transform)).toContain('6px')
+      w.unmount()
+    } finally {
+      delete proto.animate
+      delete document.documentElement.dataset.motion
+    }
+  })
 })

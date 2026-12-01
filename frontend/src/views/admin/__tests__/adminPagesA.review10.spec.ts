@@ -81,7 +81,26 @@ describe('admin pages A: round 10 layout rules', () => {
     // the viewport query left 1024-1255 (sidebar open, column < 1000px) split into a crushed third
     for (const body of blocks(css, /@media \(max-width: 1023\.98px\)/)) expect(body).not.toMatch(/\.ops-row\s*\{/)
     // the chart heights follow the rows' real column count, not the viewport
-    expect(file('/ops/OpsDashboard.vue')).toMatch(/function stacked\(\)[\s\S]*gridTemplateColumns[\s\S]*function fit\(\) \{\s*if \(stacked\(\)\)/)
+    // (round 11: fit() first waits for the board's first data, then the rows' real column count decides)
+    expect(file('/ops/OpsDashboard.vue')).toMatch(/function stacked\(\)[\s\S]*gridTemplateColumns[\s\S]*function fit\(\) \{[\s\S]{0,300}if \(!hasLoadedOnce\.value\) return\s*if \(stacked\(\)\)/)
+  })
+
+  // Round 11: a health row's key takes its words' baseline (not the empty dot's edge), so it sits on the value's line
+  it('ops: the health keys sit on their values\' baseline', () => {
+    const css = file('/ops/ops.css')
+    expect(css).toMatch(/\.ops-health__k \{ display: inline-flex; align-items: baseline;/)
+    expect(css).toMatch(/\.ops-health__k > \.ops-dot \{ align-self: center; \}/)
+  })
+
+  // Round 11 (load shift): the board opens on the heights its loaded rows usually fit, and the throughput split keeps
+  // its line until the first data, so nothing below them moves when the data lands.
+  it('ops: the first frame holds the loaded layout (no load shift)', () => {
+    const vue = file('/ops/OpsDashboard.vue')
+    expect(vue).toMatch(/STACKED_AT_START \? \{ thr: 232, err: 220, sw: 200 \} : \{ thr: 340, err: 200, sw: 200 \}/)
+    expect(vue).toContain(':pending="!hasLoadedOnce"')
+    const cell = readFileSync(resolve(__dirname, '../ops/components/OpsThroughputCell.vue'), 'utf8')
+    expect(cell).toMatch(/v-if="breakdown\.length \|\| pending"/)
+    expect(file('/ops/ops.css')).toMatch(/\.ops-thr__split\.is-pending \{ min-height: 40px; \}/)
   })
 
   // T8: the phone actions square's padding is the list desk's own rule now (listDesk.css), not each page's.

@@ -1,14 +1,5 @@
-import { Comment, Fragment, defineComponent, h, isVNode, toDisplayString, type PropType, type Slots, type VNode, type VNodeArrayChildren } from 'vue'
+import { defineComponent, h, renderSlot, toDisplayString, type PropType, type Slots, type VNode } from 'vue'
 import type { Column } from './types'
-
-// 与 Vue renderSlot 的回退规则一致：插槽只渲染出注释/空片段时显示默认内容。
-const hasRenderableContent = (nodes: VNodeArrayChildren): boolean =>
-  nodes.some((node) => {
-    if (!isVNode(node)) return node != null && node !== false && node !== ''
-    if (node.type === Comment) return false
-    if (node.type === Fragment && Array.isArray(node.children)) return hasRenderableContent(node.children)
-    return true
-  })
 
 /**
  * 桌面表格的单行。拆成独立组件后，DataTable 因虚拟滚动重渲染时，
@@ -21,16 +12,15 @@ export default defineComponent({
     row: { type: null as unknown as PropType<any>, required: true },
     index: { type: Number, required: true },
     columns: { type: Array as PropType<Column[]>, required: true },
-    stickyClasses: { type: Array as PropType<string[]>, required: true },
+    /** Each column's cell classes, joined once by the table (not per cell and render). */
+    cellClasses: { type: Array as PropType<string[]>, required: true },
     /** The built-in check box cell's frozen classes (the table layout), empty otherwise. */
     selectClass: { type: String, default: '' },
-    paddingClass: { type: String, required: true },
     selectable: { type: Boolean, default: false },
     selected: { type: Boolean, default: false },
     selectionDisabled: { type: Boolean, default: false },
     selectionLabel: { type: String, default: '' },
     clickable: { type: Boolean, default: false },
-    expanded: { type: Boolean, default: false },
     cellSlots: { type: Object as PropType<Slots>, required: true },
     /** Called in this row's render: only rows whose classes change re-render. */
     rowClass: { type: Function as PropType<(row: any, index: number) => unknown>, default: undefined }
@@ -40,14 +30,18 @@ export default defineComponent({
     rowClick: (_row: any) => true
   },
   setup(props, { emit }) {
+    /**
+     * A cell's slot rendered as a template's <slot> is (renderSlot): one block, so a row that takes new values (another
+     * record in a reused row, a live update) patches only the slot's dynamic nodes, not every element of the cell
+     * (round 11, G4). A slot that renders only comments or empty fragments falls back to the value (or its formatter).
+     */
     const renderCell = (column: Column) => {
       const value = props.row[column.key]
-      const slot = props.cellSlots[`cell-${column.key}`]
-      if (slot) {
-        const nodes = slot({ row: props.row, value, expanded: props.expanded })
-        if (hasRenderableContent(nodes)) return nodes
-      }
-      return toDisplayString(column.formatter ? column.formatter(value, props.row) : value)
+      return [
+        renderSlot(props.cellSlots, `cell-${column.key}`, { row: props.row, value }, () => [
+          toDisplayString(column.formatter ? column.formatter(value, props.row) : value)
+        ])
+      ]
     }
 
     return () => {
@@ -76,12 +70,7 @@ export default defineComponent({
             'td',
             {
               key: column.key,
-              class: [
-                'whitespace-nowrap py-4 text-sm text-fg-primary',
-                props.paddingClass,
-                props.stickyClasses[colIndex],
-                column.class
-              ]
+              class: props.cellClasses[colIndex]
             },
             renderCell(column)
           )

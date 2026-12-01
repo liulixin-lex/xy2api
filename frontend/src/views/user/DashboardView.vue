@@ -34,7 +34,7 @@
       </template>
     </PageBar>
 
-    <UiPaper class="dash ud" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="ud-paper">
+    <UiPaper class="dash ud" :class="{ 'is-first': d.loading.first }" :metric="m.token" data-rank-scope :style="{ '--rank-base': m.color }" data-testid="ud-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
       <KpiBand
         class="dash-kpis"
@@ -111,7 +111,9 @@
           <header class="cell-head">
             <h2 class="cell-head__title">{{ t('admin.insight.dash.models.label') }}</h2>
             <span class="cell-head__spacer"></span>
-            <span class="dash-days num" data-testid="ud-models-days">{{ dayText || rangeText }}</span>
+            <!-- Round 11 D2: the range is said once, in the bar; a block names its days only when they differ from it (the
+                 last 24 hours: the whole dates its endpoint reads) -->
+            <span v-if="dayText" class="dash-days num" data-testid="ud-models-days">{{ dayText }}</span>
           </header>
           <FlowList
             v-if="modelRows.length"
@@ -127,12 +129,14 @@
             @more="openModelMore"
           />
           <div v-else-if="!d.loading.first && !d.loading.range" class="empty"><p class="empty__t">{{ t('admin.insight.dash.models.empty') }}</p></div>
+          <!-- First load: the flow's rows held open (the most it shows), so what is under the cell stays put when they arrive -->
+          <div v-else-if="d.loading.first" class="ud-models-hold" aria-hidden="true" data-testid="ud-models-hold"></div>
           <UiMenu v-model:open="restOpen" :anchor="restAnchor" :items="restItems" @select="(item: MenuItem) => goUsage({ model: item.key })" />
         </section>
       </div>
 
       <div class="dash-row dash-row--top" :class="{ 'ud-row--solo': !plats.length }">
-        <UserRecentList :rows="d.recent.value" :range-text="dayText || rangeText" @all="goUsage()" />
+        <UserRecentList :rows="d.recent.value" :range-text="dayText" @all="goUsage()" />
         <UserPlatformPanel v-if="plats.length" :cards="plats" />
       </div>
 
@@ -185,6 +189,7 @@ import UserRecentList from '@/components/user/dashboard/UserRecentList.vue'
 import UserPlatformPanel from '@/components/user/dashboard/UserPlatformPanel.vue'
 import { useUserDashboard } from '@/components/user/dashboard/useUserDashboard'
 import { platformCards } from '@/components/user/dashboard/platformCards'
+import { STAMP_PENDING } from '@/components/user/pagePending'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { isMotionReduced } from '@/composables/useAppearance'
 import { useAuthStore } from '@/stores/auth'
@@ -290,7 +295,6 @@ const customText = computed(() => {
   if (!c) return ''
   return c.start === c.end ? shortDay(c.start) : `${shortDay(c.start)} – ${shortDay(c.end)}`
 })
-const rangeText = computed(() => (d.S.range === 'custom' ? customText.value : t(`admin.insight.range.${d.S.range}`)))
 /*
  * The models, the newest records and "view all" read whole dates (their endpoints take no hours): on the last 24 hours
  * that is yesterday and today, written beside them; the chart and the KPIs are the 24 whole hours (as the admin
@@ -303,7 +307,9 @@ const granOptions = computed(() => [
 ])
 
 /* ---------------- bar ---------------- */
-const stamp = computed(() => (d.generatedAt.value ? { time: hhmm(d.generatedAt.value) ?? '', tip: t('admin.insight.stampTip') } : null))
+// Before the first answer the stamp already holds its place ("--:--"): the bar is laid out once, with the stamp in it,
+// instead of re-flowing (on a narrow screen into more rows) and pushing the page down when the time arrives.
+const stamp = computed(() => ({ time: d.generatedAt.value ? (hhmm(d.generatedAt.value) ?? '') : STAMP_PENDING, tip: t('admin.insight.stampTip') }))
 const auto = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 let dueWhileHidden = false

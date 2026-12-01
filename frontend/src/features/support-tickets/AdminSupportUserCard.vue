@@ -1,5 +1,6 @@
 <template>
-  <section class="paper" data-testid="ticket-user"><div class="sup-user">
+  <!-- A section of the staff's rail sheet (review 11): the rail is the paper, this is one of its parts. -->
+  <div class="td-sec" data-testid="ticket-user"><div class="sup-user">
     <header class="dsec__head sup-user__head">
       <h3 class="dsec__title">{{ t('supportTickets.admin.userInfo') }}</h3>
       <router-link v-if="usage.canView.value" :to="`/admin/usage?user_id=${userId}`" class="sup-user__go" data-testid="support-user-usage">
@@ -38,7 +39,7 @@
       </template>
     </dl>
     <slot />
-  </div></section>
+  </div></div>
 </template>
 
 <script setup lang="ts">

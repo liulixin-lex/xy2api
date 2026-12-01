@@ -2,8 +2,6 @@
   <section class="dash-cell ud-plat" :aria-label="t('dashboard.platformBreakdown')" data-testid="ud-platforms">
     <header class="cell-head">
       <h2 class="cell-head__title">{{ t('dashboard.platformBreakdown') }}</h2>
-      <span class="cell-head__spacer"></span>
-      <span class="dash-days num">{{ t('dashboard.platformCount', { count }) }}</span>
     </header>
     <div class="ud-plat__rows">
       <div
@@ -19,9 +17,9 @@
           <span class="ud-plat__v num">{{ money4(c.total_actual_cost) }}</span>
         </div>
         <div class="ud-plat__meta num">
-          <span>{{ t('userInsight.dash.today') }} <b class="is-paid">{{ money4(c.today_actual_cost) }}</b></span>
-          <span v-if="!c.isOther">{{ t('dashboard.requests') }} <b class="is-req">{{ c.total_requests > 0 ? full(c.total_requests, 'requests') : '—' }}</b></span>
-          <span v-if="!c.isOther">{{ t('dashboard.tokens') }} <b class="is-tok">{{ c.total_tokens > 0 ? compact(c.total_tokens, 'tokens') : '—' }}</b></span>
+          <span>{{ t('userInsight.dash.today') }} <b>{{ money4(c.today_actual_cost) }}</b></span>
+          <span v-if="!c.isOther">{{ t('dashboard.requests') }} <b>{{ c.total_requests > 0 ? full(c.total_requests, 'requests') : '—' }}</b></span>
+          <span v-if="!c.isOther">{{ t('dashboard.tokens') }} <b>{{ c.total_tokens > 0 ? compact(c.total_tokens, 'tokens') : '—' }}</b></span>
         </div>
         <div v-if="!c.isOther && hasAnyLimit(c.quota)" class="ud-quota" data-testid="platform-quota">
           <template v-for="w in QUOTA_WINDOWS" :key="w">
@@ -50,6 +48,8 @@
 /*
  * The user dashboard's platform cell: each platform's all-time charge, today's, its requests and Token, and under it
  * the limits set on it (day, week, month) as bars that turn amber at 75% and red at 95%; a window at 0 is disabled.
+ * A row wears two colours only (round 11 F2): the platform's on its name, the charge's on the total; today's charge,
+ * the requests and the Token under them are in the body ink.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -65,7 +65,6 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const cards = computed(() => props.cards)
-const count = computed(() => cards.value.filter((c) => !c.isOther).length)
 
 const usdFmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const usd = (n: number) => `$${usdFmt.format(Number.isFinite(n) ? n : 0)}`

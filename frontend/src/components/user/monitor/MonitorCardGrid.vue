@@ -11,27 +11,40 @@
       />
     </div>
 
-    <div v-else class="mg-grid">
-      <MonitorCard
-        v-for="item in items"
-        :key="item.id"
-        :item="item"
-        :window="window"
-        :availability-value="resolveAvailability(item)"
-        :countdown-seconds="countdownSeconds"
-        @click="emit('cardClick', item)"
-      />
-    </div>
+    <!-- The channels by provider, in the order the list first names them (the owner's third reference): each a
+         heading (the provider's name in capitals and how many in a small figure block) over its cards. -->
+    <template v-else>
+      <section v-for="g in groups" :key="g.provider" class="mg-sec" :aria-labelledby="`mg-${g.provider}`" data-testid="monitor-provider">
+        <h2 :id="`mg-${g.provider}`" class="mg-head">
+          <span class="mg-head__name">{{ providerLabel(g.provider) }}</span>
+          <span class="mg-head__n"><span aria-hidden="true">{{ g.items.length }}</span><span class="sr-only">{{ t('channelStatus.providerCount', { n: g.items.length }, g.items.length) }}</span></span>
+        </h2>
+        <div class="mg-grid">
+          <MonitorCard
+            v-for="item in g.items"
+            :key="item.id"
+            :item="item"
+            :window="window"
+            :availability-value="resolveAvailability(item)"
+            :countdown-seconds="countdownSeconds"
+            :rate="rates?.[item.group_name] ?? null"
+            @click="emit('cardClick', item)"
+          />
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import './monitorDesk.css'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UserMonitorView, UserMonitorDetail } from '@/api/channelMonitor'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MonitorCard from './MonitorCard.vue'
 import { checkedAvailability } from '@/components/admin/monitor/monitorStatus'
+import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 
 const props = defineProps<{
   items: UserMonitorView[]
@@ -39,6 +52,8 @@ const props = defineProps<{
   countdownSeconds: number
   loading: boolean
   detailCache: Record<number, UserMonitorDetail>
+  /** The user's rate for each of their groups, by group name (a channel's group not among them shows no rate). */
+  rates?: Record<string, number> | null
 }>()
 
 const emit = defineEmits<{
@@ -46,6 +61,18 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { providerLabel } = useChannelMonitorFormat()
+
+/** The channels by provider, providers in the order they first come, channels in the list's own order. */
+const groups = computed(() => {
+  const out: { provider: UserMonitorView['provider']; items: UserMonitorView[] }[] = []
+  for (const item of props.items) {
+    let g = out.find((x) => x.provider === item.provider)
+    if (!g) out.push((g = { provider: item.provider, items: [] }))
+    g.items.push(item)
+  }
+  return out
+})
 
 /** The card's availability for the window, read through the primary model's latest state (none before its first check). */
 function resolveAvailability(item: UserMonitorView): number | null {

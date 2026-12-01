@@ -43,8 +43,9 @@ describe('touch targets', () => {
   it('bar: its own tools are 40px, 8px apart', () => {
     const source = read('layout/AppHeader.vue')
     expect(source).toContain('class="tbar header-tools"')
-    // search, docs, model plaza, balance, appearance
-    expect(source.match(/class="tool [^"]*header-hit"/g)).toHaveLength(5)
+    // search, docs, model plaza, balance, appearance, and the account button (round 11, A0 M-07: it was 36×34)
+    expect(source.match(/class="tool [^"]*header-hit"/g)).toHaveLength(6)
+    expect(source).toContain('class="tool tool--avatar header-hit"')
     expect(px(touchRule(source, '.header-tools'), 'gap')).toBe(8)
     const hit = touchRule(source, '.header-hit')
     expect(px(hit, 'min-width')).toBeGreaterThanOrEqual(40)
@@ -138,7 +139,9 @@ describe('touch targets', () => {
     const source = read('common/DataTable.vue')
     const block = mediaBlocks(source, '(max-width: 767px) and (pointer: coarse)')
     expect(block).toMatch(/\.dt-layout-table :deep\(\.sticky-col-right\)::before \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: -8px;\s*width: 8px;\s*background: inherit;/)
-    expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::before \{\s*box-shadow: inset 1px 0 0 var\(--color-line-row\);/)
+    // Round 11 F2: the strip draws no edge line; the frozen column's soft shade starts past it.
+    expect(block).not.toMatch(/box-shadow/)
+    expect(block).toMatch(/\.is-scrollable :deep\(\.sticky-col-right\)::after \{\s*right: calc\(100% \+ 8px\);/)
     // Keyboard focus keeps clear of the strip too.
     expect(source).toContain("right: Math.round(rightCell ? width(rightCell) + stripWidth : 0)")
   })

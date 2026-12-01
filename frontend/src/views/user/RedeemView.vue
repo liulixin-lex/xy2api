@@ -94,12 +94,14 @@
       <div class="pd-tools">
         <h2 class="pd-tools__t">{{ t('redeem.recentActivity') }}</h2>
         <span class="pd-tools__sp"></span>
-        <span class="pd-tools__range ld-num">{{ rangeText }}</span>
+        <!-- No "0 / 0" over an empty list: its one line below says so (round 11 D2) -->
+        <span v-if="historyTotal > 0" class="pd-tools__range ld-num" data-test="redeem-range">{{ rangeText }}</span>
       </div>
       <div class="ld-table">
         <DataTable :scroll-label="t('redeem.recentActivity')" :columns="historyColumns" :data="history" :loading="loadingHistory" row-key="id">
+          <!-- What it gave, in its kind's colour (utils/categoryTone.ts: balance, concurrency, subscription) -->
           <template #cell-type="{ row }">
-            <span class="ld-c__p">{{ getHistoryItemTitle(row) }}</span>
+            <CategoryTag kind="redeemType" :value="row.type" data-test="redeem-type">{{ getHistoryItemTitle(row) }}</CategoryTag>
           </template>
           <template #cell-code="{ row }">
             <span v-if="!isAdminAdjustment(row.type)" class="pd-mono rd-code">{{ row.code }}</span>
@@ -126,6 +128,7 @@
         :page="historyPage"
         :total="historyTotal"
         :page-size="historyPageSize"
+        :max-page-size="HISTORY_PAGE_SIZE_MAX"
         @update:page="fetchHistory($event)"
         @update:page-size="onPageSize"
       />
@@ -140,6 +143,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { redeemAPI, authAPI, type RedeemHistoryItem } from '@/api'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
 import { stampTime } from '@/components/layout/shellBar'
@@ -149,6 +153,7 @@ import DataTable from '@/components/common/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import type { Column } from '@/components/common/types'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import UiHint from '@/components/ui/UiHint.vue'
 import PayMark from '@/components/payment/PayMark.vue'
 import '@/components/desk/list/listDesk.css'
@@ -179,6 +184,8 @@ const errorMessage = ref('')
 const history = ref<RedeemHistoryItem[]>([])
 const loadingHistory = ref(false)
 const historyPage = ref(1)
+/** The history API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const HISTORY_PAGE_SIZE_MAX = API_PAGE_CAPS.redeemHistory
 const historyPageSize = ref(20)
 const historyTotal = ref(0)
 let historyRequest = 0
@@ -208,7 +215,6 @@ const historyColumns = computed((): Column[] => [
 
 const rangeText = computed(() => {
   const total = historyTotal.value
-  if (!total) return '0 / 0'
   const from = (historyPage.value - 1) * historyPageSize.value + 1
   const to = Math.min(historyPage.value * historyPageSize.value, total)
   return t('admin.listDesk.range', { from: from.toLocaleString('en-US'), to: to.toLocaleString('en-US'), total: total.toLocaleString('en-US') })
@@ -264,7 +270,7 @@ const formatHistoryValue = (item: RedeemHistoryItem) => {
 
 const fetchHistory = async (page = 1) => {
   const request = ++historyRequest
-  const pageSize = historyPageSize.value
+  const pageSize = Math.min(historyPageSize.value, HISTORY_PAGE_SIZE_MAX)
   loadingHistory.value = true
   try {
     const result = await redeemAPI.getHistory(page, pageSize)
@@ -272,8 +278,8 @@ const fetchHistory = async (page = 1) => {
     history.value = result.items
     historyTotal.value = result.total
     historyPage.value = page
-    historyPageSize.value = pageSize
-    loadedHistoryPageSize = pageSize
+    historyPageSize.value = result.page_size > 0 ? result.page_size : pageSize
+    loadedHistoryPageSize = historyPageSize.value
     barStamp.value = stampTime(new Date())
   } catch (error) {
     if (request !== historyRequest) return

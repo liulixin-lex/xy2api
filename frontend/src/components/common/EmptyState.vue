@@ -1,40 +1,21 @@
 <template>
-  <div class="empty-state">
-    <!-- Icon -->
-    <div
-      class="mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-gray-100 dark:bg-dark-800"
-    >
-      <slot name="icon">
-        <component v-if="icon" :is="icon" class="empty-state-icon h-10 w-10" aria-hidden="true" />
-        <svg
-          v-else
-          class="empty-state-icon h-10 w-10"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-          stroke-width="1.5"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
-          />
-        </svg>
-      </slot>
-    </div>
+  <!-- An empty list or block (round 11 D2, 批7d rule 9): one line and, where there is one, one action. No picture tile:
+       the 80px rounded square with an inbox glyph said nothing the line does not. A caller's own icon (the icon slot or
+       prop) still shows, small and quiet. -->
+  <div class="empty-state" data-testid="empty-state">
+    <span v-if="$slots.icon || icon" class="empty-state-glyph" aria-hidden="true">
+      <slot name="icon"><component :is="icon" v-if="icon" class="empty-state-icon" /></slot>
+    </span>
 
-    <!-- Title -->
-    <h3 class="empty-state-title">
+    <p class="empty-state-title">
       {{ displayTitle }}
-    </h3>
+    </p>
 
-    <!-- Description -->
-    <p class="empty-state-description">
+    <p v-if="description" class="empty-state-description">
       {{ description }}
     </p>
 
-    <!-- Action -->
-    <div v-if="actionText || $slots.action" class="mt-6">
+    <div v-if="actionText || $slots.action" class="empty-state-action">
       <slot name="action">
         <component
           :is="actionTo ? 'RouterLink' : 'button'"
@@ -74,7 +55,8 @@ const props = withDefaults(defineProps<Props>(), {
   actionIcon: true
 })
 
-const displayTitle = computed(() => props.title || t('common.noData'))
+/** The line: the caller's title, else its message (the tables pass `message`, which was never shown), else "No data". */
+const displayTitle = computed(() => props.title || props.message || t('common.noData'))
 
 defineEmits(['action'])
 </script>

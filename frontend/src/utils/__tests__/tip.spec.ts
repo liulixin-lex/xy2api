@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, ref, withDirectives } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 
@@ -425,5 +425,62 @@ describe('v-tip on keyboard focus and scroll', () => {
     expect(showOn(right)).toEqual(['292px', '294px'])
     expect(showOn(wide)).toEqual(['12px', '294px'])
     expect(showOn(wide)).toEqual(['12px', '294px'])
+  })
+})
+
+// Round 11 (M): the tip fades in out of its target's side and fades out as an aria-hidden copy; its state is at once.
+describe('v-tip coming and going', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.motion
+  })
+  function rig() {
+    document.documentElement.dataset.motion = 'full'
+    const calls: Array<{ el: Element; frames: Keyframe[]; anim: { onfinish: null | (() => void) } }> = []
+    // jsdom has no Web Animations: give elements a recording animate() for this test only.
+    const proto = HTMLElement.prototype as unknown as { animate?: unknown }
+    proto.animate = function (this: HTMLElement, frames: Keyframe[]) {
+      const anim = { onfinish: null }
+      calls.push({ el: this, frames, anim })
+      return anim
+    }
+    onTestFinished(() => {
+      delete proto.animate
+    })
+    return calls
+  }
+
+  it('fades in once when it appears, and leaves a fading copy while the tip itself is hidden at once', () => {
+    const calls = rig()
+    content.value = 'Copied'
+    const el = mount(Host, { attachTo: document.body }).element as HTMLElement
+    hover(el)
+    expect(tip().hidden).toBe(false)
+    expect(calls).toHaveLength(1)
+    expect(calls[0].el).toBe(tip())
+    expect(calls[0].frames[0]).toMatchObject({ opacity: 0 })
+    expect(calls[0].frames.at(-1)).toMatchObject({ opacity: 1, transform: 'none' })
+
+    el.dispatchEvent(new Event('mouseleave'))
+    expect(tip().hidden).toBe(true)
+    expect(el.getAttribute('aria-describedby')).toBeNull()
+    const ghost = document.querySelector('.sq-tip--leaving') as HTMLElement
+    expect(ghost).not.toBeNull()
+    expect(ghost.id).toBe('')
+    expect(ghost.getAttribute('aria-hidden')).toBe('true')
+    expect(ghost.hasAttribute('role')).toBe(false)
+    expect(calls.at(-1)?.el).toBe(ghost)
+    calls.at(-1)?.anim.onfinish?.()
+    expect(document.querySelector('.sq-tip--leaving')).toBeNull()
+  })
+
+  it('does not animate under reduced motion', () => {
+    const calls = rig()
+    document.documentElement.dataset.motion = 'reduce'
+    content.value = 'Copied'
+    const el = mount(Host, { attachTo: document.body }).element as HTMLElement
+    hover(el)
+    el.dispatchEvent(new Event('mouseleave'))
+    expect(calls).toHaveLength(0)
+    expect(document.querySelector('.sq-tip--leaving')).toBeNull()
   })
 })

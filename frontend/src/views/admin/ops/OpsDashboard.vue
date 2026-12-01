@@ -98,6 +98,7 @@
             :by-platform="throughputTrend?.by_platform ?? []"
             :top-groups="throughputTrend?.top_groups ?? []"
             :miss="missText"
+            :pending="!hasLoadedOnce"
             @open-details="handleOpenRequestDetails()"
             @marker="onMarker"
             @select-platform="(p: string) => setFilter({ platform: p, groupId: null })"
@@ -766,7 +767,11 @@ const stamp = computed(() =>
 const latRef = ref<HTMLElement | null>(null)
 const codesRef = ref<HTMLElement | null>(null)
 const concRef = ref<HTMLElement | null>(null)
-const heights = reactive({ thr: 236, err: 220, sw: 200 })
+/* Round 11 (load shift): the first frame uses the heights the loaded page usually fits to (the latency table beside the
+   throughput chart is a fixed set of rows, so that chart lands on its ceiling), not the floors: the charts and the rows
+   under them stay where they are when the data comes. fit() still corrects them to the real neighbours. */
+const STACKED_AT_START = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 1023.98px)').matches
+const heights = reactive(STACKED_AT_START ? { thr: 232, err: 220, sw: 200 } : { thr: 340, err: 200, sw: 200 })
 const HEAD = 56
 function natural(el: HTMLElement | null): number {
   const cell = el?.firstElementChild as HTMLElement | null
@@ -785,6 +790,9 @@ function stacked(): boolean {
   return getComputedStyle(row).gridTemplateColumns.trim().split(/\s+/).length < 2
 }
 function fit() {
+  // Before the first data the neighbours are empty frames: fitting to them would shrink the charts for a moment
+  // and grow them back when the data lands (a load shift). Keep the opening heights until then.
+  if (!hasLoadedOnce.value) return
   if (stacked()) {
     heights.thr = 232
     heights.err = 220

@@ -1,0 +1,225 @@
+/*
+ * 类别色（第十一轮 C1；C2 照参考图调清爽；C3 浅绿浅蓝为主、去掉琥珀和黄；C4 浅、亮、通透）：凡是需要一眼区分的类别都着色——平台（分组随所属平台）、倍率分档、通用类别（角色、类型、方式）、探测。
+ * 说明和用法：styles/COLOR-TOKENS.md。数值由 设计规划/开发/C4/_work/palette.mjs 按对比度算出（平台的色相不变，只调明度和彩度），改色先改那里。
+ *
+ * 每个类别三个令牌：
+ *   --<名>        点、条、图标、描边（浅色停在 3:1 线上、满彩度：对页面底 ≥ 3:1；深色亮而饱和，对纸 ≥ 7.8:1）
+ *   --<名>-ink    字（刚好过线、彩度最高：在纸、页面底、自己的淡底、选中底、广场胶囊 15% 的悬停底上都 ≥ 4.5:1；深色发光不霓虹）
+ *   --<名>-soft   淡底（C4：同色相的亮色低透明度，写成 color-mix(in oklab, #亮色 N%, transparent)——浅色合在卡片上 L ≥ .97、
+ *                不发灰；深色合在纸上是清透的有色玻璃，彩度 .03–.05，不浑浊也不成深色块）
+ * 选中：底换成 color-mix(in oklab, var(--<名>) var(--sel-mix), transparent)，再加一圈 1.5px 的 var(--<名>) 内描边。
+ *   C4：--sel-mix 收到浅色 10%、深色 18%——选中主要靠描边，底只比淡底深一点（「选中用很轻的淡底或细的同色描边，不要两种叠加」）。
+ * 颜色只出现在有含义的地方；页面框架（浮条、纸、线、导航）保持中性。
+ */
+:root {
+  --soft-mix: 8%;
+  --sel-mix: 10%;
+
+  /* 探测记录（渠道状态的近 N 次记录，参考图三）：正常亮薄荷、慢是浅一档的亮薄荷、失败玫红，没有琥珀。
+     浅色里亮薄荷和浅薄荷是有意的例外（C4：对白卡片 2.4 / 1.6:1，比 C3 更亮更清）：负责人要清新明亮，记录的状态另有高度
+     （正常满高、慢约 60%、失败约 35%）和点按、聚焦时的读数，不只靠颜色；探测色只画条、点、色块，不压字，字用 -ink 或
+     -display 令牌。玫红对白卡片 3.0:1。没有记录是一道浅冷灰（不是一种状态，只占位） */
+  --probe-ok: #02c086;
+  --probe-slow: var(--slow);
+  --probe-fail: #ff587a;
+  --probe-empty: #e3e8ee;
+
+  /* 平台：Grok（xAI）是墨色；Command Code 和未登记的平台用中性 */
+  --plat-grok: var(--ink-2);
+  --plat-grok-ink: var(--ink-1);
+  --plat-grok-soft: color-mix(in oklab, var(--ink-1) 7%, transparent);
+  --plat-command_code: var(--ink-3);
+  --plat-command_code-ink: var(--ink-2);
+  --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 6%, transparent);
+  --plat-default: var(--ink-3);
+  --plat-default-ink: var(--ink-2);
+  --plat-default-soft: color-mix(in oklab, var(--ink-1) 6%, transparent);
+  /* OpenAI 绿 */
+  --plat-openai: #03a454;
+  --plat-openai-ink: #02763b;
+  --plat-openai-soft: color-mix(in oklab, #87ffb2 22%, transparent);
+  /* Anthropic 珊瑚橙 */
+  --plat-anthropic: #ff511b;
+  --plat-anthropic-ink: #bc3302;
+  --plat-anthropic-soft: color-mix(in oklab, #ffd7cc 29%, transparent);
+  /* Gemini 蓝 */
+  --plat-gemini: #338eff;
+  --plat-gemini-ink: #0164ca;
+  --plat-gemini-soft: color-mix(in oklab, #cbe4ff 28%, transparent);
+  /* Antigravity 品红 */
+  --plat-antigravity: #d84dff;
+  --plat-antigravity-ink: #ab02d0;
+  --plat-antigravity-soft: color-mix(in oklab, #f8cdff 28%, transparent);
+  /* Kimi 粉 */
+  --plat-kimi: #ff39ae;
+  --plat-kimi-ink: #c1027f;
+  --plat-kimi-soft: color-mix(in oklab, #ffcee5 28%, transparent);
+  /* 智谱 靛蓝 */
+  --plat-zhipu: #7b81ff;
+  --plat-zhipu-ink: #5944ff;
+  --plat-zhipu-soft: color-mix(in oklab, #d6dcfe 28%, transparent);
+  /* DeepSeek 青 */
+  --plat-deepseek: #059f99;
+  --plat-deepseek-ink: #01726e;
+  --plat-deepseek-soft: color-mix(in oklab, #4cfff6 19%, transparent);
+  /* MiniMax 玫红 */
+  --plat-minimax: #ff4878;
+  --plat-minimax-ink: #c90350;
+  --plat-minimax-soft: color-mix(in oklab, #ffd0d6 27%, transparent);
+  /* 组合 湖蓝 */
+  --plat-composite: #079cb2;
+  --plat-composite-ink: #027081;
+  --plat-composite-soft: color-mix(in oklab, #9bf2ff 28%, transparent);
+  /* OpenCode Go 琥珀（平台的身份色，补充三：「平台的身份色不变」） */
+  --plat-opencode_go: #bf8201;
+  --plat-opencode_go-ink: #8a5d01;
+  --plat-opencode_go-soft: color-mix(in oklab, #ffdca1 29%, transparent);
+  /* Typesafe 天蓝 */
+  --plat-typesafe: #0196dc;
+  --plat-typesafe-ink: #006ca0;
+  --plat-typesafe-soft: color-mix(in oklab, #c1e8ff 29%, transparent);
+  /* Cline 紫 */
+  --plat-cline: #a273ff;
+  --plat-cline-ink: #891fff;
+  --plat-cline-soft: color-mix(in oklab, #e1d7ff 27%, transparent);
+  /* 倍率分档：便宜的偏绿、1× 居中、贵的偏珊瑚，没有琥珀和黄。
+     [0, 0.05) 超值，绿 */
+  --tier-1: #03a441;
+  --tier-1-ink: #01762d;
+  --tier-1-soft: color-mix(in oklab, #04f838 10%, transparent);
+  /* [0.05, 1) 优惠，青绿 */
+  --tier-2: #05a090;
+  --tier-2-ink: #027367;
+  --tier-2-soft: color-mix(in oklab, #5fffe8 21%, transparent);
+  /* = 1 标准，居中（C4）：干净的淡紫蓝（H 280，彩度是满彩度的 2/3）。钢蓝灰退场：它发灰。在色轮上和便宜一侧的绿、
+     贵一侧的珊瑚隔得一样远，比两侧都安静，一眼看出是「中间」；让开交互天蓝和平台蓝 */
+  --tier-3: #8387da;
+  --tier-3-ink: #5c57ce;
+  --tier-3-soft: color-mix(in oklab, #e4d8f4 27%, transparent);
+  /* (1, 1.25) 溢价，橙珊瑚 */
+  --tier-4: #e76928;
+  --tier-4-ink: #af4501;
+  --tier-4-soft: color-mix(in oklab, #ffd3c1 27%, transparent);
+  /* ≥ 1.25 高价，玫红 */
+  --tier-5: #ff4a68;
+  --tier-5-ink: #ca0240;
+  --tier-5-soft: color-mix(in oklab, #ffd1d2 28%, transparent);
+  /* 通用类别 1：湛蓝（第十一轮 C3：从天蓝挪开 12°，不和交互天蓝混） */
+  --cat-1: #0990ff;
+  --cat-1-ink: #0067ba;
+  --cat-1-soft: color-mix(in oklab, #cbe4ff 28%, transparent);
+  /* 通用类别 2：紫 */
+  --cat-2: #a273ff;
+  --cat-2-ink: #891fff;
+  --cat-2-soft: color-mix(in oklab, #e1d7ff 27%, transparent);
+  /* 通用类别 3：青绿 */
+  --cat-3: #05a090;
+  --cat-3-ink: #027367;
+  --cat-3-soft: color-mix(in oklab, #5fffe8 21%, transparent);
+  /* 通用类别 4：粉 */
+  --cat-4: #ff34ba;
+  --cat-4-ink: #bf0088;
+  --cat-4-soft: color-mix(in oklab, #ffcee7 28%, transparent);
+  /* 通用类别 5：水青（第十一轮 C3：原来是琥珀） */
+  --cat-5: #049daa;
+  --cat-5-ink: #03717b;
+  --cat-5-soft: color-mix(in oklab, #80f7ff 27%, transparent);
+  /* 通用类别 6：靛蓝 */
+  --cat-6: #6d85ff;
+  --cat-6-ink: #444bff;
+  --cat-6-soft: color-mix(in oklab, #d4dcff 28%, transparent);
+  /* 通用类别 7：绿 */
+  --cat-7: #01a44b;
+  --cat-7-ink: #027634;
+  --cat-7-soft: color-mix(in oklab, #04f838 10%, transparent);
+  /* 通用类别 8：珊瑚 */
+  --cat-8: #ff4f3c;
+  --cat-8-ink: #cb1001;
+  --cat-8-soft: color-mix(in oklab, #ffd7cf 29%, transparent);
+}
+:root.dark {
+  --soft-mix: 15%;
+  --sel-mix: 18%;
+  --probe-ok: #16df9e;
+  --probe-fail: #ff748b;
+  --probe-empty: #343a44;
+  --plat-grok: var(--ink-2);
+  --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);
+  --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
+  --plat-default-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
+  --plat-openai: #56dc85;
+  --plat-openai-ink: #7ded9f;
+  --plat-anthropic: #ff8767;
+  --plat-anthropic-ink: #ffa289;
+  --plat-gemini: #8dbdff;
+  --plat-gemini-ink: #92c1ff;
+  --plat-antigravity: #e79bff;
+  --plat-antigravity-ink: #e9a1ff;
+  --plat-kimi: #ff8cc5;
+  --plat-kimi-ink: #ff98ca;
+  --plat-zhipu: #aab4ff;
+  --plat-zhipu-ink: #aeb8fe;
+  --plat-deepseek: #05d6ce;
+  --plat-deepseek-ink: #07efe6;
+  --plat-minimax: #ff839a;
+  --plat-minimax-ink: #ff9dac;
+  --plat-composite: #07d1ed;
+  --plat-composite-ink: #04d4f1;
+  --plat-opencode_go: #faac00;
+  --plat-opencode_go-ink: #ffb845;
+  --plat-opencode_go-soft: color-mix(in oklab, #c26201 25%, transparent);
+  --plat-typesafe: #32b4ff;
+  --plat-typesafe-ink: #76c7ff;
+  --plat-cline: #b495fe;
+  --plat-cline-ink: #c4affe;
+  --tier-1: #65db7c;
+  --tier-1-ink: #87ec98;
+  --tier-2: #06d7c1;
+  --tier-2-ink: #22f0d8;
+  --tier-3: #afb5ff;
+  --tier-3-ink: #b2b9ff;
+  --tier-3-soft: color-mix(in oklab, #8679d8 21%, transparent);
+  --tier-4: #ff8e5c;
+  --tier-4-ink: #ffa47c;
+  --tier-5: #ff828d;
+  --tier-5-ink: #ff9fa4;
+  --cat-1: #86bfff;
+  --cat-1-ink: #8cc2fe;
+  --cat-2: #b495fe;
+  --cat-2-ink: #c4affe;
+  --cat-3: #06d7c1;
+  --cat-3-ink: #22f0d8;
+  --cat-4: #ff90cf;
+  --cat-4-ink: #ff96d1;
+  --cat-5: #0ad3e3;
+  --cat-5-ink: #07d6e7;
+  --cat-6: #a3b7fe;
+  --cat-6-ink: #a7baff;
+  --cat-7: #5edb81;
+  --cat-7-ink: #82ec9c;
+  --cat-8: #ff8673;
+  --cat-8-ink: #ffa192;
+  --tier-1-soft: color-mix(in oklab, #03f272 14%, transparent);
+  --tier-2-soft: color-mix(in oklab, #00c777 17%, transparent);
+  --tier-4-soft: color-mix(in oklab, #ff5818 20%, transparent);
+  --tier-5-soft: color-mix(in oklab, #ff5549 20%, transparent);
+  --cat-1-soft: color-mix(in oklab, #50a5ff 17%, transparent);
+  --cat-2-soft: color-mix(in oklab, #d283ff 16%, transparent);
+  --cat-3-soft: color-mix(in oklab, #00c777 17%, transparent);
+  --cat-4-soft: color-mix(in oklab, #ff5899 18%, transparent);
+  --cat-5-soft: color-mix(in oklab, #01b8b9 18%, transparent);
+  --cat-6-soft: color-mix(in oklab, #7992ff 17%, transparent);
+  --cat-7-soft: color-mix(in oklab, #01f674 13%, transparent);
+  --cat-8-soft: color-mix(in oklab, #ff5732 21%, transparent);
+  --plat-openai-soft: color-mix(in oklab, #03f272 14%, transparent);
+  --plat-anthropic-soft: color-mix(in oklab, #ff5732 21%, transparent);
+  --plat-gemini-soft: color-mix(in oklab, #50a5ff 17%, transparent);
+  --plat-antigravity-soft: color-mix(in oklab, #ff7ef6 15%, transparent);
+  --plat-kimi-soft: color-mix(in oklab, #ff5b8b 19%, transparent);
+  --plat-zhipu-soft: color-mix(in oklab, #948dff 17%, transparent);
+  --plat-deepseek-soft: color-mix(in oklab, #028c6a 26%, transparent);
+  --plat-minimax-soft: color-mix(in oklab, #ff525b 20%, transparent);
+  --plat-composite-soft: color-mix(in oklab, #009298 24%, transparent);
+  --plat-typesafe-soft: color-mix(in oklab, #18b8ff 16%, transparent);
+  --plat-cline-soft: color-mix(in oklab, #d283ff 16%, transparent);
+}

@@ -44,10 +44,10 @@
           :range="pageRange"
           @update:search="onSearchInput"
         >
-          <UiSegmented :model-value="filters.status" size="sm" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
+          <UiSegmented :model-value="filters.status" size="sm" class="seg--tone" :options="statusSegments" :aria-label="t('admin.channels.columns.status')" data-test="channel-status-filter" @update:model-value="setStatusFilter" />
         </ListToolRow>
 
-        <div ref="tableAreaRef" class="ld-table relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
+        <div ref="tableAreaRef" class="ld-table ld-table--first-line relative flex min-h-0 flex-1 flex-col" @click.capture="noteRowClickTarget">
         <DataTable
           ref="dataTableRef"
           :scroll-label="t('admin.channels.title')"
@@ -70,7 +70,16 @@
               <span class="ld-c__p ld-c__p--strong">{{ value }}</span>
               <span v-if="row.description" class="ld-c__s">{{ row.description }}</span>
             </div>
-            <div v-else class="max-w-[240px]"><TableIdentityCell :primary="value" :secondary="row.description || undefined" /></div>
+            <!-- Round 11 (A0 P2-03): on a phone a long description would take the frozen column over (a first row half a
+                 screen tall, the status and prices out of step with it): a short one stays the second line, a long one
+                 is read whole in the name's tip (a tap, the keyboard, a hover), the mark after the name says it is there.
+                 That name is the tip's own control (data-stop, review 11 G1 #2): its tap reads the description and does not
+                 go on to open the row's drawer; the rest of the row, and a name with no tip, still open it. -->
+            <div v-else class="max-w-[240px]">
+              <TableIdentityCell :primary="value" :secondary="phoneDescLine(row.description)" :full="phoneDescTip(row.description, value)" :data-stop="phoneDescTip(row.description, value) ? '' : undefined">
+                <template #primary>{{ value }}<Icon v-if="phoneDescTip(row.description, value)" name="infoCircle" size="xs" class="cv-desc-mark" aria-hidden="true" /></template>
+              </TableIdentityCell>
+            </div>
           </template>
 
           <template #cell-platforms="{ row }">
@@ -196,7 +205,7 @@
         <!-- Tab Content -->
         <form id="channel-form" @submit.prevent="handleSubmit" class="fd fd--wide flex-1 overflow-y-auto pt-4">
           <!-- Basic Settings Tab -->
-          <div v-show="activeTab === 'basic'" class="space-y-5">
+          <div v-show="activeTab === 'basic'" v-swap-in="activeTab" class="space-y-5">
             <!-- Name -->
             <div class="fd-row">
               <label class="input-label">{{ t('admin.channels.form.name', 'Name') }} <span class="text-red-500">*</span></label>
@@ -289,6 +298,7 @@
             v-for="(section, sIdx) in form.platforms"
             :key="'tab-' + section.platform"
             v-show="section.enabled && activeTab === section.platform"
+            v-swap-in="activeTab"
             class="space-y-4"
           >
             <!-- Groups -->
@@ -610,6 +620,7 @@
 </template>
 
 <script setup lang="ts">
+import { vSwapIn } from '@/utils/swapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -638,6 +649,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import type { MenuItem } from '@/components/ui/types'
 import { vTip } from '@/utils/tip'
@@ -647,6 +659,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { phoneDescLine, phoneDescTip } from '@/components/admin/channel/channelDesc'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
 import { formatListDateTime } from '@/utils/format'
@@ -1398,7 +1411,7 @@ const onSearchInput = (value: string) => {
   searchQuery.value = value
   handleSearch()
 }
-const statusSegments = computed(() => statusFilterOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const statusSegments = computed(() => statusFilterOptions.value.map((option) => ({ value: option.value, label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('recordState', option.value) })))
 const pageRange = computed(() => {
   const count = channels.value.length
   const from = count ? (pagination.page - 1) * pagination.page_size + 1 : 0
@@ -1858,6 +1871,22 @@ onUnmounted(() => {
 
 <style scoped>
 /* ---- The cells ---- */
+/* Round 11 (A0 P2-03/P2-04): on a phone a long name wraps to several lines in the frozen column; every other cell
+   of the row sits on the name's first line (the cells' first baselines), not in the middle of a tall row, so the
+   platform, the counts and the status read across in one line. The frozen "⋯" column stays centred (its 40px button
+   reaches past the cell's padding). */
+@media (max-width: 767px) {
+  .ld-layout .ld-table.ld-table--first-line :deep(tbody td:not(.sticky-col-right)) {
+    vertical-align: baseline;
+  }
+}
+/* The mark after a phone's channel name whose long description is in the tip */
+.cv-desc-mark {
+  display: inline-block;
+  margin-left: 4px;
+  vertical-align: -2px;
+  color: var(--ink-3);
+}
 .cv-name {
   max-width: 320px; /* wraps inside (listDesk .ld-c) */
 }

@@ -26,7 +26,7 @@ vi.mock('vue-i18n', async () => ({
 
 afterEach(() => listMonitors.mockReset())
 
-const HUE = /(^|:)text-(emerald|amber|red)-\d+$/
+const HUE = /(^|:)text-\(--(ok|warn|err)-(ink|display)\)$/
 const hues = (w: { classes(): string[]; findAll(s: string): Array<{ classes(): string[] }> }) =>
   [w, ...w.findAll('*')].flatMap((e) => e.classes()).filter((c) => HUE.test(c))
 
@@ -87,17 +87,19 @@ describe('admin channel monitor: a never-checked monitor reads no availability, 
   it('keeps a failed monitor’s real 0% red in the list', async () => {
     const wrapper = await listRow(monitor({ primary_status: 'failed' }))
     expect(wrapper.get('.avail').text()).toBe('0.00%')
-    expect(hues(wrapper.get('.avail'))).toContain('text-red-600')
+    expect(hues(wrapper.get('.avail'))).toContain('text-(--err-ink)')
     wrapper.unmount()
   })
 
+  // Round 11, third wave: the drawer's head is the user card's shared readings (large figures in the display colours)
   it('writes the drawer head the same way', () => {
     const head = drawer(monitor()).get('[data-test="monitor-drawer-head"]')
-    const [, availability, latency] = head.findAll('dd')
+    const availability = head.get('[data-testid="monitor-availability"]')
+    const latency = head.get('[data-testid="monitor-latency"]')
     expect(availability.text()).toBe('—')
     expect(latency.text()).toBe('—')
     expect(hues(availability)).toEqual([])
-    for (const dd of [availability, latency]) expect(dd.get('.ld-num > span').classes()).toContain('is-none')
-    expect(hues(drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"]').findAll('dd')[1])).toContain('text-red-600')
+    for (const fig of [availability, latency]) expect(fig.classes()).toContain('is-none')
+    expect(hues(drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"] [data-testid="monitor-availability"]'))).toContain('text-(--err-display)')
   })
 })

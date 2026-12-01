@@ -104,3 +104,25 @@ describe('AdminPaymentPlansView', () => {
     expect(wrapper.text()).toContain('$10.00')
   })
 })
+
+// Review 11 (after the owner's reference list): a plan's row actions are their icon with their word.
+describe('AdminPaymentPlansView row actions (review 11)', () => {
+  it('writes each action with its word', async () => {
+    const wrapper = mount(AdminPaymentPlansView, {
+      global: {
+        plugins: [createPinia()],
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          DataTable: { props: ['data'], template: '<div><div v-for="row in data" :key="row.id" data-test="ops"><slot name="cell-actions" :row="row" /></div></div>' },
+          ConfirmDialog: true,
+          GroupBadge: true,
+          Icon: true,
+          PlanEditDialog: true,
+        },
+      },
+    })
+    await flushPromises()
+    const ops = wrapper.findAll('[data-test="ops"]')[0].findAll('button.ld-op')
+    expect(ops.map((b) => [b.classes().includes('cd-op--stack'), b.find('.cd-op__w').text()])).toEqual([[true, 'common.edit'], [true, 'common.delete']])
+  })
+})

@@ -33,8 +33,8 @@
 
 <script setup lang="ts">
 /*
- * A popover (theme/kit.css .pop, fx-liquid.css): the same water glass as the bars, growing out of its trigger on a
- * critically damped spring. Mounted on body and kept inside the viewport; it flips above when there is no room
+ * A popover (theme/kit.css .pop): a solid sheet that comes out of its trigger's edge, 4px and from .98, on the standard
+ * spring, and leaves on the fast one (theme/fx-liquid.css, utils/interactionSpring.ts). Mounted on body and kept inside the viewport; it flips above when there is no room
  * below. A press outside (but not in a layer opened from it) or Esc closes it; Esc gives focus back to the trigger.
  *
  * The keyboard (the panel lives at the end of body, away from its trigger in the tab order): opened from the keyboard,
@@ -51,7 +51,6 @@ import { nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useOverlayLayer } from '@/composables/useOverlayLayer'
 import { trapTab } from '@/utils/overlayStack'
 import { isMotionReduced } from '@/composables/useAppearance'
-import { watchLens } from '@/utils/liquidGlass'
 import UiSheetGrab from './UiSheetGrab.vue'
 import { useCurrentShellMetric } from '@/composables/useShellMetric'
 import { usePhoneShell } from '@/components/layout/phoneShell'
@@ -87,7 +86,6 @@ const shown = ref(false)
 const above = ref(false)
 const pos = reactive({ left: 0, top: 0 })
 let exitTimer: ReturnType<typeof setTimeout> | undefined
-let unlens: (() => void) | null = null
 
 const close = () => emit('update:open', false)
 
@@ -191,15 +189,27 @@ function onPointerDown(e: PointerEvent) {
   close()
 }
 
+/* Scroll and resize can fire several times a frame (round 11, M): the panel is placed once per frame, in its rAF. */
+let placeFrame = 0
+function positionSoon() {
+  if (placeFrame) return
+  placeFrame = requestAnimationFrame(() => {
+    placeFrame = 0
+    position()
+  })
+}
+
 function listen(on: boolean) {
   if (on) {
-    window.addEventListener('resize', position)
-    window.addEventListener('scroll', position, { capture: true, passive: true })
+    window.addEventListener('resize', positionSoon)
+    window.addEventListener('scroll', positionSoon, { capture: true, passive: true })
     document.addEventListener('pointerdown', onPointerDown, true)
   } else {
-    window.removeEventListener('resize', position)
-    window.removeEventListener('scroll', position, { capture: true })
+    window.removeEventListener('resize', positionSoon)
+    window.removeEventListener('scroll', positionSoon, { capture: true })
     document.removeEventListener('pointerdown', onPointerDown, true)
+    if (placeFrame) cancelAnimationFrame(placeFrame)
+    placeFrame = 0
   }
 }
 
@@ -210,19 +220,17 @@ watch(
     if (open) {
       rendered.value = true
       await nextTick()
+      // position() has laid the closed panel out, so the class can change now and the transition still runs from it:
+      // no two frames of nothing before the menu starts to show.
       position()
-      if (panel.value) unlens = watchLens(panel.value, 'pop')
       listen(true)
       focusInside()
-      if (isMotionReduced()) shown.value = true
-      else requestAnimationFrame(() => requestAnimationFrame(() => (shown.value = props.open)))
+      shown.value = props.open
       return
     }
     listen(false)
     shown.value = false
     const finish = () => {
-      unlens?.()
-      unlens = null
       rendered.value = false
     }
     if (isMotionReduced()) finish()
@@ -234,7 +242,6 @@ watch(
 onBeforeUnmount(() => {
   listen(false)
   clearTimeout(exitTimer)
-  unlens?.()
 })
 
 defineExpose({ position, panel })

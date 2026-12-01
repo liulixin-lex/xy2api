@@ -67,11 +67,14 @@
           >
             <!-- The order: its number and type, then the merchant's trade number. -->
             <template #cell-id="{ row }">
+              <!-- A phone's frozen column is narrow: the number and the type are two boxes in a wrapping row, side by side
+                   where both fit, the type dropping whole to the next line where not (it wraps inside its own box only
+                   when a word is wider than the column). Inline, "余额充值" broke across the lines over the number. -->
               <TableIdentityCell v-if="phone" :secondary="row.out_trade_no">
-                <template #primary><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</template>
+                <template #primary><span class="ord-ph-id" data-test="order-id-phone"><button type="button" class="ld-link ld-num" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span></template>
               </TableIdentityCell>
               <div v-else class="ld-c">
-                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span>{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</span>
+                <span class="ld-c__p"><button type="button" class="ld-link ld-num ld-c__p--strong" :aria-label="t('payment.admin.orderDetail') + ' #' + row.id" data-test="order-open" @click="showOrderDetail(row)">#{{ row.id }}</button><span class="ld-sep">·</span><CategoryTag ink kind="orderType" :value="row.order_type" data-test="order-type">{{ row.order_type === 'subscription' ? t('payment.admin.subscriptionOrder') : t('payment.admin.balanceOrder') }}</CategoryTag></span>
                 <span class="ld-c__s cd-code__t">{{ row.out_trade_no }}</span>
               </div>
             </template>
@@ -89,7 +92,7 @@
               </div>
             </template>
             <template #cell-payment_type="{ row }">
-              <span>{{ t(paymentMethodLabelKey(row.payment_type, true), row.payment_type) }}</span>
+              <CategoryTag kind="paymentMethod" :value="row.payment_type" data-test="order-method">{{ t(paymentMethodLabelKey(row.payment_type, true), row.payment_type) }}</CategoryTag>
             </template>
             <template #cell-status="{ row }">
               <div class="ld-c">
@@ -121,11 +124,11 @@
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('payment.orders.empty') }}</p></template>
           </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && orderPagination.total > 0" class="ld-pager" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && orderPagination.total > 0" class="ld-pager" :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" :max-page-size="ORDER_PAGE_SIZE_MAX" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (orderPagination.total > 0 || ordersLoading)" #pagination>
-        <Pagination :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
+        <Pagination :page="orderPagination.page" :total="orderPagination.total" :page-size="orderPagination.page_size" :max-page-size="ORDER_PAGE_SIZE_MAX" @update:page="handleOrderPageChange" @update:pageSize="handleOrderPageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -157,6 +160,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { adminPaymentAPI } from '@/api/admin/payment'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { paymentMethodLabelKey } from '@/components/payment/paymentFlow'
 import { formatListDateTime } from '@/utils/format'
@@ -182,6 +186,7 @@ import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
 import CdEmail from '@/components/admin/commerceDesk/CdEmail.vue'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import { orderIsPaid } from '@/components/payment/orderStatus'
 import AdminRefundDialog from '@/components/admin/payment/AdminRefundDialog.vue'
@@ -202,6 +207,11 @@ const ordersLoading = ref(false)
 const orders = ref<AdminOrderRow[]>([])
 const orderSearch = ref('')
 const orderFilters = reactive({ status: '', payment_type: '', order_type: '' })
+/**
+ * The orders API serves at most 100 a page and answers with the size asked for: the pager offers no more and the request
+ * asks for no more, so the paging goes by the size served (review 11, G3 #1).
+ */
+const ORDER_PAGE_SIZE_MAX = API_PAGE_CAPS.paymentOrders
 const orderPagination = reactive({ page: 1, page_size: 20, total: 0 })
 /** The drawer's order as its detail request read it (only for the order the drawer is on). */
 const detailOrder = ref<AdminOrderRow | null>(null)
@@ -263,7 +273,7 @@ async function loadOrders() {
   try {
     const res = await adminPaymentAPI.getOrders({
       page: orderPagination.page,
-      page_size: orderPagination.page_size,
+      page_size: Math.min(orderPagination.page_size, ORDER_PAGE_SIZE_MAX),
       keyword: orderSearch.value || undefined,
       status: orderFilters.status || undefined,
       payment_type: orderFilters.payment_type || undefined,
@@ -272,6 +282,7 @@ async function loadOrders() {
     if (mine !== listSeq) return
     orders.value = (res.data.items || []) as AdminOrderRow[]
     orderPagination.total = res.data.total || 0
+    if (res.data.page_size > 0) orderPagination.page_size = res.data.page_size
     syncedAt.value = Date.now()
   } catch (err: unknown) {
     if (mine !== listSeq) return
@@ -558,6 +569,19 @@ onMounted(() => void loadOrders())
 </script>
 
 <style scoped>
+/* The phone's order number and type (see the cell): a wrapping row of two boxes, never one inline run broken across
+   lines. */
+.ord-ph-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+.ord-ph-id > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .orders-filter {
   width: 136px;
 }

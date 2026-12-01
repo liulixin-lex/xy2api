@@ -11,6 +11,9 @@ import UsageView from '../UsageView.vue'
 
 const metricSettings = vi.hoisted(() => ({ usageCacheHitRateEnabled: true, usageTokenSpeedEnabled: true, fetch: vi.fn() }))
 vi.mock('@/stores/adminSettings', () => ({ useAdminSettingsStore: () => metricSettings }))
+// Round 11: a click's reload starts a frame after it paints (afterPaint, tested on its own); these tests read the reload
+// at once.
+vi.mock('@/components/admin/usage/afterPaint', () => ({ afterPaint: (fn: () => void) => fn() }))
 
 const { list, exportList, getStats, getSnapshotV2, getById, getAccountById, getModelStats, getUsageTrend, listErrorLogs, routeQuery, saveAs } = vi.hoisted(() => {
   vi.stubGlobal('localStorage', {
@@ -408,6 +411,28 @@ describe('admin UsageView columns per width', () => {
     await phoneTools.get('[data-testid="usage-column-reset"]').trigger('click')
     expect(keys(w)).not.toContain('group')
     expect(localStorage.getItem('usage-hidden-columns-narrow')).toBeNull()
+    w.unmount()
+  })
+
+  // Round 11 D1 (the lead's C6): from 1024px the pager under the list writes the total, so the list's head does not
+  // count the rows again (usage or errors); the phone keeps its info line's count (below).
+  it('does not count the rows in the list head on a desktop, the pager has the total', async () => {
+    setPhone(false)
+    const rows = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, source: 'usage', created_at: '2026-11-20T00:00:00Z' }))
+    list.mockResolvedValue({ items: rows, total: 7, pages: 1 })
+    const w = mountView()
+    await flushPromises()
+    ;(w.vm as any).filters = { ...(w.vm as any).filters, model: 'gpt-6.1' }
+    ;(w.vm as any).applyFilters()
+    await flushPromises()
+    expect(w.findComponent({ name: 'Pagination' }).props('totalExact')).toBe(true)
+    // (The filter bar's stub here renders its phone info slot at every width; the head is what this checks.)
+    expect(w.get('.ux-list__head').find('[data-testid="usage-count"]').exists()).toBe(false)
+    expect(w.get('.ux-list__head').text()).not.toContain('common.table.count')
+    listErrorLogs.mockReset().mockResolvedValue({ items: [], total: 21 })
+    ;(w.vm as any).switchTab('errors')
+    await flushPromises()
+    expect(w.get('.ux-list__head').find('[data-testid="usage-count"]').exists()).toBe(false)
     w.unmount()
   })
 
@@ -1614,3 +1639,62 @@ describe('admin UsageView yesterday comparison', () => {
   })
 })
 
+
+// Round 11, F1: a page change, a sort or a refresh re-renders the page (the loading state, the new rows). The insight
+// paper (KPI band, trend, distribution) and the request drawer were handed new objects on every such render, so they and
+// their charts rendered again with nothing changed (70–78ms with 4x CPU at 980px, in the click's own frame).
+describe('admin UsageView · what a reload leaves alone', () => {
+  const mountView = () => mount(UsageView, {
+    global: { stubs: {
+      AppLayout: AppLayoutStub, UsageStatsCards: true, UsageInsightPaper: true, UsageRequestDrawer: true, UsageFilters: UsageFiltersStub,
+      UsageTable: true, UsageExportProgress: true, UsageCleanupDialog: true, UserBalanceHistoryModal: true, Pagination: true,
+      Select: true, Icon: true, UserTokenRanking: true, Teleport: true, OpsErrorLogTable: true,
+    } },
+  })
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    list.mockReset().mockResolvedValue({ items: [{ id: 1, created_at: '2026-01-01T00:00:00Z' }], total: 1, pages: 1 })
+    getStats.mockReset().mockResolvedValue({ total_requests: 0, total_input_tokens: 0, total_output_tokens: 0, total_cache_tokens: 0, total_tokens: 0, total_cost: 0, total_actual_cost: 0, average_duration_ms: 0 })
+    getSnapshotV2.mockReset().mockResolvedValue({ trend: [], models: [], groups: [] })
+    getModelStats.mockReset().mockResolvedValue({ models: [] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('hands the insight paper and the drawer the same values while the list reloads', async () => {
+    const w = mountView()
+    await flushPromises()
+    vi.advanceTimersByTime(200)
+    await flushPromises()
+    const paper = () => w.findComponent({ name: 'UsageInsightPaper' })
+    const drawer = () => w.findComponent({ name: 'UsageRequestDrawer' })
+    const before = { span: paper().props('span'), models: paper().props('models'), endpoints: paper().props('endpoints'), list: drawer().props('list') }
+    list.mockReturnValueOnce(new Promise(() => {}))
+    ;(w.vm as unknown as { refreshData: () => void }).refreshData()
+    await flushPromises()
+    expect(w.findComponent({ name: 'UsageTable' }).props('loading')).toBe(true)
+    expect(paper().props('span')).toBe(before.span)
+    expect(paper().props('models')).toBe(before.models)
+    expect(paper().props('endpoints')).toBe(before.endpoints)
+    expect(drawer().props('list')).toBe(before.list)
+    w.unmount()
+  })
+
+  // The rows on screen dim as one body while the reload is on its way, not each row by its own class: the flag read in
+  // every row's render re-rendered all of them, and a class on each row restyled every cell.
+  it('dims the table body, not each row, while the list reloads', async () => {
+    const w = mountView()
+    await flushPromises()
+    const table = () => w.findComponent({ name: 'UsageTable' })
+    const row = { id: 1, created_at: '2026-01-01T00:00:00Z' }
+    expect(table().props('dimmed')).toBe(false)
+    list.mockReturnValueOnce(new Promise(() => {}))
+    ;(w.vm as unknown as { refreshData: () => void }).refreshData()
+    await flushPromises()
+    expect(table().props('dimmed')).toBe(true)
+    expect(table().props('rowClass')(row, 0) ?? '').not.toContain('opacity-60')
+    w.unmount()
+  })
+})

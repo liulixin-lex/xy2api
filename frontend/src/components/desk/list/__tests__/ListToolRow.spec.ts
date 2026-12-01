@@ -44,11 +44,16 @@ describe('ListToolRow', () => {
     wrapper.unmount()
   })
 
-  it('writes the page range with separators, and 0 / 0 when the list is empty', async () => {
+  it('writes the page range with separators; over an empty list it is unseen, keeping its room (round 11 D2)', async () => {
     const wrapper = mountRow()
-    expect(wrapper.get('[data-test="list-range"]').text()).toBe('admin.listDesk.range:{"from":"1","to":"20","total":"1,234"}')
+    const range = () => wrapper.get('[data-test="list-range"]')
+    expect(range().text()).toBe('admin.listDesk.range:{"from":"1","to":"20","total":"1,234"}')
+    expect(range().classes()).not.toContain('is-empty')
+    expect(range().attributes('aria-hidden')).toBeUndefined()
     await wrapper.setProps({ range: { from: 0, to: 0, total: 0 } })
-    expect(wrapper.get('[data-test="list-range"]').text()).toBe('0 / 0')
+    expect(range().text()).toBe('0 / 0')
+    expect(range().classes()).toContain('is-empty')
+    expect(range().attributes('aria-hidden')).toBe('true')
     // 4E: a list counting by cursor has no total: the range alone.
     await wrapper.setProps({ range: { from: 1001, to: 1020, total: null } })
     expect(wrapper.get('[data-test="list-range"]').text()).toBe('1,001–1,020')

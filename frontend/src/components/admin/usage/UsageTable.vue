@@ -31,6 +31,8 @@
         :data="data"
         :row-key="rowKey"
         :row-class="rowClass"
+        reuse-rows
+        :dimmed="dimmed"
         :loading="loading"
         :server-side-sort="serverSideSort"
         :sort="sort"
@@ -63,12 +65,12 @@
               type="button"
               data-testid="usage-user-email"
               class="relative min-w-0 whitespace-normal text-left font-medium text-primary-600 underline decoration-dashed underline-offset-2 [overflow-wrap:anywhere] before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300"
-              :title="`${row.user.email}\n${t('admin.usage.clickToViewBalance')}`"
+              :title="`${row.user.email}\n${word('admin.usage.clickToViewBalance')}`"
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
             >{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</button>
             <CellEmpty v-else />
             <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
-              {{ t('admin.usage.userDeletedBadge') }}
+              {{ word('admin.usage.userDeletedBadge') }}
             </span>
             <span class="ml-1 flex-none tabular-nums text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
           </div>
@@ -93,7 +95,7 @@
             <CellEmpty v-else />
             <!-- 后端 0.6.5 请求层：换号后成功的请求标"已救回"，换过号的标次数；与账号同一行 -->
             <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="ml-1.5 inline-flex flex-none gap-x-1.5 text-xs" data-testid="usage-request-marks">
-              <span v-if="row.result === 2" class="text-amber-600 dark:text-amber-400">{{ t('admin.usage.resultRescued') }}</span>
+              <span v-if="row.result === 2" class="text-amber-600 dark:text-amber-400">{{ word('admin.usage.resultRescued') }}</span>
               <span v-if="(row.switches ?? 0) > 0" class="text-gray-500 dark:text-gray-400">{{ t('admin.usage.switches', { n: row.switches }) }}</span>
             </span>
           </span>
@@ -121,14 +123,14 @@
               :class="isLikelyModelVariant(row) ? 'text-amber-600 dark:text-amber-400' : 'text-orange-600 dark:text-orange-400'"
               :title="modelAuditTitle(row, t)"
             >
-              <span class="mr-1">↳ {{ t('usage.upstreamResponseModel') }}:</span>{{ row.upstream_response_model }}
+              <span class="mr-1">↳ {{ word('usage.upstreamResponseModel') }}:</span>{{ row.upstream_response_model }}
               <span
                 class="ml-1 inline-flex rounded px-1 py-px text-[12px] font-medium ring-1 ring-inset"
                 :class="isLikelyModelVariant(row)
                   ? 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'
                   : 'bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-500/30'"
               >
-                {{ isLikelyModelVariant(row) ? t('usage.modelVariant') : t('usage.modelMismatch') }}
+                {{ isLikelyModelVariant(row) ? word('usage.modelVariant') : word('usage.modelMismatch') }}
               </span>
             </div>
           </div>
@@ -144,31 +146,45 @@
           </span>
         </template>
 
-        <!-- 两行“入站: … / 上游: …”（上游只有管理端有） -->
+        <!-- 两行“入站: … / 上游: …”（上游只有管理端有）。Round 11 D1: where the two are the same path (most rows), the path
+             once under a label naming both, not the same path twice. -->
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
+            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="wrap-anywhere text-gray-700 dark:text-gray-300">
+              <span class="font-medium text-gray-500 dark:text-gray-400">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
+              <span class="ml-1">{{ row.inbound_endpoint?.trim() }}</span>
+            </div>
+            <template v-else>
             <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.inbound') }}:</span>
+              <span class="font-medium text-gray-500 dark:text-gray-400">{{ word('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
             </div>
             <div v-if="showUpstreamEndpoint" class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ t('usage.upstream') }}:</span>
+              <span class="font-medium text-gray-500 dark:text-gray-400">{{ word('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
             </div>
+            </template>
           </div>
         </template>
 
         <template #cell-group="{ row }">
-          <div class="flex items-center gap-1.5">
-            <span v-if="groupLabel(row, showFallbackOrigin)" class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200">
-              {{ groupLabel(row, showFallbackOrigin) }}
-            </span>
+          <div class="ut-group flex items-center gap-1.5">
+            <!-- Round 11 (reference two): the group as one pill — its platform's icon, the name, the rate in its band. An
+                 original group of a fallback has its name only (the row carries no more of it). -->
+            <GroupBadge
+              v-if="groupLabel(row, showFallbackOrigin)"
+              :name="groupLabel(row, showFallbackOrigin)"
+              :platform="servedGroupShown(row, showFallbackOrigin) ? row.group?.platform : undefined"
+              :subscription-type="servedGroupShown(row, showFallbackOrigin) ? row.group?.subscription_type : undefined"
+              :rate-multiplier="servedGroupShown(row, showFallbackOrigin) ? row.group?.rate_multiplier : undefined"
+              always-show-rate
+            />
             <CellEmpty v-else />
             <span
               v-if="crossGroup(row, showFallbackOrigin)"
               data-testid="usage-fallback-marker"
               class="text-xs text-amber-700 dark:text-amber-300"
-              :title="t('admin.resilience.usage.fallbackTitle')"
+              :title="word('admin.resilience.usage.fallbackTitle')"
             >
               {{ t('admin.resilience.usage.fallback', { group: row.group?.name || `#${row.group_id}` }) }}
             </span>
@@ -177,28 +193,33 @@
 
         <template #cell-stream="{ row }">
           <div class="flex items-center gap-1">
-            <span data-testid="request-type-badge" class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium" :class="getRequestTypeBadgeClass(row)">
-              {{ requestTypeLabel(row, t) }}
+            <span data-testid="request-type-badge" class="cat-tag" :data-cat="categoryCat('requestType', resolveUsageRequestType(row))">
+              {{ requestTypeLabel(row, word) }}
             </span>
             <span
               v-if="row.native_compaction_v2"
               data-testid="native-compaction-badge"
               class="inline-flex items-center whitespace-nowrap rounded-md bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
             >
-              {{ t('usage.nativeCompactionV2') }}
+              {{ word('usage.nativeCompactionV2') }}
             </span>
           </div>
         </template>
 
+        <!-- Round 11 D1 (the lead's C3): the default (by token) is a neutral tag; only a mode that differs from it (per
+             request, image, video) takes its hue, so the column's colour marks the exceptions, not every row. -->
         <template #cell-billing_mode="{ row }">
-          <span class="inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium" :class="getBillingModeBadgeClass(getDisplayBillingMode(row))">
-            {{ getBillingModeLabel(getDisplayBillingMode(row), t) }}
+          <span class="cat-tag" :data-cat="billingModeCat(row)" data-testid="usage-billing-mode">
+            {{ getBillingModeLabel(getDisplayBillingMode(row), word) }}
           </span>
         </template>
 
         <!--
-          照改版前：输入（绿色↓）/ 输出（紫色↑）一行，缓存读取（天蓝）/ 写入（琥珀，带 1h、TTL 已改）一行，缓存读取占比、图片 Token
+          照改版前：输入（↓）/ 输出（↑）一行，缓存读取（天蓝）/ 写入（琥珀，带 1h、TTL 已改）一行，缓存读取占比、图片 Token
           各占一行；右侧小图标悬停看 Token 明细。数字等宽，整格靠右，各行的数字右缘对齐。
+          Round 11 D1 (the lead's C3): the in / out arrows keep their shape in the quiet ink, the figures in the body ink.
+          Round 11 review 6: the row's icons (here and the cost's ⓘ) are inline svgs, Icon.vue's paths and sizes, not Icon
+          components: a sort or a page renders 100 rows at once, and four components a row were half of their mounts.
         -->
         <template #cell-tokens="{ row }">
           <!-- 无账单请求未观测到用量：不编造 0 -->
@@ -208,7 +229,7 @@
             <svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
-            <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ row.image_count }}{{ t('usage.imageUnit') }}</span>
+            <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ row.image_count }}{{ word('usage.imageUnit') }}</span>
             <span class="text-gray-400">({{ formatImageBillingSize(row, t) }})</span>
           </div>
           <!-- Token 请求 -->
@@ -216,11 +237,11 @@
             <div class="space-y-1 text-sm tabular-nums">
               <div class="flex items-center justify-end gap-2">
                 <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-emerald-500" />
+                  <svg class="h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" data-testid="usage-token-in-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
                   <span class="font-medium text-gray-900 dark:text-white">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
                 </div>
                 <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowUp" size="sm" class="h-3.5 w-3.5 text-violet-500" />
+                  <svg class="h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" data-testid="usage-token-out-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
                   <span class="font-medium text-gray-900 dark:text-white">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
                 </div>
               </div>
@@ -233,11 +254,11 @@
                   <svg class="h-3.5 w-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   <span class="font-medium text-amber-600 dark:text-amber-400">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
                   <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[12px] font-medium leading-tight bg-orange-100 text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400 dark:ring-orange-500/30">1h</span>
-                  <span v-if="row.cache_ttl_overridden" class="inline-flex items-center whitespace-nowrap rounded px-1 py-px text-[12px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">{{ t('usage.cacheTtlOverriddenLabel') }}</span>
+                  <span v-if="row.cache_ttl_overridden" class="inline-flex items-center whitespace-nowrap rounded px-1 py-px text-[12px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">{{ word('usage.cacheTtlOverriddenLabel') }}</span>
                 </div>
               </div>
-              <div v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)" class="flex items-center justify-end gap-2 text-xs" :title="t('usage.cacheHitRateHint')">
-                <span data-testid="usage-cache-hit-rate" :aria-label="`${t('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`" class="font-medium text-sky-600 dark:text-sky-400">{{ formatCacheHitRate(row) }}</span>
+              <div v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)" class="flex items-center justify-end gap-2 text-xs" :title="word('usage.cacheHitRateHint')">
+                <span data-testid="usage-cache-hit-rate" :aria-label="`${word('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`" class="font-medium text-sky-600 dark:text-sky-400">{{ formatCacheHitRate(row) }}</span>
               </div>
               <div v-if="hasImageInputTokens(row)" class="flex items-center justify-end gap-2">
                 <div class="inline-flex items-center gap-1">
@@ -261,7 +282,7 @@
               @mouseleave="hideTokenTooltip"
             >
               <div class="flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-gray-100 group-hover:bg-blue-100 dark:bg-gray-700 dark:group-hover:bg-blue-900/50">
-                <Icon name="infoCircle" size="xs" class="text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" />
+                <svg class="h-3 w-3 text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
               </div>
             </div>
           </div>
@@ -281,22 +302,22 @@
               <span
                 v-if="row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
-                :title="t('admin.usage.longContextPricingTooltip')"
+                :title="word('admin.usage.longContextPricingTooltip')"
                 class="inline-flex items-center rounded px-1 py-px text-[12px] font-semibold leading-tight bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30"
-              >{{ t('admin.usage.longContext') }}</span>
+              >{{ word('admin.usage.longContext') }}</span>
               <span class="amt-paid font-medium">{{ formatUsd(row.actual_cost, 6) }}</span>
             </span>
             <button
               type="button"
               class="group relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-gray-100 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-gray-700 dark:hover:bg-blue-900/50 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
-              :aria-label="t('usage.tierDetails.title')"
+              :aria-label="word('usage.tierDetails.title')"
               aria-haspopup="dialog"
               data-testid="usage-tier-details"
               @mouseenter="showTooltip($event, row)"
               @mouseleave="hideTooltip"
               @click.stop="hideTooltip(); tierDetailRow = row"
             >
-              <Icon name="infoCircle" size="xs" class="text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" />
+              <svg class="h-3 w-3 text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
             </button>
             <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="amt-account whitespace-nowrap text-right text-[12px]">
               A {{ formatUsd(accountBilled(row), 6) }}
@@ -317,23 +338,23 @@
             ></span>
             <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-left text-xs [&>span:nth-child(even)]:text-right">
               <template v-if="showEndToEnd">
-                <span class="text-gray-500 dark:text-gray-400" :title="t('usage.latencyEndToEndHint')">{{ t('usage.latencyWaitShort') }}</span>
+                <span class="text-gray-500 dark:text-gray-400" :title="word('usage.latencyEndToEndHint')">{{ word('usage.latencyWaitShort') }}</span>
                 <span v-if="row.end_to_end_first_output_ms != null" data-testid="usage-latency-e2e" class="tabular-nums text-gray-500 dark:text-gray-400">{{ formatLatency(row.end_to_end_first_output_ms) }}</span>
-                <span v-else data-testid="usage-latency-e2e" class="cursor-help text-gray-400 dark:text-gray-500" :title="t('usage.latencyEndToEndUnknownHint')">{{ t('usage.latencyUnknown') }}</span>
-                <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyLastAttemptHint')">{{ t('usage.latencyFirstToken') }}</span>
+                <span v-else data-testid="usage-latency-e2e" class="cursor-help text-gray-400 dark:text-gray-500" :title="word('usage.latencyEndToEndUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
+                <span class="text-gray-400 dark:text-gray-500" :title="word('usage.latencyLastAttemptHint')">{{ word('usage.latencyFirstToken') }}</span>
                 <span v-if="row.first_token_ms != null" data-testid="usage-latency-last-attempt" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
-                <span v-else data-testid="usage-latency-last-attempt" class="cursor-help text-gray-400 dark:text-gray-500" :title="t('usage.latencyLastAttemptUnknownHint')">{{ t('usage.latencyUnknown') }}</span>
+                <span v-else data-testid="usage-latency-last-attempt" class="cursor-help text-gray-400 dark:text-gray-500" :title="word('usage.latencyLastAttemptUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
               </template>
               <template v-else>
-                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
+                <span class="text-gray-400 dark:text-gray-500">{{ word('usage.latencyFirstToken') }}</span>
                 <span v-if="row.first_token_ms != null" data-testid="usage-latency-first-token" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
                 <span v-else data-testid="usage-latency-first-token" class="text-gray-400 dark:text-gray-500">—</span>
               </template>
-              <span class="text-gray-400 dark:text-gray-500" :title="showEndToEnd ? t('usage.latencyLastAttemptDurationHint') : undefined">{{ showEndToEnd ? t('usage.duration') : t('usage.latencyDuration') }}</span>
+              <span class="text-gray-400 dark:text-gray-500" :title="showEndToEnd ? word('usage.latencyLastAttemptDurationHint') : undefined">{{ showEndToEnd ? word('usage.duration') : word('usage.latencyDuration') }}</span>
               <span data-testid="usage-latency-duration" class="font-medium tabular-nums" :class="row.duration_ms == null ? 'text-gray-400 dark:text-gray-500' : LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms)]">{{ formatLatency(row.duration_ms) }}</span>
               <template v-if="props.showTokenSpeed && hasUsageTokenMetrics(row)">
-                <span class="text-gray-500 dark:text-gray-400" :title="showEndToEnd ? t('usage.outputTpsHint') : undefined">{{ showEndToEnd ? t('usage.outputTpsShort') : t('usage.outputTps') }}</span>
-                <span data-testid="usage-token-speed" class="whitespace-nowrap font-medium tabular-nums text-gray-700 dark:text-gray-300" :title="showEndToEnd ? t('usage.outputTpsHint') : undefined">{{ formatTokenSpeed(row) }}</span>
+                <span class="text-gray-500 dark:text-gray-400" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ showEndToEnd ? word('usage.outputTpsShort') : word('usage.outputTps') }}</span>
+                <span data-testid="usage-token-speed" class="whitespace-nowrap font-medium tabular-nums text-gray-700 dark:text-gray-300" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ formatTokenSpeed(row) }}</span>
               </template>
             </div>
           </div>
@@ -353,10 +374,10 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="relative rounded text-xs font-medium text-primary-600 underline decoration-dashed underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-400 dark:hover:text-primary-300"
-              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
+              :aria-label="wordWith('usage.requestDetail.open', 'time', formatListDateTime(value))"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
-            >{{ t('usage.requestDetail.button') }}</button>
+            >{{ word('usage.requestDetail.button') }}</button>
             <!-- A mouse-first desktop opens the detail with a row click; the keyboard gets this button, a ring round the time. -->
             <button
               v-else-if="desktop"
@@ -364,7 +385,7 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="usage-detail-quiet"
-              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(value) })"
+              :aria-label="wordWith('usage.requestDetail.open', 'time', formatListDateTime(value))"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
             ></button>
@@ -373,7 +394,7 @@
 
         <!-- The 44px column's header is the buttons' icon, named for screen readers by aria-label (no clipped text). -->
         <template #header-actions>
-          <span role="img" class="inline-flex w-full justify-center text-gray-400 dark:text-gray-500" :aria-label="t('usage.requestDetail.button')" data-testid="usage-detail-header">
+          <span role="img" class="inline-flex w-full justify-center text-gray-400 dark:text-gray-500" :aria-label="word('usage.requestDetail.button')" data-testid="usage-detail-header">
             <Icon name="document" size="sm" aria-hidden="true" />
           </span>
         </template>
@@ -385,8 +406,8 @@
               data-testid="usage-detail-open"
               :data-row-key="rowKey(row)"
               class="inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:bg-dark-700 dark:hover:text-primary-400"
-              :aria-label="t('usage.requestDetail.open', { time: formatListDateTime(row.created_at) })"
-              :title="t('usage.requestDetail.button')"
+              :aria-label="wordWith('usage.requestDetail.open', 'time', formatListDateTime(row.created_at))"
+              :title="word('usage.requestDetail.button')"
               aria-haspopup="dialog"
               @click.stop="openDetail(row)"
             >
@@ -402,9 +423,9 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.request_id ? 'text-green-500 hover:text-green-500' : ''"
-              :title="copiedRequestId === row.request_id ? t('keys.copied') : t('keys.copyToClipboard')"
+              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              :class="copiedRequestId === row.request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
+              :title="copiedRequestId === row.request_id ? word('keys.copied') : word('keys.copyToClipboard')"
               @click.stop="copyRequestId(row.request_id)"
             >
               <Icon :name="copiedRequestId === row.request_id ? 'check' : 'copy'" size="sm" class="h-3.5 w-3.5" />
@@ -420,9 +441,9 @@
             </span>
             <button
               type="button"
-              class="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.upstream_request_id ? 'text-green-500 hover:text-green-500' : ''"
-              :title="copiedRequestId === row.upstream_request_id ? t('keys.copied') : t('keys.copyToClipboard')"
+              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
+              :class="copiedRequestId === row.upstream_request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
+              :title="copiedRequestId === row.upstream_request_id ? word('keys.copied') : word('keys.copyToClipboard')"
               @click.stop="copyUpstreamRequestId(row.upstream_request_id)"
             >
               <Icon :name="copiedRequestId === row.upstream_request_id ? 'check' : 'copy'" size="sm" class="h-3.5 w-3.5" />
@@ -501,7 +522,7 @@
 
 <script setup lang="ts">
 import { useClipboard } from '@/composables/useClipboard'
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatListDateTime, formatReasoningEffort, formatUsd } from '@/utils/format'
 import {
@@ -513,8 +534,8 @@ import {
   firstTokenSeverity,
 } from '@/utils/latencyHealth'
 import {
+  BILLING_MODE_TOKEN,
   getBillingModeLabel,
-  getBillingModeBadgeClass,
   isImageUsage,
   getDisplayBillingMode,
 } from '@/utils/billingMode'
@@ -522,9 +543,12 @@ import { formatImageBillingSize, hasImageInputTokens, hasImageOutputTokens } fro
 import { formatCacheTokens } from '@/utils/formatters'
 import { formatCacheHitRate, formatTokenSpeed, hasUsageTokenMetrics } from '@/utils/usageMetrics'
 import { resolveUsageRequestType } from '@/utils/usageRequestType'
+// The kinds' colours from the one map; spans, not CategoryTag, so a page of records adds no component per row
+import { categoryCat } from '@/utils/categoryTone'
 import DataTable from '@/components/common/DataTable.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
 import CellEmpty from '@/components/common/CellEmpty.vue'
+import GroupBadge from '@/components/common/GroupBadge.vue'
 import TableIdentityCell from '@/components/common/TableIdentityCell.vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -538,6 +562,7 @@ import {
   crossGroup,
   formatLatency,
   groupLabel,
+  servedGroupShown,
   hasModelAudit,
   hasReasoningEffortMapping,
   isLikelyModelVariant,
@@ -550,6 +575,7 @@ import {
 import { fetchBatch, getEntry } from '@/utils/ipGeoLookup'
 import type { AdminUsageLog } from '@/types'
 import type { Column } from '@/components/common/types'
+import '@/components/admin/rowTools.css'
 
 interface Props {
   data: AdminUsageLog[]
@@ -572,6 +598,8 @@ interface Props {
   flat?: boolean
   /** Passed to DataTable's rowClass (a stable function from the page's setup). */
   rowClass?: (row: AdminUsageLog, index: number) => unknown
+  /** Passed to DataTable: the rows on screen are about to be replaced (a live page's reload), the body dims. */
+  dimmed?: boolean
   /**
    * Whose page this is. The user page shows the model and reasoning effort asked for only (never an upstream mapping or
    * the upstream's answer), in the cells, tips and detail, and its detail has no user, account or upstream request ID.
@@ -597,6 +625,7 @@ const props = withDefaults(defineProps<Props>(), {
   flat: false,
   viewer: 'user',
   rowOpen: false,
+  dimmed: false,
   ipToolbarTo: undefined
 })
 const emit = defineEmits<{
@@ -606,10 +635,48 @@ const emit = defineEmits<{
   open: [row: AdminUsageLog]
 }>()
 const { t } = useI18n()
+/**
+ * The cells' fixed words (labels, hints, kinds), translated once and then read from a map, not translated again in
+ * every row (round 11 review 6: a page is 100 rows of ~18 such words; translating them was ~40% of rendering the cells
+ * after a sort or a page). The map is rebuilt whenever what `t` reads changes (the locale, its messages).
+ * Words with parameters still go through `t`.
+ */
+const wordMap = computed(() => {
+  t('usage.inbound')
+  return new Map<string, string>()
+})
+function word(key: string): string {
+  const words = wordMap.value
+  let found = words.get(key)
+  if (found === undefined) words.set(key, (found = t(key)))
+  return found
+}
+/**
+ * A word with one named parameter (every row's detail button names its time): translated once with a marker in the
+ * parameter's place, then each row puts its value there (round 11, G4: 100 such translations a sort or page).
+ */
+function wordWith(key: string, param: string, value: string): string {
+  const words = wordMap.value
+  const id = `${key}\uE000${param}`
+  let shape = words.get(id)
+  if (shape === undefined) words.set(id, (shape = t(key, { [param]: '\uE000' })))
+  return shape.split('\uE000').join(value)
+}
 
 const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
+/** The billing mode's hue, none for the default (by token): the column colours the exceptions only. */
+function billingModeCat(row: AdminUsageLog) {
+  const mode = getDisplayBillingMode(row) || BILLING_MODE_TOKEN
+  return mode === BILLING_MODE_TOKEN ? undefined : categoryCat('billingMode', mode)
+}
+
+/** The request went upstream on the path it came in on (both known): the cell writes it once. */
+function sameEndpoint(row: AdminUsageLog): boolean {
+  const inbound = row.inbound_endpoint?.trim()
+  return !!inbound && inbound === row.upstream_endpoint?.trim()
+}
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
 /** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */
@@ -726,15 +793,6 @@ const tokenTip = ref<TipPlace>({ x: 0, y: 0, side: 'right' })
 const tokenTipEl = ref<HTMLElement | null>(null)
 const tokenTooltipData = ref<AdminUsageLog | null>(null)
 
-const getRequestTypeBadgeClass = (row: AdminUsageLog): string => {
-  const requestType = resolveUsageRequestType(row)
-  if (requestType === 'cyber') return 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
-  if (requestType === 'live') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200'
-  if (requestType === 'ws_v2') return 'bg-violet-100 text-violet-800 dark:bg-violet-900 dark:text-violet-200'
-  if (requestType === 'stream') return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-  if (requestType === 'sync') return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
-  return 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200'
-}
 
 function latencyBarClasses(row: AdminUsageLog) {
   const duration = row.duration_ms == null ? null : durationSeverity(row.duration_ms)
@@ -773,9 +831,34 @@ const hideTokenTooltip = () => {
   tokenTooltipVisible.value = false
   tokenTooltipData.value = null
 }
+
+// The table reuses its rows (round 11, G4): after a sort, a page or new rows, the icon a tip was shown for may hold
+// another record, so the tips go; pointing at an icon again shows its record's.
+watch(
+  () => props.data,
+  () => {
+    if (tooltipVisible.value) hideTooltip()
+    if (tokenTooltipVisible.value) hideTokenTooltip()
+  }
+)
 </script>
 
 <style>
+/* Round 11: the group pill (GroupBadge) — a long name wraps inside the pill (the cell is nowrap), the rate block keeps
+   its line, so the cell never runs into the next one. */
+.ut-group {
+  max-width: 240px;
+  white-space: normal;
+}
+.ut-group .group-badge {
+  max-width: 100%;
+}
+.ut-group .group-badge__name {
+  min-width: 0;
+}
+.ut-group .group-badge__label {
+  flex: none;
+}
 /* The keyboard's detail button on a mouse-first desktop (review item 16): it lies over the time cell, takes no room
    and no clicks (a row click is the mouse's way in), and when focused rings the time it opens, covering nothing. */
 .usage-detail-quiet {

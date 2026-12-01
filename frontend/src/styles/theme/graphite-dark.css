@@ -1,171 +1,140 @@
 /* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-dark.css). Keep token names and selectors in step with it. */
 /* =====================================================================
-   石墨 graphite · 深色配色（第十轮 T1 · 2026-11-29 晚：暖炭黑，亮、高对比、高饱和）
+   石墨 graphite · 深色配色（第十一轮 C3 偏冷的深炭、亮薄荷和亮天蓝；C4 · 2026-11-30：清透）
    只写 :root[data-palette="graphite"][data-theme="dark"] 开头的规则。
 
-   思路：
-   1. 底是暖炭黑（H 66，C .005–.009），不是冷钢灰（第九轮 H 262）；比第九轮提亮一档（页 .172 / 纸 .208 / 抬起 .236 /
-      浮层 .268，第九轮 .150 / .186 / .212 / .244），不是死黑。层级仍靠明度台阶，每级 ΔL ≈ .03。
-   2. 墨是暖白：对纸 16.4 / 13.4 / 10.0 / 6.1:1（第九轮 16.7 / 12.5 / 9.3 / 5.3），次要字更亮，ink-3 对纸 ≥ 7:1。
-   3. 线是暖白的透明度（7.5% / 13% / 5%）。
-   4. 品牌橘 oklch(.765 .164 57)：主按钮、导航当前项、选中、焦点环、链接、排序；橘底上的字是暖炭黑（8.7:1）。
-   5. 数据色、状态色提彩提亮（文字档对纸 ≥ 8.7:1，点和条 ≥ 5.9:1）。
-   6. 光：页面顶上一束暖白顶光；没有指标的页面是一团远处的琥珀光，不再是夜空蓝。
+   思路（负责人补充三：「深色参照参考图三：偏冷的深炭，强调色用亮薄荷和亮天蓝」；补充四：「浅色，亮色比较透的颜色，
+   不要过深过脏」；数值由 设计规划/开发/C4/_work/palette.mjs 算出）：
+   1. 底是偏冷的深炭（H 262，彩度 .015）：页 #14171e / 纸 #1c2128 / 抬起 #23272f / 浮层 #2b2f37；悬浮背景只比页面底差一丝。
+   2. 墨是带一丝冷的白：对纸 15.2 / 12.6 / 9.6 / 5.7:1。
+   3. 线是冷白的透明度（C4：7% / 12%，更淡）；纸顶边一道细亮线、上沿一层很淡的光泽；纸只有一层扩散影。
+   4. 交互主色是亮天蓝 #02c5ff：主按钮是亮天蓝实底 + 深天蓝藏青字（8.3:1，和浅色同一个样子）。
+   5. 点和条是亮而饱和的颜色（L ≥ .72，暖色彩度 ≥ .15）；字发光但不霓虹（L .8–.86，彩度 .1–.15，不是粉白）；
+      淡底是同色相的鲜色低透明度，合在纸上是清透的有色玻璃（彩度 .03–.05），不是浑浊的灰膜，也不是深宝石色块。
+   类别色在 styles/category.css。
    ===================================================================== */
 :root[data-palette="graphite"][data-theme="dark"] {
   color-scheme: dark;
-  --shade: 0, 0, 0;
-  --g-hl: 252, 236, 217;          /* 暖白 oklch(.95 .03 70)：线、高光、顶光的基色 */
+  --shade: 2, 4, 10;
+  --g-hl: 234, 239, 247;          /* 冷白：线、高光的基色 */
+  --palette-backdrop: var(--surface-recessed);
 
-  /* 页面底：顶上一束暖白顶光，往下沉到暖炭黑；底部再压一层暗角。没有颗粒：色带靠渐变的停点压住 */
-  --palette-backdrop:
-    radial-gradient(64% 46% at 50% -6%, rgba(var(--g-hl), .066) 0%, rgba(var(--g-hl), .028) 40%, rgba(var(--g-hl), .009) 66%, transparent 82%),
-    radial-gradient(110% 70% at 50% 112%, rgba(0, 0, 0, .34) 0%, transparent 62%),
-    linear-gradient(180deg, #181513 0%, #13110f 36%, #100e0c 100%);
+  /* 表面：偏冷的深炭（oklch .205 / .245 / .272 / .305，彩度 .015 H 262） */
+  --surface-recessed: #14171e;
+  --surface-base: #1c2128;
+  --surface-raised: #23272f;
+  --surface-elevated: #2b2f37;
+  --surface-hover: rgba(var(--g-hl), .055);
+  --surface-press: rgba(var(--g-hl), .085);
 
-  /* 表面：OKLCH L .172 / .208 / .236 / .268，C .0055 → .0085，H 66 */
-  --surface-recessed: #120f0d;
-  --surface-base: #1a1715;
-  --surface-raised: #211e1b;
-  --surface-elevated: #292522;
-  --surface-hover: rgba(var(--g-hl), .05);
-  --surface-press: rgba(var(--g-hl), .08);
-
-  /* 线：暖白透明 */
-  --line-rgb: 252, 236, 217;
-  --line: rgba(var(--line-rgb), .075);
-  --line-strong: rgba(var(--line-rgb), .13);
-  --grid: rgba(var(--line-rgb), .05);
+  /* 线：冷白的透明度 */
+  --line-rgb: 234, 239, 247;
+  --line: rgba(var(--line-rgb), .07);
+  --line-strong: rgba(var(--line-rgb), .12);
+  --paper-line: rgba(var(--line-rgb), .07);
+  --grid: rgba(var(--line-rgb), .045);
   --mark: rgba(var(--line-rgb), .28);
 
-  /* 墨：暖白。oklch(.972 .005 80) / (.905 .009 76) / (.815 .012 72) / (.675 .013 70) */
-  --ink-1: #f7f5f2;
-  --ink-2: #e3dfd9;
-  --ink-3: #c7c1ba;
-  --ink-4: #9c968e;
-  --ink-placeholder: var(--ink-4); /* 对实底 6.1:1，玻璃透出亮处时仍 ≥ 4.5:1 */
-  --ink-inverse: #120f0d;
+  /* 墨：带一丝冷的白。oklch(.978 .004 262) / (.915 .009) / (.83 .012) / (.685 .013) */
+  --ink-1: #f6f8fa;
+  --ink-2: #e0e3e9;
+  --ink-3: #c3c7cf;
+  --ink-4: #959aa2;
+  --ink-placeholder: var(--ink-4); /* 对纸 5.7:1 */
+  --ink-inverse: #14171e;
 
-  /* 品牌橘 */
-  --brand: #ff9436;
-  --brand-ink: #ffae69;
-  --brand-soft: rgba(255, 148, 54, .12);
-  --on-brand: #120f0d;
+  /* 交互主色：亮天蓝（H 228）；主按钮是实心亮天蓝 + 深天蓝藏青字（--on-brand，和浅色同一个） */
+  --brand: #02c5ff;
+  --brand-ink: #50cdff;
+  --brand-strong: var(--brand);
+  --brand-soft: color-mix(in oklab, #05cafc 15%, transparent);
+  --on-brand: #002132;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);
   --on-accent: var(--on-brand);
   --focus-ring: var(--brand);
+  --brand-ring: var(--brand);
   --btn-primary-bg: var(--brand);
   --btn-primary-ink: var(--on-brand);
-  /* 分段控件的底片：实心品牌橘 + 暖炭黑字（8.7:1）。橘色淡底叠在暖炭黑上会发土发棕，所以深色用实心 */
-  --seg-thumb-bg: var(--brand);
-  --seg-thumb-ink: var(--on-brand);
+  /* 分段控件的底片、当前页码：清透的深天蓝 + 亮天蓝字（4.9:1；深色里实心亮天蓝一排太亮） */
+  --seg-thumb-bg: #184f68;
+  --seg-thumb-ink: var(--brand-ink);
 
-  /* 指标身份色：Token 绿、请求天蓝、费用珊瑚、缓存紫，提彩提亮 */
-  --m-token: #64e37e;             /* oklch(.82 .180 148) */
-  --m-request: #58c4ff;           /* oklch(.78 .130 236) */
-  --m-cost: #ff8a6f;              /* oklch(.755 .148 34) */
-  --m-cache: #aa8fff;             /* oklch(.72 .160 293) */
-  --m-token-ink: #8aef9b;         /* oklch(.87 .150 148) */
-  --m-request-ink: #96d7ff;       /* oklch(.85 .086 236) */
-  --m-cost-ink: #ffac96;          /* oklch(.82 .103 36) */
-  --m-cache-ink: #c9bcff;         /* oklch(.83 .093 293) */
-  --m-other: #393430;             /* oklch(.33 .010 66)：暖的深石 */
+  /* 指标身份色：Token 绿、请求天蓝、费用珊瑚、缓存紫 */
+  --m-token: #65db7c;
+  --m-request: #2db7ff;
+  --m-cost: #ff876b;
+  --m-cache: #ae95ff;
+  --m-token-ink: #87ec98;
+  --m-request-ink: #72c8fe;
+  --m-cost-ink: #ffa28c;
+  --m-cache-ink: #c0b0fe;
+  --m-other: #393f48;
   --m-ghost: rgba(var(--line-rgb), .30);
   --m-spaghetti: rgba(var(--line-rgb), .12);
   --area-top: .22;
   --area-top-spark: .19;
   --ribbon-a: .46;
   --ribbon-b: .15;
-  --rank-mix: #c0b5aa;            /* oklch(.78 .02 70)：名次阶梯往暖银收 */
+  --rank-mix: #b3b8bf;            /* 名次阶梯往冷银收 */
 
-  /* 状态色：成功青绿 170、警告琥珀 82、错误玫红 15、信息天蓝 236 */
-  --ok: #3ad4aa;                  /* oklch(.78 .140 170) */
-  --ok-ink: #6fe4bf;
-  --ok-soft: rgba(58, 212, 170, .14);
-  --warn: #febf32;                /* oklch(.84 .160 82) */
-  --warn-ink: #fdcd5c;
-  --warn-soft: rgba(254, 191, 50, .14);
-  --err: #fa5e75;                 /* oklch(.69 .190 15) */
-  --err-ink: #ff98a5;
-  --err-soft: rgba(250, 94, 117, .15);
-  --info: #58c4ff;
-  --info-ink: #96d7ff;
-  --info-soft: rgba(88, 196, 255, .14);
+  /* 状态色：健康亮薄荷 163、慢和降级更浅的薄荷 166（字偏青）、警告橙珊瑚 42、错误玫红 14、信息青 205。淡底是同色相的鲜色低透明度 */
+  --ok: #16df9e;
+  --ok-ink: #60efb5;
+  --ok-soft: color-mix(in oklab, #06f57a 13%, transparent);
+  --slow: #67f0bd;
+  --slow-ink: #74e9d6;
+  --slow-soft: color-mix(in oklab, #05f580 13%, transparent);
+  --warn: #ff8b5d;
+  --warn-ink: #ffa37f;
+  --warn-soft: color-mix(in oklab, #ff5827 20%, transparent);
+  --err: #ff8290;
+  --err-ink: #ff9ea7;
+  --err-soft: color-mix(in oklab, #ff544f 20%, transparent);
+  --info: #0ad3e3;
+  --info-ink: #07d6e7;
+  --info-soft: color-mix(in oklab, #01b8b9 18%, transparent);
+  /* 大号数字：健康的值用更亮的薄荷（参考图三的大号 100.0%），其余就是状态色本身（对纸 ≥ 6:1） */
+  --ok-display: #6aecb5;
+  --warn-display: var(--warn);
+  --err-display: #ff7b90;
+  --info-display: var(--info);
 
-  /* 浮层：深色里投影只负责「离开」，宽而软；层级靠明度台阶 */
-  --scrim: rgba(8, 6, 4, .52);
-  --pop-shadow: 0 10px 28px -14px rgba(0, 0, 0, .55), 0 24px 48px -24px rgba(0, 0, 0, .5);
-  --drawer-shadow: 0 16px 40px -18px rgba(0, 0, 0, .6), 0 32px 48px -26px rgba(0, 0, 0, .5);
-  --bar-shadow: 0 14px 34px -18px rgba(0, 0, 0, .55), 0 24px 48px -28px rgba(0, 0, 0, .4);
+  /* 纸：只有一层柔和的扩散影（C4），细边线由 fx-space.css §3 画 */
+  --paper-shadow: 0 6px 18px -10px rgba(2, 4, 10, .5);
+  /* 液态纸张：顶边一道细亮线（光从上面来），侧边、底边是冷白的细线；上沿一层很淡的光泽 */
+  --paper-edge-top: rgba(var(--line-rgb), .11);
+  --paper-edge-side: rgba(var(--line-rgb), .06);
+  --paper-edge-bottom: rgba(var(--line-rgb), .05);
+  --paper-sheen: linear-gradient(180deg, rgba(var(--line-rgb), .028) 0, rgba(var(--line-rgb), 0) 140px);
+  --paper-glint: inset 0 1px 0 rgba(var(--line-rgb), .05);
+  /* 悬浮背景：薄荷、天蓝，只比页面底差一丝（C4：不成片、不成斑） */
+  --wash-mint: #141b1e;
+  --wash-sky: #141a23;
 
-  --notify: #ff8a6f;
+  /* 浮层：一层柔和的影；层级靠明度台阶和细边线 */
+  --scrim: rgba(2, 4, 10, .58);
+  --pop-shadow: 0 2px 8px -2px rgba(0, 0, 0, .4), 0 16px 36px -14px rgba(0, 0, 0, .6);
+  --drawer-shadow: 0 4px 12px -4px rgba(0, 0, 0, .45), 0 28px 52px -22px rgba(0, 0, 0, .65);
+  --bar-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 24px -12px rgba(0, 0, 0, .6);
 
-  /* 光晕：深色里加「色」不加「白」，中明度、较高彩度，读成有颜色的光，不读成雾 */
-  --halo-token: oklch(.66 .15 152);
-  --halo-cost: oklch(.66 .13 38);
-  --halo-cache: oklch(.62 .13 293);
-  --halo-request: oklch(.62 .12 238);
-  /* 没有指标的页面：一团远处的琥珀光；--halo-day-warm 是更淡的橘光 */
-  --halo-day: oklch(.60 .10 64);
-  --halo-day-warm: oklch(.62 .09 50);
-}
-/* 没有指标的页面（账号、运维）：光晕不借 Token 绿，换成琥珀光（浅色同名规则在 graphite-light.css） */
-:root[data-palette="graphite"][data-theme="dark"][data-material="halo"]:is([data-page="accounts"], [data-page="ops"]) .app-bg:not([data-metric]) .bg-2::before { --hc: var(--halo-day); }
+  --notify: #ff8b5d;
 
-/* ---------------------------------------------------------------------
-   材质 halo 在石墨深色下：纸有厚度（顶边高光 + 外圈黑 + 深投影），顶部落一层极淡的暖光；
-   KPI 磨砂格顶边一线高光。
-   --------------------------------------------------------------------- */
-:root[data-palette="graphite"][data-theme="dark"][data-material="halo"] {
-  --hero-space: 22px;
-  --halo-a: .20;
+  /* 表头：比纸亮半档的冷炭（对纸 1.08:1），表头字 --ink-3 在上面 9.1:1 */
+  --surface-head: #20252c;
 
-  --paper-shadow: 0 0 0 1px rgba(0, 0, 0, .42), 0 1px 0 rgba(0, 0, 0, .3), 0 2px 6px -2px rgba(0, 0, 0, .36), 0 30px 70px -32px rgba(0, 0, 0, .8);
-  --paper-edge: inset 0 1px 0 rgba(var(--g-hl), .085), inset 0 150px 120px -150px rgba(var(--g-hl), .028);
-
-  /* 磨砂 KPI 格：暗玻璃——用页面底色半透明，光晕透上来是有色的光。顶边一线高光 */
-  --band-bg: color-mix(in oklab, var(--surface-recessed) 50%, transparent);
-  --band-bg-hover: color-mix(in oklab, var(--surface-base) 62%, transparent);
-  --band-edge: inset 0 1px 0 rgba(var(--g-hl), .055);
-  /* 选中格：唯一被照亮的一格。纸底上一层从顶往下散的暖白光，底部回到纸色 */
-  --band-lit: linear-gradient(180deg, rgba(var(--g-hl), .055) 0%, rgba(var(--g-hl), .024) 42%, rgba(var(--g-hl), 0) 100%);
-
-  --sidebar-bg: color-mix(in oklab, var(--surface-recessed) 58%, transparent);
-  --sidebar-border: var(--line);
-}
-/* 控制层（浮条）：附加层 liquid 打开时交给 fx-liquid.css，这里不抢 */
-:root[data-palette="graphite"][data-theme="dark"][data-material="halo"]:not([data-fx~="liquid"]) {
-  --bar-bg: color-mix(in oklab, var(--surface-base) 58%, transparent);
-  --bar-border: rgba(var(--g-hl), .085);
-  --bar-rest-shadow: 0 12px 30px -16px rgba(0, 0, 0, .55);
-  --glass-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
-}
-/* 透明度降级：全部实色；层次靠明度台阶、外圈黑和投影保住 */
-:root[data-palette="graphite"][data-theme="dark"][data-material="halo"][data-transparency="reduce"] {
-  --bar-bg: var(--surface-base);
-  --bar-border: var(--line-strong);
-  --bar-rest-filter: none;
-  --bar-rest-shadow: 0 10px 26px -14px rgba(0, 0, 0, .6);
-  --glass-bg: var(--glass-solid);
-  --glass-blur: 0px;
-  --sidebar-bg: var(--surface-recessed);
-  --band-bg: var(--surface-raised);
-  --band-bg-hover: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
-  --band-edge: inset 0 1px 0 rgba(var(--g-hl), .05);
+  /* 侧栏：深色里和页面底同一层（纸色侧栏在深色里太抢眼），细边线和主列分开 */
+  --shell-side: var(--surface-recessed);
 }
 
-/* 选中的 KPI 格被照亮（中性暖白，不是指标色；顶边 2px 指标色条由底座画） */
+/* 选中的 KPI 格就是纸（顶边 2px 指标色条由底座画） */
 :root[data-palette="graphite"][data-theme="dark"][data-material="halo"] .kpi-band > .kpi-band__cell.is-selected {
-  background: var(--band-lit), var(--surface-base);
-  box-shadow: inset 0 1px 0 rgba(var(--g-hl), .05);
+  background: var(--surface-base);
+  box-shadow: none;
 }
 
-/* ---------------------------------------------------------------------
-   细节：实心件（主按钮、分段控件底片）。不做成「按键」：只留一层宽而淡的影。
-   不发光、不上浮。liquid 打开时两者都交给 fx-liquid.css。
-   --------------------------------------------------------------------- */
-:root[data-palette="graphite"][data-theme="dark"]:not([data-fx~="liquid"]) :is(.btn--primary, .seg__thumb) {
-  box-shadow: 0 6px 16px -9px rgba(0, 0, 0, .5);
+/* 实心件（主按钮、分段控件底片）：只留一层很小的影，不发光、不上浮 */
+:root[data-palette="graphite"][data-theme="dark"] :is(.btn--primary, .seg__thumb) {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
 }

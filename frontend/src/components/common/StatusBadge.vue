@@ -6,7 +6,7 @@
         variantClass
       ]"
     ></span>
-    <span class="text-sm text-gray-700 dark:text-gray-300">
+    <span class="text-sm text-(--ink-2)">
       {{ label }}
     </span>
   </div>
@@ -24,16 +24,16 @@ const variantClass = computed(() => {
   switch (props.status) {
     case 'active':
     case 'success':
-      return 'bg-green-500'
+      return 'bg-(--ok)'
     case 'disabled':
     case 'inactive':
     case 'warning':
-      return 'bg-yellow-500'
+      return 'bg-(--warn)'
     case 'error':
     case 'danger':
-      return 'bg-red-500'
+      return 'bg-(--err)'
     default:
-      return 'bg-gray-400'
+      return 'bg-(--ink-4)'
   }
 })
 </script>

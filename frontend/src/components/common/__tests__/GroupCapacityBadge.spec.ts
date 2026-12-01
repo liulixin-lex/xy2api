@@ -10,7 +10,7 @@ describe('GroupCapacityBadge group concurrency', () => {
     const groupUsed = wrapper.get('[data-test="capacity-group-current"]')
 
     expect(groupUsed.text()).toBe('3')
-    expect(groupUsed.classes()).toEqual(expect.arrayContaining(['text-emerald-600', 'dark:text-emerald-400']))
+    expect(groupUsed.classes()).toContain('text-(--ok-ink)')
     expect(groupUsed.element.parentElement!.textContent!.replace(/\s+/g, '')).toBe('5/600/3')
   })
 

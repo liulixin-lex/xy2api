@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="code?.code ?? ''"
     :width="480"
@@ -12,7 +13,7 @@
     @next="go(1)"
   >
     <template #sub>
-      <span v-if="code" class="ld-muted">{{ t('admin.redeem.types.' + code.type) }}<span class="ld-sep">·</span><span class="ld-num">#{{ code.id }}</span></span>
+      <span v-if="code" class="ld-muted"><CategoryTag ink kind="redeemType" :value="code.type">{{ t('admin.redeem.types.' + code.type) }}</CategoryTag><span class="ld-sep">·</span><span class="ld-num">#{{ code.id }}</span></span>
     </template>
     <template v-if="code" #header>
       <dl class="dkv ld-dhead" style="--dkv-cols: 3" data-test="redeem-drawer-head">
@@ -42,7 +43,7 @@
         <section class="dsec">
           <dl class="ld-kv">
             <dt>{{ t('admin.redeem.columns.type') }}</dt>
-            <dd>{{ t('admin.redeem.types.' + code.type) }}</dd>
+            <dd><CategoryTag kind="redeemType" :value="code.type">{{ t('admin.redeem.types.' + code.type) }}</CategoryTag></dd>
             <template v-if="code.type === 'subscription'">
               <dt>{{ t('admin.redeemDesk.group') }}</dt>
               <dd>{{ code.group?.name || '—' }}</dd>
@@ -133,6 +134,8 @@ import { stampTime } from '@/components/layout/shellBar'
 import { formatListDateTime, parseDateTimeLocalInput } from '@/utils/format'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import type { RedeemDrawerTab, RedeemGroupOption } from './redeemDrawer'
+import CategoryTag from '@/components/common/CategoryTag.vue'
+import '@/components/admin/commerceDesk/commerceDesk.css'
 
 const props = defineProps<{
   open: boolean

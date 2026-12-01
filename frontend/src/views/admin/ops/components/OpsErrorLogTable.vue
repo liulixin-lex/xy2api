@@ -174,6 +174,7 @@
         :total="total"
         :page="page"
         :page-size="pageSize"
+        :max-page-size="maxPageSize"
         @update:page="emit('update:page', $event)"
         @update:pageSize="emit('update:pageSize', $event)"
       />
@@ -314,6 +315,8 @@ interface Props {
   loading: boolean
   page: number
   pageSize: number
+  /** The list API's page-size cap, for the pager (review 11, G3 #1). */
+  maxPageSize?: number
   /** 用户邮箱可点击(emit userClick),仅在有弹窗承接的使用方开启 */
   userClickable?: boolean
   /** 列设置:仅显示这些 key 的列;不传则全量 */

@@ -34,8 +34,10 @@
  * A status pill (round 9): the state's word on a wash of its colour, the dot in front. Every .ld-state (the list
  * desk's status, drawers included), .pf-state (profile), .set-state (settings) and .st-pill takes its tone from the
  * StatusDot inside it, so the pages name the
- * state once, through the dot: ok green, back amber, error red, info sky, exempt violet, observe and off neutral (the
- * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone. Colours: theme/accents.css.
+ * state once, through the dot: ok mint, back coral, error rose, info cyan, exempt violet, observe and off neutral (the
+ * off dot stays the hollow ring). A pill without a dot can name its tone with data-tone; data-tone="slow" is the paler
+ * mint of a slow or degraded state (round 11 C3). Colours: theme/accents.css, theme/graphite-*.css.
+ * Round 11 (C3): a small rounded rectangle (--r-tag), no longer a full capsule.
  */
 :is(.st-pill, .ld-state, .pf-state, .set-state) {
   --st-ink: var(--tone-neutral-ink);
@@ -45,8 +47,8 @@
   align-items: center;
   gap: 6px;
   min-height: 22px;
-  padding: 1px 9px 1px 8px;
-  border-radius: var(--r-round, 999px);
+  padding: 1px 8px 1px 7px;
+  border-radius: var(--r-tag, 4px);
   background: var(--st-fill);
   color: var(--st-ink);
   font-size: 13px;
@@ -62,6 +64,10 @@
   --st-ink: var(--tone-warn-ink);
   --st-fill: var(--tone-warn-fill);
 }
+:is(.st-pill, .ld-state, .pf-state, .set-state)[data-tone='slow'] {
+  --st-ink: var(--slow-ink);
+  --st-fill: var(--slow-soft);
+}
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--error), [data-tone='error']) {
   --st-ink: var(--tone-err-ink);
   --st-fill: var(--tone-err-fill);
@@ -75,15 +81,139 @@
   --st-fill: var(--tone-exempt-fill);
 }
 
+/* Round 11 D1 (the lead's C4): the pill's wash and ink already name the state; the dot of the same colour inside it said
+   it a third time and is not drawn (it still gives the pill its tone through the :has() rules above, so no page changes
+   its markup). The one mark kept is the off state's hollow ring: it is what tells "not taking part" from the other
+   neutral states. A dot outside a pill (a list's legend, a worker slot, the status strip) is untouched. */
+:is(.st-pill, .ld-state, .pf-state, .set-state) > .status-dot:not(.status-dot--off) {
+  display: none;
+}
+
 /* Words that carry meaning. [class] lifts each rule over a cell's own ink (.ld-c__p and the like load after this
    file), so the class wins wherever it is put. */
-/* A rate multiplier's tier (utils/rateTier.ts): under 1× green, over 1× amber; 1× keeps the surrounding ink. */
+/* A rate multiplier's tier (utils/rateTier.ts): under 1× teal, over 1× coral; 1× keeps the surrounding ink. */
 .rate-low[class] {
   color: var(--rate-low);
 }
 .rate-high[class] {
   color: var(--rate-high);
 }
+/* A rate's band, cheapest to dearest (utils/rateTier.ts rateBand, round 11): words in the band's ink; a chip with
+   data-tier gets the band's colours as --tr (mark), --tr-ink (words) and --tr-soft (wash). */
+.rate-t1[class] { color: var(--tier-1-ink); }
+.rate-t2[class] { color: var(--tier-2-ink); }
+.rate-t3[class] { color: var(--tier-3-ink); }
+.rate-t4[class] { color: var(--tier-4-ink); }
+.rate-t5[class] { color: var(--tier-5-ink); }
+[data-tier='1'] { --tr: var(--tier-1); --tr-ink: var(--tier-1-ink); --tr-soft: var(--tier-1-soft); }
+[data-tier='2'] { --tr: var(--tier-2); --tr-ink: var(--tier-2-ink); --tr-soft: var(--tier-2-soft); }
+[data-tier='3'] { --tr: var(--tier-3); --tr-ink: var(--tier-3-ink); --tr-soft: var(--tier-3-soft); }
+[data-tier='4'] { --tr: var(--tier-4); --tr-ink: var(--tier-4-ink); --tr-soft: var(--tier-4-soft); }
+[data-tier='5'] { --tr: var(--tier-5); --tr-ink: var(--tier-5-ink); --tr-soft: var(--tier-5-soft); }
+
+/*
+ * Category colours (round 11, F0): a kind told apart at a glance — a payment method, an order's or a code's type, a
+ * protocol, a request type, a filter's state. The colour comes from the one map, utils/categoryTone.ts, written as
+ * data-cat: 1…8 the general category hues, ok / warn / err the status colours, off the quiet ink. Any element with
+ * data-cat gets the tone as --ct (mark), --ct-ink (words) and --ct-soft (wash). Draw a label with
+ * components/common/CategoryTag.vue (in a hot table, a span with categoryCat(), no component per row): .cat-tag is the wash and the same hue's ink, the height and type of the status
+ * pills beside it; .cat-ink is the word in the hue's ink only, inside a line of text (its size, weight and wrapping
+ * stay the line's). Without a tone the tag is neutral and the word keeps the line's ink.
+ */
+[data-cat='1'] { --ct: var(--cat-1); --ct-ink: var(--cat-1-ink); --ct-soft: var(--cat-1-soft); }
+[data-cat='2'] { --ct: var(--cat-2); --ct-ink: var(--cat-2-ink); --ct-soft: var(--cat-2-soft); }
+[data-cat='3'] { --ct: var(--cat-3); --ct-ink: var(--cat-3-ink); --ct-soft: var(--cat-3-soft); }
+[data-cat='4'] { --ct: var(--cat-4); --ct-ink: var(--cat-4-ink); --ct-soft: var(--cat-4-soft); }
+[data-cat='5'] { --ct: var(--cat-5); --ct-ink: var(--cat-5-ink); --ct-soft: var(--cat-5-soft); }
+[data-cat='6'] { --ct: var(--cat-6); --ct-ink: var(--cat-6-ink); --ct-soft: var(--cat-6-soft); }
+[data-cat='7'] { --ct: var(--cat-7); --ct-ink: var(--cat-7-ink); --ct-soft: var(--cat-7-soft); }
+[data-cat='8'] { --ct: var(--cat-8); --ct-ink: var(--cat-8-ink); --ct-soft: var(--cat-8-soft); }
+[data-cat='ok'] { --ct: var(--ok); --ct-ink: var(--ok-ink); --ct-soft: var(--ok-soft); }
+[data-cat='warn'] { --ct: var(--warn); --ct-ink: var(--warn-ink); --ct-soft: var(--warn-soft); }
+[data-cat='err'] { --ct: var(--err); --ct-ink: var(--err-ink); --ct-soft: var(--err-soft); }
+[data-cat='off'] { --ct: var(--ink-3); }
+
+.cat-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-tag, 4px);
+  background: var(--ct-soft, var(--tone-neutral-fill));
+  color: var(--ct-ink, var(--tone-neutral-ink));
+  font-size: var(--fs-small, 13px);
+  font-weight: var(--fw-medium, 500);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.cat-ink[data-cat]:not([data-cat='off']) {
+  color: var(--ct-ink);
+}
+/* A phone's frozen identity column is 120–160px and wraps what is too long for it (DataTable): a tag there wraps too
+   rather than run past the cell ("余额充值（管理员）"), its lines balanced so a word and its bracketed note part
+   ("余额充值" over "（管理员）"), not one character left alone; its corners stay the tag's (--r-tag). */
+@media (max-width: 767px) {
+  :is(.sticky-col-left, .sticky-col-left-second) .cat-tag {
+    max-width: 100%;
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+/* A segmented filter in its options' colours: add .seg--tone to UiSegmented and give each option its tone (the
+   option's `tone`, from utils/categoryTone.ts). An unchosen option is written in its tone's ink; the chosen one's thumb
+   takes the same hue's wash and a 1.5px ring of it (chosen by the ring and aria-checked, not by colour alone). "All"
+   (value '') keeps the brand's chosen state. Platforms: .seg--pf, the value is the platform's id. */
+.seg--tone > .seg__opt:not([aria-checked='true'], [aria-disabled='true']) { color: var(--o-ink, var(--ink-2)); }
+.seg--tone > .seg__opt[data-cat]:not([data-cat='off']) { --o-ink: var(--ct-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true']:not([data-value=''])) {
+  --seg-thumb-bg: color-mix(in oklab, var(--seg-o, var(--brand)) var(--sel-mix), var(--surface-elevated));
+  --seg-thumb-ink: var(--seg-o-ink, var(--brand-ink));
+  --seg-thumb-ring: var(--seg-o, var(--brand));
+}
+/* The dark theme gives the thumb a small shadow (graphite-dark.css); the ring sits with it. */
+:root[data-theme][data-palette] .seg.seg--tone > .seg__thumb { box-shadow: inset 0 0 0 1.5px var(--seg-thumb-ring, transparent); }
+:root[data-theme='dark'][data-palette] .seg.seg--tone > .seg__thumb { box-shadow: inset 0 0 0 1.5px var(--seg-thumb-ring, transparent), 0 1px 2px rgba(0, 0, 0, .4); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='1']) { --seg-o: var(--cat-1); --seg-o-ink: var(--cat-1-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='2']) { --seg-o: var(--cat-2); --seg-o-ink: var(--cat-2-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='3']) { --seg-o: var(--cat-3); --seg-o-ink: var(--cat-3-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='4']) { --seg-o: var(--cat-4); --seg-o-ink: var(--cat-4-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='5']) { --seg-o: var(--cat-5); --seg-o-ink: var(--cat-5-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='6']) { --seg-o: var(--cat-6); --seg-o-ink: var(--cat-6-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='7']) { --seg-o: var(--cat-7); --seg-o-ink: var(--cat-7-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='8']) { --seg-o: var(--cat-8); --seg-o-ink: var(--cat-8-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='ok']) { --seg-o: var(--ok); --seg-o-ink: var(--ok-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='warn']) { --seg-o: var(--warn); --seg-o-ink: var(--warn-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='err']) { --seg-o: var(--err); --seg-o-ink: var(--err-ink); }
+.seg--tone:has(> .seg__opt[aria-checked='true'][data-cat='off']) { --seg-o: var(--ink-3); --seg-o-ink: var(--ink-1); }
+.seg--pf > .seg__opt[data-value='openai'] { --o-ink: var(--plat-openai-ink); }
+.seg--pf > .seg__opt[data-value='anthropic'] { --o-ink: var(--plat-anthropic-ink); }
+.seg--pf > .seg__opt[data-value='gemini'] { --o-ink: var(--plat-gemini-ink); }
+.seg--pf > .seg__opt[data-value='antigravity'] { --o-ink: var(--plat-antigravity-ink); }
+.seg--pf > .seg__opt[data-value='grok'] { --o-ink: var(--plat-grok-ink); }
+.seg--pf > .seg__opt[data-value='kimi'] { --o-ink: var(--plat-kimi-ink); }
+.seg--pf > .seg__opt[data-value='zhipu'] { --o-ink: var(--plat-zhipu-ink); }
+.seg--pf > .seg__opt[data-value='deepseek'] { --o-ink: var(--plat-deepseek-ink); }
+.seg--pf > .seg__opt[data-value='minimax'] { --o-ink: var(--plat-minimax-ink); }
+.seg--pf > .seg__opt[data-value='composite'] { --o-ink: var(--plat-composite-ink); }
+.seg--pf > .seg__opt[data-value='opencode_go'] { --o-ink: var(--plat-opencode_go-ink); }
+.seg--pf > .seg__opt[data-value='typesafe'] { --o-ink: var(--plat-typesafe-ink); }
+.seg--pf > .seg__opt[data-value='command_code'] { --o-ink: var(--plat-command_code-ink); }
+.seg--pf > .seg__opt[data-value='cline'] { --o-ink: var(--plat-cline-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='openai']) { --seg-o: var(--plat-openai); --seg-o-ink: var(--plat-openai-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='anthropic']) { --seg-o: var(--plat-anthropic); --seg-o-ink: var(--plat-anthropic-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='gemini']) { --seg-o: var(--plat-gemini); --seg-o-ink: var(--plat-gemini-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='antigravity']) { --seg-o: var(--plat-antigravity); --seg-o-ink: var(--plat-antigravity-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='grok']) { --seg-o: var(--plat-grok); --seg-o-ink: var(--plat-grok-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='kimi']) { --seg-o: var(--plat-kimi); --seg-o-ink: var(--plat-kimi-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='zhipu']) { --seg-o: var(--plat-zhipu); --seg-o-ink: var(--plat-zhipu-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='deepseek']) { --seg-o: var(--plat-deepseek); --seg-o-ink: var(--plat-deepseek-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='minimax']) { --seg-o: var(--plat-minimax); --seg-o-ink: var(--plat-minimax-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='composite']) { --seg-o: var(--plat-composite); --seg-o-ink: var(--plat-composite-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='opencode_go']) { --seg-o: var(--plat-opencode_go); --seg-o-ink: var(--plat-opencode_go-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='typesafe']) { --seg-o: var(--plat-typesafe); --seg-o-ink: var(--plat-typesafe-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='command_code']) { --seg-o: var(--plat-command_code); --seg-o-ink: var(--plat-command_code-ink); }
+.seg--pf:has(> .seg__opt[aria-checked='true'][data-value='cline']) { --seg-o: var(--plat-cline); --seg-o-ink: var(--plat-cline-ink); }
 
 /* Money: a paid, credited or held amount green; an account's own charge (A $…) orange. */
 .amt-paid[class] {
@@ -93,7 +223,7 @@
   color: var(--amt-account);
 }
 
-/* A ranking's first three: faint gold, silver and bronze numerals (data-rank="1" … "3"); the rest keep their ink. A
+/* A ranking's first three: mint, silver and coral numerals (data-rank="1" … "3"; round 11 C3: no earthy gold); the rest keep their ink. A
    page's own rank ink applies to the others only (:not([data-rank])), so it never outweighs these. */
 [data-rank='1'][class] {
   color: var(--medal-1);
@@ -116,8 +246,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 20px;
-  padding: 0 8px;
-  border-radius: var(--r-round, 999px);
+  padding: 0 7px;
+  border-radius: var(--r-tag, 4px);
   background: color-mix(in oklab, var(--h5) 11%, transparent);
   color: var(--h7);
   font-size: 13px;
@@ -135,6 +265,7 @@
 }
 .hue-tag--red { --h5: var(--color-red-500); --h7: var(--color-red-700); --h4: var(--color-red-400); --h3: var(--color-red-300); }
 .hue-tag--orange { --h5: var(--color-orange-500); --h7: var(--color-orange-700); --h4: var(--color-orange-400); --h3: var(--color-orange-300); }
+/* amber is the coral ramp since round 11 C3 (theme/accents.css): the class name stays for the pages that use it */
 .hue-tag--amber { --h5: var(--color-amber-500); --h7: var(--color-amber-700); --h4: var(--color-amber-400); --h3: var(--color-amber-300); }
 .hue-tag--emerald { --h5: var(--color-emerald-500); --h7: var(--color-emerald-700); --h4: var(--color-emerald-400); --h3: var(--color-emerald-300); }
 .hue-tag--sky { --h5: var(--color-sky-500); --h7: var(--color-sky-700); --h4: var(--color-sky-400); --h3: var(--color-sky-300); }

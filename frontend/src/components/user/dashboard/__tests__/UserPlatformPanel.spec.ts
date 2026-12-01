@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { applyAppStyles, parseColor, sameColor, setTheme, textColor, type Theme } from '@/__tests__/helpers/appStyles'
 
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
@@ -65,12 +66,13 @@ describe('platformCards', () => {
 })
 
 describe('UserPlatformPanel', () => {
-  it('计数不含「其他」，名称用平台标签', () => {
+  it('名称用平台标签；头部不再写「N 个平台」（第十一轮 D2：行数一眼可见，计数是重复）', () => {
     const w = mountPanel(makeStats({ total_actual_cost: 1, by_platform: [usage('anthropic', 0.4)] }))
     expect(rendered(w)).toEqual(['anthropic', '__other__'])
     expect(w.text()).toContain('Claude')
     expect(w.text()).toContain('dashboard.platformOther')
-    expect(w.text()).toContain('dashboard.platformCount:{"count":1}')
+    expect(w.text()).not.toContain('dashboard.platformCount')
+    expect(w.find('.cell-head .dash-days').exists()).toBe(false)
   })
 
   it('有限额的窗口各画一条，写出已用与上限', () => {
@@ -88,17 +90,64 @@ describe('UserPlatformPanel', () => {
     expect(w.find('.ud-quota__v.is-off').text()).toBe('dashboard.platformQuota.disabled')
   })
 
-  it('colours its figures by meaning and the platform by its identity (round 10)', () => {
+  it('a row wears two colours: the platform on its name, the charge on its total; the line under them is body ink (round 11 F2)', () => {
     const w = mountPanel(makeStats({ total_actual_cost: 1, by_platform: [usage('openai', 1)] }))
     const row = w.get('[data-platform="openai"]')
     expect(row.get('.ud-plat__nm').attributes('data-pf')).toBe('openai')
-    expect(row.findAll('.ud-plat__meta b').map((b) => b.classes().find((c) => c.startsWith('is-')))).toEqual(['is-paid', 'is-req', 'is-tok'])
+    expect(row.get('.ud-plat__v').text()).toBe('$1.0000')
+    // today's charge, the requests and the Token: three figures, none carrying a meaning's colour class
+    const figures = row.findAll('.ud-plat__meta b')
+    expect(figures.map((b) => b.text())).toEqual(['$1.0000', '1', '10'])
+    expect(figures.flatMap((b) => b.classes())).toEqual([])
+    expect(row.findAll('.ud-plat__meta [data-pf], .ud-plat__meta [class*="is-"]')).toHaveLength(0)
     const css = readFileSync(resolve(__dirname, '../userDashboard.css'), 'utf8').replace(/\s+/g, ' ')
     expect(css).toContain('.ud-plat__nm[data-pf] { color: var(--pf-ink); }')
-    expect(css).toContain('b.is-req { color: var(--m-request-ink); }')
-    expect(css).toContain('b.is-tok { color: var(--m-token-ink); }')
-    expect(css).toContain('b.is-paid { color: var(--amt-paid); }')
+    expect(css).toMatch(/\.ud-plat__v \{[^}]*color: var\(--amt-paid\)/)
+    expect(css).toMatch(/\.ud-plat__meta b \{[^}]*color: var\(--ink-2\)/)
+    // no rule paints a figure of that line in a meaning's colour
+    expect(css).not.toMatch(/ud-plat__meta[^{]*b\.is-/)
+    // the KPI context lines and the recent list keep theirs (round 10)
+    expect(css).toContain('.ud .dash-ctx b.is-req { color: var(--m-request-ink); }')
+    expect(css).toContain('.ud .dash-ctx b.is-tok { color: var(--m-token-ink); }')
+    expect(css).toContain('.ud .dash-ctx b.is-paid { color: var(--amt-paid); }')
     expect(css).toMatch(/\.ud-rec__tok \{[^}]*color: var\(--m-token-ink\)/)
     expect(css).toMatch(/\.ud-rec__cost b \{[^}]*color: var\(--amt-paid\)/)
+  })
+})
+
+// Round 11 F2 with the real stylesheet (jsdom resolves the cascade and var()): in a dashboard (.ud) a platform row shows
+// two colours, its platform on the name and the charge on the total; today's charge, the requests and the Token are
+// the body ink, as the rest of the line.
+describe('UserPlatformPanel colours with the real styles (round 11 F2)', () => {
+  let remove: (() => void) | undefined
+  afterEach(() => {
+    remove?.()
+    document.body.innerHTML = ''
+    setTheme('light')
+  })
+
+  it.each<Theme>(['light', 'dark'])('%s: name in the platform ink, total in the charge ink, the three figures under them in the body ink', async (theme) => {
+    setTheme(theme)
+    const host = document.createElement('div')
+    host.className = 'ud'
+    document.body.appendChild(host)
+    const w = mount(UserPlatformPanel, { props: { cards: platformCards(makeStats({ total_actual_cost: 2, by_platform: [usage('anthropic', 1), usage('openai', 1)] })) }, attachTo: host })
+    remove = await applyAppStyles({ files: ['components/user/dashboard/userDashboard.css'] })
+    const root = getComputedStyle(document.documentElement)
+    const ink2 = parseColor(root.getPropertyValue('--ink-2'))
+    const paid = parseColor(root.getPropertyValue('--amt-paid'))
+    for (const p of ['anthropic', 'openai']) {
+      const row = w.get(`[data-platform="${p}"]`)
+      const name = row.get('.ud-plat__nm').element
+      expect(sameColor(textColor(name), parseColor(getComputedStyle(name).getPropertyValue('--pf-ink'), name)), `${p} name`).toBe(true)
+      expect(sameColor(textColor(row.get('.ud-plat__v').element), paid), `${p} total`).toBe(true)
+      const colours = new Set([textColor(name), textColor(row.get('.ud-plat__v').element)].map(String))
+      for (const b of row.findAll('.ud-plat__meta b')) {
+        const got = textColor(b.element)
+        expect(sameColor(got, ink2), `${p} ${b.text()}: ${got} is not the body ink ${ink2}`).toBe(true)
+      }
+      expect(colours.size, `${p}: two colours`).toBe(2)
+    }
+    w.unmount()
   })
 })

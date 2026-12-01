@@ -1,5 +1,6 @@
 import type { Directive } from 'vue'
 import { anyOverlayOpen } from './overlayStack'
+import { motionAllowed } from './interactionSpring'
 
 /**
  * v-tip="text": short tip (design spec E): shown after 400ms hover, or on keyboard focus (Tab to an element not
@@ -23,7 +24,8 @@ const EDGE = 8
 /** The narrowest a held tip goes beside its ⓘ (place): narrower than this it lies against the edge as any tip. */
 const SIDE_MIN = 200
 
-export type TipTone = 'ok' | 'back' | 'exempt' | 'observe' | 'stopped' | 'error' | 'info' | 'muted'
+/** `slow`: a probe's slow or degraded check, in the light mint of its block (review 11, G1 #9). */
+export type TipTone = 'ok' | 'slow' | 'back' | 'exempt' | 'observe' | 'stopped' | 'error' | 'info' | 'muted'
 export interface TipCell { text: string; tone?: TipTone; dot?: boolean }
 export interface TipCard {
   /** Top left. */
@@ -242,23 +244,51 @@ const setDescribedBy = (el: HTMLElement, ids: string[]) => {
   else el.removeAttribute('aria-describedby')
 }
 
+/*
+ * Coming and going (round 11, M): a tip that appears fades in over 160ms and comes 3px out of its target's side; one
+ * that goes fades out over 120ms. The tip's state changes at once either way (hidden, aria-describedby): the leaving
+ * picture is a copy of it, marked aria-hidden, that removes itself. A tip moving from one target to the next just
+ * changes place. With reduced motion nothing animates.
+ */
+const TIP_IN: KeyframeAnimationOptions = { duration: 160, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' }
+const TIP_OUT: KeyframeAnimationOptions = { duration: 120, easing: 'cubic-bezier(0.4, 0, 1, 1)' }
+function tipIn(el: HTMLElement, target: HTMLElement) {
+  if (!motionAllowed() || typeof el.animate !== 'function') return
+  const below = el.getBoundingClientRect().top >= target.getBoundingClientRect().bottom
+  el.animate([{ opacity: 0, transform: `translateY(${below ? -3 : 3}px)` }, { opacity: 1, transform: 'none' }], TIP_IN)
+}
+function tipOut(el: HTMLElement) {
+  if (el.hidden || !motionAllowed() || typeof el.animate !== 'function' || !el.isConnected) return
+  const ghost = el.cloneNode(true) as HTMLElement
+  ghost.removeAttribute('id')
+  ghost.removeAttribute('role')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.classList.add('sq-tip--leaving')
+  ghost.style.pointerEvents = 'none'
+  el.after(ghost)
+  ghost.animate([{ opacity: 1 }, { opacity: 0 }], TIP_OUT).onfinish = () => ghost.remove()
+}
+
 function show(target: TipTarget) {
   clearTimeout(timer)
   const text = tipText(target)
   if (!text || !target.isConnected) return
-  if (current && current !== target) hide()
+  if (current && current !== target) hide(false)
   const el = tip()
+  const appearing = el.hidden
   render(el, text)
   if (held === target) el.classList.add('sq-tip--held')
   el.hidden = false
   place(target, el)
+  if (appearing) tipIn(el, target)
   current = target
   setDescribedBy(target, [...describedBy(target), TIP_ID])
   document.addEventListener('keydown', onKeydown, true)
   window.addEventListener('scroll', onScroll, true)
 }
 
-function hide() {
+/** `fade` false: another target takes the tip over at once (show), so nothing leaves. */
+function hide(fade = true) {
   clearTimeout(timer)
   clearTimeout(pinTimer)
   pinned = null
@@ -266,6 +296,7 @@ function hide() {
   document.removeEventListener('pointerdown', onPressElsewhere, true)
   document.removeEventListener('focusin', onFocusElsewhere, true)
   if (tipEl) {
+    if (fade) tipOut(tipEl)
     tipEl.hidden = true
     tipEl.classList.remove('sq-tip--held')
     tipEl.scrollTop = 0

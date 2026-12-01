@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
   useI18n: () => ({ t: (key: string) => key })
 }))
+
+const api = vi.hoisted(() => ({ listHistory: vi.fn(async () => ({ items: [] as unknown[] })) }))
+vi.mock('@/api/admin/channelMonitor', () => ({ listHistory: api.listHistory }))
 
 import MonitorDrawer from '../MonitorDrawer.vue'
 
@@ -42,5 +45,47 @@ describe('MonitorDrawer', () => {
     await wrapper.get('[data-test="drawer-run"]').trigger('click')
     expect(wrapper.emitted('run')![0][0]).toMatchObject({ id: 7 })
     expect(mountDrawer({ canManage: false }).find('[data-test="drawer-run"]').exists()).toBe(false)
+  })
+
+  // Round 11: the primary model's last checks as the shared probe strip (the same piece as the user's status page);
+  // third wave: in the drawer's head, all sixty (the drawer is the detail), after the shared three readings
+  it('shows the primary model\'s last checks as the probe strip, its slots there before the history comes', async () => {
+    let resolve: (value: { items: unknown[] }) => void = () => {}
+    api.listHistory.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const wrapper = mountDrawer()
+    const strip = () => wrapper.get('[data-test="monitor-drawer-history"]')
+    expect(strip().findAll('.mc-tl__bar')).toHaveLength(60)
+    expect(api.listHistory).toHaveBeenCalledWith(7, { model: 'gpt-x', limit: 60 })
+    resolve({ items: [
+      { id: 2, model: 'gpt-x', status: 'failed', latency_ms: null, ping_latency_ms: null, message: '', checked_at: '2026-11-30T10:05:00Z' },
+      { id: 1, model: 'gpt-x', status: 'operational', latency_ms: 640, ping_latency_ms: 20, message: '', checked_at: '2026-11-30T10:00:00Z' }
+    ] })
+    await flushPromises()
+    const bars = strip().findAll('.mc-tl__bar')
+    expect(bars).toHaveLength(60)
+    // newest on the right: the failed check last, the operational one before it
+    expect(bars[59].classes().join(' ')).toContain('--probe-fail')
+    expect(bars[58].classes().join(' ')).toContain('--probe-ok')
+  })
+
+  it('heads the drawer with the user card\'s readings and all sixty checks, the ping from the newest check', async () => {
+    api.listHistory.mockResolvedValueOnce({ items: [
+      { id: 2, model: 'gpt-x', status: 'degraded', latency_ms: 812, ping_latency_ms: 420, message: '', checked_at: '2026-11-30T10:05:00Z' },
+      { id: 1, model: 'gpt-x', status: 'operational', latency_ms: 640, ping_latency_ms: 20, message: '', checked_at: '2026-11-30T10:00:00Z' }
+    ] })
+    const wrapper = mountDrawer()
+    const head = wrapper.get('[data-test="monitor-drawer-head"]')
+    expect(head.find('[data-testid="monitor-figures"]').exists()).toBe(true)
+    expect(head.get('[data-testid="monitor-availability"]').text()).toBe('97.50%')
+    expect(head.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--slow-ink)')
+    expect(head.get('[data-testid="monitor-latency"]').text()).toBe('812ms')
+    expect(head.get('[data-testid="monitor-ping"]').text()).toBe('monitorCommon.latencyEmpty')
+    await flushPromises()
+    expect(head.get('[data-testid="monitor-ping"]').text()).toBe('420ms')
+    const strip = head.get('[data-test="monitor-drawer-history"]')
+    expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
+    // whether it runs moved from the old head into the settings list
+    expect(wrapper.get('.ld-kv').text()).toContain('admin.channelMonitor.columns.enabled')
+    expect(wrapper.get('.ld-kv').text()).toContain('common.enabled')
   })
 })

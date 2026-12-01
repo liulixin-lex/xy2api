@@ -1,6 +1,8 @@
 <template>
   <div class="plaza-pricing-table overflow-x-auto" :data-pf="platform || undefined">
-    <table class="pz-table">
+    <table class="pz-table" :class="{ 'pz-table--no-rate': rateInBadge }">
+      <!-- 各行倍率都是分组倍率:卡片头的分组胶囊已经写了,这里不画倍率列,只给读屏留一句 -->
+      <caption v-if="rateInBadge" class="sr-only">{{ rateCaption }}</caption>
       <colgroup>
         <col class="w-[25%]" />
         <col class="w-[11%]" />
@@ -9,7 +11,7 @@
         <col class="w-[11%]" />
         <col class="w-[8%]" />
         <col class="w-[14%]" />
-        <col class="w-[8%]" />
+        <col v-if="!rateInBadge" class="w-[8%]" />
       </colgroup>
       <thead>
         <tr>
@@ -28,7 +30,7 @@
               <span class="pz-unit">{{ t('modelPlaza.table.unitPerMillion') }}</span>
             </div>
           </th>
-          <th rowspan="2" class="pz-th pz-th--rate pz-sep-l">
+          <th v-if="!rateInBadge" rowspan="2" class="pz-th pz-th--rate pz-sep-l">
             {{ t('modelPlaza.table.rate') }}
           </th>
         </tr>
@@ -48,7 +50,7 @@
             <div class="pz-model">
               <span class="pz-model__name">{{ m.name }}</span>
               <!-- 时段徽章紧跟模型名,其余徽章排在后面,空间不足时先换行的是它们 -->
-              <span v-if="period" class="pz-flag pz-flag--period" :title="timePricingRowHint(m)">
+              <span v-if="period" class="pz-flag pz-flag--period" :data-cat="categoryTone('pricingWindow', 'period')" :title="timePricingRowHint(m)">
                 <span v-if="m.time_pricing?.weekdays_only" class="pz-flag__lead">{{
                   t('modelPlaza.table.timePricingWeekdays')
                 }}</span>
@@ -60,7 +62,7 @@
               >
                 {{ platformLabel(m.platform) }}
               </span>
-              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag">
+              <span v-if="billingMode(m) !== BILLING_MODE_TOKEN" class="pz-flag" :data-cat="categoryTone('billingMode', billingMode(m)) || undefined">
                 {{ billingModeLabel(m) }}
               </span>
               <span
@@ -178,21 +180,16 @@
             />
           </td>
 
-          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率) -->
-          <td class="pz-td pz-td--rate pz-sep-l">
+          <!-- 折扣倍率(分时时段行展示 生效倍率×时段倍率;生图独立倍率行展示独立倍率;专属倍率划线展示原倍率)。
+               各行都是分组倍率时整列不画 -->
+          <td v-if="!rateInBadge" class="pz-td pz-td--rate pz-sep-l">
+            <span v-if="rateCell(m, period).was != null" class="pz-rate pz-rate--was">{{ rateText(rateCell(m, period).was!) }}</span>
             <span
-              v-if="period"
-              class="pz-rate pz-rate--own"
-              :class="rateTierClass(periodRate(period))"
-              :title="t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate, multiplier: period.multiplier })"
-              >{{ rateText(periodRate(period)) }}</span
+              class="pz-rate"
+              :class="[{ 'pz-rate--own': rateCell(m, period).own }, rateBandClass(rateCell(m, period).value)]"
+              :title="rateCell(m, period).title"
+              >{{ rateText(rateCell(m, period).value) }}</span
             >
-            <span v-else-if="usesIndependentMediaRate(m)" class="pz-rate" :class="rateTierClass(requestRate(m))">{{ rateText(requestRate(m)) }}</span>
-            <template v-else-if="hasCustomRate">
-              <span class="pz-rate pz-rate--was">{{ rateText(rateMultiplier) }}</span>
-              <span class="pz-rate pz-rate--own" :class="rateTierClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
-            </template>
-            <span v-else class="pz-rate" :class="rateTierClass(effectiveRate)">{{ rateText(effectiveRate) }}</span>
           </td>
         </tr>
       </tbody>
@@ -205,6 +202,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatScaled, resolveIntervalPrices } from '@/utils/pricing'
 import { platformBadgeLightClass, platformLabel } from '@/utils/platformColors'
+import { categoryTone } from '@/utils/categoryTone'
 import {
   BILLING_MODE_TOKEN,
   BILLING_MODE_IMAGE,
@@ -216,7 +214,7 @@ import type { PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
 import PlazaCacheCell, { type PlazaCacheBlock } from './PlazaCacheCell.vue'
 import { formatRate } from './plazaRate'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBandClass } from '@/utils/rateTier'
 
 function reasoningEffortMultipliers(model: PlazaModel): [string, number][] {
   const multipliers = model.pricing?.reasoning_effort_multipliers
@@ -322,6 +320,61 @@ const rows = computed<PlazaRow[]>(() =>
 function periodRate(period: PlazaTimePricingPeriod): number {
   return Math.round(effectiveRate.value * period.multiplier * 1000) / 1000
 }
+
+/**
+ * 一行的折扣倍率:时段行 = 生效倍率 × 时段倍率(带说明);生图/视频独立倍率行 = 独立倍率;
+ * 用户专属倍率 ≠ 默认时 = 专属倍率,并划线写出原倍率;否则 = 分组倍率。
+ */
+interface RateCell {
+  value: number
+  /** 划线的原倍率(专属倍率行) */
+  was: number | null
+  /** 本行自己的倍率(时段、专属):正色 */
+  own: boolean
+  title?: string
+}
+function rateCell(m: PlazaModel, period: PlazaTimePricingPeriod | null): RateCell {
+  if (period) {
+    return {
+      value: periodRate(period),
+      was: null,
+      own: true,
+      title: t('modelPlaza.table.timePricingRateHint', { rate: effectiveRate.value, multiplier: period.multiplier })
+    }
+  }
+  if (usesIndependentMediaRate(m)) return { value: requestRate(m), was: null, own: false }
+  return groupRate.value
+}
+
+/**
+ * 分组倍率:卡片头的分组胶囊(PlazaGroupBadge,取同一组 rateMultiplier / userRateMultiplier)写的就是它——
+ * 生效倍率;有专属倍率时划线写出原倍率。
+ */
+const groupRate = computed<RateCell>(() =>
+  hasCustomRate.value
+    ? { value: effectiveRate.value, was: props.rateMultiplier, own: true }
+    : { value: effectiveRate.value, was: null, own: false }
+)
+
+/**
+ * 每一行的倍率都是分组倍率(值、划线、说明都一样)时,胶囊已经写了,表里不画这一列(第十一轮 F3);
+ * 有一行不同(时段行、和分组倍率不同的生图或视频独立倍率)就照旧每行写。
+ */
+const rateInBadge = computed(() => {
+  const g = groupRate.value
+  return rows.value.every(({ model, period }) => {
+    const c = rateCell(model, period)
+    return c.value === g.value && c.was === g.was && c.own === g.own && c.title === g.title
+  })
+})
+
+/** 不画倍率列时给读屏的表格标题:倍率跟着表走,不丢。 */
+const rateCaption = computed(() => {
+  const { value, was } = groupRate.value
+  return was == null
+    ? t('modelPlaza.table.rateCaption', { rate: rateText(value) })
+    : t('modelPlaza.table.rateCaptionWas', { rate: rateText(value), was: rateText(was) })
+})
 
 /** 实付价 = 渠道单价 × 生效倍率(时段行再乘时段倍率),按 $/1M token 展示。 */
 function paidPerMillion(value: number | null | undefined, period: PlazaTimePricingPeriod | null = null): string {
@@ -526,15 +579,18 @@ function trimZero(n: number): string {
    before the redesign; a faint ink wash without a platform), headers as labels, prices in the one
    number voice (tabular figures) aligned right, the unit "/ 1M token" in the accent italic. Hairline rows, no cell
    boxes. A missing figure is "—"; rates read "0.65×". */
+/* position: the containing block of the table's screen-reader caption (.sr-only, absolutely placed), so it stays inside
+   the sideways scroller instead of widening the page (round 11 F2's lesson). */
 .plaza-pricing-table {
+  position: relative;
   --pz-bg: color-mix(in oklab, var(--ink-1) 2.5%, transparent);
   --pz-bg-hover: color-mix(in oklab, var(--ink-1) 5%, transparent);
   --pz-lh: 20px;
   --pz-band-gap: 6px;
 }
 .pz-table { width: 100%; min-width: 1000px; table-layout: auto; border-collapse: collapse; font-size: var(--fs-ui); font-variant-numeric: tabular-nums; }
-.pz-sep-r { border-right: 1px solid var(--line); }
-.pz-sep-l { border-left: 1px solid var(--line); }
+/* Round 11 D2: no column rules between the zones. The paid zone is told by its wash and its heading's underline, the
+   official zone by its own underline; a table keeps its horizontal lines only. (.pz-sep-l / -r stay as hooks.) */
 
 .pz-th { padding: 8px 12px; font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); text-align: right; }
 .pz-th--model { padding: 10px 16px 10px 20px; text-align: left; vertical-align: middle; }
@@ -554,6 +610,11 @@ function trimZero(n: number): string {
 .pz-td { padding: 10px 12px; vertical-align: middle; text-align: right; font-family: var(--font-num); white-space: nowrap; }
 .pz-td--model { padding: 10px 16px 10px 20px; text-align: left; font-family: var(--font-ui); white-space: normal; }
 .pz-td--rate { padding: 10px 20px 10px 12px; font-size: 13px; }
+/* No rate column (every row at the group's rate, which the card's badge writes; round 11 F3): the official zone ends the
+   row, its last column on the card's 20px edge like the model column on the other side. */
+.pz-td:last-child,
+.pz-table--no-rate .pz-subhead .pz-th:last-child { padding-right: 20px; }
+.pz-th--zone:last-child .pz-zone { margin-right: 20px; }
 .pz-td--cache { color: var(--ink-1); }
 .pz-paid { font-weight: var(--fw-strong); color: var(--ink-1); }
 .pz-official { font-size: 13px; color: var(--ink-2); }
@@ -584,6 +645,9 @@ function trimZero(n: number): string {
 .pz-flag--period { font-family: var(--font-mono); padding: 2px 4px; }
 .pz-flag__lead { margin-right: 4px; font-family: var(--font-ui); }
 .pz-flag--warn { color: var(--warn-ink); background: var(--warn-soft); }
+/* A kind (the time window, the billing mode) in its category colour (utils/categoryTone.ts; a billing mode the same as
+   in the usage records) */
+.pz-flag[data-cat] { color: var(--ct-ink); background: var(--ct-soft); }
 
 .pz-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .pz-chip {
@@ -598,6 +662,9 @@ function trimZero(n: number): string {
 .pz-rate { font-weight: var(--fw-strong); color: var(--ink-2); }
 .pz-rate--own { color: var(--ink-1); }
 .pz-rate--was { margin-right: 4px; font-weight: 400; color: var(--ink-3); text-decoration: line-through; }
-.pz-rate.rate-low { color: var(--rate-low); }
-.pz-rate.rate-high { color: var(--rate-high); }
+.pz-rate.rate-t1 { color: var(--tier-1-ink); }
+.pz-rate.rate-t2 { color: var(--tier-2-ink); }
+.pz-rate.rate-t3 { color: var(--tier-3-ink); }
+.pz-rate.rate-t4 { color: var(--tier-4-ink); }
+.pz-rate.rate-t5 { color: var(--tier-5-ink); }
 </style>

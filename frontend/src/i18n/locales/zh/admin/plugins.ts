@@ -6,6 +6,7 @@ export default {
     uploadHint: '仅接受 .s2plugin 包；默认要求可信发布者签名。',
     runtimeNotice: '插件安装、启用、停用和配置由 XY2API 宿主动态处理，通常不需要重启宿主实例。只有宿主版本或宿主配置本身变化时，才按部署方式执行重启。',
     menuNotice: '系统设置中的“插件管理”开关仅控制侧边栏菜单显示，不会停止已经加载或正在运行的插件。',
+    installed: '已安装',
     empty: '尚未安装插件',
     emptyHint: '选择本机的 .s2plugin 文件进行安装。XY2API 不会自动下载第三方插件。',
     configure: '配置',

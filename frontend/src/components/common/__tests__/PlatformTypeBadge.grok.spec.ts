@@ -127,6 +127,8 @@ describe('PlatformTypeBadge MiniMax', () => {
     expect(wrapper.text()).toContain('MiniMax')
     expect(wrapper.text()).toContain('Key')
     expect(wrapper.text()).not.toContain('Gemini')
-    expect(wrapper.html()).toContain('bg-rose-100')
+    // the platform half takes MiniMax's own tokens (data-pf, round 11), not another platform's
+    expect(wrapper.find('[data-pf]').attributes('data-pf')).toBe('minimax')
+    expect(wrapper.find('.pt-badge__plat').exists()).toBe(true)
   })
 })

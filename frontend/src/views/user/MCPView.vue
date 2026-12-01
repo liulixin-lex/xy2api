@@ -3,7 +3,7 @@
     <PageBar />
 
     <!-- The settings-type page (batch 3 page guide §2): the connection, then the clients allowed in. -->
-    <SettingsDesk class="pf-desk" :aria-label="t('profileDesk.mcpDirectory')">
+    <SettingsDesk class="pf-desk" sheet :aria-label="t('profileDesk.mcpDirectory')">
       <SettingsSection
         :title="t('managementMcp.connectionTitle')"
         :hint="`${t('managementMcp.connectionDescription')}\n${t('managementMcp.capabilities')}`"

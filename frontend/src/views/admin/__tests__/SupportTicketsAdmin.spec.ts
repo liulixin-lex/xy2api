@@ -195,3 +195,17 @@ describe('admin ticket detail', () => {
     expect(wrapper.get('[data-testid="ticket-user"]').text()).toContain('supportTickets.admin.deletedUser')
   })
 })
+
+// Review 11 (P3-01): the rail is one matte sheet, not three cards with their own shadows: the ticket's facts, the user
+// and the actions are sections of one paper, the actions last.
+describe('admin ticket detail rail (review 11)', () => {
+  it('holds the facts, the user and the actions in one paper, the actions last', async () => {
+    const wrapper = mount(SupportTicketDetailView, { global: { stubs } })
+    await flushPromises()
+    const rail = wrapper.get('[data-testid="ticket-rail"]')
+    expect(rail.classes()).toEqual(expect.arrayContaining(['paper', 'td-rail--sheet']))
+    expect(rail.findAll('.paper')).toHaveLength(0)
+    expect(rail.findAll(':scope > .td-sec').map((s) => s.attributes('data-testid'))).toEqual(['ticket-facts', 'ticket-user', 'ticket-actions'])
+    expect(rail.get('[data-testid="ticket-delete"]').classes()).toContain('td-acts__end')
+  })
+})

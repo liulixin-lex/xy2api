@@ -6,6 +6,7 @@ export default {
     uploadHint: 'Only .s2plugin packages are accepted; trusted publisher signatures are required by default.',
     runtimeNotice: 'Plugin installation, enable/disable, and configuration are handled dynamically by the XY2API host and normally do not require a host restart. Restart only when the host version or host configuration changes according to your deployment process.',
     menuNotice: 'The Plugin Management switch in System Settings controls only sidebar visibility; it does not stop loaded or running plugins.',
+    installed: 'Installed',
     empty: 'No plugins installed',
     emptyHint: 'Select a local .s2plugin package. XY2API never downloads third-party plugins automatically.',
     configure: 'Configure',

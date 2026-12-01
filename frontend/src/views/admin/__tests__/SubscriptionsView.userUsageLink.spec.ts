@@ -47,6 +47,7 @@ const DataTableStub = {
     <div>
       <div v-for="row in data" :key="row.id">
         <slot name="cell-user" :row="row" />
+        <slot name="cell-usage" :row="row" />
       </div>
     </div>
   `
@@ -260,5 +261,38 @@ describe('admin subscription users', () => {
     const link = wrapper.getComponent(RouterLinkStub)
     expect(link.attributes('aria-label')).toBe('admin.usage.title · User #42')
     expect(link.props('to')).toEqual({ path: '/admin/usage', query: { user_id: 42 } })
+  })
+
+  // Round 11 D1 (less noise): the shortcut to the user's usage records is one of the row's quiet tools, shown on the
+  // row's hover or focus with a mouse (rowTools.css), not an icon on every row.
+  it('marks the usage shortcut beside each user as a quiet row tool', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.get('[data-test="subscription-user-link"]').classes()).toContain('row-tool')
+  })
+
+  // Round 11 D1: a window's fill is said once, by its bar; the figure beside it stays in the body ink.
+  it('colours a nearly spent window on its bar only, not on its figure', async () => {
+    listSubscriptions.mockResolvedValue({
+      items: [{
+        id: 9, user_id: 42, group_id: 3, status: 'active', starts_at: '2026-01-01T00:00:00Z', expires_at: null,
+        daily_usage_usd: 19, weekly_usage_usd: 75, monthly_usage_usd: 10,
+        daily_window_start: null, weekly_window_start: null, monthly_window_start: null,
+        created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+        user: { email: 'reader@example.com', username: 'Reader' },
+        group: { id: 3, name: 'Main', platform: 'openai', rate_multiplier: 1, daily_limit_usd: 20, weekly_limit_usd: 100, monthly_limit_usd: 100 }
+      }],
+      total: 1,
+      pages: 1
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const lines = wrapper.findAll('.sv-win')
+    expect(lines).toHaveLength(3)
+    expect(lines.map((l) => l.get('.sv-win__bar > i').classes().filter((c) => c.startsWith('is-')))).toEqual([['is-err'], ['is-warn'], []])
+    for (const line of lines) {
+      const figure = line.get('[data-test="sv-win-used"]')
+      expect(figure.classes().filter((c) => /^ld-(err|warn|ok)$/.test(c))).toEqual([])
+    }
   })
 })

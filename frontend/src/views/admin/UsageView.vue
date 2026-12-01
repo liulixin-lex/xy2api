@@ -32,19 +32,20 @@
     </PageBar>
 
     <UsageInsightPaper
+      class="ux--joined"
       :stats="usageStats"
       :stats-phase="usageStatsState"
       :trend="trendData"
       :yesterday="yesterdayTrend"
       :range="rangeId"
-      :span="{ start: startDate, end: endDate }"
+      :span="insightSpan"
       :gran="granularity"
       :now="loadedAt"
       :range-text="rangeText"
-      :models="{ requested: requestedModelStats, upstream: upstreamModelStats, mapping: mappingModelStats }"
+      :models="insightModels"
       :models-loading="modelStatsLoading"
       :groups="groupStats"
-      :endpoints="{ inbound: inboundEndpointStats, upstream: upstreamEndpointStats, path: endpointPathStats }"
+      :endpoints="insightEndpoints"
       :filters="filters"
       :metric="insightMetric"
       :model-source="modelDistributionSource"
@@ -58,7 +59,7 @@
       @filter="filterFromInsight"
     />
 
-    <section class="paper ux-list" data-testid="usage-list-paper">
+    <section class="paper ux-list ux-list--joined" data-testid="usage-list-paper">
       <span class="mk tl"></span><span class="mk tr"></span><span class="mk bl"></span><span class="mk br"></span>
       <header class="ux-list__head">
         <UiSegmented
@@ -70,10 +71,11 @@
           data-testid="usage-detail-tabs"
           @update:model-value="switchTab($event as DetailTab)"
         />
-        <!-- Desktop only: below 1024px the toolbar's own info row carries the count and the sort hint. -->
-        <span v-if="desktopView && activeTab !== 'ranking'" class="ux-list__info">
-          <span v-if="countShown" class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errTotal : usageTotal).toLocaleString() }) }}</span>
-          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        <!-- Desktop only: below 1024px the toolbar's own info row carries the count and the sort hint. From 1024px the
+             pager under the list writes the total, so the head no longer counts the rows too (round 11 D1, the lead's
+             C6, as D2's S1 for the other lists); the hidden sort's hint stays. -->
+        <span v-if="desktopView && activeTab !== 'ranking' && hiddenSort" class="ux-list__info" data-testid="usage-head-info">
+          <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="desktopView" class="ux-list__tools">
           <span v-show="activeTab === 'usage'" id="ux-ipgeo-slot" class="ux-list__ip" data-testid="usage-ipgeo-slot"></span>
@@ -142,13 +144,14 @@
       <UsageExportTasks v-if="has('data.export')" ref="exportPanel" scope="admin" @busy="exporting = $event" />
 
       <!-- overflow-clip, not hidden: the sticky anchor below must follow the page scroll -->
-      <div v-show="activeTab === 'usage'" class="overflow-clip">
+      <div v-show="activeTab === 'usage'" v-swap-in="activeTab" class="overflow-clip">
         <UsageTable
           ref="usageTableRef"
           flat
           viewer="admin"
           row-open
           :row-class="usageRowClass"
+          :dimmed="usageTransitioning"
           :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
           :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
           show-fallback-origin
@@ -176,11 +179,11 @@
         </UsageTable>
         <Pagination v-if="usageTotal > 0" :page="pagination.page" :total="usagePaginationTotal" :total-exact="usageTotalExact" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </div>
-      <div v-show="activeTab === 'errors'" class="overflow-hidden">
+      <div v-show="activeTab === 'errors'" v-swap-in="activeTab" class="overflow-hidden">
         <OpsErrorLogTable
           flat
           :rows="errRows" :total="errTotal" :loading="errLoading"
-          :page="errPage" :page-size="errPageSize"
+          :page="errPage" :page-size="errPageSize" :max-page-size="ERR_PAGE_SIZE_MAX"
           :visible-column-keys="errVisibleColumnKeys"
           :sort-by="errSortBy"
           :sort-order="errSortOrder"
@@ -194,7 +197,7 @@
           @ipGeoBatchFailed="handleIpGeoBatchFailed" />
       </div>
       <!-- 懒挂载：首次切到该 tab 才请求排行数据，之后随筛选自动刷新 -->
-      <div v-if="rankingMounted" v-show="activeTab === 'ranking'" class="overflow-hidden">
+      <div v-if="rankingMounted" v-show="activeTab === 'ranking'" v-swap-in="activeTab" class="overflow-hidden">
         <UserTokenRanking
           ref="rankingRef"
           :start-date="startDate"
@@ -208,7 +211,7 @@
     <OpsErrorDetailModal v-model:show="showErrorModal" :error-id="selectedErrorId" :error-type="'request'" />
     <UsageRequestDrawer
       :row="openRow"
-      :list="usageRows.map(usageRowId)"
+      :list="openList"
       :index="openIndex"
       :show-token-speed="adminSettingsStore.usageTokenSpeedEnabled"
       :show-cache-hit-rate="adminSettingsStore.usageCacheHitRateEnabled"
@@ -257,6 +260,8 @@ import { useTableViewport } from '@/composables/useTableViewport'
 import UsageInsightPaper from '@/components/admin/usage/UsageInsightPaper.vue'
 import UsageRequestDrawer from '@/components/admin/usage/UsageRequestDrawer.vue'
 import '@/components/admin/usage/usage.css'
+import { afterPaint } from '@/components/admin/usage/afterPaint'
+import { vSwapIn } from '@/utils/swapIn'
 import { useUsageStatsState } from './usageStatsState'
 import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'; import { usageTotalIsExact } from '@/components/admin/usage/usageTotal'; import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
@@ -269,6 +274,7 @@ import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryM
 import OpsErrorLogTable from '@/views/admin/ops/components/OpsErrorLogTable.vue'
 import OpsErrorDetailModal from '@/views/admin/ops/components/OpsErrorDetailModal.vue'
 import { listErrorLogs } from '@/api/admin/ops'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import type { OpsErrorLog } from '@/api/admin/ops'
 import LiveStatusIndicator from '@/components/common/LiveStatusIndicator.vue'
 import PendingChangesPill from '@/components/common/PendingChangesPill.vue'
@@ -371,7 +377,7 @@ const setRange = (r: RangeId) => {
   if (r === rangeId.value) return
   insightMode.value = 'morph'
   applyDates(spanOf(r, new Date()))
-  applyFilters()
+  afterPaint(applyFilters)
 }
 const applyCustom = (span: DateSpan) => {
   insightMode.value = 'morph'
@@ -499,6 +505,8 @@ const usageQuery = () => JSON.stringify([usageList(), pagination.page])
 const usageAnswer = ref<{ list: string; query: string; filters: AdminUsageQueryParams; page: number; pageSize: number; rows: number; total: number } | null>(null)
 const liveUsage = useLiveTable<AdminUsageLog>({
   getId: usageRowId,
+  // Read-only records whose nested values are only replaced whole (round 11, G4): reactive by top-level field.
+  shallowRows: true,
   fetchPage: async (signal) => {
     // The stats run only after an active list load succeeds: its failure means the current filter's stats are not
     // asked. The 5 s membership check uses the same request but starts no stats, so its failure says nothing about
@@ -524,7 +532,7 @@ const liveUsage = useLiveTable<AdminUsageLog>({
   },
   tasks: [{ name: 'stats', intervalMs: 30_000, run: (signal) => runStatsTask(signal) }]
 })
-const { rows: usageRows, loading: usageLoading, total: usageTotal, pending, pendingMore, status: liveStatus } = liveUsage
+const { rows: usageRows, loading: usageLoading, total: usageTotal, pending, pendingMore, status: liveStatus, transitioning: usageTransitioning } = liveUsage
 /** The answer for the query on screen; none while a new page, filter or sort is on its way, or after it failed. */
 const currentUsageAnswer = computed(() => (usageAnswer.value?.query === usageQuery() ? usageAnswer.value : null))
 /**
@@ -556,8 +564,10 @@ watch(currentUsageAnswer, (answer) => {
   void reloadUsage()
 })
 const newRecordsText = (n: string) => t('admin.usage.newRecords', { n })
+// While a reload is on its way the whole body dims (UsageTable's `dimmed`, F1); a row reads the reload flag only when it
+// is dimmed itself, so the flag re-renders no other row.
 const usageRowClass = (row: AdminUsageLog) => [
-  liveUsage.transitioning.value || liveUsage.isDimmed(usageRowId(row)) ? 'opacity-60' : '',
+  liveUsage.isDimmed(usageRowId(row)) && !usageTransitioning.value ? 'opacity-60' : '',
   openRow.value && usageRowId(openRow.value) === usageRowId(row) ? 'is-active' : ''
 ].filter(Boolean).join(' ') || undefined
 const logLoadError = (error: unknown) => console.error('Failed to load usage logs:', error)
@@ -722,7 +732,8 @@ const applyFilters = () => {
     errRows.value = []
   }
 }
-const refreshData = () => {
+const refreshData = () => afterPaint(refreshNow)
+const refreshNow = () => {
   statsCard.retry()
   void adminSettingsStore.fetch(true)
   invalidateModelStatsCache()
@@ -743,13 +754,14 @@ const resetFilters = () => {
   granularity.value = getGranularityForRange(startDate.value, endDate.value)
   applyFilters()
 }
-const handlePageChange = (p: number) => { pagination.page = p; void reloadUsage() }
-const handlePageSizeChange = (s: number) => { pagination.page_size = s; pagination.page = 1; void reloadUsage() }
+// Round 11 (A0 P2-02): the click paints its own answer first (the page, the sort arrow), the reload starts a frame later
+const handlePageChange = (p: number) => { pagination.page = p; afterPaint(() => void reloadUsage()) }
+const handlePageSizeChange = (s: number) => { pagination.page_size = s; pagination.page = 1; afterPaint(() => void reloadUsage()) }
 const handleSort = (key: string, order: 'asc' | 'desc') => {
   sortState.sort_by = key
   sortState.sort_order = order
   pagination.page = 1
-  void reloadUsage()
+  afterPaint(() => void reloadUsage())
 }
 
 const handleIpGeoBatchFailed = () => {
@@ -930,6 +942,8 @@ const errRows = ref<OpsErrorLog[]>([])
 const errLoading = ref(false)
 const errPage = ref(1)
 const errPageSize = ref(20)
+// The error list API serves at most 500 a page (ops_handler GetErrorLogs): ask for no more and page by the size served.
+const ERR_PAGE_SIZE_MAX = API_PAGE_CAPS.opsErrorLogs
 const errTotal = ref(0)
 const errSortBy = ref('created_at')
 const errSortOrder = ref<'asc' | 'desc'>('desc')
@@ -951,7 +965,7 @@ const loadAdminErrors = async () => {
   try {
     const resp = await listErrorLogs({
       page: errPage.value,
-      page_size: errPageSize.value,
+      page_size: Math.min(errPageSize.value, ERR_PAGE_SIZE_MAX),
       view: 'all',
       start_time: toRFC3339(filters.value.start_date),
       end_time: toRFC3339(filters.value.end_date, true),
@@ -969,6 +983,7 @@ const loadAdminErrors = async () => {
     if (seq !== errSeq) return
     errRows.value = resp.items
     errTotal.value = resp.total
+    if (resp.page_size > 0) errPageSize.value = resp.page_size
   } catch (error) {
     if (seq !== errSeq) return
     console.error('Failed to load admin errors:', error)
@@ -1060,6 +1075,16 @@ const onMore = (item: MenuItem) => {
   else if (item.key === 'reset') resetFilters()
   else if (item.key === 'cleanup') openCleanupDialog()
 }
+
+/*
+ * What the insight paper and the request drawer are handed, as values that change only with their contents (F1): a
+ * page change, a sort or a refresh re-renders this page (the loading state, the new rows), and a new object literal in
+ * the template re-rendered the paper and all its charts each time.
+ */
+const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value }))
+const insightModels = computed(() => ({ requested: requestedModelStats.value, upstream: upstreamModelStats.value, mapping: mappingModelStats.value }))
+const insightEndpoints = computed(() => ({ inbound: inboundEndpointStats.value, upstream: upstreamEndpointStats.value, path: endpointPathStats.value }))
+const openList = computed(() => usageRows.value.map(usageRowId))
 
 /* The request drawer: the row as the list returned it; J / K walk the page. */
 const openRow = ref<AdminUsageLog | null>(null)

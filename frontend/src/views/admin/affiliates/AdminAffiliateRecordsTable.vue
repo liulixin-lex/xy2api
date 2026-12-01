@@ -103,7 +103,7 @@
               </div>
             </template>
             <template #cell-payment_type="{ row }">
-              <template v-if="row.payment_type">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</template>
+              <CategoryTag v-if="row.payment_type" kind="paymentMethod" :value="row.payment_type" data-test="affiliate-method">{{ t('payment.methods.' + row.payment_type, row.payment_type) }}</CategoryTag>
               <CellEmpty v-else />
             </template>
             <template #cell-order_status="{ row }">
@@ -125,7 +125,7 @@
               <span class="ld-num ld-c__p--strong" :class="{ 'amt-paid': row.rebate_amount > 0 }">{{ money(row.rebate_amount) }}</span>
             </template>
             <template #cell-action="{ row }">
-              <span :class="{ 'ld-muted': row.action !== 'withdraw' }">{{ outflowTypeLabel(row.action) }}</span>
+              <CategoryTag kind="affiliateOutflow" :value="row.action" data-test="affiliate-outflow">{{ outflowTypeLabel(row.action) }}</CategoryTag>
             </template>
             <template #cell-amount="{ row }">
               <span class="ld-num ld-c__p--strong">{{ money(row.amount) }}</span>
@@ -145,11 +145,11 @@
             <template #empty><p class="tbl-empty" data-test="table-empty">{{ t('empty.noData') }}</p></template>
           </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
-        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" />
       </template>
     </TablePageLayout>
 
@@ -194,6 +194,7 @@ import ListToolRow from '@/components/desk/list/ListToolRow.vue'
 import { usePaperList } from '@/components/desk/list/usePaperList'
 import '@/components/desk/list/listDesk.css'
 import '@/components/admin/commerceDesk/commerceDesk.css'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import OrderStatusBadge from '@/components/payment/OrderStatusBadge.vue'
 import AffiliateOfflineWithdrawDialog from './AffiliateOfflineWithdrawDialog.vue'
 import AffiliateUserCell from './AffiliateUserCell.vue'
@@ -201,6 +202,7 @@ import AffiliateUserDrawer, { type AffiliateFact } from './AffiliateUserDrawer.v
 import type { Column } from '@/components/common/types'
 import { useAppStore } from '@/stores/app'
 import { useTableViewport } from '@/composables/useTableViewport'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { affiliatesAPI, type AffiliateInviteRecord, type AffiliateRebateRecord, type AffiliateTransferRecord, type ListAffiliateRecordsParams } from '@/api/admin/affiliates'
 import type { PaginatedResponse } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
@@ -229,6 +231,8 @@ const { canManage, has } = useAdminPermission('affiliates')
 const loading = ref(false)
 const records = ref<AffiliateRecord[]>([])
 const filters = reactive({ search: '', start_at: '', end_at: '' })
+/** The record APIs serve at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.affiliateRecords
 const pagination = reactive({ page: 1, page_size: 20, total: 0 })
 const withdrawDialog = ref(false)
 const syncedAt = ref<number | null>(null)
@@ -301,7 +305,7 @@ function userTimezone(): string {
 function buildParams(): ListAffiliateRecordsParams {
   return {
     page: pagination.page,
-    page_size: pagination.page_size,
+    page_size: Math.min(pagination.page_size, PAGE_SIZE_MAX),
     search: filters.search.trim() || undefined,
     start_at: filters.start_at || undefined,
     end_at: filters.end_at || undefined,
@@ -331,6 +335,7 @@ async function loadRecords() {
     if (mine !== recordsSeq) return
     records.value = res.items || []
     pagination.total = res.total || 0
+    if (res.page_size > 0) pagination.page_size = res.page_size
     syncedAt.value = Date.now()
   } catch (error) {
     if (mine !== recordsSeq) return

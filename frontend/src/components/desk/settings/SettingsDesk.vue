@@ -1,5 +1,5 @@
 <template>
-  <div class="set-desk">
+  <div ref="desk" class="set-desk" :class="{ 'set-desk--sheet': sheet }">
     <nav class="set-nav" :aria-label="ariaLabel">
       <ul class="set-nav__list">
         <template v-if="groups">
@@ -57,9 +57,10 @@
  * Below 880px of main column the directory becomes the groups (or sections) as chips wrapped into rows above the page,
  * each written whole (no sideways strip; 4E), and the forms go single-column (SettingsRow's own container query).
  */
-import { computed, nextTick, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import './desk.css'
 import { provideSettingsNav } from './settingsNav'
+import { riseIn } from '@/utils/interactionSpring'
 
 const props = withDefaults(
   defineProps<{
@@ -67,8 +68,13 @@ const props = withDefaults(
     /** v-model:group — the group shown */
     group?: string | null
     ariaLabel?: string
+    /**
+     * One sheet (round 11): the sections on one surface, parted by rules fading at both ends, instead of a sheet of
+     * paper each (desk.css .set-desk--sheet). For a page whose sections are one task (the profile, the MCP page).
+     */
+    sheet?: boolean
   }>(),
-  { groups: null, group: null, ariaLabel: undefined }
+  { groups: null, group: null, ariaLabel: undefined, sheet: false }
 )
 
 const emit = defineEmits<{ (e: 'update:group', value: string): void }>()
@@ -80,12 +86,19 @@ function selectGroup(key: string) {
   emit('update:group', key)
 }
 
-// A new group starts at its top
+const desk = ref<HTMLElement | null>(null)
+
+// A new group starts at its top, and comes in (round 11, A0 M-04: the switch was instant): its block fades up from .4
+// and rises 6px on the soft spring (utils/interactionSpring.ts riseIn). Nothing with reduced motion.
 watch(
   () => props.group,
-  (_key, old) => {
+  (key, old) => {
     if (old === undefined || old === null) return
-    void nextTick(() => nav.resetScroll())
+    void nextTick(() => {
+      nav.resetScroll()
+      const block = key ? desk.value?.querySelector(`[data-settings-group="${CSS.escape(key)}"]`) : null
+      if (block) riseIn(block)
+    })
   }
 )
 </script>

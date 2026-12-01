@@ -1,8 +1,8 @@
 <template>
-  <span class="group-badge" :data-platform="platform || undefined" :data-pf="platform || undefined">
+  <span class="group-badge" :class="{ 'group-badge--tagged': showLabel || hasPeakRate }" :data-platform="platform || undefined" :data-pf="platform || undefined">
     <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
     <span class="group-badge__name wrap-anywhere">{{ name }}</span>
-    <span v-if="showLabel" class="group-badge__label" :class="labelTone">
+    <span v-if="showLabel" class="group-badge__label" :class="labelTone" :data-tier="labelTier">
       <template v-if="hasCustomRate">
         <!-- 原倍率删除线 + 专属倍率 -->
         <s class="group-badge__was">{{ rateMultiplier }}x</s>
@@ -19,13 +19,13 @@
 </template>
 
 <script setup lang="ts">
-/** A group: its name in its platform's colour (data-pf, theme/accents.css), the rate after a hairline in its tier's. */
+/** A group: its name in its platform's colour (data-pf, theme/accents.css), the rate after a hairline in its band's. */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { rateTierClass } from '@/utils/rateTier'
+import { rateBand, rateBandClass } from '@/utils/rateTier'
 import PlatformIcon from './PlatformIcon.vue'
 
 interface Props {
@@ -122,9 +122,16 @@ const labelText = computed(() => {
   return rateLabel
 })
 
-// A rate's tier: under 1× reads green, over 1× amber, 1× in the badge's own ink.
+// A rate's band (utils/rateTier.ts rateBand, round 11), cool to warm: under 0.05× blue, under 1× cyan, 1× green, under
+// 1.25× amber, from 1.25× coral, so 0.001×, 0.1×, 1× and 1.25× tell apart at a glance.
 const showsRate = computed(() => !isSubscription.value || props.alwaysShowRate)
-const rateTone = computed(() => rateTierClass(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier))
+const rateTone = computed(() => rateBandClass(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier))
+
+// The rate's small block (round 11, the owner's reference): a wash of its band behind the figures.
+const labelTier = computed(() => {
+  if (!showsRate.value) return undefined
+  return rateBand(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier) || undefined
+})
 
 // A subscription close to its end (or past it) takes a status ink; a rate takes its tier's.
 const labelTone = computed(() => {
@@ -164,18 +171,28 @@ const labelTone = computed(() => {
 .group-badge[data-pf] .group-badge__icon {
   color: var(--pf-ink);
 }
+/* The rate (or a subscription's days) as a small block inside the capsule's right end (round 11, the owner's
+   reference): figures in the code face on a wash of the rate's band (data-tier → --tr-soft; its ink from rate-tN),
+   a quiet wash of the words' own colour when there is no band. */
+.group-badge--tagged {
+  padding-right: 3px;
+}
 .group-badge__label {
   display: inline-flex;
   align-items: baseline;
-  gap: 2px;
-  padding-left: 6px;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in oklab, currentColor 10%, transparent);
   white-space: nowrap;
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-strong, 500);
-  box-shadow: inset 1px 0 0 var(--line-strong);
+  line-height: 1.35;
 }
-.group-badge[data-pf] .group-badge__label {
-  box-shadow: inset 1px 0 0 var(--pf-line);
+.group-badge__label[data-tier] {
+  background: var(--tr-soft);
 }
 .group-badge__was {
   opacity: 0.6;

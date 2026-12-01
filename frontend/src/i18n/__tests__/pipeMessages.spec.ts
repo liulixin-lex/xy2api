@@ -28,7 +28,8 @@ const pluralKeys = new Set([
   'admin.schedQuality.perf.count.scoredAccounts',
   'usage.e2eFirstOutputSamples',
   'usage.e2eFirstOutputP50Missing',
-  'admin.ops.e2eFirstOutput.samples'
+  'admin.ops.e2eFirstOutput.samples',
+  'channelStatus.providerCount'
 ])
 
 function pipeMessages(node: unknown, prefix = ''): Array<[string, string]> {

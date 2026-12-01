@@ -135,6 +135,7 @@
           <UiSegmented v-model="activeTab" size="sm" :options="tabs" :aria-label="t('channelMonitorV2.tabs.aria')" data-testid="v2-tabs" />
         </div>
         <div class="v2-tabbody">
+          <SwapIn>
           <div v-if="activeTab === 'models'" class="v2-scroll">
             <table class="v2-table">
               <thead>
@@ -151,7 +152,7 @@
                 <tr v-for="row in modelRows" :key="`${row.platform}:${row.model}`" class="is-click" tabindex="0" @click="drillModel(row)" @keydown.enter="drillModel(row)">
                   <td>
                     <div class="v2-model">
-                      <i class="v2-dot" :class="MONITOR_FILL[healthMetricBand(row.health, 'overall')]" aria-hidden="true"></i>
+                      <i class="v2-dot" :class="HEALTH_DOT[healthMetricBand(row.health, 'overall')]" aria-hidden="true"></i>
                       <div class="ld-c">
                         <span class="ld-c__p ld-c__p--strong v2-mono">{{ row.model === '__other__' ? t('channelMonitorV2.otherModels') : row.model }}</span>
                         <span class="ld-c__s">{{ row.platform }}</span>
@@ -160,18 +161,18 @@
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'error_rate')]">{{ formatPercent(1 - row.metrics.error_rate) }}</span></span>
+                      <span class="ld-c__p ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'error_rate')]">{{ formatPercent(1 - row.metrics.error_rate) }}</span></span>
                       <span class="ld-c__s">{{ t('channelMonitorV2.metrics.errorRateValue', { value: formatPercent(row.metrics.error_rate) }) }}</span>
                     </div>
                   </td>
                   <td class="is-num">
                     <div class="ld-c ld-c--end">
-                      <span class="ld-c__p ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'ttft', row.metrics.ttft)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
+                      <span class="ld-c__p ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'ttft', row.metrics.ttft)]">{{ formatMs(row.metrics.ttft.p50_ms) }}</span></span>
                       <span class="ld-c__s">{{ latencyDetail(row.metrics.ttft) }}</span>
                     </div>
                   </td>
                   <td v-if="showThroughput" class="is-num ld-num" :title="exactTps(row.metrics.tpm)">{{ formatTps(row.metrics.tpm) }}</td>
-                  <td class="is-num ld-num"><span :class="MONITOR_INK[healthMetricBand(row.health, 'cache')]">{{ formatPercent(row.metrics.cache_rate) }}</span></td>
+                  <td class="is-num ld-num"><span :class="HEALTH_INK[healthMetricBand(row.health, 'cache')]">{{ formatPercent(row.metrics.cache_rate) }}</span></td>
                   <td v-if="showThroughput" class="is-num ld-num">{{ formatRate(row.metrics.rpm) }}</td>
                 </tr>
               </tbody>
@@ -185,7 +186,7 @@
                   {{ errorLabel(row.category) }}
                   <span v-if="row.ignored" class="v2-tag">{{ t('channelMonitorV2.ignored') }}</span>
                 </span>
-                <span class="v2-err__bar"><i :class="row.ignored ? 'bg-gray-400 dark:bg-dark-500' : 'bg-red-500'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
+                <span class="v2-err__bar"><i :class="row.ignored ? 'bg-(--probe-empty)' : 'bg-(--probe-fail)'" :style="{ transform: `scaleX(${Math.max(0.02, row.rate)})` }"></i></span>
                 <span class="v2-err__rate num">{{ formatPercent(row.rate) }}</span>
                 <Icon name="chevronDown" size="sm" class="v2-err__chev" :class="{ 'is-open': expandedErrors.has(row.category) }" />
               </button>
@@ -248,6 +249,7 @@
               </tbody>
             </table>
           </div>
+          </SwapIn>
 
           <div v-if="tabLoading" class="v2-state">{{ t('common.loading') }}</div>
           <div v-else-if="activeRowsEmpty" class="v2-state">
@@ -261,6 +263,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 /**
  * 渠道状态 V2 (batch 4 · 4D): the floating bar holds the range, how far the data reaches and refresh; the overview
  * paper the filters and view switches, the KPI band and the pulse matrix or trend; the breakdown paper the models,
@@ -314,8 +317,9 @@ import {
   monitorErrorCategoryLabel,
   cacheRated,
   healthMetricBand,
+  HEALTH_DOT,
 } from '@/features/channel-monitor-v2/monitorFormat'
-import { MONITOR_FILL, MONITOR_INK } from '@/components/admin/monitor/monitorStatus'
+import { HEALTH_INK } from '@/components/admin/monitor/monitorStatus'
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'

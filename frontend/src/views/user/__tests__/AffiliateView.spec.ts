@@ -61,6 +61,12 @@ describe('AffiliateView', () => {
     })
   })
 
+  it('writes no "0" over an empty invitee list (round 11 D2: its one line says so)', async () => {
+    const wrapper = mount(AffiliateView, { global: { stubs: { AppLayout: { template: '<main><slot /></main>' }, Icon: true } } })
+    await flushPromises()
+    expect(wrapper.find('.af-list .pd-tools__range').exists()).toBe(false)
+  })
+
   it('writes the code and the link whole and says "copied" in place on each button', async () => {
     const wrapper = mount(AffiliateView, {
       global: {
@@ -83,6 +89,11 @@ describe('AffiliateView', () => {
     const code = wrapper.get('[data-test="affiliate-copy-code"]')
     const link = wrapper.get('[data-test="affiliate-copy-link"]')
     expect(code.text()).toBe('affiliate.copyCode')
+    // Round 11 D2: inside the value's framed field the copy is a ghost button, not a second framed box
+    for (const button of [code, link]) {
+      expect(button.classes()).toContain('btn--ghost')
+      expect(button.classes()).not.toContain('btn--secondary')
+    }
 
     await code.trigger('click')
     await flushPromises()

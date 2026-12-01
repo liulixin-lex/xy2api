@@ -57,8 +57,10 @@ describe('UsageTable original cells on the user page', () => {
     const w = mountTable()
     expect(w.text()).toContain('workspace')
     expect(w.get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6-astra')
-    expect(w.find('.bg-indigo-100').text()).toBe('GPT team')
-    expect(w.get('[data-testid="request-type-badge"]').classes()).toEqual(expect.arrayContaining(['rounded-md', 'bg-blue-100']))
+    expect(w.find('.group-badge__name').text()).toBe('GPT team')
+    // round 11 (P2): the request type is a tag in its category colour (components/admin/tone.ts), a stream sky
+    expect(w.get('[data-testid="request-type-badge"]').classes()).toContain('cat-tag')
+    expect(w.get('[data-testid="request-type-badge"]').attributes('data-cat')).toBe('1')
   })
 
   it('reads the latency as first token, total and average TPS beside the graded bar', () => {

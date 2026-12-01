@@ -2,9 +2,10 @@ import type { MonitorStatus } from '@/api/admin/channelMonitor'
 
 /**
  * How the monitor pages (the user's channel status, the admin's monitor list and drawer) colour what they show, in the
- * Tailwind ramps the pages used before the redesign (main 949b3a908), so the round-9 palette tunes them in one place:
- * a state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a check
- * as a thin bar in the state's fill. A provider's tag takes the shared platform colours (data-pf, theme/accents.css).
+ * theme's state tokens (round 11, C1: fresh mint, amber and coral; styles/category.css and theme/graphite-*.css): a
+ * state as a pale capsule in its own hue with a dot, an availability and a latency in the ink of their band, a check
+ * as a square bar in the probe colours (--probe-ok, --probe-slow, --probe-fail, --probe-empty). A provider's tag takes
+ * the shared platform colours (data-pf, theme/accents.css).
  */
 
 type Status = MonitorStatus | '' | undefined | null
@@ -17,27 +18,29 @@ export function monitorBand(status: Status): MonitorBand {
   return 'none'
 }
 
-/** The state capsule: a pale fill and words of the same hue (the pre-redesign status badge). */
+/** The state capsule: a pale fill and words of the same hue (the pre-redesign status badge). The middle band (warn:
+    degraded, a 95–99% availability, a middling latency) is slow, not a warning: the paler mint with its cyan-leaning
+    words (round 11, the owner: light green and blue lead, no amber; the coral warning is for what needs a person). */
 const PILL: Record<MonitorBand, string> = {
-  ok: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  warn: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  err: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-  none: 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300',
+  ok: 'bg-(--ok-soft) text-(--ok-ink)',
+  warn: 'bg-(--slow-soft) text-(--slow-ink)',
+  err: 'bg-(--err-soft) text-(--err-ink)',
+  none: 'bg-(--tone-neutral-fill) text-(--tone-neutral-ink)',
 }
 
-/** A dot or a thin bar in the state's fill (the capsule's dot, the last checks, a V2 health dot). */
+/** A bar or a dot in the state's probe colour (the last checks, a V2 health dot; a capsule's dot takes its ink). */
 export const MONITOR_FILL: Record<MonitorBand, string> = {
-  ok: 'bg-emerald-500',
-  warn: 'bg-amber-500',
-  err: 'bg-red-500',
-  none: 'bg-gray-300 dark:bg-dark-500',
+  ok: 'bg-(--probe-ok)',
+  warn: 'bg-(--probe-slow)',
+  err: 'bg-(--probe-fail)',
+  none: 'bg-(--probe-empty)',
 }
 
 /** Words or a figure in the band's ink (an availability, a latency, a V2 rate). */
 export const MONITOR_INK: Record<MonitorBand, string> = {
-  ok: 'text-emerald-600 dark:text-emerald-400',
-  warn: 'text-amber-600 dark:text-amber-400',
-  err: 'text-red-600 dark:text-red-400',
+  ok: 'text-(--ok-ink)',
+  warn: 'text-(--slow-ink)',
+  err: 'text-(--err-ink)',
   none: '',
 }
 
@@ -50,13 +53,32 @@ export function readingInk(band: MonitorBand): string {
   return band === 'none' ? 'is-none' : MONITOR_INK[band]
 }
 
+/** A large figure in its band's bright display colour (the status cards' readings: 22px semibold, large type, so
+    3:1 is enough). The availability is the health figure and takes the ok colour too; a latency stays in the plain
+    ink while fast (paintOk false) and is coloured only when slow or failing. No reading is the quiet ink. */
+export const MONITOR_DISPLAY: Record<MonitorBand, string> = {
+  ok: 'text-(--ok-display)',
+  warn: 'text-(--slow-ink)',
+  err: 'text-(--err-display)',
+  none: 'is-none',
+}
+
+/** A health metric's large figure (V2: an error rate, a first token, a cache rate judged against the backend's
+    thresholds): its middle band is a warning that needs a person, the coral, not the slow mint of a probe. */
+const HEALTH_DISPLAY: Record<MonitorBand, string> = { ...MONITOR_DISPLAY, warn: 'text-(--warn-display)' }
+
+export function figureTone(band: MonitorBand, paintOk: boolean, health = false): string {
+  if (band === 'ok' && !paintOk) return ''
+  return (health ? HEALTH_DISPLAY : MONITOR_DISPLAY)[band]
+}
+
+/** A health metric's small ink (V2's model rows), the warning band coral as on its large figure. */
+export const HEALTH_INK: Record<MonitorBand, string> = { ...MONITOR_INK, warn: 'text-(--warn-ink)' }
+
 export function monitorPillClass(status: Status): string {
   return PILL[monitorBand(status)]
 }
 
-export function monitorDotClass(status: Status): string {
-  return MONITOR_FILL[monitorBand(status)]
-}
 
 /**
  * A model's availability once it has been checked. With no history the backend sends an empty state and 0

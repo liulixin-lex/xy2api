@@ -34,7 +34,7 @@
         @marker="(m) => emit('marker', m)"
       />
     </div>
-    <div v-if="breakdown.length" class="ops-thr__split">
+    <div v-if="breakdown.length || pending" class="ops-thr__split" :class="{ 'is-pending': !breakdown.length }">
       <button
         v-for="b in breakdown"
         :key="b.key"
@@ -82,6 +82,8 @@ const props = defineProps<{
   topGroups: OpsThroughputGroupBreakdownItem[]
   /** Text over the cell when the window has no samples */
   miss?: string | null
+  /** Round 11: the board's first data has not come yet (the split line keeps its place, so the row does not grow) */
+  pending?: boolean
 }>()
 
 const emit = defineEmits<{

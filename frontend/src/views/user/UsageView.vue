@@ -31,6 +31,9 @@
       </template>
     </PageBar>
 
+    <!-- One sheet (round 11 A0 P1-04): the range's figures and trend, then its records, joined by a fading rule, not two
+         boxes each with its own edge and shadow. -->
+    <div class="uu-sheet">
     <UserUsageInsight
       :stats="usageStats"
       :stats-failed="statsFailed"
@@ -130,9 +133,10 @@
           @update:model-value="($event as string) === 'errors' ? switchToErrors() : switchToUsage()"
         />
         <h2 v-else class="uu-list__title">{{ t('usage.tabs.usage') }}</h2>
-        <span v-if="!toolbarSheet" class="ux-list__info">
-          <span class="num" data-testid="usage-count">{{ t('common.table.count', { n: (activeTab === 'errors' ? errorTotal : pagination.total).toLocaleString() }) }}</span>
-          <TableSortHint v-if="hiddenSort" :label="hiddenSort.label" :order="hiddenSort.order" />
+        <!-- The pager under the list writes the total: the head does not count the rows again (round 11 D1, the lead's
+             C6, the same head as the admin page's); the hidden sort's hint stays. -->
+        <span v-if="!toolbarSheet && hiddenSort" class="ux-list__info" data-testid="usage-head-info">
+          <TableSortHint :label="hiddenSort.label" :order="hiddenSort.order" />
         </span>
         <span v-if="!toolbarSheet" class="ux-list__tools">
           <UsageColumnSettings
@@ -234,6 +238,7 @@
           :loading="errorLoading"
           :page="errorPage"
           :page-size="errorPageSize"
+          :max-page-size="ERROR_PAGE_SIZE_MAX"
           :visible-column-keys="errVisibleColumnKeys"
           :sort-by="errorSortBy"
           :sort-order="errorSortOrder"
@@ -245,6 +250,7 @@
         />
       </div>
     </section>
+    </div>
 
     <UserRequestDrawer
       :row="openRow"
@@ -265,7 +271,7 @@
  * list paper (usage and, when the site allows, error requests; columns; the request drawer). Every filter is the
  * page's as before; below 1024px the filters sit in the list's bottom sheet.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -297,8 +303,10 @@ import UsageTable from '@/components/admin/usage/UsageTable.vue'
 import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
 import UserErrorRequestsTable from '@/components/user/UserErrorRequestsTable.vue'
 import UserUsageInsight from '@/components/user/usage/UserUsageInsight.vue'
+import { STAMP_PENDING } from '@/components/user/pagePending'
 import UserRequestDrawer from '@/components/user/usage/UserRequestDrawer.vue'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { requestTypeToLegacyStream } from '@/utils/usageRequestType'
 import { isMotionReduced } from '@/composables/useAppearance'
 import type {
@@ -324,7 +332,9 @@ const route = useRoute()
 
 const REFRESH_MS = 30_000
 const usageStats = ref<UsageStatsResponse | null>(null)
-const usageLogs = ref<UsageLog[]>([])
+// Rows are read-only and only ever replaced as a page (round 11, G4): not deeply reactive, so a page of 100 renders
+// without a proxy for each record and each nested object it reads.
+const usageLogs = shallowRef<UsageLog[]>([])
 const trendData = ref<TrendDataPoint[]>([])
 const yesterdayTrend = ref<TrendDataPoint[] | null>(null)
 const requestedModelStats = ref<ModelStat[]>([])
@@ -341,6 +351,8 @@ const exporting = ref(false)
 const errorRows = ref<UserErrorRequest[]>([])
 const errorLoading = ref(false)
 const errorPage = ref(1)
+/** The error list API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const ERROR_PAGE_SIZE_MAX = API_PAGE_CAPS.myErrorRequests
 const errorPageSize = ref(20)
 const errorSortBy = ref('created_at')
 const errorSortOrder = ref<'asc' | 'desc'>('desc')
@@ -750,7 +762,8 @@ const exportToCSV = async () => {
 }
 
 /* ---------------- bar: stamp, auto refresh, filters popover, more ---------------- */
-const stamp = computed(() => (generatedAt.value ? { time: hhmm(generatedAt.value) ?? '', tip: t('admin.insight.stampTip') } : null))
+// The stamp holds its place from the first frame ("--:--"), so the bar is laid out once (pagePending.ts).
+const stamp = computed(() => ({ time: generatedAt.value ? (hhmm(generatedAt.value) ?? '') : STAMP_PENDING, tip: t('admin.insight.stampTip') }))
 const auto = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
 /** A list the automatic refresh skipped while its tab was hidden reads again when the tab shows. */
@@ -1014,7 +1027,7 @@ const loadErrors = async () => {
   try {
     const resp = await usageAPI.listMyErrorRequests({
       page: errorPage.value,
-      page_size: errorPageSize.value,
+      page_size: Math.min(errorPageSize.value, ERROR_PAGE_SIZE_MAX),
       start_date: startDate.value,
       end_date: endDate.value,
       model: (errorFilter.value.model ?? '').trim() || undefined,
@@ -1027,6 +1040,7 @@ const loadErrors = async () => {
     if (seq !== errorReqSeq) return
     errorRows.value = resp.items
     errorTotal.value = resp.total
+    if (resp.page_size > 0) errorPageSize.value = resp.page_size
   } catch (error) {
     if (seq !== errorReqSeq) return
     console.error('[UsageView] loadErrors failed:', error)

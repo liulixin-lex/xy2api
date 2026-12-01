@@ -22,6 +22,7 @@
       </template>
     </PageBar>
 
+    <SwapIn>
     <MonitorSettingsPanel v-if="adminMonitorTab === 'v2'" form-id="monitor-v2-form" @state="v2State = $event" />
 
     <TablePageLayout v-else class="ld-layout" :class="paper.layoutClass.value" table-layout :page-scroll="paper.pageScroll.value">
@@ -67,7 +68,7 @@
           @update:search="onSearchInput"
         >
           <Select :model-value="providerFilter" :options="providerFilterOptions" :placeholder="t('admin.channelMonitor.allProviders')" :aria-label="t('admin.channelMonitor.columns.provider')" size="sm" class="ld-select" data-test="monitor-provider-filter" @update:model-value="setFilter('provider', String($event ?? ''))" />
-          <UiSegmented :model-value="enabledFilter" size="sm" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
+          <UiSegmented :model-value="enabledFilter" size="sm" class="seg--tone" :options="enabledSegments" :aria-label="t('admin.channelMonitor.columns.enabled')" data-test="monitor-enabled-filter" @update:model-value="setFilter('enabled', $event)" />
           <template #tools>
             <button type="button" class="ld-tool-btn-text" data-test="monitor-templates" @click="showTemplateManager = true">
               <Icon name="cog" size="sm" />{{ t('admin.channelMonitor.template.manageButton') }}
@@ -102,7 +103,7 @@
           <template #cell-provider="{ row }">
             <div class="ld-c provider-cell">
               <span class="ld-c__p"><span class="mprov" :data-pf="row.provider"><ProviderIcon :provider="row.provider" :size="12" />{{ providerLabel(row.provider) }}</span></span>
-              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-sky-700 dark:text-sky-300': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
+              <span class="ld-c__s cm-mode" :class="{ 'is-quota': row.check_mode !== 'probe' }" :data-mode="row.check_mode"><span :class="{ 'text-(--info-ink)': row.check_mode !== 'probe' }">{{ checkModeLabel(row.check_mode) }}</span></span>
             </div>
           </template>
 
@@ -144,13 +145,14 @@
           </template>
         </DataTable>
         </div>
-        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination v-if="paper.pageScroll.value && pagination.total > 0" class="ld-pager" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
 
       <template v-if="!paper.pageScroll.value && (pagination.total > 0 || loading)" #pagination>
-        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
+        <Pagination :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" :max-page-size="PAGE_SIZE_MAX" @update:page="onPageChange" @update:pageSize="onPageSizeChange" />
       </template>
     </TablePageLayout>
+    </SwapIn>
 
     <MonitorDrawer
       v-model:open="drawer.open"
@@ -200,6 +202,7 @@
 </template>
 
 <script setup lang="ts">
+import SwapIn from '@/components/ui/SwapIn'
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
@@ -229,6 +232,7 @@ import Select from '@/components/common/Select.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
+import { categoryTone } from '@/utils/categoryTone'
 import UiChip from '@/components/ui/UiChip.vue'
 import { useAdminAccessStore } from '@/stores/adminAccess'
 import {
@@ -258,6 +262,7 @@ import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '
 import ProviderIcon from '@/components/user/monitor/ProviderIcon.vue'
 import '@/components/user/monitor/monitorDesk.css'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
+import { API_PAGE_CAPS } from '@/api/pageCaps'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import MonitorSettingsPanel from '@/features/channel-monitor-v2/MonitorSettingsPanel.vue'
 import { isChannelMonitorV1Mode } from '@/utils/featureFlags'
@@ -291,7 +296,7 @@ const enabledFilterOptions = computed(() => [
   { value: 'true', label: t('admin.channelMonitor.onlyEnabled') },
   { value: 'false', label: t('admin.channelMonitor.onlyDisabled') }
 ])
-const enabledSegments = computed(() => enabledFilterOptions.value.map((option) => ({ value: option.value as '' | 'true' | 'false', label: option.value ? option.label : t('admin.proxiesDesk.all') })))
+const enabledSegments = computed(() => enabledFilterOptions.value.map((option) => ({ value: option.value as '' | 'true' | 'false', label: option.value ? option.label : t('admin.proxiesDesk.all'), tone: categoryTone('switchState', option.value) })))
 
 const monitors = ref<ChannelMonitor[]>([])
 const loading = ref(false)
@@ -299,6 +304,8 @@ const runningId = ref<number | null>(null)
 const searchQuery = ref('')
 const providerFilter = ref<Provider | ''>('')
 const enabledFilter = ref<'' | 'true' | 'false'>('')
+/** The list API serves at most 100 a page: the pager offers no more, and the paging goes by the size served (review 11, G3 #1). */
+const PAGE_SIZE_MAX = API_PAGE_CAPS.channelMonitors
 const pagination = reactive({ page: 1, page_size: getPersistedPageSize(), total: 0 })
 
 const showDialog = ref(false)
@@ -336,7 +343,7 @@ async function reload() {
   try {
     const params: ListParams = {
       page: pagination.page,
-      page_size: pagination.page_size,
+      page_size: Math.min(pagination.page_size, PAGE_SIZE_MAX),
     }
     if (providerFilter.value) params.provider = providerFilter.value
     if (enabledFilter.value === 'true') params.enabled = true
@@ -347,6 +354,7 @@ async function reload() {
     if (ctrl.signal.aborted || abortController !== ctrl) return
     monitors.value = res.items || []
     pagination.total = res.total
+    if (res.page_size > 0) pagination.page_size = res.page_size
     syncedAt.value = Date.now()
   } catch (err: unknown) {
     const e = err as { name?: string; code?: string }

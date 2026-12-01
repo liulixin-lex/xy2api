@@ -5,6 +5,8 @@
     width="wide"
     @close="$emit('close')"
   >
+    <!-- The primary model's checks in full (the card shows the newest that fit): the same strip, all of them. -->
+    <MonitorTimeline v-if="timeline" class="md-hist" :buckets="timeline" :countdown-seconds="countdownSeconds ?? 0" />
     <div v-if="loading" class="md-state">
       {{ t('common.loading') }}
     </div>
@@ -51,6 +53,7 @@
 
 <script setup lang="ts">
 import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
+import MonitorTimeline from '@/components/user/monitor/MonitorTimeline.vue'
 import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '@/components/admin/monitor/monitorStatus'
 import '@/components/desk/list/listDesk.css'
 import '@/components/user/monitor/monitorDesk.css'
@@ -62,6 +65,7 @@ import {
   status as fetchChannelMonitorDetail,
   type UserMonitorDetail,
   type UserMonitorModelDetail,
+  type MonitorTimelinePoint,
 } from '@/api/channelMonitor'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
@@ -70,6 +74,9 @@ const props = defineProps<{
   show: boolean
   monitorId: number | null
   title: string
+  /** The card's last checks (the list sends them; the detail API does not), shown here in full. */
+  timeline?: MonitorTimelinePoint[] | null
+  countdownSeconds?: number
 }>()
 
 defineEmits<{

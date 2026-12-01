@@ -1,5 +1,6 @@
 <template>
   <UiDrawer
+    :swap-key="tab"
     :open="open"
     :title="proxy?.name ?? ''"
     :width="560"
@@ -60,7 +61,7 @@
               </button>
             </dd>
             <dt>{{ t('admin.proxies.columns.protocol') }}</dt>
-            <dd>{{ proxy.protocol.toUpperCase() }}</dd>
+            <dd><CategoryTag kind="proxyProtocol" :value="proxy.protocol">{{ proxy.protocol.toUpperCase() }}</CategoryTag></dd>
             <dt>{{ t('admin.proxies.columns.auth') }}</dt>
             <dd>
               <template v-if="proxy.username || proxy.password">
@@ -170,6 +171,7 @@ import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue
 import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { vTip } from '@/utils/tip'
+import CategoryTag from '@/components/common/CategoryTag.vue'
 import { adminAPI } from '@/api/admin'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatListDateTime } from '@/utils/format'

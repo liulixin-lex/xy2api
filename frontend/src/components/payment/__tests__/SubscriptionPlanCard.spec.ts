@@ -113,4 +113,9 @@ describe("SubscriptionPlanCard", () => {
     expect(wrapper.get("p").text()).toBe("Includes advanced models and priority support.");
     expect(wrapper.get("button").text()).toBe("Subscribe now");
   });
+
+  it("tags the platform in its platform's colours (round 11), as the group badge does", () => {
+    const tag = mountPlanCard("openai").get('[data-testid="plan-platform"]');
+    expect(tag.attributes("data-pf")).toBe("openai");
+  });
 });

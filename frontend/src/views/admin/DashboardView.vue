@@ -139,6 +139,9 @@
             @more="openModelMore"
           />
           <div v-else-if="!d.loading.first && !d.loading.models" class="empty"><p class="empty__t">{{ t('admin.insight.dash.models.empty') }}</p></div>
+          <!-- Round 11: while the first models load, their usual height (the top five and "the rest") is kept, so on a
+               narrow main column, where this cell stands above the users row, that row does not drop when they come. -->
+          <div v-else class="dash-models__wait" aria-hidden="true" data-testid="dash-models-wait"></div>
           <UiMenu v-model:open="restOpen" :anchor="restAnchor" :items="restItems" @select="onRestPick" />
         </section>
       </div>

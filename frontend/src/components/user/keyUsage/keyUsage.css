@@ -13,8 +13,10 @@
 .kq-brand__name { font-family: var(--font-display); font-size: 17px; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
 .kq-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 2px; }
 .kq-top__tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+/* The tools share one height with the shell's language switch (.tool, 34px; 44px on touch), so the row reads as one
+   set (round 11, A0 P1-08: 34 against 36 stood 1px apart at the top). */
 .kq-icon {
-  display: inline-grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 999px;
+  display: inline-grid; width: 34px; height: 34px; place-items: center; border: 0; border-radius: 999px;
   background: transparent; color: var(--ink-2); cursor: pointer;
   transition: background-color var(--motion-fast), color var(--motion-fast);
 }
@@ -24,6 +26,7 @@
 .kq-icon:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 @media (pointer: coarse) {
   .kq-icon { width: 44px; height: 44px; }
+  .kq-top__tools .tool { height: 44px; }
 }
 
 /* ---- the key ---- */
@@ -43,7 +46,7 @@
   font-family: var(--font-mono); font-size: var(--fs-ui); outline: none;
 }
 .kq-search__in::placeholder { color: var(--ink-3); }
-.kq-search__eye { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.kq-search__eye { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; }
 @media (hover: hover) {
   .kq-search__eye:hover { background: var(--surface-hover); color: var(--ink-1); }
 }

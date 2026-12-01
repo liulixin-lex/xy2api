@@ -126,6 +126,7 @@ onBeforeUnmount(() => {
     <!-- Teleport to body to escape modal overflow clipping -->
     <Teleport to="body">
       <!-- before: 伪元素向下延伸一段透明区域，盖住提示框与触发图标之间的空隙，让指针能连续移入提示框。 -->
+      <Transition name="help-tip">
       <div
         ref="tooltip"
         v-show="show"
@@ -151,6 +152,24 @@ onBeforeUnmount(() => {
         <slot>{{ content }}</slot>
         <div class="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-800"></div>
       </div>
+      </Transition>
     </Teleport>
   </div>
 </template>
+
+<style scoped>
+/* Comes 4px down out of its icon on the standard spring and fades in; leaves on the fast one (utils/interactionSpring.ts
+   writes the springs; without linear() the cubic-beziers hold). The bubble is placed with the translate property, so
+   transform is free for this. With reduced motion it appears at once (styles/motion.css). */
+.help-tip-enter-active {
+  transition: opacity 160ms var(--ease-out), transform var(--spring-standard-dur, 200ms) var(--spring-standard, var(--ease-out));
+}
+.help-tip-leave-active {
+  transition: opacity 120ms var(--ease-in), transform var(--spring-fast-dur, 120ms) var(--spring-fast, var(--ease-in));
+}
+.help-tip-enter-from,
+.help-tip-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
+}
+</style>

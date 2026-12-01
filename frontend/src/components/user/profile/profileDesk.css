@@ -99,9 +99,10 @@
   gap: 6px;
   padding-right: 16px;
 }
+/* Round 11 D2: the figures stand apart by their air, no rule between them (one hairline above the three is the block's
+   only line) */
 .pf-figs > div + div {
   padding-left: 20px;
-  box-shadow: inset 1px 0 0 var(--line);
 }
 .pf-figs dt {
   color: var(--ink-3);
@@ -334,9 +335,17 @@
   min-width: 0;
   flex: 1 1 220px;
   gap: 3px;
+  /* Each line at its own width: the state capsule as wide as its word, not drawn across the row (round 11). */
+  justify-items: start;
 }
 .pf-bind__main .pf-item__p {
   font-weight: var(--fw-regular, 400);
+}
+/* The state capsule, then the method's note folded into ⓘ on its line */
+.pf-bind__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .pf-field--wide {
   max-width: none;

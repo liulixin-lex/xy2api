@@ -77,10 +77,12 @@ const labelId = `set-row-${useId()}`
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* The value's box is as tall as the label's (36px), both centred: a single line of text, or a 32px control, sits on the
+   label's centre line (round 11: at 32px a text value stood 2px above its label). */
 .set-row__v {
   display: flex;
   min-width: 0;
-  min-height: 32px;
+  min-height: 36px;
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
@@ -89,6 +91,7 @@ const labelId = `set-row-${useId()}`
   font-size: var(--fs-ui);
 }
 .set-row--switch .set-row__v {
+  min-height: 32px;
   align-items: flex-start;
 }
 .set-row--stack {

@@ -853,6 +853,27 @@ describe("admin SettingsView payment visible method controls", () => {
     wrapper.unmount();
   });
 
+  // Round 11 D1 (less noise): the iframe warning is about a link as the home page; it shows only while the content is
+  // one (it stood under every empty or Markdown home page before), and it carries no emoji.
+  it("shows the home page's iframe warning only while the content is a link", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, home_content: "# Welcome" });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="home-content-iframe-warning"]').exists()).toBe(false);
+    const textarea = wrapper.findAll("textarea").find((t) => (t.element as HTMLTextAreaElement).value === "# Welcome")!;
+    await textarea.setValue("  https://docs.example.com/home ");
+    const warning = wrapper.get('[data-testid="home-content-iframe-warning"]');
+    expect(warning.text()).toBe("admin.settings.site.homeContentIframeWarning");
+    await textarea.setValue("<p>hello</p>");
+    expect(wrapper.find('[data-testid="home-content-iframe-warning"]').exists()).toBe(false);
+  });
+
+  it("writes the iframe warning without an emoji in both locales", async () => {
+    const zh = (await import("@/i18n/locales/zh/admin/settings")).default as unknown as { admin: { settings: { site: { homeContentIframeWarning: string } } } };
+    const en = (await import("@/i18n/locales/en/admin/settings")).default as unknown as { admin: { settings: { site: { homeContentIframeWarning: string } } } };
+    for (const text of [zh, en].map((l) => JSON.stringify(l))) expect(text).not.toMatch(/\u26a0|⚠/);
+  });
+
   it("submits the compact home page toggle", async () => {
     const wrapper = mountView();
     await flushPromises();
@@ -2317,5 +2338,55 @@ describe("admin SettingsView web search test dialog focus", () => {
     await flushPromises();
     expect(names().map((entry) => entry.text)).toContain("admin.settings.features.affiliate.modal.editTitle");
     wrapper.unmount();
+  });
+});
+
+// Review 11: the users tab's auth sources and default subscriptions were boxes inside the section (a bordered card
+// round every source, a dashed box for "none", a bordered card per subscription). They are rows of the section now:
+// a source's defaults step in under its switch (set-nest), "none" is a note, the platform quotas a table whose rows
+// centre the platform (a tag in its own colour) on its inputs.
+describe("admin SettingsView user defaults as rows (review 11)", () => {
+  it("lays the auth sources out as rows, their defaults nested, without boxes", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openUsersTab(wrapper);
+    const source = wrapper.get('[data-testid="auth-source-email"]');
+    expect(source.classes()).toContain("set-src");
+    expect(source.classes()).not.toContain("border");
+    await wrapper.get('[data-testid="auth-source-email-enabled"]').setValue(true);
+    const panel = wrapper.get('[data-testid="auth-source-email-panel"]');
+    expect(panel.classes()).toContain("set-nest");
+    expect(panel.classes()).not.toContain("border-t");
+    expect(panel.text()).not.toContain("以下默认值会在该来源注册新用户时发放");
+    expect(wrapper.findAll(".set-subs__empty").length).toBeGreaterThan(0);
+    expect(wrapper.findAll(".border-dashed")).toHaveLength(0);
+  });
+
+  it("centres each platform quota row and tags the platform in its colour", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openUsersTab(wrapper);
+    const rows = wrapper.findAll(".set-quota__row");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => !r.classes().includes("align-top"))).toBe(true);
+    const tag = rows[0].get(".set-quota__pf");
+    expect(tag.classes()).toContain("hue-tag");
+    expect(tag.attributes("data-pf")).toBe(tag.text());
+  });
+});
+
+// Review 11: a repeatable entry (here the custom menu items) is a block of the section's sheet under a fading
+// hairline, not a bordered box in the paper: the page's own rule takes the frame off plain panels.
+describe("admin SettingsView entries on the section's sheet (review 11)", () => {
+  it("takes the frame off plain entry panels and keeps it on the recessed and flush ones", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const source = readFileSync(resolve(process.cwd(), "src/views/admin/SettingsView.vue"), "utf8");
+    const style = source.slice(source.indexOf("<style scoped>"));
+    const rule = /\.set-panel:not\(\.set-panel--flush\):not\(\.set-panel--recessed\) \{([^}]*)\}/.exec(style);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/border: 0/);
+    expect(rule![1]).toMatch(/background: none/);
+    expect(style).toMatch(/\.set-panel:not\(\.set-panel--flush\):not\(\.set-panel--recessed\)::after \{[^}]*linear-gradient\(90deg, transparent/);
   });
 });

@@ -29,19 +29,6 @@
     />
 
     <SettingsDesk :aria-label="t('admin.settingsDesk.directory')">
-      <div v-if="loading && plugins.length === 0" class="paper set-loading" role="status" :aria-label="t('common.loading')">
-        <span class="set-spin"></span>
-      </div>
-
-      <SettingsSection
-        v-else-if="plugins.length === 0"
-        :title="t('admin.plugins.empty')"
-      >
-        <div class="empty set-empty-state">
-          <p class="empty__t">{{ t('admin.plugins.emptyHint') }}</p>
-        </div>
-      </SettingsSection>
-
       <SettingsSection
         v-for="plugin in plugins"
         :key="plugin.id"
@@ -165,6 +152,15 @@
         :title="t('admin.settingsDesk.plugins.rules')"
         :hint="[t('admin.plugins.description'), t('admin.plugins.runtimeNotice'), t('admin.plugins.menuNotice')].join('\n')"
       >
+        <!-- Round 11 (A0 P2-06): with nothing installed, that is the first row of this one sheet, not a card of its
+             own; while the first list loads the row says so in place, so nothing moves when it arrives. -->
+        <SettingsRow v-if="plugins.length === 0" :label="t('admin.plugins.installed')" data-test="plugins-installed">
+          <p v-if="loading" class="set-meta" role="status">{{ t('common.loading') }}</p>
+          <template v-else>
+            <p>{{ t('admin.plugins.empty') }}</p>
+            <p class="set-meta">{{ t('admin.plugins.emptyHint') }}</p>
+          </template>
+        </SettingsRow>
         <SettingsRow :label="t('admin.settingsDesk.plugins.scope')">
           <p>{{ t('admin.plugins.onlyOpenAI') }}</p>
           <p class="set-meta">{{ t('admin.plugins.noAccountCoupling') }}</p>

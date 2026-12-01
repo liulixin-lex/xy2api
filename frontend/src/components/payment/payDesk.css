@@ -339,9 +339,6 @@
     box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--line-strong) 55%, var(--ink-3));
   }
 }
-.pd-cell:active:not(:disabled) {
-  transform: scale(0.985);
-}
 .pd-cell[aria-checked='true'] {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1.5px var(--accent);
@@ -577,3 +574,6 @@
 :where(:root[data-fx~='space']) .pd-sum {
   border-image: var(--sp-fade-h) 1;
 }
+
+/* ---- An order's number and its type tag on one line (round 11: the type in its category colour) ---- */
+.pd-order-id { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }

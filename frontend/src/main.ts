@@ -8,7 +8,7 @@ import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
 import { recoverFromChunkLoadError } from '@/utils/chunkLoadError'
 import { initAppearance } from '@/composables/useAppearance'
-import { initLiquidGlass } from '@/utils/liquidGlass'
+import { initPressFeedback, initSpringTokens } from '@/utils/interactionSpring'
 import './styles/theme/index.css'
 import './styles/tokens.css'
 import './style.css'
@@ -41,7 +41,8 @@ function initChunkPreloadRecovery() {
 async function bootstrap() {
   // Theme, motion and glass on <html> before the app mounts (index.html already set them for the first frame).
   initAppearance()
-  initLiquidGlass()
+  initSpringTokens()
+  initPressFeedback()
   initIOSViewportZoomFix()
   initChunkPreloadRecovery()
 
