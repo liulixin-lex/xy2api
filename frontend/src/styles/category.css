@@ -70,10 +70,11 @@
   --plat-composite: #079cb2;
   --plat-composite-ink: #027081;
   --plat-composite-soft: color-mix(in oklab, #9bf2ff 28%, transparent);
-  /* OpenCode Go 琥珀（平台的身份色，补充三：「平台的身份色不变」） */
-  --plat-opencode_go: #bf8201;
-  --plat-opencode_go-ink: #8a5d01;
-  --plat-opencode_go-soft: color-mix(in oklab, #ffdca1 29%, transparent);
+  /* OpenCode Go 黄绿（第十二轮 A，审查：原来的琥珀 H 76 落在禁用的琥珀区 60–115° 里）。H 130，和 Tailwind 的 lime 同一族，
+     在非琥珀的色相里离其余平台最远（最近的是 OpenAI 绿，ΔE OK .058 / .055）；点对页面底 3.03:1，字对白卡片 5.53:1 */
+  --plat-opencode_go: #6c9f23;
+  --plat-opencode_go-ink: #4b7401;
+  --plat-opencode_go-soft: color-mix(in oklab, #e2f9b8 30%, transparent);
   /* Typesafe 天蓝 */
   --plat-typesafe: #0196dc;
   --plat-typesafe-ink: #006ca0;
@@ -168,9 +169,9 @@
   --plat-minimax-ink: #f49caa;
   --plat-composite: #07d1ed;
   --plat-composite-ink: #5bcbe0;
-  --plat-opencode_go: #f4af38;
-  --plat-opencode_go-ink: #e0b069;
-  --plat-opencode_go-soft: color-mix(in oklab, #f87f02 18%, transparent);
+  --plat-opencode_go: #97ca5d;
+  --plat-opencode_go-ink: #a3c77e;
+  --plat-opencode_go-soft: color-mix(in oklab, #2f7901 17%, transparent);
   --plat-typesafe: #3ab5ff;
   --plat-typesafe-ink: #77c2f6;
   --plat-cline: #b495fe;

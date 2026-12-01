@@ -271,7 +271,7 @@
             :class="[
               'flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2.5 text-sm font-medium transition-all',
               form.platform === 'opencode_go'
-                ? 'bg-white text-amber-700 shadow-sm dark:bg-dark-600 dark:text-amber-300'
+                ? 'bg-white text-(--plat-opencode_go-ink) shadow-sm dark:bg-dark-600'
                 : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
             ]"
           >
@@ -4473,7 +4473,7 @@ const cnAccentActiveClass = computed(() => {
     case 'minimax':
       return 'border-rose-500 bg-rose-50 dark:bg-rose-900/20'
     case 'opencode_go':
-      return 'border-amber-500 bg-amber-50 dark:bg-amber-900/20'
+      return 'border-(--plat-opencode_go) bg-(--plat-opencode_go-soft)'
     default:
       return 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
   }
@@ -4489,7 +4489,7 @@ const cnAccentIconClass = computed(() => {
     case 'minimax':
       return 'bg-rose-500 text-white'
     case 'opencode_go':
-      return 'bg-amber-500 text-white'
+      return 'bg-(--plat-opencode_go-soft) text-(--plat-opencode_go-ink)'
     default:
       return 'bg-[var(--brand)] text-[var(--on-brand)]'
   }

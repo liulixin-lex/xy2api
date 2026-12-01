@@ -77,10 +77,10 @@ describe('light, bright, clear washes (round 11, C4)', () => {
     expect(C, n).toBeLessThanOrEqual(0.06)
     expect(L, n).toBeLessThanOrEqual(0.36)
     // near its own hue, but steered clear of the muddy zones a dark tint falls into: no olive (greens lean cool), no brown
-    // (oranges lean coral-red); OpenCode Go's amber is a platform identity and keeps its hue
+    // (oranges lean coral-red); no exemption since the round-12 review (OpenCode Go is lime, its wash leans green)
     expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(25)
     expect(H > 95 && H < 150, `${n} olive ${H}`).toBe(false)
-    if (n !== 'plat-opencode_go') expect(H > 40 && H < 90, `${n} brown ${H}`).toBe(false)
+    expect(H > 40 && H < 90, `${n} brown ${H}`).toBe(false)
   })
 })
 
