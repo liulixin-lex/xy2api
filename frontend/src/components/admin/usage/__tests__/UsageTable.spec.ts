@@ -189,6 +189,50 @@ describe('admin UsageTable tooltip', () => {
     expect(wrapper.text()).toContain('usage.anthropicCacheTTL.unknownDetail')
   })
 
+  // Review 6 (Astra, round 13): the Token breakdown's ⓘ was a div driven by the pointer only. It is a button now, as the
+  // cost's beside it: the keyboard reaches it, focus shows the tip (named by aria-describedby), Escape and blur close
+  // it, and a click (or Enter) keeps it shown without opening the row.
+  it('reaches the Token breakdown by keyboard: focus shows it, Escape and blur hide it, a click does not open the row', async () => {
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', request_id: 'kb', input_tokens: 1234, output_tokens: 56 }
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], loading: false, columns: [] },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
+      attachTo: document.body,
+    })
+    const tip = wrapper.get('[data-testid="usage-token-tip"]')
+    expect(tip.element.tagName).toBe('BUTTON')
+    expect(tip.attributes('type')).toBe('button')
+    expect(tip.attributes('aria-label')).toBe('usage.tokenDetails')
+    expect(tip.attributes('tabindex')).toBeUndefined()
+    expect(tip.classes()).toEqual(expect.arrayContaining(['hint-host', 'focus-visible:ring-2']))
+    const bubble = () => wrapper.find('[role="tooltip"]')
+    expect(bubble().exists()).toBe(false)
+
+    ;(tip.element as HTMLButtonElement).focus()
+    await nextTick()
+    expect(document.activeElement).toBe(tip.element)
+    expect(bubble().exists()).toBe(true)
+    expect(bubble().text()).toContain('1,234')
+    expect(tip.attributes('aria-describedby')).toBe(bubble().attributes('id'))
+
+    await tip.trigger('keydown', { key: 'Escape' })
+    expect(bubble().exists()).toBe(false)
+    expect(tip.attributes('aria-describedby')).toBeUndefined()
+
+    await tip.trigger('focus')
+    expect(bubble().exists()).toBe(true)
+    ;(tip.element as HTMLButtonElement).blur()
+    await nextTick()
+    expect(bubble().exists()).toBe(false)
+
+    const rowClick = vi.fn()
+    wrapper.get('[data-request-id="kb"]').element.addEventListener('click', rowClick)
+    await tip.trigger('click')
+    expect(bubble().exists()).toBe(true)
+    expect(rowClick).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('shows the billing adjustment badge without a hover explanation', () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', cache_creation_tokens: 100, cache_ttl_overridden: true }
     const wrapper = mount(UsageTable, {
