@@ -47,7 +47,7 @@
 /* ---- The table ---- */
 .ld-layout .ld-table thead th {
   height: var(--header-height);
-  padding: 0 12px;
+  padding: 0 var(--dt-pad-x, 12px);
   color: var(--ink-3);
   font-size: var(--fs-micro);
   font-weight: var(--fw-medium);
@@ -73,7 +73,8 @@
 }
 .ld-layout .ld-table tbody td {
   height: calc(var(--row-height) - 1px);
-  padding: 6px 12px;
+  /* Round 14: the table's measured gap (DataTable --dt-pad-x: 1/70 of the content width, 8–12px a side) */
+  padding: 6px var(--dt-pad-x, 12px);
   vertical-align: middle;
   color: var(--ink-1);
   font-size: var(--fs-small);

@@ -90,15 +90,15 @@
   --seg-thumb-bg: color-mix(in oklab, #65a7fa 16%, transparent);
   --seg-thumb-ink: var(--brand-ink);
 
-  /* 指标身份色：Token 绿、请求天蓝、费用珊瑚、缓存紫 */
+  /* 指标身份色（第十四轮）：Token 绿、请求靛蓝、费用橙、缓存蓝 */
   --m-token: #5fd37f;
-  --m-request: #65a7fa;
+  --m-request: #95a3fc;
   --m-cost: #fa934e;
-  --m-cache: #a991f9;
+  --m-cache: #7fb3ff;
   --m-token-ink: #8cdd9e;
-  --m-request-ink: #92c1fd;
+  --m-request-ink: #b1bcfb;
   --m-cost-ink: #fab688;
-  --m-cache-ink: #c3b5fc;
+  --m-cache-ink: #a0c6ff;
   --m-other: #2b333d;
   --m-ghost: rgba(var(--line-rgb), .30);
   --m-spaghetti: rgba(var(--line-rgb), .12);
@@ -108,9 +108,9 @@
   --ribbon-b: .15;
   --rank-mix: #b3b8bf;            /* 名次阶梯往冷银收 */
 
-  /* 状态色：健康薄荷 163、慢和降级更浅的薄荷 166（字偏青）、警告橙珊瑚 42、错误玫红 14、信息青 205。
-     第十二轮 A：点和条彩度 ≤ .15；字 L .785、彩度 ≤ .105；淡底是同色相的半透明（10–18%），合在纸上 L ≈ .26、彩度 ≈ .034，
-     暖色的淡底往珊瑚红偏，冷底上不发棕 */
+  /* 状态色（第十四轮，纯色相）：健康绿 150、慢和降级淡黄 95、警告黄 90、错误红 22、信息蓝 255。
+     点和条 L .71–.86；字 L .80–.86、彩度 ≤ .14（对纸 ≥ 9:1）；淡底按色相解出底色和透明度（9–23%），合在纸上色相不跑，
+     彩度 ≈ .03–.045（黄的淡底是低彩度的暗金） */
   --ok: #5fd37f;
   --ok-ink: #89de9c;
   --ok-soft: color-mix(in oklab, #2a7606 23%, transparent);
@@ -126,7 +126,7 @@
   --info: #65a7fa;
   --info-ink: #92c1fd;
   --info-soft: color-mix(in oklab, #055fc3 9%, transparent);
-  /* 开关打开：柔和的薄荷（对纸 7.6:1），一列开关不再是一条高饱和的亮绿 */
+  /* 开关打开：柔和的绿（对纸 7.1:1），一列开关不再是一条高饱和的亮绿 */
   --switch-on: #54b66e;
   /* 大号数字：健康的值用更亮的薄荷，其余就是状态色本身（对纸 ≥ 7:1） */
   --ok-display: #6ed889;

@@ -65,6 +65,18 @@ export const CATEGORY_TONES = {
    *  indigo, image pink, video red. It sits next to the request type in the usage table, so it
    *  takes none of that column's hues (1, 2, 3, 5). */
   billingMode: { token: 7, per_request: 6, image: 4, video: 8 },
+  /** An error request's kind (the user's error requests, round 14): a client's own fault in a category hue, a limit
+   *  or a busy upstream the warning yellow, a failure on the way the error red; "other" stays neutral. */
+  errorCategory: {
+    auth: M.failure,
+    rate_limit: 'warn',
+    quota: 5,
+    invalid_request: 2,
+    service_unavailable: 'warn',
+    upstream: M.failure,
+    internal: M.failure,
+    cyber: M.failure
+  },
   /** An audited call by its method: create, change, delete (a read is neutral). */
   httpMethod: { POST: 7, PUT: 1, DELETE: M.failure },
   /** A model's time-of-day price window (the model plaza). */

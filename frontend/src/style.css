@@ -290,20 +290,30 @@
     background-color: color-mix(in oklab, var(--err-ink) 86%, var(--ink-1));
   }
 
+  /* Round 14: the status inks are a step lighter, so the solid status buttons take a touch of the ink under white words
+     (success, 4.6:1), and the warning is a yellow button with dark gold words (as a caution sign), not white on gold. */
   .btn-success {
-    background-color: var(--ok-ink);
-    color: var(--ink-inverse);
+    background-color: color-mix(in oklab, var(--ok-ink) 90%, #000);
+    color: #ffffff;
   }
   .btn-success:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--ok-ink) 86%, var(--ink-1));
+    background-color: color-mix(in oklab, var(--ok-ink) 80%, #000);
   }
 
   .btn-warning {
-    background-color: var(--warn-ink);
-    color: var(--ink-inverse);
+    background-color: var(--warn);
+    color: #3a2c00;
   }
   .btn-warning:hover:not(:disabled) {
-    background-color: color-mix(in oklab, var(--warn-ink) 86%, var(--ink-1));
+    background-color: color-mix(in oklab, var(--warn) 88%, #3a2c00);
+  }
+  /* Dark: the light green ink under the page's dark words, as before */
+  .dark .btn-success {
+    background-color: var(--ok-ink);
+    color: var(--ink-inverse);
+  }
+  .dark .btn-success:hover:not(:disabled) {
+    background-color: color-mix(in oklab, var(--ok-ink) 86%, var(--ink-1));
   }
 
   .btn-sm,

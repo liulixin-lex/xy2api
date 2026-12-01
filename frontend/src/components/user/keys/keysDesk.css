@@ -77,6 +77,9 @@
   background: transparent; color: inherit; cursor: pointer; text-align: left;
 }
 .kd-group__i { flex: none; width: 12px; height: 12px; color: var(--ink-3); }
+/* Round 14 (column widths by measure): most group capsules are 200–230px; one with a peak window ran to 450px and set
+   the whole column's width. The capsule stops at 260px and its peak window wraps under the name, inside the capsule. */
+.kd-group .group-badge { max-width: 260px; flex-wrap: wrap; row-gap: 2px; white-space: normal; }
 @media (hover: hover) {
   .kd-group:hover { background: var(--surface-hover); }
 }

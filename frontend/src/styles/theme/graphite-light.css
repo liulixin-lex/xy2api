@@ -102,15 +102,15 @@
   --seg-thumb-bg: #dfedff;
   --seg-thumb-ink: var(--brand-ink);
 
-  /* 指标身份色：Token 绿、请求蓝、费用橙、缓存紫（第十四轮：纯色相，更淡一档） */
+  /* 指标身份色（第十四轮：纯色相，更淡一档）：Token 绿、请求靛蓝、费用橙、缓存蓝（负责人：缓存读取为蓝色，和使用记录的 Token 列同色） */
   --m-token: #37bb62;
-  --m-request: #408bf1;
+  --m-request: #6772e3;
   --m-cost: #ef7926;
-  --m-cache: #8d6be7;
+  --m-cache: #438af1;
   --m-token-ink: #049544;
-  --m-request-ink: #2e70d6;
+  --m-request-ink: #575fcf;
   --m-cost-ink: #c95b0a;
-  --m-cache-ink: #7c58d2;
+  --m-cache-ink: #3279de;
   /* 图表中性色：「其他」是浅冷灰，对照虚线、背景线用墨的透明度（纸上有指标时由 graphite.css 换成指标色） */
   --m-other: #dbdee3;
   --m-ghost: rgba(var(--line-rgb), .32);
@@ -139,7 +139,7 @@
   --info: #438af1;
   --info-ink: #2e70d6;
   --info-soft: color-mix(in oklab, #bedbff 38%, transparent);
-  /* 开关打开（第十二轮 A）：比健康薄荷少一点彩度（.136 → .11），对卡片 3.2:1、对页面底 3.0:1 */
+  /* 开关打开：比健康绿少一点彩度（第十四轮：纯绿 H 150），对卡片 2.9:1 */
   --switch-on: #3eab5e;
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #17a750;

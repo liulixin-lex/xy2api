@@ -12,7 +12,8 @@
    - pure hues only: emerald and teal (green leaning cyan) are the green ramp, sky and cyan (blue leaning cyan) one
      clean light blue (sky's lightness at H 248), rose (a pink-leaning red) the red ramp;
    - amber and yellow are one yellow ramp again (they were a coral-orange from round 11): Tailwind's lemon-to-gold, with
-     the dark steps held at gold (H ≥ 76) instead of sliding into ochre, so a -700 word is a deep gold, not earthy;
+     the dark steps held at gold (H 75–81) and lifted (700 at L .62, the warning ink; 800 .565; 900 .50) instead of sliding into
+     ochre at Tailwind's .554 / .476 / .421, so a -700 word is a dark gold, not earthy;
    - zinc (Grok, the neutral platform) takes the neutrals' hue and a little chroma.
 
    Each value is Tailwind v4's own oklch() for that step, hue and chroma as above, clipped to sRGB. `static`
@@ -182,10 +183,10 @@
   --color-amber-400: oklch(85.2% 0.174 93.0);
   --color-amber-500: oklch(79.5% 0.163 89.0);
   --color-amber-600: oklch(68.1% 0.140 84.0);
-  --color-amber-700: oklch(55.4% 0.115 80.0);
-  --color-amber-800: oklch(47.6% 0.099 78.0);
-  --color-amber-900: oklch(42.1% 0.087 76.0);
-  --color-amber-950: oklch(28.6% 0.061 74.0);
+  --color-amber-700: oklch(62.0% 0.128 81.0);
+  --color-amber-800: oklch(56.5% 0.117 79.0);
+  --color-amber-900: oklch(50.0% 0.105 77.0);
+  --color-amber-950: oklch(40.0% 0.085 75.0);
   --color-yellow-50: oklch(98.7% 0.026 102.0);
   --color-yellow-100: oklch(97.3% 0.069 102.0);
   --color-yellow-200: oklch(94.5% 0.118 100.0);
@@ -193,10 +194,10 @@
   --color-yellow-400: oklch(85.2% 0.174 93.0);
   --color-yellow-500: oklch(79.5% 0.163 89.0);
   --color-yellow-600: oklch(68.1% 0.140 84.0);
-  --color-yellow-700: oklch(55.4% 0.115 80.0);
-  --color-yellow-800: oklch(47.6% 0.099 78.0);
-  --color-yellow-900: oklch(42.1% 0.087 76.0);
-  --color-yellow-950: oklch(28.6% 0.061 74.0);
+  --color-yellow-700: oklch(62.0% 0.128 81.0);
+  --color-yellow-800: oklch(56.5% 0.117 79.0);
+  --color-yellow-900: oklch(50.0% 0.105 77.0);
+  --color-yellow-950: oklch(40.0% 0.085 75.0);
   --color-zinc-50: oklch(97.5% 0.001 252.0);
   --color-zinc-100: oklch(94.8% 0.002 252.0);
   --color-zinc-200: oklch(90.0% 0.004 252.0);

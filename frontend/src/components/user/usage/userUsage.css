@@ -77,3 +77,8 @@
   .uu[data-metric="token"] .ux-trend__head { min-height: 82px; }
 }
 
+
+/* Round 14: the error requests list. The platform's mark and name in the platform's own ink; the message in the second
+   tier (the row's main text, but quieter than the key and the model). */
+.uu-errors .ue-pf { color: var(--pf-ink); white-space: nowrap; }
+.uu-errors .ue-msg { color: var(--tx-2); line-height: 1.45; }

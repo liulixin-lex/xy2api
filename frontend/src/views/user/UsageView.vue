@@ -862,7 +862,9 @@ const visibleColumns = computed(() =>
 // 错误请求 tab 独立列设置(机制同用量列设置,存储互不影响)
 const ERR_ALWAYS_VISIBLE_WIDE = ['status', 'created_at']
 const errAlwaysVisible = computed(() => (phone.value ? ['key_name', ...ERR_ALWAYS_VISIBLE_WIDE] : ERR_ALWAYS_VISIBLE_WIDE))
-const ERR_DEFAULT_HIDDEN_COLUMNS = ['user_agent']
+// Round 14: the platform column starts hidden — the group capsule beside it already carries the platform's mark and
+// colour, and the 112px it took pushed the message and the time out of sight at 1440px.
+const ERR_DEFAULT_HIDDEN_COLUMNS = ['user_agent', 'platform']
 // Below 768px: key name (frozen), category, status and time, then the details button; the rest in the settings.
 const ERR_NARROW_DEFAULT_HIDDEN_COLUMNS = ['model', 'endpoint', 'client_ip', 'group', 'type', 'platform', 'message', 'user_agent']
 const ERR_HIDDEN_COLUMNS_KEY = 'user-usage-error-hidden-columns'

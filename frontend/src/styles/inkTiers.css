@@ -20,8 +20,8 @@
  *
  * Round 14 (the owner, 12-01: "the original's words are light, ours are too deep, too much contrast"; "the Token column's
  * colours are wrong too: as upstream, cache read blue, cache write light yellow"): the light tiers step out to upstream's
- * own grays (value near gray-800, second gray-500, time and ids between gray-500 and -400, labels gray-400, the empty dash
- * gray-300), and the Token parts take upstream's hues, pure: input green, output violet, cache read blue, cache write
+ * own grays (value near gray-800, second gray-500, time and ids between gray-500 and -400, labels between -400 and -500,
+ * the empty dash gray-400), and the Token parts take upstream's hues, pure: input green, output violet, cache read blue, cache write
  * yellow. Figures sit at Tailwind's -600 step (the status inks), marks at -500.
  *
  *   tier            light (round 14)                         dark
@@ -29,14 +29,14 @@
  *   --tx-2 second   #5b6470   5.9 (upstream gray-500 4.8)   #c5cbd2
  *   --tx-3 time, id #6e7783   4.6                           #989fa7
  *   --tx-4 label    #8b939e   3.1 (upstream gray-400 2.5)   #8d949d
- *   --tx-empty      #b0b6be   2.0 (a faint dash)           --ink-4
+ *   --tx-empty      #9ca3af   2.5 (upstream's gray-400)     --ink-4
  */
 :root {
   --tx-1: #2f3742;
   --tx-2: #5b6470;
   --tx-3: #6e7783;
   --tx-4: #8b939e;
-  --tx-empty: #b0b6be;
+  --tx-empty: #9ca3af;
 
   /* Token parts (the usage list, its drawer, the insight read-outs), upstream's hues made pure: input green ↓, output
      violet ↑, cache read blue, cache write yellow (the mark a light yellow, the figure a clear gold, upstream's
@@ -45,8 +45,8 @@
   --tok-in-ink: #049544;      /* oklch(.585 .16 150): 3.9 */
   --tok-out: #9978f5;         /* oklch(.66 .18 293) */
   --tok-out-ink: #8262d6;     /* oklch(.585 .17 293): 4.5 */
-  --tok-cache: #438af1;       /* oklch(.64 .17 258) */
-  --tok-cache-ink: #3279de;   /* oklch(.585 .17 258): 4.3 */
+  --tok-cache: var(--m-cache);         /* the console's cache blue: oklch(.64 .17 258) */
+  --tok-cache-ink: var(--m-cache-ink); /* oklch(.585 .17 258): 4.3 */
   --tok-cw: #edbe12;          /* oklch(.82 .165 90): light yellow */
   --tok-cw-ink: #b28100;      /* oklch(.635 .135 82): 3.5, a clear gold */
 
@@ -65,7 +65,7 @@
   --lat-warn-bar: #edbe12;
   --lat-slow-bar: #f17730;
   --lat-crit-bar: #f05653;
-  --lat-none-bar: #b0b6be;    /* no figure: the empty tier */
+  --lat-none-bar: #b0b6be;    /* no figure: a step paler than the empty tier */
 }
 .dark {
   --tx-1: var(--ink-1);
@@ -78,8 +78,8 @@
   --tok-in-ink: #92d8a0;
   --tok-out: #b5a0ff;
   --tok-out-ink: #c6b8ff;
-  --tok-cache: #7fb3ff;
-  --tok-cache-ink: #a0c6ff;
+  --tok-cache: var(--m-cache);
+  --tok-cache-ink: var(--m-cache-ink);
   --tok-cw: #f0c543;
   --tok-cw-ink: #f0ce65;
 
