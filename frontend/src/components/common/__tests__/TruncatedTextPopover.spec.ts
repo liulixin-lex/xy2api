@@ -2,17 +2,16 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import TruncatedTextPopover from '../TruncatedTextPopover.vue'
-import { foldSegments } from '../truncatedText'
 
 const text = 'First line\nA description long enough to be clamped'
 let wrapper: VueWrapper | undefined
 let resize: (() => void) | null = null
 
 /**
- * jsdom has no layout: 20px lines of 20 characters each, measured in the component's hidden probe (the info mark's
- * room counts as two characters); the root is `width` wide.
+ * jsdom has no layout: 20px lines of 20 characters each, measured in the component's hidden probe; the root is `width`
+ * wide.
  */
-const mountText = async (props: { enabled?: boolean; text?: string } = {}, clamp = 'line-clamp-1', top = 100) => {
+const mountText = async (props: { enabled?: boolean; text?: string } = {}, clamp = 'line-clamp-1', top = 100, plugins: unknown[] = []) => {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const real = window.getComputedStyle
@@ -26,13 +25,13 @@ const mountText = async (props: { enabled?: boolean; text?: string } = {}, clamp
     observe() {}
     disconnect() {}
   })
-  wrapper = mount(TruncatedTextPopover, { props: { text, enabled: true, ...props }, attrs: { class: clamp }, attachTo: host })
+  wrapper = mount(TruncatedTextPopover, { props: { text, enabled: true, ...props }, attrs: { class: clamp }, attachTo: host, global: { plugins: plugins as never[] } })
   const el = wrapper.element as HTMLElement
   setWidth(el, 400)
   el.getBoundingClientRect = () => ({ x: 40, y: top, left: 40, top, right: 440, bottom: top + 20, width: 400, height: 20, toJSON: () => ({}) })
   const probe = wrapper.get('.ttp__probe').element as HTMLElement
   probe.getBoundingClientRect = () => {
-    const len = (probe.textContent ?? '').length + (probe.querySelector('.ttp__mark-room') ? 2 : 0)
+    const len = (probe.textContent ?? '').length
     const lines = (probe.textContent ?? '').split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 20)), 0)
     const height = len === 0 ? 0 : lines * 20
     return { x: 0, y: 0, left: 0, top: 0, right: 400, bottom: height, width: 400, height, toJSON: () => ({}) }
@@ -51,24 +50,20 @@ afterEach(() => {
   resize = null
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  Reflect.deleteProperty(document, 'elementFromPoint')
   document.body.innerHTML = ''
 })
 
-describe('foldSegments', () => {
-  it('splits by lines and sentences, each keeping its ending', () => {
-    expect(foldSegments('一句。两句；三\n四')).toEqual(['一句。', '两句；', '三\n', '四'])
-    expect(foldSegments('One. Two! Three')).toEqual(['One. ', 'Two! ', 'Three'])
-    expect(foldSegments('v1.2 keeps its dot')).toEqual(['v1.2 keeps its dot'])
-    expect(foldSegments('')).toEqual([])
-  })
-})
-
 describe('TruncatedTextPopover', () => {
-  it('shows the whole segments that fit and folds the rest away whole, with no "…"', async () => {
+  // Round 12 review (Astra must-fix 5): the owner's rule is whole or not at all. Until then the sentences that fit showed
+  // and the rest folded away (40 sentences of an account's note showed its first 7): a partial start of the text.
+  it('shows none of a text longer than its lines, only a mark with its length, with no "…" and no start of it', async () => {
     const view = await mountText()
-    expect(view.get('.ttp__text').text()).toBe('First line')
+    expect(view.find('.ttp__text').exists()).toBe(false)
+    expect(view.text()).not.toContain('First line')
     expect(view.text()).not.toContain('…')
     expect(view.classes()).toContain('is-folded')
+    expect(view.get('[data-test="ttp-fold"]').text()).toBe(String(Array.from(text).length))
     expect(view.find('.ttp__more').exists()).toBe(true)
     // reachable by keyboard and touch, the full text as its name
     expect(view.attributes('tabindex')).toBe('0')
@@ -166,28 +161,73 @@ describe('TruncatedTextPopover', () => {
   // Review 1A-2: the root never leaves the layout, and a moment with no width (an ancestor hidden) changes nothing.
   it('stays folded through a zero-width moment instead of flipping between all and nothing', async () => {
     const view = await mountText({ text: 'A single sentence much longer than one line of the box' })
-    expect(view.get('.ttp__text').text()).toBe('')
+    expect(view.find('.ttp__text').exists()).toBe(false)
     expect(view.classes()).toContain('is-folded')
     const el = view.element as HTMLElement
     setWidth(el, 0)
     resize?.()
     await flushPromises()
-    expect(view.get('.ttp__text').text()).toBe('')
+    expect(view.find('.ttp__text').exists()).toBe(false)
     expect(view.classes()).toContain('is-folded')
     setWidth(el, 400)
     resize?.()
     await flushPromises()
-    expect(view.get('.ttp__text').text()).toBe('')
+    expect(view.find('.ttp__text').exists()).toBe(false)
     expect(getComputedStyle(el).display).not.toBe('none')
   })
 
-  it('closes when any scroll container scrolls', async () => {
+  // Whole or not at all, at the boundary: exactly the budget shows whole; one character more is the mark alone.
+  it('shows a text of exactly its lines whole', async () => {
+    const fits = 'x'.repeat(60)
+    const view = await mountText({ text: fits }, 'line-clamp-3')
+    expect(view.get('.ttp__text').text()).toBe(fits)
+    expect(view.classes()).not.toContain('is-folded')
+  })
+
+  it('shows a text a character longer as the mark only, its length in the app’s words, the text its name', async () => {
+    const { createI18n } = await import('vue-i18n')
+    const { default: zh } = await import('@/i18n/locales/zh')
+    const { default: en } = await import('@/i18n/locales/en')
+    const longer = `${'x'.repeat(60)}y`
+    const view = await mountText({ text: longer }, 'line-clamp-3', 100, [createI18n({ legacy: false, locale: 'zh', messages: { zh, en } as never })])
+    expect(view.find('.ttp__text').exists()).toBe(false)
+    expect(view.text()).not.toContain('x')
+    expect(view.get('[data-test="ttp-fold"]').text()).toBe('61 字')
+    expect(view.attributes('aria-label')).toBe(longer)
+    expect(view.attributes('role')).toBe('button')
+    expect(view.attributes('tabindex')).toBe('0')
+    expect(en.common.foldedText).toBe('{n} chars')
+  })
+
+  it('closes when a scroll takes its mark out of sight (under a frozen column here)', async () => {
     const view = await mountText()
+    const frozen = document.createElement('td')
+    document.body.appendChild(frozen)
+    document.elementFromPoint = () => frozen
     view.element.dispatchEvent(pointer('pointerenter', 'mouse'))
     await view.vm.$nextTick()
     // scroll 事件不冒泡，只有捕获阶段的监听能收到列表自身的滚动
     view.element.parentElement!.dispatchEvent(new Event('scroll'))
     await view.vm.$nextTick()
     expect(popover()).toBeNull()
+  })
+
+  // Round 12 review fix 5, measured on the production build: Tab to a long note beyond the table's edge (1440, 1920)
+  // opened the float, and the focus's own scroll into view closed it 15ms later. Keyboard never reached the note.
+  it('moves along with a scroll that keeps its mark in sight: keyboard focus scrolls it into view and the float stays', async () => {
+    const view = await mountText()
+    const el = view.element as HTMLElement
+    document.elementFromPoint = () => el
+    const matches = el.matches.bind(el)
+    vi.spyOn(el, 'matches').mockImplementation((selector: string) => selector === ':focus-visible' || matches(selector))
+    el.focus()
+    await view.vm.$nextTick()
+    expect(popover()?.style.left).toBe('40px')
+    // The focus's scroll into view: the mark is now 30px further left, still in sight; the float follows it.
+    el.getBoundingClientRect = () => ({ x: 10, y: 100, left: 10, top: 100, right: 410, bottom: 120, width: 400, height: 20, toJSON: () => ({}) })
+    el.parentElement!.dispatchEvent(new Event('scroll'))
+    await view.vm.$nextTick()
+    expect(popover()!.style.left).toBe('10px')
+    expect(popover()!.textContent).toBe(text)
   })
 })
