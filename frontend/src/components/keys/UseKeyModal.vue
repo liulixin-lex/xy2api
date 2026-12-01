@@ -57,7 +57,7 @@
           class="rounded-lg border border-gray-200 p-3 dark:border-dark-700"
         >
           <div class="mb-2">
-            <p class="text-sm font-medium text-gray-900 dark:text-white">
+            <p class="text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ t('keys.useKeyModal.openai.authModeTitle') }}
             </p>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
@@ -78,7 +78,7 @@
                 'rounded-md px-3 py-2 text-sm font-medium transition-colors',
                 codexAuthMode === 'legacy'
                   ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                  : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                  : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
               ]"
               @click="codexAuthMode = 'legacy'"
             >
@@ -93,7 +93,7 @@
                 'rounded-md px-3 py-2 text-sm font-medium transition-colors',
                 codexAuthMode === 'api-key'
                   ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                  : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                  : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
               ]"
               @click="codexAuthMode = 'api-key'"
             >
@@ -155,7 +155,7 @@
                   class="flex flex-shrink-0 items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg transition-colors"
                   :class="copiedIndex === index
                     ? 'bg-green-500/20 text-green-400'
-                    : 'bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-white'"
+                    : 'bg-gray-700 hover:bg-gray-600 text-gray-300 hover:text-dark-50'"
                 >
                   <svg v-if="copiedIndex === index" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
@@ -179,7 +179,7 @@
         >
           <div class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
-              <h3 class="text-sm font-medium text-gray-900 dark:text-white">
+              <h3 class="text-sm font-medium text-gray-900 dark:text-fg-primary">
                 {{ t('keys.useKeyModal.codexModelCatalog.title') }}
               </h3>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -248,15 +248,15 @@
           data-testid="anthropic-client-guide"
           class="rounded-lg border border-gray-200 px-4 py-3 dark:border-dark-700"
         >
-          <h3 class="text-sm font-medium text-gray-900 dark:text-white">{{ t('keys.useKeyModal.anthropicClients.title') }}</h3>
+          <h3 class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('keys.useKeyModal.anthropicClients.title') }}</h3>
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.description') }}</p>
           <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
             <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.anthropicBaseUrl') }}</dt>
-            <dd class="wrap-anywhere font-mono text-gray-900 dark:text-gray-100">{{ apiRoot }}</dd>
+            <dd class="wrap-anywhere font-mono text-gray-900 dark:text-fg-primary">{{ apiRoot }}</dd>
             <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.openaiBaseUrl') }}</dt>
-            <dd class="wrap-anywhere font-mono text-gray-900 dark:text-gray-100">{{ apiRoot }}/v1</dd>
+            <dd class="wrap-anywhere font-mono text-gray-900 dark:text-fg-primary">{{ apiRoot }}/v1</dd>
             <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.useKeyModal.anthropicClients.endpoints') }}</dt>
-            <dd class="font-mono text-gray-900 dark:text-gray-100">/v1/messages, /v1/chat/completions, /v1/responses</dd>
+            <dd class="font-mono text-gray-900 dark:text-fg-primary">/v1/messages, /v1/chat/completions, /v1/responses</dd>
           </dl>
         </section>
 

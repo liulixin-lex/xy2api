@@ -1387,7 +1387,7 @@
               >
                 <div class="flex items-center gap-2">
                   <label
-                    class="text-sm font-medium text-gray-900 dark:text-white"
+                    class="text-sm font-medium text-gray-900 dark:text-fg-primary"
                     >{{
                       t("admin.groups.openaiMessages.familyMappingTitle")
                     }}</label
@@ -2960,7 +2960,7 @@
               >
                 <div class="flex items-center gap-2">
                   <label
-                    class="text-sm font-medium text-gray-900 dark:text-white"
+                    class="text-sm font-medium text-gray-900 dark:text-fg-primary"
                     >{{
                       t("admin.groups.openaiMessages.familyMappingTitle")
                     }}</label
@@ -3474,7 +3474,7 @@
               <Icon name="menu" size="md" />
             </div>
             <div class="flex-1">
-              <div class="font-medium text-gray-900 dark:text-white">
+              <div class="font-medium text-gray-900 dark:text-fg-primary">
                 {{ group.name }}
               </div>
               <div class="text-xs text-gray-500 dark:text-gray-400">
@@ -3567,7 +3567,7 @@
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(320px,0.85fr)]">
         <section class="min-w-0">
           <div class="mb-3 flex items-center justify-between gap-3">
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
               {{ t("admin.groups.compositeRoutes.routes") }}
             </h3>
             <button
@@ -3624,7 +3624,7 @@
                     :class="!route.enabled && 'opacity-60'"
                   >
                     <td class="max-w-[15rem] px-3 py-2">
-                      <div class="wrap-anywhere font-medium text-gray-900 dark:text-white">
+                      <div class="wrap-anywhere font-medium text-gray-900 dark:text-fg-primary">
                         {{ route.public_model }}
                       </div>
                       <div class="mt-1 flex flex-wrap items-center gap-1.5">
@@ -3640,7 +3640,7 @@
                       </div>
                     </td>
                     <td class="px-3 py-2">
-                      <div class="flex items-center gap-1.5 text-gray-900 dark:text-white">
+                      <div class="flex items-center gap-1.5 text-gray-900 dark:text-fg-primary">
                         <PlatformIcon :platform="route.target_platform" size="xs" />
                         <span>{{ formatCompositePlatform(route.target_platform) }}</span>
                       </div>
@@ -3687,7 +3687,7 @@
         <section class="space-y-5">
           <form class="space-y-3" @submit.prevent="saveCompositeRoute">
             <div class="flex items-center justify-between gap-3">
-              <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
                 {{
                   compositeRouteEditingId
                     ? t("admin.groups.compositeRoutes.editRoute")
@@ -3814,7 +3814,7 @@
           </form>
 
           <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
-            <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-fg-primary">
               {{ t("admin.groups.compositeRoutes.preview") }}
             </h3>
             <div class="space-y-3">

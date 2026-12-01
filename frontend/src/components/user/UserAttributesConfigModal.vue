@@ -49,7 +49,7 @@
           <!-- Attribute Info -->
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <span class="font-medium text-gray-900 dark:text-white">{{ attr.name }}</span>
+              <span class="font-medium text-gray-900 dark:text-fg-primary">{{ attr.name }}</span>
               <span class="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-gray-500 dark:bg-dark-700 dark:text-dark-400">
                 {{ attr.key }}
               </span>

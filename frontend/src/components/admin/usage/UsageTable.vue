@@ -82,7 +82,7 @@
                page) up to 320px, as the endpoint, so a long name never outgrows the room beside the frozen column. -->
           <span
             v-else-if="row.api_key?.name"
-            class="block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-white max-lg:max-w-[240px]"
+            class="block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-fg-primary max-lg:max-w-[240px]"
             :class="columns[0]?.key === 'api_key' ? 'table-identity-box' : 'max-w-[320px]'"
             data-testid="usage-key-name"
           >{{ row.api_key.name }}</span>
@@ -91,7 +91,7 @@
 
         <template #cell-account="{ row }">
           <span class="inline-flex max-w-[280px] flex-wrap items-baseline align-middle">
-            <span v-if="row.account?.name" class="min-w-0 break-words text-sm text-gray-900 dark:text-white">{{ row.account.name }}</span>
+            <span v-if="row.account?.name" class="min-w-0 break-words text-sm text-gray-900 dark:text-fg-primary">{{ row.account.name }}</span>
             <CellEmpty v-else />
             <!-- 后端 0.6.5 请求层：换号后成功的请求标"已救回"，换过号的标次数；与账号同一行 -->
             <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="ml-1.5 inline-flex flex-none gap-x-1.5 text-xs" data-testid="usage-request-marks">
@@ -112,11 +112,11 @@
                 v-for="(step, i) in shownModelSteps(row)"
                 :key="i"
                 class="wrap-anywhere"
-                :class="i === 0 ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'"
+                :class="i === 0 ? 'font-medium text-gray-900 dark:text-fg-primary' : 'text-gray-500 dark:text-gray-400'"
                 :style="i > 0 && isMappingChain(row) ? `padding-left: ${i * 0.75}rem` : ''"
               ><span v-if="i > 0" class="mr-0.5">↳</span>{{ step }}</div>
             </div>
-            <span v-else class="font-medium text-gray-900 dark:text-white" data-testid="usage-model-steps">{{ row.model }}</span>
+            <span v-else class="font-medium text-gray-900 dark:text-fg-primary" data-testid="usage-model-steps">{{ row.model }}</span>
             <div
               v-if="isAdmin && hasModelAudit(row)"
               class="wrap-anywhere pl-3 text-[12px]"
@@ -138,7 +138,7 @@
 
         <template #cell-reasoning_effort="{ row }">
           <span data-testid="reasoning-effort-cell" class="whitespace-nowrap text-sm">
-            <span class="text-gray-900 dark:text-white" :class="{ 'font-medium': isAdmin && hasReasoningEffortMapping(row) }">{{ formatReasoningEffort(row.reasoning_effort) }}</span>
+            <span class="text-gray-900 dark:text-fg-primary" :class="{ 'font-medium': isAdmin && hasReasoningEffortMapping(row) }">{{ formatReasoningEffort(row.reasoning_effort) }}</span>
             <template v-if="isAdmin && hasReasoningEffortMapping(row)">
               <span class="mx-1 text-gray-400 dark:text-gray-500" aria-hidden="true">→</span>
               <span class="text-gray-500 dark:text-gray-400">{{ formatReasoningEffort(row.upstream_reasoning_effort) }}</span>
@@ -229,7 +229,7 @@
             <svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
-            <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ row.image_count }}{{ word('usage.imageUnit') }}</span>
+            <span class="font-medium tabular-nums text-gray-900 dark:text-fg-primary">{{ row.image_count }}{{ word('usage.imageUnit') }}</span>
             <span class="text-gray-400">({{ formatImageBillingSize(row, t) }})</span>
           </div>
           <!-- Token 请求 -->
@@ -238,11 +238,11 @@
               <div class="flex items-center justify-end gap-2">
                 <div class="inline-flex items-center gap-1">
                   <svg class="h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" data-testid="usage-token-in-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
-                  <span class="font-medium text-gray-900 dark:text-white">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
+                  <span class="font-medium text-gray-900 dark:text-fg-primary">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
                 </div>
                 <div class="inline-flex items-center gap-1">
                   <svg class="h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" data-testid="usage-token-out-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-                  <span class="font-medium text-gray-900 dark:text-white">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
+                  <span class="font-medium text-gray-900 dark:text-fg-primary">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
                 </div>
               </div>
               <div v-if="row.cache_read_tokens > 0 || row.cache_creation_tokens > 0" class="flex items-center justify-end gap-2">
@@ -481,7 +481,7 @@
       class="fixed z-[9999] pointer-events-none -translate-y-1/2"
       :style="{ left: tokenTip.x + 'px', top: tokenTip.y + 'px' }"
     >
-      <div class="whitespace-nowrap rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-xs text-white shadow-xl dark:border-gray-600 dark:bg-gray-800">
+      <div class="whitespace-nowrap rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-xs text-dark-50 shadow-xl dark:border-gray-600 dark:bg-gray-800">
         <UsageTokenBreakdown v-if="tokenTooltipData" :row="tokenTooltipData" />
         <div v-if="tokenTip.side === 'right'" class="absolute right-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-[6px] border-r-[6px] border-t-[6px] border-b-transparent border-r-gray-900 border-t-transparent dark:border-r-gray-800"></div>
         <div v-else class="absolute left-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-[6px] border-l-[6px] border-t-[6px] border-b-transparent border-l-gray-900 border-t-transparent dark:border-l-gray-800"></div>
@@ -497,7 +497,7 @@
       class="fixed z-[9999] pointer-events-none -translate-y-1/2"
       :style="{ left: costTip.x + 'px', top: costTip.y + 'px' }"
     >
-      <div class="whitespace-nowrap rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-xs text-white shadow-xl dark:border-gray-600 dark:bg-gray-800">
+      <div class="whitespace-nowrap rounded-lg border border-gray-700 bg-gray-900 px-3 py-2.5 text-xs text-dark-50 shadow-xl dark:border-gray-600 dark:bg-gray-800">
         <UsageCostBreakdown v-if="tooltipData" :row="tooltipData" :show-account-billing="showAccountBilling" />
         <div v-if="costTip.side === 'right'" class="absolute right-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-[6px] border-r-[6px] border-t-[6px] border-b-transparent border-r-gray-900 border-t-transparent dark:border-r-gray-800"></div>
         <div v-else class="absolute left-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-[6px] border-l-[6px] border-t-[6px] border-b-transparent border-l-gray-900 border-t-transparent dark:border-l-gray-800"></div>

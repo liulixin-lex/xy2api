@@ -469,7 +469,7 @@
                 >
                   <div class="mb-3 flex items-center gap-2">
                     <span
-                      class="text-sm font-medium text-gray-900 dark:text-white"
+                      class="text-sm font-medium text-gray-900 dark:text-fg-primary"
                     >
                       {{ getBetaDisplayName(rule.beta_token) }}
                     </span>
@@ -693,7 +693,7 @@
               >
                 <div class="set-panel__head">
                   <span
-                    class="text-sm font-medium text-gray-900 dark:text-white"
+                    class="text-sm font-medium text-gray-900 dark:text-fg-primary"
                   >
                     {{
                       t("admin.settings.openaiFastPolicy.ruleHeader", {
@@ -1003,7 +1003,7 @@
                       <span>{{ suffix }}</span>
                       <button
                         type="button"
-                        class="rounded-full text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-dark-500 dark:hover:text-white"
+                        class="rounded-full text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-fg-primary"
                         @click="
                           removeRegistrationEmailSuffixWhitelistTag(suffix)
                         "
@@ -1023,7 +1023,7 @@
                       <input
                         v-model="registrationEmailSuffixWhitelistDraft"
                         type="text"
-                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-white"
+                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-fg-primary"
                         :placeholder="
                           t(
                             'admin.settings.registration.emailSuffixWhitelistPlaceholder',
@@ -1173,7 +1173,7 @@
                       <span>{{ header }}</span>
                       <button
                         type="button"
-                        class="rounded-full text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-dark-500 dark:hover:text-white"
+                        class="rounded-full text-gray-500 hover:bg-gray-200 hover:text-gray-700 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-fg-primary"
                         :aria-label="t('admin.settings.apiKeyAcl.removeForwardedClientIpHeader', { header })"
                         @click="removeForwardedClientIpHeader(header)"
                       >
@@ -1193,7 +1193,7 @@
                         v-model="forwardedClientIpHeaderDraft"
                         data-testid="forwarded-client-ip-headers-input"
                         type="text"
-                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-white"
+                        class="w-full bg-transparent text-sm font-mono text-gray-900 outline-none placeholder:text-(--ink-placeholder) dark:text-fg-primary"
                         :placeholder="t('admin.settings.apiKeyAcl.forwardedClientIpHeadersPlaceholder')"
                         @keydown="handleForwardedClientIpHeaderKeydown"
                         @blur="commitForwardedClientIpHeaderDraft"
@@ -1348,7 +1348,7 @@
                       :class="
                         captchaProviderSelection === 'turnstile'
                           ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                       "
                       @click="selectCaptchaProvider('turnstile')"
                     >
@@ -1361,7 +1361,7 @@
                       :class="
                         captchaProviderSelection === 'tencent'
                           ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                       "
                       @click="selectCaptchaProvider('tencent')"
                     >
@@ -1374,7 +1374,7 @@
                       :class="
                         captchaProviderSelection === 'aliyun'
                           ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                       "
                       @click="selectCaptchaProvider('aliyun')"
                     >
@@ -1431,7 +1431,7 @@
                         :class="
                           form.tencent_captcha_region !== 'intl'
                             ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                            : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                            : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                         "
                         @click="form.tencent_captcha_region = 'cn'"
                       >
@@ -1444,7 +1444,7 @@
                         :class="
                           form.tencent_captcha_region === 'intl'
                             ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                            : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                            : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                         "
                         @click="form.tencent_captcha_region = 'intl'"
                       >
@@ -1457,7 +1457,7 @@
                   </div>
                   <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
                     <div class="md:col-span-2">
-                      <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+                      <h3 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
                         {{ t("admin.settings.tencentCaptcha.appCredentialsTitle") }}
                       </h3>
                       <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -1483,7 +1483,7 @@
                       />
                     </SettingsRow>
                     <div class="border-t border-gray-100 pt-5 md:col-span-2 dark:border-dark-700">
-                      <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+                      <h3 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
                         {{ t("admin.settings.tencentCaptcha.cloudCredentialsTitle") }}
                       </h3>
                       <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -1556,7 +1556,7 @@
                           :class="
                             form.aliyun_captcha_region !== 'sgp'
                               ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                              : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                              : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                           "
                           @click="form.aliyun_captcha_region = 'cn'"
                         >
@@ -1568,7 +1568,7 @@
                           :class="
                             form.aliyun_captcha_region === 'sgp'
                               ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                              : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                              : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                           "
                           @click="form.aliyun_captcha_region = 'sgp'"
                         >
@@ -3080,7 +3080,7 @@
                   <a href="/admin/accounts" class="font-medium text-primary-600 underline dark:text-primary-400">{{ t("admin.settings.gatewayForwarding.codexTicketAccountsLink") }}</a>
                 </p>
                 <div>
-                  <h3 class="text-base font-semibold text-gray-900 dark:text-white">
+                  <h3 class="text-base font-semibold text-gray-900 dark:text-fg-primary">
                     {{ t("admin.settings.gatewayForwarding.codexClientRestrictionTitle") }}
                   </h3>
                   <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -3609,7 +3609,7 @@
                     >
                       <div class="min-w-0">
                         <div
-                          class="text-sm font-medium text-gray-900 dark:text-white"
+                          class="text-sm font-medium text-gray-900 dark:text-fg-primary"
                         >
                           {{
                             t(
@@ -4609,7 +4609,7 @@
                       :class="
                         form.login_agreement_mode === 'modal'
                           ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                       "
                       @click="form.login_agreement_mode = 'modal'"
                     >
@@ -4622,7 +4622,7 @@
                       :class="
                         form.login_agreement_mode === 'checkbox'
                           ? 'bg-white text-primary-700 shadow-sm dark:bg-dark-800 dark:text-primary-300'
-                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+                          : 'text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-fg-primary'
                       "
                       @click="form.login_agreement_mode = 'checkbox'"
                     >
@@ -4644,7 +4644,7 @@
               <div>
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h3 class="text-sm font-medium text-gray-900 dark:text-white">
+                    <h3 class="text-sm font-medium text-gray-900 dark:text-fg-primary">
                       {{ localText("协议文档", "Agreement documents") }}
                     </h3>
                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -4689,7 +4689,7 @@
                           />
                         </span>
                         <div class="min-w-0">
-                          <p class="wrap-anywhere text-sm font-semibold text-gray-900 dark:text-white">
+                          <p class="wrap-anywhere text-sm font-semibold text-gray-900 dark:text-fg-primary">
                             {{ doc.title || localText("未命名文档", "Untitled document") }}
                           </p>
                           <p class="wrap-anywhere text-xs text-gray-500 dark:text-gray-400">
@@ -5176,7 +5176,7 @@
                             @change="toggleAffiliateSelect(entry.user_id)"
                           />
                         </td>
-                        <td class="px-3 py-2 text-sm text-gray-900 dark:text-white">{{ entry.email }}</td>
+                        <td class="px-3 py-2 text-sm text-gray-900 dark:text-fg-primary">{{ entry.email }}</td>
                         <td class="px-3 py-2 text-sm text-gray-600 dark:text-gray-300">{{ entry.username }}</td>
                         <td class="px-3 py-2 text-sm font-mono">
                           {{ entry.aff_code }}

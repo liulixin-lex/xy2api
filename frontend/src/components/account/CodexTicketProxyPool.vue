@@ -1,7 +1,7 @@
 <template>
   <section class="space-y-3" aria-labelledby="state-proxy-pool-title" data-testid="state-proxy-pool">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h3 id="state-proxy-pool-title" class="text-base font-semibold text-gray-900 dark:text-white">{{ t('admin.settings.stateProxies.title') }}</h3>
+      <h3 id="state-proxy-pool-title" class="text-base font-semibold text-gray-900 dark:text-fg-primary">{{ t('admin.settings.stateProxies.title') }}</h3>
       <button type="button" class="btn btn-secondary btn-sm" :disabled="loading || saving || !loaded || entries.length >= 20" @click="add">{{ t('admin.settings.stateProxies.add') }}</button>
     </div>
     <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('admin.settings.stateProxies.hint') }}</p>

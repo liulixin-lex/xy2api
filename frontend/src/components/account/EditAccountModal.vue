@@ -112,7 +112,7 @@
                 <Icon name="creditCard" size="sm" />
               </div>
               <div>
-                <span class="block text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.accounts.opencodeGo.accountMode.zen') }}</span>
+                <span class="block text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.opencodeGo.accountMode.zen') }}</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.accountMode.zenDesc') }}</span>
               </div>
             </button>
@@ -135,7 +135,7 @@
                 <Icon name="bolt" size="sm" />
               </div>
               <div>
-                <span class="block text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.accounts.opencodeGo.accountMode.go') }}</span>
+                <span class="block text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.opencodeGo.accountMode.go') }}</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.accountMode.goDesc') }}</span>
               </div>
             </button>
@@ -2299,7 +2299,7 @@
             <label class="input-label text-xs">{{ t('admin.accounts.quotaControl.cacheTTLOverride.target') }}</label>
             <select
               v-model="cacheTTLOverrideTarget"
-              class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-dark-500 dark:bg-dark-700 dark:text-white"
+              class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-dark-500 dark:bg-dark-700 dark:text-fg-primary"
             >
               <option value="5m">{{ t('admin.accounts.quotaControl.cacheTTLOverride.5m') }}</option>
               <option value="1h">{{ t('admin.accounts.quotaControl.cacheTTLOverride.1h') }}</option>
@@ -2776,7 +2776,7 @@
       >
         <div class="flex items-start justify-between gap-4">
           <div>
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
               {{ t('admin.accounts.opencodeGo.title') }}
             </h3>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -2804,15 +2804,15 @@
           >
             <div class="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.rolling') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.rolling) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.rolling) }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.weekly') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.weekly) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.weekly) }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.monthly') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.monthly) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.monthly) }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.status') }}</span>
-              <span class="break-words font-medium text-gray-900 dark:text-white">{{ opencodeGoStatusLabel }}</span>
+              <span class="break-words font-medium text-gray-900 dark:text-fg-primary">{{ opencodeGoStatusLabel }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.updatedAt') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoFormatDate(opencodeGoSnapshot.fetched_at || opencodeGoSnapshot.last_attempt_at) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoFormatDate(opencodeGoSnapshot.fetched_at || opencodeGoSnapshot.last_attempt_at) }}</span>
             </div>
             <p
               v-if="opencodeGoSnapshot.last_error"
@@ -2837,7 +2837,7 @@
 
           <div class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700">
             <div>
-              <label class="text-sm font-medium text-gray-900 dark:text-white">
+              <label class="text-sm font-medium text-gray-900 dark:text-fg-primary">
                 {{ t('admin.accounts.opencodeGo.autoRefresh') }}
               </label>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">

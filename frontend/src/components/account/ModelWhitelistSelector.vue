@@ -75,7 +75,7 @@
                 </svg>
               </span>
               <ModelIcon :model="model.value" size="18px" class="mws-icon" />
-              <span class="min-w-0 text-gray-900 [overflow-wrap:anywhere] dark:text-white">{{ model.value }}</span>
+              <span class="min-w-0 text-gray-900 [overflow-wrap:anywhere] dark:text-fg-primary">{{ model.value }}</span>
             </button>
             <button
               type="button"

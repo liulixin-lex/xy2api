@@ -2,7 +2,7 @@
   <section class="space-y-4 border-t border-gray-200 pt-5 dark:border-dark-600" data-testid="codex-account-ticket-settings">
     <div class="flex items-start justify-between gap-4">
       <div>
-        <h3 class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ t('admin.accounts.stateTicket.title') }}</h3>
+        <h3 class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.stateTicket.title') }}</h3>
         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.stateTicket.description') }}</p>
       </div>
       <Toggle :model-value="enabled" :disabled="!status || saving" @update:model-value="setEnabled" :aria-label="t('admin.accounts.stateTicket.enable')" data-testid="codex-account-ticket-enabled" />
@@ -55,7 +55,7 @@
       <div class="divide-y divide-gray-200 dark:divide-dark-600" aria-live="polite" data-testid="state-model-statuses">
         <div v-for="ticket in status.tickets ?? []" :key="ticket.model" class="space-y-2 py-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="wrap-anywhere text-sm font-medium text-gray-900 dark:text-white">{{ ticket.model }}</span>
+            <span class="wrap-anywhere text-sm font-medium text-gray-900 dark:text-fg-primary">{{ ticket.model }}</span>
             <button type="button" class="btn btn-secondary btn-sm" :disabled="busy || dirty || proxyChanged || !status.enabled || !status.global_enabled" @click="harvest(ticket.model)">{{ t('admin.accounts.stateTicket.reacquire') }}</button>
           </div>
           <dl class="grid gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-gray-300 sm:grid-cols-3">

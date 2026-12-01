@@ -97,7 +97,7 @@
       <!-- New accounts (selectable) -->
       <div v-if="previewResult.new_accounts.length">
         <div class="mb-2 flex items-center justify-between">
-          <div class="text-sm font-medium text-gray-900 dark:text-white">
+          <div class="text-sm font-medium text-gray-900 dark:text-fg-primary">
             {{ t('admin.accounts.crsNewAccounts') }}
             <span class="ml-1 text-xs text-gray-400">({{ previewResult.new_accounts.length }})</span>
           </div>
@@ -164,7 +164,7 @@
       <div
         class="space-y-2 rounded-xl border border-gray-200 p-4 dark:border-dark-700"
       >
-        <div class="text-sm font-medium text-gray-900 dark:text-white">
+        <div class="text-sm font-medium text-gray-900 dark:text-fg-primary">
           {{ t('admin.accounts.syncResult') }}
         </div>
         <div class="text-sm text-gray-700 dark:text-dark-300">

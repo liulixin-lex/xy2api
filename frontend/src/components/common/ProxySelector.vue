@@ -336,7 +336,7 @@ onUnmounted(() => {
   @apply rounded-xl px-4 py-2.5 text-sm;
   @apply bg-white dark:bg-dark-800;
   @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-900 dark:text-gray-100;
+  @apply text-gray-900 dark:text-fg-primary;
   @apply transition-all duration-200;
   @apply focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/30;
   @apply hover:border-gray-300 dark:hover:border-dark-500;
@@ -379,7 +379,7 @@ onUnmounted(() => {
 
 .select-search-input {
   @apply flex-1 bg-transparent text-sm;
-  @apply text-gray-900 dark:text-gray-100;
+  @apply text-gray-900 dark:text-fg-primary;
   @apply placeholder:text-(--ink-placeholder);
   @apply focus:outline-hidden;
 }

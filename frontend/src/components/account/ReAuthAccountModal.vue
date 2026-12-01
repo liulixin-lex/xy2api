@@ -26,7 +26,7 @@
             <Icon name="sparkles" size="md" class="text-white" />
           </div>
           <div>
-            <span class="block font-semibold text-gray-900 dark:text-white">{{
+            <span class="block font-semibold text-gray-900 dark:text-fg-primary">{{
               account.name
             }}</span>
             <span class="text-sm text-gray-500 dark:text-gray-400">
@@ -94,7 +94,7 @@
             <Icon v-else name="sparkles" size="sm" />
           </div>
           <div>
-            <span class="block text-sm font-medium text-gray-900 dark:text-white">
+            <span class="block text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{
                 geminiOAuthType === 'google_one'
                   ? 'Google One'

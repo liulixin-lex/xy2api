@@ -19,7 +19,7 @@
         <!-- 专属分组区域 -->
         <div v-if="exclusiveGroups.length > 0">
           <div class="mb-3 flex items-center gap-2">
-            <h4 class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.users.exclusiveGroups') }}</h4>
+            <h4 class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.users.exclusiveGroups') }}</h4>
             <span class="text-xs text-gray-400">({{ exclusiveGroupConfigs.filter(c => c.isSelected).length }}/{{ exclusiveGroupConfigs.length }})</span>
           </div>
           <div class="ugm-list">
@@ -51,7 +51,7 @@
                 <!-- 分组信息 -->
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
-                    <span class="text-sm font-medium text-gray-900 wrap-anywhere dark:text-white">{{ config.groupName }}</span>
+                    <span class="text-sm font-medium text-gray-900 wrap-anywhere dark:text-fg-primary">{{ config.groupName }}</span>
                     <span class="badge badge-gray">{{ t('admin.groups.exclusive') }}</span>
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -87,7 +87,7 @@
         <!-- 公开分组区域 -->
         <div v-if="publicGroups.length > 0">
           <div class="mb-3 flex flex-wrap items-center gap-2">
-            <h4 class="text-sm font-medium text-gray-900 dark:text-white">
+            <h4 class="text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ restrictPublicGroups ? t('admin.users.publicGroupsRestricted') : t('admin.users.publicGroups') }}
             </h4>
             <span class="text-xs text-gray-400">({{ publicGroupConfigs.length }})</span>
@@ -131,7 +131,7 @@
                 <!-- 分组信息 -->
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2">
-                    <span class="text-sm font-medium text-gray-900 wrap-anywhere dark:text-white">{{ config.groupName }}</span>
+                    <span class="text-sm font-medium text-gray-900 wrap-anywhere dark:text-fg-primary">{{ config.groupName }}</span>
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <span class="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400">
