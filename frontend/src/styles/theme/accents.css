@@ -233,8 +233,9 @@
   /* Money: paid and credited amounts green; an account's own charge (A $…) orange. Both words at -700 in light, as
      the other meaning tokens: they read at 4.5:1 on the paper and on a hovered or ticked row too (-600 falls to 4.46:1
      for the paid green on the order list's paper, and to 4.1:1 for the orange on a ticked row under the pointer;
-     review 9 #4, #7). */
-  --amt-paid: var(--color-emerald-700);
+     review 9 #4, #7). Round 13: the fresh green (H 150, upstream's green-600 family), not emerald's teal (H 170):
+     5.9:1 on the paper, 5.3 on a ticked row under the pointer. */
+  --amt-paid: var(--color-green-700);
   --amt-account: var(--color-orange-700);
 
   /* Rate multipliers, two-way (rateTierClass): under 1× the discount band's teal, over 1× the premium band's coral
@@ -252,7 +253,7 @@
   --tone-exempt-ink: var(--color-violet-300);
   --tone-exempt-fill: color-mix(in oklab, var(--color-violet-400) 15%, transparent);
   --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 9%, transparent);
-  --amt-paid: var(--color-emerald-300);
+  --amt-paid: oklch(83% 0.14 152); /* round 13: the same fresh green, emerald-300's lightness (11.2:1 on the paper) */
   --amt-account: var(--color-orange-300);
   --medal-1: oklch(85% 0.12 166);
   --medal-2: oklch(85% 0.012 252);

@@ -215,15 +215,16 @@
   width: 15px;
   height: 15px;
 }
+/* Round 13: a row tool under the pointer, or with its menu open, takes the interaction blue on its wash (styles/inkTiers.css) */
 @media (hover: hover) {
   .ld-op:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--ink-1);
+    background: var(--hint-on-fill);
+    color: var(--hint-on);
   }
 }
 .ld-op.is-open {
-  background: var(--surface-hover);
-  color: var(--ink-1);
+  background: var(--hint-on-fill);
+  color: var(--hint-on);
 }
 .ld-op:disabled {
   cursor: not-allowed;

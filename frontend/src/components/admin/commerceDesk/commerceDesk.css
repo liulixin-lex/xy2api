@@ -52,7 +52,7 @@
   border: 0;
   border-radius: var(--r-ctl);
   background: transparent;
-  color: var(--ink-3);
+  color: var(--hint);
   cursor: pointer;
 }
 .cd-copy::after {
@@ -66,8 +66,8 @@
 }
 @media (hover: hover) {
   .cd-copy:hover {
-    background: var(--surface-hover);
-    color: var(--ink-1);
+    background: var(--hint-on-fill);
+    color: var(--hint-on);
   }
 }
 .cd-copy.is-done {

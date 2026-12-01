@@ -48,7 +48,7 @@ function press(el: EventTarget | null) {
   border: 0;
   border-radius: var(--r-round);
   background: transparent;
-  color: var(--ink-3);
+  color: var(--hint);
   cursor: help;
   vertical-align: -3px;
 }
@@ -60,7 +60,8 @@ function press(el: EventTarget | null) {
 }
 .afd-info:hover,
 .afd-info:focus-visible {
-  color: var(--brand-ink, var(--ink-1));
+  color: var(--hint-on);
+  background: var(--hint-on-fill);
 }
 .afd-info:focus-visible {
   outline: 2px solid var(--focus-ring);
