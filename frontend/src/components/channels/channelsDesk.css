@@ -67,9 +67,12 @@
   padding: 1px 7px;
   font-size: var(--fs-micro);
 }
+/* A name with no space (a platform the catalogue does not know shows its raw key) breaks anywhere rather than run past
+   the capsule or be cut by the phone card (review 13 #5) */
 .ac-platform__n {
   min-width: 0;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ac-groups {
   display: flex;

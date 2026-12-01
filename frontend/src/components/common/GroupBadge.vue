@@ -185,8 +185,11 @@ const labelTone = computed(() => {
   font-weight: var(--fw-strong, 500);
   line-height: 1.35;
 }
+/* The group's default under a user's own rate: struck and in the regular weight beside the bold own rate, in the
+   capsule's full ink, not faded (review 13 #1: the faded figure fell to 2.6:1 on the window; as the plaza badge's since
+   round 11 F3). */
 .group-badge__was {
-  opacity: 0.6;
+  font-weight: var(--fw-regular, 400);
 }
 .group-badge__own {
   font-weight: var(--fw-strong, 600);

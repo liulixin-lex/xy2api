@@ -122,6 +122,17 @@
   box-shadow: inset 0 0 0 1px var(--pf-line);
 }
 
+/* 平台淡底上的状态点（账号表的分组小签、带点的分组简称）：点取状态的字色那一档，比标记色深一档，在平台淡底和
+   各种行态（悬停、选中、选中再悬停）上都 ≥ 3:1（审查 13 #2：浅色下 OpenAI 的绿点落在 OpenAI 的绿底上只有 3.10:1，
+   选中再悬停的行上 2.84:1）。渠道监控的状态胶囊第十一轮已经这样做。观察（未知）的灰点也进一档到 --ink-3（深色里
+   --ink-4 在选中再悬停的行上、点区悬停时只有 2.97:1）；不参与的空心环本来就是 --ink-3，不动。 */
+:is(.pill, .alias-pill)[data-pf] .status-dot--ok { background: var(--ok-ink); }
+:is(.pill, .alias-pill)[data-pf] .status-dot--back { background: var(--warn-ink); }
+:is(.pill, .alias-pill)[data-pf] .status-dot--error { background: var(--err-ink); }
+:is(.pill, .alias-pill)[data-pf] .status-dot--info { background: var(--info-ink); }
+:is(.pill, .alias-pill)[data-pf] .status-dot--exempt { background: var(--tone-exempt-ink); }
+:is(.pill, .alias-pill)[data-pf] .status-dot--observe { background: var(--ink-3); }
+
 /* 平台里的中性两家（Grok 墨色、Command Code）和未登记的平台：细边用中性细边，不画一圈深灰框 */
 :is([data-pf='grok'], [data-pf='command_code']) {
   --pf-line: var(--cap-neutral-line);
