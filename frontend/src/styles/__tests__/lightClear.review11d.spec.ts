@@ -169,9 +169,14 @@ describe('a cleaner frame (round 11, C4: 「界面最好干净一些」)', () =>
     expect(b).toBeGreaterThan(g)
   })
 
-  it('gives the paper one faint shadow at most', () => {
-    for (const t of [light, dark]) expect(t['--paper-shadow'].split(/,(?![^(]*\))/)).toHaveLength(1)
-    expect(alpha(light['--paper-shadow'])).toBeLessThanOrEqual(0.1)
+  it('gives the paper faint shadows only: in light a 1–2px close one under the edge and one faint spread (round 12, A2)', () => {
+    // round 12 (A2): upstream sub2api's crisp card shadow (0 1px 3px / 0 1px 2px at 4–6%) is what made its cards read
+    // clean; ours keeps a close 1px layer under the paper's edge and one faint spread, each 8% or less
+    expect(dark['--paper-shadow'].split(/,(?![^(]*\))/)).toHaveLength(1)
+    const layers = light['--paper-shadow'].split(/,(?![^(]*\))/).map((l) => l.trim())
+    expect(layers.length).toBeLessThanOrEqual(2)
+    for (const l of layers) expect(alpha(l)).toBeLessThanOrEqual(0.08)
+    expect(Number(/^0 (\d+)px (\d+)px/.exec(layers[0])![2])).toBeLessThanOrEqual(3)
   })
 
   it('keeps the page wash quiet: the mint and sky fields sit within a hair of the page ground', () => {

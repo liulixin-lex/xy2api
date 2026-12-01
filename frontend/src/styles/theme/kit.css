@@ -321,6 +321,12 @@
 
 .kpi__lab { display: flex; align-items: center; gap: 8px; height: 18px; font-size: var(--fs-small); color: var(--ink-2); white-space: nowrap; }
 .kpi__key { width: 10px; height: 2px; border-radius: var(--r-round); background: var(--c, var(--ink-3)); flex: none; }
+/* 第十二轮 A2（参考上游 sub2api 统计卡的着色图标方块 .stat-icon-*：浅色 -100 底配 -600 图标，深色 -900/30 底配 -400）：
+   有指标的格子，色键是一个 18px 的淡底方块（指标色 14%）里一枚指标图标（指标字色）。扁平：没有渐变、光泽和彩色投影 */
+.kpi__key--tile {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-tag);
+  background: color-mix(in oklab, var(--c, var(--ink-3)) 14%, transparent); color: var(--c-ink, var(--c, var(--ink-3)));
+}
 .kpi__name { font-weight: var(--fw-medium); }
 .kpi__at { margin-left: auto; color: var(--ink-3); font-size: var(--fs-micro); }
 .kpi.is-reading .kpi__at { color: var(--ink-1); }

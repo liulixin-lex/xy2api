@@ -79,7 +79,7 @@
           class="rounded-lg border border-primary-100 bg-primary-50/70 p-4 dark:border-primary-900/50 dark:bg-primary-950/20"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <div class="text-sm font-semibold text-gray-900 dark:text-white">
+            <div class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
               {{ selectedEventMeta.label }}
             </div>
             <span
@@ -143,7 +143,7 @@
             <div
               class="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-dark-700 dark:bg-dark-800/60"
             >
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+              <div class="text-sm font-medium text-gray-900 dark:text-fg-primary">
                 {{ t("admin.settings.emailTemplates.placeholders") }}
               </div>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">

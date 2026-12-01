@@ -28,7 +28,7 @@
     >
       <slot :name="`cell-${c.id}`" :cell="c">
         <span class="kpi__lab">
-          <i v-if="c.key !== false && c.role !== 'static'" class="kpi__key"></i>
+          <i v-if="c.key !== false && c.role !== 'static'" class="kpi__key" :class="{ 'kpi__key--tile': !!c.metric }"><Icon v-if="c.metric" :name="KPI_METRIC_ICON[c.metric]" size="xs" :stroke-width="2" /></i>
           <span class="kpi__name">{{ c.label }}</span>
           <slot :name="`head-${c.id}`" />
           <span class="kpi__at"><slot :name="`at-${c.id}`" /></span>
@@ -55,8 +55,9 @@
  * not fit, the whole band steps its size down together (92%, 84% … 60%), never cutting a figure.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Icon from '@/components/icons/Icon.vue'
 import NumberRoll from './NumberRoll.vue'
-import type { KpiCellDef } from './types'
+import { KPI_METRIC_ICON, type KpiCellDef } from './types'
 import { RELAYOUT_EVENT } from '@/components/layout/shellLayout'
 
 const props = withDefaults(

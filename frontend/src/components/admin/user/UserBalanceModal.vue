@@ -2,7 +2,7 @@
   <BaseDialog :show="show" :title="operation === 'add' ? t('admin.users.deposit') : t('admin.users.withdraw')" width="narrow" @close="$emit('close')">
     <form v-if="user" id="balance-form" @submit.prevent="handleBalanceSubmit" class="fd space-y-5">
       <div class="border-b border-[color:var(--line)] pb-3">
-        <p class="font-medium text-gray-900 wrap-anywhere dark:text-gray-100">{{ user.email }}</p><p class="text-sm text-gray-500 tabular-nums dark:text-gray-400">{{ t('admin.users.currentBalance') }}: ${{ formatBalance(user.balance) }}</p>
+        <p class="font-medium text-gray-900 wrap-anywhere dark:text-fg-primary">{{ user.email }}</p><p class="text-sm text-gray-500 tabular-nums dark:text-gray-400">{{ t('admin.users.currentBalance') }}: ${{ formatBalance(user.balance) }}</p>
       </div>
       <div class="fd-row">
         <label class="input-label">{{ operation === 'add' ? t('admin.users.depositAmount') : t('admin.users.withdrawAmount') }}</label>
@@ -12,7 +12,7 @@
         </div>
       </div>
       <div class="fd-row"><label class="input-label">{{ t('admin.users.notes') }}</label><textarea v-model="form.notes" rows="3" class="input"></textarea></div>
-      <div v-if="form.amount > 0" class="border-t border-[color:var(--line)] pt-3"><div class="flex items-center justify-between text-sm"><span class="text-gray-700 dark:text-gray-300">{{ t('admin.users.newBalance') }}</span><span class="font-semibold tabular-nums text-gray-900 dark:text-gray-100">${{ formatBalance(calculateNewBalance()) }}</span></div></div>
+      <div v-if="form.amount > 0" class="border-t border-[color:var(--line)] pt-3"><div class="flex items-center justify-between text-sm"><span class="text-gray-700 dark:text-gray-300">{{ t('admin.users.newBalance') }}</span><span class="font-semibold tabular-nums text-gray-900 dark:text-fg-primary">${{ formatBalance(calculateNewBalance()) }}</span></div></div>
     </form>
     <template #footer>
       <div class="flex justify-end gap-3">

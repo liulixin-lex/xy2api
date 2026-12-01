@@ -42,7 +42,7 @@
                     <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)]">
                       <Icon name="bell" size="sm" />
                     </div>
-                    <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
+                    <h2 class="text-lg font-semibold text-gray-900 dark:text-fg-primary">
                       {{ t('announcements.title') }}
                     </h2>
                   </div>
@@ -122,7 +122,7 @@
                   <!-- Content -->
                   <div class="flex min-w-0 flex-1 items-center justify-between gap-4">
                     <div class="min-w-0 flex-1">
-                      <h3 class="wrap-anywhere text-sm font-medium text-gray-900 dark:text-white">
+                      <h3 class="wrap-anywhere text-sm font-medium text-gray-900 dark:text-fg-primary">
                         {{ item.title }}
                       </h3>
                       <div class="mt-1 flex items-center gap-2">
@@ -176,7 +176,7 @@
                     </svg>
                   </div>
                 </div>
-                <p class="text-sm font-medium text-gray-900 dark:text-white">{{ t('announcements.empty') }}</p>
+                <p class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('announcements.empty') }}</p>
                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('announcements.emptyDescription') }}</p>
               </div>
             </div>
@@ -237,7 +237,7 @@
                   </div>
 
                   <!-- Title -->
-                  <h2 class="mb-3 text-2xl font-bold leading-tight text-gray-900 dark:text-white">
+                  <h2 class="mb-3 text-2xl font-bold leading-tight text-gray-900 dark:text-fg-primary">
                     {{ selectedAnnouncement.title }}
                   </h2>
 

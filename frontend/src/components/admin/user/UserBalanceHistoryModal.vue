@@ -7,7 +7,7 @@
         <div class="flex items-center gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <p class="wrap-anywhere font-medium text-gray-900 dark:text-white">{{ user.email }}</p>
+              <p class="wrap-anywhere font-medium text-gray-900 dark:text-fg-primary">{{ user.email }}</p>
               <span v-if="user.deleted_at" class="flex-shrink-0 inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
                 {{ t('admin.usage.userDeletedBadge') }}
               </span>
@@ -25,7 +25,7 @@
           <!-- Current balance: prominent display on the right -->
           <div class="flex-shrink-0 text-right">
             <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.users.currentBalance') }}</p>
-            <p class="text-xl font-semibold tabular-nums text-gray-900 dark:text-white">
+            <p class="text-xl font-semibold tabular-nums text-gray-900 dark:text-fg-primary">
               ${{ user.balance?.toFixed(2) || '0.00' }}
             </p>
           </div>
@@ -103,7 +103,7 @@
                 <Icon :name="getIconName(item)" size="sm" />
               </div>
               <div>
-                <p class="text-sm font-medium text-gray-900 dark:text-white">
+                <p class="text-sm font-medium text-gray-900 dark:text-fg-primary">
                   {{ getItemTitle(item) }}
                 </p>
                 <!-- Notes (admin adjustment reason) -->

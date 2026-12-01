@@ -17,7 +17,7 @@
         @rowClick="(row) => openDetail(row.id)"
       >
         <template #cell-model="{ row }">
-          <span v-if="row.model" class="text-sm font-medium text-gray-900 dark:text-white">{{ row.model }}</span>
+          <span v-if="row.model" class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ row.model }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
@@ -43,7 +43,7 @@
         </template>
 
         <template #cell-category="{ row }">
-          <span class="text-sm text-gray-900 dark:text-white">{{ t('usage.errors.categories.' + row.category) }}</span>
+          <span class="text-sm text-gray-900 dark:text-fg-primary">{{ t('usage.errors.categories.' + row.category) }}</span>
         </template>
 
         <template #cell-message="{ row }">
@@ -52,17 +52,17 @@
         </template>
 
         <template #cell-group="{ row }">
-          <span v-if="row.group_name" class="text-sm text-gray-900 dark:text-white">{{ row.group_name }}</span>
+          <span v-if="row.group_name" class="text-sm text-gray-900 dark:text-fg-primary">{{ row.group_name }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
         <template #cell-type="{ row }">
-          <span v-if="requestTypeBadge(row)" class="text-sm text-gray-900 dark:text-white">{{ requestTypeBadge(row)!.label }}</span>
+          <span v-if="requestTypeBadge(row)" class="text-sm text-gray-900 dark:text-fg-primary">{{ requestTypeBadge(row)!.label }}</span>
           <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
         </template>
 
         <template #cell-platform="{ row }">
-          <span class="text-sm text-gray-900 dark:text-white">{{ row.platform || '-' }}</span>
+          <span class="text-sm text-gray-900 dark:text-fg-primary">{{ row.platform || '-' }}</span>
         </template>
 
         <template #cell-client_ip="{ row }">

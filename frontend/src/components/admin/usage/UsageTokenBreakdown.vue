@@ -108,7 +108,7 @@ const { t } = useI18n()
 const TONES = {
   tooltip: {
     label: 'text-gray-400',
-    value: 'font-medium tabular-nums text-white',
+    value: 'font-medium tabular-nums text-dark-50',
     fuchsia: 'font-medium tabular-nums text-fuchsia-300',
     pink: 'font-medium tabular-nums text-pink-300',
     rose: 'font-medium text-rose-400',
@@ -121,11 +121,11 @@ const TONES = {
   },
   panel: {
     label: 'text-gray-500 dark:text-gray-400',
-    value: 'font-medium tabular-nums text-gray-900 dark:text-gray-100',
-    fuchsia: 'font-medium tabular-nums text-gray-900 dark:text-gray-100',
-    pink: 'font-medium tabular-nums text-gray-900 dark:text-gray-100',
+    value: 'font-medium tabular-nums text-gray-900 dark:text-fg-primary',
+    fuchsia: 'font-medium tabular-nums text-gray-900 dark:text-fg-primary',
+    pink: 'font-medium tabular-nums text-gray-900 dark:text-fg-primary',
     rose: 'font-medium text-rose-600 dark:text-rose-400',
-    total: 'font-semibold tabular-nums text-gray-900 dark:text-white',
+    total: 'font-semibold tabular-nums text-gray-900 dark:text-fg-primary',
     note: 'text-gray-500 dark:text-gray-400',
     divider: 'border-gray-200 dark:border-dark-600',
     badge5m: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30',

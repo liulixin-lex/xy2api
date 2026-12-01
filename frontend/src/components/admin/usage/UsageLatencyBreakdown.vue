@@ -52,7 +52,7 @@ withDefaults(defineProps<{
 const { t } = useI18n()
 
 const LABEL = 'text-gray-500 dark:text-gray-400'
-const VALUE = 'font-medium tabular-nums text-gray-900 dark:text-gray-100'
+const VALUE = 'font-medium tabular-nums text-gray-900 dark:text-fg-primary'
 const UNKNOWN = 'cursor-help text-gray-400 dark:text-gray-500'
 const EMPTY = 'text-gray-400 dark:text-gray-500'
 </script>

@@ -33,7 +33,7 @@
           <p class="text-xs text-gray-500 dark:text-gray-400">
             {{ t('admin.accounts.tempUnschedulable.accountName') }}
           </p>
-          <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+          <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
             {{ account?.name || '-' }}
           </p>
         </div>
@@ -43,7 +43,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.triggeredAt') }}
             </p>
-            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ triggeredAtText }}
             </p>
           </div>
@@ -51,7 +51,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.until') }}
             </p>
-            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ untilText }}
             </p>
           </div>
@@ -59,7 +59,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.remaining') }}
             </p>
-            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ remainingText }}
             </p>
           </div>
@@ -67,7 +67,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.errorCode') }}
             </p>
-            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ state?.status_code || '-' }}
             </p>
           </div>
@@ -75,7 +75,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.matchedKeyword') }}
             </p>
-            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ state?.matched_keyword || '-' }}
             </p>
           </div>
@@ -83,7 +83,7 @@
             <p class="text-xs text-gray-500 dark:text-gray-400">
               {{ t('admin.accounts.tempUnschedulable.ruleOrder') }}
             </p>
-            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-gray-100">
+            <p class="mt-1 text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ ruleIndexDisplay }}
             </p>
           </div>

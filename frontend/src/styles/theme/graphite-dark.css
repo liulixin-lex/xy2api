@@ -11,6 +11,8 @@
       层级只靠明度台阶（每档 .015–.02），不靠半透明灰膜；
    2. 纸的光泽去掉，只留顶边一道细亮线；磨砂不再提亮，改成只提饱和（fx-optics.css）；
    3. 退后的块（KPI 未选中格、上下文行、分页）比纸暗，不再比纸亮（--surface-sunk）。
+   A2（12-01，参考上游 sub2api 的 slate 深色 dark-950 / 900 / 800，彩度 .04）：明度不动，彩度 .017 → .022–.024、色相 252 → 258，
+   往上游干净的藏青灰靠一点，但不到它的深藏青（L .13、彩度 .04 太深太实）。
    第十二轮 A · 权衡（负责人补充：「有些地方颜色有点深，有点实，对比度有点高，饱和度有些高」）：
    4. 一级字不用纯白：#e2e7eb（对纸 14.3:1，原来 #f6f8fa 15.2），二级 #c5cbd2（10.9，原 12.6）、三级 #a5acb4（7.8，原 9.6）、
       四级 #889099（5.5）：够用就好，亮字在深底上对比越强越显得发粗、发光；
@@ -38,11 +40,11 @@
 
   /* 表面（第十二轮 A）：带一点蓝的干净黑，明度台阶 oklch .170 / .207 / .232 / .248（彩度 .016–.018，H 252）。
      --surface-sunk 是「退后」的一档（.188，在页面底和纸之间）：KPI 未选中格、上下文行、分页比纸暗，不再比纸亮 */
-  --surface-recessed: #0a1016;
-  --surface-sunk: #0e141a;
-  --surface-base: #12181f;
-  --surface-raised: #181e25;
-  --surface-elevated: #1b222a;
+  --surface-recessed: #090f19;
+  --surface-sunk: #0d131d;
+  --surface-base: #111722;
+  --surface-raised: #161d27;
+  --surface-elevated: #1a212b;
   --surface-hover: rgba(var(--g-hl), .05);
   --surface-press: rgba(var(--g-hl), .08);
 
@@ -62,7 +64,7 @@
   --ink-placeholder: var(--ink-4); /* 对纸 5.5:1、对浮层 5.0:1 */
   /* 提示气泡（反色的浅底）：仍是原来的 #f6f8fa——提示卡的状态字按这块底取「刚好过线」（schedQuality.css） */
   --tip-ground: #f6f8fa;
-  --ink-inverse: #0a1016;
+  --ink-inverse: #090f19;
 
   /* 交互主色：亮天蓝（H 228）；第十二轮 A：彩度 .15 → .125，字 .10（不霓虹）；主按钮是更轻的天蓝实底 + 深天蓝藏青字 */
   --brand: #52c6f8;
@@ -137,8 +139,8 @@
   --paper-sheen: none;
   --paper-glint: inset 0 1px 0 rgba(var(--line-rgb), .04);
   /* 悬浮背景：薄荷、天蓝，和页面底同一明度，只多一点色相（第十二轮 A：不再比页面底亮） */
-  --wash-mint: #051313;
-  --wash-sky: #081119;
+  --wash-mint: #071114;
+  --wash-sky: #07101a;
 
   /* 浮层：一层柔和的影；层级靠明度台阶和细边线 */
   --scrim: rgba(0, 2, 6, .56);
@@ -148,8 +150,8 @@
 
   --notify: var(--warn);
 
-  /* 表头：比纸亮半档（oklch .222），表头字 --ink-3 在上面 ≥ 7:1 */
-  --surface-head: #151c23;
+  /* 表头：比纸亮半档（oklch .220），表头字 --ink-3 在上面 ≥ 7:1 */
+  --surface-head: #141b25;
 
   /* 侧栏：深色里和页面底同一层（纸色侧栏在深色里太抢眼），细边线和主列分开 */
   --shell-side: var(--surface-recessed);

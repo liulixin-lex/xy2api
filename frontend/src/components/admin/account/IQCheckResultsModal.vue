@@ -4,7 +4,7 @@
     <div ref="root" class="iq-records flex min-h-0 flex-1 flex-col">
       <div class="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-4">
         <p class="flex min-w-0 flex-wrap items-baseline gap-x-2">
-          <span class="break-words text-sm font-medium text-gray-900 dark:text-gray-100">{{ account?.name }}</span>
+          <span class="break-words text-sm font-medium text-gray-900 dark:text-fg-primary">{{ account?.name }}</span>
           <span class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqHistoryRetention') }}</span>
         </p>
         <div class="flex flex-wrap items-center gap-2">
@@ -50,15 +50,15 @@
           </button>
         </div>
         <dl class="mt-3 grid grid-cols-2 gap-x-5 gap-y-2 text-xs sm:mt-4 sm:grid-cols-4">
-          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqLastAssessment') }}</dt><dd class="mt-1 tabular-nums text-gray-900 dark:text-gray-100">{{ current.last_run_at ? formatDateTime(current.last_run_at) : t('admin.accounts.iqNotChecked') }}</dd></div>
-          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqNextCheck') }}</dt><dd class="mt-1 tabular-nums text-gray-900 dark:text-gray-100" data-testid="iq-next">{{ nextLabel(current) }}</dd></div>
-          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqEffort') }}</dt><dd class="mt-1 text-gray-900 dark:text-gray-100">{{ iqEffortLabel(current.reasoning_effort) }}</dd></div>
-          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqInterval') }}</dt><dd class="mt-1 tabular-nums text-gray-900 dark:text-gray-100">{{ current.interval_minutes }}</dd></div>
+          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqLastAssessment') }}</dt><dd class="mt-1 tabular-nums text-gray-900 dark:text-fg-primary">{{ current.last_run_at ? formatDateTime(current.last_run_at) : t('admin.accounts.iqNotChecked') }}</dd></div>
+          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqNextCheck') }}</dt><dd class="mt-1 tabular-nums text-gray-900 dark:text-fg-primary" data-testid="iq-next">{{ nextLabel(current) }}</dd></div>
+          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqEffort') }}</dt><dd class="mt-1 text-gray-900 dark:text-fg-primary">{{ iqEffortLabel(current.reasoning_effort) }}</dd></div>
+          <div><dt class="text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqInterval') }}</dt><dd class="mt-1 tabular-nums text-gray-900 dark:text-fg-primary">{{ current.interval_minutes }}</dd></div>
         </dl>
       </section>
 
       <div v-if="selected" role="group" :aria-label="t('admin.accounts.iqFilterLabel')" class="mb-2 inline-flex shrink-0 self-start rounded-lg border border-gray-200 bg-gray-50 p-0.5 dark:border-dark-600 dark:bg-dark-800">
-        <button v-for="option in FILTERS" :key="option.value" type="button" class="rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" :class="filter === option.value ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-600 dark:text-white' : 'text-gray-500 hover:text-gray-800 dark:text-dark-300 dark:hover:text-white'" :aria-pressed="filter === option.value" :data-testid="'iq-filter-' + (option.value || 'all')" @click="setFilter(option.value)">{{ t(option.label) }}</button>
+        <button v-for="option in FILTERS" :key="option.value" type="button" class="rounded-md px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500" :class="filter === option.value ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-600 dark:text-fg-primary' : 'text-gray-500 hover:text-gray-800 dark:text-dark-300 dark:hover:text-fg-primary'" :aria-pressed="filter === option.value" :data-testid="'iq-filter-' + (option.value || 'all')" @click="setFilter(option.value)">{{ t(option.label) }}</button>
       </div>
 
       <div ref="list" class="min-h-[8rem] flex-1 overflow-y-auto overscroll-contain" data-testid="iq-round-list" :aria-busy="loading">
@@ -84,7 +84,7 @@
                 <li v-if="round.outbound_model && round.outbound_model !== round.model" class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqOutboundModel', { model: round.outbound_model }) }}</li>
                 <li v-for="attempt in round.attempts" :key="attempt.attempt_no" class="iq-attempt rounded-xl bg-gray-50 p-4 dark:bg-dark-700/50" data-testid="iq-attempt">
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ t('admin.accounts.iqAttemptNumber', { number: attempt.attempt_no }) }}</span>
+                    <span class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.iqAttemptNumber', { number: attempt.attempt_no }) }}</span>
                     <span class="inline-flex items-center gap-1 text-sm font-medium" :class="outcomeClass(attempt)" data-testid="iq-outcome">
                       <Icon :name="outcomeIcon(attempt)" size="sm" />{{ outcomeLabel(attempt) }}
                     </span>
@@ -102,14 +102,14 @@
                       <tbody>
                         <tr v-for="row in iqChallengeTable(attempt.challenge).rows" :key="row.shape" class="border-t border-gray-200 dark:border-dark-600">
                           <th scope="row" class="px-2 py-1.5 text-left text-xs font-medium text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqShapes.' + IQ_SHAPES[row.shape]) }}</th>
-                          <td v-for="(count, index) in row.counts" :key="index" class="px-3 py-1.5 text-center text-gray-900 dark:text-gray-100">{{ count }}</td>
+                          <td v-for="(count, index) in row.counts" :key="index" class="px-3 py-1.5 text-center text-gray-900 dark:text-fg-primary">{{ count }}</td>
                         </tr>
                       </tbody>
                     </table>
                     <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 self-start text-sm" data-testid="iq-answers">
                       <template v-if="attempt.expected">
                         <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqExpected') }}</dt>
-                        <dd class="tabular-nums text-gray-900 dark:text-gray-100" data-testid="iq-expected">
+                        <dd class="tabular-nums text-gray-900 dark:text-fg-primary" data-testid="iq-expected">
                           <span class="font-semibold">{{ attempt.expected }}</span>
                           <span v-if="attempt.challenge" class="ml-1.5 text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqDerivation', { circle: attempt.challenge.draw[0], star: attempt.challenge.draw[1] }) }}</span>
                         </dd>
@@ -124,14 +124,14 @@
                       </dd>
                       <template v-if="attempt.challenge">
                         <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqNaive') }}</dt>
-                        <dd class="tabular-nums text-gray-900 dark:text-gray-100">{{ attempt.challenge.naive }}</dd>
+                        <dd class="tabular-nums text-gray-900 dark:text-fg-primary">{{ attempt.challenge.naive }}</dd>
                       </template>
                       <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqReportedModel') }}</dt>
                       <dd class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="iq-reported-model">
                         <template v-if="declarations(attempt).length">
-                          <span v-for="item in declarations(attempt)" :key="item.source" class="wrap-anywhere text-gray-900 dark:text-gray-100"><span class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqDeclarationSources.' + item.source) }}</span> {{ item.values.join(', ') }}</span>
+                          <span v-for="item in declarations(attempt)" :key="item.source" class="wrap-anywhere text-gray-900 dark:text-fg-primary"><span class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.accounts.iqDeclarationSources.' + item.source) }}</span> {{ item.values.join(', ') }}</span>
                         </template>
-                        <span v-else class="wrap-anywhere text-gray-900 dark:text-gray-100">{{ attempt.reported_model || '—' }}</span>
+                        <span v-else class="wrap-anywhere text-gray-900 dark:text-fg-primary">{{ attempt.reported_model || '—' }}</span>
                         <span v-if="attempt.model_class" class="badge" :class="classBadge(attempt)" data-testid="iq-model-class">{{ classLabel(attempt.model_class) }}</span>
                         <span v-if="attempt.diagnostic?.model_identity?.flags?.includes('source_disagreement')" class="badge badge-warning">{{ t('admin.accounts.iqSourceDisagreement') }}</span>
                       </dd>
@@ -142,7 +142,7 @@
                     <dl class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-xs">
                       <template v-for="row in technicalRows(attempt)" :key="row.key">
                         <dt class="text-gray-500 dark:text-dark-400">{{ row.label }}</dt>
-                        <dd class="break-words tabular-nums text-gray-900 dark:text-gray-100" :class="row.key === 'request_id' && 'select-all wrap-anywhere font-mono'" :data-testid="'iq-tech-' + row.key">{{ row.value }}</dd>
+                        <dd class="break-words tabular-nums text-gray-900 dark:text-fg-primary" :class="row.key === 'request_id' && 'select-all wrap-anywhere font-mono'" :data-testid="'iq-tech-' + row.key">{{ row.value }}</dd>
                       </template>
                     </dl>
                   </details>

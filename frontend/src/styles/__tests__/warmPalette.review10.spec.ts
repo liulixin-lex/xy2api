@@ -70,12 +70,14 @@ const isAmberOrYellow = (h: string) => {
 }
 
 describe.each(Object.entries(themes))('%s theme', (name, css) => {
-  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .016 in light, .02 in dark): no beige, no brown', () => {
+  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .016 in light, .026 in dark): no beige, no brown', () => {
     // Round 11 (C2) replaces round 10's warm neutrals (hue 45–90): the reference look is white on a faint cool grey;
     // C3 gives the dark theme the cool charcoal of reference three (chroma about .015 at hue 262).
     for (const t of [...SURFACES, ...INKS]) {
       const [, C, H] = oklch(hex(css, t))
-      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.02 : 0.016)
+      // round 12 (A2): the dark steps lean a touch toward upstream sub2api's slate (its dark-950 / 900 carry chroma .04);
+      // .026 keeps them a clean blue-black, never its deep navy
+      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.026 : 0.016)
       if (C >= 0.003) {
         expect(H, t).toBeGreaterThanOrEqual(230)
         expect(H, t).toBeLessThanOrEqual(290)
@@ -179,7 +181,7 @@ describe('dark theme', () => {
     expect(ladder[4]).toBeLessThanOrEqual(0.26)
     for (const t of SURFACES) {
       const [, c, h] = oklch(hex(themes.dark, t))
-      expect(c, t).toBeLessThanOrEqual(0.02)
+      expect(c, t).toBeLessThanOrEqual(0.026)
       expect(h, t).toBeGreaterThanOrEqual(245)
       expect(h, t).toBeLessThanOrEqual(275)
     }
@@ -192,7 +194,7 @@ describe('light theme (round 11, C2)', () => {
     expect(hex(themes.light, '--surface-base').toLowerCase()).toBe('#ffffff')
     const [L, C, H] = oklch(hex(themes.light, '--surface-recessed'))
     expect(L).toBeGreaterThanOrEqual(0.965)
-    expect(L).toBeLessThanOrEqual(0.98)
+    expect(L).toBeLessThanOrEqual(0.986) // round 12 (A2): upstream sub2api's gray-50 page is L .985
     expect(C).toBeLessThanOrEqual(0.008)
     expect(H).toBeGreaterThanOrEqual(230)
     expect(H).toBeLessThanOrEqual(270)

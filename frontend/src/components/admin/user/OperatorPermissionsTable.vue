@@ -1,6 +1,6 @@
 <template>
   <div class="border border-[color:var(--line)]" data-test="operator-permissions-table">
-    <div class="border-b border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-900 dark:border-dark-600 dark:text-white">
+    <div class="border-b border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-900 dark:border-dark-600 dark:text-fg-primary">
       {{ t('admin.operatorAccess.title') }}
     </div>
     <table class="w-full text-sm">
@@ -17,7 +17,7 @@
         class="border-t border-gray-100 dark:border-dark-700"
       >
         <tr :data-test="`operator-module-row-${moduleId}`">
-          <td class="px-3 py-0.5 text-gray-900 dark:text-gray-100">{{ t(`admin.operatorAccess.modules.${moduleId}`) }}</td>
+          <td class="px-3 py-0.5 text-gray-900 dark:text-fg-primary">{{ t(`admin.operatorAccess.modules.${moduleId}`) }}</td>
           <td class="px-2 py-0.5 text-center">
             <input
               type="checkbox"
@@ -58,7 +58,7 @@
                 @change="onFlagChange(MODULE_FLAGS[moduleId]!.flag, ($event.target as HTMLInputElement).checked)"
               />
               <span>
-                <span class="font-medium text-gray-900 dark:text-gray-100">{{ t(`admin.operatorAccess.flags.${MODULE_FLAGS[moduleId]!.key}.label`) }}</span>
+                <span class="font-medium text-gray-900 dark:text-fg-primary">{{ t(`admin.operatorAccess.flags.${MODULE_FLAGS[moduleId]!.key}.label`) }}</span>
                 <span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400" data-test="operator-flag-hint">
                   {{ t(`admin.operatorAccess.flags.${MODULE_FLAGS[moduleId]!.key}.hint`) }}
                 </span>
@@ -79,7 +79,7 @@
                 @change="onFlagChange('data.export', ($event.target as HTMLInputElement).checked)"
               />
               <span>
-                <span class="font-medium text-gray-900 dark:text-gray-100">{{ t('admin.operatorAccess.flags.dataExport.label') }}</span>
+                <span class="font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.operatorAccess.flags.dataExport.label') }}</span>
                 <span class="mt-0.5 block text-xs text-gray-500 dark:text-gray-400" data-test="operator-flag-hint">
                   {{ t('admin.operatorAccess.flags.dataExport.hint') }}
                 </span>

@@ -27,7 +27,7 @@
               :data-test="`ccs-client-${option.value}`"
             />
             <Icon :name="option.icon" size="lg" class="text-gray-600 dark:text-gray-400" />
-            <span class="text-sm font-medium text-gray-900 dark:text-white">{{ option.label }}</span>
+            <span class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ option.label }}</span>
             <span class="text-xs text-gray-500 dark:text-gray-400">{{ option.description }}</span>
           </label>
         </div>
@@ -35,9 +35,9 @@
 
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded bg-gray-50 px-4 py-3 text-sm dark:bg-dark-700/50">
         <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.ccsImport.app') }}</dt>
-        <dd class="font-medium text-gray-900 dark:text-white" data-test="ccs-app">{{ appLabel }}</dd>
+        <dd class="font-medium text-gray-900 dark:text-fg-primary" data-test="ccs-app">{{ appLabel }}</dd>
         <dt class="text-gray-500 dark:text-gray-400">{{ t('keys.ccsImport.apiKey') }}</dt>
-        <dd class="font-mono text-gray-900 dark:text-white">{{ maskedKey }}</dd>
+        <dd class="font-mono text-gray-900 dark:text-fg-primary">{{ maskedKey }}</dd>
       </dl>
 
       <div>

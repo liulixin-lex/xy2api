@@ -1,7 +1,7 @@
 <template>
   <fieldset class="space-y-4 border-t border-gray-200 pt-5 dark:border-dark-600" data-testid="iq-settings">
     <div>
-      <p class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ t('admin.accounts.iqCheck') }}</p>
+      <p class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.iqCheck') }}</p>
       <p class="input-hint">{{ t(bulk ? 'admin.accounts.iqBulkHint' : 'admin.accounts.iqTargetsHint') }}</p>
     </div>
 
@@ -20,7 +20,7 @@
           <div class="grid grid-cols-2 items-center gap-3" :class="gridClass">
             <div class="col-span-2 min-w-0 sm:col-span-1">
               <Select v-if="row.isNew" :id="`${uid}-${row.key}-model`" :model-value="row.model" :options="modelOptions(row.model)" searchable creatable :creatable-prefix="t('admin.accounts.iqUseCustom')" :search-placeholder="t('admin.accounts.iqModelSearch')" :placeholder="t('admin.accounts.iqModelSearch')" :aria-label="t('admin.accounts.iqModel')" :loading="catalogLoading" :error="!!rowError(row)" @update:model-value="row.model = String($event ?? '').trim()" />
-              <span v-else class="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100" :title="row.model">{{ row.model }}</span>
+              <span v-else class="block text-sm font-medium text-gray-900 [overflow-wrap:anywhere] dark:text-fg-primary" :title="row.model">{{ row.model }}</span>
             </div>
             <div>
               <Select v-if="bulk" :model-value="row.enabled === null ? '' : row.enabled ? 'on' : 'off'" :options="bulkEnabledOptions" :aria-label="`${row.model || t('admin.accounts.iqModel')} ${t('admin.accounts.iqEnabled')}`" @update:model-value="row.enabled = $event === '' ? null : $event === 'on'" />

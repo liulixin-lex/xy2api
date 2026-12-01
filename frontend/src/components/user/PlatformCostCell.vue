@@ -2,11 +2,11 @@
   <div v-if="usage" class="text-sm">
     <div class="flex items-center gap-1.5">
       <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.today') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-white" v-tip="exactMoneyTip(usage.today_actual_cost)">{{ formatCompactMoney(usage.today_actual_cost) }}</span>
+      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(usage.today_actual_cost)">{{ formatCompactMoney(usage.today_actual_cost) }}</span>
     </div>
     <div class="mt-0.5 flex items-center gap-1.5">
       <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.total') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-white" v-tip="exactMoneyTip(usage.total_actual_cost)">{{ formatCompactMoney(usage.total_actual_cost) }}</span>
+      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(usage.total_actual_cost)">{{ formatCompactMoney(usage.total_actual_cost) }}</span>
     </div>
   </div>
   <span v-else class="text-sm text-gray-400 dark:text-gray-500">—</span>

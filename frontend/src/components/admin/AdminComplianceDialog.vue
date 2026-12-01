@@ -30,7 +30,7 @@
             <p class="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-dark-400">
               {{ t('adminCompliance.version') }}
             </p>
-            <p class="mt-1 wrap-anywhere font-mono text-gray-900 dark:text-white">
+            <p class="mt-1 wrap-anywhere font-mono text-gray-900 dark:text-fg-primary">
               {{ complianceStore.status?.version || 'v2026.06.10' }}
             </p>
           </div>
@@ -50,7 +50,7 @@
       </div>
 
       <div class="space-y-3">
-        <label for="admin-compliance-phrase" class="block text-sm font-semibold text-gray-900 dark:text-white">
+        <label for="admin-compliance-phrase" class="block text-sm font-semibold text-gray-900 dark:text-fg-primary">
           {{ t('adminCompliance.inputLabel') }}
         </label>
         <div class="rounded-lg bg-gray-100 px-3 py-2 font-mono text-sm text-gray-900 dark:bg-dark-800 dark:text-dark-100">
@@ -193,11 +193,11 @@ async function logout(): Promise<void> {
 }
 
 .legal-document-content :deep(h1) {
-  @apply mb-4 text-2xl font-bold text-gray-950 dark:text-white;
+  @apply mb-4 text-2xl font-bold text-gray-950 dark:text-fg-primary;
 }
 
 .legal-document-content :deep(h2) {
-  @apply mb-3 mt-6 text-xl font-semibold text-gray-900 dark:text-white;
+  @apply mb-3 mt-6 text-xl font-semibold text-gray-900 dark:text-fg-primary;
 }
 
 .legal-document-content :deep(p) {
@@ -222,6 +222,6 @@ async function logout(): Promise<void> {
 }
 
 .legal-document-content :deep(strong) {
-  @apply font-semibold text-gray-950 dark:text-white;
+  @apply font-semibold text-gray-950 dark:text-fg-primary;
 }
 </style>
