@@ -183,9 +183,10 @@ const shownPills = computed(() =>
   split.value.shown.map((group) => {
     const text = groupPillText(group)
     const state = stateOf(group)
-    // Without a dot the pill takes its platform's wash and ink (as GroupAliasPill); with one it stays neutral, the dot
-    // its colour (round 10).
-    return { group, text, latin: isLatinPillText(text), state, pf: state ? undefined : group.platform || undefined }
+    // The pill takes its platform's wash, ink and hairline, as every group capsule (round 13, as upstream: a group is
+    // its platform's colour); a dot at its left keeps the group's scheduling state (round 10: the pill was neutral
+    // beside a dot).
+    return { group, text, latin: isLatinPillText(text), state, pf: group.platform || undefined }
   })
 )
 const rest = computed(() => split.value.rest)
@@ -456,9 +457,11 @@ function moreTip(): TipCard {
 .pill__text--latin {
   font-size: var(--fs-micro);
 }
+/* A group: a capsule in its platform's colour (styles/capsule.css: the wash, the ink and a hairline of it) */
 .pill[data-pf] {
   background: var(--pf-fill);
   color: var(--pf-ink);
+  box-shadow: inset 0 0 0 1px var(--pf-line);
 }
 .pill__dot:focus-visible,
 .pill__text:focus-visible {
@@ -474,6 +477,12 @@ function moreTip(): TipCard {
   }
   .pill__text:hover:not(:disabled) {
     background: var(--color-bg-pill-hover);
+  }
+  /* A platform pill deepens its own wash under the pointer (review 13 #2: the neutral hover step is opaque and drew a
+     grey block over the platform's tint, under the dot too) */
+  .pill[data-pf] .pill__dot:hover,
+  .pill[data-pf] .pill__text:hover:not(:disabled) {
+    background: var(--pf-sel);
   }
 }
 .pill--nodot .pill__text {

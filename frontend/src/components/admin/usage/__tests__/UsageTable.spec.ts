@@ -182,11 +182,55 @@ describe('admin UsageTable tooltip', () => {
     const policyText = /usage\.anthropicCacheTTL\.(?!unknownDetail|partialDetail)/
     expect(wrapper.text()).not.toMatch(policyText)
     for (const id of ['applied', 'off', 'history']) {
-      await wrapper.get(`[data-request-id="${id}"]`).get('.group.relative').trigger('mouseenter')
+      await wrapper.get(`[data-request-id="${id}"]`).get('.hint-host.relative').trigger('mouseenter')
       expect(wrapper.text()).not.toMatch(policyText)
     }
-    await wrapper.get('[data-request-id="off"]').get('.group.relative').trigger('mouseenter')
+    await wrapper.get('[data-request-id="off"]').get('.hint-host.relative').trigger('mouseenter')
     expect(wrapper.text()).toContain('usage.anthropicCacheTTL.unknownDetail')
+  })
+
+  // Review 6 (Astra, round 13): the Token breakdown's ⓘ was a div driven by the pointer only. It is a button now, as the
+  // cost's beside it: the keyboard reaches it, focus shows the tip (named by aria-describedby), Escape and blur close
+  // it, and a click (or Enter) keeps it shown without opening the row.
+  it('reaches the Token breakdown by keyboard: focus shows it, Escape and blur hide it, a click does not open the row', async () => {
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', request_id: 'kb', input_tokens: 1234, output_tokens: 56 }
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], loading: false, columns: [] },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
+      attachTo: document.body,
+    })
+    const tip = wrapper.get('[data-testid="usage-token-tip"]')
+    expect(tip.element.tagName).toBe('BUTTON')
+    expect(tip.attributes('type')).toBe('button')
+    expect(tip.attributes('aria-label')).toBe('usage.tokenDetails')
+    expect(tip.attributes('tabindex')).toBeUndefined()
+    expect(tip.classes()).toEqual(expect.arrayContaining(['hint-host', 'focus-visible:ring-2']))
+    const bubble = () => wrapper.find('[role="tooltip"]')
+    expect(bubble().exists()).toBe(false)
+
+    ;(tip.element as HTMLButtonElement).focus()
+    await nextTick()
+    expect(document.activeElement).toBe(tip.element)
+    expect(bubble().exists()).toBe(true)
+    expect(bubble().text()).toContain('1,234')
+    expect(tip.attributes('aria-describedby')).toBe(bubble().attributes('id'))
+
+    await tip.trigger('keydown', { key: 'Escape' })
+    expect(bubble().exists()).toBe(false)
+    expect(tip.attributes('aria-describedby')).toBeUndefined()
+
+    await tip.trigger('focus')
+    expect(bubble().exists()).toBe(true)
+    ;(tip.element as HTMLButtonElement).blur()
+    await nextTick()
+    expect(bubble().exists()).toBe(false)
+
+    const rowClick = vi.fn()
+    wrapper.get('[data-request-id="kb"]').element.addEventListener('click', rowClick)
+    await tip.trigger('click')
+    expect(bubble().exists()).toBe(true)
+    expect(rowClick).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it('shows the billing adjustment badge without a hover explanation', () => {
@@ -355,7 +399,7 @@ describe('admin UsageTable tooltip', () => {
       props: { data: [{ ...baseImageRow, rate_multiplier: rate }], loading: false, columns: [] },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const triggers = wrapper.findAll('.group.relative')
+    const triggers = wrapper.findAll('.hint-host.relative')
     await triggers[triggers.length - 1].trigger('mouseenter')
     const rateLabel = wrapper.get('.fixed').findAll('span').find(span => span.text() === 'Rate')!
     expect(rateLabel.element.parentElement?.textContent).toContain(expected)
@@ -432,7 +476,7 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    const tooltipTriggers = wrapper.findAll('.group.relative')
+    const tooltipTriggers = wrapper.findAll('.hint-host.relative')
     await tooltipTriggers[tooltipTriggers.length - 1].trigger('mouseenter')
     await nextTick()
 
@@ -473,7 +517,7 @@ describe('admin UsageTable tooltip', () => {
       props: { data: [row], loading: false, columns: [] },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const triggers = wrapper.findAll('.group.relative')
+    const triggers = wrapper.findAll('.hint-host.relative')
     await triggers[triggers.length - 1].trigger('mouseenter')
     const amounts = wrapper.get('.fixed').findAll('span').map(span => span.text())
     expect(amounts).toEqual(expect.arrayContaining([
@@ -494,7 +538,7 @@ describe('admin UsageTable tooltip', () => {
       },
       global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
     })
-    const triggers = wrapper.findAll('.group.relative')
+    const triggers = wrapper.findAll('.hint-host.relative')
     await triggers[triggers.length - 1].trigger('mouseenter')
     const amounts = wrapper.get('.fixed').findAll('span').map(span => span.text()).filter(text => text.startsWith('$'))
     expect(amounts).toEqual(['$0.000000', '$0.000000', '$0.000000', '$0.000000'])
@@ -725,7 +769,7 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    await wrapper.find('.group.relative').trigger('mouseenter')
+    await wrapper.find('.hint-host.relative').trigger('mouseenter')
     await nextTick()
 
     const text = wrapper.text()
@@ -768,7 +812,7 @@ describe('admin UsageTable tooltip', () => {
       },
     })
 
-    await wrapper.find('.group.relative').trigger('mouseenter')
+    await wrapper.find('.hint-host.relative').trigger('mouseenter')
     await nextTick()
 
     const text = wrapper.text()
@@ -1108,22 +1152,22 @@ describe('admin usage latency: the user wait first', () => {
     const wrapper = mountLatency({ showEndToEnd: true })
     const e2e = wrapper.get('[data-testid="usage-latency-e2e"]')
     expect(e2e.text()).toBe('51.00s')
-    expect(e2e.classes()).toContain('text-gray-500')
-    expect(e2e.classes().some((c) => /(emerald|amber|orange|red)-/.test(c))).toBe(false)
+    expect(e2e.classes()).toContain('tx-3')
+    expect(e2e.classes().some((c) => /--lat-/.test(c))).toBe(false)
     const last = wrapper.get('[data-testid="usage-latency-last-attempt"]')
     expect(last.text()).toBe('800ms')
-    expect(last.classes()).toContain('text-emerald-600')
-    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-amber-600')
+    expect(last.classes()).toContain('text-(--lat-good)')
+    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-(--lat-warn)')
     expect(parts(wrapper)).toEqual(['usage.latencyWaitShort', '51.00s', 'usage.latencyFirstToken', '800ms', 'usage.duration', '1m 10s'])
     expect(cell(wrapper).text()).not.toContain('usage.latencyLastAttempt')
     const labels = cell(wrapper).findAll('[data-testid="usage-latency-cell"] > div > span:nth-child(odd)')
     expect(labels.map((l) => l.attributes('title'))).toEqual(['usage.latencyEndToEndHint', 'usage.latencyLastAttemptHint', 'usage.latencyLastAttemptDurationHint'])
-    expect(wrapper.get('span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-emerald-500', 'to-amber-400']))
+    expect(wrapper.get('span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-(--lat-good-bar)', 'to-(--lat-warn-bar)']))
   })
 
   it.each([
-    [800, ['from-emerald-500', 'to-gray-400']],
-    [null, ['bg-gray-400']],
+    [800, ['from-(--lat-good-bar)', 'to-(--lat-none-bar)']],
+    [null, ['bg-(--lat-none-bar)']],
   ] as const)('shows missing duration in neutral colors with first-token value %s', async (firstTokenMs, expectedBar) => {
     const wrapper = mountLatency({ showEndToEnd: true }, [{ ...row, first_token_ms: firstTokenMs, duration_ms: null }])
     expect(wrapper.get('span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining([...expectedBar]))
@@ -1131,7 +1175,7 @@ describe('admin usage latency: the user wait first', () => {
     const duration = detail.get('[data-testid="usage-detail-duration"]')
     expect(duration.element.previousElementSibling?.textContent).toBe('usage.latencyLastAttemptDuration')
     expect(duration.text()).toBe('—')
-    expect(duration.classes()).toContain('text-gray-400')
+    expect(duration.classes()).toContain('tx-empty')
   })
 
   // Review item 9: each value stands on its own; a missing one is unknown, never filled from the other. The row and the
@@ -1159,7 +1203,7 @@ describe('admin usage latency: the user wait first', () => {
         }
       }
     }
-    if (!expected.last) expect(wrapper.get('span[aria-hidden="true"]').classes()).toContain('bg-amber-400')
+    if (!expected.last) expect(wrapper.get('span[aria-hidden="true"]').classes()).toContain('bg-(--lat-warn-bar)')
     expect(detail.get('[data-testid="usage-detail-duration"]').text()).toBe('1m 10s')
   })
 
@@ -1197,8 +1241,8 @@ describe('admin usage latency: the user wait first', () => {
     const wrapper = mountLatency({ showTokenSpeed: true })
     expect(wrapper.find('[data-testid="usage-latency-e2e"]').exists()).toBe(false)
     expect(parts(wrapper)).toEqual(['usage.latencyFirstToken', '800ms', 'usage.latencyDuration', '1m 10s', 'Avg TPS', '—'])
-    expect(wrapper.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-emerald-600')
-    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-amber-600')
+    expect(wrapper.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-(--lat-good)')
+    expect(wrapper.get('[data-testid="usage-latency-duration"]').classes()).toContain('text-(--lat-warn)')
     expect(cell(wrapper).find('[title]').exists()).toBe(false)
     const detail = await openDetail(wrapper)
     expect(detail.find('[data-testid="usage-detail-e2e"]').exists()).toBe(false)

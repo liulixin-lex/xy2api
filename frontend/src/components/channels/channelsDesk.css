@@ -1,7 +1,8 @@
 /*
  * 可用渠道 (batch 4 · 4D): the channels table on the list page's paper. One block per channel (its name and
- * description once), one row per platform; groups and models as quiet chips; the model's pricing in a popover on the
- * popover material. No platform colours: the platform reads by its icon and name.
+ * description once), one row per platform; the model's pricing in a popover on the popover material.
+ * Round 13 (P, the owner: "给这些胶囊着色"): as upstream, the platform, its groups and its models are capsules in the
+ * platform's colour (styles/capsule.css, data-pf), so a row reads as one platform at a glance.
  */
 .ac-table {
   border-collapse: collapse;
@@ -57,20 +58,21 @@
   font-size: var(--fs-ui);
   text-align: center;
 }
+/* The platform: a capsule in its colour (upstream: a bordered badge), its icon and its name as the other pages write it
+   ("OpenCode", "Command Code"; round 13: the uppercase key, ANTIGRAVITY or OPENCODE_GO, ran past the 140px column). A
+   two-word name may wrap inside the capsule rather than run past it. */
 .ac-platform {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-1);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  white-space: nowrap;
+  gap: 5px;
+  max-width: 100%;
+  padding: 1px 7px;
+  font-size: var(--fs-micro);
 }
-/* The platform in its identity colour (round 10), as on the group badges beside it. */
-.ac-platform[data-pf] {
-  color: var(--pf-ink);
+/* A name with no space (a platform the catalogue does not know shows its raw key) breaks anywhere rather than run past
+   the capsule or be cut by the phone card (review 13 #5) */
+.ac-platform__n {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ac-groups {
   display: flex;
@@ -119,32 +121,16 @@
   gap: 4px 6px;
 }
 
-/* A model: a quiet control (2px corner, a hairline), its name whole in the code face */
+/* A model: a capsule in its platform's colour (.capsule.capsule--code), its name whole in the code face; a hover or the keyboard
+   deepens the wash while its pricing shows. */
 .ac-chip {
-  display: inline-flex;
   max-width: 100%;
-  align-items: center;
-  gap: 4px;
   min-height: 24px;
   padding: 2px 8px;
-  border-radius: var(--r-ctl);
-  background: var(--surface-base);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--ink-1);
   cursor: help;
-  font-family: var(--tp-code, var(--font-mono));
-  font-size: var(--fs-micro);
   line-height: 1.4;
+  white-space: normal;
   overflow-wrap: anywhere;
-  transition: background-color var(--motion-fast) var(--ease-out);
-}
-.ac-chip:hover,
-.ac-chip:focus-visible {
-  background: var(--surface-hover);
-}
-.ac-chip:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
 }
 .ac-chip__plat {
   padding: 0 4px;

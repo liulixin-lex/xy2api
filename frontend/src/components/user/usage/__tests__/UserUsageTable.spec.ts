@@ -67,8 +67,8 @@ describe('UsageTable original cells on the user page', () => {
     const w = mountTable()
     const grid = w.get('[data-testid="usage-latency-cell"] > div')
     expect(grid.findAll(':scope > span').map((s) => s.text())).toEqual(['usage.latencyFirstToken', '420ms', 'usage.latencyDuration', '3.11s'])
-    expect(w.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-emerald-600')
-    expect(w.get('[data-testid="usage-latency-cell"] > span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-emerald-500', 'to-emerald-500']))
+    expect(w.get('[data-testid="usage-latency-first-token"]').classes()).toContain('text-(--lat-good)')
+    expect(w.get('[data-testid="usage-latency-cell"] > span[aria-hidden="true"]').classes()).toEqual(expect.arrayContaining(['from-(--lat-good-bar)', 'to-(--lat-good-bar)']))
   })
 
   it('writes the input and output on one line and the charge in green, with no account cost', () => {

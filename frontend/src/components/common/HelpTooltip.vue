@@ -109,7 +109,7 @@ onBeforeUnmount(() => {
     <!-- Trigger Icon -->
     <slot name="trigger">
       <svg
-        class="h-4 w-4 cursor-help text-gray-400 transition-colors hover:text-primary-600 dark:text-gray-500 dark:hover:text-primary-400"
+        class="hint-mark h-4 w-4 cursor-help"
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"

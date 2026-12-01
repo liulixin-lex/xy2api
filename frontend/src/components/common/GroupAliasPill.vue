@@ -1,5 +1,5 @@
 <template>
-  <span class="alias-pill" :class="{ 'alias-pill--latin': latin, 'alias-pill--dot': tone }" :data-pf="tone ? undefined : group.platform || undefined" aria-hidden="true">
+  <span class="alias-pill" :class="{ 'alias-pill--latin': latin, 'alias-pill--dot': tone }" :data-pf="group.platform || undefined" aria-hidden="true">
     <span v-if="tone" class="alias-pill__dot"><StatusDot :tone="tone" /></span>
     <span class="alias-pill__text">{{ text }}</span>
   </span>
@@ -10,8 +10,8 @@
  * A group's alias as a static pill (the quality panel's groups table, the group picker, the groups page): the same
  * width, background and text rules as the pills of the accounts page's groups column, without hit zones. With `tone`
  * it carries a status dot the way those pills do (the alias preview of the groups page's form). Text that does not
- * fit is cut inside the pill. Without a dot, a group that names its platform takes the platform's wash and ink
- * (data-pf, theme/accents.css); with a dot the pill stays neutral, so the dot is its only colour.
+ * fit is cut inside the pill. A group that names its platform takes the platform's wash, ink and hairline (data-pf,
+ * theme/accents.css; round 13: a dot or not, as the accounts page's pills).
  */
 import { computed } from 'vue'
 import { groupPillText, isLatinPillText } from '@/utils/groupAlias'
@@ -39,6 +39,7 @@ const latin = computed(() => isLatinPillText(text.value))
 .alias-pill[data-pf] {
   background: var(--pf-fill);
   color: var(--pf-ink);
+  box-shadow: inset 0 0 0 1px var(--pf-line);
 }
 .alias-pill__text {
   flex: 1;

@@ -139,6 +139,8 @@ function tipCard(): TipCard {
   border-radius: var(--r-round);
   background: var(--ok-soft);
   color: var(--ok-ink);
+  /* round 13: the capsules' hairline in the verdict's colour (styles/capsule.css) */
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--iq-mark, var(--ok)) var(--cap-line-mix), transparent);
   font-size: var(--fs-micro);
   white-space: nowrap;
 }
@@ -159,6 +161,7 @@ function tipCard(): TipCard {
   color: var(--ink-1);
 }
 .iq-pill[data-tone='err'] {
+  --iq-mark: var(--err);
   background: var(--err-soft);
   color: var(--err-ink);
 }
@@ -166,6 +169,7 @@ function tipCard(): TipCard {
   background: var(--err);
 }
 .iq-pill[data-tone='warn'] {
+  --iq-mark: var(--warn);
   background: var(--warn-soft);
   color: var(--warn-ink);
 }

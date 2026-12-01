@@ -115,7 +115,9 @@ describe('usage records: the user\'s table and the admin\'s', () => {
     const user = table('user')
     const admin = table('admin')
     expect(cats(user, '.cat-tag')).toEqual(cats(admin, '.cat-tag'))
-    expect(cats(user, '[data-testid="request-type-badge"]')).toEqual(['1', '2', undefined, '7'])
+    // round 13: a live request is the light teal; green is the usual billing mode's, in the column beside
+    expect(cats(user, '[data-testid="request-type-badge"]')).toEqual(['1', '2', undefined, '3'])
+    expect(cats(user, '[data-testid="usage-billing-mode"]')).toEqual(['7', '6', '4', '8'])
   })
 })
 

@@ -151,12 +151,12 @@
 .uq-wf__t small { font-size: var(--fs-micro); color: var(--ink-3); }
 .uq-mix { display: flex; gap: 2px; height: 8px; margin: 2px 0 0; }
 .uq-mix__s { flex-basis: 0; min-width: 2px; }
-/* The four Token kinds in the list's own colours (UsageTable's icons): input green, output violet, cache write amber,
-   cache read sky, from the shared palette. */
-.uq-mix__s.is-in, .uq-key.is-in { background: var(--color-emerald-500); }
-.uq-mix__s.is-out, .uq-key.is-out { background: var(--color-violet-500); }
-.uq-mix__s.is-cw, .uq-key.is-cw { background: var(--color-amber-500); }
-.uq-mix__s.is-cr, .uq-key.is-cr { background: var(--color-sky-500); }
+/* The four Token kinds in the list's own colours (UsageTable's marks, styles/inkTiers.css): input green, output blue,
+   cache write coral, cache read the cache violet. */
+.uq-mix__s.is-in, .uq-key.is-in { background: var(--tok-in); }
+.uq-mix__s.is-out, .uq-key.is-out { background: var(--tok-out); }
+.uq-mix__s.is-cw, .uq-key.is-cw { background: var(--tok-cw); }
+.uq-mix__s.is-cr, .uq-key.is-cr { background: var(--tok-cache); }
 .uq-key { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: 0; }
 .uq-ids { display: flex; flex-direction: column; }
 .uq-id { display: grid; grid-template-columns: 104px minmax(0, 1fr) 40px; align-items: center; column-gap: 12px; min-height: 40px; border-top: 1px solid var(--line); font-size: var(--fs-small); }
@@ -222,6 +222,8 @@
 .uq-legacy { margin-top: 12px; font-size: var(--fs-small); line-height: 1.6; color: var(--ink-2); }
 .uq-legacy :where(*) { font-size: inherit !important; }
 .uq-legacy :where(dt, .text-gray-500, .text-gray-400) { color: var(--ink-3); }
-.uq-legacy :where(dd, .text-gray-900, .text-white) { color: var(--ink-1); }
+/* Round 13: a latency figure keeps its band's colour here too (utils/latencyHealth.ts, the list's own cell); before, this
+   rule turned it to ink and the drawer lost the band the list shows */
+.uq-legacy :where(dd, .text-gray-900, .text-white):not([class*="(--lat-"]) { color: var(--ink-1); }
 .uq-legacy + .uq-legacy { border-top: 1px solid var(--line); padding-top: 10px; }
 .uq-legacy .uq-link-btn { display: inline-block; margin-top: 8px; }

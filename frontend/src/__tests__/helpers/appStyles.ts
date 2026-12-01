@@ -1,6 +1,6 @@
 /**
  * The app's real styles in a jsdom test (review 9, suggestion 1): a mounted component is styled by the same CSS the
- * app ships — Tailwind's compiler over the real entry files (theme, tokens, style.css with its @config, status.css)
+ * app ships — Tailwind's compiler over the real entry files (theme, tokens, style.css with its @config, status.css, capsule.css)
  * for the classes the DOM uses, plus the component's own <style> blocks compiled the way Vite compiles them (scoped
  * with the component's id) — so a test reads the final colour of a real cell from getComputedStyle (jsdom resolves the
  * cascade: layers, specificity, inheritance and var()), and measures its contrast.
@@ -17,7 +17,7 @@ import { compileStyle, parse } from 'vue/compiler-sfc'
 const SRC = resolve(process.cwd(), 'src')
 const NODE_MODULES = resolve(process.cwd(), 'node_modules')
 /** main.ts's global CSS, in its order. */
-const ENTRY = ['styles/theme/index.css', 'styles/tokens.css', 'style.css', 'styles/motion.css', 'styles/schedQuality.css', 'styles/status.css']
+const ENTRY = ['styles/theme/index.css', 'styles/tokens.css', 'style.css', 'styles/motion.css', 'styles/schedQuality.css', 'styles/status.css', 'styles/inkTiers.css', 'styles/capsule.css']
 /** index.html's switches on <html>. */
 const HTML_ATTRS = { palette: 'graphite', material: 'halo', type: 'sage-type', fx: 'liquid geometry space typeset curve', motion: 'full', transparency: 'full' }
 

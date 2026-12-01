@@ -64,21 +64,14 @@ const { t } = useI18n()
 .tparts__b.is-hit[aria-pressed='true'] {
   box-shadow: inset 0 -2px 0 var(--m-cache);
 }
-/* Each part's hue (UsageTable's Token cell): input green, output violet, cache read sky, cache write amber; shown on the
-   pressed part's figure only (below). The labels stay ink. */
-.tparts__b[data-part='input'] { --tp-ink: var(--color-emerald-600); }
-.tparts__b[data-part='output'] { --tp-ink: var(--color-violet-600); }
+/* Each part's hue, the usage list's Token marks (styles/inkTiers.css, both themes): input green, output blue, cache
+   read and the hit rate the cache violet, cache write coral; shown on the pressed part's figure only (below). The
+   labels stay ink. */
+.tparts__b[data-part='input'] { --tp-ink: var(--tok-in-ink); }
+.tparts__b[data-part='output'] { --tp-ink: var(--tok-out-ink); }
 .tparts__b[data-part='cache_read'],
-.tparts__b[data-part='hit_rate'] { --tp-ink: var(--color-sky-600); }
-.tparts__b[data-part='cache_write'] { --tp-ink: var(--color-amber-600); }
-/* The dark theme is the .dark class on <html> (useAppearance; Tailwind's dark variant is :is(.dark *)). A plain
-   descendant selector: scoped CSS marks only the button, and .dark stays the ancestor (:global(.dark) would compile to
-   .dark alone, which the button's own light value outweighs; review 9 #6). */
-.dark .tparts__b[data-part='input'] { --tp-ink: var(--color-emerald-400); }
-.dark .tparts__b[data-part='output'] { --tp-ink: var(--color-violet-400); }
-.dark .tparts__b[data-part='cache_read'],
-.dark .tparts__b[data-part='hit_rate'] { --tp-ink: var(--color-sky-400); }
-.dark .tparts__b[data-part='cache_write'] { --tp-ink: var(--color-amber-400); }
+.tparts__b[data-part='hit_rate'] { --tp-ink: var(--tok-cache-ink); }
+.tparts__b[data-part='cache_write'] { --tp-ink: var(--tok-cw-ink); }
 /* Round 11 D1 (the lead's C2): only the part the chart draws shows its hue, as a KPI band has one coloured figure; the
    others read in ink, and so does the hit rate (a ratio, not a Token part) even while pressed. */
 .tparts__b b {

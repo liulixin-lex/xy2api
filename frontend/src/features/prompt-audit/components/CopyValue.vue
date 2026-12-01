@@ -78,7 +78,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   border: 0;
   border-radius: var(--r-ctl);
   background: transparent;
-  color: var(--ink-4);
+  color: var(--hint);
   vertical-align: -4px;
   cursor: pointer;
 }
@@ -93,8 +93,8 @@ onBeforeUnmount(() => clearTimeout(timer))
   height: 12px;
 }
 .pa-copy__btn:hover {
-  background: var(--surface-hover);
-  color: var(--ink-1);
+  background: var(--hint-on-fill);
+  color: var(--hint-on);
 }
 .pa-copy__btn:focus-visible {
   outline: 2px solid var(--focus-ring);

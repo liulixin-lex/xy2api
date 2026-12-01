@@ -7,6 +7,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import AvailableChannelsTable from '../AvailableChannelsTable.vue'
 import type { UserAvailableChannel } from '@/api/channels'
+import { platformLabel } from '@/utils/platformColors'
 
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
@@ -180,7 +181,7 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     const mobile = wrapper.get('[data-testid="mobile-channels"]')
 
     expect(mobile.text()).toContain('Fallback channel')
-    expect(mobile.text()).toContain('openai')
+    expect(mobile.text()).toContain('OpenAI')
     expect(mobile.text()).toContain('No models')
     expect(mobile.findAll('dd')[0].text()).toBe('-')
   })
@@ -197,11 +198,17 @@ describe('AvailableChannelsTable responsive surfaces', () => {
     expect(wrapper.get('[data-testid="mobile-empty"]').text()).toContain('No channels')
   })
 
-  it('names each platform in its identity colour on both surfaces (round 10)', () => {
+  // Round 10: the platform in its identity colour on both surfaces. Round 13: a capsule with the platform's name as the
+  // other pages write it (the uppercase key ran past the column: ANTIGRAVITY, OPENCODE_GO).
+  it('names each platform in its identity colour on both surfaces, by its display name', () => {
     const wrapper = mountTable()
     const tags = wrapper.findAll('.ac-platform')
     expect(tags.length).toBeGreaterThan(0)
-    for (const tag of tags) expect(tag.attributes('data-pf')).toBe(tag.text().trim().toLowerCase())
+    for (const tag of tags) {
+      expect(tag.classes()).toContain('capsule')
+      expect(tag.text().trim()).toBe(platformLabel(tag.attributes('data-pf')!))
+    }
+    expect(tags.map((t) => t.text().trim())).toContain('Anthropic')
   })
 })
 

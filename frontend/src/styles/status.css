@@ -42,6 +42,7 @@
 :is(.st-pill, .ld-state, .pf-state, .set-state) {
   --st-ink: var(--tone-neutral-ink);
   --st-fill: var(--tone-neutral-fill);
+  --st-line: var(--cap-neutral-line);
   --dot-size: 6px;
   display: inline-flex;
   align-items: center;
@@ -59,26 +60,32 @@
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--ok), [data-tone='ok']) {
   --st-ink: var(--tone-ok-ink);
   --st-fill: var(--tone-ok-fill);
+  --st-line: color-mix(in oklab, var(--ok) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--back), [data-tone='warn']) {
   --st-ink: var(--tone-warn-ink);
   --st-fill: var(--tone-warn-fill);
+  --st-line: color-mix(in oklab, var(--warn) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state)[data-tone='slow'] {
   --st-ink: var(--slow-ink);
   --st-fill: var(--slow-soft);
+  --st-line: color-mix(in oklab, var(--slow) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--error), [data-tone='error']) {
   --st-ink: var(--tone-err-ink);
   --st-fill: var(--tone-err-fill);
+  --st-line: color-mix(in oklab, var(--err) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--info), [data-tone='info']) {
   --st-ink: var(--tone-info-ink);
   --st-fill: var(--tone-info-fill);
+  --st-line: color-mix(in oklab, var(--info) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--exempt), [data-tone='exempt']) {
   --st-ink: var(--tone-exempt-ink);
   --st-fill: var(--tone-exempt-fill);
+  --st-line: color-mix(in oklab, var(--color-violet-500) var(--cap-line-mix), transparent);
 }
 
 /* Round 11 D1 (the lead's C4): the pill's wash and ink already name the state; the dot of the same colour inside it said
@@ -116,8 +123,9 @@
  * protocol, a request type, a filter's state. The colour comes from the one map, utils/categoryTone.ts, written as
  * data-cat: 1…8 the general category hues, ok / warn / err the status colours, off the quiet ink. Any element with
  * data-cat gets the tone as --ct (mark), --ct-ink (words) and --ct-soft (wash). Draw a label with
- * components/common/CategoryTag.vue (in a hot table, a span with categoryCat(), no component per row): .cat-tag is the wash and the same hue's ink, the height and type of the status
- * pills beside it; .cat-ink is the word in the hue's ink only, inside a line of text (its size, weight and wrapping
+ * components/common/CategoryTag.vue (in a hot table, a span with categoryCat(), no component per row): .cat-tag is the
+ * capsule (styles/capsule.css: the wash, the same hue's ink and a hairline of it, the height and type of the status
+ * pills beside it); .cat-ink is the word in the hue's ink only, inside a line of text (its size, weight and wrapping
  * stay the line's). Without a tone the tag is neutral and the word keeps the line's ink.
  */
 [data-cat='1'] { --ct: var(--cat-1); --ct-ink: var(--cat-1-ink); --ct-soft: var(--cat-1-soft); }
@@ -133,19 +141,7 @@
 [data-cat='err'] { --ct: var(--err); --ct-ink: var(--err-ink); --ct-soft: var(--err-soft); }
 [data-cat='off'] { --ct: var(--ink-3); }
 
-.cat-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 0 8px;
-  border-radius: var(--r-tag, 4px);
-  background: var(--ct-soft, var(--tone-neutral-fill));
-  color: var(--ct-ink, var(--tone-neutral-ink));
-  font-size: var(--fs-small, 13px);
-  font-weight: var(--fw-medium, 500);
-  line-height: 18px;
-  white-space: nowrap;
-}
+/* .cat-tag, the tag itself (its wash, ink, hairline and size), is a capsule: styles/capsule.css. */
 .cat-ink[data-cat]:not([data-cat='off']) {
   color: var(--ct-ink);
 }

@@ -12,8 +12,8 @@ vi.mock('vue-i18n', async () => ({
 }))
 
 const row = { input_tokens: 1200, output_tokens: 3400, cache_read_tokens: 5600, cache_creation_tokens: 780 } as never
-const RAMP: Record<string, string> = { input: 'emerald', output: 'violet', cache_read: 'sky', hit_rate: 'sky', cache_write: 'amber' }
-const STEP: Record<Theme, number> = { light: 600, dark: 400 }
+// Round 13: the usage list's Token marks (styles/inkTiers.css): input green, output blue, cache read violet, write coral
+const TOKEN: Record<string, string> = { input: '--tok-in-ink', output: '--tok-out-ink', cache_read: '--tok-cache-ink', hit_rate: '--tok-cache-ink', cache_write: '--tok-cw-ink' }
 
 let remove: (() => void) | undefined
 afterEach(() => {
@@ -36,7 +36,7 @@ describe('InsightTokenParts colours (review 9 #6, round 11 D1)', () => {
     w.unmount()
   })
 
-  it.each<Theme>(['light', 'dark'])('%s: the pressed part alone in its ramp\'s step, at least 4.5:1 on the paper; the hit rate in ink', async (theme) => {
+  it.each<Theme>(['light', 'dark'])('%s: the pressed part alone in its Token colour, at least 4.5:1 on the paper; the hit rate in ink', async (theme) => {
     setTheme(theme)
     const w = mount(InsightTokenParts, { props: { row, selected: 'input' }, attachTo: document.body })
     remove = await applyAppStyles({ sfc: [['components/admin/insight/InsightTokenParts.vue', InsightTokenParts]] })
@@ -49,8 +49,8 @@ describe('InsightTokenParts colours (review 9 #6, round 11 D1)', () => {
         const part = button.attributes('data-part')!
         const got = textColor(button.get('b').element)
         if (part === selected && part !== 'hit_rate') {
-          const want = parseColor(root.getPropertyValue(`--color-${RAMP[part]}-${STEP[theme]}`))
-          expect(sameColor(got, want), `${part}: ${got} ≠ ${RAMP[part]}-${STEP[theme]} ${want}`).toBe(true)
+          const want = parseColor(root.getPropertyValue(TOKEN[part]))
+          expect(sameColor(got, want), `${part}: ${got} ≠ ${TOKEN[part]} ${want}`).toBe(true)
           for (const paper of [MEASURED_PAPER[theme], surface]) expect(contrast(got, paper), `${part} on ${paper}`).toBeGreaterThanOrEqual(4.5)
         } else {
           expect(sameColor(got, ink), `${part} with ${selected} pressed: ${got} is not ink`).toBe(true)

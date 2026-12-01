@@ -1,8 +1,11 @@
 <template>
   <div class="relative inline-block">
+    <!-- Round 13 (P): a model takes its platform's colour (upstream SupportedModelChip: platformBadgeClass), a capsule
+         like every other (styles/capsule.css). -->
     <span
       ref="triggerEl"
-      class="ac-chip"
+      class="ac-chip capsule capsule--code capsule--hover"
+      :data-pf="effectivePlatform || undefined"
       @mouseenter="onEnter"
       @mouseleave="onLeave"
       @focusin="onEnter"

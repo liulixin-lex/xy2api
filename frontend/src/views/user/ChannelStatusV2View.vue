@@ -194,7 +194,7 @@
                 <template v-if="isAdmin && (row.details || []).length">
                   <div v-for="(detail, index) in row.details || []" :key="`${row.category}:${index}:${detail.message}`" class="v2-err__detail">
                     <div class="v2-err__meta">
-                      <span class="v2-tag">{{ detail.platform || '-' }}</span>
+                      <span class="v2-tag" :class="{ capsule: detail.platform }" :data-pf="detail.platform || undefined">{{ detail.platform || '-' }}</span>
                       <span class="v2-mono">{{ detail.model || '-' }}</span>
                       <span v-if="detail.status_code">{{ t('channelMonitorV2.errorDetail.http', { code: detail.status_code }) }}</span>
                       <span v-if="detail.upstream_status_code">{{ t('channelMonitorV2.errorDetail.upstream', { code: detail.upstream_status_code }) }}</span>

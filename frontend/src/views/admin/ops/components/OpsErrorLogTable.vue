@@ -57,7 +57,8 @@
         <template #cell-group="{ row }">
           <span
             v-if="row.group_id"
-            class="oel-tag text-xs"
+            class="oel-tag capsule text-xs"
+            :data-pf="row.platform || undefined"
             :title="t('admin.ops.errorLog.id') + ' ' + row.group_id"
           >
             {{ row.group_name || '#' + row.group_id }}
@@ -111,7 +112,7 @@
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span v-if="row.severity" class="hue-tag" :class="severityHue(row.severity)">{{ row.severity }}</span>
             <span class="oel-code text-xs">{{ row.status_code }}</span>
-            <span v-if="row.request_type != null && row.request_type > 0" class="oel-tag text-xs">{{ formatRequestType(row.request_type) }}</span>
+            <span v-if="row.request_type != null && row.request_type > 0" class="oel-tag capsule text-xs" :data-cat="requestTypeCat(row.request_type)">{{ formatRequestType(row.request_type) }}</span>
           </div>
         </template>
 
@@ -195,6 +196,7 @@ import type { OpsErrorLog } from '@/api/admin/ops'
 import type { Column } from '@/components/common/types'
 import { formatDateTime } from '../utils/opsFormatters'
 import { mapErrorCategory } from '@/utils/errorCategory'
+import { categoryCat } from '@/utils/categoryTone'
 import { mapErrorSortKey } from '@/utils/errorBadges'
 
 const { t } = useI18n()
@@ -251,6 +253,12 @@ function displayModel(log: OpsErrorLog): string {
   const requested = String(log.requested_model || '').trim()
   if (requested) return requested
   return String(log.model || '').trim()
+}
+
+/** A request type in the usage records' colour (utils/categoryTone.ts): sync neutral, stream sky, websocket violet. */
+const REQUEST_TYPE_KEYS: Record<number, string> = { 1: 'sync', 2: 'stream', 3: 'ws_v2' }
+function requestTypeCat(type: number | null | undefined) {
+  return categoryCat('requestType', type == null ? '' : REQUEST_TYPE_KEYS[type] ?? '')
 }
 
 function formatRequestType(type: number | null | undefined): string {
@@ -385,14 +393,13 @@ function formatSmartMessage(msg: string): string {
 /* Round 9: the type, the level and the platform are tags in their own hue again (.hue-tag, styles/status.css); a group
    and a request kind stay neutral tags (the pressed fill, the secondary ink); a deleted key is a word in the error ink.
    12px, as the usage table wants. */
+/* A group (in its platform's colour) or a request type (in its category colour): a capsule (styles/capsule.css) */
 .oel-tag {
-  display: inline-flex;
-  align-items: center;
+  min-height: 0;
   padding: 1px 6px;
   border-radius: var(--r-ctl);
-  background: var(--surface-press);
-  color: var(--ink-2);
-  white-space: nowrap;
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular, 400);
 }
 .oel-code {
   color: var(--ink-1);

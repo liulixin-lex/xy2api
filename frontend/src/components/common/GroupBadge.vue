@@ -1,5 +1,5 @@
 <template>
-  <span class="group-badge" :class="{ 'group-badge--tagged': showLabel || hasPeakRate }" :data-platform="platform || undefined" :data-pf="platform || undefined">
+  <span class="group-badge capsule" :class="{ 'group-badge--tagged': showLabel || hasPeakRate }" :data-platform="platform || undefined" :data-pf="platform || undefined">
     <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
     <span class="group-badge__name wrap-anywhere">{{ name }}</span>
     <span v-if="showLabel" class="group-badge__label" :class="labelTone" :data-tier="labelTier">
@@ -19,7 +19,9 @@
 </template>
 
 <script setup lang="ts">
-/** A group: its name in its platform's colour (data-pf, theme/accents.css), the rate after a hairline in its band's. */
+/** A group: a capsule in its platform's colour (data-pf; styles/capsule.css), the rate in a small window at its right
+ *  end, the figures in the rate's band (round 13: the window is the page's own white, so a band's ink sits with any
+ *  platform's wash). */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionType, GroupPlatform } from '@/types'
@@ -144,36 +146,28 @@ const labelTone = computed(() => {
 </script>
 
 <style scoped>
+/* The capsule's colours (wash, ink, hairline) come from .capsule and the platform hook (styles/capsule.css); here only its
+   shape, a little rounder and bolder than a tag (--chip-radius), and its pieces. */
 .group-badge {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
-  min-height: 22px;
   padding: 1px 8px;
   border-radius: var(--chip-radius);
   font-size: 13px;
   font-weight: var(--fw-strong, 500);
   line-height: 1.4;
-  color: var(--ink-1);
-  background: color-mix(in oklab, var(--ink-1) 5%, transparent);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-/* A known platform: its wash and its ink, no frame (theme/accents.css) */
-.group-badge[data-pf] {
-  color: var(--pf-ink);
-  background: var(--pf-fill);
-  box-shadow: none;
+  /* a long name wraps where its cell lets it (the usage table's group cell), as it did before it became a .capsule */
+  white-space: inherit;
 }
 .group-badge__icon {
   flex: none;
   color: var(--ink-2);
 }
 .group-badge[data-pf] .group-badge__icon {
-  color: var(--pf-ink);
+  color: var(--cap-ink);
 }
-/* The rate (or a subscription's days) as a small block inside the capsule's right end (round 11, the owner's
-   reference): figures in the code face on a wash of the rate's band (data-tier → --tr-soft; its ink from rate-tN),
-   a quiet wash of the words' own colour when there is no band. */
+/* The rate (or a subscription's days) in a small window at the capsule's right end (round 11, the owner's reference;
+   round 13: the window is the surface's own colour, see-through, so it reads as one with every platform's wash and the
+   figures alone carry the rate's band, rate-tN). Figures in the code face. */
 .group-badge--tagged {
   padding-right: 3px;
 }
@@ -183,7 +177,7 @@ const labelTone = computed(() => {
   gap: 3px;
   padding: 1px 5px;
   border-radius: 4px;
-  background: color-mix(in oklab, currentColor 10%, transparent);
+  background: var(--cap-window);
   white-space: nowrap;
   font-family: var(--tp-code, var(--font-mono));
   font-size: 12px;
@@ -191,11 +185,11 @@ const labelTone = computed(() => {
   font-weight: var(--fw-strong, 500);
   line-height: 1.35;
 }
-.group-badge__label[data-tier] {
-  background: var(--tr-soft);
-}
+/* The group's default under a user's own rate: struck and in the regular weight beside the bold own rate, in the
+   capsule's full ink, not faded (review 13 #1: the faded figure fell to 2.6:1 on the window; as the plaza badge's since
+   round 11 F3). */
 .group-badge__was {
-  opacity: 0.6;
+  font-weight: var(--fw-regular, 400);
 }
 .group-badge__own {
   font-weight: var(--fw-strong, 600);
