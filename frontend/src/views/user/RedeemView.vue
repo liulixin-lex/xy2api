@@ -394,6 +394,9 @@ onMounted(async () => {
   font-size: 15px;
   letter-spacing: 0.02em;
 }
+.rd-input::placeholder {
+  letter-spacing: 0;
+}
 .rd-go {
   min-width: 104px;
   min-height: 44px;

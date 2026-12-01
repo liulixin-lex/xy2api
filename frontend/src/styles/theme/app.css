@@ -53,7 +53,7 @@
 }
 :root.sidebar-collapsed .nav-link__badge { position: absolute; left: 30px; top: 4px; min-width: 8px; width: 8px; height: 8px; padding: 0; font-size: 0; }
 .nav__section { position: relative; display: flex; align-items: center; height: 32px; margin-top: 10px; padding: 0 24px; }
-.nav__section-text { font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: var(--tp-track-cjk, .02em); transition: opacity var(--motion-fast); }
+.nav__section-text { font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: var(--tp-track-cjk, 0); transition: opacity var(--motion-fast); }
 .nav__section::after {
   content: ""; position: absolute; left: 24px; right: 24px; top: 50%; height: 1px; opacity: 0;
   background: linear-gradient(90deg, var(--line), transparent); transition: opacity var(--motion-fast);

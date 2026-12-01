@@ -173,7 +173,7 @@ onMounted(() => {
   margin: clamp(16px, 2.4vh, 28px) 0 0; max-width: 34em; font-size: 18px; line-height: 1.7; color: var(--ink-2);
   letter-spacing: .02em; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.home-hero__go.btn { margin-top: clamp(28px, 4.6vh, 48px); min-height: 48px; padding: 0 26px; font-size: 15px; gap: 10px; letter-spacing: .04em; }
+.home-hero__go.btn { margin-top: clamp(28px, 4.6vh, 48px); min-height: 48px; padding: 0 26px; font-size: 15px; gap: 10px; letter-spacing: 0; }
 .home-hero__art { position: absolute; z-index: 0; left: 30%; right: 0; top: 10%; bottom: 12%; width: auto; height: auto; }
 
 /* Compact preset: the name and the way in, centred, nothing else */

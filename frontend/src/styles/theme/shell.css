@@ -53,7 +53,8 @@ input { font: inherit; color: inherit; }
 .logo-mark { width: 28px; height: 28px; flex: none; background: var(--ink-4); position: relative; }
 .logo-mark::after { content: ""; position: absolute; inset: 9px; background: var(--surface-base); }
 .brand { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; min-width: 0; }
-.brand__name { font-family: var(--font-display); font-size: 15px; font-weight: var(--fw-bold); letter-spacing: .02em; color: var(--ink-1); }
+/* 第十二轮 B（审查 8）：站名由站点设置给出，可以是中文。15px 的字最多 500、不加字距（微软雅黑 600 即粗体），层级靠字号、一级墨和位置 */
+.brand__name { font-family: var(--font-display); font-size: 15px; font-weight: var(--fw-strong); letter-spacing: 0; color: var(--ink-1); }
 /* 第十一轮 D2：版本号是一段安静的等宽字，不再画框（框只在悬停时出现，提示它能点开） */
 .brand__ver { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); border: 1px solid transparent; border-radius: var(--r-tag); padding: 0 4px; line-height: 16px; }
 

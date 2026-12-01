@@ -51,7 +51,7 @@
   font-size: var(--fs-axis, 11px);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   fill: var(--ink-3);
 }
 .xy-axis-label.is-covered {

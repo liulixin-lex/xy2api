@@ -147,7 +147,7 @@
   color: var(--ink-1);
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 /* The footer's message on the left of the buttons (a check across fields, the save's answer). */
 .fd-foot {

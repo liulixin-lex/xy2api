@@ -37,6 +37,10 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  /* 手动刷新的进度线（AppHeader 的 .cbar__progress，所有页面共用）原来落在 bottom: -1px，压在原来的边框上；现在浮条
+     没有边框、按 clip-path 裁，-1px 整条在裁切之外，一点都看不见（审查 2）。改到浮条里面的最底一行，两端让开圆角，
+     仍只动 transform 和 opacity。 */
+  :root[data-material] .cbar__progress { bottom: 0; left: var(--bar-radius); right: var(--bar-radius); }
 }
 
 /* 1. 页面底和悬浮晕染（第二批）。原来画在固定定位的 .app-bg 上：它滚动时必须单独合成，压在上面的内容列 .app（z-index 1）
@@ -73,7 +77,9 @@
    - 面板自己一层（静止时 translateZ(0)，不写 will-change），底是方的实色，圆角由 clip-path 裁，边线内描；
    - 外投影画在面板下面一个同大小的 .modal-shade / .drawer-shade 上，它和遮罩在一层，没有字；
    - 进出场照旧只动 transform 和 opacity；投影跟着面板一起动（对话框用同一组过渡，抽屉用同一条弹簧）。
-   Windows 实测面板层原因码 none（报告第二批）。手机（820px 以下）是底部面板，保留原来的玻璃。 */
+   Windows 实测面板层原因码 none（报告第二批）。手机（820px 以下）是底部面板，保留原来的玻璃。
+   只作用于有这个结构的面板（.modal-frame 里的 .modal-content：BaseDialog，以及照它包好的几个独立对话框）。命令面板没有
+   兄弟投影，它保留自己的磨砂和外投影，不进这条规则（审查建议 3：原来这里的裁切把它的外投影裁掉了）。 */
 .modal-frame { display: contents; }
 .modal-shade, .drawer-shade { display: none; }
 @media (min-width: 821px) {
@@ -82,7 +88,7 @@
   .modal-overlay:not(.modal-overlay--sheet) .modal-shade {
     display: block; pointer-events: none; border-radius: var(--r-dialog); box-shadow: var(--drawer-shadow);
   }
-  :root[data-material] .modal-content {
+  :root[data-material] .modal-frame > .modal-content {
     background-color: var(--surface-elevated);
     border-radius: 0;
     clip-path: inset(0 round var(--r-dialog));
@@ -90,8 +96,8 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  :root[data-material] .modal-content:focus-visible { outline-offset: -2px; }
-  :where(.modal-overlay) .modal-content { transform: translateZ(0); }
+  :root[data-material] .modal-frame > .modal-content:focus-visible { outline-offset: -2px; }
+  :where(.modal-overlay) .modal-frame > .modal-content { transform: translateZ(0); }
   .modal-enter-active .modal-shade { transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out)), opacity 200ms var(--ease-out); }
   .modal-leave-active .modal-shade { transition: transform var(--spring-fast-dur, 150ms) var(--spring-fast, var(--ease-in)), opacity 140ms var(--ease-in); }
   .modal-enter-from .modal-shade { transform: translate3d(0, 8px, 0) scale(0.98); opacity: 0; }

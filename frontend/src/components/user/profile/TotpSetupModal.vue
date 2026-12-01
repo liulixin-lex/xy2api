@@ -1,63 +1,114 @@
 <template>
   <Teleport to="body">
     <div class="modal-overlay" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
-        <div class="modal-content max-w-md pf-modal" @click.stop>
-          <!-- Header -->
-          <div class="pf-modal__head">
-            <h3 :id="titleId" class="modal-title">
-              {{ t('profile.totp.setupTitle') }}
-            </h3>
-            <p class="pf-text pf-modal__lead">
-              {{ stepDescription }}
-            </p>
-          </div>
-
-          <!-- Step 0: Identity Verification -->
-          <div v-if="step === 0" class="space-y-6">
-            <!-- Loading verification method -->
-            <div v-if="methodLoading" class="flex items-center justify-center py-8">
-              <div class="set-spin"></div>
+        <!-- The panel is a solid layer of its own; its shadow is drawn by the sibling (see BaseDialog, theme/crisp-text.css §3) -->
+        <div class="modal-frame max-w-md">
+          <div class="modal-shade" aria-hidden="true"></div>
+          <div class="modal-content max-w-md pf-modal" @click.stop>
+            <!-- Header -->
+            <div class="pf-modal__head">
+              <h3 :id="titleId" class="modal-title">
+                {{ t('profile.totp.setupTitle') }}
+              </h3>
+              <p class="pf-text pf-modal__lead">
+                {{ stepDescription }}
+              </p>
             </div>
 
-            <template v-else>
-              <!-- Email verification -->
-              <div v-if="verificationMethod === 'email'" class="space-y-4">
-                <div>
-                  <label class="input-label">{{ t('profile.totp.emailCode') }}</label>
-                  <div class="flex gap-2">
+            <!-- Step 0: Identity Verification -->
+            <div v-if="step === 0" class="space-y-6">
+              <!-- Loading verification method -->
+              <div v-if="methodLoading" class="flex items-center justify-center py-8">
+                <div class="set-spin"></div>
+              </div>
+
+              <template v-else>
+                <!-- Email verification -->
+                <div v-if="verificationMethod === 'email'" class="space-y-4">
+                  <div>
+                    <label class="input-label">{{ t('profile.totp.emailCode') }}</label>
+                    <div class="flex gap-2">
+                      <input
+                        v-model="verifyForm.emailCode"
+                        type="text"
+                        maxlength="6"
+                        inputmode="numeric"
+                        class="input flex-1"
+                        :placeholder="t('profile.totp.enterEmailCode')"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-secondary whitespace-nowrap"
+                        :disabled="sendingCode || codeCooldown > 0"
+                        @click="handleSendCode"
+                      >
+                        {{ codeCooldown > 0 ? `${codeCooldown}s` : (sendingCode ? t('common.sending') : t('profile.totp.sendCode')) }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Password verification -->
+                <div v-else class="space-y-4">
+                  <div>
+                    <label class="input-label">{{ t('profile.currentPassword') }}</label>
                     <input
-                      v-model="verifyForm.emailCode"
-                      type="text"
-                      maxlength="6"
-                      inputmode="numeric"
-                      class="input flex-1"
-                      :placeholder="t('profile.totp.enterEmailCode')"
+                      v-model="verifyForm.password"
+                      type="password"
+                      autocomplete="current-password"
+                      class="input"
+                      :placeholder="t('profile.totp.enterPassword')"
                     />
+                  </div>
+                </div>
+
+                <div class="flex justify-end gap-3 pt-4">
+                  <button type="button" class="btn btn-secondary" @click="$emit('close')">
+                    {{ t('common.cancel') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    :disabled="!canProceedFromVerify || setupLoading"
+                    data-setup-next
+                    @click="handleVerifyAndSetup"
+                  >
+                    {{ setupLoading ? t('common.loading') : t('common.next') }}
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <!-- Step 1: Show QR Code -->
+            <div v-if="step === 1" class="space-y-6">
+              <!-- QR Code and Secret -->
+              <template v-if="setupData">
+                <div class="flex justify-center">
+                  <div class="rounded-lg border border-gray-200 p-4 bg-white dark:border-dark-600 dark:bg-white">
+                    <img :src="qrCodeDataUrl" alt="QR Code" class="h-48 w-48" />
+                  </div>
+                </div>
+
+                <div class="text-center">
+                  <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">
+                    {{ t('profile.totp.manualEntry') }}
+                  </p>
+                  <div class="flex items-center justify-center gap-2">
+                    <code class="rounded bg-gray-100 px-3 py-2 font-mono text-sm dark:bg-dark-700">
+                      {{ setupData.secret }}
+                    </code>
                     <button
                       type="button"
-                      class="btn btn-secondary whitespace-nowrap"
-                      :disabled="sendingCode || codeCooldown > 0"
-                      @click="handleSendCode"
+                      class="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-dark-700"
+                      :aria-label="secretCopied ? t('common.copied') : t('common.copy')"
+                      :title="secretCopied ? t('common.copied') : t('common.copy')"
+                      @click="copySecret"
                     >
-                      {{ codeCooldown > 0 ? `${codeCooldown}s` : (sendingCode ? t('common.sending') : t('profile.totp.sendCode')) }}
+                      <Icon :name="secretCopied ? 'check' : 'copy'" size="md" />
                     </button>
                   </div>
                 </div>
-              </div>
-
-              <!-- Password verification -->
-              <div v-else class="space-y-4">
-                <div>
-                  <label class="input-label">{{ t('profile.currentPassword') }}</label>
-                  <input
-                    v-model="verifyForm.password"
-                    type="password"
-                    autocomplete="current-password"
-                    class="input"
-                    :placeholder="t('profile.totp.enterPassword')"
-                  />
-                </div>
-              </div>
+              </template>
 
               <div class="flex justify-end gap-3 pt-4">
                 <button type="button" class="btn btn-secondary" @click="$emit('close')">
@@ -66,101 +117,54 @@
                 <button
                   type="button"
                   class="btn btn-primary"
-                  :disabled="!canProceedFromVerify || setupLoading"
+                  :disabled="!setupData"
                   data-setup-next
-                  @click="handleVerifyAndSetup"
+                  @click="step = 2"
                 >
-                  {{ setupLoading ? t('common.loading') : t('common.next') }}
+                  {{ t('common.next') }}
                 </button>
               </div>
-            </template>
-          </div>
+            </div>
 
-          <!-- Step 1: Show QR Code -->
-          <div v-if="step === 1" class="space-y-6">
-            <!-- QR Code and Secret -->
-            <template v-if="setupData">
-              <div class="flex justify-center">
-                <div class="rounded-lg border border-gray-200 p-4 bg-white dark:border-dark-600 dark:bg-white">
-                  <img :src="qrCodeDataUrl" alt="QR Code" class="h-48 w-48" />
+            <!-- Step 2: Verify Code -->
+            <div v-if="step === 2" class="space-y-6">
+              <form @submit.prevent="handleVerify">
+                <div class="mb-6">
+                  <label class="input-label text-center block mb-3">
+                    {{ t('profile.totp.enterCode') }}
+                  </label>
+                  <div class="flex justify-center gap-2">
+                    <input
+                      v-for="(_, index) in 6"
+                      :key="index"
+                      :ref="(el) => setInputRef(el, index)"
+                      :value="code[index]"
+                      type="text"
+                      maxlength="1"
+                      inputmode="numeric"
+                      pattern="[0-9]"
+                      class="h-12 w-10 rounded-lg border border-gray-300 text-center text-lg font-semibold focus:border-primary-500 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
+                      @input="handleCodeInput($event, index)"
+                      @keydown="handleKeydown($event, index)"
+                      @paste="handlePaste"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div class="text-center">
-                <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">
-                  {{ t('profile.totp.manualEntry') }}
-                </p>
-                <div class="flex items-center justify-center gap-2">
-                  <code class="rounded bg-gray-100 px-3 py-2 font-mono text-sm dark:bg-dark-700">
-                    {{ setupData.secret }}
-                  </code>
+                <div class="flex justify-end gap-3">
+                  <button type="button" class="btn btn-secondary" @click="step = 1">
+                    {{ t('common.back') }}
+                  </button>
                   <button
-                    type="button"
-                    class="rounded p-1.5 text-gray-500 hover:bg-gray-100 dark:hover:bg-dark-700"
-                    :aria-label="secretCopied ? t('common.copied') : t('common.copy')"
-                    :title="secretCopied ? t('common.copied') : t('common.copy')"
-                    @click="copySecret"
+                    type="submit"
+                    class="btn btn-primary"
+                    :disabled="verifying || code.join('').length !== 6"
                   >
-                    <Icon :name="secretCopied ? 'check' : 'copy'" size="md" />
+                    {{ verifying ? t('common.verifying') : t('profile.totp.verify') }}
                   </button>
                 </div>
-              </div>
-            </template>
-
-            <div class="flex justify-end gap-3 pt-4">
-              <button type="button" class="btn btn-secondary" @click="$emit('close')">
-                {{ t('common.cancel') }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-primary"
-                :disabled="!setupData"
-                data-setup-next
-                @click="step = 2"
-              >
-                {{ t('common.next') }}
-              </button>
+              </form>
             </div>
-          </div>
-
-          <!-- Step 2: Verify Code -->
-          <div v-if="step === 2" class="space-y-6">
-            <form @submit.prevent="handleVerify">
-              <div class="mb-6">
-                <label class="input-label text-center block mb-3">
-                  {{ t('profile.totp.enterCode') }}
-                </label>
-                <div class="flex justify-center gap-2">
-                  <input
-                    v-for="(_, index) in 6"
-                    :key="index"
-                    :ref="(el) => setInputRef(el, index)"
-                    :value="code[index]"
-                    type="text"
-                    maxlength="1"
-                    inputmode="numeric"
-                    pattern="[0-9]"
-                    class="h-12 w-10 rounded-lg border border-gray-300 text-center text-lg font-semibold focus:border-primary-500 focus:ring-primary-500 dark:border-dark-600 dark:bg-dark-700"
-                    @input="handleCodeInput($event, index)"
-                    @keydown="handleKeydown($event, index)"
-                    @paste="handlePaste"
-                  />
-                </div>
-              </div>
-
-              <div class="flex justify-end gap-3">
-                <button type="button" class="btn btn-secondary" @click="step = 1">
-                  {{ t('common.back') }}
-                </button>
-                <button
-                  type="submit"
-                  class="btn btn-primary"
-                  :disabled="verifying || code.join('').length !== 6"
-                >
-                  {{ verifying ? t('common.verifying') : t('profile.totp.verify') }}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
     </div>

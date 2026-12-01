@@ -168,7 +168,7 @@ function rateEnabled(r: number): boolean {
    choices are disabled. */
 .pz-filters { display: grid; gap: 10px; min-width: 0; }
 .pz-filters__row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; gap: 12px; min-width: 0; }
-.pz-filters__label { padding-top: 6px; font-size: var(--fs-micro); letter-spacing: .06em; color: var(--ink-3); }
+.pz-filters__label { padding-top: 6px; font-size: var(--fs-micro); letter-spacing: 0; color: var(--ink-3); }
 .pz-filters__chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .pz-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 0;

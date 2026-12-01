@@ -202,7 +202,7 @@
   --track-hero: -0.025em;
   --track-title: -0.01em;
   --track-ui: 0;
-  --track-mono: -0.01em;
+  --track-mono: 0;           /* 小号数字的容器里常混着中文（第十二轮 B，审查 8）：不加字距 */
 
   --num-features: "tnum" 1, "lnum" 1;
 
@@ -222,7 +222,7 @@
   --fw-hero: 500;
   --track-hero: -0.035em;
   --track-title: -0.015em;
-  --track-mono: -0.02em;
+  --track-mono: 0;
   --fs-hero: 42px;
   --hero-unit-scale: .5;
 }

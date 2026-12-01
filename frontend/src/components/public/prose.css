@@ -1,13 +1,14 @@
 /* The reading page (legal documents; the same measure suits any long Markdown page): the typeset layer's ladder —
-   title 24, sections 18 and 15, body 15 at CJK leading — a measure of about 68 characters, code in Geist Mono on the
+   title 24, sections 18 and 16 (600), the fourth level 15 at 500 in the first ink, body 15 at CJK leading in the second
+   (round 12 B, review item 8: under 16px no Chinese is drawn at 600 or tracked) — a measure of about 68 characters, code in Geist Mono on the
    recessed surface, tables and rules as hairlines. Colours only through the theme's tokens. */
-.pub-prose { max-width: 68ch; font-size: 15px; line-height: 1.85; color: var(--ink-1); overflow-wrap: anywhere; letter-spacing: .01em; }
+.pub-prose { max-width: 68ch; font-size: 15px; line-height: 1.85; color: var(--ink-1); overflow-wrap: anywhere; letter-spacing: 0; }
 .pub-prose > :first-child { margin-top: 0; }
 .pub-prose :is(h1, h2, h3, h4) { font-family: var(--font-display); color: var(--ink-1); letter-spacing: .02em; line-height: 1.4; font-weight: var(--fw-bold); }
 .pub-prose h1 { font-size: 24px; margin: 2.2em 0 .8em; }
 .pub-prose h2 { font-size: 18px; margin: 2.2em 0 .7em; }
-.pub-prose h3 { font-size: 15px; margin: 1.9em 0 .5em; }
-.pub-prose h4 { font-size: 14px; margin: 1.6em 0 .4em; color: var(--ink-2); }
+.pub-prose h3 { font-size: 16px; margin: 1.9em 0 .5em; }
+.pub-prose h4 { font-size: 15px; margin: 1.6em 0 .4em; font-weight: var(--fw-strong); letter-spacing: 0; }
 .pub-prose p { margin: 0 0 1.1em; color: var(--ink-2); }
 .pub-prose strong { color: var(--ink-1); font-weight: var(--fw-bold); }
 .pub-prose a { color: var(--ink-1); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
@@ -22,7 +23,7 @@
 .pub-prose pre { margin: 1.4em 0; padding: 14px 16px; overflow-x: auto; border-radius: var(--r-ctl); background: var(--surface-hover); line-height: 1.6; }
 .pub-prose pre code { padding: 0; background: none; font-size: 13.5px; }
 .pub-prose table { display: block; overflow-x: auto; width: 100%; margin: 1.4em 0; border-collapse: collapse; font-size: 14px; }
-.pub-prose th { text-align: left; font-weight: var(--fw-medium); font-size: 12px; letter-spacing: .06em; color: var(--ink-3); padding: 8px 12px; border-bottom: 1px solid var(--line-strong); }
+.pub-prose th { text-align: left; font-weight: var(--fw-medium); font-size: 12px; letter-spacing: 0; color: var(--ink-3); padding: 8px 12px; border-bottom: 1px solid var(--line-strong); }
 .pub-prose td { padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); vertical-align: top; }
 .pub-prose img { max-width: 100%; height: auto; margin: 1.4em 0; }
 .pub-prose hr { margin: 2.4em 0; border: 0; height: 1px; background: var(--sp-fade-h, var(--line)); }
