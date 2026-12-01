@@ -40,33 +40,38 @@ export const firstTokenSeverity = (ms: number): LatencySeverity =>
 export const durationSeverity = (ms: number): LatencySeverity =>
   classify(ms, DURATION_THRESHOLDS_MS)
 
+/*
+ * The bands' colours are tokens (styles/inkTiers.css --lat-*): good a fresh green (not emerald teal), 10 s+ orange,
+ * 30 s+ coral, 60 s+ red. Round 13: the two middle bands were one hue (amber-600 H 40, orange-600 H 41). Words 4.5:1
+ * or more on every row state in both themes; the bar is the same hue a step lighter.
+ */
 export const LATENCY_TEXT_CLASSES: Record<LatencySeverity, string> = {
-  good: 'text-emerald-600 dark:text-emerald-400',
-  warn: 'text-amber-600 dark:text-amber-400',
-  slow: 'text-orange-600 dark:text-orange-400',
-  critical: 'text-red-600 dark:text-red-400',
+  good: 'text-(--lat-good)',
+  warn: 'text-(--lat-warn)',
+  slow: 'text-(--lat-slow)',
+  critical: 'text-(--lat-crit)',
 }
 
 /** 无首字数据时的纯色色条（仅按总耗时档着色）。 */
 export const LATENCY_BAR_CLASSES: Record<LatencySeverity, string> = {
-  good: 'bg-emerald-500',
-  warn: 'bg-amber-400',
-  slow: 'bg-orange-500',
-  critical: 'bg-red-500',
+  good: 'bg-(--lat-good-bar)',
+  warn: 'bg-(--lat-warn-bar)',
+  slow: 'bg-(--lat-slow-bar)',
+  critical: 'bg-(--lat-crit-bar)',
 }
 
 /** 渐变色条上端（首字档）；与 LATENCY_BAR_TO_CLASSES 组合成上下渐变，避免两段硬切割裂感。 */
 export const LATENCY_BAR_FROM_CLASSES: Record<LatencySeverity, string> = {
-  good: 'from-emerald-500',
-  warn: 'from-amber-400',
-  slow: 'from-orange-500',
-  critical: 'from-red-500',
+  good: 'from-(--lat-good-bar)',
+  warn: 'from-(--lat-warn-bar)',
+  slow: 'from-(--lat-slow-bar)',
+  critical: 'from-(--lat-crit-bar)',
 }
 
 /** 渐变色条下端（总耗时档）。 */
 export const LATENCY_BAR_TO_CLASSES: Record<LatencySeverity, string> = {
-  good: 'to-emerald-500',
-  warn: 'to-amber-400',
-  slow: 'to-orange-500',
-  critical: 'to-red-500',
+  good: 'to-(--lat-good-bar)',
+  warn: 'to-(--lat-warn-bar)',
+  slow: 'to-(--lat-slow-bar)',
+  critical: 'to-(--lat-crit-bar)',
 }

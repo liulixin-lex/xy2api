@@ -15,6 +15,7 @@ import './style.css'
 import './styles/motion.css'
 import './styles/schedQuality.css'
 import './styles/status.css'
+import './styles/inkTiers.css'
 import './styles/capsule.css'
 
 function initIOSViewportZoomFix() {

@@ -8,13 +8,13 @@
       <button
         v-if="hasBreakdown"
         type="button"
-        class="-m-1.5 inline-flex rounded p-1.5 text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
+        class="hint-host -m-1.5 inline-flex rounded p-1.5"
         :aria-label="t('admin.users.platformBreakdown')"
         v-tip="breakdownTip"
         data-test="platform-breakdown"
         @click="showTipNow($event.currentTarget)"
       >
-        <Icon name="infoCircle" size="xs" />
+        <Icon name="infoCircle" size="xs" class="hint-mark" />
       </button>
     </div>
     <div class="mt-0.5 flex items-center gap-1.5">

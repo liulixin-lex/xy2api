@@ -60,14 +60,14 @@ describe('UsageInsightPaper', () => {
     expect(w.get('[data-stat="p50"]').text()).toContain('900')
   })
 
-  // Round 9: the speed readings take the list's latency inks (fast green … red), the account cost the list's "A $" orange.
+  // Round 9: the speed readings take the list's latency inks (fast green … red; round 13: tokens, styles/inkTiers.css), the account cost the list's "A $" orange.
   it('inks the average duration and the P50 by speed tier, and the account cost in the list\'s orange', () => {
     const w = mountPaper()
-    expect(w.get('[data-testid="usage-avg-dur"] .n').classes()).toEqual(expect.arrayContaining(['text-emerald-600', 'dark:text-emerald-400']))
-    expect(w.get('[data-testid="usage-p50"] .n').classes()).toContain('text-emerald-600')
+    expect(w.get('[data-testid="usage-avg-dur"] .n').classes()).toEqual(expect.arrayContaining(['text-(--lat-good)']))
+    expect(w.get('[data-testid="usage-p50"] .n').classes()).toContain('text-(--lat-good)')
     const slow = mountPaper({ stats: { ...base().stats, average_duration_ms: 200_000, e2e_first_output_p50_ms: 12_000 } })
-    expect(slow.get('[data-testid="usage-avg-dur"] .n').classes()).toContain('text-orange-600')
-    expect(slow.get('[data-testid="usage-p50"] .n').classes()).toContain('text-amber-600')
+    expect(slow.get('[data-testid="usage-avg-dur"] .n').classes()).toContain('text-(--lat-slow)')
+    expect(slow.get('[data-testid="usage-p50"] .n').classes()).toContain('text-(--lat-warn)')
     const cost = mountPaper({ metric: 'cost' })
     expect(cost.get('[data-testid="usage-kpi-account-cost"]').classes()).toContain('amt-account')
   })

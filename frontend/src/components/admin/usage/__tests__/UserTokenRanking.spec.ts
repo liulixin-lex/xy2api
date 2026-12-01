@@ -107,7 +107,9 @@ describe('UserTokenRanking medals (review 9 #9)', () => {
     const cells = wrapper.findAll('td.utr__rk').map((td) => td.element)
     expect(cells.map((td) => td.getAttribute('data-rank'))).toEqual(['1', '2', '3', null])
     const colours = cells.map((td) => textColor(td))
-    const quiet = parseColor(root.getPropertyValue('--ink-3'))
+    // Round 13: a table body reads the ink tiers (styles/inkTiers.css): its --ink-3 is the time-and-id tier
+    const quiet = parseColor(getComputedStyle(cells[3]).getPropertyValue('--ink-3'))
+    expect(sameColor(quiet, parseColor(root.getPropertyValue(theme === 'light' ? '--tx-3' : '--ink-3')))).toBe(true)
     expect(sameColor(colours[3], quiet)).toBe(true)
     for (const rank of [1, 2, 3]) {
       const got = colours[rank - 1]

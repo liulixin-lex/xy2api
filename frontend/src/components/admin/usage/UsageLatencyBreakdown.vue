@@ -51,8 +51,9 @@ withDefaults(defineProps<{
 
 const { t } = useI18n()
 
-const LABEL = 'text-gray-500 dark:text-gray-400'
-const VALUE = 'font-medium tabular-nums text-gray-900 dark:text-fg-primary'
-const UNKNOWN = 'cursor-help text-gray-400 dark:text-gray-500'
-const EMPTY = 'text-gray-400 dark:text-gray-500'
+// Round 13: the list's ink tiers (styles/inkTiers.css): labels lighter than the values, the unknown and empty lightest
+const LABEL = 'tx-4'
+const VALUE = 'tx-1 font-medium tabular-nums'
+const UNKNOWN = 'tx-empty cursor-help'
+const EMPTY = 'tx-empty'
 </script>

@@ -17,7 +17,7 @@ import { compileStyle, parse } from 'vue/compiler-sfc'
 const SRC = resolve(process.cwd(), 'src')
 const NODE_MODULES = resolve(process.cwd(), 'node_modules')
 /** main.ts's global CSS, in its order. */
-const ENTRY = ['styles/theme/index.css', 'styles/tokens.css', 'style.css', 'styles/motion.css', 'styles/schedQuality.css', 'styles/status.css', 'styles/capsule.css']
+const ENTRY = ['styles/theme/index.css', 'styles/tokens.css', 'style.css', 'styles/motion.css', 'styles/schedQuality.css', 'styles/status.css', 'styles/inkTiers.css', 'styles/capsule.css']
 /** index.html's switches on <html>. */
 const HTML_ATTRS = { palette: 'graphite', material: 'halo', type: 'sage-type', fx: 'liquid geometry space typeset curve', motion: 'full', transparency: 'full' }
 

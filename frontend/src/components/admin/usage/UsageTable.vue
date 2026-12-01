@@ -72,7 +72,7 @@
             <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
               {{ word('admin.usage.userDeletedBadge') }}
             </span>
-            <span class="ml-1 flex-none tabular-nums text-gray-500 dark:text-gray-400">#{{ row.user_id }}</span>
+            <span class="tx-3 ml-1 flex-none tabular-nums">#{{ row.user_id }}</span>
           </div>
         </template>
 
@@ -82,7 +82,7 @@
                page) up to 320px, as the endpoint, so a long name never outgrows the room beside the frozen column. -->
           <span
             v-else-if="row.api_key?.name"
-            class="block whitespace-normal [overflow-wrap:anywhere] text-sm text-gray-900 dark:text-fg-primary max-lg:max-w-[240px]"
+            class="tx-1 block whitespace-normal [overflow-wrap:anywhere] text-sm max-lg:max-w-[240px]"
             :class="columns[0]?.key === 'api_key' ? 'table-identity-box' : 'max-w-[320px]'"
             data-testid="usage-key-name"
           >{{ row.api_key.name }}</span>
@@ -91,12 +91,12 @@
 
         <template #cell-account="{ row }">
           <span class="inline-flex max-w-[280px] flex-wrap items-baseline align-middle">
-            <span v-if="row.account?.name" class="min-w-0 break-words text-sm text-gray-900 dark:text-fg-primary">{{ row.account.name }}</span>
+            <span v-if="row.account?.name" class="tx-1 min-w-0 break-words text-sm">{{ row.account.name }}</span>
             <CellEmpty v-else />
             <!-- 后端 0.6.5 请求层：换号后成功的请求标"已救回"，换过号的标次数；与账号同一行 -->
             <span v-if="row.result === 2 || (row.switches ?? 0) > 0" class="ml-1.5 inline-flex flex-none gap-x-1.5 text-xs" data-testid="usage-request-marks">
               <span v-if="row.result === 2" class="text-amber-600 dark:text-amber-400">{{ word('admin.usage.resultRescued') }}</span>
-              <span v-if="(row.switches ?? 0) > 0" class="text-gray-500 dark:text-gray-400">{{ t('admin.usage.switches', { n: row.switches }) }}</span>
+              <span v-if="(row.switches ?? 0) > 0" class="tx-3">{{ t('admin.usage.switches', { n: row.switches }) }}</span>
             </span>
           </span>
         </template>
@@ -112,11 +112,11 @@
                 v-for="(step, i) in shownModelSteps(row)"
                 :key="i"
                 class="wrap-anywhere"
-                :class="i === 0 ? 'font-medium text-gray-900 dark:text-fg-primary' : 'text-gray-500 dark:text-gray-400'"
+                :class="i === 0 ? 'tx-1 font-medium' : 'tx-3'"
                 :style="i > 0 && isMappingChain(row) ? `padding-left: ${i * 0.75}rem` : ''"
               ><span v-if="i > 0" class="mr-0.5">↳</span>{{ step }}</div>
             </div>
-            <span v-else class="font-medium text-gray-900 dark:text-fg-primary" data-testid="usage-model-steps">{{ row.model }}</span>
+            <span v-else class="tx-1 font-medium" data-testid="usage-model-steps">{{ row.model }}</span>
             <div
               v-if="isAdmin && hasModelAudit(row)"
               class="wrap-anywhere pl-3 text-[12px]"
@@ -138,10 +138,10 @@
 
         <template #cell-reasoning_effort="{ row }">
           <span data-testid="reasoning-effort-cell" class="whitespace-nowrap text-sm">
-            <span class="text-gray-900 dark:text-fg-primary" :class="{ 'font-medium': isAdmin && hasReasoningEffortMapping(row) }">{{ formatReasoningEffort(row.reasoning_effort) }}</span>
+            <span class="tx-1" :class="{ 'font-medium': isAdmin && hasReasoningEffortMapping(row) }">{{ formatReasoningEffort(row.reasoning_effort) }}</span>
             <template v-if="isAdmin && hasReasoningEffortMapping(row)">
-              <span class="mx-1 text-gray-400 dark:text-gray-500" aria-hidden="true">→</span>
-              <span class="text-gray-500 dark:text-gray-400">{{ formatReasoningEffort(row.upstream_reasoning_effort) }}</span>
+              <span class="tx-4 mx-1" aria-hidden="true">→</span>
+              <span class="tx-3">{{ formatReasoningEffort(row.upstream_reasoning_effort) }}</span>
             </template>
           </span>
         </template>
@@ -150,17 +150,17 @@
              once under a label naming both, not the same path twice. -->
         <template #cell-endpoint="{ row }">
           <div class="max-w-[320px] space-y-1 text-xs" data-testid="usage-endpoint">
-            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
+            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="tx-2 wrap-anywhere">
+              <span class="tx-4">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() }}</span>
             </div>
             <template v-else>
-            <div class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ word('usage.inbound') }}:</span>
+            <div class="tx-2 wrap-anywhere">
+              <span class="tx-4">{{ word('usage.inbound') }}:</span>
               <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
             </div>
-            <div v-if="showUpstreamEndpoint" class="wrap-anywhere text-gray-700 dark:text-gray-300">
-              <span class="font-medium text-gray-500 dark:text-gray-400">{{ word('usage.upstream') }}:</span>
+            <div v-if="showUpstreamEndpoint" class="tx-2 wrap-anywhere">
+              <span class="tx-4">{{ word('usage.upstream') }}:</span>
               <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
             </div>
             </template>
@@ -223,42 +223,42 @@
         -->
         <template #cell-tokens="{ row }">
           <!-- 无账单请求未观测到用量：不编造 0 -->
-          <span v-if="isUnbilled(row) && row.input_tokens == null && row.output_tokens == null" class="text-sm text-gray-400 dark:text-gray-500">—</span>
+          <span v-if="isUnbilled(row) && row.input_tokens == null && row.output_tokens == null" class="tx-empty text-sm">—</span>
           <!-- 图片生成请求（仅按次计费时显示图片格式） -->
           <div v-else-if="isImageUsage(row)" class="inline-flex items-center gap-1.5 whitespace-nowrap">
             <svg class="h-4 w-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
             </svg>
-            <span class="font-medium tabular-nums text-gray-900 dark:text-fg-primary">{{ row.image_count }}{{ word('usage.imageUnit') }}</span>
-            <span class="text-gray-400">({{ formatImageBillingSize(row, t) }})</span>
+            <span class="tx-1 font-medium tabular-nums">{{ row.image_count }}{{ word('usage.imageUnit') }}</span>
+            <span class="tx-4">({{ formatImageBillingSize(row, t) }})</span>
           </div>
           <!-- Token 请求 -->
           <div v-else class="inline-flex items-center gap-1.5 align-middle" data-testid="usage-token-cell">
             <div class="space-y-1 text-sm tabular-nums">
               <div class="flex items-center justify-end gap-2">
                 <div class="inline-flex items-center gap-1">
-                  <svg class="h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" data-testid="usage-token-in-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
-                  <span class="font-medium text-gray-900 dark:text-fg-primary">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
+                  <svg class="tok-in h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" data-testid="usage-token-in-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" /></svg>
+                  <span class="tx-1">{{ row.input_tokens?.toLocaleString() || 0 }}</span>
                 </div>
                 <div class="inline-flex items-center gap-1">
-                  <svg class="h-4 w-4 text-gray-400 dark:text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" data-testid="usage-token-out-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
-                  <span class="font-medium text-gray-900 dark:text-fg-primary">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
+                  <svg class="tok-out h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" data-testid="usage-token-out-arrow" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg>
+                  <span class="tx-1">{{ row.output_tokens?.toLocaleString() || 0 }}</span>
                 </div>
               </div>
               <div v-if="row.cache_read_tokens > 0 || row.cache_creation_tokens > 0" class="flex items-center justify-end gap-2">
                 <div v-if="row.cache_read_tokens > 0" class="inline-flex items-center gap-1" data-testid="usage-cache-read">
-                  <svg class="h-3.5 w-3.5 text-sky-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
-                  <span class="font-medium text-sky-600 dark:text-sky-400">{{ formatCacheTokens(row.cache_read_tokens) }}</span>
+                  <svg class="tok-cache h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
+                  <span class="tok-cache-ink">{{ formatCacheTokens(row.cache_read_tokens) }}</span>
                 </div>
                 <div v-if="row.cache_creation_tokens > 0" class="inline-flex items-center gap-1" data-testid="usage-cache-creation">
-                  <svg class="h-3.5 w-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                  <span class="font-medium text-amber-600 dark:text-amber-400">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
+                  <svg class="tok-cw h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                  <span class="tok-cw-ink">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
                   <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[12px] font-medium leading-tight bg-orange-100 text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400 dark:ring-orange-500/30">1h</span>
                   <span v-if="row.cache_ttl_overridden" class="inline-flex items-center whitespace-nowrap rounded px-1 py-px text-[12px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">{{ word('usage.cacheTtlOverriddenLabel') }}</span>
                 </div>
               </div>
               <div v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)" class="flex items-center justify-end gap-2 text-xs" :title="word('usage.cacheHitRateHint')">
-                <span data-testid="usage-cache-hit-rate" :aria-label="`${word('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`" class="font-medium text-sky-600 dark:text-sky-400">{{ formatCacheHitRate(row) }}</span>
+                <span data-testid="usage-cache-hit-rate" :aria-label="`${word('usage.cacheHitRate')}: ${formatCacheHitRate(row)}`" class="tok-cache-ink">{{ formatCacheHitRate(row) }}</span>
               </div>
               <div v-if="hasImageInputTokens(row)" class="flex items-center justify-end gap-2">
                 <div class="inline-flex items-center gap-1">
@@ -276,13 +276,13 @@
             <!-- Token Detail Tooltip（账单明细只有 usage 行才有；触屏没有悬停，明细在抽屉里） -->
             <div
               v-if="!isUnbilled(row)"
-              class="group relative [@media(hover:none)]:hidden"
+              class="hint-host relative [@media(hover:none)]:hidden"
               data-testid="usage-token-tip"
               @mouseenter="showTokenTooltip($event, row)"
               @mouseleave="hideTokenTooltip"
             >
-              <div class="flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-gray-100 group-hover:bg-blue-100 dark:bg-gray-700 dark:group-hover:bg-blue-900/50">
-                <svg class="h-3 w-3 text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
+              <div class="hint-disc flex h-4 w-4 cursor-help items-center justify-center rounded-full">
+                <svg class="hint-mark h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
               </div>
             </div>
           </div>
@@ -294,7 +294,7 @@
         -->
         <template #cell-cost="{ row }">
           <!-- 无账单请求没有费用：显示 —，失败 / 取消的标上结果 -->
-          <div v-if="isUnbilled(row) && row.actual_cost == null" class="whitespace-nowrap text-sm text-gray-400 dark:text-gray-500" data-testid="usage-unbilled">
+          <div v-if="isUnbilled(row) && row.actual_cost == null" class="tx-empty whitespace-nowrap text-sm" data-testid="usage-unbilled">
             —<span v-if="unbilledWord(row, t)" class="ml-1.5 text-xs">{{ unbilledWord(row, t) }}</span>
           </div>
           <div v-else class="inline-grid grid-cols-[auto_16px] items-center gap-x-1.5 gap-y-0.5 text-sm tabular-nums" data-testid="usage-cost-cell">
@@ -309,7 +309,7 @@
             </span>
             <button
               type="button"
-              class="group relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-gray-100 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:bg-gray-700 dark:hover:bg-blue-900/50 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
+              class="hint-host hint-disc relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3 [@media(pointer:coarse)]:before:content-['']"
               :aria-label="word('usage.tierDetails.title')"
               aria-haspopup="dialog"
               data-testid="usage-tier-details"
@@ -317,7 +317,7 @@
               @mouseleave="hideTooltip"
               @click.stop="hideTooltip(); tierDetailRow = row"
             >
-              <svg class="h-3 w-3 text-gray-400 group-hover:text-blue-500 dark:text-gray-500 dark:group-hover:text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
+              <svg class="hint-mark h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
             </button>
             <span v-if="showAccountBilling && row.account_rate_multiplier != null" data-testid="usage-account-billed" class="amt-account whitespace-nowrap text-right text-[12px]">
               A {{ formatUsd(accountBilled(row), 6) }}
@@ -338,23 +338,23 @@
             ></span>
             <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-left text-xs [&>span:nth-child(even)]:text-right">
               <template v-if="showEndToEnd">
-                <span class="text-gray-500 dark:text-gray-400" :title="word('usage.latencyEndToEndHint')">{{ word('usage.latencyWaitShort') }}</span>
-                <span v-if="row.end_to_end_first_output_ms != null" data-testid="usage-latency-e2e" class="tabular-nums text-gray-500 dark:text-gray-400">{{ formatLatency(row.end_to_end_first_output_ms) }}</span>
-                <span v-else data-testid="usage-latency-e2e" class="cursor-help text-gray-400 dark:text-gray-500" :title="word('usage.latencyEndToEndUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
-                <span class="text-gray-400 dark:text-gray-500" :title="word('usage.latencyLastAttemptHint')">{{ word('usage.latencyFirstToken') }}</span>
+                <span class="tx-4" :title="word('usage.latencyEndToEndHint')">{{ word('usage.latencyWaitShort') }}</span>
+                <span v-if="row.end_to_end_first_output_ms != null" data-testid="usage-latency-e2e" class="tx-3 tabular-nums">{{ formatLatency(row.end_to_end_first_output_ms) }}</span>
+                <span v-else data-testid="usage-latency-e2e" class="tx-empty cursor-help" :title="word('usage.latencyEndToEndUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
+                <span class="tx-4" :title="word('usage.latencyLastAttemptHint')">{{ word('usage.latencyFirstToken') }}</span>
                 <span v-if="row.first_token_ms != null" data-testid="usage-latency-last-attempt" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
-                <span v-else data-testid="usage-latency-last-attempt" class="cursor-help text-gray-400 dark:text-gray-500" :title="word('usage.latencyLastAttemptUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
+                <span v-else data-testid="usage-latency-last-attempt" class="tx-empty cursor-help" :title="word('usage.latencyLastAttemptUnknownHint')">{{ word('usage.latencyUnknown') }}</span>
               </template>
               <template v-else>
-                <span class="text-gray-400 dark:text-gray-500">{{ word('usage.latencyFirstToken') }}</span>
+                <span class="tx-4">{{ word('usage.latencyFirstToken') }}</span>
                 <span v-if="row.first_token_ms != null" data-testid="usage-latency-first-token" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatLatency(row.first_token_ms) }}</span>
-                <span v-else data-testid="usage-latency-first-token" class="text-gray-400 dark:text-gray-500">—</span>
+                <span v-else data-testid="usage-latency-first-token" class="tx-empty">—</span>
               </template>
-              <span class="text-gray-400 dark:text-gray-500" :title="showEndToEnd ? word('usage.latencyLastAttemptDurationHint') : undefined">{{ showEndToEnd ? word('usage.duration') : word('usage.latencyDuration') }}</span>
-              <span data-testid="usage-latency-duration" class="font-medium tabular-nums" :class="row.duration_ms == null ? 'text-gray-400 dark:text-gray-500' : LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms)]">{{ formatLatency(row.duration_ms) }}</span>
+              <span class="tx-4" :title="showEndToEnd ? word('usage.latencyLastAttemptDurationHint') : undefined">{{ showEndToEnd ? word('usage.duration') : word('usage.latencyDuration') }}</span>
+              <span data-testid="usage-latency-duration" class="font-medium tabular-nums" :class="row.duration_ms == null ? 'tx-empty' : LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms)]">{{ formatLatency(row.duration_ms) }}</span>
               <template v-if="props.showTokenSpeed && hasUsageTokenMetrics(row)">
-                <span class="text-gray-500 dark:text-gray-400" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ showEndToEnd ? word('usage.outputTpsShort') : word('usage.outputTps') }}</span>
-                <span data-testid="usage-token-speed" class="whitespace-nowrap font-medium tabular-nums text-gray-700 dark:text-gray-300" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ formatTokenSpeed(row) }}</span>
+                <span class="tx-4" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ showEndToEnd ? word('usage.outputTpsShort') : word('usage.outputTps') }}</span>
+                <span data-testid="usage-token-speed" class="tx-2 whitespace-nowrap tabular-nums" :title="showEndToEnd ? word('usage.outputTpsHint') : undefined">{{ formatTokenSpeed(row) }}</span>
               </template>
             </div>
           </div>
@@ -367,7 +367,7 @@
         -->
         <template #cell-created_at="{ row, value }">
           <div class="relative flex items-center gap-3 whitespace-nowrap">
-            <span class="text-sm tabular-nums text-gray-600 dark:text-gray-400">{{ formatListDateTime(value) }}</span>
+            <span class="tx-3 text-sm tabular-nums">{{ formatListDateTime(value) }}</span>
             <button
               v-if="desktop && !mouseFirst"
               type="button"
@@ -418,13 +418,13 @@
 
         <template #cell-request_id="{ row }">
           <div v-if="row.request_id" class="flex max-w-[200px] items-center gap-1.5">
-            <span class="wrap-anywhere font-mono text-xs text-gray-500 dark:text-gray-400">
+            <span class="tx-3 wrap-anywhere font-mono text-xs">
               {{ row.request_id }}
             </span>
             <button
               type="button"
-              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
+              class="row-tool ink-tool shrink-0 rounded p-0.5"
+              :class="copiedRequestId === row.request_id ? 'is-done' : ''"
               :title="copiedRequestId === row.request_id ? word('keys.copied') : word('keys.copyToClipboard')"
               @click.stop="copyRequestId(row.request_id)"
             >
@@ -436,13 +436,13 @@
 
         <template #cell-upstream_request_id="{ row }">
           <div v-if="row.upstream_request_id" class="flex max-w-[200px] items-center gap-1.5">
-            <span class="wrap-anywhere font-mono text-xs text-gray-500 dark:text-gray-400">
+            <span class="tx-3 wrap-anywhere font-mono text-xs">
               {{ row.upstream_request_id }}
             </span>
             <button
               type="button"
-              class="row-tool shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-              :class="copiedRequestId === row.upstream_request_id ? 'is-done text-green-500 hover:text-green-500' : ''"
+              class="row-tool ink-tool shrink-0 rounded p-0.5"
+              :class="copiedRequestId === row.upstream_request_id ? 'is-done' : ''"
               :title="copiedRequestId === row.upstream_request_id ? word('keys.copied') : word('keys.copyToClipboard')"
               @click.stop="copyUpstreamRequestId(row.upstream_request_id)"
             >
@@ -453,14 +453,14 @@
         </template>
 
         <template #cell-user_agent="{ row }">
-          <span v-if="row.user_agent" class="block max-w-[320px] wrap-anywhere text-xs text-gray-600 dark:text-gray-400">{{ row.user_agent }}</span>
+          <span v-if="row.user_agent" class="tx-3 block max-w-[320px] wrap-anywhere text-xs">{{ row.user_agent }}</span>
           <CellEmpty v-else />
         </template>
 
         <!-- IP 和归属地查询同一行 -->
         <template #cell-ip_address="{ row }">
           <div v-if="row.ip_address" class="flex items-center gap-2">
-            <span class="text-sm font-mono text-gray-600 dark:text-gray-400">{{ row.ip_address }}</span>
+            <span class="tx-3 text-sm font-mono">{{ row.ip_address }}</span>
             <IpGeoCell :ip="row.ip_address" class="!mt-0" />
           </div>
           <CellEmpty v-else />
@@ -791,12 +791,12 @@ const tokenTooltipData = ref<AdminUsageLog | null>(null)
 function latencyBarClasses(row: AdminUsageLog) {
   const duration = row.duration_ms == null ? null : durationSeverity(row.duration_ms)
   if (row.first_token_ms == null) {
-    return duration == null ? 'bg-gray-400 dark:bg-gray-500' : LATENCY_BAR_CLASSES[duration]
+    return duration == null ? 'bg-(--lat-none-bar)' : LATENCY_BAR_CLASSES[duration]
   }
   return [
     'bg-gradient-to-b from-40% to-60%',
     LATENCY_BAR_FROM_CLASSES[firstTokenSeverity(row.first_token_ms)],
-    duration == null ? 'to-gray-400 dark:to-gray-500' : LATENCY_BAR_TO_CLASSES[duration],
+    duration == null ? 'to-(--lat-none-bar)' : LATENCY_BAR_TO_CLASSES[duration],
   ]
 }
 

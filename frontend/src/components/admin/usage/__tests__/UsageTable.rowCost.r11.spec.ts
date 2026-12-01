@@ -95,13 +95,13 @@ describe('a page of usage rows re-rendered (a sort, a page)', () => {
     const tbody = wrapper.get('tbody').element
     const inRows = wrapper.findAllComponents(Icon).filter((c) => tbody.contains(c.element))
     expect(inRows).toHaveLength(0)
-    // The same glyphs are still there: in and out arrows (16px), the two ⓘ marks (12px) in every row
+    // The same glyphs are still there: in and out arrows (16px), the two ⓘ marks (14px) in every row
     const first = wrapper.get('tbody tr')
     expect(first.get('[data-testid="usage-token-in-arrow"]').element.tagName.toLowerCase()).toBe('svg')
-    expect(first.get('[data-testid="usage-token-in-arrow"]').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4', 'text-gray-400']))
+    expect(first.get('[data-testid="usage-token-in-arrow"]').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4', 'tok-in']))
     expect(first.get('[data-testid="usage-token-out-arrow"] path').attributes('d')).toBe('M5 10l7-7m0 0l7 7m-7-7v18')
-    expect(first.get('[data-testid="usage-token-tip"] svg').classes()).toEqual(expect.arrayContaining(['h-3', 'w-3', 'group-hover:text-blue-500']))
-    expect(first.get('[data-testid="usage-tier-details"] svg').classes()).toEqual(expect.arrayContaining(['h-3', 'w-3', 'group-hover:text-blue-500']))
+    expect(first.get('[data-testid="usage-token-tip"] svg').classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5', 'hint-mark']))
+    expect(first.get('[data-testid="usage-tier-details"] svg').classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5', 'hint-mark']))
     wrapper.unmount()
   })
 })

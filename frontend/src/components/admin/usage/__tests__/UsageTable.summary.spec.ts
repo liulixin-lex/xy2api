@@ -68,16 +68,19 @@ enableAutoUnmount(afterEach)
 afterEach(() => { document.body.innerHTML = '' })
 
 describe('UsageTable cells', () => {
-  // Round 9 (owner, 11-29): the original Token and cost cells. Input (green ↓) and output (violet ↑) on one line, the
-  // cache read (sky) and write (amber) on the next, then the cache share; the breakdown tip on the small icon.
+  // Round 9 (owner, 11-29): the original Token and cost cells. Input ↓ and output ↑ on one line, the cache read and write
+  // on the next, then the cache share; the breakdown tip on the small icon. Round 13 (owner, 12-01): the cache read and
+  // its share in the console's cache violet, the write in coral (styles/inkTiers.css).
   it('lists input and output, then the cache read and write counts and the cache share, under each other', () => {
     const tokens = cell(mountTable(ADMIN), 'tokens').get('[data-testid="usage-token-cell"]')
     const lines = tokens.findAll('.space-y-1 > div').map((line) => line.text())
     expect(lines).toEqual(['12,345678', '1.5K40', expect.stringMatching(/%$/)])
     expect(tokens.get('[data-testid="usage-cache-read"]').text()).toBe('1.5K')
-    expect(tokens.get('[data-testid="usage-cache-read"] span').classes()).toEqual(expect.arrayContaining(['text-sky-600', 'dark:text-sky-400']))
+    expect(tokens.get('[data-testid="usage-cache-read"] span').classes()).toEqual(['tok-cache-ink'])
+    expect(tokens.get('[data-testid="usage-cache-read"] svg').classes()).toContain('tok-cache')
+    expect(tokens.get('[data-testid="usage-cache-hit-rate"]').classes()).toEqual(['tok-cache-ink'])
     expect(tokens.get('[data-testid="usage-cache-creation"]').text()).toBe('40')
-    expect(tokens.get('[data-testid="usage-cache-creation"] span').classes()).toEqual(expect.arrayContaining(['text-amber-600', 'dark:text-amber-400']))
+    expect(tokens.get('[data-testid="usage-cache-creation"] span').classes()).toEqual(['tok-cw-ink'])
     expect(tokens.get('[data-testid="usage-token-tip"] > div').classes()).toEqual(expect.arrayContaining(['h-4', 'w-4']))
   })
 
@@ -113,9 +116,9 @@ describe('UsageTable cells', () => {
     expect(user.findAll(':scope > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages'])
   })
 
-  // Round 13 (as upstream): every billing mode in its colour, the default (by token, or none) green. The Token cell's in /
-  // out arrows keep their shape in the quiet ink, their figures in the body ink.
-  it('colours every billing mode, the default too, and keeps the token arrows uncoloured', () => {
+  // Round 13 (as upstream): every billing mode in its colour, the default (by token, or none) green. Round 13 (owner,
+  // 12-01: "token 列的输入输出箭头也应该着色区分"): the in arrow green, the out arrow blue, their figures in the value tier.
+  it('colours every billing mode, the default too, and the token arrows in / out apart', () => {
     const BillingStub = { props: ['data'], template: '<div><div v-for="row in data" :key="row.id"><slot name="cell-billing_mode" :row="row" /></div></div>' }
     const modes = mount(UsageTable, {
       props: { data: [
@@ -130,10 +133,11 @@ describe('UsageTable cells', () => {
     expect(tags.map((t) => t.classes())).toEqual(Array(4).fill(['cat-tag']))
     expect(tags.map((t) => t.attributes('data-cat'))).toEqual(['7', '7', '6', '8'])
     const tokens = cell(mountTable(ADMIN), 'tokens')
-    for (const id of ['usage-token-in-arrow', 'usage-token-out-arrow']) {
-      const arrow = tokens.get(`[data-testid="${id}"]`).classes()
-      expect(arrow).toEqual(expect.arrayContaining(['text-gray-400', 'dark:text-gray-500']))
-      expect(arrow.filter((c) => /emerald|violet/.test(c))).toEqual([])
+    for (const [id, tone] of [['usage-token-in-arrow', 'tok-in'], ['usage-token-out-arrow', 'tok-out']]) {
+      const arrow = tokens.get(`[data-testid="${id}"]`)
+      expect(arrow.classes()).toContain(tone)
+      expect(arrow.classes().filter((c) => /^(dark:)?text-/.test(c))).toEqual([])
+      expect(arrow.element.nextElementSibling?.className).toBe('tx-1')
     }
   })
 

@@ -36,7 +36,7 @@ const { t } = useI18n()
   height: 16px;
   place-items: center;
   border-radius: var(--r-round);
-  color: var(--ink-3);
+  color: var(--hint);
   cursor: help;
   vertical-align: -2px;
 }
@@ -51,9 +51,11 @@ const { t } = useI18n()
     inset: -14px;
   }
 }
+/* Round 13: faint at rest, the interaction blue on its wash under the pointer or focus (styles/inkTiers.css --hint*) */
 .ui-hint:hover,
 .ui-hint:focus-visible {
-  color: var(--ink-1);
+  color: var(--hint-on);
+  background: var(--hint-on-fill);
 }
 .ui-hint:focus-visible {
   outline: 2px solid var(--focus-ring);
