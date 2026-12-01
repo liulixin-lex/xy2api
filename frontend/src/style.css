@@ -223,7 +223,7 @@
     font-weight: var(--fw-medium);
     line-height: 1.2;
     white-space: nowrap;
-    letter-spacing: .02em;
+    letter-spacing: 0;
     transition: background-color var(--motion-fast), color var(--motion-fast), box-shadow var(--motion-base) var(--ease-out), opacity var(--motion-fast);
   }
   .btn:focus-visible {
@@ -522,7 +522,7 @@
     height: 40px;
     font-size: var(--fs-micro);
     font-weight: var(--fw-medium);
-    letter-spacing: .06em;
+    letter-spacing: 0;
     color: var(--ink-3);
     background-color: transparent;
     border-bottom: 1px solid var(--line);
@@ -643,7 +643,7 @@
   .page-title {
     font-family: var(--font-display);
     font-size: 24px;
-    font-weight: var(--fw-strong);
+    font-weight: var(--fw-bold);
     letter-spacing: var(--track-title);
     color: var(--ink-1);
   }

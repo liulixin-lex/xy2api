@@ -74,7 +74,7 @@ const { statusLabel, formatLatency, formatMonitorModel } = useChannelMonitorForm
 .mpm-tip__head {
   display: flex;
   gap: 8px;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .mpm-tip__k,
 .mpm-tip__note {

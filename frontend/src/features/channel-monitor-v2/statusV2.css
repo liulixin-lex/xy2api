@@ -118,7 +118,7 @@
   gap: 8px;
   font-family: var(--tp-code, var(--font-mono));
   font-size: var(--fs-num-2, 24px);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
   line-height: 1.15;
   font-variant-numeric: tabular-nums lining-nums;

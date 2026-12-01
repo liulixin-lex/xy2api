@@ -96,7 +96,10 @@
   --line-height-micro: 16px;
   --font-weight-regular: 400;
   --font-weight-medium: 500;
-  --font-weight-semibold: 600;
+  /* Round 12 (B): Microsoft YaHei has no medium or semibold face, so Chinese at 600 or more draws in its Bold. These
+     names are also Tailwind's: font-semibold is 500 and font-bold 600 across the console (core.css, weight policy). */
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
 
   /* Spacing and radii */
   --space-1: 4px;

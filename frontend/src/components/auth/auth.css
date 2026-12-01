@@ -36,7 +36,7 @@
    Title, the one quiet line under it, the form
    --------------------------------------------------------------------- */
 .au-title {
-  margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: var(--fw-strong);
+  margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: var(--fw-bold);
   line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); overflow-wrap: anywhere;
 }
 .au-lede { margin: 8px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }

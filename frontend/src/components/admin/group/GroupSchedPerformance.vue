@@ -488,7 +488,7 @@ function whyOf(view: PerfView): string {
 }
 .gperf__red-cell {
   color: var(--sq-cool-fg);
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 /* The account column stays on the left while the table scrolls sideways, on the dialog's own background. */
 .gperf__acct {
