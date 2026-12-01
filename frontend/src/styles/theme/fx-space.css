@@ -32,7 +32,7 @@
   --sp-paper-solid: var(--surface-base);                   /* 吸顶表头、冻结列 */
   --sp-band: var(--band-bg);                               /* KPI 未选中格：比纸低半档的实色 */
   --sp-band-hover: var(--band-bg-hover);
-  --sp-recede: var(--surface-raised);                      /* 退后显示的上下文行、分页：同样低半档 */
+  --sp-recede: var(--surface-sunk, var(--surface-raised)); /* 退后显示的上下文行、分页：同样低半档（深色比纸暗） */
   --sp-edge: var(--paper-line, var(--line-strong));        /* 纸的细边线 */
   --sp-seam: var(--line-strong);                           /* 选中格和主图之间那道弧形衔接线 */
   --sp-paper-shadow: var(--paper-shadow);

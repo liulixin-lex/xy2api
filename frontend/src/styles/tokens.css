@@ -9,7 +9,9 @@
   --color-bg-page: var(--surface-recessed);
   --color-bg-surface: var(--surface-base);
   --color-bg-header: var(--surface-head);   /* round 11 (C2, reference 2): a faint neutral header band, one step off the white rows */
-  --color-bg-row-hover: color-mix(in oklab, var(--surface-base) 96%, var(--ink-1));
+  /* Round 12 (A): a row under the pointer takes a faint clean sky, not 4% of the ink (a grey film); opaque, so frozen
+     columns still cover the rows scrolling under them */
+  --color-bg-row-hover: color-mix(in oklab, var(--surface-base) 95.5%, var(--brand));
   --color-bg-raised: var(--surface-elevated);
   --color-bg-control: var(--surface-base);
   --color-bg-control-hover: color-mix(in oklab, var(--surface-base) 94%, var(--ink-1));

@@ -1,7 +1,16 @@
 /* Ported from the approved prototype (设计规划/原型/第八轮/visual/graphite-dark.css). Keep token names and selectors in step with it. */
 /* =====================================================================
-   石墨 graphite · 深色配色（第十一轮 C3 偏冷的深炭、亮薄荷和亮天蓝；C4 · 2026-11-30：清透）
+   石墨 graphite · 深色配色（第十一轮 C3 偏冷的深炭、亮薄荷和亮天蓝；C4 · 2026-11-30：清透；第十二轮 A · 12-01：去灰）
    只写 :root[data-palette="graphite"][data-theme="dark"] 开头的规则。
+
+   第十二轮 A（负责人 12-01：「配色仍然灰蒙蒙，显得陈旧、噪点多、脏……要干净、清爽、透亮、不沉重」）：
+   实测（设计规划/开发/R12A/报告.md）灰从哪来：页面底、纸、浮层的明度 .205 / .246 / .305 都落在中灰区，彩度只有 .015；
+   纸的上沿 140px 一层白色光泽把那段再抬 +.022；浮条、浮层的磨砂又各加一次 brightness(1.08 / 1.06)；KPI 未选中格比纸还亮。
+   改法（参考 Primer dark #0d1117 / #151b23、Radix slateDark、shadcn .145 / .205、Supabase .19 + .025 一档）：
+   1. 黑位压低、带一点蓝（H 252，彩度 .016–.018）：页 .170 / 退后 .188 / 纸 .207 / 表头 .222 / 抬起 .232 / 浮层 .248，
+      层级只靠明度台阶（每档 .015–.02），不靠半透明灰膜；
+   2. 纸的光泽去掉，只留顶边一道细亮线；磨砂不再提亮，改成只提饱和（fx-optics.css）；
+   3. 退后的块（KPI 未选中格、上下文行、分页）比纸暗，不再比纸亮（--surface-sunk）。
 
    思路（负责人补充三：「深色参照参考图三：偏冷的深炭，强调色用亮薄荷和亮天蓝」；补充四：「浅色，亮色比较透的颜色，
    不要过深过脏」；数值由 设计规划/开发/C4/_work/palette.mjs 算出）：
@@ -16,23 +25,25 @@
 :root[data-palette="graphite"][data-theme="dark"] {
   color-scheme: dark;
   --shade: 2, 4, 10;
-  --g-hl: 234, 239, 247;          /* 冷白：线、高光的基色 */
+  --g-hl: 222, 233, 245;          /* 冷白：线、高光的基色（第十二轮 A：略带蓝，oklch .93 .02 250） */
   --palette-backdrop: var(--surface-recessed);
 
-  /* 表面：偏冷的深炭（oklch .205 / .245 / .272 / .305，彩度 .015 H 262） */
-  --surface-recessed: #14171e;
-  --surface-base: #1c2128;
-  --surface-raised: #23272f;
-  --surface-elevated: #2b2f37;
-  --surface-hover: rgba(var(--g-hl), .055);
-  --surface-press: rgba(var(--g-hl), .085);
+  /* 表面（第十二轮 A）：带一点蓝的干净黑，明度台阶 oklch .170 / .207 / .232 / .248（彩度 .016–.018，H 252）。
+     --surface-sunk 是「退后」的一档（.188，在页面底和纸之间）：KPI 未选中格、上下文行、分页比纸暗，不再比纸亮 */
+  --surface-recessed: #0a1016;
+  --surface-sunk: #0e141a;
+  --surface-base: #12181f;
+  --surface-raised: #181e25;
+  --surface-elevated: #1b222a;
+  --surface-hover: rgba(var(--g-hl), .05);
+  --surface-press: rgba(var(--g-hl), .08);
 
-  /* 线：冷白的透明度 */
-  --line-rgb: 234, 239, 247;
-  --line: rgba(var(--line-rgb), .07);
-  --line-strong: rgba(var(--line-rgb), .12);
-  --paper-line: rgba(var(--line-rgb), .07);
-  --grid: rgba(var(--line-rgb), .045);
+  /* 线：略带蓝的冷白的透明度（第十二轮 A：底更暗，线升半档，纸边 1.2:1、强线 1.4:1，清楚不重） */
+  --line-rgb: 222, 233, 245;
+  --line: rgba(var(--line-rgb), .08);
+  --line-strong: rgba(var(--line-rgb), .13);
+  --paper-line: rgba(var(--line-rgb), .08);
+  --grid: rgba(var(--line-rgb), .05);
   --mark: rgba(var(--line-rgb), .28);
 
   /* 墨：带一丝冷的白。oklch(.978 .004 262) / (.915 .009) / (.83 .012) / (.685 .013) */
@@ -41,7 +52,7 @@
   --ink-3: #c3c7cf;
   --ink-4: #959aa2;
   --ink-placeholder: var(--ink-4); /* 对纸 5.7:1 */
-  --ink-inverse: #14171e;
+  --ink-inverse: #0a1016;
 
   /* 交互主色：亮天蓝（H 228）；主按钮是实心亮天蓝 + 深天蓝藏青字（--on-brand，和浅色同一个） */
   --brand: #02c5ff;
@@ -70,7 +81,7 @@
   --m-request-ink: #72c8fe;
   --m-cost-ink: #ffa28c;
   --m-cache-ink: #c0b0fe;
-  --m-other: #393f48;
+  --m-other: #2b333d;
   --m-ghost: rgba(var(--line-rgb), .30);
   --m-spaghetti: rgba(var(--line-rgb), .12);
   --area-top: .22;
@@ -102,27 +113,28 @@
   --info-display: var(--info);
 
   /* 纸：只有一层柔和的扩散影（C4），细边线由 fx-space.css §3 画 */
-  --paper-shadow: 0 6px 18px -10px rgba(2, 4, 10, .5);
-  /* 液态纸张：顶边一道细亮线（光从上面来），侧边、底边是冷白的细线；上沿一层很淡的光泽 */
-  --paper-edge-top: rgba(var(--line-rgb), .11);
-  --paper-edge-side: rgba(var(--line-rgb), .06);
-  --paper-edge-bottom: rgba(var(--line-rgb), .05);
-  --paper-sheen: linear-gradient(180deg, rgba(var(--line-rgb), .028) 0, rgba(var(--line-rgb), 0) 140px);
-  --paper-glint: inset 0 1px 0 rgba(var(--line-rgb), .05);
-  /* 悬浮背景：薄荷、天蓝，只比页面底差一丝（C4：不成片、不成斑） */
-  --wash-mint: #141b1e;
-  --wash-sky: #141a23;
+  --paper-shadow: 0 6px 18px -10px rgba(0, 2, 6, .55);
+  /* 液态纸张：顶边一道细亮线（光从上面来），侧边、底边是冷白的细线。
+     第十二轮 A：上沿那层白色光泽（--paper-sheen，140px 内 2.8% 的白）去掉——它把每张纸的上沿抬了 +.022 的明度，是一层灰膜 */
+  --paper-edge-top: rgba(var(--line-rgb), .10);
+  --paper-edge-side: rgba(var(--line-rgb), .075);
+  --paper-edge-bottom: rgba(var(--line-rgb), .065);
+  --paper-sheen: none;
+  --paper-glint: inset 0 1px 0 rgba(var(--line-rgb), .04);
+  /* 悬浮背景：薄荷、天蓝，和页面底同一明度，只多一点色相（第十二轮 A：不再比页面底亮） */
+  --wash-mint: #051313;
+  --wash-sky: #081119;
 
   /* 浮层：一层柔和的影；层级靠明度台阶和细边线 */
-  --scrim: rgba(2, 4, 10, .58);
+  --scrim: rgba(0, 2, 6, .56);
   --pop-shadow: 0 2px 8px -2px rgba(0, 0, 0, .4), 0 16px 36px -14px rgba(0, 0, 0, .6);
   --drawer-shadow: 0 4px 12px -4px rgba(0, 0, 0, .45), 0 28px 52px -22px rgba(0, 0, 0, .65);
   --bar-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 24px -12px rgba(0, 0, 0, .6);
 
   --notify: #ff8b5d;
 
-  /* 表头：比纸亮半档的冷炭（对纸 1.08:1），表头字 --ink-3 在上面 9.1:1 */
-  --surface-head: #20252c;
+  /* 表头：比纸亮半档（oklch .222），表头字 --ink-3 在上面 ≥ 7:1 */
+  --surface-head: #151c23;
 
   /* 侧栏：深色里和页面底同一层（纸色侧栏在深色里太抢眼），细边线和主列分开 */
   --shell-side: var(--surface-recessed);

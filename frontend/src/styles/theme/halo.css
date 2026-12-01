@@ -34,9 +34,9 @@
   --backdrop: var(--palette-backdrop);
   --mark-display: block;
 
-  /* KPI 带：未选中格是比纸低半档的实色，选中格就是纸 */
-  --band-bg: var(--surface-raised);
-  --band-bg-hover: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
+  /* KPI 带：未选中格是比纸低半档、退后的实色（--surface-sunk：浅色同 --surface-raised，深色比纸暗——第十二轮 A），选中格就是纸 */
+  --band-bg: var(--surface-sunk, var(--surface-raised));
+  --band-bg-hover: color-mix(in oklab, var(--surface-sunk, var(--surface-raised)) 50%, var(--surface-base));
   --band-edge: none;
 }
 :root[data-material="halo"][data-theme="dark"] {

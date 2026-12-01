@@ -16,6 +16,11 @@
    降级：<html data-transparency="reduce">（外观菜单「降低透明度」，默认跟随系统）或浏览器不支持 backdrop-filter 时，
    全部换成实色，阴影和细边线保留。
    本文件在 app.css 之后、phone.css 之前加载（theme/index.css）。
+
+   第十二轮 A（12-01，去灰）：磨砂只提饱和、不提亮。深色原来的 brightness(1.08 / 1.06) 把浮条、浮层后面的内容整片抬亮一档，
+   读成一层灰膜；现在深色 saturate(1.8 / 1.6)、不加 brightness，着色层（纸色、浮层色）浓度升到 74% / 88% / 95%，层级靠底色本身的明度台阶。
+   参考 shadcn/ui 的半透明菜单：bg-popover/70 + backdrop-blur-2xl + backdrop-saturate-150（apps/v4/registry/styles/style-vega.css:1451），
+   Radix Themes 的半透明面板：rgba(255,255,255,.7) + blur(64px)，都不提亮（packages/radix-ui-themes/src/styles/tokens/color.css:14、133）。
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
@@ -39,15 +44,15 @@
   --float-shadow: 0 2px 4px -1px rgba(var(--shade), .06), 0 14px 30px -12px rgba(var(--shade), .24);
 }
 :root[data-theme="dark"] {
-  --acrylic-bar-bg: color-mix(in oklab, var(--surface-base) 72%, transparent);
-  --acrylic-pop-bg: color-mix(in oklab, var(--surface-elevated) 84%, transparent);
-  --acrylic-dialog-bg: color-mix(in oklab, var(--surface-elevated) 92%, transparent);
-  --acrylic-side-bg: color-mix(in oklab, var(--shell-side, var(--surface-recessed)) 78%, transparent);
-  --acrylic-filter: blur(18px) saturate(1.5) brightness(1.08);
-  --acrylic-pop-filter: blur(22px) saturate(1.4) brightness(1.06);
+  --acrylic-bar-bg: color-mix(in oklab, var(--surface-base) 74%, transparent);
+  --acrylic-pop-bg: color-mix(in oklab, var(--surface-elevated) 88%, transparent);
+  --acrylic-dialog-bg: color-mix(in oklab, var(--surface-elevated) 95%, transparent);
+  --acrylic-side-bg: color-mix(in oklab, var(--shell-side, var(--surface-recessed)) 80%, transparent);
+  --acrylic-filter: blur(18px) saturate(1.8);
+  --acrylic-pop-filter: blur(22px) saturate(1.6);
   --acrylic-line: rgba(var(--line-rgb), .12);
-  --acrylic-glint: inset 0 1px 0 rgba(var(--line-rgb), .09);
-  --paper-rim-top: rgba(var(--line-rgb), .13);
+  --acrylic-glint: inset 0 1px 0 rgba(var(--line-rgb), .07);
+  --paper-rim-top: rgba(var(--line-rgb), .10);
   --float-shadow: 0 2px 4px -1px rgba(2, 4, 10, .35), 0 16px 34px -12px rgba(2, 4, 10, .7);
 }
 /* 降级：实色，没有模糊 */

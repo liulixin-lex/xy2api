@@ -115,7 +115,8 @@ const formatInt = (value: number | null | undefined) => (value == null ? '—' :
   padding: 11px 12px 10px;
   border-right: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: var(--surface-raised);
+  /* Round 12 (A): the unchosen segments recede (darker than the paper in dark, a half step off white in light) */
+  background: var(--surface-sunk, var(--surface-raised));
   transition: background-color var(--motion-base) var(--ease-out), border-color var(--motion-base) var(--ease-out);
 }
 button.aseg {
@@ -129,7 +130,7 @@ button.aseg {
   cursor: default;
 }
 button.aseg:hover:not(.is-selected) {
-  background: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
+  background: color-mix(in oklab, var(--surface-sunk, var(--surface-raised)) 50%, var(--surface-base));
 }
 button.aseg:focus-visible {
   outline: 2px solid var(--focus-ring);

@@ -21,8 +21,11 @@ describe('matte content, denser glass (round 11)', () => {
     expect(space).toMatch(/--sp-paper: var\(--surface-base\);/)
     expect(space).toMatch(/--sp-paper-solid: var\(--surface-base\);/)
     expect(space).toMatch(/--sp-band: var\(--band-bg\);/)
-    expect(space).toMatch(/--sp-recede: var\(--surface-raised\);/)
-    expect(strip(theme('halo'))).toMatch(/--band-bg: var\(--surface-raised\);/)
+    // Round 12 (A): what recedes (unchosen KPI cells, context rows, pagers) takes --surface-sunk: the raised step in light,
+    // a step darker than the paper in dark (it used to be lighter there, so the band read as a grey strip)
+    expect(space).toMatch(/--sp-recede: var\(--surface-sunk, var\(--surface-raised\)\);/)
+    expect(strip(theme('halo'))).toMatch(/--band-bg: var\(--surface-sunk, var\(--surface-raised\)\);/)
+    expect(strip(theme('graphite-light'))).toMatch(/--surface-sunk: var\(--surface-raised\);/)
   })
 
   it('draws the paper a clear 1px edge all round, not corner marks fading out', () => {

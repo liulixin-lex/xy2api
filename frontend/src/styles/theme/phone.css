@@ -36,7 +36,7 @@
 :root {
   --m-drop: 0 0 0 1px var(--line), 0 8px 24px -12px rgba(var(--shade), .20);
   --m-sheet-drop: 0 -1px 0 var(--line), 0 -12px 32px -18px rgba(var(--shade), .22);
-  --m-scrim: rgba(var(--shade), .32);
+  --m-scrim: rgba(var(--shade), .22);   /* 第十二轮 A：和桌面遮罩一样减淡（.30 → .20），页面不落成一片灰蓝 */
 }
 :root[data-theme="dark"] {
   --m-drop: 0 0 0 1px var(--line-strong), 0 10px 28px -14px rgba(0, 0, 0, .6);

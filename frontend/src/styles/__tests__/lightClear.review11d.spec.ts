@@ -160,8 +160,10 @@ describe('a cleaner frame (round 11, C4: 「界面最好干净一些」)', () =>
     expect(alpha(light['--line'])).toBeLessThanOrEqual(0.08)
     expect(alpha(light['--line-strong'])).toBeLessThanOrEqual(0.13)
     expect(alpha(light['--paper-line'])).toBeLessThanOrEqual(0.06)
-    expect(alpha(dark['--line'])).toBeLessThanOrEqual(0.07)
-    expect(alpha(dark['--line-strong'])).toBeLessThanOrEqual(0.12)
+    // Round 12 (A): the dark grounds went down a step (paper L .207), so the same alpha reads fainter; half a step up keeps
+    // the paper edge clear (≈1.2:1) without a heavy rule (≤ 1.45:1)
+    expect(alpha(dark['--line'])).toBeLessThanOrEqual(0.085)
+    expect(alpha(dark['--line-strong'])).toBeLessThanOrEqual(0.14)
     const [r, g, b] = light['--line-rgb'].split(',').map(Number)
     expect(b - r).toBeGreaterThanOrEqual(30) // a cool slate, not a neutral grey
     expect(b).toBeGreaterThan(g)
