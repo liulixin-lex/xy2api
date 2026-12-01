@@ -341,7 +341,7 @@ const columns = computed<Column[]>(() => [
   { key: 'key', label: t('admin.promptDesk.keyGroup') },
   { key: 'route', label: t('admin.promptAudit.events.route') },
   { key: 'result', label: t('admin.promptAudit.events.result') },
-  { key: 'preview', label: t('admin.promptAudit.events.preview') },
+  { key: 'preview', label: t('admin.promptAudit.events.preview'), flex: true },
   { key: 'actions', label: t('admin.promptAudit.common.actions') },
 ])
 /** The list writes this year's time without its year (formatListDateTime): the time on the first line, the day under it. */

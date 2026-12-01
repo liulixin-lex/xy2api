@@ -567,7 +567,7 @@ const columns = computed<Column[]>(() => [
   { key: 'status', label: t('admin.redeem.columns.status'), sortable: true },
   { key: 'used_at', label: t('admin.redeem.columns.usedBy'), sortable: true },
   { key: 'expires_at', label: t('admin.redeem.columns.expiresAt'), sortable: true },
-  { key: 'actions', label: t('admin.redeem.columns.actions'), class: 'text-right' }
+  { key: 'actions', label: t('admin.redeem.columns.actions'), class: 'text-right', flex: true }
 ])
 
 const typeOptions = computed<SegmentedOption<RedeemCodeType>[]>(() => [

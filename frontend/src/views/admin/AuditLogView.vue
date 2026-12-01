@@ -426,7 +426,7 @@ function resetFilters() {
 const columns = computed<Column[]>(() => [
   { key: 'created_at', label: t('admin.audit.columns.time') },
   { key: 'actor', label: t('admin.audit.columns.actor') },
-  { key: 'action', label: t('admin.audit.columns.action') },
+  { key: 'action', label: t('admin.audit.columns.action'), flex: true },
   { key: 'status_code', label: t('admin.audit.columns.result') },
   { key: 'latency_ms', label: t('admin.audit.detail.latency'), class: 'text-right', headerClass: 'text-right' },
   { key: 'client_ip', label: t('admin.audit.columns.clientIp') },

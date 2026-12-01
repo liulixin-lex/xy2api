@@ -245,7 +245,7 @@ const columns = computed<Column[]>(() => {
       { key: 'invitee', label: t('admin.affiliates.records.invitee'), sortable: true },
       { key: 'aff_code', label: t('admin.affiliates.records.affCode'), sortable: true },
       { key: 'total_rebate', label: t('admin.affiliates.records.totalRebate'), sortable: true, class: 'text-right' },
-      { key: 'created_at', label: t('admin.affiliates.records.invitedAt'), sortable: true }
+      { key: 'created_at', label: t('admin.affiliates.records.invitedAt'), sortable: true, flex: true }
     ]
   }
   if (props.type === 'rebates') {
@@ -258,7 +258,7 @@ const columns = computed<Column[]>(() => {
       { key: 'rebate_amount', label: t('admin.affiliates.records.rebateAmount'), class: 'text-right' },
       { key: 'payment_type', label: t('admin.affiliates.records.paymentType'), sortable: true },
       { key: 'order_status', label: t('admin.affiliates.records.orderStatus'), sortable: true },
-      { key: 'created_at', label: t('admin.affiliates.records.rebatedAt'), sortable: true }
+      { key: 'created_at', label: t('admin.affiliates.records.rebatedAt'), sortable: true, flex: true }
     ]
   }
   return [
@@ -269,7 +269,7 @@ const columns = computed<Column[]>(() => {
     { key: 'available_quota_after', label: t('admin.affiliates.records.availableQuotaAfter'), sortable: true, class: 'text-right' },
     { key: 'frozen_quota_after', label: t('admin.affiliates.records.frozenQuotaAfter'), sortable: true, class: 'text-right' },
     { key: 'history_quota_after', label: t('admin.affiliates.records.historyQuotaAfter'), sortable: true, class: 'text-right' },
-    { key: 'created_at', label: t('admin.affiliates.records.transferredAt'), sortable: true }
+    { key: 'created_at', label: t('admin.affiliates.records.transferredAt'), sortable: true, flex: true }
   ]
 })
 

@@ -209,7 +209,7 @@ const historyColumns = computed((): Column[] => [
   { key: 'type', label: t('payDesk.redeem.type') },
   { key: 'code', label: t('redeem.redeemCodeLabel') },
   { key: 'value', label: t('payDesk.redeem.change'), class: 'text-right', headerClass: 'text-right' },
-  { key: 'notes', label: t('payDesk.redeem.note') },
+  { key: 'notes', label: t('payDesk.redeem.note'), flex: true },
   { key: 'used_at', label: t('payDesk.redeem.time') }
 ])
 

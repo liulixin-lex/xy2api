@@ -403,7 +403,7 @@ const columns = computed<Column[]>(() => [
   { key: 'status', label: t('admin.promo.columns.status'), sortable: true },
   { key: 'expires_at', label: t('admin.promo.columns.expiresAt'), sortable: true },
   { key: 'created_at', label: t('admin.promo.columns.createdAt'), sortable: true },
-  { key: 'actions', label: t('admin.promo.columns.actions'), class: 'text-right' }
+  { key: 'actions', label: t('admin.promo.columns.actions'), class: 'text-right', flex: true }
 ])
 
 // API calls

@@ -150,7 +150,7 @@ const tipsText = computed(() => {
 })
 
 const inviteeColumns = computed((): Column[] => [
-  { key: 'email', label: t('affiliate.invitees.columns.email') },
+  { key: 'email', label: t('affiliate.invitees.columns.email'), flex: true },
   { key: 'total_rebate', label: t('affiliate.invitees.columns.rebate'), class: 'text-right', headerClass: 'text-right' },
   { key: 'created_at', label: t('affiliate.invitees.columns.joinedAt') }
 ])
