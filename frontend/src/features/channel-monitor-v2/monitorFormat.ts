@@ -132,31 +132,32 @@ export function healthScoreClass(
 }
 
 /**
- * The fill for a health class (a pulse cell): the probe colours over the 11 score bands (round 11, the owner's third
- * reference: mint, a paler mint, rose; the warning colour between). The backend calls a score healthy from 80 and
- * critical under 50, so the healthy bands run mint into the paler mint (10, 9, 8), the warning bands start at the
- * warning colour (7) and every band below runs it into rose. Each run mixes only neighbouring hues in OKLab and the two
- * runs meet at a step: mint and rose mixed straight pass through a dull beige. No data keeps the pale --probe-empty;
- * the coarse states of older payloads take the three anchors.
+ * The fill for a health class (a pulse cell) over the 11 score bands. Round 14 (the owner: "the channel monitor's yellow
+ * and red are gone, all of it is green — bring back light yellow and light red"; "no mixed hues"): upstream sub2api runs
+ * green → lime → yellow → amber → orange → red; here the same order in three pure hues, each band a step of one hue
+ * (never two hues blended, which reads as olive or orange): the healthy scores (8–10) green, deepest at 10; the
+ * warning scores (5–7) yellow, light yellow at 7; the critical scores (0–4) red, light red at 4, deepest at 0. A paler
+ * step is the hue mixed with the paper (--surface-base), so it is paler in light and quieter in dark. No data keeps
+ * the pale --probe-empty; the coarse states of older payloads take the three anchors.
  */
 const HEALTH_FILL: Record<string, string> = {
-  'health-score10': 'bg-(--probe-ok)',
-  'health-score9': 'bg-[color-mix(in_oklab,var(--probe-ok)_50%,var(--probe-slow))]',
-  'health-score8': 'bg-(--probe-slow)',
-  'health-score7': 'bg-(--warn)',
-  'health-score6': 'bg-[color-mix(in_oklab,var(--warn)_85%,var(--probe-fail))]',
-  'health-score5': 'bg-[color-mix(in_oklab,var(--warn)_70%,var(--probe-fail))]',
-  'health-score4': 'bg-[color-mix(in_oklab,var(--warn)_55%,var(--probe-fail))]',
-  'health-score3': 'bg-[color-mix(in_oklab,var(--warn)_40%,var(--probe-fail))]',
-  'health-score2': 'bg-[color-mix(in_oklab,var(--warn)_25%,var(--probe-fail))]',
-  'health-score1': 'bg-[color-mix(in_oklab,var(--warn)_10%,var(--probe-fail))]',
-  'health-score0': 'bg-(--probe-fail)',
+  'health-score10': 'bg-(--ok)',
+  'health-score9': 'bg-(--probe-ok)',
+  'health-score8': 'bg-[color-mix(in_oklab,var(--probe-ok)_60%,var(--surface-base))]',
+  'health-score7': 'bg-[color-mix(in_oklab,var(--probe-slow)_62%,var(--surface-base))]',
+  'health-score6': 'bg-(--probe-slow)',
+  'health-score5': 'bg-(--warn)',
+  'health-score4': 'bg-[color-mix(in_oklab,var(--probe-fail)_58%,var(--surface-base))]',
+  'health-score3': 'bg-[color-mix(in_oklab,var(--probe-fail)_78%,var(--surface-base))]',
+  'health-score2': 'bg-(--probe-fail)',
+  'health-score1': 'bg-[color-mix(in_oklab,var(--probe-fail)_50%,var(--err))]',
+  'health-score0': 'bg-(--err)',
   'health-healthy': 'bg-(--probe-ok)',
-  'health-warning': 'bg-(--warn)',
+  'health-warning': 'bg-(--probe-slow)',
   'health-critical': 'bg-(--probe-fail)',
 }
 
-/** A V2 health dot (a model row) in the matrix's three anchors: healthy mint, warning, critical rose. */
+/** A V2 health dot (a model row) in the matrix's three anchors: healthy light green, warning yellow, critical light red. */
 export const HEALTH_DOT: Record<MonitorBand, string> = {
   ok: 'bg-(--probe-ok)',
   warn: 'bg-(--warn)',

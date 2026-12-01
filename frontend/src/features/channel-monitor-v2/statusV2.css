@@ -1,8 +1,8 @@
 /*
  * 渠道状态 V2 (batch 4 · 4D; round 9 · R4), the user side: the overview paper (tool row, KPI band, matrix or trend) and
  * the breakdown paper (models, error categories, user ranking). Health is coloured in the theme's tokens: a KPI large
- * in its band's bright colour, a model row's dot in the matrix's anchors, the matrix's score from rose through the
- * warning colour, then the paler mint into mint (monitorFormat's healthFillClass), the error bars red, the top three
+ * in its band's bright colour, a model row's dot in the matrix's anchors, the matrix's score in three pure hues, red,
+ * then yellow, then green (monitorFormat's healthFillClass, round 14), the error bars red, the top three
  * ranks in faint medal inks.
  */
 .v2 {

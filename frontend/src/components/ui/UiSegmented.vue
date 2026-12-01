@@ -109,7 +109,7 @@ function place(animate: boolean) {
     slide.cancel()
     return
   }
-  slide.move(th, [prev.x, prev.w], [x, w], 'standard', ([left, width]) =>
+  slide.move(th, [prev.x, prev.w], [x, w], 'elastic', ([left, width]) =>
     'translateX(' + left + 'px) scaleX(' + width / w + ')')
 }
 

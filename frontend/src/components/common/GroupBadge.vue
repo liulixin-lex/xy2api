@@ -2,11 +2,11 @@
   <span class="group-badge capsule" :class="{ 'group-badge--tagged': showLabel || hasPeakRate }" :data-platform="platform || undefined" :data-pf="platform || undefined">
     <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
     <span class="group-badge__name wrap-anywhere">{{ name }}</span>
-    <span v-if="showLabel" class="group-badge__label" :class="labelTone" :data-tier="labelTier">
+    <span v-if="showLabel" class="group-badge__label" :class="labelTone">
       <template v-if="hasCustomRate">
         <!-- 原倍率删除线 + 专属倍率 -->
         <s class="group-badge__was">{{ rateMultiplier }}x</s>
-        <span class="group-badge__own" :class="rateTone">{{ userRateMultiplier }}x</span>
+        <span class="group-badge__own">{{ userRateMultiplier }}x</span>
       </template>
       <template v-else>
         {{ labelText }}
@@ -20,14 +20,13 @@
 
 <script setup lang="ts">
 /** A group: a capsule in its platform's colour (data-pf; styles/capsule.css), the rate in a small window at its right
- *  end, the figures in the rate's band (round 13: the window is the page's own white, so a band's ink sits with any
- *  platform's wash). */
+ *  end. Round 14, as upstream sub2api: the window is a shade of the capsule's own hue and the figures are in the
+ *  capsule's own ink (round 13's white window with the rate band's ink read as a patch of another colour). */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionType, GroupPlatform } from '@/types'
 import { useAppStore } from '@/stores/app'
 import { formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { rateBand, rateBandClass } from '@/utils/rateTier'
 import PlatformIcon from './PlatformIcon.vue'
 
 interface Props {
@@ -124,20 +123,11 @@ const labelText = computed(() => {
   return rateLabel
 })
 
-// A rate's band (utils/rateTier.ts rateBand, round 11), cool to warm: under 0.05× blue, under 1× cyan, 1× green, under
-// 1.25× amber, from 1.25× coral, so 0.001×, 0.1×, 1× and 1.25× tell apart at a glance.
 const showsRate = computed(() => !isSubscription.value || props.alwaysShowRate)
-const rateTone = computed(() => rateBandClass(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier))
 
-// The rate's small block (round 11, the owner's reference): a wash of its band behind the figures.
-const labelTier = computed(() => {
-  if (!showsRate.value) return undefined
-  return rateBand(hasCustomRate.value ? props.userRateMultiplier : props.rateMultiplier) || undefined
-})
-
-// A subscription close to its end (or past it) takes a status ink; a rate takes its tier's.
+// A subscription close to its end (or past it) takes a status ink; a rate keeps the capsule's own ink (round 14).
 const labelTone = computed(() => {
-  if (showsRate.value) return hasCustomRate.value ? '' : rateTone.value
+  if (showsRate.value) return ''
   if (props.daysRemaining === null || props.daysRemaining === undefined) return ''
   if (props.daysRemaining <= 3) return 'group-badge__label--err'
   if (props.daysRemaining <= 7) return 'group-badge__label--warn'
@@ -166,8 +156,8 @@ const labelTone = computed(() => {
   color: var(--cap-ink);
 }
 /* The rate (or a subscription's days) in a small window at the capsule's right end (round 11, the owner's reference;
-   round 13: the window is the surface's own colour, see-through, so it reads as one with every platform's wash and the
-   figures alone carry the rate's band, rate-tN). Figures in the code face. */
+   round 14, as upstream: a shade of the capsule's own hue under figures in its own ink, a soft inner edge on top, no
+   white patch). Figures in the code face. */
 .group-badge--tagged {
   padding-right: 3px;
 }
@@ -178,6 +168,7 @@ const labelTone = computed(() => {
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--cap-window);
+  box-shadow: var(--cap-window-edge);
   white-space: nowrap;
   font-family: var(--tp-code, var(--font-mono));
   font-size: 12px;

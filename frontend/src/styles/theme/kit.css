@@ -64,7 +64,7 @@
 .tgl { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-small); color: var(--ink-2); position: relative; }
 .tgl::after { content: ""; position: absolute; inset: -6px -4px; }
 .tgl__track { width: 26px; height: 14px; border-radius: var(--r-round); background: var(--ink-4); position: relative; transition: background-color var(--motion-fast); flex: none; }
-.tgl__knob { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--surface-elevated); transition: transform var(--motion-base) var(--ease-move); }
+.tgl__knob { position: absolute; left: 2px; top: 2px; width: 10px; height: 10px; border-radius: var(--r-round); background: var(--surface-elevated); transition: transform var(--spring-elastic-dur, var(--motion-base)) var(--spring-elastic, var(--ease-move)); }
 .tgl[aria-checked="true"] .tgl__track { background: var(--ok); }   /* 第十轮：开着是状态，用成功绿（同账号表的调度开关），不用交互色 */
 .tgl[aria-checked="true"] .tgl__knob { transform: translateX(12px); }
 .tgl[aria-checked="true"] .tgl__label { color: var(--ink-1); }

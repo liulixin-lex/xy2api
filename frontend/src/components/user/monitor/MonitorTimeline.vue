@@ -88,7 +88,7 @@ const recorded = computed(() => bars.value.reduce((n, b) => n + (b.point ? 1 : 0
 /** The first real check (the slots before it are not yet checked). */
 const firstReal = computed(() => bars.value.findIndex((b) => b.point))
 
-/** The chip's tone: the slow middle state in the light mint of its block (the slow tone), not an observing grey. */
+/** The chip's tone: the slow middle state in the light yellow of its block (the slow tone), not an observing grey. */
 const TONE: Record<MonitorBand, TipTone> = { ok: 'ok', warn: 'slow', err: 'error', none: 'muted' }
 
 function clockOf(iso: string): string {

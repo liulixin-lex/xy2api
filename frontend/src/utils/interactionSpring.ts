@@ -6,6 +6,7 @@
  * | fast     | 1800 / .78 | ~2%   · ~170ms     | presses (1 → .98 → 1), switches, menus and tips leaving, small number feedback |
  * | standard | 1000 / .75 | ~2.8% · ~230ms     | tab and segment indicators, menus, tips and dialogs coming in, a few moved items |
  * | soft     |  600 / .80 | ~1.5% · ~300ms     | desktop drawers, bottom sheets, larger short-distance entrances (they leave on fast) |
+ * | elastic  |  700 / .64 | ~7%   · ~320ms     | round 14 (the owner: "interactions can be a little elastic and fluid"): a press let go, a segment's thumb, a switch's knob, a card's hover lift |
  *
  * Three ways to use them:
  * - createSpring(): an element's transform on WAAPI keyframes sampled once per target change. A new target mid-way
@@ -14,7 +15,7 @@
  *   sampled into linear() for a transition that plays once. They are written only where linear() is supported, so the
  *   stylesheet's var() fallback (a cubic-bezier) holds elsewhere; an unsupported value would void the whole
  *   transition declaration.
- * - initPressFeedback(): buttons and chips sink to .98 while held and spring back (fast) when let go.
+ * - initPressFeedback(): buttons and chips sink to .97 while held and spring back (elastic, a small bounce) when let go.
  *
  * Springs move transform only; opacity enters in 160–220ms ease-out and leaves in 120–160ms ease-in. With reduced
  * motion every caller lands on the end state at once.
@@ -22,7 +23,8 @@
 export const springs = {
   fast: { stiffness: 1800, ratio: 0.78, duration: 180 },
   standard: { stiffness: 1000, ratio: 0.75, duration: 240 },
-  soft: { stiffness: 600, ratio: 0.8, duration: 310 }
+  soft: { stiffness: 600, ratio: 0.8, duration: 310 },
+  elastic: { stiffness: 700, ratio: 0.64, duration: 420 }
 } as const
 
 export type SpringProfile = keyof typeof springs
@@ -198,7 +200,7 @@ export const PRESSABLE = '.btn, .tool, .pz-chip, [data-press]'
  * anything already moved by its own transform when the press lands (a hovered card mid-lift).
  */
 export const PRESS_SKIP = '[data-hover-float]'
-const PRESSED = 0.98
+const PRESSED = 0.97
 
 interface Pressed {
   el: HTMLElement
@@ -238,7 +240,7 @@ function release() {
     spring.cancel()
     return
   }
-  spring.move(el, [PRESSED], [1], 'fast', ([s]) => `scale(${s})`)
+  spring.move(el, [PRESSED], [1], 'elastic', ([s]) => `scale(${s})`)
 }
 
 function onPointerDown(event: PointerEvent) {

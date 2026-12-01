@@ -487,9 +487,8 @@ function formatBucketRange(value: string) {
   border-radius: var(--r-round);
 }
 
-/* The score's fill comes from monitorFormat's healthFillClass (rose → the warning colour, then the pale mint → mint
-   over the 11 bands; the two halves meet at a step, never mixed through a muddy midpoint); no data is the pale
-   --probe-empty. The legend runs the same ramp. */
+/* The score's fill comes from monitorFormat's healthFillClass (round 14: red, yellow, green over the 11 bands, each a
+   step of one pure hue, never two hues blended); no data is the pale --probe-empty. The legend runs the same ramp. */
 .health-unknown { background: var(--probe-empty); }
 
 .score-legend {

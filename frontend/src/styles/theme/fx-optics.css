@@ -164,7 +164,7 @@
    --------------------------------------------------------------------- */
 :where([data-hover-float]) { position: relative; }
 [data-hover-float] {
-  transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out));
+  transition: transform var(--spring-elastic-dur, 420ms) var(--spring-elastic, var(--ease-out));
 }
 [data-hover-float]::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;

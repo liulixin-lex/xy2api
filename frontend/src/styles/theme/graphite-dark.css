@@ -50,9 +50,14 @@
 
   /* 线：略带蓝的冷白的透明度（第十二轮 A：底更暗，线升半档，纸边 1.2:1、强线 1.4:1，清楚不重） */
   --line-rgb: 222, 233, 245;
-  --line: rgba(var(--line-rgb), .08);
-  --line-strong: rgba(var(--line-rgb), .13);
-  --paper-line: rgba(var(--line-rgb), .08);
+  --line: rgba(var(--line-rgb), .07);
+  --line-strong: rgba(var(--line-rgb), .11);
+  --paper-line: rgba(var(--line-rgb), .07);
+  /* 第十四轮：输入框的边上亮下暗（深色里光也从上面来） */
+  --glow-brand: 0 6px 20px -8px color-mix(in oklab, var(--brand) 48%, transparent);
+  --glow-focus: 0 0 14px -4px color-mix(in oklab, var(--accent) 42%, transparent);
+  --input-line: rgba(var(--line-rgb), .13);
+  --input-line-bottom: rgba(var(--line-rgb), .09);
   --grid: rgba(var(--line-rgb), .05);
   --mark: rgba(var(--line-rgb), .28);
 
@@ -67,33 +72,33 @@
   --ink-inverse: #090f19;
 
   /* 交互主色：亮天蓝（H 228）；第十二轮 A：彩度 .15 → .125，字 .10（不霓虹）；主按钮是更轻的天蓝实底 + 深天蓝藏青字 */
-  --brand: #52c6f8;
-  --brand-ink: #73cbf0;
+  --brand: #65a7fa;
+  --brand-ink: #8bbeff;
   --brand-strong: var(--brand);
-  --brand-soft: color-mix(in oklab, #018dc7 12%, transparent);
-  --on-brand: #002132;
+  --brand-soft: color-mix(in oklab, #055fc3 12%, transparent);
+  --on-brand: #0a2148;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);
   --on-accent: var(--on-brand);
   --focus-ring: var(--brand);
   --brand-ring: var(--brand);
-  --btn-primary-bg: #66ccf6;
-  --btn-primary-bg-hover: #80d8fe;
+  --btn-primary-bg: #82bcfc;
+  --btn-primary-bg-hover: #9eccff;
   --btn-primary-ink: var(--on-brand);
   /* 分段控件的底片、当前页码（第十二轮 A）：天蓝 16% 的半透明淡底 + 浅一档的天蓝字（7.1:1）；原来的深青实底 #184f68 太实 */
-  --seg-thumb-bg: color-mix(in oklab, #52c6f8 16%, transparent);
+  --seg-thumb-bg: color-mix(in oklab, #65a7fa 16%, transparent);
   --seg-thumb-ink: var(--brand-ink);
 
   /* 指标身份色：Token 绿、请求天蓝、费用珊瑚、缓存紫 */
-  --m-token: #65db7c;
-  --m-request: #2db7ff;
-  --m-cost: #ff876b;
-  --m-cache: #ae95ff;
-  --m-token-ink: #89d294;
-  --m-request-ink: #72c8fe;
-  --m-cost-ink: #ffa28c;
-  --m-cache-ink: #c0b0fe;
+  --m-token: #5fd37f;
+  --m-request: #65a7fa;
+  --m-cost: #fa934e;
+  --m-cache: #a991f9;
+  --m-token-ink: #8cdd9e;
+  --m-request-ink: #92c1fd;
+  --m-cost-ink: #fab688;
+  --m-cache-ink: #c3b5fc;
   --m-other: #2b333d;
   --m-ghost: rgba(var(--line-rgb), .30);
   --m-spaghetti: rgba(var(--line-rgb), .12);
@@ -106,28 +111,28 @@
   /* 状态色：健康薄荷 163、慢和降级更浅的薄荷 166（字偏青）、警告橙珊瑚 42、错误玫红 14、信息青 205。
      第十二轮 A：点和条彩度 ≤ .15；字 L .785、彩度 ≤ .105；淡底是同色相的半透明（10–18%），合在纸上 L ≈ .26、彩度 ≈ .034，
      暖色的淡底往珊瑚红偏，冷底上不发棕 */
-  --ok: #48dba2;
-  --ok-ink: #75cea6;
-  --ok-soft: color-mix(in oklab, #019736 14%, transparent);
-  --slow: #7beabe;
-  --slow-ink: #60cfbe;
-  --slow-soft: color-mix(in oklab, #008a2a 14%, transparent);
-  --warn: #fd8c5f;
-  --warn-ink: #f3a283;
-  --warn-soft: color-mix(in oklab, #cd4001 18%, transparent);
-  --err: #fe8390;
-  --err-ink: #f49da4;
-  --err-soft: color-mix(in oklab, #ff2625 13%, transparent);
-  --info: #0ad3e3;
-  --info-ink: #58ccd8;
-  --info-soft: color-mix(in oklab, #00898b 16%, transparent);
+  --ok: #5fd37f;
+  --ok-ink: #89de9c;
+  --ok-soft: color-mix(in oklab, #2a7606 23%, transparent);
+  --slow: #f0cf4c;
+  --slow-ink: #f2ce59;
+  --slow-soft: color-mix(in oklab, #a2790a 22%, transparent);
+  --warn: #f0c543;
+  --warn-ink: #f5cc58;
+  --warn-soft: color-mix(in oklab, #a2790a 22%, transparent);
+  --err: #f96f70;
+  --err-ink: #fda19e;
+  --err-soft: color-mix(in oklab, #e03d09 20%, transparent);
+  --info: #65a7fa;
+  --info-ink: #92c1fd;
+  --info-soft: color-mix(in oklab, #055fc3 9%, transparent);
   /* 开关打开：柔和的薄荷（对纸 7.6:1），一列开关不再是一条高饱和的亮绿 */
-  --switch-on: #4fbc92;
+  --switch-on: #54b66e;
   /* 大号数字：健康的值用更亮的薄荷，其余就是状态色本身（对纸 ≥ 7:1） */
-  --ok-display: #7ae3b4;
-  --warn-display: var(--warn);
-  --err-display: #fc8999;
-  --info-display: var(--info);
+  --ok-display: #6ed889;
+  --warn-display: #f4c947;
+  --err-display: #ff7d7d;
+  --info-display: #6dadff;
 
   /* 纸：只有一层柔和的扩散影（C4），细边线由 fx-space.css §3 画 */
   --paper-shadow: 0 6px 18px -10px rgba(0, 2, 6, .55);
@@ -148,7 +153,7 @@
   --drawer-shadow: 0 4px 12px -4px rgba(0, 0, 0, .45), 0 28px 52px -22px rgba(0, 0, 0, .65);
   --bar-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 24px -12px rgba(0, 0, 0, .6);
 
-  --notify: var(--warn);
+  --notify: var(--err);
 
   /* 表头：比纸亮半档（oklch .220），表头字 --ink-3 在上面 ≥ 7:1 */
   --surface-head: #141b25;

@@ -17,72 +17,83 @@
  *   --tx-empty      --ink-4   5.2                                                --ink-4
  *
  * The dark inks only get lighter (round 12 checked them on Windows): no dark word here is dimmer than before.
+ *
+ * Round 14 (the owner, 12-01: "the original's words are light, ours are too deep, too much contrast"; "the Token column's
+ * colours are wrong too: as upstream, cache read blue, cache write light yellow"): the light tiers step out to upstream's
+ * own grays (value near gray-800, second gray-500, time and ids between gray-500 and -400, labels gray-400, the empty dash
+ * gray-300), and the Token parts take upstream's hues, pure: input green, output violet, cache read blue, cache write
+ * yellow. Figures sit at Tailwind's -600 step (the status inks), marks at -500.
+ *
+ *   tier            light (round 14)                         dark
+ *   --tx-1 value    #2f3742  11.6:1 on the paper            --ink-1
+ *   --tx-2 second   #5b6470   5.9 (upstream gray-500 4.8)   #c5cbd2
+ *   --tx-3 time, id #6e7783   4.6                           #989fa7
+ *   --tx-4 label    #8b939e   3.1 (upstream gray-400 2.5)   #8d949d
+ *   --tx-empty      #b0b6be   2.0 (a faint dash)           --ink-4
  */
 :root {
-  --tx-1: #2d3643;
-  --tx-2: #47515e;
-  --tx-3: #58616e;
-  --tx-4: #646d79;
-  --tx-empty: var(--ink-4);
+  --tx-1: #2f3742;
+  --tx-2: #5b6470;
+  --tx-3: #6e7783;
+  --tx-4: #8b939e;
+  --tx-empty: #b0b6be;
 
-  /* Token parts (the usage list, its drawer, the insight read-outs). Input green, output blue, cache read the console's
-     cache violet (--m-cache: the KPI's cache figure and the hit-rate chart), cache write coral. A glyph (arrow, icon,
-     bar segment) is 3:1 or more on every row state, a figure ("-ink") 4.5:1 or more. */
-  --tok-in: #019a46;          /* oklch(.60 .165 150): 3.7:1 paper, 3.3 on a ticked row under the pointer */
-  --tok-in-ink: #087736;      /* oklch(.50 .134 150): 5.7 */
-  --tok-out: #3280dd;         /* oklch(.60 .161 255): 4.0 / 3.6 */
-  --tok-out-ink: #1762b6;     /* oklch(.50 .150 255): 6.1 */
-  --tok-cache: #8860ea;       /* oklch(.60 .199 293): 4.3 / 3.8 */
-  --tok-cache-ink: #743ed8;   /* oklch(.52 .220 293): 6.1 */
-  --tok-cw: #d05418;          /* oklch(.60 .170 42): 4.2 / 3.8 */
-  --tok-cw-ink: #b13e06;      /* oklch(.52 .160 40): 5.9 */
+  /* Token parts (the usage list, its drawer, the insight read-outs), upstream's hues made pure: input green ↓, output
+     violet ↑, cache read blue, cache write yellow (the mark a light yellow, the figure a clear gold, upstream's
+     text-amber-600 step without the orange). */
+  --tok-in: #37bb62;          /* oklch(.70 .17 150) */
+  --tok-in-ink: #049544;      /* oklch(.585 .16 150): 3.9 */
+  --tok-out: #9978f5;         /* oklch(.66 .18 293) */
+  --tok-out-ink: #8262d6;     /* oklch(.585 .17 293): 4.5 */
+  --tok-cache: #438af1;       /* oklch(.64 .17 258) */
+  --tok-cache-ink: #3279de;   /* oklch(.585 .17 258): 4.3 */
+  --tok-cw: #edbe12;          /* oklch(.82 .165 90): light yellow */
+  --tok-cw-ink: #b28100;      /* oklch(.635 .135 82): 3.5, a clear gold */
 
-  /* ⓘ and a row's inline tools: faint at rest (3:1 or more), the interaction blue under the pointer or focus */
-  --hint: #848d99;            /* oklch(.64 .021 256): 3.4 paper, 3.0 on a ticked row under the pointer */
+  /* ⓘ and a row's inline tools: faint at rest, the interaction blue under the pointer or focus */
+  --hint: #9aa2ad;            /* oklch(.71 .018 256): 2.6 on the paper, upstream's gray-400 */
   --hint-on: var(--accent-ink);
   --hint-on-fill: var(--accent-soft);
 
-  /* Latency bands (utils/latencyHealth.ts): good green (not emerald teal), slow 10 s+ orange, slower 30 s+ coral,
-     60 s+ red — the two middle bands were one hue (amber-600 H 40, orange-600 H 41) */
-  --lat-good: #0a7e3a;        /* oklch(.52 .139 150): 5.2 paper, 4.6 ticked + hovered */
-  --lat-warn: #a6560a;        /* oklch(.54 .130 55): 5.3 / 4.7 */
-  --lat-slow: #bd3b26;        /* oklch(.54 .170 32): 5.5 / 4.9 */
-  --lat-crit: #bd1f3d;        /* oklch(.52 .190 18): 6.1 / 5.5 */
-  /* The bars: the band's hue a step lighter than its words, still 3:1 or more on every row ground (round 13 review 3:
-     green and orange were 2.9 / 2.8 on the paper, 2.6 / 2.5 on a ticked row under the pointer) */
-  --lat-good-bar: #049d48;    /* oklch(.61 .167 150): 3.55 paper, 3.17 ticked + hovered */
-  --lat-warn-bar: #c9690c;    /* oklch(.62 .150 55): 3.81 / 3.41 */
-  --lat-slow-bar: #e4573f;    /* oklch(.64 .180 32): 3.66 / 3.27 */
-  --lat-crit-bar: #e2314e;    /* oklch(.60 .210 18): 4.39 / 3.92 */
-  --lat-none-bar: #7e8794;    /* oklch(.62 .022 257), no figure: 3.63 / 3.25 */
+  /* Latency bands (utils/latencyHealth.ts), pure hues: good green, slow 10 s+ yellow, slower 30 s+ orange, 60 s+ red */
+  --lat-good: #049544;
+  --lat-warn: #b28100;
+  --lat-slow: #cc5900;
+  --lat-crit: #d53d3a;
+  /* The bars: the band's mark, a step lighter than its words */
+  --lat-good-bar: #37bb62;
+  --lat-warn-bar: #edbe12;
+  --lat-slow-bar: #f17730;
+  --lat-crit-bar: #f05653;
+  --lat-none-bar: #b0b6be;    /* no figure: the empty tier */
 }
 .dark {
   --tx-1: var(--ink-1);
-  --tx-2: #d0d6dc;
+  --tx-2: #c5cbd2;
   --tx-3: #989fa7;
-  --tx-4: #989fa7;
+  --tx-4: #8d949d;
   --tx-empty: var(--ink-4);
 
-  --tok-in: #5edb81;          /* oklch(.80 .169 150): 10.2 on the paper */
-  --tok-in-ink: #83d494;      /* oklch(.80 .121 150) */
-  --tok-out: #7ab4fe;         /* oklch(.76 .123 255): 8.4 */
-  --tok-out-ink: #92c1fd;     /* oklch(.80 .099 255) */
-  --tok-cache: var(--m-cache);
-  --tok-cache-ink: var(--m-cache-ink);
-  --tok-cw: #ff8953;          /* oklch(.75 .159 44) */
-  --tok-cw-ink: #f9a683;      /* oklch(.80 .110 44) */
+  --tok-in: #61cb7c;
+  --tok-in-ink: #92d8a0;
+  --tok-out: #b5a0ff;
+  --tok-out-ink: #c6b8ff;
+  --tok-cache: #7fb3ff;
+  --tok-cache-ink: #a0c6ff;
+  --tok-cw: #f0c543;
+  --tok-cw-ink: #f0ce65;
 
-  --hint: #7a818a;            /* oklch(.60 .016 255): 4.6 (was gray-500, 3.6) */
+  --hint: #7a818a;
 
-  --lat-good: #6ed889;
-  --lat-warn: #fdac73;
-  --lat-slow: #fc8e72;
-  --lat-crit: #fa808a;
-  --lat-good-bar: #4fce74;
-  --lat-warn-bar: #ffa666;
-  --lat-slow-bar: #f87b5c;
-  --lat-crit-bar: #f56b76;
-  --lat-none-bar: var(--hint);  /* 4.6 on the paper, 3.9 ticked + hovered */
+  --lat-good: #92d8a0;
+  --lat-warn: #f0ce65;
+  --lat-slow: #fdaf89;
+  --lat-crit: #ffaba3;
+  --lat-good-bar: #61cb7c;
+  --lat-warn-bar: #f0c543;
+  --lat-slow-bar: #fd9057;
+  --lat-crit-bar: #ff8a82;
+  --lat-none-bar: var(--hint);
 }
 
 /*

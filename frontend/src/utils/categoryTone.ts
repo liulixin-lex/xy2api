@@ -4,8 +4,8 @@
  * type is the same colour in a list, a drawer, a filter and a chart, wherever it shows.
  *
  * Colours are tones, written on an element as data-cat (styles/status.css "Category colours"):
- * - 1 … 8: the general category hues (styles/COLOR-TOKENS.md "通用类别"): 1 sky, 2 violet, 3 teal, 4 pink, 5 aqua,
- *   6 indigo, 7 green, 8 coral (5 was amber until round 11 C3);
+ * - 1 … 8: the general category hues (styles/COLOR-TOKENS.md "通用类别"), pure since round 14: 1 blue, 2 violet,
+ *   3 yellow (gold words), 4 pink, 5 orange, 6 indigo, 7 green, 8 red (3 was teal, 5 aqua, 8 coral);
  * - ok / warn / err: the status colours, for a value that is itself a state or a failure;
  * - off: a state that is switched off (the quiet ink);
  * - 0: no colour, the neutral tag. An unknown value is always 0.
@@ -19,7 +19,7 @@ export type CategoryHue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 export type CategoryTone = 0 | CategoryHue | 'ok' | 'warn' | 'err' | 'off'
 export type CategoryValue = string | number | boolean | null | undefined
 
-/** Meanings that show under more than one kind, each given its colour once: "balance" is one teal on an order, a
+/** Meanings that show under more than one kind, each given its colour once: "balance" is one gold on an order, a
  *  redeem code, a rebate moved into the balance and a balance-billed group; "subscription" one violet on an order, a
  *  redeem code, a group and the model plaza; a failure (a rejected request, a delete) the error colour. */
 export const SHARED_MEANING = {
@@ -36,8 +36,8 @@ const M = SHARED_MEANING
  * repeated here); a value with no entry is neutral, so a kind colours only what there is to tell apart.
  */
 export const CATEGORY_TONES = {
-  /** How an order was paid, near each provider's own colour: Alipay sky, WeChat Pay green, Stripe indigo, Airwallex
-   *  amber, EasyPay pink. */
+  /** How an order was paid, near each provider's own colour: Alipay blue, WeChat Pay green, Stripe indigo, Airwallex
+   *  orange, EasyPay pink. */
   paymentMethod: { alipay: 1, wxpay: 7, stripe: 6, airwallex: 5, easypay: 4 },
   /** What an order buys. */
   orderType: { balance: M.balance, subscription: M.subscription },
@@ -55,12 +55,14 @@ export const CATEGORY_TONES = {
   proxyProtocol: { http: 1, https: 3, socks5: 6, socks5h: 2 },
   /** An account's type. */
   accountType: { oauth: 1, apikey: 3, 'setup-token': 6, upstream: 2, bedrock: 5, service_account: 4 },
-  /** A usage record's request type (a plain sync request is neutral; a rejected cyber request reads as a failure). Round
-   *  13: a live request is the light teal (it was green; green is now the usual billing mode's, in the column beside). */
-  requestType: { stream: 1, ws_v2: 2, live: 3, cyber: M.failure, unknown: 5 },
+  /** A usage record's request type (a rejected cyber request reads as a failure). Round 14 (the owner: "some capsules
+   *  are coloured, some still are not"): a plain sync request is coloured too, light violet beside the stream's blue,
+   *  and WebSocket v2 moves to indigo; a live request takes hue 3 (gold; green is the usual billing mode's, in the
+   *  column beside). */
+  requestType: { sync: 2, stream: 1, ws_v2: 6, live: 3, cyber: M.failure, unknown: 5 },
   /** How a request or a model is billed. Round 13 (as upstream, every mode in its colour, the usual one too): by token
-   *  green, so the usual row reads the owner's fresh blue and green (the stream tag's sky beside it) and no column of
-   *  teal; per request indigo, image pink, video coral. It sits next to the request type in the usage table, so it
+   *  green, so the usual row reads the owner's fresh blue and green (the stream tag's blue beside it); per request
+   *  indigo, image pink, video red. It sits next to the request type in the usage table, so it
    *  takes none of that column's hues (1, 2, 3, 5). */
   billingMode: { token: 7, per_request: 6, image: 4, video: 8 },
   /** An audited call by its method: create, change, delete (a read is neutral). */
@@ -110,7 +112,7 @@ const own = (map: object, key: string) => Object.prototype.hasOwnProperty.call(m
 
 /** Hues for kinds the admin names (a group's categories, round 13): the n-th in the admin's order takes the n-th hue, so
  *  each category keeps one colour on every page and the first few are told apart at once. Blue and green first (the
- *  owner's fresh pair), teal and aqua last. */
+ *  owner's fresh pair), gold and orange last. */
 export const CATEGORY_CYCLE: readonly CategoryHue[] = [1, 7, 6, 2, 4, 8, 3, 5]
 
 /** The cycle's hue for the n-th named category (from 0). */
