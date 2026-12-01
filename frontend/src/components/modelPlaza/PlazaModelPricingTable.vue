@@ -592,7 +592,7 @@ function trimZero(n: number): string {
 /* Round 11 D2: no column rules between the zones. The paid zone is told by its wash and its heading's underline, the
    official zone by its own underline; a table keeps its horizontal lines only. (.pz-sep-l / -r stay as hooks.) */
 
-.pz-th { padding: 8px 12px; font-size: 12px; font-weight: 500; letter-spacing: .06em; color: var(--ink-3); text-align: right; }
+.pz-th { padding: 8px 12px; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--ink-3); text-align: right; }
 .pz-th--model { padding: 10px 16px 10px 20px; text-align: left; vertical-align: middle; }
 .pz-th--rate { padding: 10px 20px 10px 12px; vertical-align: middle; }
 .pz-th--zone { padding: 8px 0 0; text-align: center; }

@@ -254,6 +254,7 @@
   font-family: var(--tp-code, var(--font-mono));
   letter-spacing: 0.08em;
 }
+.pf-code-in::placeholder { letter-spacing: 0; }
 @media (pointer: coarse) {
   .pf-op {
     min-height: 40px;

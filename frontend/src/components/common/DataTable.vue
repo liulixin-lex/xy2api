@@ -1253,7 +1253,7 @@ defineExpose({
   font-weight: var(--fw-medium);
   color: var(--ink-3);
   text-transform: none;
-  letter-spacing: var(--tp-track-cjk, .02em);
+  letter-spacing: var(--tp-track-cjk, 0);
   background-color: var(--color-bg-header);
   background-image: linear-gradient(var(--dt-line-head), var(--dt-line-head));
   background-position: left bottom;

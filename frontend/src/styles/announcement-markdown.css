@@ -44,6 +44,7 @@
 .markdown-body h4 {
   margin: 1.2em 0 0.4em;
   font-size: 15px;
+  letter-spacing: 0;
 }
 
 .markdown-body > :first-child {

@@ -49,7 +49,7 @@
   color: var(--ink-1);
   font-size: var(--fs-small);
   font-weight: var(--fw-strong);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 .afd-sec__b {
   display: grid;

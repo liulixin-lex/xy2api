@@ -86,7 +86,7 @@
   --hero-unit-scale: .5;
   --track-hero: -0.045em;
   --track-title: -0.015em;
-  --track-mono: -0.01em;
+  --track-mono: 0;  /* small figures share containers with Chinese words (round 12 B, review item 8) */
 }
 /* 次要大数字字距跟着收紧一点，和主数字同一种声音 */
 :root[data-type="sage-type"] .t-num2 { letter-spacing: -0.03em; }

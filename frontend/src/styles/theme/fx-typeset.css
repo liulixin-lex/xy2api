@@ -45,9 +45,8 @@
      苹方和微软雅黑的字面本来就留了字间空。拉丁大写标签照旧略拉开。 */
   --track-hero: -0.042em;
   --track-title: 0;
-  --track-mono: 0.005em;      /* 小号数字 */
+  --track-mono: 0;            /* 小号数字：它们的容器里常混着中文词（「1,087 笔」「近 1 小时」），不加字距（审查 8） */
   --tp-track-cjk: 0;          /* 中文小字与标签 */
-  --tp-track-tag: 0.06em;     /* 等宽大写标签 */
 
   --fw-hero: 530;
   --hero-unit-scale: .54;
@@ -116,7 +115,7 @@
   font-family: var(--tp-num);
   letter-spacing: var(--track-mono);
 }
-:root[data-fx~="typeset"] .t-axis { letter-spacing: .01em; }
+:root[data-fx~="typeset"] .t-axis { letter-spacing: 0; }
 
 /* 码：真正的编号与快捷键 */
 :root[data-fx~="typeset"] .brand__ver,
@@ -151,7 +150,7 @@
 :root[data-fx~="typeset"] .ux-stat__sub {
   font-family: var(--tp-code);
   font-size: var(--fs-micro);
-  letter-spacing: var(--tp-track-tag);
+  letter-spacing: var(--tp-track-cjk);
   line-height: 18px;
   gap: 2px 16px;
   margin-top: 10px;
@@ -205,7 +204,7 @@
   font-family: var(--tp-num);
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
-  letter-spacing: .01em;
+  letter-spacing: 0;
   color: var(--ink-2);
 }
 /* 主值：读数行里唯一放大的一个；它和时刻是一组「锚」，与后面的成对读数之间多留 8px，靠间距分组，不靠竖线 */
@@ -215,13 +214,13 @@
   font-family: var(--tp-num);
   font-size: var(--tp-read);
   font-weight: var(--fw-strong);
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   margin-right: 8px;
 }
 :root[data-fx~="typeset"] .ops-read__v small {
   font-family: var(--tp-code);
   font-size: var(--fs-micro);
-  letter-spacing: var(--tp-track-tag);
+  letter-spacing: var(--tp-track-cjk);
   margin-left: 3px;
 }
 :root[data-fx~="typeset"] .dash-trend__note,
@@ -230,10 +229,10 @@
 /* ---------------------------------------------------------------------
    5. 列表：流带列表、Top 12 榜单
    --------------------------------------------------------------------- */
-:root[data-fx~="typeset"] .mrow__name { font-size: var(--fs-ui); font-weight: var(--fw-medium); letter-spacing: -0.003em; }
-:root[data-fx~="typeset"] .mrow__v { font-family: var(--tp-num); font-size: var(--fs-ui); font-weight: var(--fw-medium); letter-spacing: -0.005em; }
+:root[data-fx~="typeset"] .mrow__name { font-size: var(--fs-ui); font-weight: var(--fw-medium); letter-spacing: 0; }
+:root[data-fx~="typeset"] .mrow__v { font-family: var(--tp-num); font-size: var(--fs-ui); font-weight: var(--fw-medium); letter-spacing: 0; }
 :root[data-fx~="typeset"] .mrow__mt,
-:root[data-fx~="typeset"] .mrow__pc { font-size: var(--fs-micro); letter-spacing: .01em; }
+:root[data-fx~="typeset"] .mrow__pc { font-size: var(--fs-micro); letter-spacing: 0; }
 :root[data-fx~="typeset"] .urow__nm { font-size: var(--fs-ui); letter-spacing: var(--tp-track-cjk); }
 :root[data-fx~="typeset"] .urow__v { font-size: var(--fs-small); font-weight: var(--fw-medium); }
 
@@ -247,7 +246,7 @@
   color: var(--ink-3);
 }
 :root[data-fx~="typeset"] .cell2__main { line-height: 18px; }
-:root[data-fx~="typeset"] .cell2__sub { line-height: 16px; letter-spacing: .01em; }
+:root[data-fx~="typeset"] .cell2__sub { line-height: 16px; letter-spacing: 0; }
 
 /* ---------------------------------------------------------------------
    7. 外壳：页标题、品牌、导航
@@ -259,7 +258,6 @@
   letter-spacing: var(--track-title);
 }
 :root[data-fx~="typeset"] .nav-link { letter-spacing: var(--tp-track-cjk); }
-:root[data-fx~="typeset"] .brand__name { letter-spacing: .03em; }
 :root[data-fx~="typeset"] .cbar__stamp { letter-spacing: var(--tp-track-cjk); }
 
 /* 账号状态条：分段计数与「共」同一种数字声音 */
