@@ -30,10 +30,11 @@
   --shade: 18, 36, 62;
   --palette-backdrop: var(--surface-recessed);
 
-  /* 表面：页面底 #f5f8fb（第十二轮 A：oklch .978 .005 248，冷近白），卡片和浮层纯白，抬起和退后（KPI 未选中格、退后的行）比卡片低半档 */
-  --surface-recessed: #f5f8fb;
+  /* 表面：页面底 #f7fafc（第十二轮 A2：oklch .983 .004，冷近白；上游 sub2api 是 gray-50 #f9fafb，L .985），卡片和浮层纯白，
+     抬起和退后（KPI 未选中格、退后的行）比卡片低半档 */
+  --surface-recessed: #f7fafc;
   --surface-base: #ffffff;
-  --surface-raised: #f8fbfd;
+  --surface-raised: #f9fbfd;
   --surface-sunk: var(--surface-raised);
   --surface-elevated: #ffffff;
   /* 悬停、按下：很淡的干净天蓝（C4：不是灰膜） */
@@ -131,7 +132,8 @@
   --info-display: #00a4b1;
 
   /* 纸（液态纸张，fx-optics.css §2）：边线上淡下浓（顶边几乎没有，像光从上面来）；只有一层很淡的扩散影（C4：内容面宁可没有也不要脏影） */
-  --paper-shadow: 0 4px 16px -8px rgba(var(--shade), .10);
+  /* 第十二轮 A2（上游 sub2api 的 shadow-card：0 1px 3px / 0 1px 2px 的贴身影，干净利落）：一道 1px 的贴身影托住纸边，再一层很淡的扩散影 */
+  --paper-shadow: 0 1px 2px rgba(var(--shade), .05), 0 4px 14px -6px rgba(var(--shade), .08);
   --paper-edge-top: rgba(var(--line-rgb), .03);
   --paper-edge-side: rgba(var(--line-rgb), .06);
   --paper-edge-bottom: rgba(var(--line-rgb), .085);
@@ -153,7 +155,7 @@
 
   /* 表头（DataTable 的 bg-surface-header → --color-bg-header）：比白卡片略深一点的冷白，比页面底浅（参考图二的浅表头）。
      表头字 --ink-3 在上面 7.1:1；行仍是白底，行线 --line、表头底线 --line-strong；不画斑马纹 */
-  --surface-head: #f7fafc;
+  --surface-head: #f8fbfd;
 
   /* 侧栏：和卡片一样的纯白，一道细边线和画布分开（参考图二：白色外壳 + 冷灰画布） */
   --shell-side: var(--surface-base);

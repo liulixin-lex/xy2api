@@ -32,6 +32,10 @@ export interface MenuItem {
 
 export type KpiMetric = 'token' | 'request' | 'cost' | 'cache'
 
+/** Each metric's mark in its key tile (round 12, A2, after upstream sub2api's stat-card icon tiles): a tinted square in
+ *  the metric's colour with this glyph, the same on every KPI band and in the account drawer. */
+export const KPI_METRIC_ICON: Record<KpiMetric, IconName> = { request: 'bolt', token: 'cube', cost: 'dollar', cache: 'database' }
+
 export interface KpiCellDef {
   id: string
   label: string

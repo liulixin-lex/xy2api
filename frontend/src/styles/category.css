@@ -170,7 +170,7 @@
   --plat-composite-ink: #5bcbe0;
   --plat-opencode_go: #f4af38;
   --plat-opencode_go-ink: #e0b069;
-  --plat-opencode_go-soft: color-mix(in oklab, #e76d00 18%, transparent);
+  --plat-opencode_go-soft: color-mix(in oklab, #f87f02 18%, transparent);
   --plat-typesafe: #3ab5ff;
   --plat-typesafe-ink: #77c2f6;
   --plat-cline: #b495fe;
@@ -212,9 +212,9 @@
   --cat-4-soft: color-mix(in oklab, #f50363 11%, transparent);
   --cat-5-soft: color-mix(in oklab, #01b7a3 11%, transparent);
   --cat-6-soft: color-mix(in oklab, #7d96ff 10%, transparent);
-  --cat-7-soft: color-mix(in oklab, #018a1a 13%, transparent);
+  --cat-7-soft: color-mix(in oklab, #01981e 13%, transparent);
   --cat-8-soft: color-mix(in oklab, #da3301 16%, transparent);
-  --plat-openai-soft: color-mix(in oklab, #018a1a 13%, transparent);
+  --plat-openai-soft: color-mix(in oklab, #01981e 13%, transparent);
   --plat-anthropic-soft: color-mix(in oklab, #df3e01 16%, transparent);
   --plat-gemini-soft: color-mix(in oklab, #026edb 10%, transparent);
   --plat-antigravity-soft: color-mix(in oklab, #c30297 10%, transparent);
