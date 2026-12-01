@@ -420,13 +420,19 @@ const upstream = computed(() => (stats.value?.upstream_endpoints ?? []).map((row
   color: var(--ink-2);
   font-weight: var(--fw-medium);
 }
+/* 30px of curve under an 8px gap (content-box: the page's border-box would leave 22px), the spark filling it: its own
+   44px would run past the cell's bottom, which clips it. */
 .ad-kpi__sp {
   display: block;
+  box-sizing: content-box;
   height: 30px;
   margin: auto -16px 0;
   padding-top: 8px;
   opacity: 0.6;
   transition: opacity var(--motion-base) var(--ease-out);
+}
+.ad-kpi__sp > :deep(.xy-spark) {
+  height: 100%;
 }
 .ad-kpi:first-child .ad-kpi__sp {
   margin-left: calc(-1 * var(--cell-pad-x));

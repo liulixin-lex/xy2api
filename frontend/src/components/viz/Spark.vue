@@ -24,7 +24,7 @@ const props = withDefaults(
     mode?: MorphMode
     metric?: Metric
     variant?: 'kpi' | 'row'
-    /** Inner horizontal padding (kpi). */
+    /** Inner horizontal padding (kpi), never less than the cursor dot's reach (DOT_REACH). */
     pad?: number
     /** Row variant: shared top of the scale. */
     max?: number | null
@@ -35,6 +35,14 @@ const props = withDefaults(
   }>(),
   { mode: 'none', variant: 'kpi', pad: 2, max: null, active: false, cursor: undefined }
 )
+
+/**
+ * The cursor dot's radius, and how far it reaches from its centre: half its 1.5px stroke (viz.css .xy-dot) and a hair
+ * for antialiasing. A KPI spark keeps that much room inside its box at both ends and at the bottom, so a dot on the first
+ * or last bucket, or on a zero, is drawn whole where its cell clips (the account drawer's overview cells, 12-01).
+ */
+const DOT_R = 2.6
+const DOT_REACH = 3.5
 
 const uid = vizUid('sp')
 const el = ref<SVGSVGElement | null>(null)
@@ -60,7 +68,8 @@ const geom = computed(() => {
     const Y = (v: number) => h - 1.5 - (v / (top || 1)) * (h - 4)
     return { X, Y }
   }
-  const pad = props.pad
+  const pad = Math.max(props.pad, DOT_REACH)
+  const bottom = h - DOT_REACH
   const vals = [...d.values, ...(d.compare ?? [])].filter((v): v is number => v != null && Number.isFinite(v))
   const hi = vals.length ? Math.max(...vals) : 1
   const lo = vals.length ? Math.min(...vals) : 0
@@ -68,7 +77,7 @@ const geom = computed(() => {
   const min = d.minZero ? 0 : Math.max(0, lo - span * 0.18)
   const max = hi + span * 0.1
   const X = (i: number) => pad + (i * (w - pad * 2)) / (n - 1)
-  const Y = (v: number) => h - 1 - ((v - min) / (max - min || 1)) * (h - 6)
+  const Y = (v: number) => bottom - ((v - min) / (max - min || 1)) * (bottom - 5)
   return { X, Y }
 })
 
@@ -162,7 +171,7 @@ const svgStyle = computed(() => ({ '--viz-c': color.value }))
         <path class="xy-line xy-line--spark" :d="drawn.solid" :style="{ stroke: color }" :mask="`url(#${uid}-mask)`" />
         <path class="xy-line xy-line--spark xy-line--tail" :d="drawn.tail" :style="{ stroke: color }" :mask="`url(#${uid}-mask)`" />
       </g>
-      <circle v-if="drawn?.dot" class="xy-dot" :cx="drawn.dot.x" :cy="drawn.dot.y" r="2.6" :style="{ fill: color }" />
+      <circle v-if="drawn?.dot" class="xy-dot" :cx="drawn.dot.x" :cy="drawn.dot.y" :r="DOT_R" :style="{ fill: color }" />
     </template>
     <template v-else>
       <line class="xy-spark__base" x1="0" :x2="W" :y1="H - 0.5" :y2="H - 0.5" />
