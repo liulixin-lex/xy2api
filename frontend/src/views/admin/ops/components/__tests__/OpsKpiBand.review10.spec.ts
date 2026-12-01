@@ -78,7 +78,9 @@ describe('ops band, round 10 colours', () => {
     w.unmount()
   })
 
-  it.each<Theme>(['light', 'dark'])('%s: each marked figure takes its token, 4.5:1 on the paper', async (theme) => {
+  // Round 14 (the owner: "the original sub2api's words are light; ours are too deep"): the marked figures are Tailwind's
+  // -600 step — in light 3.3:1 to 5.2:1 on the paper (was "4.5:1 or more"), in dark 4.5:1 or more
+  it.each<Theme>(['light', 'dark'])('%s: each marked figure takes its token, at round 14\'s floor on the paper', async (theme) => {
     setTheme(theme)
     const w = mountBand()
     await flushPromises()
@@ -86,7 +88,8 @@ describe('ops band, round 10 colours', () => {
     for (const [c, ink] of [['ok', '--ok-ink'], ['err', '--err-ink'], ['request', '--m-request-ink'], ['token', '--m-token-ink']] as const) {
       const got = textColor(w.get(`b[data-c="${c}"]`).element)
       expect(sameColor(got, token(ink)), c).toBe(true)
-      expect(contrast(got, MEASURED_PAPER[theme]), c).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(got, MEASURED_PAPER[theme]), c).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 4.5)
+      if (theme === 'light') expect(contrast(got, MEASURED_PAPER[theme]), c).toBeLessThanOrEqual(5.2)
     }
     remove()
     w.unmount()

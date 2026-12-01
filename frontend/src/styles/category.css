@@ -12,7 +12,9 @@
  */
 :root {
   --soft-mix: 8%;
-  --sel-mix: 10%;
+  /* 第十四轮：淡底换成 Tailwind 200 一档的 34–55% 后，10% 的本色比淡底还浅——悬停、选中反而变淡。提到 18%：
+     25 种色的选中底都比淡底深（合在白卡片上 L 低 ≥ .008），字在选中底上仍 ≥ 3.3:1（金黄 ≥ 3:1）；22% 起绿、橙的字掉到 3.2 */
+  --sel-mix: 18%;
 
   /* 探测记录（渠道状态的近 N 次记录）：第十四轮，正常淡绿、降级淡黄、失败淡红（负责人：「渠道监控的黄色与红色不见了，剩下了全部的绿色。
      要有淡黄色和淡红色」——第十一轮把降级改成了浅薄荷，一条记录看上去全是绿）。三种都是浅色里有意的例外（对白卡片 1.9 / 1.5 / 2.7:1）：
@@ -22,6 +24,9 @@
   --probe-slow: var(--slow);
   --probe-fail: #fd736f;
   --probe-empty: #e3e8ee;
+  /* What a paler step of the V2 health matrix mixes toward (monitorFormat HEALTH_FILL): the paper in light; in dark the
+     light ink, so a paler yellow stays a pastel yellow instead of sinking into olive on the dark paper */
+  --probe-pale: var(--surface-base);
 
   /* 平台：Grok（xAI）是墨色；Command Code 和未登记的平台用中性 */
   --plat-grok: var(--ink-2);
@@ -35,7 +40,7 @@
   --plat-default-soft: color-mix(in oklab, var(--ink-1) 6%, transparent);
   /* OpenAI 绿 */
   --plat-openai: #37bb62;
-  --plat-openai-ink: #009543;
+  --plat-openai-ink: #009041;
   --plat-openai-soft: color-mix(in oklab, #b9f8cf 45%, transparent);
   /* Anthropic 橙（上游 orange） */
   --plat-anthropic: #f17730;
@@ -59,7 +64,7 @@
   --plat-zhipu-soft: color-mix(in oklab, #c7d2ff 34%, transparent);
   /* DeepSeek 青（平台身份色照上游 teal；第十四轮只调淡，不改色相） */
   --plat-deepseek: #1fb6a4;
-  --plat-deepseek-ink: #009080;
+  --plat-deepseek-ink: #008b7c;
   --plat-deepseek-soft: color-mix(in oklab, #b4f8eb 45%, transparent);
   /* MiniMax 玫红（上游 rose，平台身份色） */
   --plat-minimax: #ee5473;
@@ -67,7 +72,7 @@
   --plat-minimax-soft: color-mix(in oklab, #ffd0d5 40%, transparent);
   /* 组合 湖蓝（上游 cyan，平台身份色） */
   --plat-composite: #18b1cd;
-  --plat-composite-ink: #008ba2;
+  --plat-composite-ink: #00869c;
   --plat-composite-soft: color-mix(in oklab, #bff2ff 45%, transparent);
   /* OpenCode Go 黄（第十四轮：上游是 amber；黄色回来了，取干净的黄，字是金黄，不是赭石） */
   --plat-opencode_go: #edbe12;
@@ -84,15 +89,15 @@
   /* 倍率分档（第十四轮，纯色相）：超值绿、优惠蓝、1× 淡紫、溢价橙、高价红。
      [0, 0.05) 超值，绿 */
   --tier-1: #37bb62;
-  --tier-1-ink: #009543;
+  --tier-1-ink: #009041;
   --tier-1-soft: color-mix(in oklab, #b9f8cf 45%, transparent);
   /* [0.05, 1) 优惠，蓝 */
   --tier-2: #438af1;
   --tier-2-ink: #3279de;
   --tier-2-soft: color-mix(in oklab, #bedbff 38%, transparent);
   /* = 1 标准，居中：淡紫（比两侧安静，一眼看出是「中间」） */
-  --tier-3: #9978f5;
-  --tier-3-ink: #8262d6;
+  --tier-3: #a28ee8;
+  --tier-3-ink: #8069c6;
   --tier-3-soft: color-mix(in oklab, #ddd6ff 40%, transparent);
   /* (1, 1.25) 溢价，橙 */
   --tier-4: #f17730;
@@ -128,7 +133,7 @@
   --cat-6-soft: color-mix(in oklab, #c7d2ff 34%, transparent);
   /* 通用类别 7：绿 */
   --cat-7: #37bb62;
-  --cat-7-ink: #009543;
+  --cat-7-ink: #009041;
   --cat-7-soft: color-mix(in oklab, #b9f8cf 45%, transparent);
   /* 通用类别 8：红（第十四轮：原来是珊瑚） */
   --cat-8: #f05653;
@@ -140,10 +145,12 @@
      淡底是同色相 10–18% 的半透明（设计规划/开发/R12A/_work/softs.mjs 解出）：合在纸上 L ≈ .23–.29、彩度 ≈ .033，
      色相守住（暖色往珊瑚红偏，冷底上不发棕）——原来 L .33、彩度 .045，读成深蓝、深红棕的实块。选中 14%（原 18%）。 */
   --soft-mix: 12%;
-  --sel-mix: 14%;
+  /* 深色同理：14% 时 23/25 种色悬停反而变暗，18% 全部更亮（L 高 ≥ .014），字在选中底上 ≥ 7:1 */
+  --sel-mix: 18%;
   --probe-ok: #5fd37f;
   --probe-fail: #f96f70;
   --probe-empty: #343a44;
+  --probe-pale: var(--ink-1);
   --plat-grok: var(--ink-2);
   --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);
   --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);

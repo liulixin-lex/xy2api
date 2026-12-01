@@ -135,23 +135,25 @@ export function healthScoreClass(
  * The fill for a health class (a pulse cell) over the 11 score bands. Round 14 (the owner: "the channel monitor's yellow
  * and red are gone, all of it is green — bring back light yellow and light red"; "no mixed hues"): upstream sub2api runs
  * green → lime → yellow → amber → orange → red; here the same order in three pure hues, each band a step of one hue
- * (never two hues blended, which reads as olive or orange): the healthy scores (8–10) green, deepest at 10; the
- * warning scores (5–7) yellow, light yellow at 7; the critical scores (0–4) red, light red at 4, deepest at 0. A paler
- * step is the hue mixed with the paper (--surface-base), so it is paler in light and quieter in dark. No data keeps
- * the pale --probe-empty; the coarse states of older payloads take the three anchors.
+ * (never two hues blended, which reads as olive or orange). Each run is built from its probe colour alone, so every
+ * step differs in both themes (the dark theme's --ok and --probe-ok are one colour): the full colour at the far end of
+ * its run, paler steps toward the middle — mixed toward --probe-pale (the paper in light; the light ink in dark, where
+ * mixing toward the dark paper turned a yellow olive). Healthy 10–8 green (10 full), warning 7–5 yellow (5 full),
+ * critical 4–0 red (1 full, 0 the deepest: the red mixed with red-600, a stronger red of the same hue). No data keeps the pale --probe-empty; the coarse states of
+ * older payloads take the three anchors.
  */
 const HEALTH_FILL: Record<string, string> = {
-  'health-score10': 'bg-(--ok)',
-  'health-score9': 'bg-(--probe-ok)',
-  'health-score8': 'bg-[color-mix(in_oklab,var(--probe-ok)_60%,var(--surface-base))]',
-  'health-score7': 'bg-[color-mix(in_oklab,var(--probe-slow)_62%,var(--surface-base))]',
-  'health-score6': 'bg-(--probe-slow)',
-  'health-score5': 'bg-(--warn)',
-  'health-score4': 'bg-[color-mix(in_oklab,var(--probe-fail)_58%,var(--surface-base))]',
-  'health-score3': 'bg-[color-mix(in_oklab,var(--probe-fail)_78%,var(--surface-base))]',
-  'health-score2': 'bg-(--probe-fail)',
-  'health-score1': 'bg-[color-mix(in_oklab,var(--probe-fail)_50%,var(--err))]',
-  'health-score0': 'bg-(--err)',
+  'health-score10': 'bg-(--probe-ok)',
+  'health-score9': 'bg-[color-mix(in_oklab,var(--probe-ok)_76%,var(--probe-pale))]',
+  'health-score8': 'bg-[color-mix(in_oklab,var(--probe-ok)_52%,var(--probe-pale))]',
+  'health-score7': 'bg-[color-mix(in_oklab,var(--probe-slow)_52%,var(--probe-pale))]',
+  'health-score6': 'bg-[color-mix(in_oklab,var(--probe-slow)_76%,var(--probe-pale))]',
+  'health-score5': 'bg-(--probe-slow)',
+  'health-score4': 'bg-[color-mix(in_oklab,var(--probe-fail)_52%,var(--probe-pale))]',
+  'health-score3': 'bg-[color-mix(in_oklab,var(--probe-fail)_68%,var(--probe-pale))]',
+  'health-score2': 'bg-[color-mix(in_oklab,var(--probe-fail)_84%,var(--probe-pale))]',
+  'health-score1': 'bg-(--probe-fail)',
+  'health-score0': 'bg-[color-mix(in_oklab,var(--probe-fail)_55%,var(--color-red-600))]',
   'health-healthy': 'bg-(--probe-ok)',
   'health-warning': 'bg-(--probe-slow)',
   'health-critical': 'bg-(--probe-fail)',

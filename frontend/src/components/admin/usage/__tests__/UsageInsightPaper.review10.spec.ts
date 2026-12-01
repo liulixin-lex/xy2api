@@ -1,5 +1,7 @@
 // Round 10 (T4): the usage band's figures by meaning (cache violet, output green) with the app's real CSS, and no range
 // word repeated in every cell at rest (the bar's range control says it; a chart reading still names its bucket).
+// Round 14 (the owner: 「原版的字体颜色比较淡，你的版本过深，对比度和饱和度过高」): the metric words are upstream's -600 step, light
+// (3.3:1 or more on the paper, at most ≈ 5:1); in dark the glowing inks keep 7:1 or more.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { ref } from 'vue'
@@ -59,7 +61,7 @@ describe('UsageInsightPaper, round 10', () => {
     expect(w.text()).not.toContain('admin.insight.usage.kpi.today')
   })
 
-  it.each<Theme>(['light', 'dark'])('%s: cache read in the cache colour, output in the token colour, both 4.5:1 on the paper', async (theme) => {
+  it.each<Theme>(['light', 'dark'])('%s: cache read in the cache colour, output in the token colour, both readable on the paper (round 14: 3.3:1 light, 7:1 dark)', async (theme) => {
     setTheme(theme)
     const w = mountPaper({ metric: 'tokens' })
     const remove = await applyAppStyles({ files: ['components/admin/usage/usage.css'] })
@@ -67,8 +69,10 @@ describe('UsageInsightPaper, round 10', () => {
     const out = textColor(w.get('[data-kpi="tokens"] b[data-c="token"]').element)
     expect(sameColor(cache, token('--m-cache-ink'))).toBe(true)
     expect(sameColor(out, token('--m-token-ink'))).toBe(true)
-    expect(contrast(cache, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
-    expect(contrast(out, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+    for (const c of [cache, out]) {
+      expect(contrast(c, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 7)
+      if (theme === 'light') expect(contrast(c, MEASURED_PAPER[theme])).toBeLessThanOrEqual(5.2)
+    }
     remove()
     setTheme('light')
   })

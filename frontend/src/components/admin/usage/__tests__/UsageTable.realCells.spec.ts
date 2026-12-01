@@ -111,7 +111,10 @@ describe('UsageTable real cells: the frozen identity wraps in its column (review
   })
 })
 
-describe('UsageTable real cells: the account charge reads at 4.5:1 (review 9 #7)', () => {
+// Review 9 #7: the account charge reads on every row. Round 14 (the owner: 「原版的字体颜色比较淡，你的版本过深，对比度和饱和度
+// 过高」): the account-charge orange is the cost orange's -600 step (--amt-account: var(--m-cost-ink)), ≈ 4:1 on the light
+// paper, so 3.3:1 or more on the paper and every row state in light (at most ≈ 5:1 on the paper); 7:1 or more in dark.
+describe('UsageTable real cells: the account charge reads on every row (review 9 #7, round 14)', () => {
   it.each<Theme>(['light', 'dark'])('%s: "A $…" in the account-charge orange, on the paper and every row state', async (theme) => {
     setWidth(1440)
     setTheme(theme)
@@ -120,9 +123,11 @@ describe('UsageTable real cells: the account charge reads at 4.5:1 (review 9 #7)
     const root = getComputedStyle(document.documentElement)
     const got = textColor(billed)
     expect(sameColor(got, parseColor(root.getPropertyValue('--amt-account')))).toBe(true)
+    expect(sameColor(got, parseColor(root.getPropertyValue('--m-cost-ink'))), 'the cost orange').toBe(true)
     const paper = MEASURED_PAPER[theme]
+    if (theme === 'light') expect(contrast(got, paper), 'light, not round 13\'s deep orange').toBeLessThanOrEqual(5.2)
     // The row's own backgrounds: hover, ticked, ticked under the pointer (tokens over the paper).
     const states = ['--color-bg-row-hover', '--color-bg-selected', '--color-bg-selected-hover'].map((token) => over(parseColor(root.getPropertyValue(token)), paper))
-    for (const bg of [paper, ...states]) expect(contrast(got, bg), `on ${bg.map(Math.round)}`).toBeGreaterThanOrEqual(4.5)
+    for (const bg of [paper, ...states]) expect(contrast(got, bg), `on ${bg.map(Math.round)}`).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 7)
   })
 })

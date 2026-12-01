@@ -1378,7 +1378,7 @@ defineExpose({
 .table-wrapper {
   --dt-pad-x: clamp(8px, calc((100vw - 274px) / 140), 12px);
 }
-.table-wrapper :deep(.dt-px) {
+.table-wrapper :deep(:where(.dt-px)) {
   padding-left: var(--dt-pad-x);
   padding-right: var(--dt-pad-x);
 }
@@ -1387,12 +1387,14 @@ defineExpose({
    The first and last cells of a row take the surrounding content's inset (--dt-inset, default the paper's --cell-pad-x:
    20px inside paper, 12px elsewhere), so a table's first column lines up with the tool row and tabs above it (until
    round 13 the usage lists started 8px in under a 20px tool row). The built-in check box column and a frozen icon
-   column keep their own exact widths. A page's list desk (listDesk.css) already sets its own edges and wins. */
-.table-wrapper :deep(:is(th, td):first-child:not(.dt-select):not(.sticky-col-right)) {
-  padding-left: var(--dt-inset, var(--cell-pad-x, 12px));
+   column keep their own exact widths. Both this and the gap above sit in :where(), so they weigh no more than
+   .table-wrapper itself: any page rule for its cells (the list desk's 20 / 16px edges, the accounts table's measured
+   10px, a touch select cell's 0) still wins, as it did over the old utility classes. */
+.table-wrapper :deep(:where(:is(th, td):first-child:not(.dt-select):not(.sticky-col-right))) {
+  padding-left: var(--dt-inset, var(--cell-pad-x));
 }
-.table-wrapper :deep(:is(th, td):last-child:not(.dt-select):not(.sticky-col-right)) {
-  padding-right: var(--dt-inset, var(--cell-pad-x, 12px));
+.table-wrapper :deep(:where(:is(th, td):last-child:not(.dt-select):not(.sticky-col-right))) {
+  padding-right: var(--dt-inset, var(--cell-pad-x));
 }
 
 /* ---- A flex column (round 12, Column.flex; see flexKey) ---- */
@@ -1410,8 +1412,10 @@ defineExpose({
   .dt-fill th.dt-fixed {
     width: var(--dt-w);
   }
-  /* The outermost such block only: an inner one as wide as its whole text would run past its parent's cap. */
-  .dt-fill :deep(td.dt-hug :is(.ld-c, .cd-wrap, .table-identity):not(:is(.ld-c, .cd-wrap, .table-identity) *)) {
+  /* The outermost such block only: an inner one as wide as its whole text would run past its parent's cap. Round 14: a
+     page's own identity box (.table-identity-box: the admin error requests' user, the usage lists' key name) too — at
+     1px its column sized to the e-mail's narrowest wrap (56–69px), two characters a line, rows up to 460px tall. */
+  .dt-fill :deep(td.dt-hug :is(.ld-c, .cd-wrap, .table-identity, .table-identity-box):not(:is(.ld-c, .cd-wrap, .table-identity, .table-identity-box) *)) {
     width: max-content;
   }
 }
@@ -1439,7 +1443,7 @@ defineExpose({
   /* Round 14 (visual alignment): the box starts at the surrounding content's inset when that is wider than centring it
      (the paper's 20px: the box lines up with the tool row's first control above), centred (14px) otherwise. The whole
      44px cell stays the click target. */
-  padding-left: max(14px, var(--dt-inset, var(--cell-pad-x, 14px)));
+  padding-left: max(14px, var(--dt-inset, var(--cell-pad-x)));
   cursor: pointer;
 }
 /* A sortable header is one button across its cell: the button keeps the header's look, its ::after takes the whole

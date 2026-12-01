@@ -96,7 +96,9 @@ describe('DataTable flex column (round 12)', () => {
     const block = css.slice(at, css.indexOf('}}', at) + 2)
     expect(block).toContain(`.dt-fillth.dt-hug${S}{white-space:nowrap;width:1px}`)
     expect(block).toContain(`.dt-fillth.dt-fixed${S}{width:var(--dt-w)}`)
-    expect(block).toMatch(/td\.dt-hug:is\(\.ld-c,\.cd-wrap,\.table-identity\):not\(:is\(\.ld-c,\.cd-wrap,\.table-identity\)\*\)\{width:max-content\}/)
+    // Round 14: a page's own identity box (.table-identity-box: the admin error requests' user, the usage lists' key
+    // name) is one of the wrapping blocks too — at 1px its column sized to an e-mail's narrowest wrap, two characters a line
+    expect(block).toMatch(/td\.dt-hug:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box\):not\(:is\(\.ld-c,\.cd-wrap,\.table-identity,\.table-identity-box\)\*\)\{width:max-content\}/)
     // Nothing of it outside that query.
     expect(css.slice(0, at)).not.toMatch(/dt-hug|dt-fixed|dt-fill/)
     expect(css.slice(at + block.length)).not.toMatch(/dt-hug|dt-fixed|dt-fill/)

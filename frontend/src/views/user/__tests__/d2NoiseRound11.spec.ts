@@ -118,7 +118,14 @@ describe('one line, one place', () => {
     const css = read('styles/theme/shell.css')
     const ver = css.slice(css.indexOf('.brand__ver {'), css.indexOf('}', css.indexOf('.brand__ver {')))
     expect(ver).toMatch(/border: 1px solid transparent/)
-    expect(read('components/common/VersionBadge.vue')).toMatch(/\.version-badge:hover \{[^}]*border-color: var\(--ink-4\)/)
+    // round 14 (the owner: "borders faint, gradient transitions"): the frame under the pointer is a soft mix of the
+    // quiet ink and the strong line, not a full --ink-4 border
+    const hover = /\.version-badge:hover \{([^}]*)\}/.exec(read('components/common/VersionBadge.vue'))
+    expect(hover, '.version-badge:hover').not.toBeNull()
+    const m = /border-color: color-mix\(in oklab, var\(--ink-4\) (\d+)%, var\(--line(?:-strong)?\)\)/.exec(hover![1])
+    expect(m, hover![1]).not.toBeNull()
+    expect(Number(m![1])).toBeGreaterThan(0)
+    expect(Number(m![1])).toBeLessThanOrEqual(60)
   })
 })
 

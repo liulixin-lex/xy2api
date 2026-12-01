@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import UiSegmented from '../UiSegmented.vue'
+import { springs } from '@/utils/interactionSpring'
 import type { SegmentedOption } from '../types'
 
 const OPTIONS: SegmentedOption[] = [
@@ -159,7 +160,8 @@ describe('UiSegmented · thumb', () => {
     expect(thumb.style.transform).toBe('translateX(180px)')
   })
 
-  it('slides from the old place (FLIP) when motion is on, jumps when it is reduced', async () => {
+  // Round 14 (the owner: "interactions can be a little elastic and fluid"): the thumb slides on the elastic spring
+  it('slides from the old place (FLIP) on the elastic spring when motion is on, jumps when it is reduced', async () => {
     stubLayout()
     const animate = vi.fn((..._args: unknown[]) => ({ cancel: vi.fn() }) as unknown as Animation)
     ;(HTMLElement.prototype as Partial<HTMLElement>).animate = animate
@@ -172,7 +174,11 @@ describe('UiSegmented · thumb', () => {
     const [frames, timing] = animate.mock.calls[0] as [Keyframe[], KeyframeAnimationOptions]
     expect(frames[0].transform).toBe('translateX(0px) scaleX(1)')
     expect(frames.at(-1)?.transform).toBe('translateX(60px) scaleX(1)')
-    expect(timing.duration).toBe(240)
+    expect(timing.duration).toBe(springs.elastic.duration)
+    // it swings a little past the new place before it settles there
+    const xs = frames.map((f) => Number(/translateX\(([-\d.e]+)px\)/.exec(String(f.transform))?.[1]))
+    expect(Math.max(...xs)).toBeGreaterThan(60 * 1.05)
+    expect(Math.max(...xs)).toBeLessThanOrEqual(60 * 1.08)
 
     html.dataset.motion = 'reduce'
     await radios(w)[0].trigger('click')

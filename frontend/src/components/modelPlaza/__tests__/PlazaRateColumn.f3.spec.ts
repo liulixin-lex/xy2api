@@ -96,12 +96,15 @@ describe('every row at the group’s rate: the badge writes it, the table draws 
     expect(getComputedStyle(w.get('.plaza-pricing-table').element).position).toBe('relative')
   })
 
-  it('a user rate of its own: the badge strikes the default and writes the own rate in its band; the caption says both', () => {
+  // Round 14 (the owner: "capsule rate part: no white window, a shaded ground like upstream"): the own rate is in the
+  // capsule's own ink, bold, not in a rate band's colour
+  it('a user rate of its own: the badge strikes the default and writes the own rate in the capsule\'s ink; the caption says both', () => {
     const w = card(group({ rate_multiplier: 0.85, user_rate_multiplier: 0.7 }))
     const badge = w.get('[data-plaza-group-badge]')
     expect(badge.get('s').text()).toBe('0.85×')
     expect(badge.get('.pz-badge__own').text()).toBe('0.7×')
-    expect(badge.get('.pz-badge__own').classes().some((c) => /^rate-t\d$/.test(c))).toBe(true)
+    expect(badge.get('.pz-badge__own').classes()).toEqual(['pz-badge__own'])
+    expect(badge.html()).not.toMatch(/rate-t\d|data-tier/)
     expect(w.find('th.pz-th--rate').exists()).toBe(false)
     expect(w.get('caption').text()).toBe('modelPlaza.table.rateCaptionWas:{"rate":"0.7×","was":"0.85×"}')
     // the table's prices are at the badge's own rate: 3 × 0.7
@@ -114,16 +117,27 @@ describe('every row at the group’s rate: the badge writes it, the table draws 
     expect(w.findAll('colgroup col')).toHaveLength(7)
   })
 
-  it.each<Theme>(['light', 'dark'])('%s: the struck default in the badge is not faded (≥ 4.5:1 on its fill)', async (theme) => {
+  // Round 14: the rate sits in the capsule's window, a shade of its own hue over the capsule's wash (--cap-window), in the
+  // capsule's own ink (a Tailwind -600 step, the owner: "words light, not too deep"). The struck default keeps the full
+  // ink (no opacity) and reads as the capsule's words do on the window: 2.7:1 or more in light, 4.5:1 in dark.
+  it.each<Theme>(['light', 'dark'])('%s: the struck default in the badge is not faded (full ink on the capsule\'s window)', async (theme) => {
     setTheme(theme)
     const w = card(group({ rate_multiplier: 0.85, user_rate_multiplier: 0.7 }))
     removeStyles = await applyAppStyles({ sfc: [['components/modelPlaza/PlazaGroupBadge.vue', PlazaGroupBadge]] })
     const badge = w.get('[data-plaza-group-badge]').element
     const struck = w.get('[data-plaza-group-badge] s').element
-    const fill = over(parseColor(getComputedStyle(badge).backgroundColor, badge), MEASURED_PAPER[theme])
+    const win = w.get('[data-plaza-group-badge] .pz-badge__rate').element
+    const wash = over(parseColor(getComputedStyle(badge).backgroundColor, badge), MEASURED_PAPER[theme])
+    const winBg = parseColor(getComputedStyle(win).backgroundColor, win)
+    // the window is a see-through shade of the capsule's hue (no white patch), deeper than the wash in light
+    expect(winBg[3], 'the window is a shade, not an opaque patch').toBeLessThan(0.5)
+    expect(winBg[3], 'the window is drawn').toBeGreaterThan(0)
+    const fill = over(winBg, wash)
     const ink = textColor(struck)
     expect(ink[3], 'no opacity on the struck rate').toBe(1)
-    expect(contrast(ink, fill), `${ink} on ${fill}`).toBeGreaterThanOrEqual(4.5)
+    // the struck default is in the same ink as the capsule's own words
+    expect(ink).toEqual(textColor(badge))
+    expect(contrast(ink, fill), `${ink} on ${fill}`).toBeGreaterThanOrEqual(theme === 'light' ? 2.7 : 4.5)
   })
 
   it('without the rate column the official zone ends the row on the card’s 20px edge; with it, the column keeps that edge', async () => {

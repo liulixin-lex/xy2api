@@ -57,8 +57,20 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('healthFillClass(')
     // the bucket tag is in the head's own face (the number face put it 1px off the scale's words in detect-align)
     expect(src).toContain('<span class="v2-tag">{{ bucketLabel }}</span>')
-    // the legend runs the cells' ramp: rose into the warning colour, a step, the paler mint into mint
-    expect(src).toContain('bg-[linear-gradient(90deg,var(--probe-fail),var(--warn)_75%,var(--probe-slow)_75%,var(--probe-ok))]')
+    // round 14 (the owner: "keep each module's colour pure"; "bring back light yellow and light red"): the legend is
+    // the matrix's three pure hues in three hard stops — light red, light yellow, light green — with no smooth blend
+    // between them (a smooth red-to-green ramp passes through orange and olive)
+    const legend = /score-legend bg-\[linear-gradient\(90deg,([^\]]+)\)\]/.exec(src)
+    expect(legend, 'the score legend is a linear gradient').not.toBeNull()
+    const stops = legend![1].split(/,(?![^(]*\))/).map((stop) => /^var\(--([a-z-]+)\)((?:_[\d.]+%?)*)$/.exec(stop))
+    expect(stops.every(Boolean), legend![1]).toBe(true)
+    expect(stops.map((m) => m![1])).toEqual(['probe-fail', 'probe-slow', 'probe-ok'])
+    // each colour holds a band of its own: every boundary is a hard stop (where one ends the next begins)
+    const bounds = stops.map((m) => (m![2].match(/[\d.]+/g) ?? []).map(Number))
+    expect(bounds[0].at(-1)).toBe(bounds[1][0])
+    expect(bounds[1].at(-1)).toBe(bounds[2][0])
+    // three roughly equal thirds
+    for (const w of [bounds[0].at(-1)! - 0, bounds[1].at(-1)! - bounds[1][0], 100 - bounds[2][0]]) expect(Math.abs(w - 100 / 3)).toBeLessThan(2)
     // a bucket is a block with the probe records' small radius, as everywhere (round 11, the third reference)
     expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: var\(--r-probe, 2px\);/)
   })

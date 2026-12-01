@@ -12,7 +12,10 @@ import { describe, expect, it } from 'vitest'
    Round 11, C3 (owner: 「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色……液态纸张」): the probe records are mint, a paler
    mint for slow, rose for failed (reference three); the card keeps one spread shadow, gains a close one and a liquid rim
    (faint on top, firmer at the bottom). These read the theme files; the browser-measured tables are in 设计规划/开发/C2/报告.md
-   and C3/报告.md. */
+   and C3/报告.md.
+   Round 14 (the owner, 12-01): 「渠道监控的黄色与红色不见了，剩下了全部的绿色。要有淡黄色和淡红色」 and 「原版的字体、边框颜色都比较淡，
+   你的版本颜色过深，对比度和饱和度过高」: the probe records are a light green, a light yellow for slow, a light red for failed;
+   the status words step out to upstream's -600 (3.3–5.2:1 on the card), the marks to its 400–500, lighter than the words. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -104,39 +107,55 @@ describe('crisp base (round 11, C2)', () => {
   it('washes pills lighter than round 11’s first pass (12% / 16%), as in the reference', () => {
     expect(parseFloat(catLight['--soft-mix'])).toBeLessThanOrEqual(10)
     expect(parseFloat(catDark['--soft-mix'])).toBeLessThanOrEqual(15)
-    // Round 11 (C4): each wash is a bright tone of its hue at its own alpha (color-mix(in oklab, #… N%, transparent)), so
-    // compare what the eye sees: the chosen wash (the mark at --sel-mix, drawn with a ring) stays deeper than the resting
-    // one in light and brighter in dark, over the card.
-    const comp = (hex: string, a: number, bg: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')
-    const own = (v: string) => { const m = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(v)!; return [m[1], parseFloat(m[2]) / 100] as const }
-    for (const n of ['--tier-2', '--cat-1', '--plat-gemini']) {
-      const [lw, la] = own(catLight[`${n}-soft`]), [dw, da] = own(catDark[`${n}-soft`])
-      expect(oklch(comp(catLight[n], parseFloat(catLight['--sel-mix']) / 100, '#ffffff'))[0], n).toBeLessThan(oklch(comp(lw, la, '#ffffff'))[0] - 0.008)
-      // round 12 (A, B): the dark paper is darker and the washes quieter; the chosen one still reads a clear step brighter (its ring carries the rest)
-      expect(oklch(comp(catDark[n], parseFloat(catDark['--sel-mix']) / 100, D['--surface-base']))[0], n).toBeGreaterThan(oklch(comp(dw, da, D['--surface-base']))[0] + 0.012)
-    }
   })
 
-  it('draws the probe records as reference three: a bright mint, a paler mint for slow, a rose for failed — no amber', () => {
-    // The controller's exception (COLOR-TOKENS.md): the records carry their state in height and readings too.
+  it.each(['light', 'dark'] as const)('%s: keeps the chosen (and hovered) wash a step deeper than the resting one (light) / brighter (dark), for every category', (theme) => {
+    // Round 11 (C4): each wash is a bright tone of its hue at its own alpha (color-mix(in oklab, #… N%, transparent)), so
+    // compare what the eye sees: the chosen wash (the mark at --sel-mix, drawn with a ring; capsule.css --cap-sel, also the
+    // hover wash) stays deeper than the resting one in light and brighter in dark, over the card. category.css: 「选中……底只比
+    // 淡底深一点」; capsule.css, round 14: 「under the pointer the wash deepens」. Round 14 made the resting washes heavier
+    // (Tailwind-200 at 34–55%), so the chosen wash must still clear them.
+    const comp = (hex: string, a: number, bg: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')
+    const own = (v: string) => { const m = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(v)!; return [m[1], parseFloat(m[2]) / 100] as const }
+    const names = Object.keys(catLight).filter((k) => /^--(plat-[a-z_]+|tier-\d|cat-\d)$/.test(k) && /^#/.test(catLight[k]))
+    expect(names.length).toBeGreaterThanOrEqual(25)
+    const lighter: string[] = [], darker: string[] = []
+    for (const n of names) {
+      const [lw, la] = own(catLight[`${n}-soft`]), [dw, da] = own(catDark[`${n}-soft`])
+      const restL = oklch(comp(lw, la, '#ffffff'))[0], selL = oklch(comp(catLight[n], parseFloat(catLight['--sel-mix']) / 100, '#ffffff'))[0]
+      if (!(selL < restL - 0.003)) lighter.push(`${n} chosen L ${selL.toFixed(3)} vs resting ${restL.toFixed(3)}`)
+      const restD = oklch(comp(dw, da, D['--surface-base']))[0], selD = oklch(comp(catDark[n], parseFloat(catDark['--sel-mix']) / 100, D['--surface-base']))[0]
+      if (!(selD > restD + 0.005)) darker.push(`${n} chosen L ${selD.toFixed(3)} vs resting ${restD.toFixed(3)}`)
+    }
+    if (theme === 'light') expect(lighter, 'light: chosen washes paler than the resting wash').toEqual([])
+    else expect(darker, 'dark: chosen washes dimmer than the resting wash').toEqual([])
+  })
+
+  it('draws the probe records as round 14 asks: a light green, a light yellow for slow, a light red for failed', () => {
+    // The controller's exception (COLOR-TOKENS.md): the records carry their state in height and readings too, so in light
+    // they sit under 3:1 on the card on purpose (green ≈ 1.9, yellow ≈ 1.5, red ≈ 2.7) — light, not the words' depth.
     const slowL = L[catLight['--probe-slow'].slice(4, -1)], slowD = D[catDark['--probe-slow'].slice(4, -1)]
     expect(catLight['--probe-slow']).toBe('var(--slow)')
-    const ok = contrast(catLight['--probe-ok'], '#ffffff')
-    expect(ok).toBeGreaterThanOrEqual(2.3)
-    expect(ok).toBeLessThan(3) // as bright as the reference, not the 3:1 marks' darker step
-    expect(oklch(catLight['--probe-ok'])[0]).toBeGreaterThanOrEqual(0.69)
-    expect(contrast(catLight['--probe-fail'], '#ffffff')).toBeGreaterThanOrEqual(3)
-    // ok and slow are one mint, slow a clearly paler step of it; failed is far from both
-    for (const [okHex, slowHex] of [[catLight['--probe-ok'], slowL], [catDark['--probe-ok'], slowD]]) {
-      const [Lo, , Ho] = oklch(okHex), [Ls, , Hs] = oklch(slowHex)
-      expect(Ls).toBeGreaterThan(Lo + 0.05)
-      expect(hueGap(Ho, Hs)).toBeLessThanOrEqual(12)
-      expect(Hs < 60 || Hs > 115).toBe(true) // no amber, no yellow
+    const family: [string, string, string, number][] = [['ok', catLight['--probe-ok'], catDark['--probe-ok'], 150], ['slow', slowL, slowD, 95], ['fail', catLight['--probe-fail'], catDark['--probe-fail'], 25]]
+    for (const [n, lightHex, darkHex, centre] of family) {
+      // pure hues: green is green, yellow is yellow (not an earthy one), red is red (not a pink rose)
+      expect(hueGap(oklch(lightHex)[2], centre), `light ${n} H ${oklch(lightHex)[2].toFixed(0)}`).toBeLessThanOrEqual(12)
+      expect(hueGap(oklch(darkHex)[2], centre), `dark ${n} H ${oklch(darkHex)[2].toFixed(0)}`).toBeLessThanOrEqual(12)
+      expect(oklch(lightHex)[1], `light ${n} chroma`).toBeGreaterThanOrEqual(0.13)
+      // light (Tailwind 400 step): L .70 or more, visible on the card but under the 3:1 marks
+      expect(oklch(lightHex)[0], `light ${n}`).toBeGreaterThanOrEqual(0.7)
+      const c = contrast(lightHex, '#ffffff')
+      expect(c, `light ${n} on the card`).toBeGreaterThanOrEqual(1.4)
+      expect(c, `light ${n} on the card`).toBeLessThan(3)
     }
-    expect(hueGap(oklch(catLight['--probe-ok'])[2], oklch(catLight['--probe-fail'])[2])).toBeGreaterThanOrEqual(100)
-    expect(contrast(slowL, '#ffffff')).toBeGreaterThanOrEqual(1.5)
+    // three states, three hues: each pair 50° or more apart (the yellow is back between the green and the red)
+    for (let i = 1; i < family.length; i++) for (let j = 0; j < i; j++) {
+      expect(hueGap(oklch(family[i][1])[2], oklch(family[j][1])[2]), `${family[i][0]} vs ${family[j][0]}`).toBeGreaterThanOrEqual(50)
+    }
+    // the failed record is the strongest of the three in light (it is the one to notice)
+    expect(contrast(catLight['--probe-fail'], '#ffffff')).toBeGreaterThan(contrast(catLight['--probe-ok'], '#ffffff'))
     // dark: every record well clear of the card
-    for (const v of [catDark['--probe-ok'], slowD, catDark['--probe-fail']]) expect(contrast(v, D['--surface-base']), v).toBeGreaterThanOrEqual(5.5)
+    for (const [, , v] of family) expect(contrast(v, D['--surface-base']), v).toBeGreaterThanOrEqual(5.5)
   })
 
   it('gives tables a faint neutral header band: off the white rows, lighter than the page, words at 4.5:1 or more', () => {
@@ -151,10 +170,19 @@ describe('crisp base (round 11, C2)', () => {
     expect(read('tokens.css')).toMatch(/--color-bg-header: var\(--surface-head\);/)
   })
 
-  it('keeps the light status marks bright (lightness .62 or more) and their words at 4.5:1 on the card', () => {
-    for (const s of ['--ok', '--err', '--info']) {
-      expect(oklch(L[s])[0], s).toBeGreaterThanOrEqual(0.62)
-      expect(contrast(L[`${s}-ink`], '#ffffff'), `${s}-ink`).toBeGreaterThanOrEqual(4.5)
+  it('keeps the light status marks bright Tailwind 400–500 steps, lighter than their words, and the words at upstream\'s -600 step', () => {
+    // Round 14: the words (--x-ink) ≈ L .56–.64, 3.3–5.2:1 on the card (the gold one ≈ 3.5:1, as upstream's text-yellow-600);
+    // the marks lighter than their words and in the same hue family
+    for (const s of ['--ok', '--warn', '--err', '--info', '--slow']) {
+      const [Lm, , Hm] = oklch(L[s]), [Li, , Hi] = oklch(L[`${s}-ink`])
+      expect(Lm, s).toBeGreaterThanOrEqual(0.62)
+      expect(Lm, `${s} lighter than its words`).toBeGreaterThan(Li)
+      expect(hueGap(Hm, Hi), `${s} one hue`).toBeLessThanOrEqual(15)
+      expect(Li, `${s}-ink`).toBeGreaterThanOrEqual(0.54)
+      expect(Li, `${s}-ink`).toBeLessThanOrEqual(0.66)
+      const c = contrast(L[`${s}-ink`], '#ffffff')
+      expect(c, `${s}-ink`).toBeGreaterThanOrEqual(3.3)
+      expect(c, `${s}-ink`).toBeLessThanOrEqual(5.2)
     }
   })
 })

@@ -12,7 +12,17 @@ import { describe, expect, it } from 'vitest'
    - marks in dark are bright and saturated; 1× is a clean lavender (mintSky.review11c);
    - the primary button is the bright sky as a solid face with deep sky-navy words, in both themes;
    - lines are fainter, the paper has one faint shadow, the page wash is quieter, hover is a faint clean sky.
-   Values are computed by 设计规划/开发/C4/_work/palette.mjs; the browser-measured table is in C4/报告.md. */
+   Values are computed by 设计规划/开发/C4/_work/palette.mjs; the browser-measured table is in C4/报告.md.
+
+   Round 14 (12-01) keeps light and clear but takes the depth out. The owner: 「原版的字体、边框颜色都比较淡，你的版本颜色过深，
+   对比度和饱和度过高」; 「绿色就绿色，蓝色就蓝色，不要青蓝色……淡黄色、淡红色、淡蓝色、淡绿色、淡紫色之类很好」; 「各种边框不要过于明显」.
+   - a light wash is a Tailwind 100–200 tone of the family's own hue at 34–55%: over the white card a light green, light
+     yellow, light red, light blue, light violet (L ≈ .94–.98), with colour in it; a dark wash keeps its family's hue
+     (yellow's is a low-chroma dark gold — allowed; greens do not drift to teal, reds do not drift to pink);
+   - light words are upstream's Tailwind 600 step (L ≈ .55–.64, 3.4–5.1:1 on the card; the yellow words a clear gold,
+     about 3.5:1, like upstream's text-yellow-600) instead of the deepest step that cleared 4.5:1; marks are Tailwind
+     400–500, lighter than the words; dark words glow at 9:1 or more;
+   - the interaction colour is a clean blue (H ≈ 257, no longer the sky at 228): a pale blue solid face with deep navy words. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
@@ -60,106 +70,144 @@ const families = (theme: 'light' | 'dark') => {
   ] as [string, string, string, string][]
 }
 
-describe('light, bright, clear washes (round 11, C4)', () => {
-  it.each(families('light'))('light %s: the wash is a brighter tone than the mark, light (L ≥ .968 over the card) and not grey', (n, mark, _ink, soft) => {
+/** The yellow families: a lemon mark over gold words (round 14) */
+const YELLOW = ['warn', 'slow', 'plat-opencode_go', 'cat-3']
+
+describe('light, faint, pure washes (round 14; round 11 C4 made them bright and clear)', () => {
+  it.each(families('light'))('light %s: the wash is a Tailwind 100–200 tone of its own hue at 34–55%%, a light tint over the card with colour in it', (n, mark, _ink, soft) => {
     const [base, a] = own(soft)
-    expect(oklch(base)[0], n).toBeGreaterThan(oklch(mark)[0] + 0.04)
-    const comp = over(base, a, PAPER.light)
-    expect(oklch(comp)[0], n).toBeGreaterThanOrEqual(0.968)
-    expect(oklch(comp)[1], n).toBeGreaterThanOrEqual(n === 'tier-3' ? 0.008 : 0.012)
+    const [Lb, Cb] = oklch(base)
+    expect(Lb, n).toBeGreaterThan(oklch(mark)[0] + 0.04)
+    expect(Lb, n).toBeGreaterThanOrEqual(0.86)
+    expect(Lb, n).toBeLessThanOrEqual(0.965)
+    expect(Cb, n).toBeGreaterThanOrEqual(0.045)
+    expect(a, n).toBeGreaterThanOrEqual(0.34)
+    expect(a, n).toBeLessThanOrEqual(0.55)
+    const [L, C, H] = oklch(over(base, a, PAPER.light))
+    expect(L, n).toBeGreaterThanOrEqual(0.94)
+    expect(L, n).toBeLessThanOrEqual(0.985)
+    expect(C, n).toBeGreaterThanOrEqual(0.015)
+    // the family's own hue: Tailwind's orange-200 is itself a peach some 24° yellower than orange-500, so orange may sit
+    // further from its mark, but never a cream (76° or less)
+    const orange = oklch(mark)[2] >= 35 && oklch(mark)[2] <= 60
+    if (orange) expect(H, n).toBeLessThanOrEqual(76)
+    expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(orange ? 30 : 15)
   })
 
-  it.each(families('dark'))('dark %s: the wash reads as clear tinted glass — more colour than a grey film, never a deep block', (n, mark, _ink, soft) => {
+  it.each(families('dark'))('dark %s: the wash reads as clear tinted glass in its own hue — more colour than a grey film, never a deep block', (n, mark, _ink, soft) => {
     const [base, a] = own(soft)
+    expect(a, n).toBeGreaterThanOrEqual(0.09)
+    expect(a, n).toBeLessThanOrEqual(0.23)
     const comp = over(base, a, PAPER.dark)
     const [L, C, H] = oklch(comp)
-    expect(C, n).toBeGreaterThanOrEqual(0.03)
+    // round 14 (batch 2) eased the orange glass (its base #c95b09 from 23% to 16%: a warm orange block read heavy on
+    // the dark paper), so orange keeps a little less colour (.018 or more) — still a tint of its hue, not a grey film
+    const orange = oklch(mark)[2] >= 35 && oklch(mark)[2] <= 60
+    expect(C, n).toBeGreaterThanOrEqual(orange ? 0.018 : 0.025)
     expect(C, n).toBeLessThanOrEqual(0.06)
-    expect(L, n).toBeLessThanOrEqual(0.36)
-    // near its own hue, but steered clear of the muddy zones a dark tint falls into: no olive (greens lean cool), no brown
-    // (oranges lean coral-red); no exemption since the round-12 review (OpenCode Go is lime, its wash leans green)
-    expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(25)
-    expect(H > 95 && H < 150, `${n} olive ${H}`).toBe(false)
-    expect(H > 40 && H < 90, `${n} brown ${H}`).toBe(false)
+    expect(L, n).toBeLessThanOrEqual(0.32)
+    // round 14: the base is solved per hue so the glass keeps the family's hue (greens do not drift to teal, reds not to
+    // pink); yellow's glass is a low-chroma dark gold (H ≈ 96), so round 12's "no olive 95–150" no longer covers yellow,
+    // and the other families stay out of the olive zone
+    expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(15)
+    if (!YELLOW.includes(n)) expect(H > 100 && H < 135, `${n} olive ${H}`).toBe(false)
   })
 })
 
-describe('words: just over the line, full colour (round 11, C4)', () => {
-  it.each(families('light'))('light %s: 4.5:1 on paper, page, own wash and chosen wash — and no darker than it needs to be', (n, mark, ink, soft) => {
+describe('words: lighter, Tailwind 600 (round 14; round 11 C4 had the deepest step just over 4.5:1)', () => {
+  it.each(families('light'))('light %s: upstream\'s -600 step — no deeper than 5.1:1 on the card, clear on the paper, the page, its own wash and the chosen wash', (n, mark, ink, soft) => {
     const [base, a] = own(soft)
     const sel = Number.parseFloat(catL['--sel-mix']) / 100
+    const [L, , H] = oklch(ink)
+    expect(L, n).toBeGreaterThanOrEqual(0.54)
+    expect(L, n).toBeLessThanOrEqual(0.645)
+    expect(contrast(ink, PAPER.light), n).toBeGreaterThanOrEqual(3.4)
+    expect(contrast(ink, PAPER.light), n).toBeLessThanOrEqual(5.1)
     const grounds = [PAPER.light, PAGE.light, over(base, a, PAPER.light), over(base, a, PAGE.light), over(mark, sel, PAPER.light), over(mark, sel, PAGE.light)]
     const min = Math.min(...grounds.map((g) => contrast(ink, g)))
-    expect(min, n).toBeGreaterThanOrEqual(4.5)
-    // the words were set (C4) to carry the plaza chip's hover when it was the mark at 15% over the page, the reason they
-    // are this deep; since round 11 F2 that hover is the --sel-mix wash, so this bound records the calibration (the words
-    // could now step lighter, a token change left to the lead)
-    const hard = Math.min(min, contrast(ink, over(mark, 0.15, PAGE.light)))
-    expect(hard, n).toBeGreaterThanOrEqual(4.5)
-    expect(hard, n).toBeLessThanOrEqual(n === 'slow' ? 5 : 4.75)
+    // the gold words (about 3.5:1 on the card) are the floor; every other colour's words 3.3:1 or more on any of its grounds
+    expect(min, n).toBeGreaterThanOrEqual(YELLOW.includes(n) ? 3 : 3.3)
+    // the mark is the lighter step of the same colour (the gold words sit a little warmer than their lemon mark)
+    expect(oklch(mark)[0], n).toBeGreaterThanOrEqual(L + 0.04)
+    expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(YELLOW.includes(n) ? 15 : 4)
   })
 
-  it.each(families('dark'))('dark %s: the words glow (chroma ≥ .07, L .78–.9) and read 4.5:1 on paper, page, own wash and chosen wash', (n, mark, ink, soft) => {
+  it.each(families('dark'))('dark %s: the words glow (chroma ≥ .085, L .78–.87), 9:1 on the paper and 7:1 or more on the page, the sheet, the own wash and the chosen wash', (n, mark, ink, soft) => {
     const [L, C] = oklch(ink)
     expect(L, n).toBeGreaterThanOrEqual(0.78)
-    expect(L, n).toBeLessThanOrEqual(0.9)
-    expect(C, n).toBeGreaterThanOrEqual(['tier-3', 'cat-6', 'plat-zhipu'].includes(n) ? 0.07 : 0.09)
+    expect(L, n).toBeLessThanOrEqual(0.87)
+    expect(C, n).toBeGreaterThanOrEqual(0.085)
+    expect(contrast(ink, PAPER.dark), n).toBeGreaterThanOrEqual(9)
     const [base, a] = own(soft)
     const sel = Number.parseFloat(catD['--sel-mix']) / 100
-    for (const g of [PAPER.dark, PAGE.dark, dark['--surface-elevated'], over(base, a, PAPER.dark), over(mark, sel, PAPER.dark), over(mark, sel, PAGE.dark)]) expect(contrast(ink, g), `${n} on ${g}`).toBeGreaterThanOrEqual(4.5)
+    for (const g of [PAGE.dark, dark['--surface-elevated'], over(base, a, PAPER.dark), over(mark, sel, PAPER.dark), over(mark, sel, PAGE.dark)]) expect(contrast(ink, g), `${n} on ${g}`).toBeGreaterThanOrEqual(7)
   })
 
-  it('dark marks are bright and saturated: L ≥ .72, and the warm ones keep chroma .14 or more', () => {
+  it('dark marks are bright and saturated: L ≥ .70, chroma ≥ .12, 6:1 or more on the paper', () => {
     for (const n of ['ok', 'warn', 'err', 'info', 'brand', 'm-token', 'm-request', 'm-cost', 'm-cache']) {
-      const [L, C, H] = oklch(dark[`--${n}`])
-      expect(L, n).toBeGreaterThanOrEqual(0.72)
-      if (H < 60 || H > 330) expect(C, n).toBeGreaterThanOrEqual(0.14)
+      const [L, C] = oklch(dark[`--${n}`])
+      expect(L, n).toBeGreaterThanOrEqual(0.7)
+      expect(C, n).toBeGreaterThanOrEqual(0.12)
+      expect(contrast(dark[`--${n}`], PAPER.dark), n).toBeGreaterThanOrEqual(6)
     }
   })
 
-  it('metric words in light are the lightest full-chroma step at 4.5:1 on the paper, the page and a hovered row', () => {
+  // Round 14 (batch 2, the owner: "cache read is blue everywhere"): cache moved to the blue and requests to indigo, whose
+  // -600 step is naturally the deepest of the four (Tailwind's own indigo-600 is 6.3:1); ours stays under 5.5:1
+  it('metric words in light are Tailwind\'s -600 step: 3.5:1 or more on the paper, the page and a hovered row, no deeper than 5.5:1', () => {
     for (const m of ['token', 'request', 'cost', 'cache']) {
       const ink = light[`--m-${m}-ink`]
       const c = Math.min(...[PAPER.light, PAGE.light, light['--surface-head']].map((g) => contrast(ink, g)))
-      expect(c, m).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(ink, PAPER.light), m).toBeLessThanOrEqual(5.1)
+      expect(c, m).toBeGreaterThanOrEqual(3.5)
+      expect(contrast(ink, PAPER.light), m).toBeLessThanOrEqual(5.5)
+      // the metric's mark (a bar, a dot) is the lighter step of the same hue
+      expect(oklch(light[`--m-${m}`])[0], m).toBeGreaterThan(oklch(ink)[0])
+      expect(hueGap(oklch(light[`--m-${m}`])[2], oklch(ink)[2]), m).toBeLessThanOrEqual(6)
     }
   })
 })
 
-describe('the primary button and the sky (round 11, C4)', () => {
-  it('light: the bright sky as a solid face with deep sky-navy words (7:1 at rest, 6:1 under the pointer)', () => {
+describe('the primary button and the interaction blue (round 14; round 11 C4 had the sky)', () => {
+  it('light: a pale blue solid face (H 248–265, no cyan) with deep navy words (7:1 at rest, 6:1 under the pointer)', () => {
     const bg = light['--btn-primary-bg'], hov = light['--btn-primary-bg-hover']
     const [L, , H] = oklch(bg)
     expect(L).toBeGreaterThanOrEqual(0.74)
-    expect(H).toBeGreaterThanOrEqual(218); expect(H).toBeLessThanOrEqual(236)
+    expect(H).toBeGreaterThanOrEqual(248); expect(H).toBeLessThanOrEqual(265)
     expect(light['--btn-primary-ink']).toBe('var(--on-brand)')
     expect(contrast(light['--on-brand'], bg)).toBeGreaterThanOrEqual(7)
     expect(contrast(light['--on-brand'], hov)).toBeGreaterThanOrEqual(6)
-    expect(oklch(light['--on-brand'])[1]).toBeGreaterThanOrEqual(0.04) // a deep sky-navy, not black
+    expect(oklch(light['--on-brand'])[1]).toBeGreaterThanOrEqual(0.04) // a deep navy, not black
+    expect(hueGap(oklch(light['--on-brand'])[2], H)).toBeLessThanOrEqual(15)
   })
 
-  it('every solid sky face carries --on-brand at 4.5:1 or more (chips and dialogs paint bg-[--brand] text-[--on-brand])', () => {
-    for (const t of [light, dark]) {
-      expect(contrast(t['--on-brand'], t['--brand'])).toBeGreaterThanOrEqual(4.5)
-      expect(contrast(t['--on-brand'], t['--btn-primary-bg'].startsWith('var(') ? t['--brand'] : t['--btn-primary-bg'])).toBeGreaterThanOrEqual(7)
-    }
+  it('the primary button carries --on-brand at 7:1 or more in both themes', () => {
+    for (const t of [light, dark]) expect(contrast(t['--on-brand'], t['--btn-primary-bg'].startsWith('var(') ? t['--brand'] : t['--btn-primary-bg'])).toBeGreaterThanOrEqual(7)
   })
 
-  it('the chosen segment and page number are a pale solid sky, a step deeper than the nav wash', () => {
-    const [Ls] = oklch(light['--seg-thumb-bg'])
+  it('every solid --brand face carries --on-brand at 4.5:1 or more (chips and dialogs paint bg-[--brand] text-[--on-brand])', () => {
+    // ConfirmDialog, GroupsView, ScheduledTestsPanel, VersionBadge … write text-sm labels on bg-[var(--brand)]
+    for (const [name, t] of [['light', light], ['dark', dark]] as const) expect(contrast(t['--on-brand'], t['--brand']), name).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('the chosen segment and page number are a pale solid blue, a step deeper than the nav wash, its blue words 4:1 or more', () => {
+    const [Ls, , Hs] = oklch(light['--seg-thumb-bg'])
     const [nb, na] = own(light['--brand-soft'])
-    expect(Ls).toBeGreaterThanOrEqual(0.94)
+    expect(Ls).toBeGreaterThanOrEqual(0.93)
     expect(Ls).toBeLessThan(oklch(over(nb, na, PAPER.light))[0])
-    expect(contrast(light['--seg-thumb-ink'] === 'var(--brand-ink)' ? light['--brand-ink'] : light['--seg-thumb-ink'], light['--seg-thumb-bg'])).toBeGreaterThanOrEqual(4.5)
+    expect(hueGap(Hs, oklch(light['--brand'])[2])).toBeLessThanOrEqual(8)
+    // round 14: the brand words are the lighter -600 step (5:1 on the card), so on the pale thumb they read about 4.2:1
+    expect(contrast(light['--seg-thumb-ink'] === 'var(--brand-ink)' ? light['--brand-ink'] : light['--seg-thumb-ink'], light['--seg-thumb-bg'])).toBeGreaterThanOrEqual(4)
   })
 })
 
 describe('a cleaner frame (round 11, C4: 「界面最好干净一些」)', () => {
   it('draws fainter lines in a cool tone (no grey-heavy rules)', () => {
-    expect(alpha(light['--line'])).toBeLessThanOrEqual(0.08)
-    expect(alpha(light['--line-strong'])).toBeLessThanOrEqual(0.13)
-    expect(alpha(light['--paper-line'])).toBeLessThanOrEqual(0.06)
+    // round 14, the owner: 「各种边框不要过于明显、高对比度和粗线框，淡化边框」 — a step fainter again (8 / 13 / 6% → 7 / 11 / 5%)
+    expect(alpha(light['--line'])).toBeLessThanOrEqual(0.07)
+    expect(alpha(light['--line-strong'])).toBeLessThanOrEqual(0.11)
+    expect(alpha(light['--paper-line'])).toBeLessThanOrEqual(0.05)
+    // an input's edge is lighter at the top than at the bottom in light, like the paper's (light from above)
+    expect(alpha(light['--input-line'])).toBeLessThan(alpha(light['--input-line-bottom']))
     // Round 12 (A): the dark grounds went down a step (paper L .207), so the same alpha reads fainter; half a step up keeps
     // the paper edge clear (≈1.2:1) without a heavy rule (≤ 1.45:1)
     expect(alpha(dark['--line'])).toBeLessThanOrEqual(0.085)

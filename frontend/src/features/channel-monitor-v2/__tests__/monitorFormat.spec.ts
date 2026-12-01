@@ -137,22 +137,47 @@ describe('monitorFormat accuracy', () => {
     expect(formatLatencyPrivacy(null, null)).toBe('-')
   })
 
-  // Round 11, the owner's third reference: mint, a paler mint, rose, the warning colour between; the two runs meet at
-  // a step (the healthy bands never mix with the warning or failing hues, which would pass through a dull beige).
-  it('fills the 11 score bands: mint into the paler mint while healthy, the warning colour into rose below', () => {
-    expect(healthFillClass('health-score10')).toBe('bg-(--probe-ok)')
-    expect(healthFillClass('health-score9')).toBe('bg-[color-mix(in_oklab,var(--probe-ok)_50%,var(--probe-slow))]')
-    expect(healthFillClass('health-score8')).toBe('bg-(--probe-slow)')
-    expect(healthFillClass('health-score7')).toBe('bg-(--warn)')
-    expect(healthFillClass('health-score3')).toBe('bg-[color-mix(in_oklab,var(--warn)_40%,var(--probe-fail))]')
-    expect(healthFillClass('health-score0')).toBe('bg-(--probe-fail)')
-    expect(healthFillClass('health-warning')).toBe('bg-(--warn)')
-    expect(healthFillClass('health-unknown')).toBe('')
-    const mixes = Object.values(Array.from({ length: 11 }, (_, i) => healthFillClass(`health-score${i}`)))
-    for (const fill of mixes) {
-      // no band mixes a mint with the warning colour or rose
-      expect(/probe-(ok|slow)\)_\d+%,var\(--(warn|probe-fail)/.test(fill) || /--(warn|probe-fail)\)_\d+%,var\(--probe-(ok|slow)/.test(fill)).toBe(false)
+  // Round 14 (the owner: "the channel monitor's yellow and red disappeared, everything is green — bring back light
+  // yellow and light red"; "keep each module's colour pure"): the 11 score bands are three pure runs — 10–8 green, 7–5
+  // yellow, 4–0 red. Each step is one hue: a token of that hue alone, or mixed only with the card (--surface-base) or
+  // another token of the same hue; no band blends two hues (round 11's mint-into-warning mixes read as a dull beige).
+  it('fills the 11 score bands in three pure runs: green while healthy, yellow for a warning, red below', () => {
+    const FAMILY: Record<string, 'green' | 'yellow' | 'red' | 'ground'> = {
+      ok: 'green',
+      'probe-ok': 'green',
+      slow: 'yellow',
+      'probe-slow': 'yellow',
+      warn: 'yellow',
+      'probe-fail': 'red',
+      err: 'red',
+      'probe-pale': 'ground',
+      // the deepest step (0) is the failing red mixed with red-600: a stronger red, not another hue
+      'color-red-600': 'red',
     }
+    const runOf = (score: number) => (score >= 8 ? 'green' : score >= 5 ? 'yellow' : 'red')
+    const fills = Array.from({ length: 11 }, (_, i) => healthFillClass(`health-score${i}`))
+    fills.forEach((fill, score) => {
+      const tokens = [...fill.matchAll(/(?:var\(|bg-\()--([a-z0-9-]+)\)/g)].map((m) => m[1])
+      expect(tokens.length, `score ${score}: ${fill}`).toBeGreaterThan(0)
+      const families = new Set(tokens.map((t) => FAMILY[t]))
+      expect(families.has(undefined as never), `score ${score} uses a token outside the three runs: ${fill}`).toBe(false)
+      families.delete('ground')
+      expect([...families], `score ${score}: ${fill}`).toEqual([runOf(score)])
+      // a mix is two colours at most, so a band is a tint of one hue, never a blend through another
+      if (fill.includes('color-mix')) expect(tokens, `score ${score}`).toHaveLength(2)
+    })
+    // every score is a step of its own
+    expect(new Set(fills).size).toBe(11)
+    // round 14 review: every step is built from the probe colours alone (the dark theme's --ok and --probe-ok are one
+    // colour, so 10 and 9 were one step there): 10 is the healthy anchor, 1 the failing one, 0 the failing red deepened
+    expect(fills[10]).toBe('bg-(--probe-ok)')
+    expect(fills[5]).toBe('bg-(--probe-slow)')
+    expect(fills[1]).toBe('bg-(--probe-fail)')
+    expect(fills[0]).toContain('var(--probe-fail)')
+    expect(healthFillClass('health-healthy')).toBe('bg-(--probe-ok)')
+    expect(healthFillClass('health-warning')).toBe('bg-(--probe-slow)')
+    expect(healthFillClass('health-critical')).toBe('bg-(--probe-fail)')
+    expect(healthFillClass('health-unknown')).toBe('')
   })
 
   it('bands a metric by the backend state, never by a score cut of its own', () => {

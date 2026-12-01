@@ -91,6 +91,51 @@ function whiteVerdict(list: string, hover = false): string {
   return c >= 3 ? 'ok' : `white reads ${c.toFixed(2)}:1 on ${f.colour}`
 }
 
+/* ---- a stylesheet's own solid fill (round 14) ----
+   Round 14 gives .btn-success a resolved solid fill written in the stylesheet itself (the green ink deepened 10% toward
+   black) with white words on it, as upstream's solid success button. A stylesheet block may write color: white only on
+   such a fill of its own, resolved through the light theme's tokens, where white reads 4.5:1 or more (words), and its
+   :hover fill too. */
+const LIGHT_TOKENS = Object.fromEntries([...read('styles/theme/graphite-light.css').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+function toOklab(h: string): [number, number, number] {
+  const [r, g, b] = rgbOf(h).map(lin)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+}
+const fromOklab = ([L, A, B]: number[]) => fromOklch(L, Math.hypot(A, B), (Math.atan2(B, A) * 180) / Math.PI)
+/** A CSS colour as a light-theme hex: #hex, var(--token), or color-mix(in oklab, <colour> N%, <colour>). */
+function solid(value: string): string | undefined {
+  const v = value.trim()
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase()
+  if (/^#fff$/i.test(v) || v === 'white') return '#ffffff'
+  if (/^#000$/.test(v) || v === 'black') return '#000000'
+  const token = /^var\((--[a-z0-9-]+)\)$/.exec(v)
+  if (token) return LIGHT_TOKENS[token[1]] ? solid(LIGHT_TOKENS[token[1]]) : undefined
+  const mix = /^color-mix\(in oklab,\s*(.+?)\s+(\d+)%,\s*(.+)\)$/.exec(v)
+  if (mix) {
+    const [a, b] = [solid(mix[1]), solid(mix[3])]
+    if (!a || !b) return undefined
+    const t = Number(mix[2]) / 100, [p, q] = [toOklab(a), toOklab(b)]
+    return fromOklab(p.map((x, i) => x * t + q[i] * (1 - t)))
+  }
+  return undefined
+}
+/** Why a block's color: white is not on a solid fill of its own, or '' when it is (and its hover fill too). */
+function ownFillVerdict(b: { selector: string; body: string }, blocks: { selector: string; body: string }[]): string {
+  const fills = [b, ...blocks.filter((o) => o.selector.startsWith(`${b.selector}:hover`))]
+    .map((o) => /(?:^|[;\s])background(?:-color)?:\s*([^;]+);/.exec(o.body)?.[1])
+  if (!fills[0]) return 'color white'
+  for (const f of fills.filter(Boolean) as string[]) {
+    const colour = solid(f)
+    if (!colour) return `color white on an unresolved fill ${f}`
+    const c = contrast('#ffffff', colour)
+    if (c < 4.5) return `color white reads ${c.toFixed(2)}:1 on ${colour}`
+  }
+  return ''
+}
+
 /** Standalone stylesheets: each rule block with its @apply lists joined, and its own declarations. */
 const cssFiles = (dir: string): string[] =>
   readdirSync(dir).flatMap((n) => {
@@ -110,7 +155,10 @@ function cssOffenders(blocks: { file: string; selector: string; body: string }[]
       const v = whiteVerdict(applied, !!m[1])
       if (v !== 'ok') out.push(`${b.file} ${b.selector}: ${v}`)
     }
-    if (/(?:^|[;\s])color:\s*(?:#fff\b|#ffffff\b|white\b)/i.test(b.body)) out.push(`${b.file} ${b.selector}: color white`)
+    if (/(?:^|[;\s])color:\s*(?:#fff\b|#ffffff\b|white\b)/i.test(b.body)) {
+      const why = ownFillVerdict(b, blocks.filter((o) => o.file === b.file))
+      if (why) out.push(`${b.file} ${b.selector}: ${why}`)
+    }
   }
   return out
 }
@@ -144,7 +192,7 @@ describe('words on neutral surfaces take the ink tokens (round 12, A batch 2)', 
     expect(offenders).toEqual([])
   })
 
-  it('scans the standalone stylesheets too: their @apply lists and any color: white', () => {
+  it('scans the standalone stylesheets too: their @apply lists and any color: white (round 14: allowed on the block\'s own solid fill at 4.5:1)', () => {
     expect(CSS_BLOCKS.length).toBeGreaterThan(100)
     expect(cssOffenders(CSS_BLOCKS)).toEqual([])
   })
@@ -159,6 +207,14 @@ describe('words on neutral surfaces take the ink tokens (round 12, A batch 2)', 
     expect(cssOffenders([{ file: 'x.css', selector: '.chip', body: '@apply bg-white/10 text-white;' }])).toHaveLength(1)
     expect(cssOffenders([{ file: 'x.css', selector: '.chip', body: '@apply text-white; @apply dark:bg-blue-600;' }])).toHaveLength(1)
     expect(cssOffenders([{ file: 'x.css', selector: '.chip', body: 'color: #fff;' }])).toHaveLength(1)
+    // round 14: a block's own solid fill lets white through only where it reads 4.5:1, its hover fill included
+    expect(cssOffenders([{ file: 'x.css', selector: '.chip', body: 'background-color: var(--warn); color: #ffffff;' }])).toHaveLength(1)
+    expect(cssOffenders([{ file: 'x.css', selector: '.chip', body: 'background-color: var(--brand-ink-nope); color: #ffffff;' }])).toHaveLength(1)
+    expect(cssOffenders([
+      { file: 'x.css', selector: '.chip', body: 'background-color: #1f6f3a; color: #ffffff;' },
+      { file: 'x.css', selector: '.chip:hover:not(:disabled)', body: 'background-color: color-mix(in oklab, #1f6f3a 30%, #ffffff);' },
+    ])).toHaveLength(1)
+    expect(cssOffenders([{ file: 'x.css', selector: '.chip', body: 'background-color: color-mix(in oklab, var(--ok-ink) 90%, #000); color: #ffffff;' }])).toEqual([])
     // and lets the real solid fills through
     expect(whiteVerdict('bg-blue-600 text-white')).toBe('ok')
     expect(whiteVerdict('bg-gray-900 text-xs text-white')).toBe('ok')

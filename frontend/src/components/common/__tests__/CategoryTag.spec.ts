@@ -54,7 +54,10 @@ describe.each<Theme>(['light', 'dark'])('category hooks with the real CSS (%s)',
     removeStyles = await applyAppStyles()
   }
 
-  it('paints a tag in its hue: the pale wash and the saturated word of one colour, the word readable on its wash', async () => {
+  // Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high"):
+  // a tag's word is Tailwind's -600 step on a -200 wash, as upstream's badges — in light it reads at 3.3:1 or more on
+  // its wash (was "just over 4.5:1"), in dark the bright word keeps 4.5:1
+  it('paints a tag in its hue: the pale wash and the word of one colour, the word readable on its wash', async () => {
     const host = document.createElement('div')
     host.innerHTML = '<span class="cat-tag" data-cat="6">SOCKS5</span><span class="cat-tag">PLAIN</span><span class="cat-tag" data-cat="err">Cyber</span>'
     document.body.appendChild(host)
@@ -62,7 +65,7 @@ describe.each<Theme>(['light', 'dark'])('category hooks with the real CSS (%s)',
     const [tag, plain, err] = [...host.children] as HTMLElement[]
     expect(sameColor(textColor(tag), token('--cat-6-ink'))).toBe(true)
     expect(sameColor(fill(tag), token('--cat-6-soft'))).toBe(true)
-    expect(contrast(textColor(tag), over(fill(tag), MEASURED_PAPER[theme]))).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(textColor(tag), over(fill(tag), MEASURED_PAPER[theme]))).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 4.5)
     // no tone: the neutral pill (the same wash and ink as a neutral status pill), not some colour
     expect(sameColor(textColor(plain), token('--tone-neutral-ink'))).toBe(true)
     expect(sameColor(fill(plain), token('--tone-neutral-fill'))).toBe(true)

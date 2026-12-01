@@ -185,10 +185,18 @@ const labelTone = computed(() => {
 .group-badge__own {
   font-weight: var(--fw-strong, 600);
 }
+/* A subscription's last days and a peak window on the capsule's shaded window: a step deeper than the status inks in
+   light (the window is darker than the paper; the gold ink fell to 2.8–3.2:1 on it), the status inks in dark. */
 .group-badge__label--warn {
-  color: var(--warn-ink);
+  color: var(--color-amber-900);
 }
 .group-badge__label--err {
+  color: var(--color-red-700);
+}
+:global(.dark) .group-badge__label--warn {
+  color: var(--warn-ink);
+}
+:global(.dark) .group-badge__label--err {
   color: var(--err-ink);
 }
 </style>

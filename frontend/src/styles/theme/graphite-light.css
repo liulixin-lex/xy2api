@@ -32,7 +32,7 @@
    - 更淡：字（--x-ink）从「刚好 4.5:1、彩度最高」的深一档（L ≈ .50）提到上游 Tailwind 600 一档（L ≈ .585，对白 3.5–4.8:1，
      黄是 3.5:1 的金黄，和上游 text-yellow-600 同一档）；点和条是 Tailwind 400–500；淡底是 Tailwind 200 的 45–55%，合在白卡片上
      是淡绿、淡黄、淡红、淡蓝。
-   - 指标：Token 绿、请求蓝、费用橙、缓存紫；探测：正常淡绿、降级淡黄、失败淡红（styles/category.css）。
+   - 指标：Token 绿、请求靛蓝、费用橙、缓存蓝；探测：正常淡绿、降级淡黄、失败淡红（styles/category.css）。
    数值按 oklch 定色相、明度和彩度（点 L .64–.72、字 L .585、黄字 L .62–.635 H 80–82），转成 sRGB。
    ===================================================================== */
 :root[data-palette="graphite"]:not([data-theme="dark"]) {
@@ -79,13 +79,13 @@
   /* 交互主色：清爽的天蓝，偏青（H 228）。
      --brand 点、条、描边、焦点环（对页面底 3.0:1）；--brand-ink 字（刚好过线，在淡底、选中底上 ≥ 4.5:1）；
      --brand-soft 导航当前项的淡底（亮天蓝的低透明度）；
-     --on-brand 天蓝实底上的字：深天蓝藏青（C4），在亮天蓝主按钮上 8.3:1，在 --brand 实底上 5.1:1（原来的白字只有 3.3:1）；
+     --on-brand 蓝实底上的字：深藏青（第十四轮 #051430），在淡蓝主按钮上 10.1:1，在 --brand 实底上 5.0:1；
      --brand-strong 白字能过 4.5:1 的最亮天蓝（候选 A 的主按钮，现在没有页面用它，留给需要白字的实底） */
   --brand: #3a85ea;
   --brand-ink: #296cd1;
   --brand-strong: #2261dd;
   --brand-soft: color-mix(in oklab, #bedbff 34%, transparent);
-  --on-brand: #0a2148;
+  --on-brand: #051430;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);
@@ -99,7 +99,7 @@
   --btn-primary-bg-hover: #78b5fb;
   --btn-primary-edge: inset 0 1px 0 rgba(255, 255, 255, .32), 0 1px 2px rgba(var(--shade), .10);
   /* 分段控件的底片、当前页码：很浅的天蓝实底 + 天蓝字（比导航当前项的淡底深一档，字 5.0:1） */
-  --seg-thumb-bg: #dfedff;
+  --seg-thumb-bg: #e7f1ff;
   --seg-thumb-ink: var(--brand-ink);
 
   /* 指标身份色（第十四轮：纯色相，更淡一档）：Token 绿、请求靛蓝、费用橙、缓存蓝（负责人：缓存读取为蓝色，和使用记录的 Token 列同色） */
@@ -107,7 +107,7 @@
   --m-request: #6772e3;
   --m-cost: #ef7926;
   --m-cache: #438af1;
-  --m-token-ink: #049544;
+  --m-token-ink: #009041;
   --m-request-ink: #575fcf;
   --m-cost-ink: #c95b0a;
   --m-cache-ink: #3279de;
@@ -123,7 +123,7 @@
   /* 状态色（第十四轮，纯色相）：健康绿 H 150、慢和降级淡黄 H 95、警告黄（字金黄 H 80）、错误红 H 25、信息蓝 H 258。
      淡底是 Tailwind 200 一档的半透明，合在白卡片上是淡绿、淡黄、淡红、淡蓝 */
   --ok: #3fc168;
-  --ok-ink: #049544;
+  --ok-ink: #009041;
   --ok-soft: color-mix(in oklab, #b9f8cf 45%, transparent);
   /* 慢、降级：淡黄（第十四轮：渠道监控要有淡黄和淡红）。--slow 只画条、点、色块（对卡片约 1.5:1，有意的例外：另有文字或高度），
      字用 --slow-ink（金黄，和上游 text-yellow-600 同一档） */
@@ -131,7 +131,7 @@
   --slow-ink: #b28100;
   --slow-soft: color-mix(in oklab, #fff3a6 50%, transparent);
   --warn: #e8b616;
-  --warn-ink: #ae7c00;
+  --warn-ink: #a87800;
   --warn-soft: color-mix(in oklab, #ffef90 55%, transparent);
   --err: #f05653;
   --err-ink: #d53d3a;
@@ -140,7 +140,7 @@
   --info-ink: #2e70d6;
   --info-soft: color-mix(in oklab, #bedbff 38%, transparent);
   /* 开关打开：比健康绿少一点彩度（第十四轮：纯绿 H 150），对卡片 2.9:1 */
-  --switch-on: #3eab5e;
+  --switch-on: #32a155;
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #17a750;
   --warn-display: #bd8a00;

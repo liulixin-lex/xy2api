@@ -26,9 +26,9 @@
  *
  *   tier            light (round 14)                         dark
  *   --tx-1 value    #2f3742  11.6:1 on the paper            --ink-1
- *   --tx-2 second   #5b6470   5.9 (upstream gray-500 4.8)   #c5cbd2
+ *   --tx-2 second   #5b6470   5.9 (upstream gray-500 4.8)   #d0d6dc (round 13, Windows-checked)
  *   --tx-3 time, id #6e7783   4.6                           #989fa7
- *   --tx-4 label    #8b939e   3.1 (upstream gray-400 2.5)   #8d949d
+ *   --tx-4 label    #8b939e   3.1 (upstream gray-400 2.5)   #989fa7 (round 13)
  *   --tx-empty      #9ca3af   2.5 (upstream's gray-400)     --ink-4
  */
 :root {
@@ -42,7 +42,7 @@
      violet ↑, cache read blue, cache write yellow (the mark a light yellow, the figure a clear gold, upstream's
      text-amber-600 step without the orange). */
   --tok-in: #37bb62;          /* oklch(.70 .17 150) */
-  --tok-in-ink: #049544;      /* oklch(.585 .16 150): 3.9 */
+  --tok-in-ink: #009041;      /* oklch(.57 .16 150): 4.2 */
   --tok-out: #9978f5;         /* oklch(.66 .18 293) */
   --tok-out-ink: #8262d6;     /* oklch(.585 .17 293): 4.5 */
   --tok-cache: var(--m-cache);         /* the console's cache blue: oklch(.64 .17 258) */
@@ -56,8 +56,8 @@
   --hint-on-fill: var(--accent-soft);
 
   /* Latency bands (utils/latencyHealth.ts), pure hues: good green, slow 10 s+ yellow, slower 30 s+ orange, 60 s+ red */
-  --lat-good: #049544;
-  --lat-warn: #b28100;
+  --lat-good: #009041;
+  --lat-warn: #a87800;
   --lat-slow: #cc5900;
   --lat-crit: #d53d3a;
   /* The bars: the band's mark, a step lighter than its words */
@@ -69,9 +69,9 @@
 }
 .dark {
   --tx-1: var(--ink-1);
-  --tx-2: #c5cbd2;
+  --tx-2: #d0d6dc;
   --tx-3: #989fa7;
-  --tx-4: #8d949d;
+  --tx-4: #989fa7;
   --tx-empty: var(--ink-4);
 
   --tok-in: #61cb7c;

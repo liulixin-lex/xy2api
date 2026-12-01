@@ -11,7 +11,12 @@ import { describe, expect, it } from 'vitest'
    - frost and acrylic come back on the floating bars and the overlays, always through tokens that fall back to solid;
    - a faint mint and sky backdrop behind the page, static, linear (no glowing orbs);
    - a shared hover-float hook for clickable cards (transform and a pseudo-element's opacity only).
-   These read the source files; the browser measurements are in 设计规划/开发/C3/报告.md. */
+   These read the source files; the browser measurements are in 设计规划/开发/C3/报告.md.
+   Round 14 (12-01) reverses the colour half of this. The owner: 「各种模块的配色不要杂交，最好纯一些……绿色就绿色，蓝色就蓝色，
+   不要青蓝色。黄色就黄色、红色就红色，不要土黄色、土红色。淡黄色、淡红色、淡蓝色、淡绿色、淡紫色之类很好」. Yellow is back (the
+   amber-* / yellow-* classes are one clean yellow ramp, lemon to gold), and what is guarded now is no EARTHY yellow (no ochre,
+   no dull mustard); the interaction colour is a clean blue, not a sky leaning cyan; and the meaning colours sit at their pure
+   hues, away from the old mint, coral, rose and cyan. The frost, the backdrop and the hover float stay. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -48,74 +53,112 @@ function oklchHex(L: number, C: number, H: number): string {
 }
 const ramp = (css: string, name: string) => [...css.matchAll(new RegExp(`--color-${name}-(\\d+): oklch\\(([\\d.]+)% ([\\d.]+) ([\\d.]+)\\);`, 'g'))]
   .map((m) => ({ step: Number(m[1]), L: Number(m[2]) / 100, C: Number(m[3]), H: Number(m[4]) }))
-/** Amber, earthy yellow or yellow: a hue between 60° and 115° with some colour in it. */
-const amberish = (C: number, H: number) => C >= 0.05 && H >= 60 && H <= 115
+/** Round 14: an earthy yellow is a yellow-to-amber hue (60°–110°) with real colour that is neither a light step (a lemon
+    or cream, L ≥ .78) nor a clear gold (chroma .11 or more): a dull mustard, ochre or khaki. */
+const earthy = (L: number, C: number, H: number) => C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && C < 0.11
+/** The pure centre of each meaning colour (round 14), and how far a mark or a word may sit from it. */
+const PURE = { green: 150, blue: 258, violet: 293, orange: 47, red: 25, yellow: 88, pink: 354, indigo: 277, purple: 304, teal: 182, rose: 12, cyan: 215, sky: 242 }
+const WANT: Record<string, keyof typeof PURE> = {
+  'tier-1': 'green', 'tier-2': 'blue', 'tier-3': 'violet', 'tier-4': 'orange', 'tier-5': 'red',
+  'cat-1': 'blue', 'cat-2': 'violet', 'cat-3': 'yellow', 'cat-4': 'pink', 'cat-5': 'orange', 'cat-6': 'indigo', 'cat-7': 'green', 'cat-8': 'red',
+  // platforms keep upstream's identity hues (deepseek teal, minimax rose, composite cyan, typesafe sky are theirs, not
+  // meaning colours); OpenCode Go is upstream's amber again, drawn as a clean yellow
+  'plat-openai': 'green', 'plat-anthropic': 'orange', 'plat-gemini': 'blue', 'plat-antigravity': 'purple', 'plat-kimi': 'pink',
+  'plat-zhipu': 'indigo', 'plat-deepseek': 'teal', 'plat-minimax': 'rose', 'plat-composite': 'cyan', 'plat-opencode_go': 'yellow',
+  'plat-typesafe': 'sky', 'plat-cline': 'violet',
+}
+const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
 
-describe('no amber, no yellow (round 11, C3)', () => {
-  it('turns the Tailwind amber and yellow ramps into one soft coral-orange ramp (the pages keep their class names)', () => {
-    for (const name of ['amber', 'yellow']) {
-      const steps = ramp(accents, name)
-      expect(steps, name).toHaveLength(11)
-      for (const s of steps) {
-        expect(amberish(s.C, s.H), `${name}-${s.step}`).toBe(false)
-        expect(s.H, `${name}-${s.step}`).toBeGreaterThanOrEqual(30)
-        expect(s.H, `${name}-${s.step}`).toBeLessThanOrEqual(52)
-      }
-      // words at -700 read on the paper, as every other ramp's
-      const s700 = steps.find((s) => s.step === 700)!
-      expect(contrast(oklchHex(s700.L, s700.C, s700.H), '#ffffff')).toBeGreaterThanOrEqual(4.5)
+describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yellow)', () => {
+  it('makes the Tailwind amber and yellow ramps one clean yellow ramp: lemon light steps, gold dark steps, never ochre', () => {
+    const yellow = ramp(accents, 'yellow')
+    expect(yellow).toHaveLength(11)
+    expect(ramp(accents, 'amber')).toEqual(yellow)
+    for (const s of yellow) {
+      expect(s.H, `yellow-${s.step}`).toBeGreaterThanOrEqual(74) // Tailwind's own dark yellows slide to H 54–66: ochre, brown
+      expect(s.H, `yellow-${s.step}`).toBeLessThanOrEqual(105)
+    }
+    // lemon at the light end, gold at the dark end, the hue only ever turning warmer down the ramp
+    for (let i = 1; i < yellow.length; i++) expect(yellow[i].H, `yellow-${yellow[i].step}`).toBeLessThanOrEqual(yellow[i - 1].H)
+    // the light steps (the washes) are clear yellows, and the word steps a clear gold: no dull mustard where words are written
+    for (const s of yellow.filter((x) => x.step <= 700)) expect(earthy(s.L, s.C, s.H), `yellow-${s.step}`).toBe(false)
+    // words at -700 are the warning ink's step: a clear gold at about 3.7:1 on the paper (upstream's text-yellow-600 /
+    // text-amber-700 class of word), lifted from Tailwind's own ochre -700 (55.4%) — never deeper, never below 3.5:1
+    const s700 = yellow.find((s) => s.step === 700)!
+    const c700 = contrast(oklchHex(s700.L, s700.C, s700.H), '#ffffff')
+    expect(c700).toBeGreaterThanOrEqual(3.5)
+    expect(c700).toBeLessThan(4.5)
+    const warnInk = /--warn-ink: (#[0-9a-f]{6});/.exec(strip(read('styles/theme/graphite-light.css')))![1]
+    expect(Math.abs(s700.L - hexOklch(warnInk)[0]), 'yellow-700 sits at the warning ink\'s lightness').toBeLessThanOrEqual(0.02)
+    // the dark steps stay gold (H 74–82, chroma .08 or more), each darker than the last
+    const dark = yellow.filter((s) => s.step >= 700)
+    for (let i = 1; i < dark.length; i++) expect(dark[i].L, `yellow-${dark[i].step}`).toBeLessThan(dark[i - 1].L)
+    for (const s of dark) {
+      expect(s.H, `yellow-${s.step}`).toBeLessThanOrEqual(82)
+      expect(s.C, `yellow-${s.step}`).toBeGreaterThanOrEqual(0.08)
     }
     // the v3 yellow palette in style.css is gone (it would sit under accents.css and confuse the next reader)
     expect(styleCss).not.toMatch(/--color-yellow-\d+: #/)
   })
 
-  it('keeps the light washes of the orange ramp peachy, not cream', () => {
-    for (const s of ramp(accents, 'orange').filter((x) => x.step <= 300)) expect(s.H, `orange-${s.step}`).toBeLessThanOrEqual(60)
+  it('keeps orange orange and yellow yellow: at every step the two ramps sit 25° or more apart, orange\'s light steps a peach (Tailwind\'s own)', () => {
+    const orange = ramp(accents, 'orange'), yellow = ramp(accents, 'yellow')
+    expect(orange).toHaveLength(11)
+    orange.forEach((o, i) => expect(hueGap(o.H, yellow[i].H), `orange-${o.step}`).toBeGreaterThanOrEqual(25))
+    for (const s of orange.filter((x) => x.step <= 300)) expect(s.H, `orange-${s.step}`).toBeLessThanOrEqual(76)
+    for (const s of orange.filter((x) => x.step >= 500)) { expect(s.H, `orange-${s.step}`).toBeGreaterThanOrEqual(35); expect(s.H, `orange-${s.step}`).toBeLessThanOrEqual(50) }
   })
 
-  it('gives the rate bands, the generic categories and the platforms no amber (round 12 review: OpenCode Go is lime now)', () => {
+  it('gives the rate bands, the generic categories and the platforms no earthy yellow, and every one its pure hue (12° or less)', () => {
     const light = category.slice(category.indexOf(':root {'), category.indexOf(':root.dark {'))
     const dark = category.slice(category.indexOf(':root.dark {'))
     for (const block of [light, dark]) {
       for (const m of block.matchAll(/(--(?:tier-\d|cat-\d|plat-[a-z_]+)(?:-ink)?): (#[0-9a-f]{6});/g)) {
-        const [, C, H] = hexOklch(m[2])
-        expect(amberish(C, H), m[1]).toBe(false)
+        const [L, C, H] = hexOklch(m[2])
+        expect(earthy(L, C, H), m[1]).toBe(false)
+        const want = WANT[m[1].slice(2).replace(/-ink$/, '')]
+        expect(want, m[1]).toBeDefined()
+        // the gold words of a yellow (H ≈ 80) sit a few degrees warmer than its lemon mark; both within 12° of yellow's centre
+        expect(hueGap(H, PURE[want]), `${m[1]} ${H.toFixed(1)} vs ${want}`).toBeLessThanOrEqual(12)
       }
+      // the old earthy ambers (Tailwind's own amber-500 and its neighbours) are not written anywhere
       expect(block).not.toMatch(/#f3a51b|#eca902|#f9b306/)
     }
   })
 
-  it('orders the rate bands cheap-green → teal → a quiet middle → coral → rose', () => {
+  it('orders the rate bands cheap-green → blue → a quiet light-violet middle → orange → red (round 14: pure hues)', () => {
     const hex = (n: string) => new RegExp(`${n}: (#[0-9a-f]{6});`).exec(category)![1]
     const h = [1, 2, 3, 4, 5].map((i) => hexOklch(hex(`--tier-${i}`))[2])
-    expect(h[0]).toBeGreaterThanOrEqual(135); expect(h[0]).toBeLessThanOrEqual(160) // green
-    expect(h[1]).toBeGreaterThanOrEqual(170); expect(h[1]).toBeLessThanOrEqual(195) // teal
-    // the middle (1×) is a clean light lavender (round 11 C4: 「去掉发灰发脏的含义色，例如倍率 1× 的钢蓝灰」): a real hue,
-    // not grey, on the far side of the wheel from both the cheap greens and the dear corals, and calmer than its neighbours
+    expect(h[0]).toBeGreaterThanOrEqual(140); expect(h[0]).toBeLessThanOrEqual(160) // green (round 11's 163 mint is gone)
+    expect(h[1]).toBeGreaterThanOrEqual(250); expect(h[1]).toBeLessThanOrEqual(265) // blue (round 11's teal is gone)
+    // the middle (1×) is a clean light violet (round 11 C4: 「去掉发灰发脏的含义色，例如倍率 1× 的钢蓝灰」): a real hue, not grey,
+    // on the far side of the wheel from the dear oranges and reds, and kept clear of the blue below it
     const [, c3, h3] = hexOklch(hex('--tier-3'))
     expect(c3).toBeGreaterThanOrEqual(0.09)
-    expect(h3).toBeGreaterThanOrEqual(265); expect(h3).toBeLessThanOrEqual(295)
-    expect(c3).toBeLessThan(hexOklch(hex('--tier-4'))[1])
-    expect(h[3]).toBeGreaterThanOrEqual(35); expect(h[3]).toBeLessThanOrEqual(52) // coral
-    expect(h[4] <= 25 || h[4] >= 350).toBe(true) // rose
+    expect(h3).toBeGreaterThanOrEqual(285); expect(h3).toBeLessThanOrEqual(300)
+    expect(hueGap(h3, h[1])).toBeGreaterThanOrEqual(25)
+    expect(h[3]).toBeGreaterThanOrEqual(40); expect(h[3]).toBeLessThanOrEqual(55) // orange (round 11's coral at 42 leaned red)
+    expect(h[4]).toBeGreaterThanOrEqual(18); expect(h[4]).toBeLessThanOrEqual(32) // red, not the old pink-leaning rose
+    expect(hueGap(h[3], h[4])).toBeGreaterThanOrEqual(15)
   })
 
-  it('makes the Tailwind primary ramp the interaction sky: white words read on primary-600 at 4.5:1', () => {
+  it('makes the Tailwind primary ramp the interaction blue (the blue ramp itself, H 250–268): white words read on primary-600 at 4.5:1', () => {
     const steps = ramp(styleCss, 'primary')
     expect(steps).toHaveLength(11)
+    expect(steps).toEqual(ramp(accents, 'blue'))
     for (const s of steps) {
-      expect(s.H, `primary-${s.step}`).toBeGreaterThanOrEqual(218)
-      expect(s.H, `primary-${s.step}`).toBeLessThanOrEqual(236)
+      expect(s.H, `primary-${s.step}`).toBeGreaterThanOrEqual(250)
+      expect(s.H, `primary-${s.step}`).toBeLessThanOrEqual(268)
     }
     const p600 = steps.find((s) => s.step === 600)!
     expect(contrast('#ffffff', oklchHex(p600.L, p600.C, p600.H))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('names a slow (paler mint) tone for slow and degraded pills', () => {
+  it('names a slow tone (round 14: a light yellow) for slow and degraded pills', () => {
     expect(status).toMatch(/\[data-tone='slow'\] \{\s*--st-ink: var\(--slow-ink\);\s*--st-fill: var\(--slow-soft\);/)
   })
 
-  it('repaints the onboarding tour’s inline amber tip boxes in the warning coral', () => {
+  it('repaints the onboarding tour’s inline amber tip boxes in the warning wash (round 14: a light yellow)', () => {
     expect(strip(read('styles/onboarding.css'))).toMatch(/\.driver-popover \[style\*="#fef3c7"\] \{[^}]*background: var\(--warn-soft\) !important;/)
   })
 })
@@ -176,9 +219,11 @@ describe('hover float hook (round 11, C3)', () => {
     expect(Math.abs(lift)).toBeLessThanOrEqual(2)
   })
 
-  it('animates only transform (on the standard spring) and the shadow pseudo-element’s opacity', () => {
+  it('animates only transform (round 14: on the elastic spring) and the shadow pseudo-element’s opacity', () => {
+    // round 14, the owner: 「交互要有一点弹性、流畅」 — the float lifts on the elastic profile (utils/interactionSpring.ts), a
+    // small overshoot, and still moves only transform
     const own = /\n\[data-hover-float\] \{([^}]*)\}/.exec(optics)![1]
-    expect(own).toMatch(/transition: transform var\(--spring-standard-dur, \d+ms\) var\(--spring-standard, var\(--ease-out\)\);/)
+    expect(own).toMatch(/transition: transform var\(--spring-elastic-dur, \d+ms\) var\(--spring-elastic, var\(--ease-out\)\);/)
     const after = /\[data-hover-float\]::after \{([^}]*)\}/.exec(optics)![1]
     expect(after).toMatch(/transition: opacity /)
     expect(after).toMatch(/box-shadow: var\(--float-shadow\);/)

@@ -240,6 +240,7 @@ describe('type that Windows draws crisply (round 12, B)', () => {
     '.markdown-body h1': 'h1–h3 are 17px and up; h4 (15px) resets its tracking',
     '.markdown-page-content h1': 'h1–h3 are 17px and up; h4 (15px) resets its tracking',
     '.cd-code__t': 'codes: Latin letters and digits',
+    '.kd-key__v': 'round 14: the API keys list\'s key column, a masked key (sk-…): Latin letters and digits',
     '.au-input--code.input': 'a verification code: digits (the placeholder resets its tracking)',
     '.pf-code-in': 'a verification code: digits (the placeholder resets its tracking)',
     '.rd-input': 'a redeem code: Latin letters and digits (the placeholder resets its tracking)',

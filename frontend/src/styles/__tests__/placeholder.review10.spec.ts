@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest'
 
 /* Round 10 (T8): placeholder text reads at 4.5:1 or more in both themes. The global rule already used
    --ink-placeholder, but local rules still drew it lighter: Tailwind's placeholder:text-gray-400 (#a49d97, about
-   2.6:1 on the light paper) in five inputs, and the ops log search on --ink-4 (3.1:1). They all use the token now. */
+   2.6:1 on the light paper) in five inputs, and the ops log search on --ink-4 (3.1:1). They all use the token now.
+   Round 14 (the owner, 12-01: 「原版的字体颜色比较淡，你的版本过深，对比度过高」): in light the placeholder is the fourth ink
+   again (graphite-light.css: 「输入提示：同四级」), ≈ 3.9:1 on the card — lighter than typed text and the third ink, still well
+   above upstream's placeholder (gray-400, 2.5:1), so 3.5:1 or more on every input surface. Dark keeps 4.5:1. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SRC = resolve(here, '../..')
@@ -28,13 +31,21 @@ function files(dir: string): string[] {
   })
 }
 
-describe('placeholder text contrast (round 10)', () => {
-  it.each(['light', 'dark'])('%s: --ink-placeholder is 4.5:1 or more on every input surface', (t) => {
+describe('placeholder text contrast (round 10, round 14)', () => {
+  it.each([['light', 3.5], ['dark', 4.5]] as const)('%s: --ink-placeholder is %s:1 or more on every input surface', (t, floor) => {
     const css = theme(t)
     const ph = token(css, '--ink-placeholder')
     for (const s of ['--surface-base', '--surface-raised', '--surface-elevated', '--surface-recessed']) {
-      expect(contrast(ph, token(css, s)), `${t} ${s}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(ph, token(css, s)), `${t} ${s}`).toBeGreaterThanOrEqual(floor)
+      // round 14: never as faint as upstream's light gray-400 placeholder (#9ca3af)
+      if (t === 'light') expect(contrast(ph, token(css, s)), `${t} ${s}`).toBeGreaterThan(contrast('#9ca3af', token(css, s)))
     }
+  })
+
+  it('light: the placeholder is the fourth ink (round 14), quieter than the third', () => {
+    const css = theme('light')
+    expect(token(css, '--ink-placeholder')).toBe(token(css, '--ink-4'))
+    expect(contrast(token(css, '--ink-placeholder'), '#ffffff')).toBeLessThan(contrast(token(css, '--ink-3'), '#ffffff'))
   })
 
   it('dark is not weakened: it stays the fourth ink', () => {

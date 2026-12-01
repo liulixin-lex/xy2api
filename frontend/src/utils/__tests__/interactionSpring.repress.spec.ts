@@ -1,16 +1,17 @@
 // Round 11 review item 8: pressed again while it is still springing back from the last press (a quick double press),
 // a button sinks again. The running spring back is the press controller's own transform: the new press turns it round
 // from where it is and how fast it is going. A transform written by anything else still keeps the press off.
+// Round 14: the press sinks to .97 (was .98) and the spring back plays on the elastic profile (420ms), so each run is
+// read over its own duration.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-type Run = { el: Element; frames: Keyframe[]; anim: { currentTime: number; cancelled: boolean; cancel(): void; onfinish: null | (() => void) } }
+type Run = { el: Element; frames: Keyframe[]; duration: number; anim: { currentTime: number; cancelled: boolean; cancel(): void; onfinish: null | (() => void) } }
 
 const scaleOf = (frame: Keyframe | undefined) => Number(/scale\(([\d.]+)\)/.exec(String(frame?.transform))?.[1])
 
 /** The scale a run shows at its current time: the keyframes' straight segments, as the browser plays them. */
 function shownScale(run: Run): number {
-  const { frames, anim } = run
-  const duration = 180
+  const { frames, anim, duration } = run
   const at = anim.currentTime / duration
   for (let i = 1; i < frames.length; i++) {
     const a = frames[i - 1]
@@ -31,9 +32,9 @@ async function rig(html: string) {
   document.body.innerHTML = html
   const runs: Run[] = []
   for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
-    el.animate = ((frames: Keyframe[]) => {
+    el.animate = ((frames: Keyframe[], options?: KeyframeAnimationOptions) => {
       const anim = { currentTime: 0, cancelled: false, cancel() { this.cancelled = true }, onfinish: null }
-      runs.push({ el, frames, anim })
+      runs.push({ el, frames, duration: Number(options?.duration ?? 180), anim })
       return anim
     }) as unknown as HTMLElement['animate']
   }
@@ -41,7 +42,7 @@ async function rig(html: string) {
   const real = window.getComputedStyle.bind(window)
   vi.spyOn(window, 'getComputedStyle').mockImplementation((el: Element, pseudo?: string | null) => {
     const style = real(el, pseudo)
-    const live = [...runs].reverse().find((r) => r.el === el && !r.anim.cancelled && r.anim.currentTime < 180)
+    const live = [...runs].reverse().find((r) => r.el === el && !r.anim.cancelled && r.anim.currentTime < r.duration)
     const own = (el as HTMLElement).style.transform
     const transform = live ? `matrix(${shownScale(live)}, 0, 0, ${shownScale(live)}, 0, 0)` : own || 'none'
     return new Proxy(style, { get: (target, key) => (key === 'transform' ? transform : Reflect.get(target, key)) })
@@ -66,19 +67,19 @@ describe('a second press while the first one springs back', () => {
     press(chip, 'pointerup')
     expect(runs).toHaveLength(2)
     expect(scaleOf(runs[1].frames.at(-1))).toBe(1)
-    // ~17ms into the spring back (the review's quick second press): on its way up from .98
+    // ~17ms into the spring back (the review's quick second press): on its way up from .97
     runs[1].anim.currentTime = 17
     const shown = shownScale(runs[1])
-    expect(shown).toBeGreaterThan(0.98)
+    expect(shown).toBeGreaterThan(0.97)
     expect(shown).toBeLessThan(1)
 
     press(chip, 'pointerdown')
-    expect(chip.style.transform).toBe('scale(0.98)')
+    expect(chip.style.transform).toBe('scale(0.97)')
     expect(runs).toHaveLength(3)
     expect(runs[1].anim.cancelled).toBe(true)
-    // Turned round from the scale on screen (not restarted from 1), and held at .98
+    // Turned round from the scale on screen (not restarted from 1), and held at .97
     expect(scaleOf(runs[2].frames[0])).toBeCloseTo(shown, 4)
-    expect(scaleOf(runs[2].frames.at(-1))).toBe(0.98)
+    expect(scaleOf(runs[2].frames.at(-1))).toBe(0.97)
 
     press(chip, 'pointerup')
     expect(chip.style.transform).toBe('')

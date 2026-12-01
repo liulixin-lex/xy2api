@@ -115,8 +115,9 @@ describe('usage records: the user\'s table and the admin\'s', () => {
     const user = table('user')
     const admin = table('admin')
     expect(cats(user, '.cat-tag')).toEqual(cats(admin, '.cat-tag'))
-    // round 13: a live request is the light teal; green is the usual billing mode's, in the column beside
-    expect(cats(user, '[data-testid="request-type-badge"]')).toEqual(['1', '2', undefined, '3'])
+    // round 14 (the owner: "some capsules are coloured, some are not"): every request type is coloured — stream blue,
+    // WebSocket v2 indigo, a plain sync violet, live gold; green is the usual billing mode's, in the column beside
+    expect(cats(user, '[data-testid="request-type-badge"]')).toEqual(['1', '6', '2', '3'])
     expect(cats(user, '[data-testid="usage-billing-mode"]')).toEqual(['7', '6', '4', '8'])
   })
 })

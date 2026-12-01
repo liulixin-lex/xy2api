@@ -122,6 +122,9 @@ describe('admin DashboardView, round 10', () => {
     vi.useRealTimers()
   })
 
+  // Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high";
+  // "cache read blue"): the metric words are Tailwind's -600 step — in light 3.3:1 or more on the paper and no deeper
+  // than 5.2:1 (was "4.5:1 or more"); in dark the bright inks keep 4.5:1
   it.each<Theme>(['light', 'dark'])('%s: colours RPM, cache read, TPM and the account charge by meaning', async (theme) => {
     setTheme(theme)
     const w = mount(DashboardView, bar())
@@ -138,7 +141,8 @@ describe('admin DashboardView, round 10', () => {
       const el = w.get(`[data-kpi="${cell}"] b[data-c="${c}"]`).element
       const got = textColor(el)
       expect(sameColor(got, parseColor(root.getPropertyValue(ink))), `${cell} ${c}`).toBe(true)
-      expect(contrast(got, MEASURED_PAPER[theme]), `${cell} ${c}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(got, MEASURED_PAPER[theme]), `${cell} ${c}`).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 4.5)
+      if (theme === 'light') expect(contrast(got, MEASURED_PAPER[theme]), `${cell} ${c}`).toBeLessThanOrEqual(5.2)
     }
     // a plain figure keeps the band's ink (the average duration, the standard cost)
     expect(w.findAll('[data-kpi="requests"] .kpi__sub b').filter((b) => !b.attributes('data-c')).length).toBe(1)

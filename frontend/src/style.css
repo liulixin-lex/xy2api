@@ -372,7 +372,8 @@
   .input:hover:not(:disabled):not(:focus) { border-color: color-mix(in oklab, var(--input-line-bottom, var(--line-strong)) 70%, var(--ink-4)); }
   .input:focus {
     outline: none;
-    border-color: color-mix(in oklab, var(--accent) 70%, var(--input-line, var(--line-strong)));
+    /* mixed with the opaque surface, not the translucent line, so the focused edge keeps its weight (3:1) */
+    border-color: color-mix(in oklab, var(--accent) 78%, var(--surface-base));
     box-shadow: 0 0 0 3px var(--accent-soft), var(--glow-focus);
   }
   .input:disabled {
@@ -758,7 +759,7 @@
 
   /* 开着的开关是状态（启用、可调度），用成功绿，不用交互色：一列全开的开关不会变成一条交互色竖带 */
   .switch-active {
-    background-color: var(--ok);
+    background-color: var(--switch-on);
   }
 
   .switch-thumb {

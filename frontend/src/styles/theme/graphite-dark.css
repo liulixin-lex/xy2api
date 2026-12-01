@@ -73,10 +73,10 @@
 
   /* 交互主色：亮天蓝（H 228）；第十二轮 A：彩度 .15 → .125，字 .10（不霓虹）；主按钮是更轻的天蓝实底 + 深天蓝藏青字 */
   --brand: #65a7fa;
-  --brand-ink: #8bbeff;
+  --brand-ink: #9cc7ff;
   --brand-strong: var(--brand);
   --brand-soft: color-mix(in oklab, #055fc3 12%, transparent);
-  --on-brand: #0a2148;
+  --on-brand: #051430;
   --accent: var(--brand);
   --accent-ink: var(--brand-ink);
   --accent-soft: var(--brand-soft);

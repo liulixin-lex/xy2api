@@ -24,17 +24,36 @@ describe('GroupBadge', () => {
     expect(mountBadge({ rateMultiplier: 1 }).attributes('data-pf')).toBeUndefined()
   })
 
-  it('colours the rate by its band, cool to warm (round 11): 0.001× blue, 0.1× cyan, 1× green, 1.2× amber, 1.25× coral', () => {
-    const label = (props: Record<string, unknown>) => mountBadge({ platform: 'openai', ...props }).get('.group-badge__label').classes()
-    expect(label({ rateMultiplier: 0.001 })).toContain('rate-t1')
-    expect(label({ rateMultiplier: 0.1 })).toContain('rate-t2')
-    expect(label({ rateMultiplier: 1 })).toContain('rate-t3')
-    expect(label({ rateMultiplier: 1.2 })).toContain('rate-t4')
-    expect(label({ rateMultiplier: 1.25 })).toContain('rate-t5')
-    // A user's own rate: the struck default stays plain, the own rate takes its band
+  // Round 14 (the owner: "capsule rate part: no white window, a shaded ground like upstream (bg-black/10)"): the rate
+  // sits in a shade of the capsule's own hue (--cap-window, styles/capsule.css) in the capsule's own ink — no rate band
+  // class and no data-tier on the window, so a 0.1× and a 1.25× rate in one platform's capsule read the same colour
+  it('writes the rate in the capsule\'s own ink on its window, not in a rate band colour (round 14)', () => {
+    for (const rateMultiplier of [0.001, 0.1, 1, 1.2, 1.25]) {
+      const label = mountBadge({ platform: 'openai', rateMultiplier }).get('.group-badge__label')
+      expect(label.classes(), `${rateMultiplier}x`).toEqual(['group-badge__label'])
+      expect(label.attributes('data-tier'), `${rateMultiplier}x`).toBeUndefined()
+      expect(label.text()).toBe(`${rateMultiplier}x`)
+    }
+    // A user's own rate: the struck default beside the own rate, both in the capsule's ink (no band on either)
     const own = mountBadge({ platform: 'openai', rateMultiplier: 1.5, userRateMultiplier: 0.9 })
-    expect(own.get('.group-badge__own').classes()).toContain('rate-t2')
+    expect(own.get('.group-badge__own').classes()).toEqual(['group-badge__own'])
+    expect(own.get('.group-badge__was').text()).toBe('1.5x')
     expect(own.get('.group-badge__label').classes()).toEqual(['group-badge__label'])
+    expect(own.get('.group-badge__label').attributes('data-tier')).toBeUndefined()
+    // nothing in the badge carries a rate band any more
+    expect(own.html()).not.toMatch(/rate-t\d|data-tier/)
+  })
+
+  it('paints the window from the capsule\'s own --cap-window with its inset edge (round 14)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const sfc = readFileSync(resolve(__dirname, '../GroupBadge.vue'), 'utf8')
+    const rule = /\.group-badge__label \{([^}]*)\}/.exec(sfc)![1]
+    expect(rule).toMatch(/background: var\(--cap-window\);/)
+    expect(rule).toMatch(/box-shadow: var\(--cap-window-edge\);/)
+    // no white (surface-coloured) patch and no colour of its own: the ink is inherited from the capsule
+    expect(rule).not.toMatch(/--surface-|#fff\b|:\s*white\b/)
+    expect(rule).not.toMatch(/(^|[^-])color:/)
   })
 
   it('keeps a status ink only for a subscription close to its end', () => {

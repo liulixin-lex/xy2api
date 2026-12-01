@@ -156,10 +156,14 @@ describe('useAppearance · theme', () => {
 
   it('keeps working when storage throws (private mode)', () => {
     installMedia()
-    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    // jsdom's localStorage keeps its methods on Storage.prototype; where the runtime has its own localStorage without
+    // methods (Node 25+ without --localstorage-file), src/__tests__/setup.ts installs a plain memory storage whose
+    // methods are its own. Spy where the methods live, so the denial reaches the code under test either way.
+    const owner: Storage = localStorage instanceof Storage ? Storage.prototype : localStorage
+    const get = vi.spyOn(owner, 'getItem').mockImplementation(() => {
       throw new Error('denied')
     })
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const set = vi.spyOn(owner, 'setItem').mockImplementation(() => {
       throw new Error('denied')
     })
     const a = useAppearance()

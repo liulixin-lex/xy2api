@@ -160,15 +160,22 @@ describe('the keys list after the owner’s reference', () => {
     expect(view).toMatch(/kd-usage__k">\{\{ t\('keys\.total'\) \}\}/)
     // Use and edit keep their word; "⋯" is the glyph alone with its name in the tip (round 11 D2)
     expect(view.match(/class="kd-op__t"/g)?.length).toBe(2)
+    // round 14 (the owner: "simplify the key column"): the masked key is one chip, its value in the code face
     const css = read('components/user/keys/keysDesk.css')
-    expect(css).toMatch(/\.kd-keyline code \{[^}]*font-family: var\(--tp-code, var\(--font-mono\)\)/)
+    expect(css).toMatch(/\.kd-key__v \{[^}]*font-family: var\(--tp-code, var\(--font-mono\)\)/)
+    expect(view).toMatch(/<code class="kd-key__v">\{\{ keyMask\(value\) \}\}<\/code>/)
   })
 
-  it('draws a group’s rate as a small block in its band inside the capsule', () => {
+  // Round 14 (the owner: "capsule rate part: no white window, a shaded ground like upstream (bg-black/10)"): the rate is
+  // still a small block inside the capsule, but a shade of the capsule's own hue in its own ink, not a rate band's
+  it('draws a group’s rate as a small block inside the capsule, in the capsule’s own hue', () => {
     setActivePinia(createPinia())
     const badge = mount(GroupBadge, { props: { name: 'G', platform: 'openai', rateMultiplier: 0.85 } })
     expect(badge.classes()).toContain('group-badge--tagged')
-    expect(badge.get('.group-badge__label').attributes('data-tier')).toBe('2')
+    expect(badge.attributes('data-pf')).toBe('openai')
+    expect(badge.get('.group-badge__label').text()).toBe('0.85x')
+    expect(badge.get('.group-badge__label').attributes('data-tier')).toBeUndefined()
+    expect(badge.get('.group-badge__label').classes()).toEqual(['group-badge__label'])
     const sub = mount(GroupBadge, { props: { name: 'S', platform: 'openai', subscriptionType: 'subscription', daysRemaining: 20 } })
     expect(sub.get('.group-badge__label').attributes('data-tier')).toBeUndefined()
   })

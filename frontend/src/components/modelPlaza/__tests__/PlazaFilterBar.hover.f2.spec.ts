@@ -5,6 +5,11 @@
  * and clearer than before, still a step from the resting wash; in dark it is a step from the resting wash for every
  * chip (15% was barely one for some: .007 in oklab for Typesafe) and stays clear glass. The words read 4.5:1 or more on
  * it everywhere a chip sits (the card and the page ground).
+ *
+ * Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high"):
+ * a chip's words are Tailwind's -600 step (3.4–5:1 on white, the gold ≈ 3.5:1) and its resting wash a Tailwind-200
+ * tone at 34–55%. On the hover wash the words read at the round's floor — 3.3:1 in light (3.0:1 for the gold, as
+ * upstream's text-yellow-600), 4.5:1 in dark — and the hover is still a visible step from the resting wash.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -76,25 +81,36 @@ describe('the plaza chip’s hover wash is the --sel-mix token (round 11 F2)', (
     const sel = parseFloat(t['--sel-mix']) / 100
     const grounds = [THEME[theme]['--surface-base'], THEME[theme]['--surface-recessed']]
 
-    it.each(CHIPS)('%s: the words read 4.5:1 or more on the hover wash, on the card and the page', (n) => {
-      for (const g of grounds) expect(contrast(t[`${n}-ink`], over(t[n], sel, g)), `${n} over ${g}`).toBeGreaterThanOrEqual(4.5)
+    /** Round 14's floor for a coloured word: light 3.3:1 (the gold ink, hue 60–110, 3.0:1), dark 4.5:1. */
+    const floor = (n: string) => {
+      if (theme === 'dark') return 4.5
+      const [, A, B] = oklab(t[`${n}-ink`])
+      const hue = ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360
+      return hue >= 60 && hue <= 110 ? 3.0 : 3.3
+    }
+
+    it.each(CHIPS)('%s: the words read at round 14\'s floor on the hover wash, on the card and the page', (n) => {
+      for (const g of grounds) expect(contrast(t[`${n}-ink`], over(t[n], sel, g)), `${n} over ${g}`).toBeGreaterThanOrEqual(floor(n))
+      // and still no deeper than Tailwind's -600 step on the card (the owner: "too deep")
+      expect(contrast(t[`${n}-ink`], over(t[n], sel, grounds[0])), n).toBeLessThanOrEqual(theme === 'light' ? 5.2 : 12)
     })
 
-    it.each(CHIPS)('%s: a step from the resting wash; lighter and clearer than the fixed 15% in light, clear glass in dark', (n) => {
+    it('every chip\'s hover is a visible step from its resting wash (≥ .01 in oklab); in dark it stays clear glass', () => {
       const page = THEME[theme]['--surface-recessed']
-      const hover = over(t[n], sel, page)
-      const [Lnew, Cnew] = oklch(hover)
-      const [Lold, Cold] = oklch(over(t[n], 0.15, page))
-      const soft = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(t[`${n}-soft`])!
-      const rest = over(soft[1], Number(soft[2]) / 100, page)
-      expect(apart(hover, rest), 'a step from the resting wash').toBeGreaterThanOrEqual(0.01)
-      if (theme === 'light') {
-        expect(Lnew, 'lighter').toBeGreaterThan(Lold + 0.01)
-        expect(Cnew, 'clearer').toBeLessThan(Cold)
-      } else {
-        expect(Lnew).toBeLessThanOrEqual(0.36)
-        expect(Cnew).toBeLessThanOrEqual(0.06)
+      const flat: string[] = []
+      for (const n of CHIPS) {
+        const hover = over(t[n], sel, page)
+        const soft = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(t[`${n}-soft`])!
+        const rest = over(soft[1], Number(soft[2]) / 100, page)
+        const d = apart(hover, rest)
+        if (d < 0.01) flat.push(`${n} (${d.toFixed(4)})`)
+        if (theme === 'dark') {
+          const [L, C] = oklch(hover)
+          expect(L, n).toBeLessThanOrEqual(0.36)
+          expect(C, n).toBeLessThanOrEqual(0.06)
+        }
       }
+      expect(flat, 'chips whose hover wash is no step from the resting wash').toEqual([])
     })
   })
 })

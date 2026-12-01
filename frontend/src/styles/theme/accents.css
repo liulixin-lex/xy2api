@@ -12,7 +12,8 @@
    - pure hues only: emerald and teal (green leaning cyan) are the green ramp, sky and cyan (blue leaning cyan) one
      clean light blue (sky's lightness at H 248), rose (a pink-leaning red) the red ramp;
    - amber and yellow are one yellow ramp again (they were a coral-orange from round 11): Tailwind's lemon-to-gold, with
-     the dark steps held at gold (H 75–81) and lifted (700 at L .62, the warning ink; 800 .565; 900 .50) instead of sliding into
+     the dark steps held at gold (H 75–84): 600 a touch deeper than Tailwind's (L .65, 3.3:1, a word in text-amber-600 reads),
+     700–900 lifted (700 at L .62, the warning ink; 800 .565; 900 .50) instead of sliding into
      ochre at Tailwind's .554 / .476 / .421, so a -700 word is a dark gold, not earthy;
    - zinc (Grok, the neutral platform) takes the neutrals' hue and a little chroma.
 
@@ -182,7 +183,7 @@
   --color-amber-300: oklch(90.5% 0.167 97.0);
   --color-amber-400: oklch(85.2% 0.174 93.0);
   --color-amber-500: oklch(79.5% 0.163 89.0);
-  --color-amber-600: oklch(68.1% 0.140 84.0);
+  --color-amber-600: oklch(65.0% 0.140 84.0);
   --color-amber-700: oklch(62.0% 0.128 81.0);
   --color-amber-800: oklch(56.5% 0.117 79.0);
   --color-amber-900: oklch(50.0% 0.105 77.0);
@@ -193,7 +194,7 @@
   --color-yellow-300: oklch(90.5% 0.167 97.0);
   --color-yellow-400: oklch(85.2% 0.174 93.0);
   --color-yellow-500: oklch(79.5% 0.163 89.0);
-  --color-yellow-600: oklch(68.1% 0.140 84.0);
+  --color-yellow-600: oklch(65.0% 0.140 84.0);
   --color-yellow-700: oklch(62.0% 0.128 81.0);
   --color-yellow-800: oklch(56.5% 0.117 79.0);
   --color-yellow-900: oklch(50.0% 0.105 77.0);
@@ -234,7 +235,8 @@
   /* Money: paid and credited amounts green; an account's own charge (A $…) orange. Round 14: the status inks' step
      (between Tailwind's -600 and -700, as upstream writes text-green-600 for a paid amount), not -700: the owner found
      the deep words heavy. */
-  --amt-paid: var(--ok-ink);
+  --amt-paid: #008a3e;  /* oklch(.55 .15 150), 4.6:1: a step firmer than the status green, so a paid amount beside an
+                          OpenAI name (the same green family) still reads as a figure of its own */
   --amt-account: var(--m-cost-ink);
 
   /* Rate multipliers, two-way (rateTierClass): under 1× the discount band's blue, over 1× the premium band's orange
@@ -249,6 +251,7 @@
   --medal-3: oklch(60% 0.15 50);
 }
 .dark {
+  --amt-paid: var(--ok-ink);
   --tone-exempt-ink: var(--color-violet-300);
   --tone-exempt-fill: color-mix(in oklab, var(--color-violet-400) 15%, transparent);
   --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 9%, transparent);

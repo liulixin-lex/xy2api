@@ -1,6 +1,9 @@
 // Review 9 #4: an order's amount reads as paid when the money came in, a top-up or subscription that failed after the
 // payment included (the backend keeps its paid_at; payment_fulfillment markFailed). The user's and the admin's order
 // lists through the real DataTable with the app's CSS: the amount's final colour, the status pill's tone.
+// Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high"):
+// a paid amount is the green status ink at Tailwind's -600 step (upstream writes text-green-600 for it), about 3.8:1 on
+// white instead of "4.5:1 or more"; it must still read at 3.3:1 on the paper in light, 4.5:1 in dark.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
@@ -54,12 +57,18 @@ describe('orderIsPaid (review 9 #4)', () => {
 function readRows(amounts: Element[], pills: Element[], theme: Theme) {
   const root = getComputedStyle(document.documentElement)
   const paid = parseColor(root.getPropertyValue('--amt-paid'))
+  // the paid figure is green, a step firmer than the healthy green's ink in light (round 14: an OpenAI name beside it
+  // is the same green family, so the amount keeps a value of its own), the healthy ink itself in dark
+  const ok = parseColor(root.getPropertyValue('--ok-ink'))
+  if (theme === 'dark') expect(sameColor(paid, ok), '--amt-paid is the ok ink in dark').toBe(true)
+  else expect(paid[1] > paid[0] && paid[1] > paid[2], '--amt-paid is green').toBe(true)
+  const floor = theme === 'light' ? 4.3 : 4.5
   expect(amounts).toHaveLength(ORDERS.length)
   amounts.forEach((el, i) => {
     const got = textColor(el)
     expect(sameColor(got, paid), `order ${ORDERS[i].id} (${ORDERS[i].status}) paid`).toBe(PAID[i])
     // On the paper, and on the order list's own paper as measured in Chrome (light 247,252,254 under the space layer).
-    if (PAID[i]) for (const bg of [MEASURED_PAPER[theme], ORDER_PAPER[theme]]) expect(contrast(got, bg), `order ${ORDERS[i].id} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+    if (PAID[i]) for (const bg of [MEASURED_PAPER[theme], ORDER_PAPER[theme]]) expect(contrast(got, bg), `order ${ORDERS[i].id} on ${bg}`).toBeGreaterThanOrEqual(floor)
   })
   // The pill still says what happened to the order: both failures red, whether or not the money came in.
   expect(pills.map((pill) => pill.querySelector('.status-dot')?.className)).toEqual([

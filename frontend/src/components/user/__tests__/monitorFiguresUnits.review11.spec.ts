@@ -9,7 +9,13 @@ import MonitorFigures from '../monitor/MonitorFigures.vue'
 /* Review 11 (G1 #5): the status card's large figures take their band's bright display colour (large type, 3:1 is
    enough), and the 13px unit after them took it too: "%" at 3.04:1 and "ms" at 3.02:1 on the white card. The figure
    keeps its display colour; the unit is small text and takes its band's small ink (≥ 4.5:1). Each unit's size and its
-   contrast are judged together, on the card's paper and the admin drawer's raised paper, in both themes. */
+   contrast are judged together, on the card's paper and the admin drawer's raised paper, in both themes.
+
+   Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high"):
+   the small inks moved up to Tailwind's -600 step (upstream's text-green-600 / text-yellow-600 / text-red-600), about
+   3.5–5:1 on white instead of "just over 4.5:1"; the slow band's ink is a clear gold at about 3.5:1. The unit keeps the
+   band's small ink: in light it reads at that step's floor (3.3:1) and is never lighter than the large figure beside it;
+   in dark the inks are bright and keep 4.5:1. */
 
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
@@ -56,8 +62,11 @@ const CASES = [
   { availabilityValue: 80, latencyMs: 900, pingMs: 40 },
 ]
 
-describe('status card units: small text in their band’s small ink (review 11, G1 #5)', () => {
-  it.each(CASES)('each unit is ≥ 4.5:1 at its 13px on the card and the drawer, in both themes (%o)', (props) => {
+/** Round 14's floor for a coloured small word in light (Tailwind -600, gold included); dark keeps 4.5:1. */
+const FLOOR = { light: 3.3, dark: 4.5 }
+
+describe('status card units: small text in their band’s small ink (review 11, G1 #5; round 14)', () => {
+  it.each(CASES)('each unit reads in its band’s ink at its 13px on the card and the drawer: light ≥ 3.3:1 and no lighter than its figure, dark ≥ 4.5:1 (%o)', (props) => {
     const wrapper = mount(MonitorFigures, { props: { availabilityLabel: 'availability', ...props } })
     const unitPx = parseFloat(decl('.mf-u', 'font-size'))
     const unitWeight = Number(decl('.mf-u', 'font-weight'))
@@ -71,7 +80,10 @@ describe('status card units: small text in their band’s small ink (review 11, 
       for (const [theme, t] of Object.entries(THEMES)) {
         for (const ground of ['--surface-base', '--surface-elevated']) {
           const ratio = contrast(hex(t, unitInk), hex(t, ground))
-          expect(ratio, `${theme} ${cell.attributes('data-testid')} unit ${unitInk} on ${ground} at ${unitPx}px`).toBeGreaterThanOrEqual(4.5)
+          const what = `${theme} ${cell.attributes('data-testid')} unit ${unitInk} on ${ground} at ${unitPx}px`
+          expect(ratio, what).toBeGreaterThanOrEqual(FLOOR[theme as keyof typeof FLOOR])
+          // the small unit is never fainter than the large figure it follows
+          if (theme === 'light') expect(ratio, what).toBeGreaterThanOrEqual(contrast(hex(t, inkOf(cell.classes())), hex(t, ground)) - 0.01)
         }
       }
     }

@@ -13,7 +13,12 @@ import { describe, expect, it } from 'vitest'
    Round 11 (C3): 「整体还是以浅绿浅蓝色为主，不要这种土黄色或琥珀色」 — the interaction colour turns from the brand
    orange to a fresh sky leaning cyan, the warning from amber to a soft coral-orange, slow and degraded become a paler
    mint (--slow), information moves to cyan, and the dark theme is the cool charcoal of reference three. These read
-   the theme files themselves; the browser-measured tables are in 设计规划/开发/C2/报告.md and C3/报告.md. */
+   the theme files themselves; the browser-measured tables are in 设计规划/开发/C2/报告.md and C3/报告.md.
+   Round 14 (12-01): the owner, 「原版的字体、边框颜色都比较淡，你的版本颜色过深，对比度和饱和度过高」, 「绿色就绿色，蓝色就蓝色，
+   不要青蓝色。黄色就黄色、红色就红色，不要土黄色、土红色」 and 「渠道监控要有淡黄色和淡红色」. The interaction colour is a clean blue
+   (H ≈ 257, no longer the sky at 228); the warning is yellow again (a lemon mark, gold words, never ochre), slow and
+   degraded a light yellow, the error a pure red, information the same blue; coloured words step back to Tailwind's 600
+   (3.3–5.1:1 on the paper in light) and dots and bars to its 400–500 (lighter than their words, no longer held to 3:1). */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const src = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
@@ -61,23 +66,28 @@ const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.ab
 
 const SURFACES = ['--surface-recessed', '--surface-base', '--surface-raised', '--surface-elevated']
 const INKS = ['--ink-1', '--ink-2', '--ink-3', '--ink-4']
-const WORDS = ['--ink-1', '--ink-2', '--ink-3', '--brand-ink', '--m-token-ink', '--m-request-ink', '--m-cost-ink', '--m-cache-ink', '--ok-ink', '--warn-ink', '--err-ink', '--info-ink']
+const WORDS = ['--ink-1', '--ink-2', '--ink-3', '--brand-ink', '--slow-ink', '--m-token-ink', '--m-request-ink', '--m-cost-ink', '--m-cache-ink', '--ok-ink', '--warn-ink', '--err-ink', '--info-ink']
 const MARKS = ['--brand', '--m-token', '--m-request', '--m-cost', '--m-cache', '--ok', '--warn', '--err', '--info']
-/** Hues that read as amber, earthy yellow or yellow (oklch): none of the meaning colours may sit here (round 11, C3). */
-const isAmberOrYellow = (h: string) => {
-  const [, C, H] = oklch(h)
-  return C >= 0.06 && H >= 60 && H <= 115
+/** Round 14: an earthy yellow (a dull mustard, ochre or khaki): a yellow-to-amber hue with real colour that is neither a
+    light step (L ≥ .78) nor a clear gold (chroma .11 or more, hue 76° or more). */
+const isEarthyYellow = (h: string) => {
+  const [L, C, H] = oklch(h)
+  return C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < 0.11 || H < 76)
 }
+/** A mark (dot, bar) and the words of the same meaning colour */
+const PAIRS = [['--brand', '--brand-ink'], ['--m-token', '--m-token-ink'], ['--m-request', '--m-request-ink'], ['--m-cost', '--m-cost-ink'], ['--m-cache', '--m-cache-ink'], ['--ok', '--ok-ink'], ['--warn', '--warn-ink'], ['--err', '--err-ink'], ['--info', '--info-ink'], ['--slow', '--slow-ink']]
 
 describe.each(Object.entries(themes))('%s theme', (name, css) => {
-  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .016 in light, .026 in dark): no beige, no brown', () => {
+  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .022 in light, .026 in dark): no beige, no brown', () => {
     // Round 11 (C2) replaces round 10's warm neutrals (hue 45–90): the reference look is white on a faint cool grey;
     // C3 gives the dark theme the cool charcoal of reference three (chroma about .015 at hue 262).
     for (const t of [...SURFACES, ...INKS]) {
       const [, C, H] = oklch(hex(css, t))
       // round 12 (A2): the dark steps lean a touch toward upstream sub2api's slate (its dark-950 / 900 carry chroma .04);
-      // .026 keeps them a clean blue-black, never its deep navy
-      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.026 : 0.016)
+      // .026 keeps them a clean blue-black, never its deep navy. Round 14: the lighter light inks (#232932 …, upstream's
+      // gray-800 / 600 / 500 steps) carry the slate's hue a little more (chroma ≈ .018, upstream's grays are .02–.03);
+      // the light surfaces stay all but neutral
+      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.026 : SURFACES.includes(t) ? 0.008 : 0.022)
       if (C >= 0.003) {
         expect(H, t).toBeGreaterThanOrEqual(230)
         expect(H, t).toBeLessThanOrEqual(290)
@@ -91,18 +101,21 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     }
   })
 
-  it('has the interaction sky (round 11, C3: sky leaning cyan, no longer the brand orange), and the accent and the primary button are it', () => {
+  it('has the interaction blue (round 14: a clean blue, H 250–265, no longer round 11\'s sky leaning cyan), and the accent and the primary button are it', () => {
+    // round 14, the owner: 「蓝色就蓝色，不要青蓝色」
     const [, C, H] = oklch(hex(css, '--brand'))
-    expect(H).toBeGreaterThanOrEqual(218)
-    expect(H).toBeLessThanOrEqual(236)
+    expect(H).toBeGreaterThanOrEqual(250)
+    expect(H).toBeLessThanOrEqual(265)
     expect(C).toBeGreaterThanOrEqual(0.11)
     for (const t of ['--brand-ink', '--brand-soft', '--on-brand', '--brand-strong']) token(css, t)
     expect(token(css, '--accent')).toBe('var(--brand)')
     expect(token(css, '--accent-ink')).toBe('var(--brand-ink)')
     expect(token(css, '--btn-primary-ink')).toBe('var(--on-brand)')
     expect(token(css, '--focus-ring')).toBe('var(--brand)')
-    // the button is the sky itself or one step deeper of the same hue (light: white words need the deeper step)
-    expect(hueGap(oklch(hex(css, '--btn-primary-bg'))[2], H)).toBeLessThanOrEqual(4)
+    // the button is a lighter step of the same blue (a pale solid face carrying deep navy words, in both themes)
+    const [Lb, , Hb] = oklch(hex(css, '--btn-primary-bg'))
+    expect(hueGap(Hb, H)).toBeLessThanOrEqual(8)
+    expect(Lb).toBeGreaterThan(oklch(hex(css, '--brand'))[0])
   })
 
   it('the primary button reads at 4.5:1 or more', () => {
@@ -116,55 +129,99 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     }
   })
 
-  it('has no amber and no earthy yellow among the interaction, status and big-figure colours (round 11, C3)', () => {
+  it('has no earthy yellow among the interaction, status and big-figure colours, and only the warning and slow tones are yellow (round 14)', () => {
+    // round 11 (C3) banned yellow outright; round 14 brings it back for the warning and for slow and degraded (「淡黄色……很好」,
+    // 「渠道监控要有淡黄色」) and bans only the earthy kind (「不要土黄色」): a mark is a lemon or a clear yellow, words a clear gold
     for (const t of ['--brand', '--brand-ink', '--ok', '--ok-ink', '--slow', '--slow-ink', '--warn', '--warn-ink', '--err', '--err-ink', '--info', '--info-ink', '--ok-display', '--warn-display', '--err-display', '--info-display']) {
-      expect(isAmberOrYellow(hex(css, t)), t).toBe(false)
+      const [, C, H] = oklch(hex(css, t))
+      expect(isEarthyYellow(hex(css, t)), t).toBe(false)
+      const yellowish = C >= 0.05 && H >= 60 && H <= 110
+      expect(yellowish, t).toBe(/^--(warn|slow)/.test(t))
     }
   })
 
-  it('the warning is a soft coral-orange leaning red, kept apart from the error rose; information is cyan, apart from the sky', () => {
-    const warn = oklch(hex(css, '--warn'))[2]
+  it('the warning is yellow with gold words, kept apart from the error red; information is the interaction blue (round 14: no cyan)', () => {
+    const [, , warn] = oklch(hex(css, '--warn'))
     const err = oklch(hex(css, '--err'))[2]
-    expect(warn).toBeGreaterThanOrEqual(30)
-    expect(warn).toBeLessThanOrEqual(52)
-    expect(hueGap(warn, err)).toBeGreaterThanOrEqual(24)
-    expect(hueGap(oklch(hex(css, '--info'))[2], oklch(hex(css, '--brand'))[2])).toBeGreaterThanOrEqual(15)
+    expect(warn).toBeGreaterThanOrEqual(82)
+    expect(warn).toBeLessThanOrEqual(96)
+    // the words are a gold (Tailwind's yellow-600 / -700 hue), never sliding into ochre or brown below 76°
+    const warnInk = oklch(hex(css, '--warn-ink'))[2]
+    expect(warnInk).toBeGreaterThanOrEqual(76)
+    expect(warnInk).toBeLessThanOrEqual(96)
+    // the error is a pure red (H 18–32), neither round 11's rose nor an earthy red-brown
+    expect(err).toBeGreaterThanOrEqual(18)
+    expect(err).toBeLessThanOrEqual(32)
+    expect(hueGap(warn, err)).toBeGreaterThanOrEqual(50)
+    // information is the same clean blue as the interaction colour (round 11 had a cyan at 205, apart from the sky)
+    const info = oklch(hex(css, '--info'))[2]
+    expect(info).toBeGreaterThanOrEqual(250)
+    expect(info).toBeLessThanOrEqual(265)
+    expect(hueGap(info, oklch(hex(css, '--brand'))[2])).toBeLessThanOrEqual(8)
   })
 
-  it('slow and degraded are a paler mint of the healthy mint (reference three), with words of their own at 4.5:1', () => {
-    const [Lok, , Hok] = oklch(hex(css, '--ok'))
-    const [Lslow, , Hslow] = oklch(hex(css, '--slow'))
-    expect(Lslow).toBeGreaterThan(Lok + 0.05)
-    expect(hueGap(Hslow, Hok)).toBeLessThanOrEqual(12)
+  it('slow and degraded are a light yellow, paler than the warning, with gold words of their own, well apart from healthy green (round 14)', () => {
+    // round 14, the owner: 「渠道监控的黄色与红色不见了，剩下了全部的绿色。要有淡黄色和淡红色」 (round 11 had made slow a paler mint)
+    const [Lwarn, , Hwarn] = oklch(hex(css, '--warn'))
+    const [Lslow, Cslow, Hslow] = oklch(hex(css, '--slow'))
+    expect(Lslow).toBeGreaterThanOrEqual(Lwarn)
+    expect(Cslow).toBeGreaterThanOrEqual(0.12)
+    expect(hueGap(Hslow, Hwarn)).toBeLessThanOrEqual(12)
+    expect(Hslow).toBeGreaterThanOrEqual(85)
+    expect(Hslow).toBeLessThanOrEqual(105)
+    // the words: gold in light (upstream's text-yellow-600, about 3.5:1 — the owner's lighter words), bright in dark
     for (const bg of ['--surface-base', '--surface-recessed']) {
-      expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(name === 'dark' ? 9 : 3.2)
     }
-    // the slow words lean a little toward cyan, so a slow pill reads apart from a healthy one (主控 11-30)
-    expect(oklch(hex(css, '--slow-ink'))[2] - oklch(hex(css, '--ok-ink'))[2]).toBeGreaterThanOrEqual(10)
+    // a slow pill reads apart from a healthy one: yellow words against green words
+    expect(hueGap(oklch(hex(css, '--slow-ink'))[2], oklch(hex(css, '--ok-ink'))[2])).toBeGreaterThanOrEqual(50)
   })
 
-  it('every word token reads at 4.5:1 or more on the paper and the page', () => {
+  it('the neutral words read at 4.5:1 or more on the paper and the page; the coloured words are lighter (round 14) but still clear', () => {
     for (const w of WORDS) for (const bg of ['--surface-base', '--surface-elevated', '--surface-recessed']) {
-      expect(contrast(hex(css, w), hex(css, bg)), `${w} on ${bg}`).toBeGreaterThanOrEqual(4.5)
+      const c = contrast(hex(css, w), hex(css, bg))
+      // body text keeps 4.5:1; coloured words in light are Tailwind's -600 step (upstream's text-<colour>-600), 3.4:1 or
+      // more and the gold of the warning and slow words 3.2:1 or more (about 3.5:1 on the card) — the owner found the 4.5:1
+      // words of rounds 10–13 too deep (「对比度和饱和度过高」); dark words glow at 8:1 or more
+      const min = /^--ink-/.test(w) ? 4.5 : name === 'dark' ? 8 : /^--(warn|slow)-/.test(w) ? 3.2 : 3.4
+      expect(c, `${w} on ${bg}`).toBeGreaterThanOrEqual(min)
+    }
+    // and in light no coloured word is deeper than Tailwind's -600 step: 5.1:1 or less on the paper (the indigo request
+    // word, round 14 batch 2, 5.5:1 or less: indigo's own -600 is the deepest of Tailwind's ramps, 6.3:1)
+    if (name === 'light') for (const w of WORDS.filter((x) => !/^--ink-/.test(x))) expect(contrast(hex(css, w), hex(css, '--surface-base')), w).toBeLessThanOrEqual(w === '--m-request-ink' ? 5.5 : 5.1)
+  })
+
+  it('every dot and bar colour is its words\' hue, a step lighter than the words in light (Tailwind 400–500) and 6:1 or more in dark (round 14)', () => {
+    // round 11 C3 held every mark to 3:1 on the paper; round 14 takes upstream's lighter marks: a green dot is about 2.3:1,
+    // a yellow one about 1.9:1, still visible (1.5:1 or more), and the state never rests on the dot alone (a word or a
+    // figure goes with it)
+    for (const [m, w] of PAIRS) {
+      const [Lm, , Hm] = oklch(hex(css, m))
+      const [Lw, , Hw] = oklch(hex(css, w))
+      expect(hueGap(Hm, Hw), m).toBeLessThanOrEqual(/^--(warn|slow)$/.test(m) ? 15 : 6)
+      if (name === 'light') {
+        expect(Lm, m).toBeGreaterThanOrEqual(Lw + 0.04)
+        expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(1.5)
+      } else {
+        expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(6)
+      }
     }
   })
 
-  it('every dot and bar colour reads at 3:1 or more on the paper (round 11 C3: the amber exception is gone)', () => {
-    for (const m of MARKS) {
-      expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(3)
-    }
-  })
-
-  it('the warm colours (cost coral, warning, error) stand well apart from the interaction sky', () => {
+  it('the warm colours (cost orange, warning yellow, error red) stand well apart from the interaction blue', () => {
     const brand = oklch(hex(css, '--brand'))[2]
     for (const t of ['--m-cost', '--err', '--warn']) expect(hueGap(oklch(hex(css, t))[2], brand), t).toBeGreaterThanOrEqual(90)
   })
 
-  it('the meaning colours are saturated (round 9 had calmed the dark ones; mean chroma .136 there)', () => {
+  // Round 14 (the owner: "contrast and saturation too high"): the marks keep real colour (each .12 or more, mean .14 or
+  // more — round 9's calmed dark set averaged .136) but none is neon: at most Tailwind's own -500 chroma softened to
+  // 92% (.21 or less; Tailwind's red-500 is .218)
+  it('the meaning colours are saturated but not neon (round 9 had calmed the dark ones; mean chroma .136 there)', () => {
     const marks = MARKS.filter((m) => m !== '--brand' && m !== '--info')
     const chroma = marks.map((m) => oklch(hex(css, m))[1])
     marks.forEach((m, i) => expect(chroma[i], m).toBeGreaterThanOrEqual(0.12))
-    expect(chroma.reduce((x, y) => x + y, 0) / chroma.length).toBeGreaterThanOrEqual(0.15)
+    marks.forEach((m, i) => expect(chroma[i], m).toBeLessThanOrEqual(0.21))
+    expect(chroma.reduce((x, y) => x + y, 0) / chroma.length).toBeGreaterThanOrEqual(0.14)
   })
 })
 

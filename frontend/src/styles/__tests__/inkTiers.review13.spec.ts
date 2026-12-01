@@ -1,16 +1,20 @@
 /**
- * Round 13 (T): the words' ink tiers and the small marks' colours (styles/inkTiers.css), checked on the computed colour
- * pairs, both themes, on every row state of a table (plain, hovered, ticked, ticked and hovered, the target wash, the
- * usage list's open row):
- * - the tiers, value → second → time and ids → label, step down in contrast and each reads at 4.5:1 or more; the light
- *   value tier is lighter than --ink-1 (the owner: "不要过于深和重"); the dark tiers are round 12's Windows-checked
- *   inks or lighter, never dimmer than the words they replace;
- * - a table body takes the tiers for the old palette's text steps and the theme's inks, and no body word stays under
- *   4.5:1 (light gray-400 was 2.7:1, dark gray-500 3.6:1);
- * - the Token marks: input green, output blue, cache violet (not teal), each glyph 3:1, each figure 4.5:1;
- * - the ⓘ and row tools: faint but 3:1 at rest; the latency bands four distinct hues, none amber or yellow;
- * - review 3: each latency band's bar (and the no-figure bar) 3:1 or more on every row ground and on the request
- *   drawer's surface, both themes; the bars' hues as far apart as the words'.
+ * Round 13 (T), revised in round 14: the words' ink tiers and the small marks' colours (styles/inkTiers.css), checked on
+ * the computed colour pairs, both themes, on every row state of a table (plain, hovered, ticked, ticked and hovered, the
+ * target wash, the usage list's open row).
+ *
+ * Round 14, the owner (12-01): 「原版的字体、边框颜色都比较淡，你的版本颜色过深，对比度和饱和度过高」 and 「Token 列的颜色也不对：
+ * 照上游，缓存读取蓝色，缓存写入淡黄色」. So the light tiers step out to upstream's own grays instead of holding 4.5:1 each:
+ * - the tiers, value → second → time and ids → label → empty dash, step down; value ≈ 12:1, second ≈ 6:1, time and ids
+ *   ≈ 4.5:1, labels ≈ 3:1, the empty dash upstream's own gray-400 (≈ 2.5:1) — each lighter than round 13's step, none
+ *   lighter than the upstream gray it stands for; the dark tiers are round 12's inks (the second softened to --ink-2);
+ * - a table body takes the tiers for the old palette's text steps and the theme's inks;
+ * - the Token marks take upstream's hues, pure: input green, output violet, cache read blue, cache write yellow (a light
+ *   yellow mark, a clear gold figure, never ochre); figures 3.3:1 or more on the paper, marks lighter than their figures
+ *   and still visible (1.5:1); in dark every figure 9:1 on the paper;
+ * - the ⓘ and row tools: a faint grey at rest (≈ upstream gray-400), blue under the pointer;
+ * - the latency bands four distinct pure hues — good green, warn gold, slow orange, crit red — words 3.3:1 on the paper,
+ *   each bar its band's lighter mark in the same hue.
  * Colours are read from the stylesheets and mixed the way the browser mixes them (color-mix in oklab).
  */
 import { readFileSync } from 'node:fs'
@@ -81,29 +85,66 @@ const grounds = (t: Theme) => [...rows(t), ['drawer', tok(t, '--surface-elevated
 const minOnRows = (t: Theme, fg: string) => Math.min(...rows(t).map(([, bg]) => contrast(fg, bg)))
 const THEMES: Theme[] = ['light', 'dark']
 
-describe('round 13: ink tiers and mark colours', () => {
-  it.each(THEMES)('%s: value, second, time-and-id and label tiers step down and each reads 4.5:1 or more on every row', (t) => {
-    const ladder = ['--tx-1', '--tx-2', '--tx-3', '--tx-4', '--tx-empty'].map((n) => [n, minOnRows(t, tok(t, n))] as const)
-    for (const [n, c] of ladder) expect(c, `${t} ${n}`).toBeGreaterThanOrEqual(4.5)
+const paper = (t: Theme) => tok(t, '--surface-base')
+const onPaper = (t: Theme, n: string) => contrast(tok(t, n), paper(t))
+const near = (h: number, centre: number, tol: number) => Math.min(Math.abs(h - centre), 360 - Math.abs(h - centre)) <= tol
+/** Upstream sub2api's gray steps (Tailwind v3 gray), the words our tiers stand for */
+const UPSTREAM = { gray300: '#d1d5db', gray400: '#9ca3af', gray500: '#6b7280' }
+
+describe('round 14: ink tiers and mark colours', () => {
+  it('light: value, second, time-and-id, label and empty tiers step down to upstream\'s lighter ladder (12 / 6 / 4.5 / 3 / 2.5 :1)', () => {
+    const ladder = ['--tx-1', '--tx-2', '--tx-3', '--tx-4', '--tx-empty'].map((n) => [n, onPaper('light', n)] as const)
+    const band: Record<string, [number, number]> = { '--tx-1': [10, 13.5], '--tx-2': [5, 7.5], '--tx-3': [4.3, 5.3], '--tx-4': [2.7, 3.6], '--tx-empty': [2.0, 2.7] }
+    for (const [n, c] of ladder) {
+      expect(c, `${n} on the paper`).toBeGreaterThanOrEqual(band[n][0])
+      expect(c, `${n} on the paper`).toBeLessThanOrEqual(band[n][1])
+    }
+    // the order holds on every row state, not only on the paper
+    for (const [, bg] of rows('light')) {
+      const cs = ladder.map(([n]) => contrast(tok('light', n), bg))
+      for (let i = 1; i < cs.length; i++) expect(cs[i], `${ladder[i][0]} under ${ladder[i - 1][0]} on ${bg}`).toBeLessThan(cs[i - 1])
+    }
+    // the reading tiers (value, second) still read 4.5:1 on every row state
+    for (const n of ['--tx-1', '--tx-2']) expect(minOnRows('light', tok('light', n)), n).toBeGreaterThanOrEqual(4.5)
+    // none lighter than the upstream gray it stands for (second gray-500, label gray-400, the empty dash gray-400 itself:
+    // upstream's faint dash, never down at gray-300)
+    expect(onPaper('light', '--tx-2')).toBeGreaterThanOrEqual(contrast(UPSTREAM.gray500, '#ffffff'))
+    expect(onPaper('light', '--tx-4')).toBeGreaterThanOrEqual(contrast(UPSTREAM.gray400, '#ffffff'))
+    expect(onPaper('light', '--tx-empty')).toBeGreaterThanOrEqual(contrast(UPSTREAM.gray400, '#ffffff') - 0.05)
+    expect(onPaper('light', '--tx-empty')).toBeGreaterThan(contrast(UPSTREAM.gray300, '#ffffff'))
+  })
+
+  it('dark: value, second, time-and-id and label tiers step down and each reads 4.5:1 or more on every row', () => {
+    const ladder = ['--tx-1', '--tx-2', '--tx-3', '--tx-4', '--tx-empty'].map((n) => [n, minOnRows('dark', tok('dark', n))] as const)
+    for (const [n, c] of ladder) expect(c, `dark ${n}`).toBeGreaterThanOrEqual(4.5)
     for (let i = 1; i < 4; i++) expect(ladder[i][1], `${ladder[i][0]} ≤ ${ladder[i - 1][0]}`).toBeLessThanOrEqual(ladder[i - 1][1])
   })
 
-  it('light: the value tier is lighter than --ink-1 (the owner: too dark and heavy) and keeps a step over the second', () => {
-    const paper = tok('light', '--surface-base')
-    expect(contrast(tok('light', '--tx-1'), paper)).toBeLessThan(contrast(tok('light', '--ink-1'), paper) - 2)
-    expect(contrast(tok('light', '--tx-1'), paper)).toBeGreaterThan(contrast(tok('light', '--tx-2'), paper) + 3)
-    // A cool slate, not a flat grey (the owner: "不要灰感过重"): a little more chroma than the round-12 inks
-    for (const n of ['--tx-1', '--tx-2', '--tx-3', '--tx-4']) expect(chroma(tok('light', n)), n).toBeGreaterThan(chroma(tok('light', '--ink-2')))
+  it('light: lighter than round 13 (the owner: 「颜色过深，对比度过高」) and lighter than the page\'s own inks, a cool slate', () => {
+    // round 13's light tiers on the paper: 12.2 / 8.1 / 6.3 / 5.2, the empty dash 5.2
+    const round13 = { '--tx-2': 8.1, '--tx-3': 6.3, '--tx-4': 5.2, '--tx-empty': 5.2 }
+    for (const [n, c] of Object.entries(round13)) expect(onPaper('light', n), n).toBeLessThan(c - 1)
+    expect(onPaper('light', '--tx-1')).toBeLessThan(onPaper('light', '--ink-1') - 2)
+    expect(onPaper('light', '--tx-1')).toBeGreaterThan(onPaper('light', '--tx-2') + 3)
+    // A cool slate, not a flat grey and not a tinted blue (the owner: 「不要灰感过重」)
+    for (const n of ['--tx-1', '--tx-2', '--tx-3', '--tx-4']) {
+      const c = tok('light', n)
+      expect(chroma(c), n).toBeGreaterThanOrEqual(0.015)
+      expect(chroma(c), n).toBeLessThanOrEqual(0.03)
+      expect(near(hue(c), 256, 12), `${n} H ${hue(c).toFixed(0)}`).toBe(true)
+    }
   })
 
-  it('dark: the tiers are round 12\'s inks or lighter, never dimmer than the words they replace', () => {
+  it('dark: the tiers are round 12\'s inks — value --ink-1, second --ink-2 (softened from gray-300), labels lifted over gray-500', () => {
     // Before: value fg-primary (--ink-1), second dark:text-gray-300, time and ids dark:text-gray-400, labels gray-400 / -500
     const style = read('style.css')
     const gray = (step: number) => new RegExp(`--color-gray-${step}: (#[0-9a-f]{6});`).exec(style)![1]
     expect(tok('dark', '--tx-1')).toBe(tok('dark', '--ink-1'))
-    expect(lum(tok('dark', '--tx-2'))).toBeGreaterThanOrEqual(lum(gray(300)))
+    expect(lum(tok('dark', '--tx-2'))).toBeGreaterThanOrEqual(lum(tok('dark', '--ink-2')))
+    expect(lum(tok('dark', '--tx-2'))).toBeLessThanOrEqual(lum(gray(300))) // round 14: a touch softer than round 13
     expect(lum(tok('dark', '--tx-3'))).toBeGreaterThanOrEqual(lum(gray(400)))
-    expect(lum(tok('dark', '--tx-4'))).toBeGreaterThanOrEqual(lum(gray(400)))
+    expect(lum(tok('dark', '--tx-4'))).toBeGreaterThan(lum(gray(500)))
+    expect(lum(tok('dark', '--tx-4'))).toBeGreaterThanOrEqual(lum(tok('dark', '--ink-4')))
     expect(tok('dark', '--tx-empty')).toBe(tok('dark', '--ink-4'))
   })
 
@@ -121,46 +162,89 @@ describe('round 13: ink tiers and mark colours', () => {
     expect(contrast(gray400, '#ffffff')).toBeLessThan(4.5)
   })
 
-  it.each(THEMES)('%s: Token marks — input green, output blue, cache violet; glyphs 3:1, figures 4.5:1 on every row', (t) => {
-    const H = { in: hue(tok(t, '--tok-in')), out: hue(tok(t, '--tok-out')), cache: hue(tok(t, '--tok-cache')) }
-    expect(H.in).toBeGreaterThan(135)
-    expect(H.in).toBeLessThan(160) // green, not emerald's teal (167–170)
-    expect(H.out).toBeGreaterThan(235)
-    expect(H.out).toBeLessThan(265) // blue
-    expect(H.cache).toBeGreaterThan(280)
-    expect(H.cache).toBeLessThan(305) // the cache violet, apart from both
-    for (const n of ['--tok-in', '--tok-out', '--tok-cache', '--tok-cw']) expect(minOnRows(t, tok(t, n)), `${t} ${n}`).toBeGreaterThanOrEqual(3)
-    for (const n of ['--tok-in-ink', '--tok-out-ink', '--tok-cache-ink', '--tok-cw-ink']) expect(minOnRows(t, tok(t, n)), `${t} ${n}`).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it.each(THEMES)('%s: the ⓘ and row tools are faint at rest but 3:1 on every row; blue under the pointer', (t) => {
-    const rest = minOnRows(t, tok(t, '--hint'))
-    expect(rest).toBeGreaterThanOrEqual(3)
-    expect(rest).toBeLessThan(minOnRows(t, tok(t, '--tx-4')))
-    expect(tok(t, '--hint-on')).toBe(tok(t, '--accent-ink'))
-  })
-
-  it.each(THEMES)('%s: the latency bands are four distinct hues, words 4.5:1 on every row, none amber or yellow', (t) => {
-    const bands = ['good', 'warn', 'slow', 'crit']
-    const hues = bands.map((b) => hue(tok(t, `--lat-${b}`)))
-    for (const b of bands) expect(minOnRows(t, tok(t, `--lat-${b}`)), `${t} ${b}`).toBeGreaterThanOrEqual(4.5)
-    for (const b of bands) for (const n of [`--lat-${b}`, `--lat-${b}-bar`]) {
-      const h = hue(tok(t, n))
-      expect(h >= 60 && h <= 115, `${n} ${h.toFixed(0)}`).toBe(false)
+  it.each(THEMES)('%s: Token marks in upstream\'s pure hues — input green, output violet, cache read blue, cache write yellow', (t) => {
+    // 「照上游，缓存读取蓝色，缓存写入淡黄色」: each mark and its figure in one hue family
+    const family: Record<string, [number, number]> = { '--tok-in': [150, 10], '--tok-out': [293, 10], '--tok-cache': [258, 10], '--tok-cw': [90, 10] }
+    for (const [n, [centre, tol]] of Object.entries(family)) {
+      expect(near(hue(tok(t, n)), centre, tol), `${t} ${n} H ${hue(tok(t, n)).toFixed(0)}`).toBe(true)
+      expect(near(hue(tok(t, `${n}-ink`)), centre, tol + 2), `${t} ${n}-ink H ${hue(tok(t, `${n}-ink`)).toFixed(0)}`).toBe(true)
     }
-    for (let i = 1; i < hues.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(hues[i] - hues[j]), `${bands[i]} vs ${bands[j]}`).toBeGreaterThanOrEqual(12)
+    // the cache-write figure is a clear gold, never ochre or brown: hue 74 or more, chroma .11 or more
+    expect(hue(tok(t, '--tok-cw-ink'))).toBeGreaterThanOrEqual(74)
+    expect(chroma(tok(t, '--tok-cw-ink'))).toBeGreaterThanOrEqual(0.11)
+    // the four parts are told apart: 25° or more between any two marks
+    const hs = Object.keys(family).map((n) => hue(tok(t, n)))
+    for (let i = 1; i < hs.length; i++) for (let j = 0; j < i; j++) expect(Math.min(Math.abs(hs[i] - hs[j]), 360 - Math.abs(hs[i] - hs[j]))).toBeGreaterThanOrEqual(25)
   })
 
-  // Review 3 (Astra): the light green and orange bars were 2.89 / 2.79 on the paper and 2.58 / 2.49 on a ticked row
-  // under the pointer. The bar carries the band (beside a figure in the same hue), a non-text mark: 3:1 or more.
-  it.each(THEMES)('%s: every latency bar reads 3:1 or more on every row ground and the drawer, the bands apart', (t) => {
-    const bars = ['good', 'warn', 'slow', 'crit', 'none'].map((b) => [b, tok(t, `--lat-${b}-bar`)] as const)
+  it('light: Token figures at Tailwind\'s -600 step, 3.3:1 or more on the paper; marks a lighter step, still visible on every row', () => {
+    for (const n of ['--tok-in', '--tok-out', '--tok-cache', '--tok-cw']) {
+      expect(onPaper('light', `${n}-ink`), `${n}-ink`).toBeGreaterThanOrEqual(3.3)
+      expect(onPaper('light', `${n}-ink`), `${n}-ink`).toBeLessThanOrEqual(5.2) // light, not round 13's 5.7–6.1
+      expect(minOnRows('light', tok('light', `${n}-ink`)), `${n}-ink on every row`).toBeGreaterThanOrEqual(2.9)
+      expect(lum(tok('light', n)), `${n} lighter than its figure`).toBeGreaterThan(lum(tok('light', `${n}-ink`)))
+      expect(minOnRows('light', tok('light', n)), `${n} on every row`).toBeGreaterThanOrEqual(1.45)
+    }
+  })
+
+  it('dark: Token figures 9:1 or more on the paper, 7:1 on every row; marks 3:1 on every row', () => {
+    for (const n of ['--tok-in', '--tok-out', '--tok-cache', '--tok-cw']) {
+      expect(onPaper('dark', `${n}-ink`), `${n}-ink`).toBeGreaterThanOrEqual(9)
+      expect(minOnRows('dark', tok('dark', `${n}-ink`)), `${n}-ink`).toBeGreaterThanOrEqual(7)
+      expect(minOnRows('dark', tok('dark', n)), n).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('light: the ⓘ and row tools are a faint grey at rest (≈ upstream gray-400), between the label and the empty dash; blue under the pointer', () => {
+    const rest = onPaper('light', '--hint')
+    expect(rest).toBeGreaterThanOrEqual(2.3)
+    expect(rest).toBeLessThanOrEqual(3.2)
+    expect(rest).toBeLessThan(onPaper('light', '--tx-4'))
+    expect(rest).toBeGreaterThan(onPaper('light', '--tx-empty'))
+    expect(chroma(tok('light', '--hint'))).toBeLessThan(0.03)
+    expect(tok('light', '--hint-on')).toBe(tok('light', '--accent-ink'))
+  })
+
+  it('dark: the ⓘ and row tools are faint at rest but 3:1 on every row; blue under the pointer', () => {
+    const rest = minOnRows('dark', tok('dark', '--hint'))
+    expect(rest).toBeGreaterThanOrEqual(3)
+    expect(rest).toBeLessThan(minOnRows('dark', tok('dark', '--tx-4')))
+    expect(tok('dark', '--hint-on')).toBe(tok('dark', '--accent-ink'))
+  })
+
+  it.each(THEMES)('%s: the latency bands are four distinct pure hues — good green, warn gold, slow orange, crit red', (t) => {
+    const centre: Record<string, [number, number]> = { good: [150, 10], warn: [84, 12], slow: [47, 10], crit: [25, 10] }
+    for (const [b, [c, tol]] of Object.entries(centre)) for (const n of [`--lat-${b}`, `--lat-${b}-bar`]) {
+      const h = hue(tok(t, n))
+      expect(near(h, c, tol), `${t} ${n} H ${h.toFixed(0)}`).toBe(true)
+    }
+    // the warn band is a clear gold, not an earthy yellow: hue 74 or more, chroma .11 or more
+    expect(hue(tok(t, '--lat-warn'))).toBeGreaterThanOrEqual(74)
+    expect(chroma(tok(t, '--lat-warn'))).toBeGreaterThanOrEqual(0.11)
+    const hues = Object.keys(centre).map((b) => hue(tok(t, `--lat-${b}`)))
+    for (let i = 1; i < hues.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(hues[i] - hues[j]), `${i} vs ${j}`).toBeGreaterThanOrEqual(12)
+  })
+
+  it('light: latency words 3.3:1 or more on the paper (gold included), the bars the band\'s lighter mark, still visible on every ground', () => {
+    for (const b of ['good', 'warn', 'slow', 'crit']) {
+      expect(onPaper('light', `--lat-${b}`), b).toBeGreaterThanOrEqual(3.3)
+      expect(lum(tok('light', `--lat-${b}-bar`)), `${b} bar lighter than its words`).toBeGreaterThan(lum(tok('light', `--lat-${b}`)))
+    }
+    for (const b of ['good', 'warn', 'slow', 'crit', 'none']) {
+      for (const [ground, bg] of grounds('light')) expect(contrast(tok('light', `--lat-${b}-bar`), bg), `${b} bar on ${ground}`).toBeGreaterThanOrEqual(1.5)
+    }
+    // no figure: a faint grey bar, a step paler than the empty tier's dash (it is not a reading), never a hue
+    expect(lum(tok('light', '--lat-none-bar')), 'the no-figure bar is paler than the empty dash').toBeGreaterThan(lum(tok('light', '--tx-empty')))
+    expect(chroma(tok('light', '--lat-none-bar'))).toBeLessThan(0.03)
+  })
+
+  it('dark: latency words 7:1 on every row; every bar 3:1 or more on every row ground and the drawer, the bands apart', () => {
+    for (const b of ['good', 'warn', 'slow', 'crit']) expect(minOnRows('dark', tok('dark', `--lat-${b}`)), b).toBeGreaterThanOrEqual(7)
+    const bars = ['good', 'warn', 'slow', 'crit', 'none'].map((b) => [b, tok('dark', `--lat-${b}-bar`)] as const)
     for (const [b, hex] of bars) {
-      for (const [ground, bg] of grounds(t)) expect(contrast(hex, bg), `${t} ${b} bar on ${ground} ${bg}`).toBeGreaterThanOrEqual(3)
+      for (const [ground, bg] of grounds('dark')) expect(contrast(hex, bg), `dark ${b} bar on ${ground} ${bg}`).toBeGreaterThanOrEqual(3)
     }
     const hues = bars.slice(0, 4).map(([, hex]) => hue(hex))
     for (let i = 1; i < hues.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(hues[i] - hues[j]), `bar ${i} vs ${j}`).toBeGreaterThanOrEqual(12)
-    // The bar stays a lighter step than its band's words (fresh, not the words' depth), in light
-    if (t === 'light') for (const b of ['good', 'warn', 'slow', 'crit']) expect(lum(tok(t, `--lat-${b}-bar`)), b).toBeGreaterThan(lum(tok(t, `--lat-${b}`)))
   })
 })

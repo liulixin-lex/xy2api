@@ -293,6 +293,8 @@ describe('admin DashboardView', () => {
 
   // Review 9 #9: the Top 12's first three ranks in the medal colours. The paper is a rank scope (--rank-1 … --rank-5 are
   // its chart's ramp from the metric colour): the medals must not take those, and the ramp stays the metric's.
+  // Round 14 (the owner: "words light, not too deep"; "yellow is yellow"): the medals are a clear gold (the warning
+  // ink), a cool silver and a bronze, read at 3.3:1 or more on the light paper (was 4.5:1), 4.5:1 in dark.
   it.each<Theme>(['light', 'dark'])('%s: the Top 12 ranks its first three in the medal colours, the chart keeps its ramp', async (theme) => {
     const today = ymd(new Date())
     const users = [7, 8, 9, 10].map((id, i) => ({ date: `${today} 00:00`, user_id: id, username: `u${id}`, email: `u${id}@example.com`, requests: 40 - i, tokens: 9000 - i * 1000, cost: 1, actual_cost: 4 - i }))
@@ -310,7 +312,7 @@ describe('admin DashboardView', () => {
       const got = textColor(ranks[rank - 1])
       expect(sameColor(got, quiet), `rank ${rank} is the quiet ink`).toBe(false)
       expect(sameColor(got, parseColor(root.getPropertyValue(`--medal-${rank}`))), `rank ${rank}`).toBe(true)
-      expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(got, MEASURED_PAPER[theme]), `rank ${rank}`).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 4.5)
     }
     // The chart's ramp in the paper's scope: rank 1 is the metric colour itself.
     const paper = w.get('[data-testid="dash-paper"]').element
