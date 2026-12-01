@@ -1,11 +1,12 @@
 <template>
-  <div v-if="names.length" class="flex max-w-48 flex-wrap gap-1" data-test="group-category-tags">
+  <div v-if="tags.length" class="flex max-w-48 flex-wrap gap-1" data-test="group-category-tags">
     <span
-      v-for="name in names"
-      :key="name"
-      class="gct-tag"
+      v-for="tag in tags"
+      :key="tag.id"
+      class="gct-tag capsule"
+      :data-cat="tag.cat"
     >
-      {{ name }}
+      {{ tag.name }}
     </span>
   </div>
   <span v-else class="text-sm text-gray-400 dark:text-dark-500">—</span>
@@ -14,6 +15,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useGroupCategoriesStore } from '@/stores/groupCategories'
+import { cycleTone } from '@/utils/categoryTone'
 
 const props = defineProps<{
   groupId: number
@@ -21,7 +23,15 @@ const props = defineProps<{
 
 const store = useGroupCategoriesStore()
 
-const names = computed(() => store.categoriesForGroup(props.groupId).map((category) => category.name))
+/** Each category in its hue (round 13): its place in the admin's order picks it (utils/categoryTone.ts cycleTone), so a
+ *  category is one colour on every row. */
+const tags = computed(() =>
+  store.categoriesForGroup(props.groupId).map((category) => ({
+    id: category.id,
+    name: category.name,
+    cat: cycleTone(store.categories.findIndex((c) => c.id === category.id))
+  }))
+)
 
 onMounted(() => {
   void store.ensureLoaded()
@@ -29,17 +39,14 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* A category: a quiet square tag, its name whole (wrapping inside the 192px the tags share). */
+/* A category: a capsule in its hue (styles/capsule.css), its name whole (wrapping inside the 192px the tags share). */
 .gct-tag {
-  display: inline-flex;
   max-width: 100%;
+  min-height: 0;
   padding: 1px 6px;
   border-radius: var(--chip-radius, var(--r-ctl));
-  background: color-mix(in oklab, var(--surface-base) 92%, var(--ink-1));
-  color: var(--ink-2);
   font-size: var(--fs-micro);
-  font-weight: var(--fw-medium);
-  line-height: 18px;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 </style>

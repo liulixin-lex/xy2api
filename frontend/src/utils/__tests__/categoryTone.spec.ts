@@ -35,8 +35,8 @@ describe('the category map', () => {
       groupExclusive: { true: 6 },
       proxyProtocol: { http: 1, https: 3, socks5: 6, socks5h: 2 },
       accountType: { oauth: 1, apikey: 3, 'setup-token': 6, upstream: 2, bedrock: 5, service_account: 4 },
-      requestType: { stream: 1, ws_v2: 2, live: 7, cyber: 'err', unknown: 5 },
-      billingMode: { token: 3, per_request: 6, image: 4, video: 8 },
+      requestType: { stream: 1, ws_v2: 2, live: 3, cyber: 'err', unknown: 5 },
+      billingMode: { token: 7, per_request: 6, image: 4, video: 8 },
       httpMethod: { POST: 7, PUT: 1, DELETE: 'err' },
       pricingWindow: { period: 1 },
       recordState: { active: 'ok', expired: 'warn', revoked: 'err', disabled: 'off' },
@@ -95,7 +95,7 @@ describe('reading a raw value', () => {
     expect(categoryTone('proxyProtocol', 'HTTPS')).toBe(3)
     expect(categoryTone('httpMethod', 'post')).toBe(7)
     expect(categoryTone('httpMethod', 'PATCH')).toBe(categoryTone('httpMethod', 'PUT'))
-    expect(categoryTone('billingMode', null)).toBe(3)
+    expect(categoryTone('billingMode', null)).toBe(7)
     expect(categoryTone('billingMode', '')).toBe(categoryTone('billingMode', 'token'))
     expect(categoryTone('groupBilling', null)).toBe(categoryTone('groupBilling', 'standard'))
     expect(categoryTone('affiliateOutflow', 'withdraw')).toBe(5)

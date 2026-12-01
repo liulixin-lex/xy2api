@@ -262,12 +262,13 @@
 /* Platform identity: an element with data-pf="<platform>" gets --pf-ink (words), --pf-fill (a wash), --pf-line (a
    hairline), --pf-solid (a dot, a bar or an icon) and --pf-sel (the chosen wash) from the platform's own tokens in
    styles/category.css (round 11: --plat-<id>, --plat-<id>-ink, --plat-<id>-soft). utils/platformColors.ts uses the
-   same tokens, so a platform is one colour everywhere. A platform not listed keeps the neutral values. */
+   same tokens, so a platform is one colour everywhere. A platform not listed keeps the neutral values. The hairline is
+   the capsules' (round 13, styles/capsule.css): the mark at --cap-line-mix, 30% in light, 22% in dark. */
 [data-pf] {
   --pf: var(--plat-default);
   --pf-ink: var(--plat-default-ink);
   --pf-fill: var(--plat-default-soft);
-  --pf-line: color-mix(in oklab, var(--pf) 30%, transparent);
+  --pf-line: color-mix(in oklab, var(--pf) var(--cap-line-mix, 30%), transparent);
   --pf-solid: var(--pf);
   --pf-sel: color-mix(in oklab, var(--pf) var(--sel-mix), transparent);
 }

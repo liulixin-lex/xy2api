@@ -9,11 +9,11 @@
           :rate-multiplier="group.rate_multiplier"
           :user-rate-multiplier="group.user_rate_multiplier ?? null"
         />
-        <span v-if="group.is_exclusive && group.show_exclusive_badge !== false" class="pz-tag" :data-cat="categoryTone('groupExclusive', true)">
+        <span v-if="group.is_exclusive && group.show_exclusive_badge !== false" class="pz-tag capsule" :data-cat="categoryTone('groupExclusive', true)">
           <Icon name="shield" size="xs" />
           {{ t('modelPlaza.badges.exclusive') }}
         </span>
-        <span v-if="group.subscription_type === 'subscription'" class="pz-tag" :data-cat="categoryTone('groupBilling', 'subscription')">
+        <span v-if="group.subscription_type === 'subscription'" class="pz-tag capsule" :data-cat="categoryTone('groupBilling', 'subscription')">
           {{ t('modelPlaza.badges.subscription') }}
         </span>
       </div>
@@ -111,13 +111,9 @@ const longContextNote = computed(() => {
 .pz-group__head { position: relative; padding: 18px 20px 16px; }
 .pz-group__head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--sp-fade-h, var(--line)); }
 .pz-group__badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pz-tag {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 8px; border-radius: var(--chip-radius);
-  font-size: var(--fs-micro); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-/* A kind (exclusive, subscription) in its category colour (utils/categoryTone.ts, the same as on the admin's groups):
-   a wash and the words, no ring */
-.pz-tag[data-cat] { color: var(--ct-ink); background: var(--ct-soft); box-shadow: none; }
+/* A kind (exclusive, subscription): a capsule in its category colour (utils/categoryTone.ts, the same as on the admin's
+   groups; styles/capsule.css), the group badge's corner beside it */
+.pz-tag { border-radius: var(--chip-radius); font-size: var(--fs-micro); font-weight: var(--fw-regular, 400); }
 .pz-group__desc { margin: 10px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
 .pz-group__note { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: var(--fs-small); color: var(--ink-3); }
 .pz-group__note--warn { color: var(--warn-ink); }

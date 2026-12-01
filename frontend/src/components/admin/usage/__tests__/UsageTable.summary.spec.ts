@@ -113,9 +113,9 @@ describe('UsageTable cells', () => {
     expect(user.findAll(':scope > div').map((d) => d.text())).toEqual(['usage.inbound:/v1/messages'])
   })
 
-  // Round 11 D1 (the lead's C3): the billing column colours the exceptions only; the default (by token, or none) is a
-  // neutral tag. The Token cell's in / out arrows keep their shape in the quiet ink, their figures in the body ink.
-  it('colours a billing mode only when it is not the default, and keeps the token arrows uncoloured', () => {
+  // Round 13 (as upstream): every billing mode in its colour, the default (by token, or none) green. The Token cell's in /
+  // out arrows keep their shape in the quiet ink, their figures in the body ink.
+  it('colours every billing mode, the default too, and keeps the token arrows uncoloured', () => {
     const BillingStub = { props: ['data'], template: '<div><div v-for="row in data" :key="row.id"><slot name="cell-billing_mode" :row="row" /></div></div>' }
     const modes = mount(UsageTable, {
       props: { data: [
@@ -128,7 +128,7 @@ describe('UsageTable cells', () => {
     })
     const tags = modes.findAll('[data-testid="usage-billing-mode"]')
     expect(tags.map((t) => t.classes())).toEqual(Array(4).fill(['cat-tag']))
-    expect(tags.map((t) => t.attributes('data-cat'))).toEqual([undefined, undefined, '6', '8'])
+    expect(tags.map((t) => t.attributes('data-cat'))).toEqual(['7', '7', '6', '8'])
     const tokens = cell(mountTable(ADMIN), 'tokens')
     for (const id of ['usage-token-in-arrow', 'usage-token-out-arrow']) {
       const arrow = tokens.get(`[data-testid="${id}"]`).classes()

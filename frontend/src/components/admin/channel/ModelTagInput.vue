@@ -5,7 +5,8 @@
       <span
         v-for="(model, idx) in models"
         :key="idx"
-        class="mti__tag"
+        class="mti__tag capsule capsule--code"
+        :data-pf="platform || undefined"
       >
         {{ model }}
         <button
@@ -115,16 +116,14 @@ function handlePaste(e: ClipboardEvent) {
 .mti:focus-within {
   box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
 }
+/* A model: a capsule in the section's platform colour (round 13, styles/capsule.css), its name whole */
 .mti__tag {
-  display: inline-flex;
-  align-items: center;
   gap: 2px;
+  min-height: 0;
   padding: 1px 4px 1px 8px;
   border-radius: var(--r-ctl);
-  background: var(--surface-press);
-  color: var(--ink-1);
   font-family: var(--font-mono);
-  font-size: var(--fs-micro);
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 .mti__x {
@@ -135,12 +134,13 @@ function handlePaste(e: ClipboardEvent) {
   border: 0;
   border-radius: var(--r-round);
   background: transparent;
-  color: var(--ink-3);
+  color: inherit;
   cursor: pointer;
+  opacity: 0.7;
 }
 .mti__x:hover {
-  background: var(--surface-hover);
-  color: var(--ink-1);
+  background: var(--cap-sel);
+  opacity: 1;
 }
 @media (pointer: coarse) {
   .mti__x {
