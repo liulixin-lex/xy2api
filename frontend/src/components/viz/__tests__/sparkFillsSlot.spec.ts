@@ -45,14 +45,15 @@ function sfcCss(path: string, id = '') {
 }
 
 function useStyles(scopeId: string) {
-  const kit = read('src/styles/theme/kit.css').match(/^\.kpi__spark \{[^}]*\}/m)
-  expect(kit).not.toBeNull()
+  // The whole kit, so a later rule for the same slot (a box-sizing, a height) cascades as it does in production.
+  const kit = read('src/styles/theme/kit.css')
+  expect(kit).toMatch(/^\.kpi__spark \{/m)
   const style = document.createElement('style')
   style.textContent = [
     '@layer theme, base, xy, components, utilities;',
     // Tailwind's preflight
     '@layer base { *, ::before, ::after { box-sizing: border-box; } }',
-    `@layer xy { ${kit![0]} }`,
+    `@layer xy { ${kit} }`,
     sfcCss('src/components/viz/Spark.vue'),
     sfcCss('src/components/admin/account/drawer/AccountDrawerOverview.vue', scopeId),
     read('src/views/admin/ops/ops.css')
@@ -77,12 +78,16 @@ const day = (i: number) => {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   document.head.innerHTML = ''
   document.body.innerHTML = ''
 })
 
 describe('a KPI spark fills its slot, so its cell never cuts the curve', () => {
   it('draws the account drawer’s overview sparks 30px tall, the whole slot under its 8px gap', async () => {
+    // The drawer shows the 30 days up to today: the clock on the sample's last day keeps every day in the window.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.UTC(2026, 10, 30, 12))
     const history = Array.from({ length: 30 }, (_, i) => day(i))
     vi.mocked(adminAPI.accounts.getStats).mockResolvedValue({
       history,
@@ -101,6 +106,8 @@ describe('a KPI spark fills its slot, so its cell never cuts the curve', () => {
     for (const slot of slots) {
       expect(getComputedStyle(slot).paddingTop).toBe('8px')
       expect(fit(slot)).toEqual({ content: 30, spark: 30 })
+      // A curve is drawn: every day of the sample is in the window, so the line runs on past its first point.
+      expect(slot.querySelector('path.xy-line--spark')?.getAttribute('d') ?? '').toMatch(/^M[^M]*[CL]/)
     }
     wrapper.unmount()
   })
