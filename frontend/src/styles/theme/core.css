@@ -171,6 +171,11 @@
   /* 中文：macOS 苹方；Windows 微软雅黑 UI（系统界面用的那一版，字形与微软雅黑相同、行高更紧）。
      第十二轮 B：微软雅黑只有细、常规、粗三档，见下面的字重政策 */
   --cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  /* 界面字（第十二轮 B 第二批，负责人 12-01「适当参考原本的 sub2api 设计风格」）：回到上游的系统字体栈
+     （sub2api tailwind.config.js:52-64，v0.6.15 也是它）。macOS 是 SF 加苹方，英文 Windows 是 Segoe UI 加微软雅黑，
+     中文 Windows 的 system-ui 是微软雅黑 UI。Segoe UI 和雅黑都按 ClearType 做过微调，Windows 实测和 Geist 一样清楚
+     （有彩边的像素占比 0.104 对 0.104，光量差 1%），字形是原来那一套。数字仍是 Inter Tight 的等宽数字（--font-num）。 */
+  --font-system: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, var(--cjk);
 
   /* 字号阶梯（不变量：主数字 40–44 / 500 / 等宽；次要数字 22–24 或 12–13） */
   --fs-hero: 42px;
@@ -210,9 +215,9 @@
 /* 默认 = grotesk */
 :root,
 :root[data-type="grotesk"] {
-  --font-ui: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-ui: var(--font-system);
   --font-num: "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
-  --font-display: "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
+  --font-display: var(--font-system);
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
   --fw-hero: 500;
   --track-hero: -0.035em;
@@ -228,13 +233,13 @@
 /* The app keeps the browser's 16px root size: its pages size everything in rem, and the prototype's 13px root would
    shrink them all. Text the new components set sizes itself from --fs-*. */
 /* -webkit-font-smoothing 只在 macOS 起作用：antialiased 关掉系统给浅字加的描粗，深色上的浅字不发胖（Windows 不受影响）。
-   不写 text-rendering: optimizeLegibility：它只开字距调整和连字（Chrome 本来就开），对中文没有作用。 */
+   不写 text-rendering: optimizeLegibility：它只开字距调整和连字（Chrome 本来就开），对中文没有作用。
+   不再写 font-feature-settings "cv11"/"ss01"：那是 Geist 的字形变体，界面字换回系统字体后没有对象。 */
 html {
   font-family: var(--font-ui);
   letter-spacing: var(--track-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv11" 1, "ss01" 0;
 }
 
 /* 主数字：40–44px，字重 500，等宽数字；单位缩小一半、墨色降一级 */

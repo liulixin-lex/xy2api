@@ -69,14 +69,14 @@
 
 /* ---------------------------------------------------------------------
    3. 字体 sage-type
-   主数字 Inter Tight（字距 −0.045em、等宽数字、字重 540）；标题 Inter Tight 半粗；
-   界面 Geist；标签和小数字 Geist Mono；英文强调词 Instrument Serif 斜体（每屏一处：品牌名里的 AI）。
+   主数字 Inter Tight（字距 −0.045em、等宽数字、字重 540）；标题用系统字体（第十二轮 B）；
+   界面用系统字体栈（第十二轮 B，见 core.css --font-system）；标签和小数字 Geist Mono；英文强调词 Instrument Serif 斜体（每屏一处：品牌名里的 AI）。
    中文一律落到系统 PingFang SC，标题半粗，中文不做斜体。
    --------------------------------------------------------------------- */
 :root[data-type="sage-type"] {
-  --font-ui: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-ui: var(--font-system);
   --font-num: "Inter Tight", "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
-  --font-display: "Inter Tight", "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-display: var(--font-system);
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
   --font-accent: "Instrument Serif", Georgia, var(--cjk), serif;
   --accent-style: italic;
