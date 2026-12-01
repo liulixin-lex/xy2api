@@ -19,7 +19,8 @@
           <span
             v-for="(m, i) in entry.models.slice(0, 3)"
             :key="i"
-            class="pec__tag"
+            class="pec__tag capsule capsule--code"
+            :data-pf="props.platform || undefined"
           >
             {{ m }}
           </span>
@@ -39,7 +40,8 @@
 
         <!-- Billing mode badge -->
         <span
-          class="pec__mode"
+          class="pec__mode capsule"
+          :data-cat="categoryCat('billingMode', entry.billing_mode)"
         >
           {{ billingModeLabel }}
         </span>
@@ -308,6 +310,7 @@ import TimePricingSection from './TimePricingSection.vue'
 import type { PricingFormEntry, IntervalFormEntry } from './types'
 import { perTokenToMTok, isValidPositiveMultiplier, validateReasoningEffortMultipliers } from './types'
 import { REASONING_EFFORT_LEVELS, type ReasoningEffortLevel } from '@/constants/channel'
+import { categoryCat } from '@/utils/categoryTone'
 import type { BillingMode } from '@/api/admin/channels'
 import channelsAPI from '@/api/admin/channels'
 
@@ -481,20 +484,24 @@ async function onModelsUpdate(newModels: string[]) {
   border: 1px solid var(--line);
   background: var(--surface-raised);
 }
+/* A model of the entry: a capsule in the section's platform colour, as on the user's 可用渠道 (round 13) */
 .pec__tag {
-  display: inline-flex;
   flex: none;
+  max-width: 100%;
+  min-height: 0;
   padding: 1px 6px;
   border-radius: var(--r-ctl);
-  background: var(--surface-press);
-  color: var(--ink-1);
   font-family: var(--font-mono);
-  font-size: var(--fs-micro);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
+/* The entry's billing mode: a capsule in its category colour, the same as in the usage records (round 13) */
 .pec__mode {
   flex: none;
-  color: var(--ink-3);
+  min-height: 0;
+  padding: 1px 6px;
   font-size: var(--fs-micro);
+  font-weight: var(--fw-regular, 400);
 }
 .pec__x {
   display: grid;

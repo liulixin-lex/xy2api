@@ -199,17 +199,17 @@
             <span
               v-if="row.native_compaction_v2"
               data-testid="native-compaction-badge"
-              class="inline-flex items-center whitespace-nowrap rounded-md bg-teal-100 px-2 py-0.5 text-xs font-medium text-teal-800 dark:bg-teal-900 dark:text-teal-200"
+              class="cat-tag"
+              data-cat="3"
             >
               {{ word('usage.nativeCompactionV2') }}
             </span>
           </div>
         </template>
 
-        <!-- Round 11 D1 (the lead's C3): the default (by token) is a neutral tag; only a mode that differs from it (per
-             request, image, video) takes its hue, so the column's colour marks the exceptions, not every row. -->
+        <!-- Round 13 (as upstream): every billing mode in its colour, by token too (utils/categoryTone.ts). -->
         <template #cell-billing_mode="{ row }">
-          <span class="cat-tag" :data-cat="billingModeCat(row)" data-testid="usage-billing-mode">
+          <span class="cat-tag" :data-cat="categoryCat('billingMode', getDisplayBillingMode(row))" data-testid="usage-billing-mode">
             {{ getBillingModeLabel(getDisplayBillingMode(row), word) }}
           </span>
         </template>
@@ -534,7 +534,6 @@ import {
   firstTokenSeverity,
 } from '@/utils/latencyHealth'
 import {
-  BILLING_MODE_TOKEN,
   getBillingModeLabel,
   isImageUsage,
   getDisplayBillingMode,
@@ -666,11 +665,6 @@ function wordWith(key: string, param: string, value: string): string {
 const { copiedKey: copiedRequestId, copyToClipboard } = useClipboard()
 const showAccountBilling = props.showAccountBilling
 const showUpstreamEndpoint = props.showUpstreamEndpoint
-/** The billing mode's hue, none for the default (by token): the column colours the exceptions only. */
-function billingModeCat(row: AdminUsageLog) {
-  const mode = getDisplayBillingMode(row) || BILLING_MODE_TOKEN
-  return mode === BILLING_MODE_TOKEN ? undefined : categoryCat('billingMode', mode)
-}
 
 /** The request went upstream on the path it came in on (both known): the cell writes it once. */
 function sameEndpoint(row: AdminUsageLog): boolean {

@@ -107,6 +107,8 @@
   gap: 5px;
   padding: 0 8px 0 7px;
   border-radius: var(--r-tag);
+  /* round 13: the capsules' hairline of its own hue (styles/capsule.css); the state's ink carries it */
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 22%, transparent);
   font-size: var(--fs-micro);
   font-weight: var(--fw-medium);
   line-height: 1;
@@ -132,6 +134,8 @@
   border-radius: var(--r-tag);
   background: var(--pf-fill);
   color: var(--pf-ink);
+  /* round 13: the capsules' hairline of the same hue (styles/capsule.css) */
+  box-shadow: inset 0 0 0 1px var(--pf-line);
   font-size: var(--fs-micro);
   font-weight: var(--fw-medium);
   line-height: 1;
@@ -190,6 +194,7 @@
   border-radius: var(--r-tag);
   background: var(--tr-soft, var(--tone-neutral-fill));
   color: var(--tr-ink, var(--ink-2));
+  box-shadow: inset 0 0 0 1px var(--cap-line, var(--cap-neutral-line));
   font-size: var(--fs-micro);
   line-height: 1;
   white-space: nowrap;

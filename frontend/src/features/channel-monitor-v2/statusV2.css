@@ -249,6 +249,14 @@
   font-variant-numeric: tabular-nums; /* in the head's own face: a second face put it 1px off the scale's words */
   white-space: nowrap;
 }
+/* A platform: a capsule in its colour (round 13, styles/capsule.css), the tag's size kept */
+.v2-tag.capsule {
+  min-height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-regular, 400);
+}
 .v2-tag--self {
   margin-left: 8px;
   background: var(--accent-soft);

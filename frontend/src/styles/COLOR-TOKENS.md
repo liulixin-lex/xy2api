@@ -158,6 +158,22 @@
 - `.pop`、`.palette`、`.drawer`、`.modal-content`、`.select-dropdown-portal`、`.seg__thumb`、`.tgl__knob`、`.digit__strip`、Toast；
 - 自己已用 `::after` 的元素；里面有不经 Teleport 的 `position: fixed` 浮层的元素。
 
+## 胶囊（第十三轮 P）
+
+全站的胶囊、徽标、标签是一套样式（`styles/capsule.css`）：同色相的淡底、同色相较深的字、一圈同色的细边（1px 内描边，不占位）。着色照上游：
+
+- 模型、分组、平台：所属平台的色，写 `data-pf`（可用渠道的模型和平台、分组胶囊、账号表的分组小签、广场的分组徽标、渠道定价里的模型、运维错误日志的分组）。
+- 类型、计费模式、请求类型、支付方式、协议、分组分类等：类别色，写 `data-cat`（`utils/categoryTone.ts`；按量计费也着色，绿；分组分类按管理员排的顺序取 `CATEGORY_CYCLE`）。
+- 倍率：分档色，写 `data-tier`；分组胶囊里的倍率是一个「小窗」（`--cap-window`，页面本色半透明），数字用分档字色，和任何平台的底都协调。
+- 状态：状态胶囊一族照旧由状态定色，补上同色细边（`--st-line`）。
+
+每个钩子在元素上给出同一组量：`--cap`（本色）、`--cap-ink`（字）、`--cap-fill`（淡底）、`--cap-line`（细边，本色按 `--cap-line-mix` 透明：浅色 30%、深色 22%）、`--cap-sel`（悬停、选中的底）。
+
+- 新写的胶囊加 `class="capsule"`；等宽的模型名再加 `capsule--code`，可悬停的加 `capsule--hover`。
+- 自有尺寸的胶囊只读 `--cap-*` 上色，尺寸留在组件里。
+- 没有钩子的 `.capsule` 是中性的；钩子写在容器上时，里面的 `.capsule` 不会被染色。
+- Grok、Command Code 这类墨色平台用中性细边，不画深灰框。
+
 ## 现成的钩子
 
 - 平台：元素上写 `data-pf="<平台>"`，就能拿到 `--pf`、`--pf-ink`、`--pf-fill`、`--pf-line`、`--pf-sel`（`theme/accents.css`）。

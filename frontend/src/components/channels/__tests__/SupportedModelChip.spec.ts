@@ -106,4 +106,16 @@ describe('SupportedModelChip', () => {
     expect(document.body.textContent).toContain('$20 / $75')
     wrapper.unmount()
   })
+
+  // Round 13 (the owner: "给这些胶囊着色"): a model is a capsule in its platform's colour, as upstream's chip
+  // (platformBadgeClass); the row's platform when the model names none.
+  it('is a capsule in its platform colour, the row\'s platform when the model names none', () => {
+    const chip = (platform: string, platformHint?: string) =>
+      mount(SupportedModelChip, { props: { pricingKeyPrefix: 'p', platformHint, model: { name: 'm', platform, pricing: null } } }).get('[tabindex="0"]')
+    const own = chip('gemini', 'openai')
+    expect(own.attributes('data-pf')).toBe('gemini')
+    expect(own.classes()).toEqual(expect.arrayContaining(['ac-chip', 'capsule', 'capsule--code', 'capsule--hover']))
+    expect(chip('', 'anthropic').attributes('data-pf')).toBe('anthropic')
+    expect(chip('').attributes('data-pf')).toBeUndefined()
+  })
 })
