@@ -151,6 +151,9 @@ const filteredGroups = computed(() => {
 .plaza__lead > :first-child { margin-top: 0; }
 .plaza__lead > :last-child { margin-bottom: 0; }
 .plaza__groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+/* The grid's gap spaces the groups: the shell's 20px between stacked papers (.paper + .paper) would add to it (round 12:
+   40px between groups). */
+.plaza__groups > .paper + .paper { margin-top: 0; }
 .plaza__state-body { position: relative; min-height: 200px; display: grid; place-items: center; padding: 40px 24px; }
 /* While the plaza loads its sheet takes the screen's height, so the footer is not first drawn high and then pushed
    down when the groups arrive (round 11: a 836px shift at 1440). */
