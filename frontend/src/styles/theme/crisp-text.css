@@ -1,0 +1,161 @@
+/* 第十二轮 B：让 Windows 用 ClearType 画字（负责人 12-01「字看着加粗了，没有原来的字体清晰」）。
+   Windows 上的 Chrome 只在两种层里给文字做次像素（ClearType）抗锯齿：不单独合成的普通内容，或者文字底下就是这一层自己画的
+   不透明底色的合成层。will-change: transform、backdrop-filter、透明底的合成层，以及压在合成层上面、因此也被合成的透明内容，
+   一律退回灰度抗锯齿：笔画边缘发灰、发虚，深色底上看着更糊。更要紧的是磨砂：页面上只要有一块 backdrop-filter 在读它
+   背后的内容，它背后整页的字（同一个 backdrop root，这里就是根）都不再有 ClearType。
+   在 Windows Server 2025 + Chrome 158（ClearType 开）实测：v0.6.15 的侧栏有 ClearType，第十一轮的页面一处都没有；
+   只去掉两条浮条的磨砂，侧栏和表格的字一起恢复（设计规划/开发/R12B/报告.md）。
+   这一层只改「字落在哪个层、层底是不是实色」，不改颜色令牌；放在最后，压过材质层的同名选择器。
+   手机外壳（phone.css，820px 以下）保留自己的玻璃：手机屏是高分屏，本来就不用次像素抗锯齿。 */
+
+/* 0. 浮条（第二批）：不磨砂，也不再是一张平的纸。Windows 上 Chrome 对每个合成层做两道检查（第二批实测的原因码）：
+   层要有不透明的底色，层里每段字都要落在已知不透明的矩形里；而带圆角的底只算圆角让开后的内矩形，铺满整宽的那几段字
+   就不算数。所以：
+   - 吸顶行 .bars（它自己是一层）铺页面底：深色是实色，浅色是对齐视口的顶部晕染，和后面的页面底一模一样；
+   - 两条浮条各自一层（translateZ(0)，和对话框面板一样；它们的菜单都挂在 body 上，不受影响），底是方的，圆角改由
+     clip-path 裁出来；边线是内描的 1px（border 会让底退成内矩形）；
+   - 「实心亚克力」：底色就是原来 74% 纸色的磨砂静止时叠在页面底上的颜色，再加一道很淡的自上而下的光，顶边亮线
+     （--acrylic-glint）和底边一道很淡的内阴影。不透明、不用 filter；外投影没有了（clip-path 会把它裁掉）。
+   磨砂留给菜单、下拉、命令面板这些打开一会儿就关的浮层：它们开着的时候页面的字暂时是灰度，关上就恢复。 */
+@media (min-width: 821px) {
+  :root[data-material] {
+    --bar-fill: color-mix(in oklab, var(--surface-base) 74%, var(--surface-recessed));
+    --bar-bg: var(--bar-fill);
+    --bar-rest-filter: none;
+  }
+  :root[data-fx~="space"] .bars {
+    background: var(--sp-wash) 0 calc(-1 * var(--bar-stick-top)) / 100% 400px no-repeat, var(--sp-air);
+  }
+  :root[data-material] :is(.cbar, .tbar),
+  :root[data-material] .bars.is-stuck :is(.cbar, .tbar) {
+    border: 0;
+    border-radius: 0;
+    clip-path: inset(0 round var(--bar-radius));
+    transform: translateZ(0);
+    background: linear-gradient(180deg, color-mix(in oklab, var(--bar-fill) 96%, #fff) 0, var(--bar-fill) 70%);
+    box-shadow: inset 0 0 0 1px var(--bar-border), var(--acrylic-glint), inset 0 -1px 0 rgba(var(--shade), .07);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  /* 手动刷新的进度线（AppHeader 的 .cbar__progress，所有页面共用）原来落在 bottom: -1px，压在原来的边框上；现在浮条
+     没有边框、按 clip-path 裁，-1px 整条在裁切之外，一点都看不见（审查 2）。改到浮条里面的最底一行，两端让开圆角，
+     仍只动 transform 和 opacity。 */
+  :root[data-material] .cbar__progress { bottom: 0; left: var(--bar-radius); right: var(--bar-radius); }
+}
+
+/* 1. 页面底和悬浮晕染（第二批）。原来画在固定定位的 .app-bg 上：它滚动时必须单独合成，压在上面的内容列 .app（z-index 1）
+   于是也被合成成透明层，浅色主区的字全成了灰度（第一批只在深色去掉了它，连带丢了 A 路调好的深色晕染）。
+   现在同一套晕染画在根元素的背景上，background-attachment: fixed，跟视口走、不随内容滚动：Chrome 把根的固定背景
+   画在根层自己的实色底里，内容留在根层，Windows 实测浅、深两套主区都是 ClearType（原因码 none）。
+   五层从上到下：顶部晕染（只有浅色有）、顶部 160px 的让开（等同原来 ::before 的遮罩：把两片淡色在顶部盖回页面底）、
+   左下薄荷、右上天蓝、页面底。和原来的固定层逐像素比对，浅色最大差 6 级、深色 2 级（报告第二批 §2）。
+   吸顶雾带（fx-space.css §6）仍从视口顶端铺同一段顶部晕染，对得上。降低透明度时两片淡色按原来的 60%。 */
+:root[data-fx~="space"] { --sp-wash-k: 1; }
+:root[data-fx~="space"][data-transparency="reduce"] { --sp-wash-k: .6; }
+:root[data-fx~="space"] {
+  background:
+    var(--sp-wash) fixed,
+    linear-gradient(180deg, var(--sp-air) 0, color-mix(in oklab, var(--sp-air) 65%, transparent) 70px, transparent 160px) fixed,
+    linear-gradient(32deg, color-mix(in oklab, var(--wash-mint) calc(var(--sp-wash-k) * 100%), transparent) 0%,
+      color-mix(in oklab, var(--wash-mint) calc(var(--sp-wash-k) * 55%), transparent) 22%, transparent 52%) fixed,
+    linear-gradient(238deg, color-mix(in oklab, var(--wash-sky) calc(var(--sp-wash-k) * 100%), transparent) 0%,
+      color-mix(in oklab, var(--wash-sky) calc(var(--sp-wash-k) * 50%), transparent) 24%, transparent 56%) fixed,
+    var(--sp-air);
+}
+:root[data-fx~="space"] .app-bg { display: none; }
+
+/* 2. 侧栏。侧栏本身固定定位、单独合成；底色画在 .sidebar__panel 上，原来是 78–82% 的半透明，导航又是一个可滚的透明层：
+   整列导航都是灰度字。静止时底色改成实色，导航滚动层也铺同一实色；折叠动画进行中（.sidebar-sliding）导航不铺，
+   让底板照常缩放。 */
+@media (min-width: 1024px) {
+  :root[data-fx~="space"][data-material] .sidebar__panel { background: var(--shell-side, var(--surface-recessed)); }
+  :root:not(.sidebar-sliding) .sidebar__nav { background: var(--shell-side, var(--surface-recessed)); }
+}
+
+/* 3. 对话框和抽屉（第二批）：字最密的两种浮层，常常一开就是半天。原来面板和半透明的遮罩在同一层里，那一层的底色取自
+   遮罩，Windows 上整块面板都是灰度字（原因码 background-color-not-opaque）。现在：
+   - 面板自己一层（静止时 translateZ(0)，不写 will-change），底是方的实色，圆角由 clip-path 裁，边线内描；
+   - 外投影画在面板下面一个同大小的 .modal-shade / .drawer-shade 上，它和遮罩在一层，没有字；
+   - 进出场照旧只动 transform 和 opacity；投影跟着面板一起动（对话框用同一组过渡，抽屉用同一条弹簧）。
+   Windows 实测面板层原因码 none（报告第二批）。手机（820px 以下）是底部面板，保留原来的玻璃。
+   只作用于有这个结构的面板（.modal-frame 里的 .modal-content：BaseDialog，以及照它包好的几个独立对话框）。命令面板没有
+   兄弟投影，它保留自己的磨砂和外投影，不进这条规则（审查建议 3：原来这里的裁切把它的外投影裁掉了）。 */
+.modal-frame { display: contents; }
+.modal-shade, .drawer-shade { display: none; }
+@media (min-width: 821px) {
+  .modal-overlay:not(.modal-overlay--sheet) > .modal-frame { display: grid; width: 100%; }
+  .modal-frame > :is(.modal-shade, .modal-content) { grid-area: 1 / 1; }
+  .modal-overlay:not(.modal-overlay--sheet) .modal-shade {
+    display: block; pointer-events: none; border-radius: var(--r-dialog); box-shadow: var(--drawer-shadow);
+  }
+  :root[data-material] .modal-frame > .modal-content {
+    background-color: var(--surface-elevated);
+    border-radius: 0;
+    clip-path: inset(0 round var(--r-dialog));
+    box-shadow: inset 0 0 0 1px var(--acrylic-line), var(--acrylic-glint);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root[data-material] .modal-frame > .modal-content:focus-visible { outline-offset: -2px; }
+  :where(.modal-overlay) .modal-frame > .modal-content { transform: translateZ(0); }
+  .modal-enter-active .modal-shade { transition: transform var(--spring-standard-dur, 240ms) var(--spring-standard, var(--ease-out)), opacity 200ms var(--ease-out); }
+  .modal-leave-active .modal-shade { transition: transform var(--spring-fast-dur, 150ms) var(--spring-fast, var(--ease-in)), opacity 140ms var(--ease-in); }
+  .modal-enter-from .modal-shade { transform: translate3d(0, 8px, 0) scale(0.98); opacity: 0; }
+  .modal-leave-to .modal-shade { transform: translate3d(0, 4px, 0) scale(0.99); opacity: 0; }
+
+  .drawer-shade {
+    display: block; position: absolute; top: var(--gutter); right: var(--gutter); bottom: var(--gutter);
+    width: min(var(--drawer-w, 560px), calc(100vw - 2 * var(--gutter)));
+    border-radius: var(--r-struct); box-shadow: var(--drawer-shadow); pointer-events: none;
+    opacity: 0; transform: translateX(24px);
+  }
+  .drawer-host.is-open .drawer-shade { opacity: 1; transform: none; }
+  :root[data-material] .drawer {
+    background-color: var(--surface-elevated);
+    border: 0;
+    border-radius: 0;
+    clip-path: inset(0 round var(--r-struct));
+    box-shadow: inset 0 0 0 1px var(--line-strong), var(--acrylic-glint);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root[data-material] .drawer-host.is-open .drawer { transform: translateZ(0); }
+}
+
+/* 4. 悬停浮起：translate3d 让卡片在悬停期间一直是 3D 合成层；改成平面位移，过渡一结束卡片就回到普通内容里。 */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-motion="full"]:not([data-static]) [data-hover-float]:hover { transform: translate(0, var(--float-lift)); }
+}
+
+/* 5. 带吸顶表头的纸（第三批）：列表页的表格纸、使用记录的列表纸、用户端兑换和邀请的列表纸。
+   吸顶的表头格是合成层；Chrome 判断「后画的东西压没压住它」时，按它在滚动中可能到达的整段范围算，于是整页里所有画在它
+   之后、带定位或自成层叠上下文的东西都被拉成合成层：
+   - 纸面装饰：纸的 ::before（细边，z-index 5）、::after（z-index 6），画在整张纸上面；
+   - 分页条：每页条数选择（relative）、翻页按钮组（relative z-0），禁用的按钮还带 opacity。
+   分页条的字因此落在透明底的层里，Windows 上是灰度（第二批遗留）；纸面装饰层本身没字，但和纸一样大（账号页
+   1638×7026），白占显存，后面的字还会被并进去。做法：
+   - 细边改画在纸自己的 1px 边框上（这条边框原来就在，只是透明），颜色同原来的 ::before（上淡下浓）；纸里的内容只画在
+     边框以内，盖不住它。两个装饰伪元素不再生成。
+   - 表格（.table-wrapper，本来就是 relative + isolation: isolate）z-index: 1：表头和表格整体最后画，分页条和别的定位
+     元素都在它之前，不再被它拉成层。下拉都挂在 body 上（z-index 1 的元素里没有在表格之前、会盖到表格上的）。
+   - 表格页的纸（整页滚动时）overflow: clip：不是滚动容器，表头照样吸在页面上；圆角按边框内沿裁，表头带、KPI 带、
+     分页条这些方角子块不再从圆角外露出一角（原来就能看到一点），选中 KPI 格的顶条也顺着圆角走。区域滚动时这张纸
+     本来就是 overflow: hidden。
+   - 使用记录拼成一张的两张纸，接缝原来画在下面那张的 ::after 上，改画在列表头的背景上（同用户端的写法）。
+   顶边亮线（--paper-glint）在这几张纸上不再画：浅色是表头色上 0.9 的白，深色是 4% 的线色，实测都看不出来。
+   同一批、同一原因、改在各自文件里的两处：表头吸住时上方 9px 的补底改成表头格自己的描边（listDesk.css、
+   AccountsView.vue；原来的 ::before 补底条自成一层，把排序标签也并了进去）；横向滚动时固定列首尾格的圆角改由 clip-path
+   裁出（DataTable.vue；圆角底在合成器眼里不算不透明，使用记录的固定列因此是灰度）。 */
+@media (min-width: 821px) {
+  :root[data-fx~="space"][data-material] .paper:is(.table-scroll-container, .ux-list, .ld-layout) {
+    border-color: var(--paper-edge-top, var(--sp-edge)) var(--paper-edge-side, var(--sp-edge)) var(--paper-edge-bottom, var(--sp-edge));
+  }
+  :root[data-fx~="space"] .paper:is(.table-scroll-container, .ux-list, .ld-layout)::before,
+  :root[data-fx~="space"] .paper:is(.table-scroll-container, .ux-list, .ld-layout)::after { content: none; }
+  :root[data-fx~="space"] .paper.table-scroll-container { overflow: clip !important; }
+  .paper:is(.table-scroll-container, .ux-list, .ld-layout) .table-wrapper { z-index: 1; }
+  .paper.ux.ux--joined + .paper.ux-list.ux-list--joined > .ux-list__head {
+    background-image: linear-gradient(90deg, transparent, var(--line) 5%, var(--line) 95%, transparent);
+    background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 0;
+  }
+}

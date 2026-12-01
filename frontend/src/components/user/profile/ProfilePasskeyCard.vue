@@ -72,34 +72,38 @@
     <!-- 删除确认：吊销凭据需验证当前密码，防止被窃会话静默移除 Passkey -->
     <Teleport to="body">
       <div v-if="deleteTarget" ref="deleteDialogRef" class="modal-overlay" :style="{ zIndex: deleteDialogLayer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="deleteTitleId" @keydown.tab="deleteDialogLayer.trapTab" @click.self="closeDeleteDialog">
-        <form class="modal-content max-w-md" @submit.prevent="confirmDelete">
-          <div class="modal-header">
-            <h3 :id="deleteTitleId" class="modal-title">{{ t('profile.passkey.deleteTitle') }}</h3>
-          </div>
-          <div class="modal-body pf-dlg">
-            <p class="pf-text">{{ t('profile.passkey.deleteConfirm', { name: deleteTarget.name }) }}</p>
-            <label for="passkey-delete-password" class="pf-dlg__field">
-              {{ t('profile.currentPassword') }}
-              <input
-                id="passkey-delete-password"
-                v-model="deletePassword"
-                type="password"
-                autocomplete="current-password"
-                class="input"
-                :placeholder="t('profile.passkey.passwordPlaceholder')"
-                autofocus
-              />
-            </label>
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-secondary" :disabled="busy" @click="closeDeleteDialog">
-              {{ t('common.cancel') }}
-            </button>
-            <button type="submit" class="btn btn-danger" :disabled="busy || deletePassword.length === 0">
-              {{ busy ? t('common.processing') : t('common.delete') }}
-            </button>
-          </div>
-        </form>
+        <!-- The panel is a solid layer of its own; its shadow is drawn by the sibling (see BaseDialog, theme/crisp-text.css §3) -->
+        <div class="modal-frame max-w-md">
+          <div class="modal-shade" aria-hidden="true"></div>
+          <form class="modal-content max-w-md" @submit.prevent="confirmDelete">
+            <div class="modal-header">
+              <h3 :id="deleteTitleId" class="modal-title">{{ t('profile.passkey.deleteTitle') }}</h3>
+            </div>
+            <div class="modal-body pf-dlg">
+              <p class="pf-text">{{ t('profile.passkey.deleteConfirm', { name: deleteTarget.name }) }}</p>
+              <label for="passkey-delete-password" class="pf-dlg__field">
+                {{ t('profile.currentPassword') }}
+                <input
+                  id="passkey-delete-password"
+                  v-model="deletePassword"
+                  type="password"
+                  autocomplete="current-password"
+                  class="input"
+                  :placeholder="t('profile.passkey.passwordPlaceholder')"
+                  autofocus
+                />
+              </label>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" :disabled="busy" @click="closeDeleteDialog">
+                {{ t('common.cancel') }}
+              </button>
+              <button type="submit" class="btn btn-danger" :disabled="busy || deletePassword.length === 0">
+                {{ busy ? t('common.processing') : t('common.delete') }}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </Teleport>
   </SettingsSection>

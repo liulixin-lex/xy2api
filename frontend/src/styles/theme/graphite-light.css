@@ -16,6 +16,13 @@
      例外只有浅薄荷（--slow、--probe-slow，约 1.6:1）和探测的亮薄荷（约 2.4:1），说明见 COLOR-TOKENS.md。
    - 大号数字用 --ok-display 等：对卡片刚过 3:1 的最亮一档。
    类别色（平台、倍率分档、通用类别、探测）在 styles/category.css，说明在 styles/COLOR-TOKENS.md。
+
+   第十二轮 A（12-01，去灰）：页面底提到 L .978 的冷近白 #f5f8fb；悬浮背景和页面底同一明度，只带色相（原来比页面底暗 .006–.011，
+   是一层发灰的薄膜）；遮罩从 30% 减到 20%（打开对话框时页面落到 L .87，不是 L .80 的灰蓝一片，参考 shadcn 的 black/10、
+   Primer 的浅色遮罩）。
+   第十二轮 A · 权衡：一级字不用纯黑（#1e232b，对卡片 15.8:1，原 #0e1217 18.8），二级到四级跟着松一点（10.5 / 6.9 / 4.9）；
+   主按钮是更轻的天蓝实底（#77d7fd，彩度 .14 → .105），字仍是深天蓝藏青（10.2:1，原 8.3）；开关打开降彩度（--switch-on .136 → .11，
+   对卡片仍 3.2:1）。
    ===================================================================== */
 :root[data-palette="graphite"]:not([data-theme="dark"]) {
   color-scheme: light;
@@ -23,10 +30,12 @@
   --shade: 18, 36, 62;
   --palette-backdrop: var(--surface-recessed);
 
-  /* 表面：页面底 #f3f7fa，卡片和浮层纯白，抬起（KPI 未选中格、退后的行、表格浅表头）比卡片低半档 */
-  --surface-recessed: #f3f7fa;
+  /* 表面：页面底 #f7fafc（第十二轮 A2：oklch .983 .004，冷近白；上游 sub2api 是 gray-50 #f9fafb，L .985），卡片和浮层纯白，
+     抬起和退后（KPI 未选中格、退后的行）比卡片低半档 */
+  --surface-recessed: #f7fafc;
   --surface-base: #ffffff;
-  --surface-raised: #f9fafc;
+  --surface-raised: #f9fbfd;
+  --surface-sunk: var(--surface-raised);
   --surface-elevated: #ffffff;
   /* 悬停、按下：很淡的干净天蓝（C4：不是灰膜） */
   --surface-hover: rgba(30, 110, 180, .05);
@@ -40,14 +49,17 @@
   --grid: rgba(var(--line-rgb), .05);
   --mark: rgba(var(--line-rgb), .30);
 
-  /* 墨：oklch(.18 .012 254) / (.33 .015 252) / (.445 .014 252) / (.548 .014 252)。ink-4 对卡片 4.9、对页面底 4.5:1 */
-  --ink-1: #0e1217;
-  --ink-2: #30363d;
-  --ink-3: #4e555c;
-  --ink-4: #6b7279;
-  /* 输入提示：在 ink-3 和 ink-4 之间，对卡片 5.6:1、对页面底 5.2:1 */
-  --ink-placeholder: #62686f;
+  /* 墨（第十二轮 A）：oklch(.254 .015) / (.369 .016) / (.469 .015) / (.535 .013)。ink-4（空值、最弱的字）在表格的每种行底上都 ≥ 4.5:1：
+     白行 5.15、悬停 4.94、选中 4.79、选中又悬停 4.61（审查：原来的 #6b7178 在选中又悬停的 #e9f4f9 上只有 4.41），页面底 4.92 */
+  --ink-1: #1e232a;
+  --ink-2: #3a4048;
+  --ink-3: #555b63;
+  --ink-4: #686e75;
+  /* 输入提示：在 ink-3 和 ink-4 之间，对卡片 5.2:1、对页面底 4.8:1 */
+  --ink-placeholder: #686e75;
   --ink-inverse: #ffffff;
+  /* 提示气泡的底（反色）：浅色里就是一级墨 */
+  --tip-ground: var(--ink-1);
 
   /* 交互主色：清爽的天蓝，偏青（H 228）。
      --brand 点、条、描边、焦点环（对页面底 3.0:1）；--brand-ink 字（刚好过线，在淡底、选中底上 ≥ 4.5:1）；
@@ -66,10 +78,10 @@
   --focus-ring: var(--brand);
   /* 选中的描边：天蓝对页面底 3.0:1，直接用 --brand */
   --brand-ring: var(--brand);
-  --btn-primary-bg: #28c5fb;
+  --btn-primary-bg: #77d7fd;
   --btn-primary-ink: var(--on-brand);
-  /* 主按钮（C4 候选 C）：亮天蓝实底 + 深天蓝藏青字；悬停深一档（字的对比只升不降：6.9:1）；顶边一道细亮线 + 一层很小的影 */
-  --btn-primary-bg-hover: #24b4e6;
+  /* 主按钮（C4 候选 C，第十二轮 A 更轻）：浅天蓝实底 + 深天蓝藏青字（10.2:1）；悬停深一档（9.0:1）；顶边一道细亮线 + 一层很小的影 */
+  --btn-primary-bg-hover: #5ecbf4;
   --btn-primary-edge: inset 0 1px 0 rgba(255, 255, 255, .32), 0 1px 2px rgba(var(--shade), .10);
   /* 分段控件的底片、当前页码：很浅的天蓝实底 + 天蓝字（比导航当前项的淡底深一档，字 5.0:1） */
   --seg-thumb-bg: #ddf3fc;
@@ -112,6 +124,8 @@
   --info: #049daa;
   --info-ink: #03717b;
   --info-soft: color-mix(in oklab, #80f7ff 27%, transparent);
+  /* 开关打开（第十二轮 A）：比健康薄荷少一点彩度（.136 → .11），对卡片 3.2:1、对页面底 3.0:1 */
+  --switch-on: #3ca17b;
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #05a96f;
   --warn-display: #f5692a;
@@ -119,7 +133,8 @@
   --info-display: #00a4b1;
 
   /* 纸（液态纸张，fx-optics.css §2）：边线上淡下浓（顶边几乎没有，像光从上面来）；只有一层很淡的扩散影（C4：内容面宁可没有也不要脏影） */
-  --paper-shadow: 0 4px 16px -8px rgba(var(--shade), .10);
+  /* 第十二轮 A2（上游 sub2api 的 shadow-card：0 1px 3px / 0 1px 2px 的贴身影，干净利落）：一道 1px 的贴身影托住纸边，再一层很淡的扩散影 */
+  --paper-shadow: 0 1px 2px rgba(var(--shade), .05), 0 4px 14px -6px rgba(var(--shade), .08);
   --paper-edge-top: rgba(var(--line-rgb), .03);
   --paper-edge-side: rgba(var(--line-rgb), .06);
   --paper-edge-bottom: rgba(var(--line-rgb), .085);
@@ -127,21 +142,21 @@
   --paper-glint: inset 0 1px 0 rgba(255, 255, 255, .9);
 
   /* 浮层：一层柔和的影（细边线由各自的 border 或 0 0 0 1px 画） */
-  --scrim: rgba(var(--shade), .30);
+  --scrim: rgba(var(--shade), .20);
   --pop-shadow: 0 2px 6px -2px rgba(var(--shade), .08), 0 14px 32px -12px rgba(var(--shade), .18);
   --drawer-shadow: 0 4px 12px -4px rgba(var(--shade), .08), 0 24px 48px -20px rgba(var(--shade), .22);
   --bar-shadow: 0 1px 2px rgba(var(--shade), .05), 0 8px 20px -12px rgba(var(--shade), .18);
 
   /* 页面底的悬浮背景（fx-optics.css §1）：顶部一层几乎察觉不到的天蓝晕染（400px 内散尽），再加左下一片薄荷、右侧一片天蓝，
-     C4 起只比页面底差一丝（oklab 距离 ≤ .026），不成团、不成片；浮条和浮层的磨砂透出它 */
-  --wash-top: #edf6fb;
-  --wash-mid: #f1f7fa;
-  --wash-mint: #eaf7f4;
-  --wash-sky: #e9f5fc;
+     第十二轮 A：和页面底同一明度（L .977–.979），只多一点色相（彩度 .008–.012）——不再比页面底暗，不发灰；浮条和浮层的磨砂透出它 */
+  --wash-top: #f0f9ff;
+  --wash-mid: #f3f9fd;
+  --wash-mint: #f0fbf9;
+  --wash-sky: #f0f9ff;
 
   /* 表头（DataTable 的 bg-surface-header → --color-bg-header）：比白卡片略深一点的冷白，比页面底浅（参考图二的浅表头）。
      表头字 --ink-3 在上面 7.1:1；行仍是白底，行线 --line、表头底线 --line-strong；不画斑马纹 */
-  --surface-head: #f5f8fb;
+  --surface-head: #f8fbfd;
 
   /* 侧栏：和卡片一样的纯白，一道细边线和画布分开（参考图二：白色外壳 + 冷灰画布） */
   --shell-side: var(--surface-base);

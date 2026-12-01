@@ -10,7 +10,7 @@
 .kq-top { display: flex; align-items: center; gap: 16px; width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 20px 0; }
 .kq-brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink-1); text-decoration: none; }
 .kq-brand__logo { width: 32px; height: 32px; flex: none; border-radius: 2px; object-fit: contain; }
-.kq-brand__name { font-family: var(--font-display); font-size: 17px; font-weight: var(--fw-strong); overflow-wrap: anywhere; }
+.kq-brand__name { font-family: var(--font-display); font-size: 17px; font-weight: var(--fw-bold); overflow-wrap: anywhere; }
 .kq-brand:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 2px; }
 .kq-top__tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 /* The tools share one height with the shell's language switch (.tool, 34px; 44px on touch), so the row reads as one
@@ -31,7 +31,7 @@
 
 /* ---- the key ---- */
 .kq-main { width: min(1180px, calc(100% - 48px)); flex: 1; margin: 0 auto; padding: 24px 0 64px; }
-.kq-title { margin: 40px 0 28px; font-family: var(--font-display); font-size: clamp(30px, 4vw, 44px); font-weight: var(--fw-strong); letter-spacing: -0.02em; line-height: 1.1; text-align: center; }
+.kq-title { margin: 40px 0 28px; font-family: var(--font-display); font-size: clamp(30px, 4vw, 44px); font-weight: var(--fw-bold); letter-spacing: -0.02em; line-height: 1.1; text-align: center; }
 .kq-search {
   display: flex; align-items: center; gap: 4px; max-width: 640px; height: 56px; margin: 0 auto; padding: 0 6px 0 18px;
   border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-elevated); box-shadow: var(--pop-shadow);

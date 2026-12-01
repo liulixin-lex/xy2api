@@ -1,6 +1,6 @@
 <template>
   <section class="space-y-4 border-t border-gray-200 pt-5 dark:border-dark-600" :aria-labelledby="`${idPrefix}-title`">
-    <h3 :id="`${idPrefix}-title`" class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.groups.systemPrompt.title') }}</h3>
+    <h3 :id="`${idPrefix}-title`" class="text-sm font-semibold text-gray-900 dark:text-fg-primary">{{ t('admin.groups.systemPrompt.title') }}</h3>
     <div class="fd-row">
       <label :for="`${idPrefix}-prompt`" class="input-label">{{ t('admin.groups.systemPrompt.common') }}</label>
       <textarea :id="`${idPrefix}-prompt`" v-model="draft.prompt" rows="5" class="input resize-y" />
@@ -14,14 +14,14 @@
       <label :for="`${idPrefix}-models`" class="input-label">{{ t('admin.groups.systemPrompt.models') }}</label>
       <Select :id="`${idPrefix}-models`" :model-value="null" :options="availableOptions" searchable creatable :loading="loading" :placeholder="t('admin.groups.systemPrompt.modelPlaceholder')" @update:model-value="addModel" />
       <div class="flex flex-wrap gap-2">
-        <span v-for="model in draft.models" :key="model" class="inline-flex max-w-full items-center gap-1 rounded-md bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-dark-700 dark:text-gray-100">
+        <span v-for="model in draft.models" :key="model" class="inline-flex max-w-full items-center gap-1 rounded-md bg-gray-100 px-2 py-1 text-sm text-gray-800 dark:bg-dark-700 dark:text-fg-primary">
           <span class="wrap-anywhere">{{ model }}</span>
           <button type="button" class="shrink-0 rounded p-1 focus-visible:ring-2 focus-visible:ring-primary-500" :title="t('common.remove')" :aria-label="`${t('common.remove')} ${model}`" @click="draft.models = draft.models.filter(item => item !== model)"><Icon name="x" size="xs" /></button>
         </span>
       </div>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-      <h4 class="text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.groups.systemPrompt.overrides') }}</h4>
+      <h4 class="text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.groups.systemPrompt.overrides') }}</h4>
       <button type="button" class="btn btn--secondary btn-sm" @click="addOverride"><Icon name="plus" size="sm" class="mr-1" />{{ t('admin.groups.systemPrompt.addModel') }}</button>
     </div>
     <div v-for="(row, index) in rows" :key="row.id" class="fd-row space-y-2 border-t border-gray-100 pt-3 dark:border-dark-700">

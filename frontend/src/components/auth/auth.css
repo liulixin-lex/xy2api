@@ -18,7 +18,7 @@
 .au-paper__body { position: relative; padding: 36px 36px 32px; }
 .au-after { margin-top: 20px; padding: 0 2px; font-size: var(--fs-ui); color: var(--ink-3); line-height: 1.6; }
 .au-after p { margin: 0; }
-.au-copy { padding: 0 20px 24px; text-align: center; font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: .04em; }
+.au-copy { padding: 0 20px 24px; text-align: center; font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: 0; }
 
 /* Working (a callback being exchanged, a request on its way): one thin line along the paper's top edge, a short run
    of ink travelling along it. Transform only; with reduced motion a still segment. */
@@ -36,7 +36,7 @@
    Title, the one quiet line under it, the form
    --------------------------------------------------------------------- */
 .au-title {
-  margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: var(--fw-strong);
+  margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: var(--fw-bold);
   line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); overflow-wrap: anywhere;
 }
 .au-lede { margin: 8px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }
@@ -49,7 +49,7 @@
 .au-field { display: grid; gap: 7px; min-width: 0; }
 .au-label {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  font-size: var(--fs-small); font-weight: var(--fw-medium); line-height: 1.4; letter-spacing: .02em; color: var(--ink-2);
+  font-size: var(--fs-small); font-weight: var(--fw-medium); line-height: 1.4; letter-spacing: 0; color: var(--ink-2);
 }
 .au-label__opt { font-weight: var(--fw-ui); color: var(--ink-3); margin-left: 6px; }
 .au-label .au-link { font-size: var(--fs-small); font-weight: var(--fw-ui); }
@@ -58,6 +58,7 @@
 .au-input.input:disabled { opacity: 1; }
 .au-input.input[readonly] { color: var(--ink-2); }
 .au-input--code.input { font-family: var(--font-num); font-variant-numeric: tabular-nums; letter-spacing: .18em; }
+.au-input--code.input::placeholder { letter-spacing: 0; }
 .au-input--mono.input { font-family: var(--tp-code, var(--font-mono)); font-size: var(--fs-small); }
 .au-input-wrap { position: relative; min-width: 0; }
 .au-input-wrap > .au-input.input { padding-right: 48px; }
@@ -104,7 +105,7 @@
 .au-msg--lg { font-size: var(--fs-ui); }
 
 /* The actions: the ink drop full width; a pair splits the width */
-.au-submit.btn { width: 100%; min-height: 44px; font-size: 14px; letter-spacing: .04em; }
+.au-submit.btn { width: 100%; min-height: 44px; font-size: 14px; letter-spacing: 0; }
 .au-actions { display: flex; gap: 10px; min-width: 0; }
 .au-actions > .btn { flex: 1 1 0; min-height: 44px; min-width: 0; white-space: normal; text-align: center; line-height: 1.3; padding-block: 8px; }
 .au-actions--end { justify-content: flex-end; }
@@ -117,7 +118,7 @@
 /* "or": two hairlines fading towards the edges, the word between */
 .au-or {
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px;
-  font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: .06em;
+  font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: 0;
 }
 .au-or::before, .au-or::after { content: ""; height: 1px; }
 .au-or::before { background: linear-gradient(90deg, transparent, var(--line-strong)); }
@@ -154,7 +155,7 @@
 /* Key–value list (the MCP consent, a callback's code and state) */
 .au-kv { display: grid; gap: 14px; margin: 24px 0 0; min-width: 0; }
 .au-kv > div { display: grid; gap: 3px; min-width: 0; }
-.au-kv dt { font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: .04em; }
+.au-kv dt { font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: 0; }
 .au-kv dd { margin: 0; font-size: var(--fs-ui); color: var(--ink-1); overflow-wrap: anywhere; line-height: 1.5; }
 .au-kv dd.au-kv__strong { font-size: 15px; font-weight: var(--fw-strong); }
 .au-kv dd.au-kv__code { font-family: var(--tp-code, var(--font-mono)); font-size: var(--fs-small); color: var(--ink-2); }
@@ -194,7 +195,7 @@
 .au-agree .au-check input[type="checkbox"] { margin-top: 2px; }
 .au-agree--notice { display: grid; gap: 10px; justify-items: start; }
 .au-agree__title { font-weight: var(--fw-medium); margin-right: 4px; }
-.au-agree__label { margin: 0; font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: .04em; }
+.au-agree__label { margin: 0; font-size: var(--fs-micro); color: var(--ink-3); letter-spacing: 0; }
 .au-docs { list-style: none; margin: 0; padding: 0; display: grid; }
 .au-docs > li { position: relative; }
 .au-docs > li + li::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--sp-fade-h, var(--line)); }

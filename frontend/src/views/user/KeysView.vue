@@ -347,8 +347,9 @@
             <label
               v-for="provider in createProviderOptions"
               :key="provider.value"
-              class="relative min-w-0"
+              class="kd-pick relative min-w-0"
               :class="provider.count === 0 ? 'cursor-not-allowed' : 'cursor-pointer'"
+              :data-pf="KEY_GROUP_PROVIDER_TONE[provider.value]"
             >
               <input
                 type="radio"
@@ -360,23 +361,24 @@
                 @change="selectCreateProvider(provider.value)"
               />
               <span
-                class="kd-provider flex h-full flex-col items-center gap-2 rounded border border-gray-200 bg-white px-2 py-3 text-center peer-checked:border-primary-500 peer-checked:bg-primary-50/60 peer-checked:ring-1 peer-checked:ring-primary-500 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary-500 peer-disabled:opacity-40 dark:border-dark-600 dark:bg-dark-800 dark:peer-checked:border-primary-500 dark:peer-checked:bg-primary-500/10"
-                :class="provider.count > 0 && 'hover:border-primary-300 dark:hover:border-primary-700'"
+                class="kd-provider flex h-full flex-col items-center gap-2 px-2 py-3 text-center"
+                :class="provider.count > 0 && 'is-live'"
               >
                 <span class="flex h-8 items-center justify-center gap-1.5" aria-hidden="true">
                   <span
                     v-for="platform in KEY_GROUP_PROVIDER_ICONS[provider.value]"
                     :key="platform"
                     class="kd-provider__icon flex h-8 w-8 items-center justify-center"
+                    :data-pf="platform"
                   >
                     <PlatformIcon :platform="platform" size="lg" />
                   </span>
                 </span>
-                <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">{{ provider.label }}</span>
+                <span class="kd-provider__name text-sm font-semibold">{{ provider.label }}</span>
               </span>
               <span
                 v-if="createProvider === provider.value"
-                class="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand)] text-[var(--on-brand)]"
+                class="kd-provider__check absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full"
                 aria-hidden="true"
               >
                 <Icon name="check" size="xs" :stroke-width="3" />
@@ -543,7 +545,7 @@
               <label class="input-label">{{ t('keys.quotaUsed') }}</label>
               <div class="flex items-center gap-2">
                 <div class="flex-1 rounded-lg bg-gray-100 px-3 py-2 dark:bg-dark-700">
-                  <span class="font-medium text-gray-900 dark:text-white">
+                  <span class="font-medium text-gray-900 dark:text-fg-primary">
                     ${{ selectedKey.quota_used?.toFixed(4) || '0.0000' }}
                   </span>
                   <span class="mx-2 text-gray-400">/</span>
@@ -595,7 +597,7 @@
                       'font-medium',
                       selectedKey.usage_5h >= selectedKey.rate_limit_5h ? 'text-red-500' :
                       selectedKey.usage_5h >= selectedKey.rate_limit_5h * 0.8 ? 'text-yellow-500' :
-                      'text-gray-900 dark:text-white'
+                      'text-gray-900 dark:text-fg-primary'
                     ]">
                       ${{ selectedKey.usage_5h?.toFixed(4) || '0.0000' }}
                     </span>
@@ -641,7 +643,7 @@
                       'font-medium',
                       selectedKey.usage_1d >= selectedKey.rate_limit_1d ? 'text-red-500' :
                       selectedKey.usage_1d >= selectedKey.rate_limit_1d * 0.8 ? 'text-yellow-500' :
-                      'text-gray-900 dark:text-white'
+                      'text-gray-900 dark:text-fg-primary'
                     ]">
                       ${{ selectedKey.usage_1d?.toFixed(4) || '0.0000' }}
                     </span>
@@ -687,7 +689,7 @@
                       'font-medium',
                       selectedKey.usage_7d >= selectedKey.rate_limit_7d ? 'text-red-500' :
                       selectedKey.usage_7d >= selectedKey.rate_limit_7d * 0.8 ? 'text-yellow-500' :
-                      'text-gray-900 dark:text-white'
+                      'text-gray-900 dark:text-fg-primary'
                     ]">
                       ${{ selectedKey.usage_7d?.toFixed(4) || '0.0000' }}
                     </span>
@@ -1015,7 +1017,7 @@ import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime, formatListDateTime } from '@/utils/format'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import { groupSupportsAnthropicCacheTTL } from '@/utils/anthropicCacheTTL'
-import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
+import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, KEY_GROUP_PROVIDER_TONE, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
 import {
   CC_SWITCH_USAGE_SCRIPT,
   buildCcSwitchImportDeeplink,
@@ -1049,7 +1051,7 @@ const onboardingStore = useOnboardingStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
 
 const allColumns = computed<Column[]>(() => [
-  { key: 'name', label: t('common.name'), sortable: true },
+  { key: 'name', label: t('common.name'), sortable: true, flex: true },
   { key: 'id', label: t('keys.id'), sortable: true },
   { key: 'key', label: t('keys.apiKey'), sortable: false },
   { key: 'group', label: t('keys.group'), sortable: true },

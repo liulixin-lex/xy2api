@@ -14,36 +14,42 @@
         @keydown.tab="trapTab($event, dialogRef)"
         @click.self="handleClose"
       >
-        <!-- Modal panel -->
-        <div ref="dialogRef" :class="['modal-content', asSheet ? 'modal-content--sheet' : widthClasses, { 'modal-content--full': fullSheet }]" tabindex="-1" @click.stop>
-          <!-- A phone: the dialog is a bottom sheet; its grab closes it, or pull it down (from the grab or the head) -->
-          <UiSheetGrab v-if="phone && closable" :sheet="dialogRef" :handles="[headerRef]" :enabled="show" @close="emit('close')" />
-          <!-- Header -->
-          <div ref="headerRef" class="modal-header">
-            <h3 :id="dialogId" class="modal-title flex min-w-0 items-center gap-1.5">
-              <slot name="title">{{ title }}</slot>
-            </h3>
-            <div v-if="$slots['header-actions']" class="ml-auto mr-2 flex items-center gap-2">
-              <slot name="header-actions"></slot>
+        <!-- The panel's frame: on the desktop its shadow is drawn by .modal-shade under the panel, so the panel can be an
+             opaque layer of its own and keep ClearType on Windows (theme/crisp-text.css §3); on a phone the frame is
+             display: contents and the panel is the overlay's child as before. -->
+        <div :class="['modal-frame', asSheet ? null : widthClasses]">
+          <div class="modal-shade" aria-hidden="true"></div>
+          <!-- Modal panel -->
+          <div ref="dialogRef" :class="['modal-content', asSheet ? 'modal-content--sheet' : widthClasses, { 'modal-content--full': fullSheet }]" tabindex="-1" @click.stop>
+            <!-- A phone: the dialog is a bottom sheet; its grab closes it, or pull it down (from the grab or the head) -->
+            <UiSheetGrab v-if="phone && closable" :sheet="dialogRef" :handles="[headerRef]" :enabled="show" @close="emit('close')" />
+            <!-- Header -->
+            <div ref="headerRef" class="modal-header">
+              <h3 :id="dialogId" class="modal-title flex min-w-0 items-center gap-1.5">
+                <slot name="title">{{ title }}</slot>
+              </h3>
+              <div v-if="$slots['header-actions']" class="ml-auto mr-2 flex items-center gap-2">
+                <slot name="header-actions"></slot>
+              </div>
+              <button
+                v-if="showCloseButton"
+                @click="emit('close')"
+                class="dialog-close -mr-2 rounded-xl p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-dark-400 dark:hover:bg-dark-700 dark:hover:text-dark-200"
+                :aria-label="closeLabel"
+              >
+                <Icon name="x" size="md" />
+              </button>
             </div>
-            <button
-              v-if="showCloseButton"
-              @click="emit('close')"
-              class="dialog-close -mr-2 rounded-xl p-2 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:text-dark-400 dark:hover:bg-dark-700 dark:hover:text-dark-200"
-              :aria-label="closeLabel"
-            >
-              <Icon name="x" size="md" />
-            </button>
-          </div>
 
-          <!-- Body -->
-          <div ref="modalBodyRef" class="modal-body">
-            <slot></slot>
-          </div>
+            <!-- Body -->
+            <div ref="modalBodyRef" class="modal-body">
+              <slot></slot>
+            </div>
 
-          <!-- Footer -->
-          <div v-if="$slots.footer" class="modal-footer">
-            <slot name="footer"></slot>
+            <!-- Footer -->
+            <div v-if="$slots.footer" class="modal-footer">
+              <slot name="footer"></slot>
+            </div>
           </div>
         </div>
       </div>

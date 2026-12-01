@@ -2,7 +2,7 @@
   <div class="text-sm">
     <div class="flex items-center gap-1.5">
       <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.today') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-white" v-tip="exactMoneyTip(today)">{{ formatCompactMoney(today) }}</span>
+      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(today)">{{ formatCompactMoney(today) }}</span>
       <!-- The split by platform is the app's shared tip, in the body and kept on screen: it takes no room while hidden,
            shows on hover or keyboard focus, and a tap shows it at once (7r-3). A 24px target over the 12px icon. -->
       <button
@@ -19,7 +19,7 @@
     </div>
     <div class="mt-0.5 flex items-center gap-1.5">
       <span class="text-gray-500 dark:text-gray-400">{{ t('admin.users.total') }}:</span>
-      <span class="font-medium text-gray-900 dark:text-white" v-tip="exactMoneyTip(total)">{{ formatCompactMoney(total) }}</span>
+      <span class="font-medium text-gray-900 dark:text-fg-primary" v-tip="exactMoneyTip(total)">{{ formatCompactMoney(total) }}</span>
     </div>
   </div>
 </template>

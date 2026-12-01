@@ -224,13 +224,17 @@
     <Teleport to="body">
       <Transition name="modal">
         <div v-if="showRenewalModal" class="modal-overlay" @click.self="closeRenewalModal" ref="renewalRef" :style="{ zIndex: renewalLayer.zIndex.value, outline: 'none' }" tabindex="-1" @keydown.tab="renewalLayer.trapTab" role="dialog" aria-modal="true" :aria-label="t('payment.selectPlan')">
-          <div class="modal-content max-w-lg">
-            <div class="modal-header">
-              <h3 class="modal-title">{{ t('payment.selectPlan') }}</h3>
-              <button type="button" class="ld-op" :aria-label="t('common.close')" @click="closeRenewalModal"><Icon name="x" size="sm" /></button>
-            </div>
-            <div class="modal-body pd-renew">
-              <SubscriptionPlanCard v-for="plan in renewalPlans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlanFromModal" />
+          <!-- The panel is a solid layer of its own; its shadow is drawn by the sibling (see BaseDialog, theme/crisp-text.css §3) -->
+          <div class="modal-frame max-w-lg">
+            <div class="modal-shade" aria-hidden="true"></div>
+            <div class="modal-content max-w-lg">
+              <div class="modal-header">
+                <h3 class="modal-title">{{ t('payment.selectPlan') }}</h3>
+                <button type="button" class="ld-op" :aria-label="t('common.close')" @click="closeRenewalModal"><Icon name="x" size="sm" /></button>
+              </div>
+              <div class="modal-body pd-renew">
+                <SubscriptionPlanCard v-for="plan in renewalPlans" :key="plan.id" :plan="plan" :active-subscriptions="activeSubscriptions" @select="selectPlanFromModal" />
+              </div>
             </div>
           </div>
         </div>

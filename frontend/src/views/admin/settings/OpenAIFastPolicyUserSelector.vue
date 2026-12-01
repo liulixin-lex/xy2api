@@ -66,7 +66,7 @@
           class="flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-gray-100 dark:hover:bg-dark-600"
           @click="selectUser(user)"
         >
-          <span class="min-w-0 font-medium wrap-anywhere text-gray-900 dark:text-white">
+          <span class="min-w-0 font-medium wrap-anywhere text-gray-900 dark:text-fg-primary">
             {{ user.email }}
             <span v-if="user.deleted" class="ml-1 text-xs font-normal text-gray-400">
               {{ t("admin.settings.openaiFastPolicy.userDeleted") }}

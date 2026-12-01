@@ -1,9 +1,12 @@
 <template>
+  <!-- No group and no right to place one (round 12 review, Astra must-fix 6): a faint "—", with a mouse or on touch;
+       a "+" there promised an edit the sheet could not offer. -->
+  <span v-if="!groups.length && readonly" class="pills-none" data-test="group-pill-none">—</span>
   <!-- Touch (mobile list plan): the whole cell is one button that lists every group in a bottom sheet, each 48px high:
        its dot, name and state; a group with quality data opens the quality panel on it; managers edit the groups from
        the sheet's foot. The pills are drawn as they are, without hit zones of their own. -->
   <button
-    v-if="coarse"
+    v-else-if="coarse"
     ref="cellRef"
     type="button"
     class="pills pills--touch"
@@ -49,13 +52,13 @@
       v-if="!groups.length"
       type="button"
       class="pill pill--empty"
-      :disabled="readonly"
       :aria-label="t('admin.accounts.table.pillEmptyLabel', { name: account.name })"
       data-test="group-pill-empty"
       :data-groups-opener="account.id"
       @click="emit('edit-groups', $event)"
     >
-      <Icon name="plus" size="xs" />
+      <span class="pill--empty__dash" aria-hidden="true">—</span>
+      <Icon name="plus" size="xs" class="pill--empty__plus" />
     </button>
 
     <template v-for="pill in shownPills" :key="pill.group.id">
@@ -554,22 +557,66 @@ button.gsheet__item {
   font-size: var(--font-size-body);
 }
 .pill--empty {
+  position: relative;
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px dashed var(--color-line-control);
+  border: 0;
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
 }
-.pill--empty:disabled {
-  cursor: default;
+/* The dashed edge is a layer of its own (round 12 review, Astra suggestion 2): it shows and hides by its opacity, as the
+   "+" does; no border colour is animated. */
+.pill--empty::before {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--color-line-control);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+}
+/* The "—" and the "+" share the pill's place: the dash shows instead of the "+" at rest with a mouse (below). */
+.pill--empty > * {
+  grid-area: 1 / 1;
+}
+.pill--empty__dash {
+  color: var(--ink-4);
+  font-size: var(--font-size-small);
+  opacity: 0;
+}
+/* No group and no right to place one: the empty cell's faint "—". */
+.pills-none {
+  color: var(--ink-4);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+/* Round 12 (lane A's count: 60 dashed edges a screen): with a mouse, a row without groups shows a faint "—" at rest;
+   the dashed "+" that adds them shows on the row under the pointer or with keyboard focus in it (Tab reaches it and it
+   shows), the way round 10 shows a user's "Deposit". It keeps its place, so nothing moves; only opacities change. Touch
+   keeps it in view (the sheet's cell above, and this rule needs a fine pointer that hovers). */
+@media (hover: hover) and (pointer: fine) {
+  .pill--empty::before,
+  .pill--empty > * {
+    transition: opacity var(--motion-fast);
+  }
+  tr:not(:hover):not(:focus-within) .pill--empty::before {
+    opacity: 0;
+  }
+  tr:not(:hover):not(:focus-within) .pill--empty__dash {
+    opacity: 1;
+  }
+  tr:not(:hover):not(:focus-within) .pill--empty__plus {
+    opacity: 0;
+  }
 }
 @media (hover: hover) {
-  .pill--empty:hover:not(:disabled) {
-    border-color: var(--color-text-muted);
+  .pill--empty:hover {
     background: var(--color-bg-pill);
     color: var(--color-text-primary);
+  }
+  .pill--empty:hover::before {
+    border-color: var(--color-text-muted);
   }
 }
 </style>

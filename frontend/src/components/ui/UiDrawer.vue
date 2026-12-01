@@ -2,6 +2,9 @@
   <Teleport to="body">
     <div v-if="rendered" class="drawer-host" :class="{ 'is-open': shown, 'is-closing': !shown }" :style="{ zIndex }" :data-metric="shellMetric || undefined">
       <div class="drawer-scrim" @click="close" @wheel.prevent @touchmove.prevent></div>
+      <!-- The panel's shadow, under it on the desktop: the panel is an opaque layer of its own and keeps ClearType on
+           Windows (theme/crisp-text.css §3). It rides the panel's spring. -->
+      <div ref="shade" class="drawer-shade" aria-hidden="true" :style="{ '--drawer-w': `${width}px` }"></div>
       <aside
         ref="panel"
         class="drawer"
@@ -93,6 +96,7 @@ const titleId = `ui-drawer-${useId()}`
 const EXIT_MS = 190
 
 const panel = ref<HTMLElement | null>(null)
+const shade = ref<HTMLElement | null>(null)
 const head = ref<HTMLElement | null>(null)
 const body = ref<HTMLElement | null>(null)
 // A new view (tab) of an open drawer comes in once its content is patched (post flush): see `swapKey`.
@@ -143,6 +147,12 @@ function onKeydown(e: KeyboardEvent) {
 /** How far the desktop panel travels in from the right; a phone's sheet rises its whole height (plus the gap). */
 const DESKTOP_TRAVEL = 16
 const travel = createSpring()
+// The shadow under the panel (desktop) takes the same spring and the same fade, so the two move as one.
+const shadeTravel = createSpring()
+function stopTravel() {
+  travel.cancel()
+  shadeTravel.cancel()
+}
 watch(
   () => props.open,
   async (open, _old, onCleanup) => {
@@ -156,14 +166,14 @@ watch(
     if (stale || !panel.value) return
     const el = panel.value
     if (!motionAllowed()) {
-      travel.cancel()
+      stopTravel()
       shown.value = open
       rendered.value = open
       return
     }
     // A sheet flicked shut by the finger is already on its way out (useSheetDrag): let it go and only drop the scrim.
     if (!open && el.classList.contains('is-dragging')) {
-      travel.cancel()
+      stopTravel()
       shown.value = false
       exitTimer = setTimeout(() => (rendered.value = false), EXIT_MS)
       return
@@ -181,9 +191,11 @@ watch(
     const axis = phone.value ? 'Y' : 'X'
     const away = phone.value ? el.offsetHeight + 24 : DESKTOP_TRAVEL
     el.style.transition = `opacity ${open ? '180ms ease-out' : '140ms ease-in'}`
+    if (shade.value) shade.value.style.transition = el.style.transition
     // The closed style has been laid out (the element was just mounted): the fade starts from it.
     if (open) void el.offsetWidth
     shown.value = open
+    if (shade.value) shadeTravel.move(shade.value, [open ? away : 0], [open ? 0 : away], open ? 'soft' : 'fast', ([v]) => `translate${axis}(${v}px)`)
     travel.move(el, [open ? away : 0], [open ? 0 : away], open ? 'soft' : 'fast', ([v]) => `translate${axis}(${v}px)`, () => {
       if (!props.open) rendered.value = false
     })
@@ -192,7 +204,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  travel.cancel()
+  stopTravel()
   clearTimeout(exitTimer)
 })
 

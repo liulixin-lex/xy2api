@@ -8,7 +8,7 @@
     <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <div v-for="item in summary" :key="item.key" class="rounded-xl bg-gray-50 p-3 dark:bg-dark-700/60">
         <dt class="text-xs text-gray-500 dark:text-dark-400">{{ t('admin.resilience.explain.summary.' + item.key) }}</dt>
-        <dd class="mt-1 wrap-anywhere font-medium text-gray-900 dark:text-white" :data-testid="'resilience-explain-' + item.key">{{ item.value }}</dd>
+        <dd class="mt-1 wrap-anywhere font-medium text-gray-900 dark:text-fg-primary" :data-testid="'resilience-explain-' + item.key">{{ item.value }}</dd>
       </div>
     </dl>
     <div class="overflow-x-auto">

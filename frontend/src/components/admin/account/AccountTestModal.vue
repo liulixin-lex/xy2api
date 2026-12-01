@@ -18,7 +18,7 @@
             <Icon name="play" size="md" class="text-white" :stroke-width="2" />
           </div>
           <div>
-            <div class="font-semibold text-gray-900 dark:text-gray-100">{{ account.name }}</div>
+            <div class="font-semibold text-gray-900 dark:text-fg-primary">{{ account.name }}</div>
             <div class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
               <span
                 class="rounded bg-gray-200 px-1.5 py-0.5 text-[12px] font-medium uppercase dark:bg-dark-500"
@@ -217,7 +217,7 @@
         <button
           v-if="outputLines.length > 0"
           @click="copyOutput"
-          class="absolute right-2 top-2 rounded-lg bg-gray-800/80 p-1.5 text-gray-400 opacity-0 transition-all hover:bg-gray-700 hover:text-white focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+          class="absolute right-2 top-2 rounded-lg bg-gray-800/80 p-1.5 text-gray-400 opacity-0 transition-all hover:bg-gray-700 hover:text-dark-50 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
           :title="copied ? t('common.copied') : t('admin.accounts.copyOutput')"
           :aria-label="copied ? t('common.copied') : t('admin.accounts.copyOutput')"
         >
@@ -341,9 +341,9 @@
             !canStartTest
               ? 'cursor-not-allowed bg-[var(--brand)] text-[var(--on-brand)] opacity-50'
               : status === 'success'
-                ? 'bg-green-500 text-white hover:bg-green-600'
+                ? 'btn-success'
                 : status === 'error'
-                  ? 'bg-orange-500 text-white hover:bg-orange-600'
+                  ? 'btn-warning'
                   : 'bg-[var(--brand)] text-[var(--on-brand)] hover:bg-[color-mix(in_oklab,var(--brand)_86%,var(--surface-base))]'
           ]"
         >

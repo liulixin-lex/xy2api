@@ -35,7 +35,7 @@
           :style="{ '--c': `var(--m-${METRIC_COLOR[m]})` }"
           @click="metric = m"
         >
-          <span class="ad-kpi__lab"><i class="ad-kpi__key"></i><span>{{ metricLabel(m) }}</span><span class="ad-kpi__at num">{{ hoverIndex !== null && view ? view.labels[hoverIndex] : '' }}</span></span>
+          <span class="ad-kpi__lab"><i class="ad-kpi__key kpi__key--tile"><Icon :name="KPI_METRIC_ICON[METRIC_COLOR[m]]" size="xs" :stroke-width="2" /></i><span>{{ metricLabel(m) }}</span><span class="ad-kpi__at num">{{ hoverIndex !== null && view ? view.labels[hoverIndex] : '' }}</span></span>
           <span class="ad-kpi__v t-num2 num"><NumberRoll :value="kpiValue(m)" :kind="HERO_KIND[m]" /></span>
           <span class="ad-kpi__sub num">
             <template v-if="m === 'cost'">
@@ -122,6 +122,7 @@ import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import Icon from '@/components/icons/Icon.vue'
 import NumberRoll from '@/components/ui/NumberRoll.vue'
+import { KPI_METRIC_ICON } from '@/components/ui/types'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import AreaChart from '@/components/viz/AreaChart.vue'
 import Spark from '@/components/viz/Spark.vue'
@@ -388,10 +389,7 @@ const upstream = computed(() => (stats.value?.upstream_endpoints ?? []).map((row
   white-space: nowrap;
 }
 .ad-kpi__key {
-  width: 10px;
-  height: 2px;
   flex: none;
-  background: var(--c);
 }
 .ad-kpi__at {
   margin-left: auto;

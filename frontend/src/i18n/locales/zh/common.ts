@@ -63,6 +63,8 @@ export default {
     no: '否',
     all: '全部',
     selectAll: '全选',
+    /** A long secondary text's mark (TruncatedTextPopover): its length; the text opens in a float. */
+    foldedText: '{n} 字',
     noData: '暂无数据',
     success: '成功',
     error: '错误',

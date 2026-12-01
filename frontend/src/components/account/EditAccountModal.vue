@@ -99,20 +99,20 @@
               :class="[
                 'flex items-center gap-3 rounded-lg border-2 p-3 text-left transition-all',
                 editOpenCodeAccountMode === 'zen'
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20'
+                  ? 'border-(--plat-opencode_go) bg-(--plat-opencode_go-soft)'
                   : 'border-gray-200 hover:border-gray-400 dark:border-dark-600 dark:hover:border-gray-600'
               ]"
             >
               <div
                 :class="[
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                  editOpenCodeAccountMode === 'zen' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-dark-600 dark:text-gray-400'
+                  editOpenCodeAccountMode === 'zen' ? 'bg-(--plat-opencode_go-soft) text-(--plat-opencode_go-ink)' : 'bg-gray-100 text-gray-500 dark:bg-dark-600 dark:text-gray-400'
                 ]"
               >
                 <Icon name="creditCard" size="sm" />
               </div>
               <div>
-                <span class="block text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.accounts.opencodeGo.accountMode.zen') }}</span>
+                <span class="block text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.opencodeGo.accountMode.zen') }}</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.accountMode.zenDesc') }}</span>
               </div>
             </button>
@@ -122,20 +122,20 @@
               :class="[
                 'flex items-center gap-3 rounded-lg border-2 p-3 text-left transition-all',
                 editOpenCodeAccountMode === 'go'
-                  ? 'border-amber-500 bg-amber-50 dark:bg-amber-900/20'
+                  ? 'border-(--plat-opencode_go) bg-(--plat-opencode_go-soft)'
                   : 'border-gray-200 hover:border-gray-400 dark:border-dark-600 dark:hover:border-gray-600'
               ]"
             >
               <div
                 :class="[
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-                  editOpenCodeAccountMode === 'go' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-500 dark:bg-dark-600 dark:text-gray-400'
+                  editOpenCodeAccountMode === 'go' ? 'bg-(--plat-opencode_go-soft) text-(--plat-opencode_go-ink)' : 'bg-gray-100 text-gray-500 dark:bg-dark-600 dark:text-gray-400'
                 ]"
               >
                 <Icon name="bolt" size="sm" />
               </div>
               <div>
-                <span class="block text-sm font-medium text-gray-900 dark:text-white">{{ t('admin.accounts.opencodeGo.accountMode.go') }}</span>
+                <span class="block text-sm font-medium text-gray-900 dark:text-fg-primary">{{ t('admin.accounts.opencodeGo.accountMode.go') }}</span>
                 <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.accountMode.goDesc') }}</span>
               </div>
             </button>
@@ -2299,7 +2299,7 @@
             <label class="input-label text-xs">{{ t('admin.accounts.quotaControl.cacheTTLOverride.target') }}</label>
             <select
               v-model="cacheTTLOverrideTarget"
-              class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-dark-500 dark:bg-dark-700 dark:text-white"
+              class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-dark-500 dark:bg-dark-700 dark:text-fg-primary"
             >
               <option value="5m">{{ t('admin.accounts.quotaControl.cacheTTLOverride.5m') }}</option>
               <option value="1h">{{ t('admin.accounts.quotaControl.cacheTTLOverride.1h') }}</option>
@@ -2776,7 +2776,7 @@
       >
         <div class="flex items-start justify-between gap-4">
           <div>
-            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
+            <h3 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
               {{ t('admin.accounts.opencodeGo.title') }}
             </h3>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -2804,15 +2804,15 @@
           >
             <div class="grid grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.rolling') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.rolling) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.rolling) }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.weekly') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.weekly) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.weekly) }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.monthly') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.monthly) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoWindowSummary(opencodeGoSnapshot.data?.monthly) }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.status') }}</span>
-              <span class="break-words font-medium text-gray-900 dark:text-white">{{ opencodeGoStatusLabel }}</span>
+              <span class="break-words font-medium text-gray-900 dark:text-fg-primary">{{ opencodeGoStatusLabel }}</span>
               <span class="text-gray-500 dark:text-gray-400">{{ t('admin.accounts.opencodeGo.updatedAt') }}</span>
-              <span class="break-words text-gray-900 dark:text-white">{{ opencodeGoFormatDate(opencodeGoSnapshot.fetched_at || opencodeGoSnapshot.last_attempt_at) }}</span>
+              <span class="break-words text-gray-900 dark:text-fg-primary">{{ opencodeGoFormatDate(opencodeGoSnapshot.fetched_at || opencodeGoSnapshot.last_attempt_at) }}</span>
             </div>
             <p
               v-if="opencodeGoSnapshot.last_error"
@@ -2837,7 +2837,7 @@
 
           <div class="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 dark:border-dark-700">
             <div>
-              <label class="text-sm font-medium text-gray-900 dark:text-white">
+              <label class="text-sm font-medium text-gray-900 dark:text-fg-primary">
                 {{ t('admin.accounts.opencodeGo.autoRefresh') }}
               </label>
               <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -3959,14 +3959,14 @@ const codexImageToolOptions = computed<Array<{
     label: t('admin.accounts.openai.codexImageToolInherit'),
     description: t('admin.accounts.openai.codexImageToolInheritDesc'),
     selectedCardClass: 'border-sky-300 bg-sky-50 text-sky-900 shadow-sm ring-1 ring-sky-200 dark:border-sky-700 dark:bg-sky-900/25 dark:text-sky-100 dark:ring-sky-800',
-    selectedDotClass: 'border-sky-500 bg-sky-500 text-white'
+    selectedDotClass: 'border-sky-500 bg-sky-100 text-sky-600 dark:bg-sky-900/30 dark:text-sky-400'
   },
   {
     value: 'enabled',
     label: t('admin.accounts.openai.codexImageToolEnabled'),
     description: t('admin.accounts.openai.codexImageToolEnabledDesc'),
     selectedCardClass: 'border-emerald-300 bg-emerald-50 text-emerald-900 shadow-sm ring-1 ring-emerald-200 dark:border-emerald-700 dark:bg-emerald-900/25 dark:text-emerald-100 dark:ring-emerald-800',
-    selectedDotClass: 'border-emerald-500 bg-emerald-500 text-white'
+    selectedDotClass: 'border-emerald-500 bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
   },
   {
     value: 'disabled',

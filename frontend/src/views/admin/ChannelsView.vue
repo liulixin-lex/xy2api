@@ -719,7 +719,7 @@ interface PlatformSection {
 // ── Table columns ──
 const columns = computed<Column[]>(() => [
   // The description is the name's second line (batch 3: two-line cells); the platforms come from the groups and prices.
-  { key: 'name', label: t('admin.channels.columns.name', 'Name'), sortable: true },
+  { key: 'name', label: t('admin.channels.columns.name', 'Name'), sortable: true, flex: true },
   { key: 'platforms', label: t('admin.channelsDesk.platforms'), sortable: false },
   { key: 'group_count', label: t('admin.channels.columns.groups', 'Groups'), sortable: false, class: 'text-right' },
   { key: 'pricing_count', label: t('admin.channels.columns.pricing', 'Pricing'), sortable: false, class: 'text-right' },

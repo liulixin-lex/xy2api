@@ -659,7 +659,7 @@ onUnmounted(() => {
 .markdown-page-content h1 { margin: 0 0 0.9em; font-size: 28px; }
 .markdown-page-content h2 { margin: 1.8em 0 0.6em; padding-bottom: 0.4em; border-bottom: 1px solid var(--line); font-size: 21px; }
 .markdown-page-content h3 { margin: 1.5em 0 0.5em; font-size: 17px; }
-.markdown-page-content h4 { margin: 1.3em 0 0.4em; font-size: 15px; }
+.markdown-page-content h4 { margin: 1.3em 0 0.4em; font-size: 15px; letter-spacing: 0; }
 .markdown-page-content p { margin: 0 0 1em; }
 .markdown-page-content ul { margin: 0 0 1em; padding-left: 1.4em; list-style: disc; }
 .markdown-page-content ol { margin: 0 0 1em; padding-left: 1.4em; list-style: decimal; }

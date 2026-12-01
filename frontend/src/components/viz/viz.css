@@ -51,7 +51,7 @@
   font-size: var(--fs-axis, 11px);
   font-feature-settings: 'tnum' 1, 'lnum' 1;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
+  letter-spacing: 0;
   fill: var(--ink-3);
 }
 .xy-axis-label.is-covered {
@@ -244,7 +244,7 @@
   stroke-width: 1.4;
 }
 .xy-endlabel__name {
-  font: 600 12px/1 var(--font-ui);
+  font: var(--fw-strong) 12px/1 var(--font-ui);
   fill: var(--ink-1);
 }
 .xy-endlabel__val {

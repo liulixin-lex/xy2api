@@ -93,7 +93,7 @@
 /* ---------- context row (recedes) ---------- */
 .dash-ctx {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 28px; min-height: 44px; padding: 10px var(--cell-pad-x);
-  border-top: 1px solid var(--line); font-size: var(--fs-small); color: var(--ink-3); background: var(--surface-raised);
+  border-top: 1px solid var(--line); font-size: var(--fs-small); color: var(--ink-3); background: var(--surface-sunk, var(--surface-raised));
 }
 .dash-ctx__grp { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .dash-ctx__grp > span { white-space: nowrap; }

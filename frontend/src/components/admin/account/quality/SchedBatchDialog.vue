@@ -1,6 +1,6 @@
 <template>
   <BaseDialog :show="phase === 'confirm'" :title="actionName" width="narrow" @close="close">
-    <p class="text-sm text-gray-900 dark:text-gray-100">
+    <p class="text-sm text-gray-900 dark:text-fg-primary">
       <span class="sq-text-3">{{ t('admin.schedQuality.col.account') }}</span>
       <span class="sq-num ml-2 font-medium">{{ accounts.length }}</span>
     </p>

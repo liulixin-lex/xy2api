@@ -195,7 +195,7 @@ const editingPlan = ref<SubscriptionPlan | null>(null)
 const deletingPlanId = ref<number | null>(null)
 
 const planColumns = computed((): Column[] => [
-  { key: 'name', label: t('payment.admin.planName') },
+  { key: 'name', label: t('payment.admin.planName'), flex: true },
   { key: 'group_id', label: t('payment.admin.group') },
   { key: 'price', label: t('payment.admin.price'), class: 'text-right' },
   { key: 'validity_days', label: t('payment.admin.validity') },

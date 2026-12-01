@@ -73,7 +73,7 @@
       <div v-if="form.provider_key === 'easypay'" class="space-y-3 rounded-lg border border-gray-100 p-3 dark:border-dark-700">
         <div class="flex items-center justify-between gap-3">
           <div>
-            <h5 class="text-sm font-medium text-gray-900 dark:text-white">
+            <h5 class="text-sm font-medium text-gray-900 dark:text-fg-primary">
               {{ t('admin.settings.payment.easypayCustomMethods') }}
             </h5>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -117,7 +117,7 @@
       <!-- Config fields -->
       <div class="border-t border-gray-200 pt-4 dark:border-dark-700">
         <div class="mb-3 flex items-center gap-2">
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-white">
+          <h4 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
             {{ t('admin.settings.payment.providerConfig') }}
           </h4>
           <HelpTooltip v-if="paymentGuide" trigger="click" width-class="w-80">
@@ -132,13 +132,13 @@
               </button>
             </template>
             <div class="space-y-3">
-              <p class="font-medium text-white">{{ paymentGuide.summary }}</p>
+              <p class="font-medium text-dark-50">{{ paymentGuide.summary }}</p>
               <div
                 v-for="item in paymentGuide.items"
                 :key="item.title"
                 class="space-y-1.5 border-t border-white/10 pt-2 first:border-t-0 first:pt-0"
               >
-                <p class="font-medium text-white">{{ item.title }}</p>
+                <p class="font-medium text-dark-50">{{ item.title }}</p>
                 <p><span class="text-gray-300">{{ t('admin.settings.payment.guideOpenLabel') }}</span>{{ item.open }}</p>
                 <p><span class="text-gray-300">{{ t('admin.settings.payment.guideCallLabel') }}</span>{{ item.call }}</p>
                 <p><span class="text-gray-300">{{ t('admin.settings.payment.guideFallbackLabel') }}</span>{{ item.fallback }}</p>
@@ -254,7 +254,7 @@
       </div>
       <div v-if="limitableTypes.length" class="border-t border-gray-200 pt-4 dark:border-dark-700">
         <button type="button" @click="limitsExpanded = !limitsExpanded" class="flex w-full items-center justify-between">
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-white">
+          <h4 class="text-sm font-semibold text-gray-900 dark:text-fg-primary">
             {{ t('admin.settings.payment.limitsTitle') }}
           </h4>
           <svg :class="['h-4 w-4 text-gray-400 transition-transform', limitsExpanded && 'rotate-180']" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>

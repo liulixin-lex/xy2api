@@ -186,11 +186,8 @@
                 />
               </div>
             </template>
-            <!-- Round 10: each row's repeated names go into the header, over the values they name (first token, errors,
-                 cache; the concurrency; today's four figures), the column's name above them. -->
-            <template #header-sq_recent="{ column }">
-              <span class="ahead" data-test="recent-head"><span class="ahead__t">{{ column.label }}</span><span class="ahead__k ahead__k--recent"><span v-for="dim in RECENT_DIMS" :key="dim">{{ t(`admin.accounts.table.dimsShort.${dim}`) }}</span></span></span>
-            </template>
+            <!-- Recent status: the column's name alone; each row writes its three short names beside their values (round
+                 12, back to v0.7.0's three lines). -->
             <template #cell-sq_recent="{ row }">
               <!-- Only OpenAI accounts are counted: any other shows one "—" that says so (mobile list plan, copy). -->
               <div class="acell">
@@ -532,7 +529,6 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatListDateTime, formatRelativeTime } from '@/utils/format'
 import { formatRate } from '@/utils/formatters'
 import { accountColumnLayout } from '@/components/admin/account/table/accountColumns'
-import { RECENT_DIMS } from '@/components/admin/account/table/accountRecent'
 import { lastUsedAge } from '@/components/admin/account/table/accountTime'
 import { rateBandClass } from '@/utils/rateTier'
 import { proxyExpiryBadgeClass, proxyExpiryLabelKey } from '@/utils/proxyExpiry'
@@ -596,7 +592,7 @@ const { phone, coarse, desktop } = useTableViewport()
 /** The row's actions are only "⋯" (its menu starting with "edit"): a phone, or touch below 1024px (round 10, 980t). */
 const menuOnly = computed(() => phone.value || (coarse.value && !desktop.value))
 /** The row height the table windows on before it measures (the --row-height of the page's CSS). */
-const rowEstimate = computed(() => (phone.value ? 78 : 60))
+const rowEstimate = computed(() => (phone.value ? 78 : 68))
 const toggleableColumnKeys = computed(() => toggleableColumns.value.map((column) => column.key))
 const columnVisibility = useColumnVisibility({
   keys: toggleableColumnKeys,
@@ -1758,11 +1754,13 @@ onUnmounted(() => cancelModalPrefetch?.())
 .accounts-layout {
   --table-stick-top: calc(var(--bar-stick-top) + var(--bar-h) + 8px);
 }
-/* From 768px a row is 60px (round 10: 56 to 64): two lines of values and 6px at least above and below them; a cell
-   with more (a third row of group pills) makes its row taller. A phone keeps the taller touch row (#96). */
+/* From 768px a row is 68px (round 12): the tallest content every page has, the recent status's three 18px lines (54px)
+   and the capacity's usage windows (55px), with 6px above and below and the row's 1px line; a name on two lines with its
+   platform (53px) fits too. A cell with more (a third row of group pills) makes its row taller. A phone keeps the
+   taller touch row (#96). */
 @media (min-width: 768px) {
   .accounts-layout {
-    --row-height: 60px;
+    --row-height: 68px;
   }
 }
 .accounts-layout .accounts-pagination {
@@ -1778,22 +1776,17 @@ onUnmounted(() => cancelModalPrefetch?.())
   top: var(--table-stick-top);
 }
 /* Stuck: the header takes the solid paper and fills the 8px of air up to the bar, so passing rows never show there.
-   The fill is each header cell's own strip above it (a table cell in collapsed borders paints no box-shadow). */
+   The fill is each header cell's own outline, clipped to the 9px above it (a table cell in collapsed borders paints no
+   box-shadow). Not a positioned ::before: on Windows the strip became a layer of its own that took the labels after it,
+   and their text lost ClearType (round 12 B, batch 3); the outline is painted with the cell, in its layer. */
 .accounts-layout :deep(thead.is-head-stuck .sticky-header-cell) {
   background-color: var(--dt-solid);
+  outline: 9px solid var(--surface-base);
+  outline-offset: 0;
+  clip-path: inset(-9px 0 0 0);
 }
-.accounts-layout :deep(thead.is-head-stuck .sticky-header-cell)::before {
-  position: absolute;
-  right: 0;
-  bottom: 100%;
-  left: 0;
-  height: 9px;
-  background: var(--dt-solid);
-  content: '';
-  pointer-events: none;
-}
-/* The accounts table only (prototype): fixed 78px rows, 40px header, the column widths above; other table pages keep
-   the shared table's own spacing. */
+/* The accounts table only (prototype): rows at least --row-height, 40px header, the column widths of accountColumns.ts;
+   other table pages keep the shared table's own spacing. */
 .account-table :deep(.table-wrapper) {
   --select-col-width: var(--acc-w-select, 36px);
 }
@@ -1840,11 +1833,10 @@ onUnmounted(() => cancelModalPrefetch?.())
   vertical-align: middle;
   white-space: nowrap;
 }
-/* The recent cell's focus ring goes on its column's cell, in the side padding (24px in the compact widths, 36px in the
-   roomy ones): the 72/84px content has no room for it and .acell clips outside it. Without :has the cell's own ring
-   stays (cut at the sides). */
+/* The recent cell's focus ring goes on its column's cell, in the 10px side padding: the content fills the rest and
+   .acell clips outside it. Without :has the cell's own ring stays (cut at the sides). */
 /* Scrolled to (Tab, scrollIntoView), the cell keeps its column cell's top and bottom padding in view, where that ring
-   is drawn: (row height 77 − three lines 58) / 2 ≈ 10px. */
+   is drawn: (row height 67 − three lines 54) / 2 ≈ 7px, and the ring's 2px with room to spare. */
 .account-table :deep(td.acol-sq_recent .recent:not(.recent--card)) {
   scroll-margin-top: 10px;
   scroll-margin-bottom: 10px;
@@ -1959,7 +1951,7 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(th.acol-notes) { --acc-w: var(--acc-w-notes); }
 
 /* Round 10: a column's name over the names of its values (each row writes only the values, in their colours, at fixed
-   places): the recent status's three, the capacity's concurrency, and today's four in two lines, over their values. */
+   places): the capacity's concurrency, and today's four in two lines, over their values. */
 .ahead {
   display: inline-flex;
   flex-direction: column;
@@ -1971,14 +1963,6 @@ onUnmounted(() => cancelModalPrefetch?.())
 }
 .ahead__k {
   color: var(--ink-3);
-}
-.ahead__k--recent {
-  display: grid;
-  grid-template-columns: repeat(3, 34px);
-  column-gap: 6px;
-}
-.ahead__k--recent > span {
-  text-align: right;
 }
 .ahead--grid {
   display: grid;

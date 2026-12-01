@@ -73,11 +73,11 @@ describe('no amber, no yellow (round 11, C3)', () => {
     for (const s of ramp(accents, 'orange').filter((x) => x.step <= 300)) expect(s.H, `orange-${s.step}`).toBeLessThanOrEqual(60)
   })
 
-  it('gives the rate bands and the generic categories no amber (the platforms keep their identity colours)', () => {
+  it('gives the rate bands, the generic categories and the platforms no amber (round 12 review: OpenCode Go is lime now)', () => {
     const light = category.slice(category.indexOf(':root {'), category.indexOf(':root.dark {'))
     const dark = category.slice(category.indexOf(':root.dark {'))
     for (const block of [light, dark]) {
-      for (const m of block.matchAll(/(--(?:tier|cat)-\d(?:-ink)?): (#[0-9a-f]{6});/g)) {
+      for (const m of block.matchAll(/(--(?:tier-\d|cat-\d|plat-[a-z_]+)(?:-ink)?): (#[0-9a-f]{6});/g)) {
         const [, C, H] = hexOklch(m[2])
         expect(amberish(C, H), m[1]).toBe(false)
       }

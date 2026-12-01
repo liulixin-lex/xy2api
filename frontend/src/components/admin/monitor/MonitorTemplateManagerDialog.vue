@@ -57,7 +57,7 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <span class="font-medium text-gray-900 dark:text-white">{{ tpl.name }}</span>
+              <span class="font-medium text-gray-900 dark:text-fg-primary">{{ tpl.name }}</span>
               <span
                 class="ld-tag"
               >

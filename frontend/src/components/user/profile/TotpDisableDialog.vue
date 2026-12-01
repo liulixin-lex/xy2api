@@ -1,75 +1,79 @@
 <template>
   <Teleport to="body">
     <div class="modal-overlay" @click.self="$emit('close')" ref="rootRef" :style="{ zIndex: layer.zIndex.value, outline: 'none' }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown.tab="layer.trapTab">
-        <div class="modal-content max-w-md pf-modal" @click.stop>
-          <!-- Header -->
-          <div class="pf-modal__head">
-            <h3 :id="titleId" class="modal-title">
-              {{ t('profile.totp.disableTitle') }}
-            </h3>
-            <p class="pf-text pf-modal__lead">
-              {{ t('profile.totp.disableWarning') }}
-            </p>
-          </div>
+        <!-- The panel is a solid layer of its own; its shadow is drawn by the sibling (see BaseDialog, theme/crisp-text.css §3) -->
+        <div class="modal-frame max-w-md">
+          <div class="modal-shade" aria-hidden="true"></div>
+          <div class="modal-content max-w-md pf-modal" @click.stop>
+            <!-- Header -->
+            <div class="pf-modal__head">
+              <h3 :id="titleId" class="modal-title">
+                {{ t('profile.totp.disableTitle') }}
+              </h3>
+              <p class="pf-text pf-modal__lead">
+                {{ t('profile.totp.disableWarning') }}
+              </p>
+            </div>
 
-          <!-- Loading verification method -->
-          <div v-if="methodLoading" class="flex items-center justify-center py-8">
-            <div class="set-spin"></div>
-          </div>
+            <!-- Loading verification method -->
+            <div v-if="methodLoading" class="flex items-center justify-center py-8">
+              <div class="set-spin"></div>
+            </div>
 
-          <form v-else @submit.prevent="handleDisable" class="space-y-4">
-            <!-- Email verification -->
-            <div v-if="verificationMethod === 'email'">
-              <label class="input-label">{{ t('profile.totp.emailCode') }}</label>
-              <div class="flex gap-2">
+            <form v-else @submit.prevent="handleDisable" class="space-y-4">
+              <!-- Email verification -->
+              <div v-if="verificationMethod === 'email'">
+                <label class="input-label">{{ t('profile.totp.emailCode') }}</label>
+                <div class="flex gap-2">
+                  <input
+                    v-model="form.emailCode"
+                    type="text"
+                    maxlength="6"
+                    inputmode="numeric"
+                    class="input flex-1"
+                    :placeholder="t('profile.totp.enterEmailCode')"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-secondary whitespace-nowrap"
+                    :disabled="sendingCode || codeCooldown > 0"
+                    @click="handleSendCode"
+                  >
+                    {{ codeCooldown > 0 ? `${codeCooldown}s` : (sendingCode ? t('common.sending') : t('profile.totp.sendCode')) }}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Password verification -->
+              <div v-else>
+                <label for="password" class="input-label">
+                  {{ t('profile.currentPassword') }}
+                </label>
                 <input
-                  v-model="form.emailCode"
-                  type="text"
-                  maxlength="6"
-                  inputmode="numeric"
-                  class="input flex-1"
-                  :placeholder="t('profile.totp.enterEmailCode')"
+                  id="password"
+                  v-model="form.password"
+                  type="password"
+                  autocomplete="current-password"
+                  class="input"
+                  :placeholder="t('profile.totp.enterPassword')"
                 />
+              </div>
+
+              <!-- Actions -->
+              <div class="flex justify-end gap-3 pt-4">
+                <button type="button" class="btn btn-secondary" @click="$emit('close')">
+                  {{ t('common.cancel') }}
+                </button>
                 <button
-                  type="button"
-                  class="btn btn-secondary whitespace-nowrap"
-                  :disabled="sendingCode || codeCooldown > 0"
-                  @click="handleSendCode"
+                  type="submit"
+                  class="btn btn-danger"
+                  :disabled="loading || !canSubmit"
                 >
-                  {{ codeCooldown > 0 ? `${codeCooldown}s` : (sendingCode ? t('common.sending') : t('profile.totp.sendCode')) }}
+                  {{ loading ? t('common.processing') : t('profile.totp.confirmDisable') }}
                 </button>
               </div>
-            </div>
-
-            <!-- Password verification -->
-            <div v-else>
-              <label for="password" class="input-label">
-                {{ t('profile.currentPassword') }}
-              </label>
-              <input
-                id="password"
-                v-model="form.password"
-                type="password"
-                autocomplete="current-password"
-                class="input"
-                :placeholder="t('profile.totp.enterPassword')"
-              />
-            </div>
-
-            <!-- Actions -->
-            <div class="flex justify-end gap-3 pt-4">
-              <button type="button" class="btn btn-secondary" @click="$emit('close')">
-                {{ t('common.cancel') }}
-              </button>
-              <button
-                type="submit"
-                class="btn btn-danger"
-                :disabled="loading || !canSubmit"
-              >
-                {{ loading ? t('common.processing') : t('profile.totp.confirmDisable') }}
-              </button>
-            </div>
-          </form>
+            </form>
+          </div>
         </div>
     </div>
   </Teleport>

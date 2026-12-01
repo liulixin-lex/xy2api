@@ -34,9 +34,9 @@
   --backdrop: var(--palette-backdrop);
   --mark-display: block;
 
-  /* KPI 带：未选中格是比纸低半档的实色，选中格就是纸 */
-  --band-bg: var(--surface-raised);
-  --band-bg-hover: color-mix(in oklab, var(--surface-raised) 50%, var(--surface-base));
+  /* KPI 带：未选中格是比纸低半档、退后的实色（--surface-sunk：浅色同 --surface-raised，深色比纸暗——第十二轮 A），选中格就是纸 */
+  --band-bg: var(--surface-sunk, var(--surface-raised));
+  --band-bg-hover: color-mix(in oklab, var(--surface-sunk, var(--surface-raised)) 50%, var(--surface-base));
   --band-edge: none;
 }
 :root[data-material="halo"][data-theme="dark"] {
@@ -69,14 +69,14 @@
 
 /* ---------------------------------------------------------------------
    3. 字体 sage-type
-   主数字 Inter Tight（字距 −0.045em、等宽数字、字重 540）；标题 Inter Tight 半粗；
-   界面 Geist；标签和小数字 Geist Mono；英文强调词 Instrument Serif 斜体（每屏一处：品牌名里的 AI）。
+   主数字 Inter Tight（字距 −0.045em、等宽数字、字重 540）；标题用系统字体（第十二轮 B）；
+   界面用系统字体栈（第十二轮 B，见 core.css --font-system）；标签和小数字 Geist Mono；英文强调词 Instrument Serif 斜体（每屏一处：品牌名里的 AI）。
    中文一律落到系统 PingFang SC，标题半粗，中文不做斜体。
    --------------------------------------------------------------------- */
 :root[data-type="sage-type"] {
-  --font-ui: "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-ui: var(--font-system);
   --font-num: "Inter Tight", "Geist", -apple-system, var(--cjk), system-ui, sans-serif;
-  --font-display: "Inter Tight", "Geist", -apple-system, BlinkMacSystemFont, var(--cjk), system-ui, sans-serif;
+  --font-display: var(--font-system);
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, var(--cjk), monospace;
   --font-accent: "Instrument Serif", Georgia, var(--cjk), serif;
   --accent-style: italic;
@@ -86,7 +86,7 @@
   --hero-unit-scale: .5;
   --track-hero: -0.045em;
   --track-title: -0.015em;
-  --track-mono: -0.01em;
+  --track-mono: 0;  /* small figures share containers with Chinese words (round 12 B, review item 8) */
 }
 /* 次要大数字字距跟着收紧一点，和主数字同一种声音 */
 :root[data-type="sage-type"] .t-num2 { letter-spacing: -0.03em; }

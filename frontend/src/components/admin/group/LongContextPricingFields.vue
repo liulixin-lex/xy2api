@@ -9,8 +9,8 @@
           type="button"
           class="min-w-24 rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
           :class="scope === option.value
-            ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-600 dark:text-white'
-            : 'text-gray-500 hover:text-gray-800 dark:text-dark-300 dark:hover:text-white'"
+            ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-600 dark:text-fg-primary'
+            : 'text-gray-500 hover:text-gray-800 dark:text-dark-300 dark:hover:text-fg-primary'"
           :aria-pressed="scope === option.value"
           @click="emit('update:scope', option.value)"
         >
@@ -46,7 +46,7 @@
           v-model="query"
           type="text"
           role="combobox"
-          class="min-w-40 flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 outline-none placeholder:text-(--ink-placeholder) focus:ring-0 dark:text-white"
+          class="min-w-40 flex-1 border-0 bg-transparent p-0 text-sm text-gray-900 outline-none placeholder:text-(--ink-placeholder) focus:ring-0 dark:text-fg-primary"
           :placeholder="models.length === 0 ? t('admin.groups.modelPricing.longContextModelsPlaceholder') : ''"
           :aria-expanded="dropdownOpen"
           autocomplete="off"

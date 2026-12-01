@@ -528,7 +528,7 @@ async function waitForServiceRestart() {
    action bar at the bottom (the app's floating glass). */
 .setup-main { flex: 1 0 auto; display: grid; justify-items: center; padding: 8px var(--pub-pad) 0; }
 .setup-col { width: 100%; max-width: 720px; min-width: 0; }
-.setup-title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; }
+.setup-title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-bold); line-height: 1.35; letter-spacing: .02em; }
 .setup-lede { margin: 6px 0 0; font-size: var(--fs-ui); line-height: 1.6; color: var(--ink-3); overflow-wrap: anywhere; }
 
 .setup-steps { list-style: none; margin: 28px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -544,7 +544,7 @@ async function waitForServiceRestart() {
 .setup-paper__body { padding: 32px clamp(20px, 4vw, 40px) 36px; }
 .setup-step-body { display: grid; gap: 20px; }
 .setup-head { margin-bottom: 4px; }
-.setup-h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: var(--fw-strong); letter-spacing: .02em; line-height: 1.4; }
+.setup-h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: var(--fw-bold); letter-spacing: .02em; line-height: 1.4; }
 .setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
 .setup-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; position: relative; }
 .setup-row::before, .setup-row::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: var(--sp-fade-h, var(--line)); }

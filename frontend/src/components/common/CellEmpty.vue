@@ -21,8 +21,9 @@ defineProps<{ reason?: string }>()
 </script>
 
 <style scoped>
+/* The faintest ink (round 12, lane A: a page of empty cells read as noise in the third ink). */
 .cell-empty {
-  color: var(--color-text-muted);
+  color: var(--ink-4);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
 }

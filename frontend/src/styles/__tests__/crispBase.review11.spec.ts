@@ -69,12 +69,13 @@ describe('crisp base (round 11, C2)', () => {
     for (const l of L['--paper-shadow'].split(/,(?![^(]*\))/)) expect(alpha(l.trim())).toBeLessThanOrEqual(0.12)
   })
 
-  it('gives the paper a liquid rim (round 11, C3): light from above, so the top edge is the faintest in light and the brightest in dark', () => {
+  it('gives the paper a liquid rim (round 11, C3): light from above, so the top edge is the faintest in light and the brightest in dark; no sheen (round 12, A)', () => {
     expect(alpha(L['--paper-edge-top'])).toBeLessThan(alpha(L['--paper-edge-side']))
     expect(alpha(L['--paper-edge-side'])).toBeLessThan(alpha(L['--paper-edge-bottom']))
     expect(alpha(L['--paper-edge-bottom'])).toBeLessThanOrEqual(0.12)
     expect(alpha(D['--paper-edge-top'])).toBeGreaterThan(alpha(D['--paper-edge-side']))
-    expect(D['--paper-sheen']).toMatch(/^linear-gradient\(180deg/)
+    // Round 12 (A): the dark sheen (2.8% white over the paper's top 140px) lifted that band by +.022 lightness: a grey film. Gone.
+    expect(D['--paper-sheen']).toBe('none')
     expect(L['--paper-sheen']).toBe('none')
   })
 
@@ -111,7 +112,8 @@ describe('crisp base (round 11, C2)', () => {
     for (const n of ['--tier-2', '--cat-1', '--plat-gemini']) {
       const [lw, la] = own(catLight[`${n}-soft`]), [dw, da] = own(catDark[`${n}-soft`])
       expect(oklch(comp(catLight[n], parseFloat(catLight['--sel-mix']) / 100, '#ffffff'))[0], n).toBeLessThan(oklch(comp(lw, la, '#ffffff'))[0] - 0.008)
-      expect(oklch(comp(catDark[n], parseFloat(catDark['--sel-mix']) / 100, D['--surface-base']))[0], n).toBeGreaterThan(oklch(comp(dw, da, D['--surface-base']))[0] + 0.02)
+      // round 12 (A, B): the dark paper is darker and the washes quieter; the chosen one still reads a clear step brighter (its ring carries the rest)
+      expect(oklch(comp(catDark[n], parseFloat(catDark['--sel-mix']) / 100, D['--surface-base']))[0], n).toBeGreaterThan(oklch(comp(dw, da, D['--surface-base']))[0] + 0.012)
     }
   })
 

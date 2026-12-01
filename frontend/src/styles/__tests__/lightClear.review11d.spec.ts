@@ -77,10 +77,10 @@ describe('light, bright, clear washes (round 11, C4)', () => {
     expect(C, n).toBeLessThanOrEqual(0.06)
     expect(L, n).toBeLessThanOrEqual(0.36)
     // near its own hue, but steered clear of the muddy zones a dark tint falls into: no olive (greens lean cool), no brown
-    // (oranges lean coral-red); OpenCode Go's amber is a platform identity and keeps its hue
+    // (oranges lean coral-red); no exemption since the round-12 review (OpenCode Go is lime, its wash leans green)
     expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(25)
     expect(H > 95 && H < 150, `${n} olive ${H}`).toBe(false)
-    if (n !== 'plat-opencode_go') expect(H > 40 && H < 90, `${n} brown ${H}`).toBe(false)
+    expect(H > 40 && H < 90, `${n} brown ${H}`).toBe(false)
   })
 })
 
@@ -160,16 +160,23 @@ describe('a cleaner frame (round 11, C4: 「界面最好干净一些」)', () =>
     expect(alpha(light['--line'])).toBeLessThanOrEqual(0.08)
     expect(alpha(light['--line-strong'])).toBeLessThanOrEqual(0.13)
     expect(alpha(light['--paper-line'])).toBeLessThanOrEqual(0.06)
-    expect(alpha(dark['--line'])).toBeLessThanOrEqual(0.07)
-    expect(alpha(dark['--line-strong'])).toBeLessThanOrEqual(0.12)
+    // Round 12 (A): the dark grounds went down a step (paper L .207), so the same alpha reads fainter; half a step up keeps
+    // the paper edge clear (≈1.2:1) without a heavy rule (≤ 1.45:1)
+    expect(alpha(dark['--line'])).toBeLessThanOrEqual(0.085)
+    expect(alpha(dark['--line-strong'])).toBeLessThanOrEqual(0.14)
     const [r, g, b] = light['--line-rgb'].split(',').map(Number)
     expect(b - r).toBeGreaterThanOrEqual(30) // a cool slate, not a neutral grey
     expect(b).toBeGreaterThan(g)
   })
 
-  it('gives the paper one faint shadow at most', () => {
-    for (const t of [light, dark]) expect(t['--paper-shadow'].split(/,(?![^(]*\))/)).toHaveLength(1)
-    expect(alpha(light['--paper-shadow'])).toBeLessThanOrEqual(0.1)
+  it('gives the paper faint shadows only: in light a 1–2px close one under the edge and one faint spread (round 12, A2)', () => {
+    // round 12 (A2): upstream sub2api's crisp card shadow (0 1px 3px / 0 1px 2px at 4–6%) is what made its cards read
+    // clean; ours keeps a close 1px layer under the paper's edge and one faint spread, each 8% or less
+    expect(dark['--paper-shadow'].split(/,(?![^(]*\))/)).toHaveLength(1)
+    const layers = light['--paper-shadow'].split(/,(?![^(]*\))/).map((l) => l.trim())
+    expect(layers.length).toBeLessThanOrEqual(2)
+    for (const l of layers) expect(alpha(l)).toBeLessThanOrEqual(0.08)
+    expect(Number(/^0 (\d+)px (\d+)px/.exec(layers[0])![2])).toBeLessThanOrEqual(3)
   })
 
   it('keeps the page wash quiet: the mint and sky fields sit within a hair of the page ground', () => {

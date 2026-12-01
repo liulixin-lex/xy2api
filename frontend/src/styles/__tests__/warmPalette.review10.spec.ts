@@ -70,12 +70,14 @@ const isAmberOrYellow = (h: string) => {
 }
 
 describe.each(Object.entries(themes))('%s theme', (name, css) => {
-  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .016 in light, .02 in dark): no beige, no brown', () => {
+  it('the neutrals are cool (hue 230–290 wherever they carry colour, chroma at most .016 in light, .026 in dark): no beige, no brown', () => {
     // Round 11 (C2) replaces round 10's warm neutrals (hue 45–90): the reference look is white on a faint cool grey;
     // C3 gives the dark theme the cool charcoal of reference three (chroma about .015 at hue 262).
     for (const t of [...SURFACES, ...INKS]) {
       const [, C, H] = oklch(hex(css, t))
-      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.02 : 0.016)
+      // round 12 (A2): the dark steps lean a touch toward upstream sub2api's slate (its dark-950 / 900 carry chroma .04);
+      // .026 keeps them a clean blue-black, never its deep navy
+      expect(C, t).toBeLessThanOrEqual(name === 'dark' ? 0.026 : 0.016)
       if (C >= 0.003) {
         expect(H, t).toBeGreaterThanOrEqual(230)
         expect(H, t).toBeLessThanOrEqual(290)
@@ -167,15 +169,19 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
 })
 
 describe('dark theme', () => {
-  it('is the cool charcoal of reference three (round 11, C3), with ink-3 at 7:1 or more on the paper', () => {
-    // reference three: page oklch(.209 .015 267), card about .245–.257 at .02; round 10's warm charcoal read as brown
+  it('is a clean blue-black (round 12, A), with ink-3 at 7:1 or more on the paper', () => {
+    // round 11's charcoal (page .205, paper .246, sheet .305) sat in the mid greys; round 12 lowers the black point the way
+    // Primer (#0d1117 / #151b23) and shadcn (.145 / .205) do, a touch of blue, steps by lightness only
     const [L, C] = oklch(hex(themes.dark, '--surface-recessed'))
-    expect(L).toBeGreaterThanOrEqual(0.19)
-    expect(L).toBeLessThanOrEqual(0.22)
-    expect(C).toBeGreaterThanOrEqual(0.008)
+    expect(L).toBeGreaterThanOrEqual(0.15)
+    expect(L).toBeLessThanOrEqual(0.19)
+    expect(C).toBeGreaterThanOrEqual(0.012)
+    const ladder = ['--surface-recessed', '--surface-sunk', '--surface-base', '--surface-raised', '--surface-elevated'].map((t) => oklch(hex(themes.dark, t))[0])
+    for (let i = 1; i < ladder.length; i++) expect(ladder[i]).toBeGreaterThan(ladder[i - 1])
+    expect(ladder[4]).toBeLessThanOrEqual(0.26)
     for (const t of SURFACES) {
       const [, c, h] = oklch(hex(themes.dark, t))
-      expect(c, t).toBeLessThanOrEqual(0.02)
+      expect(c, t).toBeLessThanOrEqual(0.026)
       expect(h, t).toBeGreaterThanOrEqual(245)
       expect(h, t).toBeLessThanOrEqual(275)
     }
@@ -188,7 +194,7 @@ describe('light theme (round 11, C2)', () => {
     expect(hex(themes.light, '--surface-base').toLowerCase()).toBe('#ffffff')
     const [L, C, H] = oklch(hex(themes.light, '--surface-recessed'))
     expect(L).toBeGreaterThanOrEqual(0.965)
-    expect(L).toBeLessThanOrEqual(0.98)
+    expect(L).toBeLessThanOrEqual(0.986) // round 12 (A2): upstream sub2api's gray-50 page is L .985
     expect(C).toBeLessThanOrEqual(0.008)
     expect(H).toBeGreaterThanOrEqual(230)
     expect(H).toBeLessThanOrEqual(270)
