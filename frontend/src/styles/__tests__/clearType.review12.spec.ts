@@ -69,23 +69,70 @@ describe('type that Windows draws crisply (round 12, B)', () => {
     expect(typeset['--track-title']).toBe('0')
   })
 
-  it('keeps the desktop shell free of layers that cost the page its ClearType', () => {
-    const crisp = strip(read('styles/theme/crisp-text.css'))
-    const index = strip(read('styles/theme/index.css'))
-    // loaded last in the theme layer, so it wins over the material layers' selectors
-    expect(index.trim().split('\n').at(-1)).toMatch(/crisp-text\.css/)
-    // the frosted top bars: no backdrop-filter at rest or stuck on the desktop shell
-    expect(crisp).toMatch(/@media \(min-width: 821px\) \{\s*:root\[data-material\] \{ --bar-bg: var\(--surface-base\); --bar-rest-filter: none; \}/)
-    expect(crisp).toMatch(/\.bars\.is-stuck :is\(\.cbar, \.tbar\) \{[^}]*backdrop-filter: none;/)
-    // the fixed backdrop in the dark theme, the sidebar and its scroller, dialogs and drawers
-    expect(crisp).toMatch(/:root\[data-theme="dark"\] \.app-bg \{ display: none; \}/)
+  /* Batch 2, also measured on Windows (the compositor's own per-layer reason, cc's lcd_text_disallowed_reason):
+     a layer keeps ClearType only if its background colour is opaque and every text run in it lies inside a rect known to
+     be opaque; a rounded background counts only its inner rect (rounded corners inset all round) and a border shrinks
+     it too, so full-width blocks fell out of it. An outer shadow or ring inside the layer did the same. Hence square
+     opaque panels, rounded by clip-path, ringed inside, their shadow on a sibling. */
+  const crisp = strip(read('styles/theme/crisp-text.css'))
+
+  it('loads the ClearType layer last in the theme layer, so it wins over the material layers', () => {
+    expect(strip(read('styles/theme/index.css')).trim().split('\n').at(-1)).toMatch(/crisp-text\.css/)
+  })
+
+  it('paints the ambient wash on the root, fixed to the viewport, and drops the fixed backdrop layer', () => {
+    expect(crisp).toMatch(/:root\[data-fx~="space"\] \.app-bg \{ display: none; \}/)
+    const root = /:root\[data-fx~="space"\] \{\s*background:([^}]*)\}/.exec(crisp)![1]
+    expect(root).toMatch(/var\(--sp-wash\) fixed/)
+    expect(root).toMatch(/var\(--wash-mint\)[\s\S]*fixed/)
+    expect(root).toMatch(/var\(--wash-sky\)[\s\S]*fixed/)
+    expect(root.trim().endsWith('var(--sp-air);') || root.trim().endsWith('var(--sp-air)')).toBe(true)
+  })
+
+  it('makes the sticky bars opaque acrylic: no filter, a square fill rounded by clip-path, an inner ring, the ground behind', () => {
+    const bars = crisp.slice(crisp.indexOf('@media (min-width: 821px)'), crisp.indexOf('/* 1.') > 0 ? crisp.indexOf('/* 1.') : undefined)
+    expect(bars).toMatch(/--bar-rest-filter: none;/)
+    expect(bars).toMatch(/\.bars \{\s*background: var\(--sp-wash\)[^;]*, var\(--sp-air\);/)
+    const bar = /:root\[data-material\] \.bars\.is-stuck :is\(\.cbar, \.tbar\) \{([^}]*)\}/.exec(bars)![1]
+    expect(bar).toMatch(/border: 0;/)
+    expect(bar).toMatch(/border-radius: 0;/)
+    expect(bar).toMatch(/clip-path: inset\(0 round var\(--bar-radius\)\);/)
+    expect(bar).toMatch(/backdrop-filter: none;/)
+    expect(bar).toMatch(/box-shadow: inset 0 0 0 1px var\(--bar-border\)/)
+    expect(bar).not.toMatch(/rgba\([^)]*\)\s*0\s+\d+px\s+\d+px(?!\s*inset)/)
+  })
+
+  it('gives dialogs and drawers an opaque panel layer of their own, their shadow on a sibling', () => {
+    for (const panel of ['.modal-content', '.drawer']) {
+      const body = new RegExp(`:root\\[data-material\\] \\${panel} \\{([^}]*)\\}`).exec(crisp)![1]
+      expect(body).toMatch(/background-color: var\(--surface-elevated\);/)
+      expect(body).toMatch(/border-radius: 0;/)
+      expect(body).toMatch(/clip-path: inset\(0 round var\(--r-(dialog|struct)\)\);/)
+      expect(body).toMatch(/box-shadow: inset 0 0 0 1px/)
+      expect(body).toMatch(/backdrop-filter: none;/)
+    }
+    expect(crisp).toMatch(/:where\(\.modal-overlay\) \.modal-content \{ transform: translateZ\(0\); \}/)
+    expect(crisp).toMatch(/\.drawer-host\.is-open \.drawer \{ transform: translateZ\(0\); \}/)
+    expect(crisp).toMatch(/\.modal-shade \{\s*display: block;[^}]*box-shadow: var\(--drawer-shadow\);/)
+    expect(crisp).toMatch(/\.drawer-shade \{\s*display: block;[^}]*box-shadow: var\(--drawer-shadow\);/)
+    expect(crisp).toMatch(/\.modal-enter-from \.modal-shade \{ transform: translate3d\(0, 8px, 0\) scale\(0\.98\); opacity: 0; \}/)
+    expect(read('components/common/BaseDialog.vue')).toMatch(/<div :class="\['modal-frame'[^>]*>\s*<div class="modal-shade" aria-hidden="true"><\/div>/)
+    expect(read('components/ui/UiDrawer.vue')).toMatch(/class="drawer-shade"/)
+  })
+
+  it('keeps the sidebar solid, the hover lift flat and the segmented thumb out of will-change', () => {
     expect(crisp).toMatch(/\.sidebar__panel \{ background: var\(--shell-side, var\(--surface-recessed\)\); \}/)
     expect(crisp).toMatch(/:root:not\(\.sidebar-sliding\) \.sidebar__nav \{ background:/)
-    expect(crisp).toMatch(/:is\(\.modal-content, \.drawer\) \{\s*background-color: var\(--surface-elevated\);\s*-webkit-backdrop-filter: none;\s*backdrop-filter: none;/)
-    // the hover lift is a flat move: no 3D layer for as long as the pointer rests on a card
     expect(crisp).toMatch(/\[data-hover-float\]:hover \{ transform: translate\(0, var\(--float-lift\)\); \}/)
-    // the segmented control's thumb is composited only while it moves
     const thumb = /\.seg__thumb \{([^}]*)\}/.exec(strip(read('styles/theme/kit.css')))![1]
     expect(thumb).not.toMatch(/will-change/)
+  })
+
+  it('sets interface text in the system stack, as upstream sub2api and v0.6.15 did; numbers keep Inter Tight', () => {
+    const core = tokens(read('styles/theme/core.css'))
+    expect(core['--font-system']).toBe('system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, var(--cjk)')
+    expect(tokens(read('styles/theme/fx-typeset.css'))['--tp-word']).toBe('var(--font-system)')
+    expect(tokens(read('styles/theme/fx-typeset.css'))['--font-display']).toBe('var(--font-system)')
+    expect(tokens(read('styles/theme/fx-typeset.css'))['--tp-num']).toMatch(/^"Inter Tight"/)
   })
 })
