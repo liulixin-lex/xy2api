@@ -478,6 +478,12 @@ function moreTip(): TipCard {
   .pill__text:hover:not(:disabled) {
     background: var(--color-bg-pill-hover);
   }
+  /* A platform pill deepens its own wash under the pointer (review 13 #2: the neutral hover step is opaque and drew a
+     grey block over the platform's tint, under the dot too) */
+  .pill[data-pf] .pill__dot:hover,
+  .pill[data-pf] .pill__text:hover:not(:disabled) {
+    background: var(--pf-sel);
+  }
 }
 .pill--nodot .pill__text {
   padding: 0;

@@ -45,6 +45,7 @@ import userChannelsAPI, { type UserAvailableChannel } from '@/api/channels'
 import userGroupsAPI from '@/api/groups'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
+import { platformLabel } from '@/utils/platformColors'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -68,7 +69,8 @@ const columnLabels = computed(() => ({
 /**
  * 搜索过滤：
  * - 命中渠道名/描述 → 整个渠道（所有 platforms）都保留
- * - 否则按 platform/group/model 维度在 sections 里过滤，保留有匹配的 section
+ * - 否则按 platform/group/model 维度在 sections 里过滤，保留有匹配的 section；平台按页面上写的显示名
+ *   （platformLabel，如「Command Code」）和平台标识（command_code）都能搜到，不分大小写（第十三轮审查 #4）
  * - 所有 sections 都不匹配时，渠道本身被过滤掉
  */
 const filteredChannels = computed(() => {
@@ -82,6 +84,7 @@ const filteredChannels = computed(() => {
       const matchingSections = ch.platforms.filter(
         (p) =>
           p.platform.toLowerCase().includes(q) ||
+          platformLabel(p.platform).toLowerCase().includes(q) ||
           p.groups.some((g) => g.name.toLowerCase().includes(q)) ||
           p.supported_models.some((m) => m.name.toLowerCase().includes(q)),
       )
