@@ -63,6 +63,8 @@ export default {
     no: 'No',
     all: 'All',
     selectAll: 'Select all',
+    /** A long secondary text's mark (TruncatedTextPopover): its length; the text opens in a float. */
+    foldedText: '{n} chars',
     noData: 'No data',
     success: 'Success',
     error: 'Error',

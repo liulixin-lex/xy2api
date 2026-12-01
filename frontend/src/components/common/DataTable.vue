@@ -1548,6 +1548,18 @@ defineExpose({
 </style>
 
 <style>
+/* Round 12 review (Astra must-fix 1): a frozen column's two-line cell (.ld-c: a code or name over its id and notes) has
+   the identity cell's cap from 768px, 40% of the visible width, its text wrapping at any character. Without it a long
+   note without a break made the frozen promo-code column as wide as the note (1573px of a 1626px view at 1920): the
+   columns between it and the frozen actions never came into view. Unscoped and as light as one class, so a page's own
+   narrower cap (a name at 11em, a user at 280px; a scoped class weighs two) and a capped block (.cd-wrap) keep theirs. */
+@media (min-width: 768px) {
+  :where(.table-wrapper .sticky-col) .ld-c:where(:not(.cd-wrap)) {
+    max-width: calc(var(--dt-view-w, 100vw) * 0.4);
+    overflow-wrap: anywhere;
+  }
+}
+
 /* The frozen columns' edge shade per theme (round 10 strengths: light .1, dark .34 of the theme's shade colour). Unscoped
    so the dark value is a whole selector, a class stronger than the light one. */
 .table-wrapper {

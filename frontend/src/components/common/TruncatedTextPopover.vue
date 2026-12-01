@@ -14,13 +14,11 @@
     @blur="close"
     @click="onClick"
     @keydown="onKeydown"
-  ><span class="ttp__text">{{ shown }}</span><Icon
-      v-if="folded"
-      name="infoCircle"
+  ><span v-if="!folded" class="ttp__text">{{ text }}</span><span v-else class="ttp__fold" aria-hidden="true" data-test="ttp-fold"><Icon
+      name="document"
       size="xs"
       class="ttp__more"
-      aria-hidden="true"
-    /><span ref="probeRef" class="ttp__probe" aria-hidden="true"></span><Teleport to="body">
+    /><span class="ttp__count">{{ foldLabel }}</span></span><span ref="probeRef" class="ttp__probe" aria-hidden="true"></span><Teleport to="body">
       <div
         v-if="popoverStyle"
         data-test="truncated-text-popover"
@@ -33,19 +31,21 @@
 
 <script setup lang="ts">
 /*
- * Secondary text in a fixed number of lines (the caller's line-clamp-N class) with no "…": the text is split into whole
- * segments (lines and sentences) and as many as fit in those lines show; the rest is folded away whole, and the full
- * text opens in a float (a small info mark says something is folded). Without `enabled` there is no float, so nothing
- * folds: the whole text shows. One root element, always laid out, so the caller's classes land on the text and its width
- * can always be measured.
+ * Secondary text in a fixed number of lines (the caller's line-clamp-N class), shown whole or not at all (round 12
+ * review, Astra must-fix 5: the owner's rule, no cut and no partial start either). A text that fits those lines shows
+ * whole; a longer one shows none of itself, only a small text mark with its length (the document icon and "412 字"),
+ * and the full text opens in a float. Until round 12 the first sentences that fit showed, the rest folded away: a
+ * partial start of the text. Without `enabled` there is no float and nothing folds: the whole text shows. One root
+ * element, always laid out, so the caller's classes land on it and its width can always be measured.
  *
  * The float: a mouse opens it on hover and closes it on leave; keyboard focus opens it, Enter or Space toggles it; a tap
  * (or a click) opens it — never closes it, so a touch's compatibility mouse and focus events cannot undo the tap; a press
- * elsewhere, Escape, a scroll or blur close it.
+ * elsewhere, Escape, blur or a scroll that takes the mark out of sight close it (a scroll that keeps it in sight moves
+ * the float along).
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { foldSegments } from './truncatedText'
 
 const props = withDefaults(defineProps<{
   text: string
@@ -59,13 +59,23 @@ const VIEWPORT_MARGIN = 8
 const rootRef = ref<HTMLElement | null>(null)
 const probeRef = ref<HTMLElement | null>(null)
 const popoverStyle = ref<Record<string, string> | null>(null)
-/** How many of the text's segments show; the rest are folded. */
-const segments = computed(() => foldSegments(props.text))
-const count = ref(Number.POSITIVE_INFINITY)
-const folded = computed(() => props.enabled && count.value < segments.value.length)
-const shown = computed(() => segments.value.slice(0, count.value).join('').replace(/\s+$/, ''))
+/** Whether the whole text fits the caller's lines; a text that does not shows only the mark. */
+const fits = ref(true)
+const folded = computed(() => props.enabled && !fits.value)
+// The mark's words ("412 字"): a host app without vue-i18n (a test) gets the bare count.
+const i18n = (() => {
+  try {
+    return useI18n()
+  } catch {
+    return null
+  }
+})()
+const foldLabel = computed(() => {
+  const n = Array.from(props.text.trim()).length
+  return i18n ? i18n.t('common.foldedText', { n }) : String(n)
+})
 
-/** The caller's line budget: line-clamp-N on the root; none = every segment shows. */
+/** The caller's line budget: line-clamp-N on the root; none = the whole text shows. */
 function lineBudget(el: HTMLElement): number {
   const m = /(?:^|\s)line-clamp-(\d+)(?:\s|$)/.exec(el.className)
   return m ? Number(m[1]) : Number.POSITIVE_INFINITY
@@ -73,17 +83,16 @@ function lineBudget(el: HTMLElement): number {
 
 let lastWidth = -1
 /**
- * Measures in the hidden probe (same width and type as the text) how many whole segments fit in the line budget,
- * leaving room for the info mark when something is folded. A root with no width (an ancestor hidden) keeps what it
- * had: there is nothing to measure, and showing everything until the next look would only flicker.
+ * Measures the whole text in the hidden probe (same width and type as the text) against the line budget. A root with no
+ * width (an ancestor hidden) keeps what it had: there is nothing to measure, and switching until the next look would
+ * only flicker.
  */
 function fit(force = false) {
   const el = rootRef.value
   const probe = probeRef.value
-  const segs = segments.value
   if (!el || !probe) return
   if (!props.enabled) {
-    count.value = segs.length
+    fits.value = true
     return
   }
   const width = el.clientWidth
@@ -93,20 +102,12 @@ function fit(force = false) {
   const lines = lineBudget(el)
   const lineHeight = parseFloat(getComputedStyle(el).lineHeight)
   if (!Number.isFinite(lines) || !(lineHeight > 0)) {
-    count.value = segs.length
+    fits.value = true
     return
   }
-  const max = lines * lineHeight + 1
-  const mark = document.createElement('span')
-  mark.className = 'ttp__mark-room'
-  let k = segs.length
-  for (; k >= 0; k--) {
-    probe.textContent = segs.slice(0, k).join('').replace(/\s+$/, '')
-    if (k < segs.length) probe.appendChild(mark)
-    if (probe.getBoundingClientRect().height <= max) break
-  }
+  probe.textContent = props.text.replace(/\s+$/, '')
+  fits.value = probe.getBoundingClientRect().height <= lines * lineHeight + 1
   probe.textContent = ''
-  count.value = Math.max(0, k)
 }
 
 let observer: ResizeObserver | null = null
@@ -120,9 +121,8 @@ onMounted(() => {
 })
 watch(() => [props.text, props.enabled], () => void nextTick(() => fit(true)))
 
-function open() {
-  const el = rootRef.value
-  if (!el || !folded.value || popoverStyle.value) return
+/** Places the float by its anchor, on the side with more room. */
+function place(el: HTMLElement) {
   const rect = el.getBoundingClientRect()
   // 放在空间更大的一侧，高度不超过这一侧，避免超长说明顶出屏幕
   const spaceAbove = rect.top - POPOVER_GAP - VIEWPORT_MARGIN
@@ -136,7 +136,13 @@ function open() {
     style.maxHeight = `${Math.max(0, spaceBelow)}px`
   }
   popoverStyle.value = style
-  window.addEventListener('scroll', close, true)
+}
+
+function open() {
+  const el = rootRef.value
+  if (!el || !folded.value || popoverStyle.value) return
+  place(el)
+  window.addEventListener('scroll', onScroll, true)
   document.addEventListener('pointerdown', onPressElsewhere, true)
   document.addEventListener('keydown', onEscape, true)
 }
@@ -144,9 +150,28 @@ function open() {
 function close() {
   if (!popoverStyle.value) return
   popoverStyle.value = null
-  window.removeEventListener('scroll', close, true)
+  window.removeEventListener('scroll', onScroll, true)
   document.removeEventListener('pointerdown', onPressElsewhere, true)
   document.removeEventListener('keydown', onEscape, true)
+}
+
+/**
+ * A scroll moves the float along while its anchor stays in sight and closes it once the anchor is out of sight (scrolled
+ * away or under a frozen column). Keyboard focus scrolls a mark beyond a table's edge into view; that scroll used to
+ * close the float it had just opened, so Tab never showed a long note at 1440 or 1920.
+ */
+function onScroll() {
+  const el = rootRef.value
+  if (el && inSight(el)) place(el)
+  else close()
+}
+function inSight(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect()
+  const x = rect.left + rect.width / 2
+  const y = rect.top + rect.height / 2
+  if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false
+  const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null
+  return !!hit && el.contains(hit)
 }
 
 function onPressElsewhere(event: PointerEvent) {
@@ -195,7 +220,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-/* The caller's line-clamp only sets the budget: nothing is cut with "…" here, whole segments fold instead. */
+/* The caller's line-clamp only sets the budget: nothing is cut with "…" here; a longer text shows only its mark. */
 .ttp {
   position: relative;
   display: block;
@@ -211,13 +236,25 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
   border-radius: var(--r-ctl);
 }
+/* The mark: the text's own ink (a red error stays red), small, on one line. */
+.ttp__fold {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  font-size: var(--fs-micro);
+  line-height: 18px;
+  white-space: nowrap;
+}
 .ttp__more {
   display: inline-block;
   width: 12px;
   height: 12px;
-  margin-left: 4px;
-  vertical-align: -2px;
-  color: var(--ink-3);
+  flex: none;
+}
+.ttp__count {
+  font-variant-numeric: tabular-nums;
 }
 .ttp__probe {
   position: absolute;
@@ -226,11 +263,6 @@ onBeforeUnmount(() => {
   right: 0;
   visibility: hidden;
   pointer-events: none;
-}
-.ttp__probe :deep(.ttp__mark-room) {
-  display: inline-block;
-  width: 16px;
-  height: 1px;
 }
 /* The float: the prototype's tip (ink on the inverse), above dropdown panels. */
 .ttp-pop {
