@@ -181,6 +181,10 @@ const updatedLabel = computed(() => {
 .ubal--none {
   border-bottom-color: transparent;
 }
+/* Round 12 (lane A): no balance is the faintest ink, as every empty "—". */
+.ubal.ubal--none {
+  color: var(--ink-4);
+}
 .ubal--neg {
   color: var(--err-ink);
 }

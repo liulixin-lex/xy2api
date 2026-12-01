@@ -55,7 +55,8 @@
       :data-groups-opener="account.id"
       @click="emit('edit-groups', $event)"
     >
-      <Icon name="plus" size="xs" />
+      <span class="pill--empty__dash" aria-hidden="true">—</span>
+      <Icon name="plus" size="xs" class="pill--empty__plus" />
     </button>
 
     <template v-for="pill in shownPills" :key="pill.group.id">
@@ -564,6 +565,44 @@ button.gsheet__item {
 }
 .pill--empty:disabled {
   cursor: default;
+}
+/* The "—" and the "+" share the pill's place: the dash shows instead of the "+" at rest with a mouse (below) and
+   always where the groups cannot be changed. */
+.pill--empty > * {
+  grid-area: 1 / 1;
+}
+.pill--empty__dash {
+  color: var(--ink-4);
+  font-size: var(--font-size-small);
+  opacity: 0;
+}
+.pill--empty:disabled {
+  border-color: transparent;
+}
+.pill--empty:disabled .pill--empty__dash {
+  opacity: 1;
+}
+.pill--empty:disabled .pill--empty__plus {
+  opacity: 0;
+}
+/* Round 12 (lane A's count: 60 dashed edges a screen): with a mouse, a row without groups shows a faint "—" at rest;
+   the dashed "+" that adds them shows on the row under the pointer or with keyboard focus in it (Tab reaches it and it
+   shows), the way round 10 shows a user's "Deposit". It keeps its place, so nothing moves. Touch keeps it in view
+   (the sheet's cell above, and this rule needs a fine pointer that hovers). */
+@media (hover: hover) and (pointer: fine) {
+  .pill--empty,
+  .pill--empty > * {
+    transition: opacity var(--motion-fast), border-color var(--motion-fast);
+  }
+  tr:not(:hover):not(:focus-within) .pill--empty {
+    border-color: transparent;
+  }
+  tr:not(:hover):not(:focus-within) .pill--empty__dash {
+    opacity: 1;
+  }
+  tr:not(:hover):not(:focus-within) .pill--empty__plus {
+    opacity: 0;
+  }
 }
 @media (hover: hover) {
   .pill--empty:hover:not(:disabled) {

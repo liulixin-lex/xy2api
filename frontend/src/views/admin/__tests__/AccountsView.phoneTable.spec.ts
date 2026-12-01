@@ -151,7 +151,11 @@ describe('AccountsView on a phone (mobile list plan)', () => {
     expect(empty.querySelector('.sr-only')!.textContent).toBe('admin.accounts.table.recent.openaiOnly')
     // Not a tab stop (Opus review, suggestion 6).
     expect(empty.hasAttribute('tabindex')).toBe(false)
-    expect(row(1).querySelector('td.acol-sq_recent [data-test="account-recent"]')).not.toBeNull()
+    // An OpenAI account without recent data (round 12): the same one faint "—", without a reason (it is counted, it has
+    // nothing in the window).
+    const openaiEmpty = row(1).querySelector('td.acol-sq_recent [data-test="cell-empty"]')!
+    expect(openaiEmpty.textContent).toBe('—')
+    expect(openaiEmpty.querySelector('.sr-only')).toBeNull()
     wrapper.unmount()
   })
 

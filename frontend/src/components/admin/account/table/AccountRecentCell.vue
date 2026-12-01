@@ -1,5 +1,6 @@
 <template>
-  <div class="recent sq-focus" :tabindex="quality ? 0 : undefined" :data-stop="quality ? '' : undefined" data-test="account-recent" v-tip="tipCard" @click="showTipNow($event.currentTarget)">
+  <span v-if="empty" class="recent-empty" data-test="cell-empty">—</span>
+  <div v-else class="recent sq-focus" :tabindex="quality ? 0 : undefined" :data-stop="quality ? '' : undefined" data-test="account-recent" v-tip="tipCard" @click="showTipNow($event.currentTarget)">
     <template v-for="line in lines" :key="line.dim">
       <span class="recent__k">{{ line.label }}</span>
       <span class="recent__v num" :class="line.tone ? `recent__v--${line.tone}` : 'recent__v--na'" :data-dim="line.dim">
@@ -53,6 +54,14 @@ const lines = computed(() => {
   })
 })
 
+/**
+ * No first token, error rate or cache at all (no summary, or one without samples): the cell is one faint "—", the
+ * empty cell's (CellEmpty's look, written in place: a component more in every row was the row budget's, round 10 T9;
+ * round 12: three labelled dashes a row were most of a screen's "—"); a value or two keep the three lines, the missing
+ * one a faint "—".
+ */
+const empty = computed(() => lines.value.every((line) => !line.tone && line.text === '—'))
+
 /** The window and the four rows; no tip without quality data. */
 function tipCard(): TipCard | '' {
   const quality = props.quality
@@ -86,6 +95,12 @@ function tipCard(): TipCard | '' {
 }
 .recent[tabindex] {
   cursor: pointer;
+}
+/* As CellEmpty: one "—" in the faintest ink. */
+.recent-empty {
+  color: var(--ink-4);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
 }
 @media (hover: hover) {
   .recent[tabindex]:hover {

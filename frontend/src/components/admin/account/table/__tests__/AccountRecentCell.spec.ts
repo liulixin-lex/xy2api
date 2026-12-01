@@ -132,7 +132,9 @@ describe('AccountRecentCell', () => {
     expect(rowsOf(quality({ cache: { ratio: 0.2, turns: 20 } }))[3]).toEqual(['admin.accounts.table.recent.cacheTurns', '20%', json('turns', { n: 20 })])
     expect(cells(quality({ cache: { ratio: 0.2, turns: 19 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['num', 'recent__v--critical'] })
     expect(cells(quality({ cache: { ratio: 0.2, turns: 20 } }))[2]).toEqual({ dim: 'cache', text: '20%', cls: ['num', 'recent__v--critical'] })
-    expect(cells(null).map((cell) => [cell.text, cell.cls])).toEqual([['—', ['num', 'recent__v--na']], ['—', ['num', 'recent__v--na']], ['—', ['num', 'recent__v--na']]])
+    // A value missing beside others: its line stays, a faint "—" (no data at all is one "—", tested below).
+    const noCache = quality({ cache: { ratio: null, turns: 0 } })
+    expect(cells(noCache)[2]).toEqual({ dim: 'cache', text: '—', cls: ['num', 'recent__v--na'] })
   })
 
   // The backend says when a reset shortened the window; the browser's clock no longer decides. Local HH:MM only, even
@@ -147,7 +149,8 @@ describe('AccountRecentCell', () => {
     expect(title(quality({ recent_since: new Date(2026, 10, 19, 21, 7).toISOString() }))).toBe(json('recentSince', { time: '21:07' }))
     const resetJustNow = { ...quality(), reset_at: new Date(2026, 10, 20, 0, 4).toISOString() } as Quality
     expect(title(resetJustNow)).toBe('admin.accounts.table.tip.recentTitle')
-    expect(title(null)).toBe('')
+    // No quality data: the cell is the empty cell's "—", with no card.
+    expect(mountCell(null).find('.recent').exists()).toBe(false)
   })
 
   // The tip opens from the keyboard too: the cell takes focus when it has a tip, and the tip describes it (v-tip).
@@ -242,6 +245,28 @@ describe('AccountRecentCell', () => {
 
   // English "Errors"/"Cache" (34/36px) leave no room in the 76px column: the table cell has short labels, the tip the
   // full ones.
+  // Round 12 (lane A's count: 60 "—" a screen on the accounts page, three a row from this cell): an account with no
+  // value at all shows one faint "—", as any empty cell, and nothing to focus; one value is enough for the three lines.
+  it('is one faint "—" without any value, and three lines as soon as one value is there', () => {
+    const none = quality({ first_output: { n: 0, timeouts: 0, p50_ms: null }, slow_10s: { n: 0, slow: 0, timeouts: 0 }, error: { n: 0, short: true, red: false, rate: null, failed: 0 }, cache: { ratio: null, turns: 0 } })
+    for (const q of [null, none]) {
+      const cell = mountCell(q)
+      expect(cell.find('.recent').exists()).toBe(false)
+      expect(cell.get('[data-test="cell-empty"]').text()).toBe('—')
+      expect(cell.findAll('[tabindex]')).toHaveLength(0)
+    }
+    const oneValue = quality({ first_output: { n: 0, timeouts: 0, p50_ms: null }, error: { n: 0, short: true, red: false, rate: null, failed: 0 }, cache: { ratio: 0.93, turns: 29 } })
+    expect(cells(oneValue).map((cell) => cell.text)).toEqual(['—', '—', '93%'])
+    expect(cells(oneValue).map((cell) => cell.cls[1])).toEqual(['recent__v--na', 'recent__v--na', 'recent__v--good'])
+    // The empty cell's dash is the faintest ink (CellEmpty), as a missing value's (recent__v--na).
+    const read = (file: string) => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
+    const emptyFile = '../../../../common/CellEmpty.vue'
+    expect(read(emptyFile)).toMatch(/\.cell-empty \{\s*color: var\(--ink-4\);/)
+    const cellFile = '../AccountRecentCell.vue'
+    expect(read(cellFile)).toMatch(/\.recent__v--na \{\s*color: var\(--ink-4\);/)
+    expect(read(cellFile)).toMatch(/\.recent-empty \{\s*color: var\(--ink-4\);/)
+  })
+
   // Round 12: three lines of name and value, as v0.7.0 drew them; the column's header carries only its own name.
   it('lays the three lines out as name and right-aligned value, and the header has no names of its own', () => {
     const file = '../AccountRecentCell.vue'
