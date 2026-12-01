@@ -84,7 +84,7 @@ const reveal = (event: MouseEvent) => {
 .account-name__main {
   color: var(--ink-1);
   font-size: var(--fs-ui);
-  font-weight: var(--fw-strong, 600);
+  font-weight: var(--fw-strong, 500);
   line-height: 18px;
   overflow-wrap: anywhere;
 }

@@ -168,7 +168,9 @@
 }
 
 :root {
-  --cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  /* 中文：macOS 苹方；Windows 微软雅黑 UI（系统界面用的那一版，字形与微软雅黑相同、行高更紧）。
+     第十二轮 B：微软雅黑只有细、常规、粗三档，见下面的字重政策 */
+  --cjk: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 
   /* 字号阶梯（不变量：主数字 40–44 / 500 / 等宽；次要数字 22–24 或 12–13） */
   --fs-hero: 42px;
@@ -179,9 +181,14 @@
   --fs-micro: 12px;
   --fs-axis: 11px;
 
+  /* 字重政策（第十二轮 B，负责人 12-01「字看着加粗了」）：Windows 的微软雅黑没有中粗，Chrome 取最近的一档：
+     500 是常规体，600 是粗体（Windows + Chrome 158 实测 540 仍是常规、560 起是粗体），13–14px 的粗体又重又糊。
+     所以 16px 以下的字最多 500（--fw-strong），强调靠墨色、字号和位置；
+     600 只给 16px 以上的标题、正文里的 <strong>（--fw-bold）和拉丁数字。macOS 的苹方有中粗，500 仍比常规体醒目。 */
   --fw-ui: 400;
   --fw-medium: 500;
-  --fw-strong: 600;     /* 全站最重；不变量：不用 800 */
+  --fw-strong: 500;     /* 16px 以下的强调：名字、格标题、读数主值 */
+  --fw-bold: 600;       /* 全站最重，只给 16px 以上的标题和正文里的 <strong>；不变量：不用 800 */
   --fw-hero: 500;
 
   --lh-ui: 1.45;
@@ -220,12 +227,13 @@
    --------------------------------------------------------------------- */
 /* The app keeps the browser's 16px root size: its pages size everything in rem, and the prototype's 13px root would
    shrink them all. Text the new components set sizes itself from --fs-*. */
+/* -webkit-font-smoothing 只在 macOS 起作用：antialiased 关掉系统给浅字加的描粗，深色上的浅字不发胖（Windows 不受影响）。
+   不写 text-rendering: optimizeLegibility：它只开字距调整和连字（Chrome 本来就开），对中文没有作用。 */
 html {
   font-family: var(--font-ui);
   letter-spacing: var(--track-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
   font-feature-settings: "cv11" 1, "ss01" 0;
 }
 
@@ -273,7 +281,7 @@ html {
 .t-display {
   font-family: var(--font-display);
   font-size: var(--fs-title);
-  font-weight: var(--fw-strong);
+  font-weight: var(--fw-bold);
   letter-spacing: var(--track-title);
   line-height: 1.2;
 }

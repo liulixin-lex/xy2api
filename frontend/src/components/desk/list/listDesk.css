@@ -140,7 +140,7 @@
   overflow-wrap: anywhere;
 }
 .ld-c__p--strong {
-  font-weight: var(--fw-strong); /* a name or a main figure: 600 (批6 令牌契约) */
+  font-weight: var(--fw-strong); /* a name or a main figure: 500 below 16px (round 12 B weight policy, core.css) */
 }
 .ld-c__s {
   color: var(--ink-3);

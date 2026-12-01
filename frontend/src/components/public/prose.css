@@ -3,13 +3,13 @@
    recessed surface, tables and rules as hairlines. Colours only through the theme's tokens. */
 .pub-prose { max-width: 68ch; font-size: 15px; line-height: 1.85; color: var(--ink-1); overflow-wrap: anywhere; letter-spacing: .01em; }
 .pub-prose > :first-child { margin-top: 0; }
-.pub-prose :is(h1, h2, h3, h4) { font-family: var(--font-display); color: var(--ink-1); letter-spacing: .02em; line-height: 1.4; font-weight: var(--fw-strong); }
+.pub-prose :is(h1, h2, h3, h4) { font-family: var(--font-display); color: var(--ink-1); letter-spacing: .02em; line-height: 1.4; font-weight: var(--fw-bold); }
 .pub-prose h1 { font-size: 24px; margin: 2.2em 0 .8em; }
 .pub-prose h2 { font-size: 18px; margin: 2.2em 0 .7em; }
 .pub-prose h3 { font-size: 15px; margin: 1.9em 0 .5em; }
 .pub-prose h4 { font-size: 14px; margin: 1.6em 0 .4em; color: var(--ink-2); }
 .pub-prose p { margin: 0 0 1.1em; color: var(--ink-2); }
-.pub-prose strong { color: var(--ink-1); font-weight: var(--fw-strong); }
+.pub-prose strong { color: var(--ink-1); font-weight: var(--fw-bold); }
 .pub-prose a { color: var(--ink-1); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .pub-prose a:hover { text-decoration-color: currentColor; }
 .pub-prose :is(ul, ol) { margin: 0 0 1.1em; padding-left: 1.4em; color: var(--ink-2); }

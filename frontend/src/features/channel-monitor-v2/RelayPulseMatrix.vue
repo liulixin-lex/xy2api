@@ -547,7 +547,7 @@ function formatBucketRange(value: string) {
 }
 .pulse-tooltip-title {
   margin-bottom: 0.2rem;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--ink-1);
 }
 .pulse-cell:hover .pulse-tooltip,
@@ -583,7 +583,7 @@ function formatBucketRange(value: string) {
 }
 .matrix-floating-tooltip-title {
   margin-bottom: 0.2rem;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
   color: var(--ink-1);
 }
 

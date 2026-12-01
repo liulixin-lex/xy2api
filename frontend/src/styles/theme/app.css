@@ -100,13 +100,13 @@
 /* ---------------------------------------------------------------------
    The control bar: the title's description tip, the menu button, the refresh cluster
    --------------------------------------------------------------------- */
-.cbar__title { font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-strong); }
+.cbar__title { font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-bold); }
 /* Too narrow for the title beside the tools (AppHeader's last fit step): the whole title on a row of its own under the
    bars, wrapping if it must. Stuck, the top fog reaches down behind it so scrolled content never runs through it. */
 .bars.has-title-row { flex-wrap: wrap; row-gap: 8px; }
 .bars__title {
   order: 3; flex: 1 0 100%; margin: 0; padding: 0 6px; min-width: 0;
-  font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-strong); line-height: 1.35;
+  font-family: var(--font-display); font-size: var(--fs-title); font-weight: var(--fw-bold); line-height: 1.35;
   color: var(--ink-1); overflow-wrap: anywhere;
 }
 .bars__title[tabindex]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-ctl); }

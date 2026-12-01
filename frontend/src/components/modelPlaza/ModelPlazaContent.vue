@@ -144,7 +144,7 @@ const filteredGroups = computed(() => {
 .plaza { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
 .plaza__head { display: grid; gap: 6px; padding-top: 8px; min-width: 0; margin-bottom: -4px; }
 .plaza__title-row { display: flex; align-items: center; gap: 10px; }
-.plaza__title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); }
+.plaza__title { margin: 0; font-family: var(--font-display); font-size: 28px; font-weight: var(--fw-bold); line-height: 1.35; letter-spacing: .02em; color: var(--ink-1); }
 /* The admin's note under the heading: body text in the secondary ink at a reading measure, its own paragraphs' margins
    kept inside (pub-prose), none above the first or under the last. */
 .plaza__lead { max-width: 78ch; font-size: var(--fs-ui); color: var(--ink-2); }

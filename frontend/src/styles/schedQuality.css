@@ -146,7 +146,7 @@
 }
 .sq-tip__title {
   min-width: 0;
-  font-weight: 600;
+  font-weight: var(--fw-strong);
 }
 .sq-tip__chip {
   display: inline-flex;

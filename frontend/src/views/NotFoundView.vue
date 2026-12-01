@@ -67,7 +67,7 @@ function goBack(): void {
   font-family: var(--font-accent); font-style: italic; font-weight: 400; letter-spacing: -0.02em; font-synthesis: none;
   font-size: 1.08em; padding: 0 .02em;
 }
-.nf-title { margin: 28px 0 0; font-family: var(--font-display); font-size: 24px; font-weight: var(--fw-strong); line-height: 1.35; letter-spacing: .02em; }
+.nf-title { margin: 28px 0 0; font-family: var(--font-display); font-size: 24px; font-weight: var(--fw-bold); line-height: 1.35; letter-spacing: .02em; }
 .nf-line { margin: 10px 0 0; max-width: 32em; font-size: 15px; line-height: 1.7; color: var(--ink-2); }
 .nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
 .nf-btn.btn { min-height: 44px; padding: 0 22px; font-size: 14px; gap: 8px; }
