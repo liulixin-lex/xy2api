@@ -136,6 +136,20 @@ describe('RelayPulseMatrix', () => {
     expect(cells[1].classes().some((c) => c.startsWith('health-score'))).toBe(true)
     expect(cells[2].classes()).toContain('health-unknown')
 
+    // Round 16 (the owner: "the colours can take gradients and smooth transitions"): a cell with data carries its own
+    // colour and its neighbours' as --health tokens, so its two ends can shade toward them; an edge with no neighbour,
+    // or an empty one, keeps the cell's own colour; an empty slot carries none (it is a recessed well)
+    const tone = (i: number, name: string) => (cells[i].element as HTMLElement).style.getPropertyValue(name)
+    const own0 = tone(0, '--c'), own1 = tone(1, '--c')
+    expect(own0).toMatch(/^var\(--health-score?\d+\)$|^var\(--health-\d+\)$/)
+    expect(own1).toMatch(/^var\(--health-\d+\)$/)
+    expect(tone(0, '--c-prev'), 'the first cell has no left neighbour').toBe(own0)
+    expect(tone(0, '--c-next'), 'the first cell shades toward the second').toBe(own1)
+    expect(tone(1, '--c-prev'), 'the second shades toward the first').toBe(own0)
+    expect(tone(1, '--c-next'), 'an empty neighbour lends no colour').toBe(own1)
+    expect(cells[2].classes()).toContain('is-empty')
+    expect(tone(2, '--c')).toBe('')
+
     // No click-to-open modal
     await cells[0].trigger('click')
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)

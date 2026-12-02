@@ -57,43 +57,42 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('healthFillClass(')
     // the bucket tag is in the head's own face (the number face put it 1px off the scale's words in detect-align)
     expect(src).toContain('<span class="v2-tag">{{ bucketLabel }}</span>')
-    // round 14 (the owner: "keep each module's colour pure"; "bring back light yellow and light red"): the legend is
-    // the matrix's three pure hues in three hard stops — light red, light yellow, light green — with no smooth blend
-    // between them (a smooth red-to-green ramp passes through orange and olive). Round 16: the legend and the no-score
-    // block read the --health tokens (styles/category.css): light keeps the three hard stops, dark runs upstream
-    // RelayPulseMatrix's own ramp, red to the deepest green, as its solid score blocks do
+    // round 14 (the owner: "keep each module's colour pure"; "bring back light yellow and light red"): the legend was the
+    // matrix's three pure hues in three hard stops. Round 16: the legend and the no-score block read the --health tokens
+    // (styles/category.css), and (the owner, on the matrix: "the colours can take gradients and smooth transitions") the
+    // legend is one smooth gradient in both themes, from the deepest red at 0% to the healthiest green at 100%: light
+    // through its failing red, slow yellow and healthy green; dark through its own score steps in order
     expect(src).toContain('<i class="score-legend"></i>')
     expect(src).toMatch(/\.score-legend \{[^}]*background: var\(--health-legend\);/)
     expect(src).toMatch(/\.health-unknown \{ background: var\(--health-unknown\); \}/)
     const category = read('styles/category.css').replace(/\/\*[\s\S]*?\*\//g, '')
     const legendIn = (head: string) => {
       const at = category.indexOf(head)
-      return /--health-legend: linear-gradient\(90deg, (.+)\);/.exec(category.slice(at, category.indexOf('\n}', at)))
+      const m = /--health-legend: linear-gradient\(90deg, (.+)\);/.exec(category.slice(at, category.indexOf('\n}', at)))
+      expect(m, `${head} the score legend is a linear gradient`).not.toBeNull()
+      // every stop is a token at one position (no hard stops), the positions rising from 0% to 100%
+      const stops = m![1].split(/,(?![^(]*\))/).map((stop) => /^\s*var\(--([a-z0-9-]+)\) ([\d.]+)%$/.exec(stop))
+      expect(stops.every(Boolean), m![1]).toBe(true)
+      const at2 = stops.map((x) => Number(x![2]))
+      expect(at2[0]).toBe(0)
+      expect(at2.at(-1)).toBe(100)
+      for (let i = 1; i < at2.length; i++) expect(at2[i], m![1]).toBeGreaterThan(at2[i - 1])
+      return stops.map((x) => x![1])
     }
-    const legend = legendIn(':root {')
-    expect(legend, 'the score legend is a linear gradient').not.toBeNull()
-    const stops = legend![1].split(/,(?![^(]*\))/).map((stop) => /^\s*var\(--([a-z-]+)\)((?: [\d.]+%?)*)$/.exec(stop))
-    expect(stops.every(Boolean), legend![1]).toBe(true)
-    expect(stops.map((m) => m![1])).toEqual(['probe-fail', 'probe-slow', 'probe-ok'])
-    // each colour holds a band of its own: every boundary is a hard stop (where one ends the next begins)
-    const bounds = stops.map((m) => (m![2].match(/[\d.]+/g) ?? []).map(Number))
-    expect(bounds[0].at(-1)).toBe(bounds[1][0])
-    expect(bounds[1].at(-1)).toBe(bounds[2][0])
-    // three roughly equal thirds
-    for (const w of [bounds[0].at(-1)! - 0, bounds[1].at(-1)! - bounds[1][0], 100 - bounds[2][0]]) expect(Math.abs(w - 100 / 3)).toBeLessThan(2)
-    // dark (round 16): upstream's ramp, from the failing red (--health-0) to the healthiest green (--health-10)
+    expect(legendIn(':root {')).toEqual(['health-0', 'probe-fail', 'probe-slow', 'probe-ok'])
     const dark = legendIn(':root.dark {')
-    expect(dark, 'the dark score legend is a linear gradient').not.toBeNull()
-    const darkStops = dark![1].split(/,\s*/).map((stop) => /^(#[0-9a-f]{6}) ([\d.]+)%$/.exec(stop.trim()))
-    expect(darkStops.every(Boolean), dark![1]).toBe(true)
-    expect(darkStops[0]![1]).toBe('#dc2626')
-    expect(darkStops.at(-1)![1]).toBe('#16a34a')
-    const at = darkStops.map((m) => Number(m![2]))
-    expect(at[0]).toBe(0)
-    expect(at.at(-1)).toBe(100)
-    for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThan(at[i - 1])
-    // a bucket is a block with the probe records' small radius, as everywhere (round 11, the third reference)
-    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: var\(--r-probe, 2px\);/)
+    expect(dark[0]).toBe('health-0')
+    expect(dark.at(-1)).toBe('health-10')
+    const steps = dark.map((name) => Number(/^health-(\d+)$/.exec(name)?.[1]))
+    for (let i = 1; i < steps.length; i++) expect(steps[i], dark.join(' ')).toBeGreaterThan(steps[i - 1])
+    // a bucket is a small tile: the probe records' small radius (round 11, the third reference), a touch rounder in
+    // round 16 (3px), glazed, shading toward its neighbours, lifting under the pointer with no ring
+    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: 3px;/)
+    expect(src).toMatch(/\.pulse-cell\.has-data \{[^}]*color-mix\(in oklch, var\(--t-prev\) 25%, var\(--t\)\) 0%/)
+    expect(src).toMatch(/\.pulse-cell\.has-data \{[^}]*color-mix\(in oklch, var\(--t-next\) 25%, var\(--t\)\) 100%/)
+    expect(src).toMatch(/\.pulse-cell\.is-empty \{[^}]*background: var\(--health-tile-well\);/)
+    expect(src).not.toMatch(/\.pulse-cell\.has-data:hover[^{]*\{[^}]*outline/)
+    expect(src).toMatch(/\.pulse-cell\.has-data:focus-visible \{[^}]*outline: 2px solid var\(--focus-ring\);/)
   })
 
   it('MetricCell is a KPI band cell: label, value, detail; no card shell', () => {
