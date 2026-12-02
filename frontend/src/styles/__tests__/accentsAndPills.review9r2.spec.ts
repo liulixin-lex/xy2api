@@ -12,7 +12,11 @@ const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]
    amber the yellow ramp.
    Round 15 (the owner: the gold words read earthy): the yellow ramp's dark steps (600–950) lean amber-gold, H 72 → 65 at
    the most chroma sRGB holds at each lightness, instead of round 14's olive gold (H 84 → 75); they stop short of
-   Tailwind's own H 58 → 46, whose -800 and -900 are a rust brown. The light steps (50–500) stay lemon. */
+   Tailwind's own H 58 → 46, whose -800 and -900 are a rust brown. The light steps (50–500) stay lemon.
+   Round 16 (the owner of dark: 「太亮了，会晃眼」; port upstream sub2api's mainline colours): Tailwind's -200 / -300 / -400 are
+   neon on the navy paper, so in dark a second .dark block gives the pages' dark:text-<hue>-400 / -300 / -200 the console's
+   dark word ladder: -400 the hue's dark word (upstream's -400 level), -300 a step lighter and softer, -200 a pale tint.
+   The light ladder is the @theme static block; the checks below read it alone. */
 const TAILWIND_L: Record<string, number[]> = {
   green: [98.2, 96.2, 92.5, 87.1, 79.2, 72.3, 62.7, 52.7, 44.8, 39.3, 26.6],
   sky: [97.7, 95.1, 90.1, 82.8, 74.6, 68.5, 58.8, 50, 44.3, 39.1, 29.3],
@@ -34,6 +38,25 @@ const PURE: Record<string, string> = {
   emerald: 'green', green: 'green', teal: 'green', cyan: 'sky', sky: 'sky', blue: 'blue', indigo: 'indigo', violet: 'violet',
   purple: 'purple', fuchsia: 'fuchsia', pink: 'pink', rose: 'red', red: 'red', orange: 'orange', amber: 'yellow', yellow: 'yellow',
 }
+/** The light ladder: the @theme static block (round 16: the dark word ladder re-declares -200 / -300 / -400 in .dark). */
+const lightLadder = (css: string) => css.slice(css.indexOf('@theme static {'), css.indexOf('\n}', css.indexOf('@theme static {')))
+/** Round 16: the dark word ladder, the one .dark block of accents.css that declares Tailwind steps (comments stripped). */
+const darkLadder = (css: string) => {
+  const blocks = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\n\.dark \{([^}]*)\}/g)].map((m) => m[1]).filter((b) => /--color-[a-z]+-\d+:/.test(b))
+  expect(blocks, 'one dark ladder block').toHaveLength(1)
+  return blocks[0]
+}
+const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(h.slice(i, i + 2), 16) / 255)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
+/** oklch() → sRGB hex, clipped, as the browser paints an in-gamut colour. */
+function oklchHex({ L, C, H }: { L: number; C: number; H: number }): string {
+  const a = C * Math.cos((H * Math.PI) / 180), b = C * Math.sin((H * Math.PI) / 180), Lk = L / 100
+  const l = (Lk + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (Lk - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (Lk - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const enc = (v: number) => { const x = Math.min(1, Math.max(0, v)); return x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055 }
+  return '#' + [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+    .map((v) => Math.round(enc(v) * 255).toString(16).padStart(2, '0')).join('')
+}
 const steps = (css: string, family: string) => STEPS.map((step) => {
   const m = css.match(new RegExp(`--color-${family}-${step}:\\s*oklch\\(([\\d.]+)% ([\\d.]+) ([\\d.]+)\\)`))
   expect(m, `${family}-${step}`).not.toBeNull()
@@ -42,7 +65,9 @@ const steps = (css: string, family: string) => STEPS.map((step) => {
 
 describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => {
   it('defines every step of the retuned families once, in accents.css, at Tailwind v4\'s own lightness for its pure hue', () => {
-    const accents = source('styles/theme/accents.css')
+    const file = source('styles/theme/accents.css')
+    // round 16: the light ladder is the @theme static block; the dark word ladder re-declares -200 / -300 / -400 (below)
+    const accents = lightLadder(file)
     const style = source('style.css')
     for (const [family, pure] of Object.entries(PURE)) {
       const ramp = steps(accents, family)
@@ -69,8 +94,12 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
       }
       // an alias is the very same ramp as its pure family (no cyan-blue, no pink-red, no green leaning teal)
       if (pure !== family) expect(ramp, `${family} is ${pure}`).toEqual(steps(accents, pure))
-      // each step written once (a second declaration would silently win)
-      for (const step of STEPS) expect(accents.match(new RegExp(`--color-${family}-${step}:`, 'g')), `${family}-${step}`).toHaveLength(1)
+      // each step written once in the light ladder (a second declaration would silently win), and anywhere else in the
+      // file only in round 16's dark word ladder (-200 / -300 / -400, checked below)
+      for (const step of STEPS) {
+        expect(accents.match(new RegExp(`--color-${family}-${step}:`, 'g')), `${family}-${step}`).toHaveLength(1)
+        expect(file.replace(/\/\*[\s\S]*?\*\//g, '').match(new RegExp(`--color-${family}-${step}:`, 'g')), `${family}-${step} in the file`).toHaveLength([200, 300, 400].includes(step) ? 2 : 1)
+      }
       // style.css no longer carries its own value for the family (Vite only inlines an @import at the top)
       expect(style).not.toMatch(new RegExp(`--color-${family}-50:`))
     }
@@ -82,7 +111,7 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
   })
 
   it('keeps each ramp in its pure hue: green 149–157, the light blue at 248, blue 251–268, red 17–28, yellow lemon to amber-gold (102 → 65, never below 64)', () => {
-    const accents = source('styles/theme/accents.css')
+    const accents = lightLadder(source('styles/theme/accents.css'))
     const within = (family: string, lo: number, hi: number) => { for (const s of steps(accents, family)) { expect(s.H, family).toBeGreaterThanOrEqual(lo); expect(s.H, family).toBeLessThanOrEqual(hi) } }
     within('green', 149, 157)
     within('sky', 248, 248)
@@ -96,6 +125,43 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
     for (const h of yellow.slice(0, GOLD_FROM)) expect(h).toBeGreaterThanOrEqual(88)
     for (const h of yellow.slice(GOLD_FROM)) expect(h).toBeLessThanOrEqual(76)
     expect(Math.min(...yellow)).toBeGreaterThanOrEqual(64)
+  })
+
+  // Round 16: the dark word ladder. -400 is the hue's dark word, upstream's -400 level (L .70–.84, chroma .12–.185),
+  // 6.5:1 or more on the navy paper; -300 a step lighter (L +.04 to +.07) and softer; -200 a pale tint (L .87–.92).
+  // Families sharing a light ramp share the dark steps (emerald and teal are green, sky and cyan one, rose is red,
+  // amber and yellow one; the amber-gold's hues are checked in mintSky.review11c).
+  it('in dark (round 16) writes the -200 / -300 / -400 steps of the coloured families once each, as the console\'s dark word ladder', () => {
+    const dark = darkLadder(source('styles/theme/accents.css'))
+    const paper = /--surface-base: (#[0-9a-f]{6});/.exec(source('styles/theme/graphite-dark.css'))![1]
+    // exactly the three word steps of the 16 coloured families, each once, nothing else (no zinc, no wash steps)
+    const declared = [...dark.matchAll(/--color-([a-z]+-\d+):/g)].map((m) => m[1])
+    const want = Object.keys(PURE).flatMap((f) => [200, 300, 400].map((s) => `${f}-${s}`))
+    expect(declared.length, 'no step written twice').toBe(new Set(declared).size)
+    expect(new Set(declared)).toEqual(new Set(want))
+    const step = (family: string, n: number) => {
+      const m = new RegExp(`--color-${family}-${n}:\\s*oklch\\(([\\d.]+)% ([\\d.]+) ([\\d.]+)\\)`).exec(dark)
+      expect(m, `dark ${family}-${n}`).not.toBeNull()
+      return { L: Number(m![1]), C: Number(m![2]), H: Number(m![3]) }
+    }
+    for (const [family, pure] of Object.entries(PURE)) {
+      const [s200, s300, s400] = [200, 300, 400].map((n) => step(family, n))
+      // -400: the hue's dark word, pure, not neon
+      expect(s400.L / 100, `${family}-400 L`).toBeGreaterThanOrEqual(0.7)
+      expect(s400.L / 100, `${family}-400 L`).toBeLessThanOrEqual(0.84)
+      expect(s400.C, `${family}-400 chroma`).toBeGreaterThanOrEqual(0.12)
+      expect(s400.C, `${family}-400 chroma`).toBeLessThanOrEqual(0.185)
+      expect(contrast(oklchHex(s400), paper), `${family}-400 on the paper`).toBeGreaterThanOrEqual(6.5)
+      // -300: a step lighter and softer than -400
+      expect((s300.L - s400.L) / 100, `${family}-300 lighter`).toBeGreaterThanOrEqual(0.04)
+      expect((s300.L - s400.L) / 100, `${family}-300 lighter`).toBeLessThanOrEqual(0.07)
+      expect(s300.C, `${family}-300 softer`).toBeLessThan(s400.C)
+      // -200: a pale tint
+      expect(s200.L / 100, `${family}-200 L`).toBeGreaterThanOrEqual(0.87)
+      expect(s200.L / 100, `${family}-200 L`).toBeLessThanOrEqual(0.92)
+      // an alias is the very same dark steps as its pure family
+      if (pure !== family) for (const n of [200, 300, 400]) expect(step(family, n), `dark ${family}-${n} is ${pure}`).toEqual(step(pure, n))
+    }
   })
 
   it('gives each status dot tone its pill colours, on every state class', () => {

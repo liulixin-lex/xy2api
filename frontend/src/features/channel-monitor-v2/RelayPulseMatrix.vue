@@ -10,8 +10,8 @@
       <span class="v2-viz__sp"></span>
       <span class="v2-scale" :aria-label="t('channelMonitorV2.matrix.legendAria')">
         <span>{{ t('channelMonitorV2.matrix.bad') }}</span>
-        <!-- Round 14: the legend in the matrix's three pure hues, side by side (a smooth ramp passed through orange) -->
-        <i class="score-legend bg-[linear-gradient(90deg,var(--probe-fail)_0_33.4%,var(--probe-slow)_33.4%_66.7%,var(--probe-ok)_66.7%)]"></i>
+        <!-- Round 14: the legend in the matrix's three pure hues, side by side; round 16: dark runs upstream's ramp (--health-legend) -->
+        <i class="score-legend"></i>
         <span>{{ t('channelMonitorV2.matrix.good') }}</span>
       </span>
       <button type="button" class="btn btn-ghost btn-sm" :disabled="!zoomed" @click="resetMatrixZoom">
@@ -489,19 +489,23 @@ function formatBucketRange(value: string) {
 }
 
 /* The score's fill comes from monitorFormat's healthFillClass (round 14: red, yellow, green over the 11 bands, each a
-   step of one pure hue, never two hues blended); no data is the pale --probe-empty. The legend runs the same ramp. */
-.health-unknown { background: var(--probe-empty); }
+   step of one pure hue, never two hues blended); no data is the pale --probe-empty. The legend runs the same ramp.
+   Round 16: both come from the --health-* tokens (styles/category.css); in dark they are upstream's solid ramp and its
+   gray-400 for a bucket it cannot score. */
+.health-unknown { background: var(--health-unknown); }
 
 .score-legend {
+  background: var(--health-legend);
   border-radius: var(--r-probe, 2px);
 }
 
 /* A bucket is a block with the probe records' small radius (round 11, the owner's third reference: the channel
-   status's probe records are the same blocks everywhere) */
+   status's probe records are the same blocks everywhere). Round 16 (the owner, on this matrix: "only make the corners a
+   little squarer"): 1px, a square block with its corner just eased; V1's probe records keep --r-probe (a separate design). */
 .pulse-cell {
   position: relative;
   min-width: 0;
-  border-radius: var(--r-probe, 2px);
+  border-radius: 1px;
 }
 .pulse-cell.has-data {
   cursor: help;

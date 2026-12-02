@@ -28,8 +28,9 @@ const PARTS = ['input', 'output', 'cache_read', 'cache_write', 'hit_rate'] as co
 // Round 11 D1 (the lead's C2): one coloured figure in the read-out, the part the chart draws; the rest in ink, and the
 // hit rate (a ratio) in ink even while pressed. The pressed part keeps its ramp's step. Round 14 (the owner: 「原版的字体颜色
 // 比较淡，你的版本过深」): the figures are upstream's -600 step, 3.3:1 or more on the light paper (the gold one ≈ 3.4), at most
-// ≈ 5:1; in dark the glowing inks keep 7:1 or more.
-const FLOOR: Record<Theme, number> = { light: 3.3, dark: 7 }
+// ≈ 5:1; in dark the glowing inks keep 7:1 or more. Round 16 (the owner of dark: 「太亮了，会晃眼」; port upstream's colours):
+// the dark figures are upstream's -400 level, 6.5:1 or more on the paper (the violet output figure the lowest, ≈ 6.9).
+const FLOOR: Record<Theme, number> = { light: 3.3, dark: 6.5 }
 describe('InsightTokenParts colours (review 9 #6, round 11 D1)', () => {
   it.each<Theme>(['light', 'dark'])('%s: no part pressed, every figure in ink', async (theme) => {
     setTheme(theme)
@@ -40,7 +41,7 @@ describe('InsightTokenParts colours (review 9 #6, round 11 D1)', () => {
     w.unmount()
   })
 
-  it.each<Theme>(['light', 'dark'])('%s: the pressed part alone in its Token colour, readable on the paper (round 14: 3.3:1 light, 7:1 dark); the hit rate in ink', async (theme) => {
+  it.each<Theme>(['light', 'dark'])('%s: the pressed part alone in its Token colour, readable on the paper (round 14: 3.3:1 light; round 16: 6.5:1 dark); the hit rate in ink', async (theme) => {
     setTheme(theme)
     const w = mount(InsightTokenParts, { props: { row, selected: 'input' }, attachTo: document.body })
     remove = await applyAppStyles({ sfc: [['components/admin/insight/InsightTokenParts.vue', InsightTokenParts]] })

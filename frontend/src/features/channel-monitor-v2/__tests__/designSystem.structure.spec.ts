@@ -59,10 +59,20 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(src).toContain('<span class="v2-tag">{{ bucketLabel }}</span>')
     // round 14 (the owner: "keep each module's colour pure"; "bring back light yellow and light red"): the legend is
     // the matrix's three pure hues in three hard stops — light red, light yellow, light green — with no smooth blend
-    // between them (a smooth red-to-green ramp passes through orange and olive)
-    const legend = /score-legend bg-\[linear-gradient\(90deg,([^\]]+)\)\]/.exec(src)
+    // between them (a smooth red-to-green ramp passes through orange and olive). Round 16: the legend and the no-score
+    // block read the --health tokens (styles/category.css): light keeps the three hard stops, dark runs upstream
+    // RelayPulseMatrix's own ramp, red to the deepest green, as its solid score blocks do
+    expect(src).toContain('<i class="score-legend"></i>')
+    expect(src).toMatch(/\.score-legend \{[^}]*background: var\(--health-legend\);/)
+    expect(src).toMatch(/\.health-unknown \{ background: var\(--health-unknown\); \}/)
+    const category = read('styles/category.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    const legendIn = (head: string) => {
+      const at = category.indexOf(head)
+      return /--health-legend: linear-gradient\(90deg, (.+)\);/.exec(category.slice(at, category.indexOf('\n}', at)))
+    }
+    const legend = legendIn(':root {')
     expect(legend, 'the score legend is a linear gradient').not.toBeNull()
-    const stops = legend![1].split(/,(?![^(]*\))/).map((stop) => /^var\(--([a-z-]+)\)((?:_[\d.]+%?)*)$/.exec(stop))
+    const stops = legend![1].split(/,(?![^(]*\))/).map((stop) => /^\s*var\(--([a-z-]+)\)((?: [\d.]+%?)*)$/.exec(stop))
     expect(stops.every(Boolean), legend![1]).toBe(true)
     expect(stops.map((m) => m![1])).toEqual(['probe-fail', 'probe-slow', 'probe-ok'])
     // each colour holds a band of its own: every boundary is a hard stop (where one ends the next begins)
@@ -71,8 +81,20 @@ describe('channel-monitor-v2 design system structure', () => {
     expect(bounds[1].at(-1)).toBe(bounds[2][0])
     // three roughly equal thirds
     for (const w of [bounds[0].at(-1)! - 0, bounds[1].at(-1)! - bounds[1][0], 100 - bounds[2][0]]) expect(Math.abs(w - 100 / 3)).toBeLessThan(2)
-    // a bucket is a block with the probe records' small radius, as everywhere (round 11, the third reference)
-    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: var\(--r-probe, 2px\);/)
+    // dark (round 16): upstream's ramp, from the failing red (--health-0) to the healthiest green (--health-10)
+    const dark = legendIn(':root.dark {')
+    expect(dark, 'the dark score legend is a linear gradient').not.toBeNull()
+    const darkStops = dark![1].split(/,\s*/).map((stop) => /^(#[0-9a-f]{6}) ([\d.]+)%$/.exec(stop.trim()))
+    expect(darkStops.every(Boolean), dark![1]).toBe(true)
+    expect(darkStops[0]![1]).toBe('#dc2626')
+    expect(darkStops.at(-1)![1]).toBe('#16a34a')
+    const at = darkStops.map((m) => Number(m![2]))
+    expect(at[0]).toBe(0)
+    expect(at.at(-1)).toBe(100)
+    for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThan(at[i - 1])
+    // a bucket is a block with a small radius (round 11, the third reference: the probe records' 2px); round 16 (the
+    // owner: "only make the corners a little squarer") 1px, the corner just eased
+    expect(src).toMatch(/\.pulse-cell \{[^}]*border-radius: 1px;/)
   })
 
   it('MetricCell is a KPI band cell: label, value, detail; no card shell', () => {

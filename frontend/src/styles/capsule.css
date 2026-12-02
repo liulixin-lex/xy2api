@@ -122,8 +122,8 @@
 :is(.pill, .alias-pill)[data-pf] .status-dot--info { background: var(--info-ink); }
 :is(.pill, .alias-pill)[data-pf] .status-dot--exempt { background: var(--tone-exempt-ink); }
 :is(.pill, .alias-pill)[data-pf] .status-dot--observe { background: var(--ink-3); }
-/* 深色（第十五轮）：平台底换成清楚的有色底（L .345），--ink-3 的灰点在悬停的点区上掉到 2.8:1，进到 --ink-2 */
-.dark :is(.pill, .alias-pill)[data-pf] .status-dot--observe { background: var(--ink-2); }
+/* 深色：第十五轮平台底是 L .345 的有色底，--ink-3 的灰点在悬停的点区上掉到 2.8:1，曾进到 --ink-2；第十六轮淡底降回
+   L .255，--ink-3 在淡底和悬停的点区上都 ≥ 4.6:1，和浅色一样用 --ink-3，不再比彩色的状态点（L .68–.80）亮 */
 
 /* 平台里的中性两家（Grok 墨色、Command Code）和未登记的平台：细边用中性细边，不画一圈深灰框 */
 :is([data-pf='grok'], [data-pf='command_code']) {
@@ -138,13 +138,17 @@
    Round 15: with the lighter words the light window is 12% (15% put OpenAI's, Anthropic's and Gemini's rate at 3.2:1;
    12% keeps every platform ≥ 3.3:1 on the paper, ≥ 3.1:1 on a ticked row under the pointer). In dark the clearer capsule wash left no room for a brighter window (the rate fell
    to 4.3:1), so the window is a shade, as the owner first asked ("倍率部分有阴影底色衬托"): the near-black of the page
-   at 24% over the wash, the same hue a step deeper, a soft shadow along its top; the rate reads ≥ 7:1 on every row. */
+   at 24% over the wash, the same hue a step deeper, a soft shadow along its top; the rate reads ≥ 7:1 on every row.
+   Round 16 (the owner: dark "too bright, it dazzles"; port upstream sub2api's colours): the dark wash is down at
+   L .255, close to the page as upstream's -900/20, so there is room again for upstream's own dark window, a lighter
+   pocket (upstream bg-white/10): here the capsule's own mark at 10% over the wash (L .30–.32, the hue kept, no white
+   haze, no shadow line); the rate in the capsule's word reads 5.3–7.2:1 on it, ≥ 5:1 on a hovered row, ≥ 4.5:1 on a
+   ticked one. */
 :root {
   --cap-window-mix: 12%;
   --cap-window-edge: inset 0 1px 1px rgba(var(--shade), .06);
 }
 :root.dark {
-  --cap-window-tint: #05080d;
-  --cap-window-mix: 24%;
-  --cap-window-edge: inset 0 1px 1px rgba(0, 0, 0, .22);
+  --cap-window-mix: 10%;
+  --cap-window-edge: none;
 }

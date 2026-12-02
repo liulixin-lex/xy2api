@@ -30,7 +30,13 @@ import { describe, expect, it } from 'vitest'
    no more at that lightness), within 10° of the pure hue; the chosen wash is the mark mixed into it (--sel-into), a step
    brighter. The status --*-soft stay the faint washes of banners and panels. Words keep 9:1 on the paper, 6:1 on the
    wash and 5:1 on the chosen wash (round 14: 7:1). In light the green words on green washes are #009242 (4.05:1) and the
-   yellow marks lean amber (H 84–87) over amber-gold words. */
+   yellow marks lean amber (H 84–87) over amber-gold words.
+
+   Round 16 (12-02), the owner of dark: 「在暗色模式下太亮了，会晃眼」, then with upstream sub2api's mainline screenshots
+   「参考这类配色……可以直接移植或略微更改」. Dark follows upstream's formula: a capsule is a wash close to the page (upstream's
+   -900/20; over the paper L .245–.27, chroma .035 or more, its own hue) with a pure Tailwind-400-level word (L .70–.84,
+   chroma .12–.185; 6.5:1 on the paper, 6:1 on the wash, 5.2:1 on the chosen wash), and a mark at the -500 level, a step
+   deeper than its word (L .62–.82, 4.8:1 on the paper). Light is unchanged. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
@@ -45,6 +51,8 @@ const catD = { ...catL, ...tokens(block(category, ':root.dark {')) }
 const accents = strip(read('theme/accents.css'))
 const accL = tokens(block(accents, '\n:root {'))
 const accD = tokens(block(accents, '\n.dark {'))
+/** Round 16: accents.css's second .dark block, the dark ink ladder that the Tailwind -200 / -300 / -400 steps take in dark. */
+const accRampD = tokens(block(accents.slice(accents.indexOf('\n.dark {') + 1), '\n.dark {'))
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
 const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
@@ -103,20 +111,32 @@ const FAMILY: Record<string, keyof typeof PURE> = {
   'plat-typesafe': 'sky', 'plat-cline': 'violet',
   ok: 'green', warn: 'yellow', slow: 'yellow', err: 'red', info: 'blue', exempt: 'violet',
 }
-/** Round 15's dark capsule wash over the paper: L .34–.37, within 10° of its family's pure hue, chroma .075 or more — teal
-    and cyan .055, yellow .07 (at L ≈ .365 sRGB holds at most ≈ .075 of a yellow, and the navy paper takes a little off). */
-const expectClearTint = (n: string, wash: readonly [string, number]) => {
+/** The dark capsule wash over the paper. Round 15: a clear tint at L .34–.37. Round 16 (the owner: dark "too bright, it
+    dazzles"; port upstream's colours): upstream's wash close to the page (-900/20) — L .245–.27, still a tint of its own
+    hue (within 10° of the family's pure hue) with colour in it (chroma .035 or more). */
+const expectCalmTint = (n: string, wash: readonly [string, number]) => {
   const [L, C, H] = oklch(over(wash[0], wash[1], PAPER.dark))
   const family = FAMILY[n]
   expect(family, n).toBeDefined()
-  expect(L, `${n} L`).toBeGreaterThanOrEqual(0.34)
-  expect(L, `${n} L`).toBeLessThanOrEqual(0.37)
-  expect(C, `${n} chroma`).toBeGreaterThanOrEqual(family === 'teal' || family === 'cyan' ? 0.055 : family === 'yellow' ? 0.07 : 0.075)
+  expect(L, `${n} L`).toBeGreaterThanOrEqual(0.245)
+  expect(L, `${n} L`).toBeLessThanOrEqual(0.27)
+  expect(C, `${n} chroma`).toBeGreaterThanOrEqual(0.035)
   expect(hueGap(H, PURE[family]), `${n} H ${H.toFixed(1)} vs ${family}`).toBeLessThanOrEqual(10)
 }
 
 const PAPER = { light: light['--surface-base'], dark: dark['--surface-base'] }
 const PAGE = { light: light['--surface-recessed'], dark: dark['--surface-recessed'] }
+/** The dark table row states (tokens.css: the paper with a breath of the interaction blue, opaque), mixed in oklab as the
+    browser mixes them: a hovered row, the target row, a ticked row, a ticked row under the pointer. */
+const tokensCss = strip(read('tokens.css'))
+const ROWS_DARK = ['--color-bg-row-hover', '--color-bg-target', '--color-bg-selected', '--color-bg-selected-hover'].map((n) => {
+  const m = new RegExp(`${n}: color-mix\\(in oklab, var\\(--surface-base\\) ([\\d.]+)%, var\\((--brand|--accent)\\)\\);`).exec(tokensCss)
+  expect(m, n).not.toBeNull()
+  const tint = dark[m![2]].startsWith('var(') ? dark[dark[m![2]].slice(4, -1)] : dark[m![2]]
+  const p = Number(m![1]) / 100
+  return [n, fromOklab(oklab(PAPER.dark).map((x, i) => x * p + oklab(tint)[i] * (1 - p)))] as const
+})
+const ROW_HOVER_DARK = ROWS_DARK[0][1]
 const STATUS = ['ok', 'warn', 'err', 'info', 'slow']
 const CATS = Object.keys(catL).filter((k) => /^--(plat-(?!grok|command_code|default)[a-z_]+|tier-\d|cat-\d)$/.test(k)).map((k) => k.slice(2))
 type T = Record<string, string>
@@ -133,7 +153,7 @@ const families = (theme: 'light' | 'dark') => {
 /** The yellow families: a lemon mark over gold words (round 14) */
 const YELLOW = ['warn', 'slow', 'plat-opencode_go', 'cat-3']
 
-describe('light, faint, pure washes; dark capsules on clear tints (round 15; round 14 made them pure, round 11 C4 bright and clear)', () => {
+describe('light, faint, pure washes; dark capsules on calm tints near the page (round 16; round 15 clear tints, round 14 pure, round 11 C4 bright and clear)', () => {
   it.each(families('light'))('light %s: the wash is a Tailwind 100–200 tone of its own hue at 34–55%%, a light tint over the card with colour in it', (n, mark, _ink, soft) => {
     const [base, a] = own(soft)
     const [Lb, Cb] = oklch(base)
@@ -156,32 +176,48 @@ describe('light, faint, pure washes; dark capsules on clear tints (round 15; rou
     expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(orange ? 30 : YELLOW.includes(n) ? 16 : 15)
   })
 
-  // Round 15: a capsule's dark wash (platforms, rate bands, categories) is a clear tint of its family's pure hue
-  it.each(families('dark').filter(([n]) => CATS.includes(n)))('dark %s (round 15): the capsule wash is a clear tint of its pure hue, L .34–.37 over the paper, with real colour', (n, _mark, _ink, soft) => {
-    expectClearTint(n, own(soft))
+  // A capsule's dark wash (platforms, rate bands, categories): round 15 a clear tint, round 16 upstream's wash near the page
+  it.each(families('dark').filter(([n]) => CATS.includes(n)))('dark %s (round 16): the capsule wash is a tint of its pure hue close to the page, L .245–.27 over the paper, with colour in it', (n, _mark, _ink, soft) => {
+    expectCalmTint(n, own(soft))
   })
 
-  it.each(['ok', 'warn', 'slow', 'err', 'info', 'exempt'])('dark --tone-%s-fill (round 15): a status pill\'s wash is the same clear tint, the faint --*-soft kept for banners', (n) => {
-    expectClearTint(n, own(accD[`--tone-${n}-fill`]))
+  it.each(['ok', 'warn', 'slow', 'err', 'info', 'exempt'])('dark --tone-%s-fill (round 16): a status pill\'s wash is the same tint near the page, beside the faint --*-soft kept for banners', (n) => {
+    expectCalmTint(n, own(accD[`--tone-${n}-fill`]))
     // in light the pills keep the status washes (exempt its own violet at 12%), and slow has a pill token of its own
     expect(accL[`--tone-${n}-fill`], n).toBe(n === 'exempt' ? 'color-mix(in oklab, var(--color-violet-500) 12%, transparent)' : `var(--${n}-soft)`)
     if (n === 'exempt') return
-    // the pill's words: 6:1 or more on its wash over the paper and the page (the faint banner wash is darker still)
+    // the pill's words: 6:1 or more on its wash over the paper and the page, 5.4:1 over a hovered row (round 15: 6:1)
     for (const ground of [PAPER.dark, PAGE.dark]) expect(contrast(dark[`--${n}-ink`], over(...own(accD[`--tone-${n}-fill`]), ground)), `${n} words`).toBeGreaterThanOrEqual(6)
-    // the banner wash stays faint: a step darker than the pill's
-    expect(oklch(over(...own(dark[`--${n}-soft`]), PAPER.dark))[0], `${n} banner wash`).toBeLessThan(oklch(over(...own(accD[`--tone-${n}-fill`]), PAPER.dark))[0] - 0.05)
+    expect(contrast(dark[`--${n}-ink`], over(...own(accD[`--tone-${n}-fill`]), ROW_HOVER_DARK)), `${n} words over a hovered row`).toBeGreaterThanOrEqual(5.4)
+    // round 15 kept the pill a clear step brighter than the faint banner wash; round 16 brings the pill down beside it:
+    // within ±.03 in lightness of the banner's wash (its hue is checked above)
+    const banner = oklch(over(...own(dark[`--${n}-soft`]), PAPER.dark))[0], pill = oklch(over(...own(accD[`--tone-${n}-fill`]), PAPER.dark))[0]
+    expect(Math.abs(pill - banner), `${n} pill L ${pill.toFixed(4)} vs banner L ${banner.toFixed(4)}`).toBeLessThanOrEqual(0.03)
   })
 
-  it('dark exempt pill: violet-300 words read 6:1 or more on the clear violet wash', () => {
+  it('dark exempt pill (round 16): the dark violet-300 word (the console\'s dark ladder, accents.css) reads 6:1 or more on the violet wash', () => {
     expect(accD['--tone-exempt-ink']).toBe('var(--color-violet-300)')
-    const ink = oklchHex(/--color-violet-300: (oklch\([^)]*\))/.exec(accents)![1])
+    // in dark violet-300 is the dark ladder's -300 step (a step lighter and softer than -400), not the light ramp's
+    expect(accRampD['--color-violet-300'], 'a dark violet-300').toMatch(/^oklch\(/)
+    const ink = oklchHex(accRampD['--color-violet-300'])
+    const [L, C] = oklch(ink), [L4, C4] = oklch(oklchHex(accRampD['--color-violet-400']))
+    expect(L).toBeGreaterThan(L4)
+    expect(C).toBeLessThan(C4)
     for (const ground of [PAPER.dark, PAGE.dark]) expect(contrast(ink, over(...own(accD['--tone-exempt-fill']), ground))).toBeGreaterThanOrEqual(6)
   })
 
   it.each(families('dark').filter(([n]) => !CATS.includes(n)))('dark %s: the status and nav wash stays clear tinted glass in its own hue — more colour than a grey film, never a deep block', (n, mark, _ink, soft) => {
     const [base, a] = own(soft)
-    expect(a, n).toBeGreaterThanOrEqual(0.09)
-    expect(a, n).toBeLessThanOrEqual(0.23)
+    if (n === 'warn' || n === 'slow') {
+      // round 16: the yellow banners are the yellow pill and capsule wash (a dark gold base solved for the navy paper at a
+      // high alpha, as the yellow capsules since round 15); round 14's L .30, H 96 gold was the brightest, olive-leaning
+      // block on the page. The composited checks below still hold
+      expect(soft, n).toBe(accD[`--tone-${n}-fill`])
+      expect(soft, n).toBe(catD['--cat-3-soft'])
+    } else {
+      expect(a, n).toBeGreaterThanOrEqual(0.09)
+      expect(a, n).toBeLessThanOrEqual(0.23)
+    }
     const comp = over(base, a, PAPER.dark)
     const [L, C, H] = oklch(comp)
     // round 14 (batch 2) eased the orange glass (its base #c95b09 from 23% to 16%: a warm orange block read heavy on
@@ -216,28 +252,53 @@ describe('words: lighter, Tailwind 600 (round 14; round 11 C4 had the deepest st
     expect(hueGap(H, oklch(mark)[2]), n).toBeLessThanOrEqual(YELLOW.includes(n) ? 15 : 4)
   })
 
-  it.each(families('dark'))('dark %s: the words glow (chroma ≥ .085, L .78–.87), 9:1 on the paper, 7:1 on the page and the sheet, 6:1 on the own wash and (round 15) 5:1 on the chosen wash', (n, mark, ink, soft) => {
+  // Round 16 (the owner: dark "too bright, it dazzles"; port upstream's colours): the coloured words in dark are a pure
+  // Tailwind-400-level word, as upstream writes them (dark:text-<hue>-400), neither round 15's pastel (L .82 at chroma
+  // .105) nor neon. Rounds 14–15 had them glow (L .78–.87, chroma .085 or more, 9:1 on the paper).
+  it.each(families('dark').filter(([n]) => n !== 'brand'))('dark %s (round 16): a pure -400-level word (L .70–.84, chroma .12–.185), 6.5:1 on the paper, the page, the sunk ground and the head, 6:1 on the sheets and a hovered row, 6:1 on a capsule or pill wash (5.5:1 on a banner wash), 5.2:1 on the chosen wash, 5.4:1 on the wash over a hovered row', (n, mark, ink, soft) => {
     const [L, C] = oklch(ink)
-    expect(L, n).toBeGreaterThanOrEqual(0.78)
-    expect(L, n).toBeLessThanOrEqual(0.87)
-    expect(C, n).toBeGreaterThanOrEqual(0.085)
-    expect(contrast(ink, PAPER.dark), n).toBeGreaterThanOrEqual(9)
-    for (const g of [PAGE.dark, dark['--surface-elevated']]) expect(contrast(ink, g), `${n} on ${g}`).toBeGreaterThanOrEqual(7)
-    // the own washes: a capsule's clear tint; a state's faint banner wash and its pill's clear tint (--tone-*-fill)
-    const washes = [own(soft), ...(STATUS.includes(n) ? [own(accD[`--tone-${n}-fill`])] : [])]
+    expect(L, n).toBeGreaterThanOrEqual(0.7)
+    expect(L, n).toBeLessThanOrEqual(0.84)
+    expect(C, n).toBeGreaterThanOrEqual(0.12)
+    expect(C, n).toBeLessThanOrEqual(0.185)
+    const floors: Record<string, number> = { '--surface-base': 6.5, '--surface-recessed': 6.5, '--surface-sunk': 6.5, '--surface-head': 6.5, '--surface-raised': 6, '--surface-elevated': 6 }
+    for (const [g, min] of Object.entries(floors)) expect(contrast(ink, dark[g]), `${n} on ${g}`).toBeGreaterThanOrEqual(min)
+    expect(contrast(ink, ROW_HOVER_DARK), `${n} on a hovered row`).toBeGreaterThanOrEqual(6)
+    // the own washes, with their floors: a capsule's tint (6:1); a state's faint banner wash (--*-soft: a banner is not a
+    // capsule, 5.5:1) and its pill's tint (--tone-*-fill, 6:1)
+    const washes = STATUS.includes(n)
+      ? [[...own(soft), 5.5], [...own(accD[`--tone-${n}-fill`]), 6]] as const
+      : [[...own(soft), 6]] as const
     // the chosen wash: a capsule's is the mark mixed into its wash at --sel-into (round 15); a state's and the nav's,
     // the mark at --sel-mix over the ground, as before
     const chosen = CATS.includes(n) ? [mixInto(mark, Number.parseFloat(catD['--sel-into']) / 100, own(soft))] : [[mark, Number.parseFloat(catD['--sel-mix']) / 100] as const]
     for (const ground of [PAPER.dark, PAGE.dark]) {
-      for (const [w, a] of washes) expect(contrast(ink, over(w, a, ground)), `${n} on its wash over ${ground}`).toBeGreaterThanOrEqual(6)
-      for (const [w, a] of chosen) expect(contrast(ink, over(w, a, ground)), `${n} on the chosen wash over ${ground}`).toBeGreaterThanOrEqual(5)
+      for (const [w, a, min] of washes) expect(contrast(ink, over(w, a, ground)), `${n} on its wash ${w} ${a} over ${ground}`).toBeGreaterThanOrEqual(min)
+      for (const [w, a] of chosen) expect(contrast(ink, over(w, a, ground)), `${n} on the chosen wash over ${ground}`).toBeGreaterThanOrEqual(5.2)
+    }
+    for (const [w, a] of washes) expect(contrast(ink, over(w, a, ROW_HOVER_DARK)), `${n} on its wash over a hovered row`).toBeGreaterThanOrEqual(5.4)
+  })
+
+  // The interaction blue is not a meaning colour and round 16 left it as it was: its words keep round 14's glow
+  it('dark brand (unchanged in round 16): the interaction words glow (chroma ≥ .085, L .78–.87), 9:1 on the paper, 7:1 on the page and the sheet, 6:1 on the nav wash, 5:1 on the chosen wash', () => {
+    const [, mark, ink, soft] = families('dark').find(([n]) => n === 'brand')!
+    const [L, C] = oklch(ink)
+    expect(L).toBeGreaterThanOrEqual(0.78)
+    expect(L).toBeLessThanOrEqual(0.87)
+    expect(C).toBeGreaterThanOrEqual(0.085)
+    expect(contrast(ink, PAPER.dark)).toBeGreaterThanOrEqual(9)
+    for (const g of [PAGE.dark, dark['--surface-elevated']]) expect(contrast(ink, g), `on ${g}`).toBeGreaterThanOrEqual(7)
+    for (const ground of [PAPER.dark, PAGE.dark]) {
+      expect(contrast(ink, over(...own(soft), ground)), `on the nav wash over ${ground}`).toBeGreaterThanOrEqual(6)
+      expect(contrast(ink, over(mark, Number.parseFloat(catD['--sel-mix']) / 100, ground)), `on the chosen wash over ${ground}`).toBeGreaterThanOrEqual(5)
     }
   })
 
   // Round 15: the owner found the deep greens heavy. A green word on a green wash (a state, the OpenAI platform, the cheap
   // band, category 7, the Token metric) is #009242; a green figure standing on the row (a paid amount, input tokens, a
   // good latency) is upstream's green-600 step, lighter still; dark's state green is its own, apart from the category green
-  it('greens (round 15): the words on green washes at L ≈ .578 (4:1 on the card), the standalone figures at upstream\'s green-600, dark\'s state green apart', () => {
+  // (round 16: upstream's green-400 level, a touch lighter and more saturated than the category green's word)
+  it('greens (round 15; round 16 dark): the words on green washes at L ≈ .578 (4:1 on the card), the standalone figures at upstream\'s green-600, dark\'s state green a touch more saturated than the category green', () => {
     const tiers = strip(read('inkTiers.css'))
     const tiersL = tokens(block(tiers, ':root {'))
     for (const [n, v] of [['--ok-ink', light['--ok-ink']], ['--m-token-ink', light['--m-token-ink']], ...['plat-openai', 'tier-1', 'cat-7'].map((c) => [`--${c}-ink`, catL[`--${c}-ink`]])]) {
@@ -255,18 +316,37 @@ describe('words: lighter, Tailwind 600 (round 14; round 11 C4 had the deepest st
       expect(contrast(v, PAPER.light), n).toBeGreaterThanOrEqual(3.5)
       expect(L, `${n} lighter than the words on green washes`).toBeGreaterThan(oklch(light['--ok-ink'])[0])
     }
-    // dark: a charge or a state reads its own green, a visible step from the category greens it may sit beside
+    // dark: a charge or a state (success, paid, a good latency, input tokens) reads its own green, apart from the
+    // category greens it may sit beside (the OpenAI name next to a paid total). Round 15 kept them .025 apart; round 16
+    // brings both to upstream's -400 level, so the state green is a touch more saturated (.005 or more chroma) and the
+    // two stay two colours (.01 or more apart in oklab), one hue
     const apart = (x: string, y: string) => Math.hypot(...oklab(x).map((v, i) => v - oklab(y)[i]))
-    for (const c of ['plat-openai', 'tier-1', 'cat-7']) expect(apart(dark['--ok-ink'], catD[`--${c}-ink`]), c).toBeGreaterThanOrEqual(0.025)
+    for (const c of ['plat-openai', 'tier-1', 'cat-7']) {
+      const cat = catD[`--${c}-ink`]
+      expect(dark['--ok-ink'], c).not.toBe(cat)
+      expect(oklch(dark['--ok-ink'])[1], `${c}: the state green more saturated`).toBeGreaterThanOrEqual(oklch(cat)[1] + 0.005)
+      expect(apart(dark['--ok-ink'], cat), c).toBeGreaterThanOrEqual(0.01)
+      expect(hueGap(oklch(dark['--ok-ink'])[2], oklch(cat)[2]), c).toBeLessThanOrEqual(4)
+    }
     expect(dark['--m-token-ink']).toBe(dark['--ok-ink'])
+    expect(accD['--amt-paid'], 'a paid amount in dark is the state green').toBe('var(--ok-ink)')
   })
 
-  it('dark marks are bright and saturated: L ≥ .70, chroma ≥ .12, 6:1 or more on the paper', () => {
-    for (const n of ['ok', 'warn', 'err', 'info', 'brand', 'm-token', 'm-request', 'm-cost', 'm-cache']) {
-      const [L, C] = oklch(dark[`--${n}`])
-      expect(L, n).toBeGreaterThanOrEqual(0.7)
+  // Round 16 (upstream's -500 bar under a -400 word): a dark mark (dot, bar, line) is at the -500 level, a step deeper
+  // than its words, L .62–.82, and still clear: 4.8:1 on the paper, 4.4:1 on the sheet and a hovered row, 3:1 on every
+  // row state. Rounds 14–15 had them lighter (L .70 or more, 6:1 on the paper).
+  it('dark marks (round 16) are a step deeper than their words and still saturated: L .62–.82, chroma ≥ .12, 4.8:1 on the paper, 4.4:1 on the sheet and a hovered row, 3:1 on every row', () => {
+    for (const n of ['ok', 'warn', 'slow', 'err', 'info', 'brand', 'm-token', 'm-request', 'm-cost', 'm-cache']) {
+      const mark = dark[`--${n}`]
+      const [L, C] = oklch(mark)
+      expect(L, n).toBeGreaterThanOrEqual(0.62)
+      expect(L, n).toBeLessThanOrEqual(0.82)
       expect(C, n).toBeGreaterThanOrEqual(0.12)
-      expect(contrast(dark[`--${n}`], PAPER.dark), n).toBeGreaterThanOrEqual(6)
+      expect(L, `${n} deeper than its words`).toBeLessThan(oklch(dark[`--${n}-ink`])[0])
+      expect(contrast(mark, PAPER.dark), n).toBeGreaterThanOrEqual(4.8)
+      expect(contrast(mark, dark['--surface-elevated']), `${n} on the sheet`).toBeGreaterThanOrEqual(4.4)
+      expect(contrast(mark, ROW_HOVER_DARK), `${n} on a hovered row`).toBeGreaterThanOrEqual(4.4)
+      for (const [row, g] of ROWS_DARK) expect(contrast(mark, g), `${n} on ${row}`).toBeGreaterThanOrEqual(3)
     }
   })
 

@@ -141,22 +141,26 @@ export function healthScoreClass(
  * mixing toward the dark paper turned a yellow olive). Healthy 10–8 green (10 full), warning 7–5 yellow (5 full),
  * critical 4–0 red (1 full, 0 the deepest: the red mixed with red-600, a stronger red of the same hue). No data keeps the pale --probe-empty; the coarse states of
  * older payloads take the three anchors.
+ * Round 16 (the owner, dark: "too bright"; "port upstream sub2api mainline's colours directly or slightly changed"): the
+ * steps are tokens, --health-0 … --health-10 (styles/category.css). Light keeps the round 14 runs above; dark takes
+ * upstream's own solid ramp (green-600 / 500 / 400, lime, yellow, amber, orange, then a pure red where upstream has a
+ * rose), where the paler steps mixed toward the light ink had made the brightest, most glaring blocks on the page.
  */
 const HEALTH_FILL: Record<string, string> = {
-  'health-score10': 'bg-(--probe-ok)',
-  'health-score9': 'bg-[color-mix(in_oklab,var(--probe-ok)_76%,var(--probe-pale))]',
-  'health-score8': 'bg-[color-mix(in_oklab,var(--probe-ok)_52%,var(--probe-pale))]',
-  'health-score7': 'bg-[color-mix(in_oklab,var(--probe-slow)_52%,var(--probe-pale))]',
-  'health-score6': 'bg-[color-mix(in_oklab,var(--probe-slow)_76%,var(--probe-pale))]',
-  'health-score5': 'bg-(--probe-slow)',
-  'health-score4': 'bg-[color-mix(in_oklab,var(--probe-fail)_52%,var(--probe-pale))]',
-  'health-score3': 'bg-[color-mix(in_oklab,var(--probe-fail)_68%,var(--probe-pale))]',
-  'health-score2': 'bg-[color-mix(in_oklab,var(--probe-fail)_84%,var(--probe-pale))]',
-  'health-score1': 'bg-(--probe-fail)',
-  'health-score0': 'bg-[color-mix(in_oklab,var(--probe-fail)_55%,var(--color-red-600))]',
-  'health-healthy': 'bg-(--probe-ok)',
-  'health-warning': 'bg-(--probe-slow)',
-  'health-critical': 'bg-(--probe-fail)',
+  'health-score10': 'bg-(--health-10)',
+  'health-score9': 'bg-(--health-9)',
+  'health-score8': 'bg-(--health-8)',
+  'health-score7': 'bg-(--health-7)',
+  'health-score6': 'bg-(--health-6)',
+  'health-score5': 'bg-(--health-5)',
+  'health-score4': 'bg-(--health-4)',
+  'health-score3': 'bg-(--health-3)',
+  'health-score2': 'bg-(--health-2)',
+  'health-score1': 'bg-(--health-1)',
+  'health-score0': 'bg-(--health-0)',
+  'health-healthy': 'bg-(--health-healthy)',
+  'health-warning': 'bg-(--health-warning)',
+  'health-critical': 'bg-(--health-critical)',
 }
 
 /** A V2 health dot (a model row) in the matrix's three anchors: healthy light green, warning yellow, critical light red. */
