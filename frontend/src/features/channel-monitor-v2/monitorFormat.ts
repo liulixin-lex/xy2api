@@ -143,10 +143,8 @@ export function healthScoreClass(
  * older payloads take the three anchors.
  * Round 16 (the owner, dark: "too bright"; "port upstream sub2api mainline's colours directly or slightly changed"): the
  * steps are tokens, --health-0 … --health-10 (styles/category.css). Light keeps the round 14 runs above; dark takes
- * upstream's solid ramp in its own order (green, lime, yellow, amber, orange, then a pure red where upstream has a
- * rose), its lightness smoothed into one arc (the owner: "gradients and smooth transitions"), where the paler steps
- * mixed toward the light ink had made the brightest, most glaring blocks on the page. healthToken() names a class's
- * token, so a matrix cell can shade toward its neighbours (RelayPulseMatrix).
+ * upstream's own solid ramp (green-600 / 500 / 400, lime, yellow, amber, orange, then a pure red where upstream has a
+ * rose), where the paler steps mixed toward the light ink had made the brightest, most glaring blocks on the page.
  */
 const HEALTH_FILL: Record<string, string> = {
   'health-score10': 'bg-(--health-10)',
@@ -175,19 +173,6 @@ export const HEALTH_DOT: Record<MonitorBand, string> = {
 
 export function healthFillClass(healthClass: string): string {
   return HEALTH_FILL[healthClass] ?? ''
-}
-
-/**
- * The --health-* token a health class paints with (round 16: the matrix's cells shade toward their neighbours, so a
- * cell needs its own colour and its neighbours' as values, not only as a class). A class with no fill reads as unknown.
- */
-export function healthToken(healthClass: string): string {
-  const score = /^health-score(\d+)$/.exec(healthClass)
-  if (score) return `--health-${score[1]}`
-  if (healthClass === 'health-healthy' || healthClass === 'health-warning' || healthClass === 'health-critical') {
-    return `--${healthClass}`
-  }
-  return '--health-unknown'
 }
 
 /** Missing first-token samples are "not applicable", not a failed latency budget. */

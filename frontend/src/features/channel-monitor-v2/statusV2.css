@@ -178,7 +178,7 @@
 .v2-scale > i {
   display: block;
   width: 96px;
-  height: 6px;
+  height: 4px;
 }
 .v2-series {
   display: inline-flex;
@@ -493,13 +493,8 @@
   color: var(--ink-3);
   font-size: var(--fs-micro);
 }
-/* Round 16 (the owner: "the borders should not stand out, they should meet their surroundings"): a row's rule fades
-   out at both ends instead of running hard to the paper's edges */
 .matrix-row--body {
-  background-image: linear-gradient(90deg, transparent, var(--line) 6%, var(--line) 94%, transparent);
-  background-position: bottom;
-  background-repeat: no-repeat;
-  background-size: 100% 1px;
+  border-bottom: 1px solid var(--line);
 }
 .dimension-cell,
 .summary-value {

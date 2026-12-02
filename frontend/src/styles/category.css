@@ -44,18 +44,7 @@
   --health-warning: var(--probe-slow);
   --health-critical: var(--probe-fail);
   --health-unknown: var(--probe-empty);
-  /* 第十六轮：图例是一条流畅的渐变（负责人「颜色可以做一些渐变和流畅过渡」），从最深的红经黄到绿 */
-  --health-legend: linear-gradient(90deg, var(--health-0) 0%, var(--probe-fail) 22%, var(--probe-slow) 50%, var(--probe-ok) 100%);
-  /* 第十六轮：矩阵格子的材质（RelayPulseMatrix）——上沿一层柔光到中段淡出、底部一点阴影、顶边一道细亮线、下面一层柔和的
-     影（不画边线）；空档是纸上一个浅浅的凹槽。深色里格子是本色 90% 混进纸，不刺眼 */
-  --health-tile-strength: 100%;
-  --health-tile-sheen-top: rgb(255 255 255 / 0.34);
-  --health-tile-sheen-foot: rgba(var(--shade), 0.06);
-  --health-tile-hairline: rgb(255 255 255 / 0.45);
-  --health-tile-depth: 0 1px 2px rgba(var(--shade), 0.10);
-  --health-tile-depth-hover: 0 3px 8px -2px rgba(var(--shade), 0.22);
-  --health-tile-well: color-mix(in oklab, var(--ink-1) 5%, transparent);
-  --health-tile-well-shade: rgba(var(--shade), 0.08);
+  --health-legend: linear-gradient(90deg, var(--probe-fail) 0 33.4%, var(--probe-slow) 33.4% 66.7%, var(--probe-ok) 66.7%);
 
   /* 平台：Grok（xAI）是墨色；Command Code 和未登记的平台用中性 */
   --plat-grok: var(--ink-2);
@@ -192,37 +181,27 @@
   --probe-fail: #ec5b5c;
   --probe-empty: #343a44;
   --probe-pale: var(--ink-1);
-  /* 第十六轮（负责人对照上游 sub2api 主线的深色渠道监控：「参考这类配色……可以直接移植或略微更改」；再看矩阵：「这里的颜色
-     可以做一些渐变和流畅过渡，使其更加观感舒适」）：深色的健康矩阵沿用上游 RelayPulseMatrix 的色相顺序——绿 → 黄绿 → 黄 →
-     琥珀 → 橙 → 红，越健康越深绿——但把明度调成一条平滑的弧线：从最深的绿（L .64）升到黄（L .83）再降到最深的红（L .58），
-     彩度 .165–.19。上游的 11 档明度来回跳（green-600 / 500 / 400 是 L .63 / .72 / .80，一排健康的格子深浅交错，yellow-400
-     L .86 最亮），相邻两档在这里只差 .04 左右，一排看下去是连着的。2–0 档是一条纯红（上游 2 档是偏粉的 rose-400）。
-     原来深色的中间档往浅墨混，一片发白的粉绿、粉黄、粉红，在深色里最亮最晃眼。有数据但无法评分是上游的 gray-400，
-     空档是纸上一个浅浅的凹槽（RelayPulseMatrix）。图例是同一条渐变 */
-  --health-10: #22a752;
-  --health-9: #2db557;
-  --health-8: #48c159;
-  --health-7: #95cc33;
-  --health-6: #edc300;
-  --health-5: #f2b100;
-  --health-4: #f49a0b;
-  --health-3: #f37c1a;
-  --health-2: #ef604e;
-  --health-1: #e9504b;
-  --health-0: #d33b39;
-  --health-healthy: #2db557;
-  --health-warning: #f49a0b;
-  --health-critical: #e9504b;
+  /* 第十六轮（负责人对照上游 sub2api 主线的深色渠道监控：「参考这类配色……可以直接移植或略微更改」）：深色的健康矩阵照搬上游
+     RelayPulseMatrix 的 11 档实色：green-600 / 500 / 400 → lime-400 → yellow-400 → amber-400 / 500 → orange-500 → 红。
+     原来深色的中间档往浅墨混，成了一片发白的粉绿、粉黄、粉红，在深色里最亮最晃眼；实色贴着页面，越健康越深。
+     略改一处：上游 2 档是 rose-400（偏粉），这里 2–0 是一条纯红（red-400 / 500 / 600），照负责人「红色就红色」。
+     有数据但无法评分是上游的 gray-400，空档另有 55% 透明（RelayPulseMatrix）。图例是同一条渐变 */
+  --health-10: #16a34a;
+  --health-9: #22c55e;
+  --health-8: #4ade80;
+  --health-7: #a3e635;
+  --health-6: #facc15;
+  --health-5: #fbbf24;
+  --health-4: #f59e0b;
+  --health-3: #f97316;
+  --health-2: #f87171;
+  --health-1: #ef4444;
+  --health-0: #dc2626;
+  --health-healthy: #22c55e;
+  --health-warning: #f59e0b;
+  --health-critical: #ef4444;
   --health-unknown: #9ca3af;
-  --health-legend: linear-gradient(90deg, var(--health-0) 0%, var(--health-2) 16%, var(--health-3) 28%, var(--health-4) 40%, var(--health-6) 54%, var(--health-7) 68%, var(--health-8) 82%, var(--health-10) 100%);
-  --health-tile-strength: 90%;
-  --health-tile-sheen-top: rgb(255 255 255 / 0.14);
-  --health-tile-sheen-foot: rgb(0 0 0 / 0.14);
-  --health-tile-hairline: rgb(255 255 255 / 0.12);
-  --health-tile-depth: 0 1px 2px rgb(0 0 0 / 0.35);
-  --health-tile-depth-hover: 0 4px 10px -3px rgb(0 0 0 / 0.55);
-  --health-tile-well: color-mix(in oklab, var(--ink-1) 6%, transparent);
-  --health-tile-well-shade: rgb(0 0 0 / 0.30);
+  --health-legend: linear-gradient(90deg, #dc2626 0%, #f87171 15%, #f97316 30%, #f59e0b 45%, #facc15 55%, #a3e635 70%, #22c55e 85%, #16a34a 100%);
   --plat-grok: var(--ink-2);
   --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);
   --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);

@@ -14,7 +14,6 @@ import {
   formatMonitorTokensPerSecond,
   cacheRated,
   healthFillClass,
-  healthToken,
   healthMetricBand,
   healthScoreClass,
   healthStateClass,
@@ -146,11 +145,9 @@ describe('monitorFormat accuracy', () => {
   // another token of the same hue; no band blends two hues (round 11's mint-into-warning mixes read as a dull beige).
   // Round 16 (the owner of dark: "too bright, it dazzles"; "port upstream sub2api mainline's colours directly or slightly
   // changed"): each band is a token, --health-0 … --health-10 (styles/category.css). Light keeps round 14's three runs
-  // (the tokens hold the very expressions the classes held); dark follows upstream RelayPulseMatrix's solid ramp, where the
-  // pale steps mixed toward the light ink had been the brightest, most glaring blocks on the page. Then (the owner, on the
-  // matrix: "the colours can take gradients and smooth transitions, more comfortable to look at"): upstream's hues in its
-  // order, its lightness smoothed into one arc (upstream's green-600 / 500 / 400 jump L .63 / .72 / .80; yellow-400 L .86).
-  it('fills the 11 score bands from the --health tokens: light in three pure runs, dark upstream\'s hues on one smooth arc, the greens deeper as health rises', () => {
+  // (the tokens hold the very expressions the classes held); dark is upstream RelayPulseMatrix's solid ramp, where the
+  // pale steps mixed toward the light ink had been the brightest, most glaring blocks on the page.
+  it('fills the 11 score bands from the --health tokens: light in three pure runs, dark upstream\'s solid ramp, the greens deeper as health rises', () => {
     const fills = Array.from({ length: 11 }, (_, i) => healthFillClass(`health-score${i}`))
     fills.forEach((fill, score) => expect(fill, `score ${score}`).toBe(`bg-(--health-${score})`))
     expect(healthFillClass('health-healthy')).toBe('bg-(--health-healthy)')
@@ -201,14 +198,14 @@ describe('monitorFormat accuracy', () => {
     expect(light['--health-critical']).toBe('var(--probe-fail)')
     expect(light['--health-unknown']).toBe('var(--probe-empty)')
 
-    // dark (round 16): upstream's hues in upstream's order — green, lime, yellow, amber, orange, then a pure red where
-    // upstream's 2 is a rose-400; the coarse states are three of the steps; a bucket it cannot score is upstream's gray-400
-    for (let n = 0; n <= 10; n++) expect(dark[`--health-${n}`], `dark --health-${n}`).toMatch(/^#[0-9a-f]{6}$/)
-    expect(dark['--health-healthy']).toBe(dark['--health-9'])
-    expect(dark['--health-warning']).toBe(dark['--health-4'])
-    expect(dark['--health-critical']).toBe(dark['--health-1'])
-    expect(dark['--health-unknown']).toBe('#9ca3af')
-    expect(dark['--health-legend']).toMatch(/^linear-gradient\(90deg, var\(--health-0\) 0%,[^;]*var\(--health-10\) 100%\)$/)
+    // dark (round 16): upstream's solid ramp — green-600 / 500 / 400, lime-400, yellow-400, amber-400 / 500, orange-500, then
+    // a pure red (red-400 / 500 / 600) where upstream's 2 is a rose-400; a bucket it cannot score is upstream's gray-400
+    expect(dark).toMatchObject({
+      '--health-10': '#16a34a', '--health-9': '#22c55e', '--health-8': '#4ade80', '--health-7': '#a3e635', '--health-6': '#facc15',
+      '--health-5': '#fbbf24', '--health-4': '#f59e0b', '--health-3': '#f97316', '--health-2': '#f87171', '--health-1': '#ef4444',
+      '--health-0': '#dc2626', '--health-healthy': '#22c55e', '--health-warning': '#f59e0b', '--health-critical': '#ef4444',
+      '--health-unknown': '#9ca3af',
+    })
     const lch = (hex: string) => {
       const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
       const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255))
@@ -226,37 +223,8 @@ describe('monitorFormat accuracy', () => {
       expect(H, `dark --health-${n} red`).toBeGreaterThanOrEqual(18)
       expect(H, `dark --health-${n} red`).toBeLessThanOrEqual(32)
     }
-    // the hue walks one way, green to red, never back: lime at 7 (H 115–140), yellow at 6 (H 88–100), amber, orange
-    const H = (n: number) => lch(dark[`--health-${n}`])[2]
-    for (let n = 10; n > 0; n--) expect(H(n), `dark hue ${n} → ${n - 1}`).toBeGreaterThanOrEqual(H(n - 1) - 0.5)
-    expect(H(7)).toBeGreaterThanOrEqual(115)
-    expect(H(7)).toBeLessThanOrEqual(140)
-    expect(H(6)).toBeGreaterThanOrEqual(88)
-    expect(H(6)).toBeLessThanOrEqual(100)
-    // one smooth arc of lightness: up from the deepest green to the yellow, then down to the deepest red, each step at
-    // most .065 from the next (upstream's steps jump up to .09 and back), chroma .16–.20 throughout (pure, not neon)
-    const Lof = (n: number) => lch(dark[`--health-${n}`])[0]
-    for (let n = 10; n > 6; n--) expect(Lof(n), `dark lightness rises ${n} → ${n - 1}`).toBeLessThan(Lof(n - 1))
-    for (let n = 6; n > 0; n--) expect(Lof(n), `dark lightness falls ${n} → ${n - 1}`).toBeGreaterThan(Lof(n - 1))
-    for (let n = 10; n > 0; n--) expect(Math.abs(Lof(n) - Lof(n - 1)), `dark step ${n} → ${n - 1}`).toBeLessThanOrEqual(0.065)
-    for (let n = 0; n <= 10; n++) {
-      const C = lch(dark[`--health-${n}`])[1]
-      expect(C, `dark --health-${n} chroma`).toBeGreaterThanOrEqual(0.16)
-      expect(C, `dark --health-${n} chroma`).toBeLessThanOrEqual(0.2)
-    }
     // every score a step of its own in dark too
     expect(new Set(Array.from({ length: 11 }, (_, i) => dark[`--health-${i}`])).size).toBe(11)
-  })
-
-  // Round 16: a matrix cell shades toward its neighbours, so it needs its colour as a token, not only as a class
-  it('names the --health token each health class paints with; anything without a fill reads as unknown', () => {
-    for (let i = 0; i <= 10; i++) expect(healthToken(`health-score${i}`)).toBe(`--health-${i}`)
-    expect(healthToken('health-healthy')).toBe('--health-healthy')
-    expect(healthToken('health-warning')).toBe('--health-warning')
-    expect(healthToken('health-critical')).toBe('--health-critical')
-    expect(healthToken('health-unknown')).toBe('--health-unknown')
-    expect(healthToken('health-score11')).toBe('--health-11')
-    expect(healthToken('')).toBe('--health-unknown')
   })
 
   it('bands a metric by the backend state, never by a score cut of its own', () => {

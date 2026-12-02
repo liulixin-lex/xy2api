@@ -10,7 +10,7 @@
       <span class="v2-viz__sp"></span>
       <span class="v2-scale" :aria-label="t('channelMonitorV2.matrix.legendAria')">
         <span>{{ t('channelMonitorV2.matrix.bad') }}</span>
-        <!-- Round 14: the legend was the matrix's three pure hues, side by side; round 16: one smooth gradient (--health-legend) -->
+        <!-- Round 14: the legend in the matrix's three pure hues, side by side; round 16: dark runs upstream's ramp (--health-legend) -->
         <i class="score-legend"></i>
         <span>{{ t('channelMonitorV2.matrix.good') }}</span>
       </span>
@@ -48,10 +48,7 @@
             :class="showThroughput ? 'matrix-row--with-tps' : ''"
           >
             <div class="dimension-cell flex min-w-0 items-center gap-2" :title="rowLabel(entry.row)">
-              <span
-                :class="['pulse-dot', cellClass(entry.row.health, entry.row.metrics.request_count), healthFillClass(cellClass(entry.row.health, entry.row.metrics.request_count))]"
-                :style="{ '--c': `var(${healthToken(cellClass(entry.row.health, entry.row.metrics.request_count))})` }"
-              ></span>
+              <span :class="['pulse-dot', cellClass(entry.row.health, entry.row.metrics.request_count), healthFillClass(cellClass(entry.row.health, entry.row.metrics.request_count))]"></span>
               <strong class="dimension-name">{{ rowLabel(entry.row) }}</strong>
             </div>
             <strong class="summary-value">
@@ -81,11 +78,10 @@
                 :key="slot.start"
                 class="pulse-cell relative border-0 p-0 outline-offset-1"
                 :class="[
-                  slot.health ?? 'health-unknown',
-                  slot.health ? healthFillClass(slot.health) : '',
+                  slot.bucket ? cellClass(slot.bucket.health, slot.bucket.metrics.request_count) : 'health-unknown',
+                  slot.bucket ? healthFillClass(cellClass(slot.bucket.health, slot.bucket.metrics.request_count)) : '',
                   slot.bucket ? 'has-data' : 'is-empty',
                 ]"
-                :style="slot.tone"
                 tabindex="0"
                 role="img"
                 :title="slot.bucket ? bucketTooltip(slot.bucket) : t('channelMonitorV2.matrix.noTrafficAt', { time: formatBucketRange(slot.start) })"
@@ -172,7 +168,6 @@ import {
   healthModeScore,
   healthScoreClass,
   healthFillClass,
-  healthToken,
 } from '@/features/channel-monitor-v2/monitorFormat'
 import {
   applyWheelZoom,
@@ -197,8 +192,7 @@ const props = withDefaults(
   { showThroughput: true },
 )
 
-/** A slot of a row; a slot with data carries its health class and the cell's colours (its own and its neighbours'). */
-type AlignedSlot = { start: string; bucket?: MonitorMatrixBucket; health?: string; tone?: Record<string, string> }
+type AlignedSlot = { start: string; bucket?: MonitorMatrixBucket }
 
 const floatingTooltip = reactive({
   visible: false,
@@ -292,26 +286,6 @@ const alignedRows = computed(() => {
       const index = indexByStart.get(key)
       if (index != null) slots[index] = { start: starts[index], bucket }
     }
-    // Round 16 (the owner: "the colours can take gradients and smooth transitions"): a cell shades toward the cells
-    // beside it at its two edges (styles below), so each needs its neighbours' colours; an empty neighbour is no colour,
-    // so that edge keeps the cell's own.
-    const tokens = slots.map((slot) => {
-      if (!slot.bucket) return null
-      slot.health = cellClass(slot.bucket.health, slot.bucket.metrics.request_count)
-      return healthToken(slot.health)
-    })
-    // A grey (unscored) cell has no hue to lend or to take: mixing it in oklch would tint its neighbour's edge cyan.
-    const blendable = (token: string | null | undefined): token is string => !!token && token !== '--health-unknown'
-    slots.forEach((slot, i) => {
-      const own = tokens[i]
-      if (!own) return
-      const prev = tokens[i - 1], next = tokens[i + 1]
-      slot.tone = {
-        '--c': `var(${own})`,
-        '--c-prev': `var(${blendable(own) && blendable(prev) ? prev : own})`,
-        '--c-next': `var(${blendable(own) && blendable(next) ? next : own})`,
-      }
-    })
     return { row, slots }
   })
 })
@@ -506,27 +480,12 @@ function formatBucketRange(value: string) {
 .pulse-track {
   min-width: 0;
 }
-/* Round 16 (the owner, on this matrix: "the colours can take gradients and smooth transitions, more comfortable to
-   look at; the material can be finer; the borders should not stand out, they should meet their surroundings"):
-   - a cell is a small glazed tile, not a flat block: a soft light from the top fading by the middle, a faint shade at
-     the foot and a hairline of light along the top edge, with a soft depth under it instead of an edge line;
-   - neighbouring cells meet smoothly: each cell's two ends shade 25% toward the cell beside it, mixed in oklch so the
-     hue travels the legend's own way (green next to red passes through yellow, never an olive-brown mud); the middle
-     44% keeps the cell's own colour, which the tooltip and the legend read. An empty or unscored (grey) neighbour
-     leaves that end as it is, and a grey cell does not shade at all;
-   - in dark a tile is its colour at 90% into the paper, so upstream's solid ramp sits in the page instead of glaring;
-   - an empty slot is a faint recessed well in the paper, not a grey block;
-   - under the pointer a tile lifts a pixel and brightens a little, no ring (a keyboard focus keeps the focus ring).
-   The tile's colours come from the --health-* tokens (styles/category.css), set on the cell as --c, --c-prev, --c-next;
-   its glaze, depth and well from the --health-tile-* tokens beside them, per theme. */
 .pulse-dot {
   display: inline-block;
   height: 0.5rem;
   width: 0.5rem;
   flex: none;
   border-radius: var(--r-round);
-  /* a soft halo of its own colour, as the status dots (round 14) */
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--c, transparent) 16%, transparent);
 }
 
 /* The score's fill comes from monitorFormat's healthFillClass (round 14: red, yellow, green over the 11 bands, each a
@@ -537,62 +496,29 @@ function formatBucketRange(value: string) {
 
 .score-legend {
   background: var(--health-legend);
-  border-radius: var(--r-round);
-  box-shadow: inset 0 1px 0 var(--health-tile-hairline);
+  border-radius: var(--r-probe, 2px);
 }
 
 /* A bucket is a block with the probe records' small radius (round 11, the owner's third reference: the channel
-   status's probe records are the same blocks everywhere); round 16 rounds it a touch more (3px), a tile, not a chip. */
+   status's probe records are the same blocks everywhere). Round 16 (the owner, on this matrix: "only make the corners a
+   little squarer"): 1px, a square block with its corner just eased; V1's probe records keep --r-probe (a separate design). */
 .pulse-cell {
   position: relative;
   min-width: 0;
-  border-radius: 3px;
-  transition:
-    transform var(--motion-fast) var(--ease-out-soft),
-    filter var(--motion-fast) var(--ease-out-soft),
-    box-shadow var(--motion-fast) var(--ease-out-soft);
+  border-radius: 1px;
 }
 .pulse-cell.has-data {
-  --t: color-mix(in oklab, var(--c) var(--health-tile-strength), var(--surface-base));
-  --t-prev: color-mix(in oklab, var(--c-prev, var(--c)) var(--health-tile-strength), var(--surface-base));
-  --t-next: color-mix(in oklab, var(--c-next, var(--c)) var(--health-tile-strength), var(--surface-base));
   cursor: help;
-  background-image:
-    linear-gradient(180deg, var(--health-tile-sheen-top) 0%, transparent 52%, var(--health-tile-sheen-foot) 100%),
-    linear-gradient(
-      90deg,
-      color-mix(in oklch, var(--t-prev) 25%, var(--t)) 0%,
-      var(--t) 28%,
-      var(--t) 72%,
-      color-mix(in oklch, var(--t-next) 25%, var(--t)) 100%
-    );
-  box-shadow: inset 0 1px 0 var(--health-tile-hairline), var(--health-tile-depth);
 }
 .pulse-cell.is-empty {
+  opacity: 0.55;
   cursor: default;
-  background: var(--health-tile-well);
-  box-shadow: inset 0 1px 2px var(--health-tile-well-shade);
 }
-@media (hover: hover) {
-  .pulse-cell.has-data:hover {
-    z-index: 5;
-    transform: translateY(-1px);
-    filter: brightness(1.08) saturate(1.04);
-    box-shadow: inset 0 1px 0 var(--health-tile-hairline), var(--health-tile-depth-hover);
-  }
-}
+.pulse-cell.has-data:hover,
 .pulse-cell.has-data:focus-visible {
-  z-index: 5;
   outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pulse-cell {
-    transition: none;
-  }
-  .pulse-cell.has-data:hover {
-    transform: none;
-  }
+  outline-offset: 1px;
+  z-index: 5;
 }
 
 /* CSS-only hover tooltip — no click modal, no absolute request counts.
