@@ -560,18 +560,19 @@
     color: var(--accent-ink);
   }
 
+  /* Round 15: a badge is a pill: the pills' fills (a clear tint in dark), not the banners' faint wash */
   .badge-success {
-    background-color: var(--ok-soft);
+    background-color: var(--tone-ok-fill);
     color: var(--ok-ink);
   }
 
   .badge-warning {
-    background-color: var(--warn-soft);
+    background-color: var(--tone-warn-fill);
     color: var(--warn-ink);
   }
 
   .badge-danger {
-    background-color: var(--err-soft);
+    background-color: var(--tone-err-fill);
     color: var(--err-ink);
   }
 

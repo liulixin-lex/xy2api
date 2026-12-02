@@ -83,10 +83,10 @@ withDefaults(defineProps<Props>(), {
 
 function capacityClass(used: number, max: number): string {
   if (max > 0 && used >= max) {
-    return 'bg-(--err-soft) text-(--err-ink)'
+    return 'bg-(--tone-err-fill) text-(--err-ink)'
   }
   if (used > 0) {
-    return 'bg-(--warn-soft) text-(--warn-ink)'
+    return 'bg-(--tone-warn-fill) text-(--warn-ink)'
   }
   return 'bg-(--tone-neutral-fill) text-(--ink-2)'
 }

@@ -15,6 +15,9 @@
  * - the ⓘ and row tools: a faint grey at rest (≈ upstream gray-400), blue under the pointer;
  * - the latency bands four distinct pure hues — good green, warn gold, slow orange, crit red — words 3.3:1 on the paper,
  *   each bar its band's lighter mark in the same hue.
+ * Round 15 (the owner: the gold figures read earthy, the greens heavy): in light the cache-write figure and the warn
+ * band's words are an amber-gold (#bb7a00, H 72, chroma .135, as upstream's text-amber-600) under a light yellow mark
+ * (H 86); the input-token figure and the good band are upstream's green-600 step (#009c47, L .605, 3.6:1 on the card).
  * Colours are read from the stylesheets and mixed the way the browser mixes them (color-mix in oklab).
  */
 import { readFileSync } from 'node:fs'
@@ -88,6 +91,22 @@ const THEMES: Theme[] = ['light', 'dark']
 const paper = (t: Theme) => tok(t, '--surface-base')
 const onPaper = (t: Theme, n: string) => contrast(tok(t, n), paper(t))
 const near = (h: number, centre: number, tol: number) => Math.min(Math.abs(h - centre), 360 - Math.abs(h - centre)) <= tol
+const lightness = (h: string) => oklab(h)[0]
+/** Round 15: a yellow word in light is an amber-gold — H 68–76, chroma .125 or more (round 14's olive gold, H 80 at L .60,
+    read earthy); a dark yellow word a light gold near yellow's centre (H 90 ± 12), chroma .11 or more. */
+const expectYellowWord = (t: Theme, n: string, mark: string) => {
+  const [h, c] = [hue(tok(t, n)), chroma(tok(t, n))]
+  if (t === 'light') {
+    expect(h, `${n} H ${h.toFixed(1)}`).toBeGreaterThanOrEqual(68)
+    expect(h, `${n} H ${h.toFixed(1)}`).toBeLessThanOrEqual(76)
+    expect(c, n).toBeGreaterThanOrEqual(0.125)
+  } else {
+    expect(near(h, 90, 12), `${t} ${n} H ${h.toFixed(0)}`).toBe(true)
+    expect(c, n).toBeGreaterThanOrEqual(0.11)
+  }
+  // the word and its mark one colour: 15° or less apart
+  expect(near(h, hue(tok(t, mark)), 15), `${t} ${n} vs ${mark}`).toBe(true)
+}
 /** Upstream sub2api's gray steps (Tailwind v3 gray), the words our tiers stand for */
 const UPSTREAM = { gray300: '#d1d5db', gray400: '#9ca3af', gray500: '#6b7280' }
 
@@ -167,11 +186,10 @@ describe('round 14: ink tiers and mark colours', () => {
     const family: Record<string, [number, number]> = { '--tok-in': [150, 10], '--tok-out': [293, 10], '--tok-cache': [258, 10], '--tok-cw': [90, 10] }
     for (const [n, [centre, tol]] of Object.entries(family)) {
       expect(near(hue(tok(t, n)), centre, tol), `${t} ${n} H ${hue(tok(t, n)).toFixed(0)}`).toBe(true)
-      expect(near(hue(tok(t, `${n}-ink`)), centre, tol + 2), `${t} ${n}-ink H ${hue(tok(t, `${n}-ink`)).toFixed(0)}`).toBe(true)
+      if (n !== '--tok-cw') expect(near(hue(tok(t, `${n}-ink`)), centre, tol + 2), `${t} ${n}-ink H ${hue(tok(t, `${n}-ink`)).toFixed(0)}`).toBe(true)
     }
-    // the cache-write figure is a clear gold, never ochre or brown: hue 74 or more, chroma .11 or more
-    expect(hue(tok(t, '--tok-cw-ink'))).toBeGreaterThanOrEqual(74)
-    expect(chroma(tok(t, '--tok-cw-ink'))).toBeGreaterThanOrEqual(0.11)
+    // the cache-write figure (round 15): an amber-gold in light, never ochre, olive or brown; a light gold in dark
+    expectYellowWord(t, '--tok-cw-ink', '--tok-cw')
     // the four parts are told apart: 25° or more between any two marks
     const hs = Object.keys(family).map((n) => hue(tok(t, n)))
     for (let i = 1; i < hs.length; i++) for (let j = 0; j < i; j++) expect(Math.min(Math.abs(hs[i] - hs[j]), 360 - Math.abs(hs[i] - hs[j]))).toBeGreaterThanOrEqual(25)
@@ -185,6 +203,12 @@ describe('round 14: ink tiers and mark colours', () => {
       expect(lum(tok('light', n)), `${n} lighter than its figure`).toBeGreaterThan(lum(tok('light', `${n}-ink`)))
       expect(minOnRows('light', tok('light', n)), `${n} on every row`).toBeGreaterThanOrEqual(1.45)
     }
+    // round 15: the input figure stands on the row, never on a green wash — upstream's green-600 step, L .60–.63, 3.5:1
+    // or more on the card (the words on green washes are a step deeper, #009242)
+    expect(lightness(tok('light', '--tok-in-ink'))).toBeGreaterThanOrEqual(0.6)
+    expect(lightness(tok('light', '--tok-in-ink'))).toBeLessThanOrEqual(0.63)
+    expect(onPaper('light', '--tok-in-ink')).toBeGreaterThanOrEqual(3.5)
+    expect(lightness(tok('light', '--tok-in-ink'))).toBeGreaterThan(lightness(tok('light', '--ok-ink')))
   })
 
   it('dark: Token figures 9:1 or more on the paper, 7:1 on every row; marks 3:1 on every row', () => {
@@ -212,15 +236,22 @@ describe('round 14: ink tiers and mark colours', () => {
     expect(tok('dark', '--hint-on')).toBe(tok('dark', '--accent-ink'))
   })
 
-  it.each(THEMES)('%s: the latency bands are four distinct pure hues — good green, warn gold, slow orange, crit red', (t) => {
-    const centre: Record<string, [number, number]> = { good: [150, 10], warn: [84, 12], slow: [47, 10], crit: [25, 10] }
+  it.each(THEMES)('%s: the latency bands are four distinct pure hues — good green, warn gold (round 15: amber-gold words in light), slow orange, crit red', (t) => {
+    const centre: Record<string, [number, number]> = { good: [150, 10], warn: [88, 10], slow: [47, 10], crit: [25, 10] }
     for (const [b, [c, tol]] of Object.entries(centre)) for (const n of [`--lat-${b}`, `--lat-${b}-bar`]) {
+      if (n === '--lat-warn') continue
       const h = hue(tok(t, n))
       expect(near(h, c, tol), `${t} ${n} H ${h.toFixed(0)}`).toBe(true)
     }
-    // the warn band is a clear gold, not an earthy yellow: hue 74 or more, chroma .11 or more
-    expect(hue(tok(t, '--lat-warn'))).toBeGreaterThanOrEqual(74)
-    expect(chroma(tok(t, '--lat-warn'))).toBeGreaterThanOrEqual(0.11)
+    // the warn band's words: an amber-gold in light (H 68–76), a light gold in dark, never an earthy yellow; its bar the
+    // light yellow mark of the same colour
+    expectYellowWord(t, '--lat-warn', '--lat-warn-bar')
+    // the good band's words in light (round 15): upstream's green-600 step, L .60–.63, 3.5:1 or more on the card
+    if (t === 'light') {
+      expect(lightness(tok(t, '--lat-good'))).toBeGreaterThanOrEqual(0.6)
+      expect(lightness(tok(t, '--lat-good'))).toBeLessThanOrEqual(0.63)
+      expect(onPaper(t, '--lat-good')).toBeGreaterThanOrEqual(3.5)
+    }
     const hues = Object.keys(centre).map((b) => hue(tok(t, `--lat-${b}`)))
     for (let i = 1; i < hues.length; i++) for (let j = 0; j < i; j++) expect(Math.abs(hues[i] - hues[j]), `${i} vs ${j}`).toBeGreaterThanOrEqual(12)
   })

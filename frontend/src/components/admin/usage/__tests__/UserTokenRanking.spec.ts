@@ -94,7 +94,8 @@ describe('UserTokenRanking', () => {
 // ink. The real table with the app's compiled CSS and its own scoped CSS: the final colour of each rank cell.
 // Round 14 (the owner: 「黄色就黄色……不要土黄色」; 「原版的字体颜色比较淡，你的版本过深」): yellow is back, so the first rank is a
 // clear gold again (--medal-1: var(--warn-ink)), not round 11's mint; the medals are upstream's -600 step, light words that
-// read 3.3:1 or more on the paper in light (the gold ≈ 3.6), 7:1 or more in dark.
+// read 3.3:1 or more on the paper in light (the gold ≈ 3.6), 7:1 or more in dark. Round 15: the light gold is the warning's
+// amber-gold word (#bb7a00, H 72), no longer an olive gold.
 /** An sRGB colour's OKLCH chroma and hue. */
 const lch = ([r, g, b]: number[]) => {
   const lin = (c: number) => { const x = c / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }
@@ -103,7 +104,7 @@ const lch = ([r, g, b]: number[]) => {
   const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, Bk = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
   return { C: Math.hypot(A, Bk), H: ((Math.atan2(Bk, A) * 180) / Math.PI + 360) % 360 }
 }
-describe('UserTokenRanking medals (review 9 #9, round 14)', () => {
+describe('UserTokenRanking medals (review 9 #9, round 15)', () => {
   it.each<Theme>(['light', 'dark'])('%s: the first three ranks read in the medal colours, the fourth in the quiet ink', async (theme) => {
     getUserBreakdown.mockReset().mockResolvedValue({ users: [item(1, 400), item(2, 300), item(3, 200), item(4, 100)] })
     setTheme(theme)
@@ -128,12 +129,13 @@ describe('UserTokenRanking medals (review 9 #9, round 14)', () => {
       expect(sameColor(got, parseColor(root.getPropertyValue(`--medal-${rank}`))), `rank ${rank}`).toBe(true)
       expect(contrast(got, MEASURED_PAPER[theme]), `rank ${rank}`).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 7)
     }
-    // gold, silver, bronze: the gold a clear yellow-gold (H 74–95, chroma .1 or more: not ochre, not mint), the silver a
-    // cool grey, the bronze an orange-brown apart from the gold
+    // gold, silver, bronze: the gold the warning's word — in light an amber-gold (round 15: H 68–80, chroma .1 or more; it
+    // was an olive gold at H 80, which read earthy), in dark a light gold (H 74–95): not ochre, not mint; the silver a cool
+    // grey, the bronze an orange-brown apart from the gold
     const [gold, silver, bronze] = colours.slice(0, 3).map(lch)
     expect(sameColor(colours[0], parseColor(root.getPropertyValue('--warn-ink'))), 'the gold is the warning gold').toBe(true)
-    expect(gold.H).toBeGreaterThanOrEqual(74)
-    expect(gold.H).toBeLessThanOrEqual(95)
+    expect(gold.H).toBeGreaterThanOrEqual(theme === 'light' ? 68 : 74)
+    expect(gold.H).toBeLessThanOrEqual(theme === 'light' ? 80 : 95)
     expect(gold.C).toBeGreaterThanOrEqual(0.1)
     expect(silver.C).toBeLessThan(0.03)
     expect(gold.H - bronze.H).toBeGreaterThanOrEqual(20)

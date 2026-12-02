@@ -106,13 +106,20 @@ export function hasReasoningEffortMapping(row: AdminUsageLog): boolean {
 
 /** The group a request is listed under: on the admin page the group it asked for (before a fallback), else its group. */
 export function groupLabel(row: AdminUsageLog, showFallbackOrigin: boolean): string {
-  if (showFallbackOrigin && row.origin_group_id) return row.origin_group_name || `#${row.origin_group_id}`
-  return row.group?.name || ''
+  if (!showFallbackOrigin || !row.origin_group_id) return row.group?.name || ''
+  const origin = row.origin_group_name || `#${row.origin_group_id}`
+  // Served by the group it asked for: that group's own name (round 15: a row without the origin's name read "#3")
+  return servedGroupShown(row, showFallbackOrigin) ? row.group?.name || origin : origin
 }
 
-/** The group cell shows the serving group itself (so its platform and rate are known), not a fallback's original. */
+/**
+ * The group cell shows the serving group itself (so its platform and rate are known), not a fallback's original. Round
+ * 15: the server records the requested group on every row, the serving one too; a row whose origin is its own group
+ * now shows that group in full. Only a request served by another group shows its origin by name alone (the row carries
+ * no more of it), beside the fallback marker.
+ */
 export function servedGroupShown(row: AdminUsageLog, showFallbackOrigin: boolean): boolean {
-  return !(showFallbackOrigin && row.origin_group_id) && !!row.group
+  return !!row.group && !crossGroup(row, showFallbackOrigin)
 }
 
 /**
@@ -120,7 +127,8 @@ export function servedGroupShown(row: AdminUsageLog, showFallbackOrigin: boolean
  * known and different (the bill's fallback flag means a rear account took the request, not another group).
  */
 export function crossGroup(row: AdminUsageLog, showFallbackOrigin: boolean): boolean {
-  return showFallbackOrigin && row.origin_group_id != null && row.group_id != null && row.origin_group_id !== row.group_id
+  const served = row.group_id ?? row.group?.id
+  return showFallbackOrigin && row.origin_group_id != null && served != null && row.origin_group_id !== served
 }
 
 export function requestTypeLabel(row: AdminUsageLog, t: Translate): string {

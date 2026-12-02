@@ -4,6 +4,10 @@
 // Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high"):
 // a paid amount is the green status ink at Tailwind's -600 step (upstream writes text-green-600 for it), about 3.8:1 on
 // white instead of "4.5:1 or more"; it must still read at 3.3:1 on the paper in light, 4.5:1 in dark.
+// Round 15 (the owner found the deeper green heavy): the paid amount is upstream's green-600 step itself (#009c47, L .605),
+// lighter than the status ink #009242 that sits on green washes: 3.5:1 or more on the white card, and on the papers the
+// lists were measured on in Chrome 3.45:1 or more (3.50 on 252,252,253; 3.47 on the order list's 247,252,254). Dark keeps
+// the status green, 4.5:1 or more.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { ref } from 'vue'
@@ -57,12 +61,19 @@ describe('orderIsPaid (review 9 #4)', () => {
 function readRows(amounts: Element[], pills: Element[], theme: Theme) {
   const root = getComputedStyle(document.documentElement)
   const paid = parseColor(root.getPropertyValue('--amt-paid'))
-  // the paid figure is green, a step firmer than the healthy green's ink in light (round 14: an OpenAI name beside it
-  // is the same green family, so the amount keeps a value of its own), the healthy ink itself in dark
+  // the paid figure is green: in light (round 15) upstream's green-600 step, a step lighter than the healthy green's ink
+  // (which sits on green washes), so it still keeps a value of its own beside an OpenAI name; the healthy ink in dark
   const ok = parseColor(root.getPropertyValue('--ok-ink'))
+  const white: Rgba = [255, 255, 255, 1]
   if (theme === 'dark') expect(sameColor(paid, ok), '--amt-paid is the ok ink in dark').toBe(true)
-  else expect(paid[1] > paid[0] && paid[1] > paid[2], '--amt-paid is green').toBe(true)
-  const floor = theme === 'light' ? 4.3 : 4.5
+  else {
+    expect(paid[1] > paid[0] && paid[1] > paid[2], '--amt-paid is green').toBe(true)
+    expect(sameColor(paid, ok), '--amt-paid is not the status ink in light').toBe(false)
+    expect(contrast(paid, white), '--amt-paid lighter than the status ink').toBeLessThan(contrast(ok, white))
+    expect(contrast(paid, white), '--amt-paid on the white card').toBeGreaterThanOrEqual(3.5)
+    expect(contrast(paid, white), '--amt-paid not deep').toBeLessThanOrEqual(3.8)
+  }
+  const floor = theme === 'light' ? 3.45 : 4.5
   expect(amounts).toHaveLength(ORDERS.length)
   amounts.forEach((el, i) => {
     const got = textColor(el)

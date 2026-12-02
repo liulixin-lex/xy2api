@@ -11,10 +11,9 @@
      from -300 down (97% → 92%) and fitted into sRGB;
    - pure hues only: emerald and teal (green leaning cyan) are the green ramp, sky and cyan (blue leaning cyan) one
      clean light blue (sky's lightness at H 248), rose (a pink-leaning red) the red ramp;
-   - amber and yellow are one yellow ramp again (they were a coral-orange from round 11): Tailwind's lemon-to-gold, with
-     the dark steps held at gold (H 75–84): 600 a touch deeper than Tailwind's (L .65, 3.3:1, a word in text-amber-600 reads),
-     700–900 lifted (700 at L .62, the warning ink; 800 .565; 900 .50) instead of sliding into
-     ochre at Tailwind's .554 / .476 / .421, so a -700 word is a dark gold, not earthy;
+   - amber and yellow are one yellow ramp again (they were a coral-orange from round 11): Tailwind's lemon light steps,
+     with the dark steps lifted above Tailwind's .554 / .476 / .421 (round 14: an olive gold at H 75–84; round 15: an
+     amber-gold at H 72 → 65, 600 at L .635 / 3.5:1, 700 .60, 800 .54, 900 .48 — see the ramp's own note below);
    - zinc (Grok, the neutral platform) takes the neutrals' hue and a little chroma.
 
    Each value is Tailwind v4's own oklch() for that step, hue and chroma as above, clipped to sRGB. `static`
@@ -176,29 +175,32 @@
   --color-orange-900: oklch(40.8% 0.113 38.2);
   --color-orange-950: oklch(26.6% 0.073 36.3);
   /* Round 14: amber and yellow are one yellow ramp (round 11 had made them a coral-orange): lemon light steps, gold
-     dark steps. The pages' amber-* and yellow-* classes (warnings, expiring, rate limits) read yellow again. */
+     dark steps. The pages' amber-* and yellow-* classes (warnings, expiring, rate limits) read yellow again.
+     Round 15 (the owner: the gold words read earthy): the dark steps lean amber (H 72 → 65, toward upstream's
+     amber-600 word) at the most chroma sRGB holds at each lightness, instead of an olive gold (H 84 → 75); they stop
+     short of Tailwind's own H 58 → 46, whose -800 and -900 are a rust brown. */
   --color-amber-50: oklch(98.7% 0.026 102.0);
   --color-amber-100: oklch(97.3% 0.069 102.0);
   --color-amber-200: oklch(94.5% 0.118 100.0);
   --color-amber-300: oklch(90.5% 0.167 97.0);
   --color-amber-400: oklch(85.2% 0.174 93.0);
   --color-amber-500: oklch(79.5% 0.163 89.0);
-  --color-amber-600: oklch(65.0% 0.140 84.0);
-  --color-amber-700: oklch(62.0% 0.128 81.0);
-  --color-amber-800: oklch(56.5% 0.117 79.0);
-  --color-amber-900: oklch(50.0% 0.105 77.0);
-  --color-amber-950: oklch(40.0% 0.085 75.0);
+  --color-amber-600: oklch(63.5% 0.136 72.0);
+  --color-amber-700: oklch(60.0% 0.130 70.0);
+  --color-amber-800: oklch(54.0% 0.119 68.0);
+  --color-amber-900: oklch(48.0% 0.107 66.0);
+  --color-amber-950: oklch(38.0% 0.086 65.0);
   --color-yellow-50: oklch(98.7% 0.026 102.0);
   --color-yellow-100: oklch(97.3% 0.069 102.0);
   --color-yellow-200: oklch(94.5% 0.118 100.0);
   --color-yellow-300: oklch(90.5% 0.167 97.0);
   --color-yellow-400: oklch(85.2% 0.174 93.0);
   --color-yellow-500: oklch(79.5% 0.163 89.0);
-  --color-yellow-600: oklch(65.0% 0.140 84.0);
-  --color-yellow-700: oklch(62.0% 0.128 81.0);
-  --color-yellow-800: oklch(56.5% 0.117 79.0);
-  --color-yellow-900: oklch(50.0% 0.105 77.0);
-  --color-yellow-950: oklch(40.0% 0.085 75.0);
+  --color-yellow-600: oklch(63.5% 0.136 72.0);
+  --color-yellow-700: oklch(60.0% 0.130 70.0);
+  --color-yellow-800: oklch(54.0% 0.119 68.0);
+  --color-yellow-900: oklch(48.0% 0.107 66.0);
+  --color-yellow-950: oklch(38.0% 0.086 65.0);
   --color-zinc-50: oklch(97.5% 0.001 252.0);
   --color-zinc-100: oklch(94.8% 0.002 252.0);
   --color-zinc-200: oklch(90.0% 0.004 252.0);
@@ -227,6 +229,7 @@
   --tone-err-fill: var(--err-soft);
   --tone-info-ink: var(--info-ink);
   --tone-info-fill: var(--info-soft);
+  --tone-slow-fill: var(--slow-soft);
   --tone-exempt-ink: var(--color-violet-600);
   --tone-exempt-fill: color-mix(in oklab, var(--color-violet-500) 12%, transparent);
   --tone-neutral-ink: var(--ink-2);
@@ -235,8 +238,8 @@
   /* Money: paid and credited amounts green; an account's own charge (A $…) orange. Round 14: the status inks' step
      (between Tailwind's -600 and -700, as upstream writes text-green-600 for a paid amount), not -700: the owner found
      the deep words heavy. */
-  --amt-paid: #008a3e;  /* oklch(.55 .15 150), 4.6:1: a step firmer than the status green, so a paid amount beside an
-                          OpenAI name (the same green family) still reads as a figure of its own */
+  --amt-paid: #009c47;  /* oklch(.605 .167 150), 3.6:1. Round 15: upstream's green-600 step for a paid amount (the
+                          owner found the deeper green heavy); lighter than the status / OpenAI ink #009242, which sits on green washes */
   --amt-account: var(--m-cost-ink);
 
   /* Rate multipliers, two-way (rateTierClass): under 1× the discount band's blue, over 1× the premium band's orange
@@ -252,8 +255,17 @@
 }
 .dark {
   --amt-paid: var(--ok-ink);
+  /* Round 15 (the owner: the dark capsules read deep and heavy, "淡色、纯色即可"): a status pill's wash is a clear tint
+     of its hue, L .345–.365 and chroma .07–.09 on the paper (solved per hue so it lands on its own hue, as the
+     category capsules', styles/category.css), where the status --*-soft stays the faint wash it was for banners and
+     panels (L ≈ .25): a full-width red bar at the pill's strength would shout. Words on it ≥ 5.2:1. */
+  --tone-ok-fill: color-mix(in oklab, #0eb01f 30%, transparent);
+  --tone-warn-fill: color-mix(in oklab, #564100 89%, transparent);
+  --tone-slow-fill: color-mix(in oklab, #564100 89%, transparent);
+  --tone-err-fill: color-mix(in oklab, #fe4325 32%, transparent);
+  --tone-info-fill: color-mix(in oklab, #247efd 32%, transparent);
   --tone-exempt-ink: var(--color-violet-300);
-  --tone-exempt-fill: color-mix(in oklab, var(--color-violet-400) 15%, transparent);
+  --tone-exempt-fill: color-mix(in oklab, #9d6aed 30%, transparent);
   --tone-neutral-fill: color-mix(in oklab, var(--ink-1) 9%, transparent);
   --medal-1: var(--warn-ink);
   --medal-2: oklch(85% 0.012 252);
@@ -264,7 +276,8 @@
    hairline), --pf-solid (a dot, a bar or an icon) and --pf-sel (the chosen wash) from the platform's own tokens in
    styles/category.css (round 11: --plat-<id>, --plat-<id>-ink, --plat-<id>-soft). utils/platformColors.ts uses the
    same tokens, so a platform is one colour everywhere. A platform not listed keeps the neutral values. The hairline is
-   the capsules' (round 13, styles/capsule.css): the mark at --cap-line-mix, 30% in light, 22% in dark. */
+   the mark at --cap-line-mix (14%, styles/capsule.css); since round 15 no capsule draws it, other borders borrow it
+   (the plaza's pricing zone). */
 [data-pf] {
   --pf: var(--plat-default);
   --pf-ink: var(--plat-default-ink);
@@ -272,6 +285,10 @@
   --pf-line: color-mix(in oklab, var(--pf) var(--cap-line-mix, 30%), transparent);
   --pf-solid: var(--pf);
   --pf-sel: color-mix(in oklab, var(--pf) var(--sel-mix), transparent);
+}
+/* Dark (round 15): the chosen wash is the mark mixed into the platform's own wash (styles/capsule.css says why) */
+:root.dark [data-pf] {
+  --pf-sel: color-mix(in oklab, var(--pf) var(--sel-into, 9%), var(--pf-fill));
 }
 [data-pf='openai'] { --pf: var(--plat-openai); --pf-ink: var(--plat-openai-ink); --pf-fill: var(--plat-openai-soft); }
 [data-pf='anthropic'] { --pf: var(--plat-anthropic); --pf-ink: var(--plat-anthropic-ink); --pf-fill: var(--plat-anthropic-soft); }

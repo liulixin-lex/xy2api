@@ -602,6 +602,10 @@ const FIT_STEPS = [
 const PHONE_FIT_STEPS = [[], ['m-fit-1'], ['m-fit-1', 'm-fit-2'], ['m-fit-1', 'm-fit-2', 'fit-title']]
 const steps = computed(() => (phone.value ? PHONE_FIT_STEPS : FIT_STEPS))
 const fitLevel = ref(0)
+/** Rounding slack for a filter chip that ends at the slot's edge (see fit). */
+const FILTER_SLACK = 2
+/** A fit pass is running (its own chip changes do not start another). */
+let fitting = false
 const fitClasses = computed(() => steps.value[Math.min(fitLevel.value, steps.value.length - 1)])
 const titleRow = computed(() => fitClasses.value.includes('fit-title'))
 const wrapped = computed(() => fitClasses.value.includes('fit-wrap'))
@@ -617,8 +621,11 @@ async function fit() {
   // Open on a phone the bar wraps and holds everything: keep the folded level it had.
   if (phone.value && barOpen.value) return
   // The filter chips shrink inside the bar and clip rather than push it wider: a clipped chip does not fit either.
+  // Two pixels of slack: scrollWidth and clientWidth are each rounded to a whole pixel, and at 125/150% zoom on Windows
+  // a chip that fits read one pixel over on each, so the bar climbed every level for it and gave the title a row of its
+  // own (round 15: the accounts page filtered to Gemini). Two pixels of a chip's 4px end padding are not a cut chip.
   const filters = targets.filters.value
-  const fits = () => main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + 1)
+  const fits = () => main.scrollWidth <= main.clientWidth + 1 && (!filters || filters.scrollWidth <= filters.clientWidth + FILTER_SLACK)
   const list = steps.value
   let from = 0
   if (!full) {
@@ -629,10 +636,19 @@ async function fit() {
     if (fits()) return
     from++
   }
-  for (let level = from; level < list.length; level++) {
-    fitLevel.value = level
-    await nextTick()
-    if (fits()) return
+  // The chips' "+N" changes while the levels are tried; those changes are this pass's own, not a new fit to run.
+  fitting = true
+  try {
+    for (let level = from; level < list.length; level++) {
+      fitLevel.value = level
+      await nextTick()
+      // The chips fold at this level's room (or unfold, below fit-6) before the bar measures: one layout, one answer.
+      await state.fitChips?.()
+      if (fits()) return
+    }
+  } finally {
+    chipObserver?.takeRecords()
+    fitting = false
   }
 }
 /**
@@ -704,11 +720,15 @@ onMounted(() => {
   }
   // A chip added or removed changes what the bar has to hold without changing the bar's own size.
   if (typeof MutationObserver !== 'undefined' && targets.filters.value) {
-    chipObserver = new MutationObserver(fitSoon)
+    chipObserver = new MutationObserver(() => {
+      if (!fitting) fitSoon()
+    })
     chipObserver.observe(targets.filters.value, { childList: true, subtree: true, characterData: true })
   }
   document.addEventListener('keydown', onKeydown)
   fitSoon()
+  // Web fonts change the title's and the chips' widths without changing the bar's size: fit again once they are in.
+  void document.fonts?.ready.then(() => fitSoon())
 })
 
 onBeforeUnmount(() => {

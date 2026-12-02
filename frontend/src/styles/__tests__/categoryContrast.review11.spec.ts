@@ -10,7 +10,10 @@ import { describe, expect, it } from 'vitest'
    淡绿色、淡紫色之类很好」): in light the words step back to upstream's Tailwind 600 (3.4–5.1:1 on the paper, the yellow a
    clear gold at about 3.5:1, like upstream's text-yellow-600) and the marks to Tailwind 400–500 — lighter than their
    words, in the same hue, visible but no longer held to 3:1 (a yellow dot is about 1.8:1). Dark keeps its glowing words
-   (9:1 or more on the paper) and its bright marks (6:1 or more). */
+   (9:1 or more on the paper) and its bright marks (6:1 or more).
+   Round 15 (the owner of dark: 「不要过于深过于沉过于高对比度……淡色、纯色即可」): a dark wash is a clear tint of its hue (some written
+   as an opaque hex) and the chosen wash is the mark mixed into it (--sel-into), so the words keep 6:1 on the wash and 5:1 on
+   the chosen wash (round 14: 7:1 on both). Light is unchanged: the chosen wash is the mark at --sel-mix over the ground. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const category = read('styles/category.css')
@@ -42,6 +45,32 @@ const NAMES = Object.keys(lightTokens).filter((k) => /^--(plat-(?!grok|command_c
 /** The yellow families (OpenCode Go, generic category 3): a light-yellow mark over gold words, the two a few degrees apart. */
 const isYellow = (n: string) => n === '--plat-opencode_go' || n === '--cat-3'
 
+function oklab(h: string): number[] {
+  const [r, g, b] = rgb(h).map(lin)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+}
+function fromOklab([L, A, B]: number[]): string {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
+  const enc = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055 }
+  return '#' + [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+    .map((v) => Math.round(enc(v) * 255).toString(16).padStart(2, '0')).join('')
+}
+/** A wash as [hex, alpha]: color-mix(in oklab, #hex N%, transparent), or an opaque hex (round 15's teal, cyan and sky). */
+const washOf = (v: string, mark: string, softMix: string): [string, number] => {
+  if (/^#[0-9a-f]{6}$/.test(v)) return [v, 1]
+  const m = /^color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%, transparent\)$/.exec(v)
+  return m ? [m[1], pct(m[2])] : [mark, pct(softMix)]
+}
+/** color-mix(in oklab, mark p, wash) premultiplied, as the browser mixes it → [hex, alpha] (round 15's dark chosen wash). */
+const mixInto = (mark: string, p: number, [wash, a]: [string, number]): [string, number] => {
+  const out = p + (1 - p) * a
+  const [x, y] = [oklab(mark), oklab(wash)]
+  return [fromOklab(x.map((v, i) => (v * p + y[i] * a * (1 - p)) / out)), out]
+}
+
 function oklch(h: string): [number, number, number] {
   const [r, g, b] = rgb(h).map(lin)
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
@@ -62,16 +91,17 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     for (const n of NAMES) for (const s of ['', '-ink']) expect(t[n + s], n + s).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  it.each(NAMES)('%s (round 14): a mark lighter than its words in one hue; the words lighter than before, still clear on the paper, the wash and the chosen wash', (n) => {
+  it.each(NAMES)('%s (round 15): a mark lighter than its words in one hue; the words clear on the paper, the wash and the chosen wash', (n) => {
     const mark = t[n], ink = t[`${n}-ink`]
-    const soft = t[`${n}-soft`]
-    const own = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(soft)
-    const washHex = own ? own[1] : t[n]
-    const washA = own ? pct(own[2]) : pct(t['--soft-mix'])
-    // the words and the mark are one colour: the gold words of a yellow sit a little warmer than its lemon mark
+    const wash = washOf(t[`${n}-soft`], mark, t['--soft-mix'])
+    // the chosen wash: light, the mark at --sel-mix over the ground; dark (round 15), the mark mixed into the wash at --sel-into
+    const chosen: [string, number] = _theme === 'light' ? [mark, pct(t['--sel-mix'])] : mixInto(mark, pct(t['--sel-into']), wash)
+    // the words and the mark are one colour: the amber-gold words of a yellow sit a little warmer than its lemon mark
     expect(hueGap(oklch(mark)[2], oklch(ink)[2]), 'hue').toBeLessThanOrEqual(isYellow(n) ? 15 : 4)
     // chips sit on the paper and on the page ground (the plaza's filters): both count
-    const grounds = [bg, pageBg].flatMap((ground) => [over(washHex, washA, ground), over(t[n], pct(t['--sel-mix']), ground)])
+    const washes = [bg, pageBg].map((ground) => over(wash[0], wash[1], ground))
+    const chosens = [bg, pageBg].map((ground) => over(chosen[0], chosen[1], ground))
+    const grounds = [...washes, ...chosens]
     if (_theme === 'light') {
       // the mark is Tailwind 400–500 (a dot, a bar, a ring): lighter than the words, still visible on the paper
       expect(oklch(mark)[0], 'mark lighter than the words').toBeGreaterThanOrEqual(oklch(ink)[0] + 0.04)
@@ -83,7 +113,11 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     } else {
       expect(contrast(mark, bg), 'mark').toBeGreaterThanOrEqual(6)
       expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(9)
-      for (const g of grounds) expect(contrast(ink, g), `words on ${g}`).toBeGreaterThanOrEqual(7)
+      // round 15: the owner asked for less contrast on the brighter washes — 6:1 on the wash, 5:1 on the chosen wash
+      for (const g of washes) expect(contrast(ink, g), `words on the wash ${g}`).toBeGreaterThanOrEqual(6)
+      for (const g of chosens) expect(contrast(ink, g), `words on the chosen wash ${g}`).toBeGreaterThanOrEqual(5)
+      // the chosen wash is the brighter one, so the words read a little softer on it than on the wash
+      for (const [i, g] of chosens.entries()) expect(contrast(ink, g), 'chosen under the wash').toBeLessThan(contrast(ink, washes[i]))
     }
   })
 

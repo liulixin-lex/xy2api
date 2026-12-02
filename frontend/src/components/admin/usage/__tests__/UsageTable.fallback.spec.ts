@@ -92,6 +92,37 @@ describe('UsageTable availability fallback marker', () => {
     expect(row.text()).not.toContain('#null')
   })
 
+  // Round 15 (the owner's admin usage page: every group capsule grey, no icon, no rate): the server records the
+  // requested group on every row, the serving one too. A row served by the group it asked for shows that group in full.
+  it('paints a row served by the group it asked for in its platform, with its rate', () => {
+    const served = { id: 3, name: 'Main', platform: 'openai', rate_multiplier: 0.5, subscription_type: 'standard' }
+    const wrapper = mountTable({
+      viewer: 'admin',
+      showFallbackOrigin: true,
+      data: [
+        { ...baseRow, request_id: 'req-same', group_id: 3, group: served, origin_group_id: 3, origin_group_name: 'Main' },
+        { ...baseRow, request_id: 'req-cross', group_id: 8, group: { ...served, id: 8, name: 'Backup' }, origin_group_id: 3, origin_group_name: 'Main' },
+      ],
+    })
+    const same = wrapper.get('[data-request-id="req-same"] .group-badge')
+    expect(same.attributes('data-pf')).toBe('openai')
+    expect(same.text()).toContain('0.5x')
+    // A real fallback still shows its origin by name, beside the marker (the row carries no more of the origin)
+    const cross = wrapper.get('[data-request-id="req-cross"] .group-badge')
+    expect(cross.attributes('data-pf')).toBeUndefined()
+    expect(cross.text()).toBe('Main')
+    expect(wrapper.find('[data-request-id="req-cross"] [data-testid="usage-fallback-marker"]').exists()).toBe(true)
+  })
+
+  it('names a row served by the group it asked for by that group, even without the origin\'s name', () => {
+    const wrapper = mountTable({
+      viewer: 'admin',
+      showFallbackOrigin: true,
+      data: [{ ...baseRow, request_id: 'req-noname', group_id: 3, group: { id: 3, name: 'Main', platform: 'openai', rate_multiplier: 1 }, origin_group_id: 3, origin_group_name: '' }],
+    })
+    expect(wrapper.get('[data-request-id="req-noname"] .group-badge__name').text()).toBe('Main')
+  })
+
   it.each([['zh', zh, '按兜底分组计费'], ['en', en, 'billed by the fallback group']])('%s explains fallback pricing', (_, messages, billed) => {
     const title = messages.resilience.usage.fallbackTitle
     expect(title).toContain(billed)

@@ -13,9 +13,9 @@
  *   --cap       点、图标、细边的本色
  *   --cap-ink   字（第十四轮：上游 Tailwind 600 一档，纸上 3.9–4.6:1，淡底和 --cap-sel 上 ≥ 3.3:1，金黄 ≥ 3:1）
  *   --cap-fill  淡底
- *   --cap-line  细边：本色按 --cap-line-mix 透明，画成 1px 内描边（box-shadow inset，不占位，不改尺寸）。
- *               细边只为轮廓清楚，不承载含义（含义由淡底和字承担），所以不要求 3:1。
- *   --cap-sel   悬停、选中的底：本色按 --sel-mix 透明，比淡底深一档
+ *   （--cap-line 细边第十五轮起去掉：负责人「与周围衔接过渡流畅不突兀」，照上游胶囊只有淡底和字。平台的 --pf-line
+ *    还在，广场价格区的描边借用它，按 --cap-line-mix 14% 透明。）
+ *   --cap-sel   悬停、选中的底：浅色是本色按 --sel-mix 透明，比淡底深一档；深色是本色按 --sel-into 混进淡底，比淡底亮一档
  *
  * 用法：
  *   - 新写的胶囊加 class="capsule"（尺寸、字号、圆角也一起给）；等宽的模型名再加 capsule--code；可悬停的加 capsule--hover。
@@ -37,7 +37,6 @@
   --cap: var(--ink-3);
   --cap-ink: var(--tone-neutral-ink);
   --cap-fill: var(--tone-neutral-fill);
-  --cap-line: var(--cap-neutral-line);
   --cap-sel: color-mix(in oklab, var(--ink-1) 11%, transparent);
 }
 
@@ -46,33 +45,35 @@
   --cap: var(--pf);
   --cap-ink: var(--pf-ink);
   --cap-fill: var(--pf-fill);
-  --cap-line: var(--pf-line);
   --cap-sel: var(--pf-sel);
 }
 [data-cat] {
   --cap: var(--ct, var(--ink-3));
   --cap-ink: var(--ct-ink, var(--tone-neutral-ink));
   --cap-fill: var(--ct-soft, var(--tone-neutral-fill));
-  --cap-line: color-mix(in oklab, var(--ct, var(--ink-3)) var(--cap-line-mix), transparent);
   --cap-sel: color-mix(in oklab, var(--ct, var(--ink-3)) var(--sel-mix), transparent);
-}
-[data-cat='off'] {
-  --cap-line: var(--cap-neutral-line);
 }
 [data-tier] {
   --cap: var(--tr);
   --cap-ink: var(--tr-ink);
   --cap-fill: var(--tr-soft);
-  --cap-line: color-mix(in oklab, var(--tr) var(--cap-line-mix), transparent);
   --cap-sel: color-mix(in oklab, var(--tr) var(--sel-mix), transparent);
 }
 
-/* 画法 */
+/* 深色的悬停、选中底（第十五轮）：本色按 --sel-into 混进淡底，而不是叠在纸上——浅亮的本色叠在藏青纸上，色相往青、往紫跑，
+   彩度掉一半（绿 H 150 → 168），悬停的胶囊反而发灰。混进淡底后比淡底亮一档（L +.04），色相不动。 */
+:root.dark [data-cat] {
+  --cap-sel: color-mix(in oklab, var(--ct, var(--ink-3)) var(--sel-into), var(--ct-soft, var(--tone-neutral-fill)));
+}
+:root.dark [data-tier] {
+  --cap-sel: color-mix(in oklab, var(--tr) var(--sel-into), var(--tr-soft));
+}
+
+/* 画法（第十五轮：负责人「与周围衔接过渡流畅不突兀」——胶囊不再画细边，照上游的分组、类型徽标，只有淡底和字） */
 :is(.capsule, .cat-tag) {
-  --cap-window: color-mix(in oklab, var(--cap) var(--cap-window-mix, 15%), transparent);
+  --cap-window: color-mix(in oklab, var(--cap-window-tint, var(--cap)) var(--cap-window-mix, 12%), transparent);
   background: var(--cap-fill);
   color: var(--cap-ink);
-  box-shadow: inset 0 0 0 1px var(--cap-line);
 }
 /* 尺寸：和状态胶囊同高同字（22px、13px、500） */
 :is(.capsule, .cat-tag) {
@@ -100,7 +101,7 @@
   /* Round 14: under the pointer the wash deepens and a soft halo of the capsule's own hue spreads around it */
   .capsule--hover:hover {
     background: var(--cap-sel);
-    box-shadow: inset 0 0 0 1px var(--cap-line), 0 0 0 3px color-mix(in oklab, var(--cap) 12%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--cap) 12%, transparent);
   }
 }
 .capsule--hover:focus-visible {
@@ -109,21 +110,7 @@
   outline-offset: 1px;
 }
 
-/* 状态胶囊一族（styles/status.css）：底和字照旧由状态定，这里补上同色的细边，和别的胶囊一个画法 */
-:is(.st-pill, .ld-state, .pf-state, .set-state) {
-  box-shadow: inset 0 0 0 1px var(--st-line, var(--cap-neutral-line));
-}
-
-/* 按色相命名的小签（管理员角色、错误类型）：同一条色阶的细边 */
-.hue-tag {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--h5) var(--cap-line-mix), transparent);
-}
-.dark .hue-tag {
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--h4) var(--cap-line-mix), transparent);
-}
-.hue-tag[data-pf] {
-  box-shadow: inset 0 0 0 1px var(--pf-line);
-}
+/* 状态胶囊一族（styles/status.css）和按色相命名的小签（管理员角色、错误类型）：第十五轮起和别的胶囊一样不画细边 */
 
 /* 平台淡底上的状态点（账号表的分组小签、带点的分组简称）：点取状态的字色那一档，比标记色深一档，在平台淡底和
    各种行态（悬停、选中、选中再悬停）上都 ≥ 3:1（审查 13 #2：浅色下 OpenAI 的绿点落在 OpenAI 的绿底上只有 3.10:1，
@@ -135,6 +122,8 @@
 :is(.pill, .alias-pill)[data-pf] .status-dot--info { background: var(--info-ink); }
 :is(.pill, .alias-pill)[data-pf] .status-dot--exempt { background: var(--tone-exempt-ink); }
 :is(.pill, .alias-pill)[data-pf] .status-dot--observe { background: var(--ink-3); }
+/* 深色（第十五轮）：平台底换成清楚的有色底（L .345），--ink-3 的灰点在悬停的点区上掉到 2.8:1，进到 --ink-2 */
+.dark :is(.pill, .alias-pill)[data-pf] .status-dot--observe { background: var(--ink-2); }
 
 /* 平台里的中性两家（Grok 墨色、Command Code）和未登记的平台：细边用中性细边，不画一圈深灰框 */
 :is([data-pf='grok'], [data-pf='command_code']) {
@@ -145,12 +134,17 @@
    jarring; as upstream sub2api, a shaded ground sets it off". Upstream lays bg-black/10 (dark: bg-white/10) under the
    rate inside the badge; here it is the capsule's own hue, a step deeper (light) or brighter (dark) than its wash, so
    the rate reads as part of the capsule, written in the capsule's own ink. --cap-window is worked out on the capsule
-   itself (the painting rule above), where its hook has set --cap: a platform's colour, or the neutral ink. */
+   itself (the painting rule above), where its hook has set --cap: a platform's colour, or the neutral ink.
+   Round 15: with the lighter words the light window is 12% (15% put OpenAI's, Anthropic's and Gemini's rate at 3.2:1;
+   12% keeps every platform ≥ 3.3:1 on the paper, ≥ 3.1:1 on a ticked row under the pointer). In dark the clearer capsule wash left no room for a brighter window (the rate fell
+   to 4.3:1), so the window is a shade, as the owner first asked ("倍率部分有阴影底色衬托"): the near-black of the page
+   at 24% over the wash, the same hue a step deeper, a soft shadow along its top; the rate reads ≥ 7:1 on every row. */
 :root {
-  --cap-window-mix: 15%;
+  --cap-window-mix: 12%;
   --cap-window-edge: inset 0 1px 1px rgba(var(--shade), .06);
 }
 :root.dark {
-  --cap-window-mix: 22%;
-  --cap-window-edge: inset 0 1px 0 rgba(255, 255, 255, .04);
+  --cap-window-tint: #05080d;
+  --cap-window-mix: 24%;
+  --cap-window-edge: inset 0 1px 1px rgba(0, 0, 0, .22);
 }

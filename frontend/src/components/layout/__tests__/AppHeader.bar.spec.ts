@@ -119,6 +119,61 @@ describe('the floating bar', () => {
     raf.mockRestore()
   })
 
+  // Round 15: at 125/150% zoom on Windows a chip that fits read one pixel over on both scrollWidth and clientWidth (and
+  // its ✕'s hit area poked 1px past it): the bar climbed every level for it and gave the title a row of its own (the
+  // accounts page filtered to Gemini). Two pixels are rounding, not a cut chip.
+  it('keeps the title in the bar when a chip ends within two pixels of the slot', async () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => (queueMicrotask(() => cb(0)), 1))
+    const w = mountShell(() =>
+      h(PageBar, { title: 'Accounts', stamp: '21:40', autoRefresh: false }, { filters: () => h('span', { class: 'chip' }, 'Platform Gemini') })
+    )
+    mounted.push(w)
+    await flushPromises()
+    const cbar = w.get('.cbar').element
+    const filters = w.get('.cbar__filters').element as HTMLElement
+    Object.defineProperty(filters, 'clientWidth', { configurable: true, get: () => 118 })
+    Object.defineProperty(filters, 'scrollWidth', { configurable: true, get: () => 120 })
+    filters.appendChild(document.createElement('span'))
+    await flushPromises()
+    await nextTick()
+    expect(cbar.className).not.toMatch(/fit-/)
+    expect(w.find('[data-test="page-title"]').exists()).toBe(true)
+    expect(w.get('.bars').classes()).not.toContain('has-title-row')
+    raf.mockRestore()
+  })
+
+  // Round 15: the bar drives the chips' own fit (shellBar fitChips) at each level it tries, so one layout gives one
+  // answer and the chips fold into "+N" only once the bar has folded its own labels and stamp.
+  it('runs the filter chips\' fit at each level it tries, and stops at the first level where they fit', async () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => (queueMicrotask(() => cb(0)), 1))
+    const bar = createShellBar()
+    const levels: string[] = []
+    const Shell = defineComponent({
+      setup() {
+        provide(SHELL_BAR_KEY, bar)
+        return () => h('div', [h(AppHeader), h('main', [h(PageBar, { title: 'Accounts', stamp: '21:40', autoRefresh: false }, { filters: () => h('span', { class: 'chip' }, 'Platform Gemini') })])])
+      }
+    })
+    const w = mount(Shell, { attachTo: document.body, global: { stubs: { Icon: true, RouterLink: { template: '<a><slot /></a>' } } } })
+    mounted.push(w)
+    await flushPromises()
+    const cbar = w.get('.cbar').element
+    const filters = w.get('.cbar__filters').element as HTMLElement
+    // The chips fit once the stamp's and the switch's labels have given their room (fit-2).
+    Object.defineProperty(filters, 'clientWidth', { configurable: true, get: () => (cbar.classList.contains('fit-2') ? 200 : 150) })
+    Object.defineProperty(filters, 'scrollWidth', { configurable: true, get: () => 200 })
+    bar.state.fitChips = vi.fn(async () => {
+      levels.push(cbar.getAttribute('data-fit') ?? '')
+    })
+    filters.appendChild(document.createElement('span'))
+    await flushPromises()
+    await nextTick()
+    expect(levels).toEqual(['0', '1', '2'])
+    expect(cbar.className).toContain('fit-2')
+    expect(cbar.className).not.toContain('fit-3')
+    raf.mockRestore()
+  })
+
   it('leaves no refresh cluster, scope or actions for a page that sets none', () => {
     const w = mountShell(() => null)
     mounted.push(w)

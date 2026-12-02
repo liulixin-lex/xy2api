@@ -47,7 +47,7 @@ describe('MonitorCard (round 9): one bordered card, colour where it means someth
     const wrapper = mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 96.5, countdownSeconds: 30 } })
     const pill = wrapper.get('.mstate')
     expect(pill.attributes('data-band')).toBe('warn')
-    expect(pill.classes()).toContain('bg-(--slow-soft)')
+    expect(pill.classes()).toContain('bg-(--tone-slow-fill)')
     // the dot takes the capsule's ink (monitorDesk.css: background-color: currentColor), so it reads 3:1+ on the wash
     expect(pill.get('i').classes()).toEqual([])
     expect(wrapper.get('.mc-mark').attributes('data-pf')).toBe('anthropic')

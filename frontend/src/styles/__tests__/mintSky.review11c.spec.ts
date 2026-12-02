@@ -16,7 +16,10 @@ import { describe, expect, it } from 'vitest'
    不要青蓝色。黄色就黄色、红色就红色，不要土黄色、土红色。淡黄色、淡红色、淡蓝色、淡绿色、淡紫色之类很好」. Yellow is back (the
    amber-* / yellow-* classes are one clean yellow ramp, lemon to gold), and what is guarded now is no EARTHY yellow (no ochre,
    no dull mustard); the interaction colour is a clean blue, not a sky leaning cyan; and the meaning colours sit at their pure
-   hues, away from the old mint, coral, rose and cyan. The frost, the backdrop and the hover float stay. */
+   hues, away from the old mint, coral, rose and cyan. The frost, the backdrop and the hover float stay.
+   Round 15 (the owner: the gold words still read earthy): round 14's olive gold words (#a87800, #b28100: H 80–82 at
+   L .60–.64) count as earthy too, and the yellow words are an amber-gold (H 68–76, chroma .125 or more, as upstream's
+   text-amber-600); the ramp's dark steps follow (H 72 → 65), the light steps stay lemon. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -53,9 +56,12 @@ function oklchHex(L: number, C: number, H: number): string {
 }
 const ramp = (css: string, name: string) => [...css.matchAll(new RegExp(`--color-${name}-(\\d+): oklch\\(([\\d.]+)% ([\\d.]+) ([\\d.]+)\\);`, 'g'))]
   .map((m) => ({ step: Number(m[1]), L: Number(m[2]) / 100, C: Number(m[3]), H: Number(m[4]) }))
-/** Round 14: an earthy yellow is a yellow-to-amber hue (60°–110°) with real colour that is neither a light step (a lemon
-    or cream, L ≥ .78) nor a clear gold (chroma .11 or more): a dull mustard, ochre or khaki. */
-const earthy = (L: number, C: number, H: number) => C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && C < 0.11
+/** Round 15: an earthy yellow is a yellow-to-amber hue (60°–110°) with real colour that is not a light step (a lemon or
+    cream, L ≥ .78) and is either dull (chroma under .11: a mustard, ochre or khaki) or a dark olive (H 78 or more below
+    L .70, such as round 14's #a87800). Round 14 had only the first half. */
+const earthy = (L: number, C: number, H: number) => C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < 0.11 || (H >= 78 && L < 0.7))
+/** Round 15: a yellow word in light is an amber-gold, H 68–76 and chroma .125 or more. */
+const amberGold = (C: number, H: number) => H >= 68 && H <= 76 && C >= 0.125
 /** The pure centre of each meaning colour (round 14), and how far a mark or a word may sit from it. */
 const PURE = { green: 150, blue: 258, violet: 293, orange: 47, red: 25, yellow: 88, pink: 354, indigo: 277, purple: 304, teal: 182, rose: 12, cyan: 215, sky: 242 }
 const WANT: Record<string, keyof typeof PURE> = {
@@ -70,31 +76,36 @@ const WANT: Record<string, keyof typeof PURE> = {
 const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b))
 
 describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yellow)', () => {
-  it('makes the Tailwind amber and yellow ramps one clean yellow ramp: lemon light steps, gold dark steps, never ochre', () => {
+  it('makes the Tailwind amber and yellow ramps one clean yellow ramp: lemon light steps, amber-gold dark steps (round 15), never ochre', () => {
     const yellow = ramp(accents, 'yellow')
     expect(yellow).toHaveLength(11)
     expect(ramp(accents, 'amber')).toEqual(yellow)
     for (const s of yellow) {
-      expect(s.H, `yellow-${s.step}`).toBeGreaterThanOrEqual(74) // Tailwind's own dark yellows slide to H 54–66: ochre, brown
+      expect(s.H, `yellow-${s.step}`).toBeGreaterThanOrEqual(64) // Tailwind's own dark yellows slide to H 54–58: ochre, rust
       expect(s.H, `yellow-${s.step}`).toBeLessThanOrEqual(105)
     }
-    // lemon at the light end, gold at the dark end, the hue only ever turning warmer down the ramp
+    // lemon at the light end (50–500 at H 88 or more), amber-gold at the dark end, the hue only turning warmer down the ramp
+    for (const s of yellow.filter((x) => x.step <= 500)) expect(s.H, `yellow-${s.step} lemon`).toBeGreaterThanOrEqual(88)
     for (let i = 1; i < yellow.length; i++) expect(yellow[i].H, `yellow-${yellow[i].step}`).toBeLessThanOrEqual(yellow[i - 1].H)
-    // the light steps (the washes) are clear yellows, and the word steps a clear gold: no dull mustard where words are written
+    // the light steps (the washes) are clear yellows, and the word steps (600, 700) a clear amber-gold: no dull mustard and
+    // no dark olive where words are written. The deep text steps (800–950: dark words on pale fills) are left out — at that
+    // lightness sRGB holds little chroma of any yellow
     for (const s of yellow.filter((x) => x.step <= 700)) expect(earthy(s.L, s.C, s.H), `yellow-${s.step}`).toBe(false)
-    // words at -700 are the warning ink's step: a clear gold at about 3.7:1 on the paper (upstream's text-yellow-600 /
-    // text-amber-700 class of word), lifted from Tailwind's own ochre -700 (55.4%) — never deeper, never below 3.5:1
-    const s700 = yellow.find((s) => s.step === 700)!
-    const c700 = contrast(oklchHex(s700.L, s700.C, s700.H), '#ffffff')
-    expect(c700).toBeGreaterThanOrEqual(3.5)
-    expect(c700).toBeLessThan(4.5)
+    for (const s of yellow.filter((x) => x.step === 600 || x.step === 700)) expect(amberGold(s.C, s.H), `yellow-${s.step} amber-gold`).toBe(true)
+    // words at -600 are the warning ink's step (round 15: the ink moved from -700's lightness to -600's): an amber-gold at
+    // about 3.6:1 on the paper, upstream's text-amber-600 class of word — never below 3.5:1, never deep
+    const s600 = yellow.find((s) => s.step === 600)!
+    const c600 = contrast(oklchHex(s600.L, s600.C, s600.H), '#ffffff')
+    expect(c600).toBeGreaterThanOrEqual(3.5)
+    expect(c600).toBeLessThan(4.5)
     const warnInk = /--warn-ink: (#[0-9a-f]{6});/.exec(strip(read('styles/theme/graphite-light.css')))![1]
-    expect(Math.abs(s700.L - hexOklch(warnInk)[0]), 'yellow-700 sits at the warning ink\'s lightness').toBeLessThanOrEqual(0.02)
-    // the dark steps stay gold (H 74–82, chroma .08 or more), each darker than the last
-    const dark = yellow.filter((s) => s.step >= 700)
+    expect(Math.abs(s600.L - hexOklch(warnInk)[0]), 'yellow-600 sits at the warning ink\'s lightness').toBeLessThanOrEqual(0.02)
+    expect(Math.abs(s600.H - hexOklch(warnInk)[2]), 'yellow-600 is the warning ink\'s hue').toBeLessThanOrEqual(2)
+    // the dark steps stay amber-gold (H 64–76, chroma .08 or more), each darker than the last
+    const dark = yellow.filter((s) => s.step >= 600)
     for (let i = 1; i < dark.length; i++) expect(dark[i].L, `yellow-${dark[i].step}`).toBeLessThan(dark[i - 1].L)
     for (const s of dark) {
-      expect(s.H, `yellow-${s.step}`).toBeLessThanOrEqual(82)
+      expect(s.H, `yellow-${s.step}`).toBeLessThanOrEqual(76)
       expect(s.C, `yellow-${s.step}`).toBeGreaterThanOrEqual(0.08)
     }
     // the v3 yellow palette in style.css is gone (it would sit under accents.css and confuse the next reader)
@@ -109,17 +120,23 @@ describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yello
     for (const s of orange.filter((x) => x.step >= 500)) { expect(s.H, `orange-${s.step}`).toBeGreaterThanOrEqual(35); expect(s.H, `orange-${s.step}`).toBeLessThanOrEqual(50) }
   })
 
-  it('gives the rate bands, the generic categories and the platforms no earthy yellow, and every one its pure hue (12° or less)', () => {
+  it('gives the rate bands, the generic categories and the platforms no earthy yellow, and every one its pure hue (12° or less; a light yellow word an amber-gold)', () => {
     const light = category.slice(category.indexOf(':root {'), category.indexOf(':root.dark {'))
     const dark = category.slice(category.indexOf(':root.dark {'))
     for (const block of [light, dark]) {
+      const own = Object.fromEntries([...block.matchAll(/(--(?:tier-\d|cat-\d|plat-[a-z_]+)): (#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]))
       for (const m of block.matchAll(/(--(?:tier-\d|cat-\d|plat-[a-z_]+)(?:-ink)?): (#[0-9a-f]{6});/g)) {
         const [L, C, H] = hexOklch(m[2])
         expect(earthy(L, C, H), m[1]).toBe(false)
         const want = WANT[m[1].slice(2).replace(/-ink$/, '')]
         expect(want, m[1]).toBeDefined()
-        // the gold words of a yellow (H ≈ 80) sit a few degrees warmer than its lemon mark; both within 12° of yellow's centre
-        expect(hueGap(H, PURE[want]), `${m[1]} ${H.toFixed(1)} vs ${want}`).toBeLessThanOrEqual(12)
+        if (block === light && want === 'yellow' && m[1].endsWith('-ink')) {
+          // round 15: the light yellow words are an amber-gold (H ≈ 73), 15° or less warmer than their lemon mark
+          expect(amberGold(C, H), `${m[1]} ${H.toFixed(1)} amber-gold`).toBe(true)
+          const mark = own[m[1].replace(/-ink$/, '')]
+          expect(mark, `${m[1]}'s mark`).toBeDefined()
+          expect(hueGap(H, hexOklch(mark)[2]), `${m[1]} vs its mark`).toBeLessThanOrEqual(15)
+        } else expect(hueGap(H, PURE[want]), `${m[1]} ${H.toFixed(1)} vs ${want}`).toBeLessThanOrEqual(12)
       }
       // the old earthy ambers (Tailwind's own amber-500 and its neighbours) are not written anywhere
       expect(block).not.toMatch(/#f3a51b|#eca902|#f9b306/)
@@ -154,8 +171,15 @@ describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yello
     expect(contrast('#ffffff', oklchHex(p600.L, p600.C, p600.H))).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('names a slow tone (round 14: a light yellow) for slow and degraded pills', () => {
-    expect(status).toMatch(/\[data-tone='slow'\] \{\s*--st-ink: var\(--slow-ink\);\s*--st-fill: var\(--slow-soft\);/)
+  it('names a slow tone (round 14: a light yellow) for slow and degraded pills, on the pills\' slow fill (round 15)', () => {
+    expect(status).toMatch(/\[data-tone='slow'\] \{\s*--st-ink: var\(--slow-ink\);\s*--st-fill: var\(--tone-slow-fill\);\s*\}/)
+    // the pills' slow fill: the slow wash in light, the clear yellow tint of the warning pill in dark (round 15)
+    const toneBlock = (head: string) => accents.slice(accents.indexOf(head), accents.indexOf('\n}', accents.indexOf(head)))
+    expect(toneBlock('\n:root {')).toMatch(/--tone-slow-fill: var\(--slow-soft\);/)
+    const dark = toneBlock('\n.dark {')
+    const fill = /--tone-slow-fill: (color-mix\([^;]+\));/.exec(dark)
+    expect(fill, 'a dark slow fill').not.toBeNull()
+    expect(fill![1]).toBe(/--tone-warn-fill: (color-mix\([^;]+\));/.exec(dark)![1])
   })
 
   it('repaints the onboarding tour’s inline amber tip boxes in the warning wash (round 14: a light yellow)', () => {

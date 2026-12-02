@@ -1,16 +1,20 @@
 <template>
   <span class="group-badge capsule" :class="{ 'group-badge--tagged': showLabel || hasPeakRate }" :data-platform="platform || undefined" :data-pf="platform || undefined">
-    <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
-    <span class="group-badge__name wrap-anywhere">{{ name }}</span>
-    <span v-if="showLabel" class="group-badge__label" :class="labelTone">
-      <template v-if="hasCustomRate">
-        <!-- 原倍率删除线 + 专属倍率 -->
-        <s class="group-badge__was">{{ rateMultiplier }}x</s>
-        <span class="group-badge__own">{{ userRateMultiplier }}x</span>
-      </template>
-      <template v-else>
-        {{ labelText }}
-      </template>
+    <!-- The icon, the name and the rate: one piece where a cell needs them kept together (the keys table: display
+         contents everywhere else, so the capsule lays them out as before) -->
+    <span class="group-badge__main">
+      <PlatformIcon v-if="platform && showPlatformIcon" :platform="platform" size="sm" class="group-badge__icon" />
+      <span class="group-badge__name wrap-anywhere">{{ name }}</span>
+      <span v-if="showLabel" class="group-badge__label" :class="labelTone">
+        <template v-if="hasCustomRate">
+          <!-- 原倍率删除线 + 专属倍率 -->
+          <s class="group-badge__was">{{ rateMultiplier }}x</s>
+          <span class="group-badge__own">{{ userRateMultiplier }}x</span>
+        </template>
+        <template v-else>
+          {{ labelText }}
+        </template>
+      </span>
     </span>
     <span v-if="hasPeakRate" class="group-badge__label group-badge__label--warn" :title="peakRateTitle">
       {{ peakRateText }}
@@ -148,6 +152,9 @@ const labelTone = computed(() => {
   /* a long name wraps where its cell lets it (the usage table's group cell), as it did before it became a .capsule */
   white-space: inherit;
 }
+.group-badge__main {
+  display: contents;
+}
 .group-badge__icon {
   flex: none;
   color: var(--ink-2);
@@ -188,15 +195,17 @@ const labelTone = computed(() => {
 /* A subscription's last days and a peak window on the capsule's shaded window: a step deeper than the status inks in
    light (the window is darker than the paper; the gold ink fell to 2.8–3.2:1 on it), the status inks in dark. */
 .group-badge__label--warn {
-  color: var(--color-amber-900);
+  color: var(--color-amber-800);
 }
 .group-badge__label--err {
-  color: var(--color-red-700);
+  color: var(--color-red-600);
 }
-:global(.dark) .group-badge__label--warn {
+/* `.dark .x`, not `:global(.dark) .x`: in scoped CSS the latter compiles to a bare `.dark` rule on <html> (round 15: the
+   peak window kept the light amber on the dark capsule, 1.1:1, and the page root took the error red) */
+.dark .group-badge__label--warn {
   color: var(--warn-ink);
 }
-:global(.dark) .group-badge__label--err {
+.dark .group-badge__label--err {
   color: var(--err-ink);
 }
 </style>

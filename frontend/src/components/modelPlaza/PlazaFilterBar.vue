@@ -187,10 +187,12 @@ function rateEnabled(r: number): boolean {
 .pz-chip[data-pf] { --chip-tone: var(--pf); --chip-ink: var(--pf-ink); --chip-soft: var(--pf-fill); }
 .pz-chip[data-tier] { --chip-tone: var(--tr); --chip-ink: var(--tr-ink); --chip-soft: var(--tr-soft); }
 .pz-chip:is([data-pf], [data-tier]) { color: var(--chip-ink); background: var(--chip-soft); box-shadow: none; }
-/* Under the pointer the wash steps to the chosen one (--sel-mix, a theme token: light 10%, dark 18%), lighter than the
-   fixed 15% it was in the light theme; the ring alone then tells a chosen chip (round 11 F2, COLOR-TOKENS.md). */
-.pz-chip:is([data-pf], [data-tier]):hover:not(:disabled):not([aria-pressed='true']) { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) var(--sel-mix), transparent); }
-.pz-chip:is([data-pf], [data-tier])[aria-pressed='true'] { color: var(--chip-ink); background: color-mix(in oklab, var(--chip-tone) var(--sel-mix), transparent); box-shadow: inset 0 0 0 1.5px var(--chip-tone); }
+/* Under the pointer the wash steps to the chosen one, the capsules' --cap-sel (styles/capsule.css): in light the tone at
+   --sel-mix, a step deeper than the wash; in dark (round 15) the tone mixed into the wash, a step brighter in the same
+   hue (the tone over the paper went darker and teal on the clearer dark washes). The ring alone tells a chosen chip
+   (round 11 F2, COLOR-TOKENS.md). */
+.pz-chip:is([data-pf], [data-tier]):hover:not(:disabled):not([aria-pressed='true']) { color: var(--chip-ink); background: var(--cap-sel); }
+.pz-chip:is([data-pf], [data-tier])[aria-pressed='true'] { color: var(--chip-ink); background: var(--cap-sel); box-shadow: inset 0 0 0 1.5px var(--chip-tone); }
 .pz-chip[data-pf] .pz-chip__icon { color: var(--chip-ink); }
 .pz-chip:disabled { cursor: not-allowed; opacity: .4; }
 .pz-chip--num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }

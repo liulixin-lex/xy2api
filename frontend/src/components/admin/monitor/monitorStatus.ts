@@ -22,10 +22,11 @@ export function monitorBand(status: Status): MonitorBand {
     degraded, a 95–99% availability, a middling latency) is the slow tone: light yellow with gold words (round 14, the
     owner: "the channel monitor's yellow and red are gone, all of it is green — bring back light yellow and light red";
     round 11 had painted it a paler mint). Failures are light red. */
+/** Round 15: the pills' fills (--tone-*-fill: the status washes in light, a clear tint in dark), as every status pill */
 const PILL: Record<MonitorBand, string> = {
-  ok: 'bg-(--ok-soft) text-(--ok-ink)',
-  warn: 'bg-(--slow-soft) text-(--slow-ink)',
-  err: 'bg-(--err-soft) text-(--err-ink)',
+  ok: 'bg-(--tone-ok-fill) text-(--ok-ink)',
+  warn: 'bg-(--tone-slow-fill) text-(--slow-ink)',
+  err: 'bg-(--tone-err-fill) text-(--err-ink)',
   none: 'bg-(--tone-neutral-fill) text-(--tone-neutral-ink)',
 }
 

@@ -55,6 +55,9 @@ export interface ShellBarState {
   slots: { scope: boolean; filters: boolean; actions: boolean }
   /** Bumped by PageBar when its content changes size, so the header re-runs its fit pass */
   revision: number
+  /** The filter chips' own fit (AccountBarChips in the filters slot). The header runs it at each level it tries, so the
+   *  chips fold into "+N" only once the bar has folded its own labels and stamp, and both read the same layout. */
+  fitChips?: (() => Promise<void>) | null
 }
 
 export interface ShellBarTargets {
@@ -81,7 +84,8 @@ export function createShellBar(): ShellBarContext {
       bulk: false,
       onBulkClear: null,
       slots: { scope: false, filters: false, actions: false },
-      revision: 0
+      revision: 0,
+      fitChips: null
     }),
     targets: {
       scope: shallowRef(null),
