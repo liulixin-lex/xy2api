@@ -13,7 +13,11 @@ import { describe, expect, it } from 'vitest'
    (9:1 or more on the paper) and its bright marks (6:1 or more).
    Round 15 (the owner of dark: 「不要过于深过于沉过于高对比度……淡色、纯色即可」): a dark wash is a clear tint of its hue (some written
    as an opaque hex) and the chosen wash is the mark mixed into it (--sel-into), so the words keep 6:1 on the wash and 5:1 on
-   the chosen wash (round 14: 7:1 on both). Light is unchanged: the chosen wash is the mark at --sel-mix over the ground. */
+   the chosen wash (round 14: 7:1 on both). Light is unchanged: the chosen wash is the mark at --sel-mix over the ground.
+   Round 16 (the owner: dark 「太亮了，会晃眼」; port upstream sub2api's mainline colours: a -900/20 wash near the page, a
+   -400 word over a -500 bar): the dark words are a pure -400-level word (L .70–.84, chroma .12–.185; 6.5:1 on the paper,
+   6:1 on the wash, 5.2:1 on the chosen wash) and the mark a step deeper (L .62–.82, 4.8:1 on the paper, 4.4:1 on the sheet
+   and a hovered row, 3:1 on every row state); rounds 14–15 had a lighter mark (6:1) under glowing words (9:1). */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const category = read('styles/category.css')
@@ -33,6 +37,8 @@ const resolveIn = (t: Record<string, string>, theme: 'light' | 'dark', n: string
   return v
 }
 const page = { light: tokens(light)['--surface-recessed'], dark: tokens(dark)['--surface-recessed'] }
+/** The dark sheet (a drawer, a popover) a mark may sit on. */
+const sheetDark = tokens(dark)['--surface-elevated']
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
 const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
@@ -70,6 +76,14 @@ const mixInto = (mark: string, p: number, [wash, a]: [string, number]): [string,
   const [x, y] = [oklab(mark), oklab(wash)]
   return [fromOklab(x.map((v, i) => (v * p + y[i] * a * (1 - p)) / out)), out]
 }
+/** The dark table row states (tokens.css: the paper with a breath of the interaction blue, opaque, mixed in oklab): a
+    hovered row, the target row, a ticked row, a ticked row under the pointer. */
+const rowsDark = ['--color-bg-row-hover', '--color-bg-target', '--color-bg-selected', '--color-bg-selected-hover'].map((n) => {
+  const m = new RegExp(`${n}: color-mix\\(in oklab, var\\(--surface-base\\) ([\\d.]+)%, var\\(--(?:brand|accent)\\)\\);`).exec(read('styles/tokens.css'))
+  if (!m) throw new Error(`no ${n} in tokens.css`)
+  const p = pct(m[1]), [x, y] = [oklab(paper.dark), oklab(tokens(dark)['--brand'])]
+  return [n, fromOklab(x.map((v, i) => v * p + y[i] * (1 - p)))] as const
+})
 
 function oklch(h: string): [number, number, number] {
   const [r, g, b] = rgb(h).map(lin)
@@ -91,7 +105,7 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     for (const n of NAMES) for (const s of ['', '-ink']) expect(t[n + s], n + s).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  it.each(NAMES)('%s (round 15): a mark lighter than its words in one hue; the words clear on the paper, the wash and the chosen wash', (n) => {
+  it.each(NAMES)('%s (round 16): a mark and its words in one hue, the mark lighter in light and a step deeper in dark; the words clear on the paper, the wash and the chosen wash', (n) => {
     const mark = t[n], ink = t[`${n}-ink`]
     const wash = washOf(t[`${n}-soft`], mark, t['--soft-mix'])
     // the chosen wash: light, the mark at --sel-mix over the ground; dark (round 15), the mark mixed into the wash at --sel-into
@@ -111,24 +125,41 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
       expect(contrast(ink, bg), 'words').toBeLessThanOrEqual(5.1)
       for (const g of grounds) expect(contrast(ink, g), `words on ${g}`).toBeGreaterThanOrEqual(isYellow(n) ? 3 : 3.3)
     } else {
-      expect(contrast(mark, bg), 'mark').toBeGreaterThanOrEqual(6)
-      expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(9)
-      // round 15: the owner asked for less contrast on the brighter washes — 6:1 on the wash, 5:1 on the chosen wash
+      // round 16: the mark (a dot, a bar, a ring) at upstream's -500 level, a step deeper than the -400 word, still
+      // saturated and clear on the paper, the sheet, a hovered row and every row state
+      const [mL, mC] = oklch(mark), [L, C] = oklch(ink)
+      expect(mL, 'mark L').toBeGreaterThanOrEqual(0.62)
+      expect(mL, 'mark L').toBeLessThanOrEqual(0.82)
+      expect(mC, 'mark chroma').toBeGreaterThanOrEqual(0.12)
+      expect(mL, 'mark a step deeper than the words').toBeLessThan(L)
+      expect(contrast(mark, bg), 'mark').toBeGreaterThanOrEqual(4.8)
+      expect(contrast(mark, sheetDark), 'mark on the sheet').toBeGreaterThanOrEqual(4.4)
+      expect(contrast(mark, rowsDark[0][1]), 'mark on a hovered row').toBeGreaterThanOrEqual(4.4)
+      for (const [row, g] of rowsDark) expect(contrast(mark, g), `mark on ${row}`).toBeGreaterThanOrEqual(3)
+      // round 16: a pure -400-level word — neither round 15's pastel (L .82, chroma .105) nor neon
+      expect(L, 'words L').toBeGreaterThanOrEqual(0.7)
+      expect(L, 'words L').toBeLessThanOrEqual(0.84)
+      expect(C, 'words chroma').toBeGreaterThanOrEqual(0.12)
+      expect(C, 'words chroma').toBeLessThanOrEqual(0.185)
+      expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(6.5)
+      // round 15 took the floors to 6:1 on the wash and 5:1 on the chosen wash; round 16 keeps 6:1 on the wash near the
+      // page and 5.2:1 on the chosen wash
       for (const g of washes) expect(contrast(ink, g), `words on the wash ${g}`).toBeGreaterThanOrEqual(6)
-      for (const g of chosens) expect(contrast(ink, g), `words on the chosen wash ${g}`).toBeGreaterThanOrEqual(5)
+      for (const g of chosens) expect(contrast(ink, g), `words on the chosen wash ${g}`).toBeGreaterThanOrEqual(5.2)
       // the chosen wash is the brighter one, so the words read a little softer on it than on the wash
       for (const [i, g] of chosens.entries()) expect(contrast(ink, g), 'chosen under the wash').toBeLessThan(contrast(ink, washes[i]))
     }
   })
 
-  it('draws the probe records in light green, light yellow and light red (round 14: 「渠道监控要有淡黄色和淡红色」), light exceptions in light, 6:1 or more in dark', () => {
+  it('draws the probe records in light green, light yellow and light red (round 14: 「渠道监控要有淡黄色和淡红色」), light exceptions in light, marks clear in dark (round 16: 4.8:1)', () => {
     // Round 14: the owner, 「渠道监控的黄色与红色不见了，剩下了全部的绿色。要有淡黄色和淡红色」 — round 11 had made a slow record
     // a paler mint. In light all three are deliberate exceptions to 3:1 (about 1.9 / 1.5 / 2.7:1 on the white card):
     // colour is not the only cue, a record's state is also its height (full, about 60%, about 35%) and a tap or focus
     // reads its time, state and latency; no words are drawn on the probe colours (readings use -ink or -display tokens).
     expect(t['--probe-slow']).toBe('var(--slow)')
     const want = { '--probe-ok': [140, 160], '--probe-slow': [85, 105], '--probe-fail': [15, 35] } as const
-    const min = _theme === 'light' ? { '--probe-ok': 1.7, '--probe-slow': 1.4, '--probe-fail': 2.4 } : { '--probe-ok': 6, '--probe-slow': 6, '--probe-fail': 5.5 }
+    // dark: the records are marks at upstream's -500 level (round 16; rounds 14–15 asked 6 / 6 / 5.5:1 of brighter ones)
+    const min = _theme === 'light' ? { '--probe-ok': 1.7, '--probe-slow': 1.4, '--probe-fail': 2.4 } : { '--probe-ok': 4.8, '--probe-slow': 4.8, '--probe-fail': 4.8 }
     for (const [n, m] of Object.entries(min)) {
       const v = resolveIn(t, _theme, n)
       expect(v, n).toMatch(/^#[0-9a-f]{6}$/)

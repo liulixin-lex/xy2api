@@ -198,8 +198,9 @@ describe('crisp base (round 11, C2)', () => {
     }
     // the failed record is the strongest of the three in light (it is the one to notice)
     expect(contrast(catLight['--probe-fail'], '#ffffff')).toBeGreaterThan(contrast(catLight['--probe-ok'], '#ffffff'))
-    // dark: every record well clear of the card
-    for (const [, , v] of family) expect(contrast(v, D['--surface-base']), v).toBeGreaterThanOrEqual(5.5)
+    // dark: every record well clear of the card — round 16: the records are marks at upstream's -500 level, 4.8:1 or more
+    // (rounds 14–15: 5.5:1 for brighter ones)
+    for (const [, , v] of family) expect(contrast(v, D['--surface-base']), v).toBeGreaterThanOrEqual(4.8)
   })
 
   it('gives tables a faint neutral header band: off the white rows, lighter than the page, words at 4.5:1 or more', () => {

@@ -18,6 +18,9 @@
  * Round 15 (the owner: the gold figures read earthy, the greens heavy): in light the cache-write figure and the warn
  * band's words are an amber-gold (#bb7a00, H 72, chroma .135, as upstream's text-amber-600) under a light yellow mark
  * (H 86); the input-token figure and the good band are upstream's green-600 step (#009c47, L .605, 3.6:1 on the card).
+ * Round 16 (the owner of dark: 「太亮了，会晃眼」; port upstream sub2api's mainline colours): the dark figures and latency words
+ * are upstream's -400 level (L .70–.84, chroma .12–.185; figures 6.5:1 on the paper, 5.5:1 on every row), the marks and
+ * bars its -500 level, a step deeper than their words and 3:1 or more on every row (rounds 14–15: 9:1 and 7:1).
  * Colours are read from the stylesheets and mixed the way the browser mixes them (color-mix in oklab).
  */
 import { readFileSync } from 'node:fs'
@@ -211,10 +214,16 @@ describe('round 14: ink tiers and mark colours', () => {
     expect(lightness(tok('light', '--tok-in-ink'))).toBeGreaterThan(lightness(tok('light', '--ok-ink')))
   })
 
-  it('dark: Token figures 9:1 or more on the paper, 7:1 on every row; marks 3:1 on every row', () => {
+  it('dark (round 16): Token figures upstream\'s -400 level, 6.5:1 or more on the paper, 5.5:1 on every row; marks a step deeper, 3:1 on every row', () => {
     for (const n of ['--tok-in', '--tok-out', '--tok-cache', '--tok-cw']) {
-      expect(onPaper('dark', `${n}-ink`), `${n}-ink`).toBeGreaterThanOrEqual(9)
-      expect(minOnRows('dark', tok('dark', `${n}-ink`)), `${n}-ink`).toBeGreaterThanOrEqual(7)
+      const figure = tok('dark', `${n}-ink`)
+      expect(lightness(figure), `${n}-ink L`).toBeGreaterThanOrEqual(0.7)
+      expect(lightness(figure), `${n}-ink L`).toBeLessThanOrEqual(0.84)
+      expect(chroma(figure), `${n}-ink chroma`).toBeGreaterThanOrEqual(0.12)
+      expect(chroma(figure), `${n}-ink chroma`).toBeLessThanOrEqual(0.185)
+      expect(onPaper('dark', `${n}-ink`), `${n}-ink`).toBeGreaterThanOrEqual(6.5)
+      expect(minOnRows('dark', figure), `${n}-ink`).toBeGreaterThanOrEqual(5.5)
+      expect(lightness(tok('dark', n)), `${n} deeper than its figure`).toBeLessThan(lightness(figure))
       expect(minOnRows('dark', tok('dark', n)), n).toBeGreaterThanOrEqual(3)
     }
   })
@@ -269,8 +278,16 @@ describe('round 14: ink tiers and mark colours', () => {
     expect(chroma(tok('light', '--lat-none-bar'))).toBeLessThan(0.03)
   })
 
-  it('dark: latency words 7:1 on every row; every bar 3:1 or more on every row ground and the drawer, the bands apart', () => {
-    for (const b of ['good', 'warn', 'slow', 'crit']) expect(minOnRows('dark', tok('dark', `--lat-${b}`)), b).toBeGreaterThanOrEqual(7)
+  it('dark (round 16): latency words upstream\'s -400 level, 5.5:1 on every row; every bar a step deeper, 3:1 or more on every row ground and the drawer, the bands apart', () => {
+    for (const b of ['good', 'warn', 'slow', 'crit']) {
+      const word = tok('dark', `--lat-${b}`)
+      expect(lightness(word), `${b} L`).toBeGreaterThanOrEqual(0.7)
+      expect(lightness(word), `${b} L`).toBeLessThanOrEqual(0.84)
+      expect(chroma(word), `${b} chroma`).toBeGreaterThanOrEqual(0.12)
+      expect(chroma(word), `${b} chroma`).toBeLessThanOrEqual(0.185)
+      expect(minOnRows('dark', word), b).toBeGreaterThanOrEqual(5.5)
+      expect(lightness(tok('dark', `--lat-${b}-bar`)), `${b} bar deeper than its words`).toBeLessThan(lightness(word))
+    }
     const bars = ['good', 'warn', 'slow', 'crit', 'none'].map((b) => [b, tok('dark', `--lat-${b}-bar`)] as const)
     for (const [b, hex] of bars) {
       for (const [ground, bg] of grounds('dark')) expect(contrast(hex, bg), `dark ${b} bar on ${ground} ${bg}`).toBeGreaterThanOrEqual(3)

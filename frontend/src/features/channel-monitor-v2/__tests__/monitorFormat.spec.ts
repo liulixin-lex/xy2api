@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   formatLatencyKpiSecondary,
@@ -141,7 +143,25 @@ describe('monitorFormat accuracy', () => {
   // yellow and light red"; "keep each module's colour pure"): the 11 score bands are three pure runs — 10–8 green, 7–5
   // yellow, 4–0 red. Each step is one hue: a token of that hue alone, or mixed only with the card (--surface-base) or
   // another token of the same hue; no band blends two hues (round 11's mint-into-warning mixes read as a dull beige).
-  it('fills the 11 score bands in three pure runs: green while healthy, yellow for a warning, red below', () => {
+  // Round 16 (the owner of dark: "too bright, it dazzles"; "port upstream sub2api mainline's colours directly or slightly
+  // changed"): each band is a token, --health-0 … --health-10 (styles/category.css). Light keeps round 14's three runs
+  // (the tokens hold the very expressions the classes held); dark is upstream RelayPulseMatrix's solid ramp, where the
+  // pale steps mixed toward the light ink had been the brightest, most glaring blocks on the page.
+  it('fills the 11 score bands from the --health tokens: light in three pure runs, dark upstream\'s solid ramp, the greens deeper as health rises', () => {
+    const fills = Array.from({ length: 11 }, (_, i) => healthFillClass(`health-score${i}`))
+    fills.forEach((fill, score) => expect(fill, `score ${score}`).toBe(`bg-(--health-${score})`))
+    expect(healthFillClass('health-healthy')).toBe('bg-(--health-healthy)')
+    expect(healthFillClass('health-warning')).toBe('bg-(--health-warning)')
+    expect(healthFillClass('health-critical')).toBe('bg-(--health-critical)')
+    expect(healthFillClass('health-unknown')).toBe('')
+
+    const css = readFileSync(resolve(__dirname, '../../../styles/category.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const block = (head: string) => { const at = css.indexOf(head); expect(at, head).toBeGreaterThanOrEqual(0); return css.slice(at, css.indexOf('\n}', at)) }
+    const tokens = (b: string) => Object.fromEntries([...b.matchAll(/(--health-[a-z0-9]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+    const light = tokens(block(':root {'))
+    const dark = tokens(block(':root.dark {'))
+
+    // light (round 14, unchanged): three pure runs built from the probe colours
     const FAMILY: Record<string, 'green' | 'yellow' | 'red' | 'ground'> = {
       ok: 'green',
       'probe-ok': 'green',
@@ -155,29 +175,56 @@ describe('monitorFormat accuracy', () => {
       'color-red-600': 'red',
     }
     const runOf = (score: number) => (score >= 8 ? 'green' : score >= 5 ? 'yellow' : 'red')
-    const fills = Array.from({ length: 11 }, (_, i) => healthFillClass(`health-score${i}`))
-    fills.forEach((fill, score) => {
-      const tokens = [...fill.matchAll(/(?:var\(|bg-\()--([a-z0-9-]+)\)/g)].map((m) => m[1])
-      expect(tokens.length, `score ${score}: ${fill}`).toBeGreaterThan(0)
-      const families = new Set(tokens.map((t) => FAMILY[t]))
-      expect(families.has(undefined as never), `score ${score} uses a token outside the three runs: ${fill}`).toBe(false)
+    const steps = Array.from({ length: 11 }, (_, i) => light[`--health-${i}`])
+    steps.forEach((value, score) => {
+      expect(value, `light --health-${score}`).toBeTruthy()
+      const used = [...value.matchAll(/var\(--([a-z0-9-]+)\)/g)].map((m) => m[1])
+      expect(used.length, `score ${score}: ${value}`).toBeGreaterThan(0)
+      const families = new Set(used.map((t) => FAMILY[t]))
+      expect(families.has(undefined as never), `score ${score} uses a token outside the three runs: ${value}`).toBe(false)
       families.delete('ground')
-      expect([...families], `score ${score}: ${fill}`).toEqual([runOf(score)])
+      expect([...families], `score ${score}: ${value}`).toEqual([runOf(score)])
       // a mix is two colours at most, so a band is a tint of one hue, never a blend through another
-      if (fill.includes('color-mix')) expect(tokens, `score ${score}`).toHaveLength(2)
+      if (value.includes('color-mix')) expect(used, `score ${score}`).toHaveLength(2)
     })
-    // every score is a step of its own
-    expect(new Set(fills).size).toBe(11)
-    // round 14 review: every step is built from the probe colours alone (the dark theme's --ok and --probe-ok are one
-    // colour, so 10 and 9 were one step there): 10 is the healthy anchor, 1 the failing one, 0 the failing red deepened
-    expect(fills[10]).toBe('bg-(--probe-ok)')
-    expect(fills[5]).toBe('bg-(--probe-slow)')
-    expect(fills[1]).toBe('bg-(--probe-fail)')
-    expect(fills[0]).toContain('var(--probe-fail)')
-    expect(healthFillClass('health-healthy')).toBe('bg-(--probe-ok)')
-    expect(healthFillClass('health-warning')).toBe('bg-(--probe-slow)')
-    expect(healthFillClass('health-critical')).toBe('bg-(--probe-fail)')
-    expect(healthFillClass('health-unknown')).toBe('')
+    // every score is a step of its own; 10 is the healthy anchor, 5 the slow one, 1 the failing one, 0 the failing red deepened
+    expect(new Set(steps).size).toBe(11)
+    expect(light['--health-10']).toBe('var(--probe-ok)')
+    expect(light['--health-5']).toBe('var(--probe-slow)')
+    expect(light['--health-1']).toBe('var(--probe-fail)')
+    expect(light['--health-0']).toContain('var(--probe-fail)')
+    expect(light['--health-healthy']).toBe('var(--probe-ok)')
+    expect(light['--health-warning']).toBe('var(--probe-slow)')
+    expect(light['--health-critical']).toBe('var(--probe-fail)')
+    expect(light['--health-unknown']).toBe('var(--probe-empty)')
+
+    // dark (round 16): upstream's solid ramp — green-600 / 500 / 400, lime-400, yellow-400, amber-400 / 500, orange-500, then
+    // a pure red (red-400 / 500 / 600) where upstream's 2 is a rose-400; a bucket it cannot score is upstream's gray-400
+    expect(dark).toMatchObject({
+      '--health-10': '#16a34a', '--health-9': '#22c55e', '--health-8': '#4ade80', '--health-7': '#a3e635', '--health-6': '#facc15',
+      '--health-5': '#fbbf24', '--health-4': '#f59e0b', '--health-3': '#f97316', '--health-2': '#f87171', '--health-1': '#ef4444',
+      '--health-0': '#dc2626', '--health-healthy': '#22c55e', '--health-warning': '#f59e0b', '--health-critical': '#ef4444',
+      '--health-unknown': '#9ca3af',
+    })
+    const lch = (hex: string) => {
+      const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+      const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255))
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+      const [L, A, B] = [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s]
+      return [L, Math.hypot(A, B), ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360]
+    }
+    // the greens get deeper as health rises: 10 darker than 9, darker than 8 (a solid healthy block, not a glaring pale one)
+    expect(lch(dark['--health-10'])[0]).toBeLessThan(lch(dark['--health-9'])[0])
+    expect(lch(dark['--health-9'])[0]).toBeLessThan(lch(dark['--health-8'])[0])
+    for (const n of [10, 9, 8]) expect(lch(dark[`--health-${n}`])[2], `dark --health-${n} green`).toBeGreaterThanOrEqual(140)
+    // below 3 a pure red (H 18–32), never upstream's pink-leaning rose
+    for (const n of [2, 1, 0]) {
+      const H = lch(dark[`--health-${n}`])[2]
+      expect(H, `dark --health-${n} red`).toBeGreaterThanOrEqual(18)
+      expect(H, `dark --health-${n} red`).toBeLessThanOrEqual(32)
+    }
+    // every score a step of its own in dark too
+    expect(new Set(Array.from({ length: 11 }, (_, i) => dark[`--health-${i}`])).size).toBe(11)
   })
 
   it('bands a metric by the backend state, never by a score cut of its own', () => {

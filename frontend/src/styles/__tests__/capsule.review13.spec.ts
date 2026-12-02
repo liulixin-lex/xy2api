@@ -11,6 +11,10 @@
 // wash and the words alone, as upstream's badges; --cap-line is gone and --pf-line stays for other borders. In dark the washes are
 // clear tints of the hue (L ≈ .345) and the chosen / hover wash is the mark mixed into that wash (--sel-into), so the
 // words read 6:1 or more on the wash and 5:1 or more on the hover wash (round 14: 6:1 on both).
+// Round 16, the owner of dark: 「太亮了，会晃眼」, then 「参考这类配色……可以直接移植或略微更改」 (upstream sub2api's mainline): a dark
+// capsule is upstream's wash close to the page (-900/20) with a -400-level word, 6.5:1 on the paper, 6:1 on the wash, 5.2:1
+// on the hover wash; a group's rate sits in upstream's lighter pocket (the capsule's own mark at 12% over the wash), and
+// the unknown scheduling dot is --ink-3 in both themes.
 // Read with the app's real CSS in both themes; words measured on the wash composited over the paper and the page ground.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -39,6 +43,13 @@ afterEach(() => {
 const COLOURED = ['openai', 'anthropic', 'gemini', 'antigravity', 'kimi', 'zhipu', 'deepseek', 'minimax', 'composite', 'opencode_go', 'typesafe', 'cline']
 const token = (name: string, el: Element = document.documentElement) => parseColor(getComputedStyle(el).getPropertyValue(name), el)
 const fill = (el: Element) => parseColor(getComputedStyle(el).backgroundColor, el)
+/** OKLCH lightness of an opaque colour. */
+const okL = ([r, g, b]: Rgba) => {
+  const lin = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }
+  const [R, G, B] = [r, g, b].map(lin)
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B), m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B), s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B)
+  return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+}
 /** The colour of an inset ring (the hollow "not taking part" dot is drawn as one). */
 const ringColour = (el: Element): Rgba => {
   const shadow = getComputedStyle(el).boxShadow
@@ -70,8 +81,9 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   const grounds = () => [token('--surface-base'), token('--surface-recessed')].map((c) => over(c, theme === 'dark' ? [0, 0, 0, 1] : [255, 255, 255, 1]))
 
   /** The floors for a capsule's words: light, upstream's -600 step (a gold word is the lightest, ≈ 3.5:1 on the paper,
-   *  ≈ 3:1 on its wash); dark, round 12's glowing inks, 6:1 on the clear wash and (round 15) 5:1 on the hover wash */
-  const FLOOR = theme === 'light' ? { paper: 3.3, wash: 2.8, hover: 2.8 } : { paper: 9, wash: 6, hover: 5 }
+   *  ≈ 3:1 on its wash); dark (round 16), upstream's -400-level word on a wash near the page: 6.5:1 on the paper, 6:1 on
+   *  the wash, 5.2:1 on the hover wash (round 15: glowing words, 9:1 on the paper, 6:1 and 5:1) */
+  const FLOOR = theme === 'light' ? { paper: 3.3, wash: 2.8, hover: 2.8 } : { paper: 6.5, wash: 6, hover: 5.2 }
 
   it('keeps the line tokens at 14% of the hue and the neutral one at 8% / 10% of the ink, for the borders that still borrow them (round 15: not the capsules)', async () => {
     const [plain, pf] = host('<span class="capsule">x</span><span class="capsule" data-pf="openai">y</span>')
@@ -85,11 +97,12 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
     expect(getComputedStyle(pf).getPropertyValue('--cap-line').trim(), 'no --cap-line on a platform capsule').toBe('')
     const pfLine = parseColor('color-mix(in oklab, var(--plat-openai) var(--cap-line-mix), transparent)', pf)
     expect(sameColor(token('--pf-line', pf), pfLine), '--pf-line').toBe(true)
-    // the window under a group's rate (round 15): light, the capsule's own hue at 12% (was 15%); dark, the page's
-    // near-black #05080d at 24% over the wash (was the hue at 22%, a brighter window); a soft inset edge, no white
-    expect(root.getPropertyValue('--cap-window-mix').trim()).toBe(theme === 'light' ? '12%' : '24%')
-    expect(root.getPropertyValue('--cap-window-tint').trim()).toBe(theme === 'light' ? '' : '#05080d')
-    expect(root.getPropertyValue('--cap-window-edge')).toMatch(theme === 'light' ? /^\s*inset / : /^\s*inset 0 1px 1px rgba\(0, 0, 0, \.22\)/)
+    // the window under a group's rate: light (round 15), the capsule's own hue at 12% (was 15%) with a soft inset edge;
+    // dark (round 16), upstream's lighter pocket — the capsule's own hue at 10% over the wash, no edge (round 15 had the
+    // page's near-black #05080d at 24% and a shadow line)
+    expect(root.getPropertyValue('--cap-window-mix').trim()).toBe(theme === 'light' ? '12%' : '10%')
+    expect(root.getPropertyValue('--cap-window-tint').trim()).toBe('')
+    expect(root.getPropertyValue('--cap-window-edge').trim()).toMatch(theme === 'light' ? /^inset / : /^none$/)
   })
 
   it('paints a model or platform capsule in its platform: the wash and the -600 words, no hairline (round 15), readable on the wash and on the hover wash', async () => {
@@ -160,9 +173,10 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       expect(sameColor(fill(els[i]), token(`--tone-${tone}-fill`)), `${what} wash`).toBe(true)
       expect(sameColor(textColor(els[i]), token(`--${tone}-ink`)), `${what} word`).toBe(true)
       expectNoRing(els[i], what)
-      // in dark the pill's clear tint differs from the banner's faint wash (in light the pills read the status washes);
-      // the words 6:1 on it in dark, 3.3:1 in light (the amber-gold warning word 3:1, as on every yellow wash)
-      if (theme === 'dark') expect(sameColor(fill(els[i]), token(`--${tone}-soft`)), `${what}: not the banner wash`).toBe(false)
+      // in dark the pill's tint differs from the banner's faint wash (in light the pills read the status washes), except
+      // the warning: round 16 made the yellow banner the yellow pill wash itself; the words 6:1 on it in dark (round 16
+      // too), 3.3:1 in light (the amber-gold warning word 3:1, as on every yellow wash)
+      if (theme === 'dark') expect(sameColor(fill(els[i]), token(`--${tone}-soft`)), `${what}: ${tone === 'warn' ? 'the' : 'not the'} banner wash`).toBe(tone === 'warn')
       for (const ground of grounds()) expect(contrast(textColor(els[i]), over(fill(els[i]), ground)), `${what} on its wash`).toBeGreaterThanOrEqual(theme === 'dark' ? 6 : tone === 'warn' ? 3 : 3.3)
     }
   })
@@ -211,8 +225,10 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   // page's own colour, which read as a white patch of another colour inside the capsule. Round 15: in light the window is
   // the hue at 12% (15% left three platforms' rates at 3.2:1), the rate 3.3:1 or more on the paper (3.1:1 on the page and
   // the row states, 3.10 at worst: Gemini on a ticked row under the pointer); in dark the brighter window left
-  // the rate at 4.3:1 on the clearer wash, so the window is a shade — the near-black #05080d at 24% over the wash, the
-  // same hue a step deeper — and the rate reads 7:1 or more.
+  // the rate at 4.3:1 on the clearer wash, so the window was a shade (the near-black #05080d at 24%), the rate 7:1 or more.
+  // Round 16: the dark wash sits near the page (L ≈ .255), so the window is upstream's lighter pocket again — the
+  // capsule's own mark at 10% over the wash, L .29–.35 over the paper, lighter than the wash, no edge — and the rate
+  // reads 5:1 or more on the paper and the page.
   it('writes a group’s rate in the capsule’s own ink on a shade of the capsule’s wash, readable inside every platform’s capsule', async () => {
     setActivePinia(createPinia())
     const rates = [0.01, 0.2, 1, 1.2, 1.5]
@@ -226,18 +242,28 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       expect(label.dataset.tier, 'no band hook on the rate').toBeUndefined()
       expect([...label.classList].some((c) => /^rate-t\d$/.test(c)), 'no band class on the rate').toBe(false)
       expect(sameColor(textColor(label), token('--cap-ink', badge)), 'the figures in the capsule’s own ink').toBe(true)
-      // the window, worked out on the capsule: light, the capsule's own hue at 12%; dark, the near-black tint at 24%
+      // the window, worked out on the capsule: the capsule's own hue, 12% in light, 10% in dark (round 16; round 15's dark
+      // window was the near-black #05080d at 24%)
       expect(sameColor(fill(label), token('--cap-window', label)), 'the window').toBe(true)
-      const tint = theme === 'light' ? `var(--plat-${badge.dataset.pf})` : '#05080d'
-      expect(sameColor(fill(label), parseColor(`color-mix(in oklab, ${tint} ${theme === 'light' ? 12 : 24}%, transparent)`, badge)), 'the window’s tint').toBe(true)
-      expect(getComputedStyle(label).boxShadow, 'a soft inset edge').toMatch(/inset/)
+      expect(sameColor(fill(label), parseColor(`color-mix(in oklab, var(--plat-${badge.dataset.pf}) ${theme === 'light' ? 12 : 10}%, transparent)`, badge)), 'the window’s tint').toBe(true)
+      // light keeps a soft inset edge; dark draws none (upstream's pocket is a fill alone)
+      if (theme === 'light') expect(getComputedStyle(label).boxShadow, 'a soft inset edge').toMatch(/inset/)
+      else expect(getComputedStyle(label).boxShadow, 'no edge in dark').not.toMatch(/inset/)
       for (const [i, ground] of grounds().entries()) {
         const wash = over(fill(badge), ground)
         const window = over(fill(label), wash)
-        // a shaded ground, not a white one: a step deeper than the wash in both themes (round 14's dark window was brighter)
+        // light: a shaded ground, a step deeper than the wash; dark (round 16): upstream's lighter pocket, a step lighter
+        // than the wash, over the paper at L .29–.35 (no white haze)
         const L = (c: Rgba) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        expect(L(window), `${badge.dataset.pf} window deeper than its wash`).toBeLessThan(L(wash))
-        expect(contrast(textColor(label), window), `${badge.dataset.pf} ${label.textContent}`).toBeGreaterThanOrEqual(theme === 'dark' ? 7 : i === 0 ? 3.3 : 3.1)
+        if (theme === 'light') expect(L(window), `${badge.dataset.pf} window deeper than its wash`).toBeLessThan(L(wash))
+        else {
+          expect(L(window), `${badge.dataset.pf} window lighter than its wash`).toBeGreaterThan(L(wash))
+          if (i === 0) {
+            expect(okL(window), `${badge.dataset.pf} window L over the paper`).toBeGreaterThanOrEqual(0.29)
+            expect(okL(window), `${badge.dataset.pf} window L over the paper`).toBeLessThanOrEqual(0.35)
+          }
+        }
+        expect(contrast(textColor(label), window), `${badge.dataset.pf} ${label.textContent}`).toBeGreaterThanOrEqual(theme === 'dark' ? 5 : i === 0 ? 3.3 : 3.1)
       }
       w.unmount()
     }
@@ -251,7 +277,9 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   // Review 13 #1: a user's own rate strikes the group's; the struck figure was the capsule's ink at 60% opacity on the
   // window, 2.63:1 in light and 4.12:1 in dark. Round 14: both figures are the capsule's own full ink (not faded) on its
   // shaded window. Round 15's windows (12% of the hue in light, a near-black shade in dark): in light 3.3:1 or more on
-  // the paper and 3.1:1 on the page and every row state; 7:1 or more in dark, on every row state.
+  // the paper and 3.1:1 on the page and every row state; 7:1 or more in dark, on every row state. Round 16's dark window
+  // is upstream's lighter pocket: 5:1 or more on the paper, the page and a hovered row, 4.5:1 on a ticked row and a
+  // ticked row under the pointer.
   it('writes a struck group rate beside a user’s own rate in the capsule’s full ink on every row, every platform', async () => {
     setActivePinia(createPinia())
     const pairs = [[1.5, 0.9], [0.2, 1.2], [1, 0.01]]
@@ -268,7 +296,7 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       expect(sameColor(textColor(own), token('--cap-ink', badge)), 'own rate in the capsule’s ink').toBe(true)
       for (const [name, ground] of rowGrounds()) {
         const window = over(fill(label), over(fill(badge), ground))
-        const floor = theme === 'dark' ? 7 : name === '--surface-base' ? 3.3 : 3.1
+        const floor = theme === 'dark' ? (/selected/.test(name) ? 4.5 : 5) : name === '--surface-base' ? 3.3 : 3.1
         expect(contrast(textColor(was), window), `${badge.dataset.pf} struck ${was.textContent} on ${name}`).toBeGreaterThanOrEqual(floor)
         expect(contrast(textColor(own), window), `${badge.dataset.pf} own ${own.textContent} on ${name}`).toBeGreaterThanOrEqual(floor)
       }
@@ -285,8 +313,9 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   // paper), so in light a dot keeps 3:1 on the bare paper and 2.6:1 on any tint, row and hover; dark keeps 3:1 everywhere.
   // Round 15: the gold word is the lighter amber-gold #bb7a00 (3.56:1 on the paper, was 3.92), so the light "back" dot
   // keeps 2.4:1 (2.41 at worst: the rose MiniMax pill, its dot zone hovered on a ticked row under the pointer); the pills
-  // draw no ring (the dark observe dot moved to --ink-2 to keep 3:1 on the brighter tint). The dark dot zone under the
-  // pointer is the mark at --sel-into over the pill's wash (--pf-sel there already holds the wash: it painted it twice).
+  // draw no ring (the dark observe dot moved to --ink-2 to keep 3:1 on the brighter tint; round 16's wash near the page
+  // brings it back to --ink-3, as in light). The dark dot zone under the pointer is the mark at --sel-into over the
+  // pill's wash (--pf-sel there already holds the wash: it painted it twice).
   it('keeps every scheduling dot in its state’s word step, clear on its platform’s tint, every state, every row, the dot zone hovered too', async () => {
     const stateOf: Record<string, Record<string, unknown>> = {
       ok: { group_status: 'pass' }, back: { group_status: 'rear' }, trial: { group_status: 'trial' }, unknown: { group_status: 'unknown' },
@@ -312,7 +341,7 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
         const dot = pill.querySelector('.status-dot') as HTMLElement
         expect(pill.dataset.pf, 'the pill takes its platform').toBeTruthy()
         expect(dot, `${state} dot`).toBeTruthy()
-        const ink = { ok: '--ok-ink', back: '--warn-ink', trial: '--info-ink', unknown: theme === 'dark' ? '--ink-2' : '--ink-3' }[state]
+        const ink = { ok: '--ok-ink', back: '--warn-ink', trial: '--info-ink', unknown: '--ink-3' }[state]
         if (ink) expect(sameColor(dotColour(dot), token(ink)), `${state} dot in ${ink}`).toBe(true)
         expectNoRing(pill, `${pill.dataset.pf} group pill`)
         expect(contrast(dotColour(dot), rowGrounds()[0][1]), `${pill.dataset.pf} ${state} dot on the paper`).toBeGreaterThanOrEqual(3)

@@ -21,7 +21,11 @@ import { describe, expect, it } from 'vitest'
    (3.3–5.1:1 on the paper in light) and dots and bars to its 400–500 (lighter than their words, no longer held to 3:1).
    Round 15 (the owner: the gold words read earthy): the light yellow words are an amber-gold (H 72–73 at the most chroma
    sRGB holds, upstream's text-amber-600), the marks lean with them (H 84–87); round 14's olive gold (#a87800, H 80 at
-   L .60) now counts as earthy. */
+   L .60) now counts as earthy.
+   Round 16 (the owner of dark: 「太亮了，会晃眼」; port upstream sub2api's mainline colours): the dark words are a pure
+   Tailwind-400-level word (6.5:1 on the paper and the page, 6:1 on the sheet), the dots and bars the -500 level a step
+   deeper than their words (4.8:1 on the paper), and the dark warning an amber yellow (H 78–96, upstream's amber), never
+   a lemon. Light is unchanged. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const src = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
@@ -150,7 +154,8 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
   it('the warning is yellow with amber-gold words (round 15), kept apart from the error red and the cost orange; information is the interaction blue (round 14: no cyan)', () => {
     const [, , warn] = oklch(hex(css, '--warn'))
     const err = oklch(hex(css, '--err'))[2]
-    expect(warn).toBeGreaterThanOrEqual(82)
+    // the mark: a yellow, H 82–96 in light; in dark (round 16) upstream's amber level, H 78–96, still never a lemon
+    expect(warn).toBeGreaterThanOrEqual(name === 'dark' ? 78 : 82)
     expect(warn).toBeLessThanOrEqual(96)
     // light words (round 15): an amber-gold, H 68–76 and chroma .125 or more (upstream's text-amber-600), 15° or less from
     // the mark; dark words a light gold (H 76–96)
@@ -215,8 +220,9 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
       const c = contrast(hex(css, w), hex(css, bg))
       // body text keeps 4.5:1; coloured words in light are Tailwind's -600 step (upstream's text-<colour>-600), 3.4:1 or
       // more and the gold of the warning and slow words 3.2:1 or more (about 3.5:1 on the card) — the owner found the 4.5:1
-      // words of rounds 10–13 too deep (「对比度和饱和度过高」); dark words glow at 8:1 or more
-      const min = /^--ink-/.test(w) ? 4.5 : name === 'dark' ? 8 : /^--(warn|slow)-/.test(w) ? 3.2 : 3.4
+      // words of rounds 10–13 too deep (「对比度和饱和度过高」); dark words (round 16: upstream's -400 level; rounds 14–15
+      // glowed at 8:1) 6.5:1 or more on the paper and the page, 6:1 on the sheet
+      const min = /^--ink-/.test(w) ? 4.5 : name === 'dark' ? (bg === '--surface-elevated' ? 6 : 6.5) : /^--(warn|slow)-/.test(w) ? 3.2 : 3.4
       expect(c, `${w} on ${bg}`).toBeGreaterThanOrEqual(min)
     }
     // and in light no coloured word is deeper than Tailwind's -600 step: 5.1:1 or less on the paper (the indigo request
@@ -224,7 +230,7 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     if (name === 'light') for (const w of WORDS.filter((x) => !/^--ink-/.test(x))) expect(contrast(hex(css, w), hex(css, '--surface-base')), w).toBeLessThanOrEqual(w === '--m-request-ink' ? 5.5 : 5.1)
   })
 
-  it('every dot and bar colour is its words\' hue, a step lighter than the words in light (Tailwind 400–500) and 6:1 or more in dark (round 14)', () => {
+  it('every dot and bar colour is its words\' hue, a step lighter than the words in light (Tailwind 400–500), a step deeper in dark (round 16: upstream\'s -500 under a -400 word)', () => {
     // round 11 C3 held every mark to 3:1 on the paper; round 14 takes upstream's lighter marks: a green dot is about 2.3:1,
     // a yellow one about 1.9:1, still visible (1.5:1 or more), and the state never rests on the dot alone (a word or a
     // figure goes with it)
@@ -236,7 +242,10 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
         expect(Lm, m).toBeGreaterThanOrEqual(Lw + 0.04)
         expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(1.5)
       } else {
-        expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(6)
+        // round 16: the -500 level under a -400 word (rounds 14–15: lighter marks, 6:1 on the paper)
+        expect(Lm, `${m} deeper than its words`).toBeLessThan(Lw)
+        expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(4.8)
+        expect(contrast(hex(css, m), hex(css, '--surface-elevated')), `${m} on the sheet`).toBeGreaterThanOrEqual(4.4)
       }
     }
   })

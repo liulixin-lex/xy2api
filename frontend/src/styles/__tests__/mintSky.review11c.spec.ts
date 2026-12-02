@@ -19,11 +19,23 @@ import { describe, expect, it } from 'vitest'
    hues, away from the old mint, coral, rose and cyan. The frost, the backdrop and the hover float stay.
    Round 15 (the owner: the gold words still read earthy): round 14's olive gold words (#a87800, #b28100: H 80–82 at
    L .60–.64) count as earthy too, and the yellow words are an amber-gold (H 68–76, chroma .125 or more, as upstream's
-   text-amber-600); the ramp's dark steps follow (H 72 → 65), the light steps stay lemon. */
+   text-amber-600); the ramp's dark steps follow (H 72 → 65), the light steps stay lemon.
+   Round 16 (the owner of dark: 「太亮了，会晃眼」; port upstream sub2api's mainline colours): in dark the -200 / -300 / -400
+   steps the pages write (dark:text-amber-300 …) take the console's dark word ladder (accents.css, a second .dark block);
+   the ramps below are the light ladder (@theme static), and the dark amber and yellow steps are one amber-gold (H 78–96),
+   never a lemon and never earthy. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
 const accents = strip(read('styles/theme/accents.css'))
+/** The light ladder: the @theme static block (round 16: a second .dark block re-declares -200 / -300 / -400 for dark). */
+const ladder = accents.slice(accents.indexOf('@theme static {'), accents.indexOf('\n}', accents.indexOf('@theme static {')))
+/** Round 16: the dark word ladder, the one .dark block of accents.css that writes Tailwind steps. */
+const darkLadder = (() => {
+  const blocks = [...accents.matchAll(/\n\.dark \{([^}]*)\}/g)].map((m) => m[1]).filter((b) => /--color-[a-z]+-\d+:/.test(b))
+  expect(blocks, 'one dark ladder block').toHaveLength(1)
+  return blocks[0]
+})()
 const styleCss = strip(read('style.css'))
 const category = strip(read('styles/category.css'))
 const optics = strip(read('styles/theme/fx-optics.css'))
@@ -77,9 +89,9 @@ const hueGap = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.ab
 
 describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yellow)', () => {
   it('makes the Tailwind amber and yellow ramps one clean yellow ramp: lemon light steps, amber-gold dark steps (round 15), never ochre', () => {
-    const yellow = ramp(accents, 'yellow')
+    const yellow = ramp(ladder, 'yellow')
     expect(yellow).toHaveLength(11)
-    expect(ramp(accents, 'amber')).toEqual(yellow)
+    expect(ramp(ladder, 'amber')).toEqual(yellow)
     for (const s of yellow) {
       expect(s.H, `yellow-${s.step}`).toBeGreaterThanOrEqual(64) // Tailwind's own dark yellows slide to H 54–58: ochre, rust
       expect(s.H, `yellow-${s.step}`).toBeLessThanOrEqual(105)
@@ -112,8 +124,29 @@ describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yello
     expect(styleCss).not.toMatch(/--color-yellow-\d+: #/)
   })
 
+  // Round 16: in dark the pages' amber and yellow words (-400 / -300 / -200) are one amber-gold, upstream's amber level
+  // moved a touch toward yellow: H 78–96 (a lemon sits past 96, an ochre under 78), with colour (chroma .09 or more, no
+  // olive or khaki at these lightnesses), turning toward yellow as it lightens, never earthy
+  it('in dark (round 16) the amber and yellow -200 / -300 / -400 are one amber-gold ladder: H 78–96, never lemon, never earthy', () => {
+    const yellow = ramp(darkLadder, 'yellow')
+    expect(yellow.map((s) => s.step)).toEqual([200, 300, 400])
+    expect(ramp(darkLadder, 'amber')).toEqual(yellow)
+    for (const s of yellow) {
+      expect(s.H, `dark yellow-${s.step}`).toBeGreaterThanOrEqual(78)
+      expect(s.H, `dark yellow-${s.step} not a lemon`).toBeLessThanOrEqual(96)
+      expect(s.C, `dark yellow-${s.step} not olive`).toBeGreaterThanOrEqual(0.09)
+      const [L, C, H] = hexOklch(oklchHex(s.L, s.C, s.H))
+      expect(earthy(L, C, H), `dark yellow-${s.step}`).toBe(false)
+    }
+    // -400 the warmest (the amber-gold word), -200 the most yellow (a pale gold)
+    for (let i = 1; i < yellow.length; i++) expect(yellow[i].H, `dark yellow-${yellow[i].step}`).toBeLessThanOrEqual(yellow[i - 1].H)
+    // and it stays apart from the dark orange: 25° or more at every step
+    const orange = ramp(darkLadder, 'orange')
+    orange.forEach((o, i) => expect(hueGap(o.H, yellow[i].H), `dark orange-${o.step}`).toBeGreaterThanOrEqual(25))
+  })
+
   it('keeps orange orange and yellow yellow: at every step the two ramps sit 25° or more apart, orange\'s light steps a peach (Tailwind\'s own)', () => {
-    const orange = ramp(accents, 'orange'), yellow = ramp(accents, 'yellow')
+    const orange = ramp(ladder, 'orange'), yellow = ramp(ladder, 'yellow')
     expect(orange).toHaveLength(11)
     orange.forEach((o, i) => expect(hueGap(o.H, yellow[i].H), `orange-${o.step}`).toBeGreaterThanOrEqual(25))
     for (const s of orange.filter((x) => x.step <= 300)) expect(s.H, `orange-${s.step}`).toBeLessThanOrEqual(76)
@@ -162,7 +195,7 @@ describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yello
   it('makes the Tailwind primary ramp the interaction blue (the blue ramp itself, H 250–268): white words read on primary-600 at 4.5:1', () => {
     const steps = ramp(styleCss, 'primary')
     expect(steps).toHaveLength(11)
-    expect(steps).toEqual(ramp(accents, 'blue'))
+    expect(steps).toEqual(ramp(ladder, 'blue'))
     for (const s of steps) {
       expect(s.H, `primary-${s.step}`).toBeGreaterThanOrEqual(250)
       expect(s.H, `primary-${s.step}`).toBeLessThanOrEqual(268)

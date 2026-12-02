@@ -111,9 +111,10 @@ describe('round 12 review fixes (lane A)', () => {
     for (const set of [light, dark]) {
       const me = set['--plat-opencode_go'], ink = set['--plat-opencode_go-ink']
       const [L, C, H] = lch(me)
-      // the mark: a light yellow (H 82–100), bright and saturated
-      expect(H, `yellow ${me}`).toBeGreaterThanOrEqual(82)
-      expect(H, `yellow ${me}`).toBeLessThanOrEqual(100)
+      // the mark: a light yellow (H 82–100), bright and saturated; in dark (round 16) upstream's amber level, H 78–96,
+      // never a lemon
+      expect(H, `yellow ${me}`).toBeGreaterThanOrEqual(set === light ? 82 : 78)
+      expect(H, `yellow ${me}`).toBeLessThanOrEqual(set === light ? 100 : 96)
       expect(L, me).toBeGreaterThanOrEqual(0.75)
       expect(C, me).toBeGreaterThanOrEqual(0.12)
       // the word: light, an amber-gold (round 15: H 68–76, chroma .125 or more; round 14's olive gold read earthy); dark,
