@@ -15,9 +15,10 @@ describe('monitorStatus: the monitor pages colour a state, an availability, a la
     expect(monitorBand('failed')).toBe('err')
     expect(monitorBand('error')).toBe('err')
     expect(monitorBand('')).toBe('none')
-    expect(monitorPillClass('operational')).toBe('bg-(--ok-soft) text-(--ok-ink)')
-    expect(monitorPillClass('degraded')).toBe('bg-(--slow-soft) text-(--slow-ink)')
-    expect(monitorPillClass('error')).toBe('bg-(--err-soft) text-(--err-ink)')
+    // round 15: the pills' fills (a clear tint in dark), as every status pill
+    expect(monitorPillClass('operational')).toBe('bg-(--tone-ok-fill) text-(--ok-ink)')
+    expect(monitorPillClass('degraded')).toBe('bg-(--tone-slow-fill) text-(--slow-ink)')
+    expect(monitorPillClass('error')).toBe('bg-(--tone-err-fill) text-(--err-ink)')
     expect(monitorPillClass('')).toBe('bg-(--tone-neutral-fill) text-(--tone-neutral-ink)')
     expect(MONITOR_FILL[monitorBand('operational')]).toBe('bg-(--probe-ok)')
     expect(MONITOR_FILL[monitorBand('degraded')]).toBe('bg-(--probe-slow)')

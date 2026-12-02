@@ -51,7 +51,7 @@
 .chip__k { color: var(--ink-3); }
 .chip__v { flex: none; }   /* T1：筛选值写全；控制条放不下时由底座逐级让位（+N 折叠） */
 .chip__x { all: unset; box-sizing: border-box; cursor: pointer; position: relative; width: 22px; height: 22px; display: grid; place-items: center; color: var(--ink-3); border-radius: var(--r-round); }
-.chip__x::after { content: ""; position: absolute; inset: -11px -6px; }
+.chip__x::after { content: ""; position: absolute; inset: -11px -4px -11px -6px; }   /* 右侧只伸到片的内边距：伸出片外会让筛选槽的 scrollWidth 多出 1px，被当成“放不下”（第十五轮） */
 .chip__x:hover { color: var(--ink-1); background: var(--surface-hover); }
 .chip__x:focus-visible { outline: 2px solid var(--focus-ring); }
 .chip__xi { width: 12px; height: 12px; }

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, provide } from 'vue'
 
 import AccountBarChips from '../AccountBarChips.vue'
+import { createShellBar, SHELL_BAR_KEY } from '@/components/layout/shellBar'
 
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
@@ -66,7 +67,82 @@ describe('AccountBarChips', () => {
     const wrapper = mountChips()
     await settle()
     expect(shown(wrapper)).toEqual(['platform', 'status', 'group'])
-    expect(wrapper.find('[data-test="bar-chips-more"]').exists()).toBe(false)
+    expect(wrapper.get('[data-test="bar-chips-more"]').isVisible()).toBe(false)
     wrapper.unmount()
+  })
+
+  // Round 15: in the floating bar the bar gives way first (the stamp's label, the switch's label, the buttons' labels, the
+  // stamp); folding on their own, the chips hid one platform behind "+1" while another of the same width stayed whole.
+  describe('in the floating bar', () => {
+    const mountInBar = (fitClass: string) => {
+      const bar = createShellBar()
+      const wrapper = mount(defineComponent({
+        setup() {
+          provide(SHELL_BAR_KEY, bar)
+          return () => h('div', { class: ['cbar', fitClass] }, [h(Slot, null, () => h(AccountBarChips, { chips }))])
+        }
+      }), { attachTo: document.body })
+      return { wrapper, bar }
+    }
+
+    it('keeps every chip while the bar still has labels to fold', async () => {
+      room = 120
+      const { wrapper, bar } = mountInBar('fit-2')
+      await settle()
+      expect(shown(wrapper)).toEqual(['platform', 'status', 'group'])
+      expect(wrapper.get('[data-test="bar-chips-more"]').isVisible()).toBe(false)
+      // The bar runs this fit at each level it tries
+      expect(typeof bar.state.fitChips).toBe('function')
+      wrapper.unmount()
+      expect(bar.state.fitChips).toBeNull()
+    })
+
+    it('folds into "+N" once the bar has folded its stamp (fit-6), wrapped, or opened on a phone shell (768–820px)', async () => {
+      room = 250
+      for (const level of ['fit-6', 'fit-wrap', 'm-open']) {
+        const { wrapper } = mountInBar(level)
+        await settle()
+        expect(shown(wrapper), level).toEqual(['platform'])
+        expect(wrapper.get('[data-test="bar-chips-more"]').text()).toBe('+2')
+        wrapper.unmount()
+      }
+    })
+
+    // Review (round 15): a resize made the bar try its levels, the trial unfolded the chips, and the open popover closed
+    // under the user's focus although the bar settled where it was.
+    it('holds still while the "+N" popover is open, and lets a chip removed from it leave', async () => {
+      room = 250
+      const { wrapper, bar } = mountInBar('fit-6')
+      await settle()
+      await wrapper.get('[data-test="bar-chips-more"]').trigger('click')
+      await flushPromises()
+      const cbar = wrapper.get('.cbar').element
+      cbar.classList.replace('fit-6', 'fit-1')
+      await bar.state.fitChips!()
+      await flushPromises()
+      expect(shown(wrapper)).toEqual(['platform'])
+      expect(wrapper.get('[data-test="bar-chips-more"]').attributes('aria-expanded')).toBe('true')
+      expect(document.querySelectorAll('.acct-chips__rest .chip')).toHaveLength(2)
+      wrapper.unmount()
+    })
+
+    // Final review (round 15): Escape gave the focus back to "+N", the refit after a widening resize hid "+N", and the
+    // focus fell to the page. It goes to the last chip's ✕, the control that took "+N"'s place.
+    it('moves the focus to the last chip\'s ✕ when the refit after closing the popover hides "+N"', async () => {
+      room = 250
+      const { wrapper } = mountInBar('fit-6')
+      await settle()
+      await wrapper.get('[data-test="bar-chips-more"]').trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLElement>('.acct-chips__rest .chip__x')!.focus()
+      // the window widens: the bar unfolds its labels; the chips held still while the popover was open
+      wrapper.get('.cbar').element.classList.replace('fit-6', 'fit-1')
+      await wrapper.get('[data-test="bar-chips-more"]').trigger('click')
+      await settle()
+      await settle()
+      expect(shown(wrapper)).toEqual(['platform', 'status', 'group'])
+      expect(document.activeElement).toBe(wrapper.findAll('.chip[data-key]').at(-1)!.get('.chip__x').element)
+      wrapper.unmount()
+    })
   })
 })

@@ -69,7 +69,7 @@
               @click.stop="$emit('userClick', row.user_id, row.user?.email)"
             >{{ emailHead(row.user.email) }}<wbr />{{ emailAt(row.user.email) }}</button>
             <CellEmpty v-else />
-            <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">
+            <span v-if="row.user?.deleted_at" class="ml-1 inline-flex flex-none items-center rounded px-1 py-px text-xs font-medium leading-tight bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
               {{ word('admin.usage.userDeletedBadge') }}
             </span>
             <span class="tx-3 ml-1 flex-none tabular-nums">#{{ row.user_id }}</span>
@@ -125,10 +125,10 @@
             >
               <span class="mr-1">↳ {{ word('usage.upstreamResponseModel') }}:</span>{{ row.upstream_response_model }}
               <span
-                class="ml-1 inline-flex rounded px-1 py-px text-[12px] font-medium ring-1 ring-inset"
+                class="ml-1 inline-flex rounded px-1 py-px text-[12px] font-medium"
                 :class="isLikelyModelVariant(row)
-                  ? 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30'
-                  : 'bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-500/30'"
+                  ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'
+                  : 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300'"
               >
                 {{ isLikelyModelVariant(row) ? word('usage.modelVariant') : word('usage.modelMismatch') }}
               </span>
@@ -256,8 +256,8 @@
                 <div v-if="row.cache_creation_tokens > 0" class="inline-flex items-center gap-1" data-testid="usage-cache-creation">
                   <svg class="tok-cw h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                   <span class="tok-cw-ink">{{ formatCacheTokens(row.cache_creation_tokens) }}</span>
-                  <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[12px] font-medium leading-tight bg-orange-100 text-orange-600 ring-1 ring-inset ring-orange-200 dark:bg-orange-500/20 dark:text-orange-400 dark:ring-orange-500/30">1h</span>
-                  <span v-if="row.cache_ttl_overridden" class="inline-flex items-center whitespace-nowrap rounded px-1 py-px text-[12px] font-medium leading-tight bg-rose-100 text-rose-600 ring-1 ring-inset ring-rose-200 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/30">{{ word('usage.cacheTtlOverriddenLabel') }}</span>
+                  <span v-if="row.cache_creation_1h_tokens > 0" class="inline-flex items-center rounded px-1 py-px text-[12px] font-medium leading-tight bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-400">1h</span>
+                  <span v-if="row.cache_ttl_overridden" class="inline-flex items-center whitespace-nowrap rounded px-1 py-px text-[12px] font-medium leading-tight bg-rose-100 text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">{{ word('usage.cacheTtlOverriddenLabel') }}</span>
                 </div>
               </div>
               <div v-if="props.showCacheHitRate && hasUsageTokenMetrics(row)" class="flex items-center justify-end gap-2 text-xs" :title="word('usage.cacheHitRateHint')">
@@ -315,7 +315,7 @@
                 v-if="row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
                 :title="word('admin.usage.longContextPricingTooltip')"
-                class="inline-flex items-center rounded px-1 py-px text-[12px] font-semibold leading-tight bg-amber-100 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-500/30"
+                class="inline-flex items-center rounded px-1 py-px text-[12px] font-semibold leading-tight bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
               >{{ word('admin.usage.longContext') }}</span>
               <span class="amt-paid font-medium">{{ formatUsd(row.actual_cost, 6) }}</span>
             </span>

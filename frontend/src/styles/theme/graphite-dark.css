@@ -95,7 +95,7 @@
   --m-request: #95a3fc;
   --m-cost: #fa934e;
   --m-cache: #7fb3ff;
-  --m-token-ink: #8cdd9e;
+  --m-token-ink: #7cd591;
   --m-request-ink: #b1bcfb;
   --m-cost-ink: #fab688;
   --m-cache-ink: #a0c6ff;
@@ -112,7 +112,7 @@
      点和条 L .71–.86；字 L .80–.86、彩度 ≤ .14（对纸 ≥ 9:1）；淡底按色相解出底色和透明度（9–23%），合在纸上色相不跑，
      彩度 ≈ .03–.045（黄的淡底是低彩度的暗金） */
   --ok: #5fd37f;
-  --ok-ink: #89de9c;
+  --ok-ink: #7cd591;
   --ok-soft: color-mix(in oklab, #2a7606 23%, transparent);
   --slow: #f0cf4c;
   --slow-ink: #f2ce59;

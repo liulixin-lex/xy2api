@@ -42,13 +42,13 @@
      violet ↑, cache read blue, cache write yellow (the mark a light yellow, the figure a clear gold, upstream's
      text-amber-600 step without the orange). */
   --tok-in: #37bb62;          /* oklch(.70 .17 150) */
-  --tok-in-ink: #009041;      /* oklch(.57 .16 150): 4.2 */
+  --tok-in-ink: #009c47;      /* oklch(.605 .167 150): 3.6, upstream's green-600 step (a word on the row, never on a green wash) */
   --tok-out: #9978f5;         /* oklch(.66 .18 293) */
   --tok-out-ink: #8262d6;     /* oklch(.585 .17 293): 4.5 */
   --tok-cache: var(--m-cache);         /* the console's cache blue: oklch(.64 .17 258) */
   --tok-cache-ink: var(--m-cache-ink); /* oklch(.585 .17 258): 4.3 */
-  --tok-cw: #edbe12;          /* oklch(.82 .165 90): light yellow */
-  --tok-cw-ink: #b28100;      /* oklch(.635 .135 82): 3.5, a clear gold */
+  --tok-cw: #f3bb13;          /* oklch(.82 .165 86): light yellow */
+  --tok-cw-ink: #bb7a00;      /* oklch(.632 .135 72): 3.6, a clean amber-gold (round 15: the olive gold read earthy) */
 
   /* ⓘ and a row's inline tools: faint at rest, the interaction blue under the pointer or focus */
   --hint: #9aa2ad;            /* oklch(.71 .018 256): 2.6 on the paper, upstream's gray-400 */
@@ -56,13 +56,13 @@
   --hint-on-fill: var(--accent-soft);
 
   /* Latency bands (utils/latencyHealth.ts), pure hues: good green, slow 10 s+ yellow, slower 30 s+ orange, 60 s+ red */
-  --lat-good: #009041;
-  --lat-warn: #a87800;
+  --lat-good: #009c47;
+  --lat-warn: #bb7a00;
   --lat-slow: #cc5900;
   --lat-crit: #d53d3a;
   /* The bars: the band's mark, a step lighter than its words */
   --lat-good-bar: #37bb62;
-  --lat-warn-bar: #edbe12;
+  --lat-warn-bar: #f3bb13;
   --lat-slow-bar: #f17730;
   --lat-crit-bar: #f05653;
   --lat-none-bar: #b0b6be;    /* no figure: a step paler than the empty tier */
@@ -75,7 +75,7 @@
   --tx-empty: var(--ink-4);
 
   --tok-in: #61cb7c;
-  --tok-in-ink: #92d8a0;
+  --tok-in-ink: #7cd591;
   --tok-out: #b5a0ff;
   --tok-out-ink: #c6b8ff;
   --tok-cache: var(--m-cache);
@@ -85,7 +85,7 @@
 
   --hint: #7a818a;
 
-  --lat-good: #92d8a0;
+  --lat-good: #7cd591;
   --lat-warn: #f0ce65;
   --lat-slow: #fdaf89;
   --lat-crit: #ffaba3;

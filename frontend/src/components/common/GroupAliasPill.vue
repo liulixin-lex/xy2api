@@ -37,9 +37,9 @@ const latin = computed(() => isLatinPillText(text.value))
   white-space: nowrap;
 }
 .alias-pill[data-pf] {
+  /* round 15: a capsule's wash and word, no hairline (styles/capsule.css) */
   background: var(--pf-fill);
   color: var(--pf-ink);
-  box-shadow: inset 0 0 0 1px var(--pf-line);
 }
 .alias-pill__text {
   flex: 1;

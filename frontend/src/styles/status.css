@@ -47,7 +47,6 @@
 :is(.st-pill, .ld-state, .pf-state, .set-state) {
   --st-ink: var(--tone-neutral-ink);
   --st-fill: var(--tone-neutral-fill);
-  --st-line: var(--cap-neutral-line);
   --dot-size: 6px;
   display: inline-flex;
   align-items: center;
@@ -65,32 +64,26 @@
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--ok), [data-tone='ok']) {
   --st-ink: var(--tone-ok-ink);
   --st-fill: var(--tone-ok-fill);
-  --st-line: color-mix(in oklab, var(--ok) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--back), [data-tone='warn']) {
   --st-ink: var(--tone-warn-ink);
   --st-fill: var(--tone-warn-fill);
-  --st-line: color-mix(in oklab, var(--warn) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state)[data-tone='slow'] {
   --st-ink: var(--slow-ink);
-  --st-fill: var(--slow-soft);
-  --st-line: color-mix(in oklab, var(--slow) var(--cap-line-mix), transparent);
+  --st-fill: var(--tone-slow-fill);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--error), [data-tone='error']) {
   --st-ink: var(--tone-err-ink);
   --st-fill: var(--tone-err-fill);
-  --st-line: color-mix(in oklab, var(--err) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--info), [data-tone='info']) {
   --st-ink: var(--tone-info-ink);
   --st-fill: var(--tone-info-fill);
-  --st-line: color-mix(in oklab, var(--info) var(--cap-line-mix), transparent);
 }
 :is(.st-pill, .ld-state, .pf-state, .set-state):is(:has(> .status-dot--exempt), [data-tone='exempt']) {
   --st-ink: var(--tone-exempt-ink);
   --st-fill: var(--tone-exempt-fill);
-  --st-line: color-mix(in oklab, var(--color-violet-500) var(--cap-line-mix), transparent);
 }
 
 /* Round 11 D1 (the lead's C4): the pill's wash and ink already name the state; the dot of the same colour inside it said
@@ -141,9 +134,10 @@
 [data-cat='6'] { --ct: var(--cat-6); --ct-ink: var(--cat-6-ink); --ct-soft: var(--cat-6-soft); }
 [data-cat='7'] { --ct: var(--cat-7); --ct-ink: var(--cat-7-ink); --ct-soft: var(--cat-7-soft); }
 [data-cat='8'] { --ct: var(--cat-8); --ct-ink: var(--cat-8-ink); --ct-soft: var(--cat-8-soft); }
-[data-cat='ok'] { --ct: var(--ok); --ct-ink: var(--ok-ink); --ct-soft: var(--ok-soft); }
-[data-cat='warn'] { --ct: var(--warn); --ct-ink: var(--warn-ink); --ct-soft: var(--warn-soft); }
-[data-cat='err'] { --ct: var(--err); --ct-ink: var(--err-ink); --ct-soft: var(--err-soft); }
+/* Round 15: status categories are capsules, so they take the pills' fills (a clear tint in dark), not the banners' wash */
+[data-cat='ok'] { --ct: var(--ok); --ct-ink: var(--ok-ink); --ct-soft: var(--tone-ok-fill); }
+[data-cat='warn'] { --ct: var(--warn); --ct-ink: var(--warn-ink); --ct-soft: var(--tone-warn-fill); }
+[data-cat='err'] { --ct: var(--err); --ct-ink: var(--err-ink); --ct-soft: var(--tone-err-fill); }
 [data-cat='off'] { --ct: var(--ink-3); }
 
 /* .cat-tag, the tag itself (its wash, ink, hairline and size), is a capsule: styles/capsule.css. */

@@ -18,7 +18,10 @@ import { describe, expect, it } from 'vitest'
    不要青蓝色。黄色就黄色、红色就红色，不要土黄色、土红色」 and 「渠道监控要有淡黄色和淡红色」. The interaction colour is a clean blue
    (H ≈ 257, no longer the sky at 228); the warning is yellow again (a lemon mark, gold words, never ochre), slow and
    degraded a light yellow, the error a pure red, information the same blue; coloured words step back to Tailwind's 600
-   (3.3–5.1:1 on the paper in light) and dots and bars to its 400–500 (lighter than their words, no longer held to 3:1). */
+   (3.3–5.1:1 on the paper in light) and dots and bars to its 400–500 (lighter than their words, no longer held to 3:1).
+   Round 15 (the owner: the gold words read earthy): the light yellow words are an amber-gold (H 72–73 at the most chroma
+   sRGB holds, upstream's text-amber-600), the marks lean with them (H 84–87); round 14's olive gold (#a87800, H 80 at
+   L .60) now counts as earthy. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const src = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
@@ -68,11 +71,12 @@ const SURFACES = ['--surface-recessed', '--surface-base', '--surface-raised', '-
 const INKS = ['--ink-1', '--ink-2', '--ink-3', '--ink-4']
 const WORDS = ['--ink-1', '--ink-2', '--ink-3', '--brand-ink', '--slow-ink', '--m-token-ink', '--m-request-ink', '--m-cost-ink', '--m-cache-ink', '--ok-ink', '--warn-ink', '--err-ink', '--info-ink']
 const MARKS = ['--brand', '--m-token', '--m-request', '--m-cost', '--m-cache', '--ok', '--warn', '--err', '--info']
-/** Round 14: an earthy yellow (a dull mustard, ochre or khaki): a yellow-to-amber hue with real colour that is neither a
-    light step (L ≥ .78) nor a clear gold (chroma .11 or more, hue 76° or more). */
+/** Round 15: an earthy yellow: a yellow-to-amber hue (60°–110°) with real colour, not a light step (L ≥ .78), that is
+    either dull (chroma under .11: a mustard, ochre or khaki) or a dark olive (H 78 or more below L .70, as round 14's
+    #a87800). Round 14 had called every hue under 76° ochre; the amber-gold words (H 68–76, chroma .125 or more) are not. */
 const isEarthyYellow = (h: string) => {
   const [L, C, H] = oklch(h)
-  return C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < 0.11 || H < 76)
+  return C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < 0.11 || (H >= 78 && L < 0.7))
 }
 /** A mark (dot, bar) and the words of the same meaning colour */
 const PAIRS = [['--brand', '--brand-ink'], ['--m-token', '--m-token-ink'], ['--m-request', '--m-request-ink'], ['--m-cost', '--m-cost-ink'], ['--m-cache', '--m-cache-ink'], ['--ok', '--ok-ink'], ['--warn', '--warn-ink'], ['--err', '--err-ink'], ['--info', '--info-ink'], ['--slow', '--slow-ink']]
@@ -129,7 +133,10 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     }
   })
 
-  it('has no earthy yellow among the interaction, status and big-figure colours, and only the warning and slow tones are yellow (round 14)', () => {
+  it('has no earthy yellow among the interaction, status and big-figure colours, and only the warning and slow tones are yellow (round 15)', () => {
+    // the rule itself: round 14's olive gold words were earthy, round 15's amber-gold ones are not
+    expect(isEarthyYellow('#a87800'), 'round 14\'s olive gold').toBe(true)
+    expect(isEarthyYellow('#b28100'), 'round 14\'s gold word').toBe(true)
     // round 11 (C3) banned yellow outright; round 14 brings it back for the warning and for slow and degraded (「淡黄色……很好」,
     // 「渠道监控要有淡黄色」) and bans only the earthy kind (「不要土黄色」): a mark is a lemon or a clear yellow, words a clear gold
     for (const t of ['--brand', '--brand-ink', '--ok', '--ok-ink', '--slow', '--slow-ink', '--warn', '--warn-ink', '--err', '--err-ink', '--info', '--info-ink', '--ok-display', '--warn-display', '--err-display', '--info-display']) {
@@ -140,15 +147,34 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     }
   })
 
-  it('the warning is yellow with gold words, kept apart from the error red; information is the interaction blue (round 14: no cyan)', () => {
+  it('the warning is yellow with amber-gold words (round 15), kept apart from the error red and the cost orange; information is the interaction blue (round 14: no cyan)', () => {
     const [, , warn] = oklch(hex(css, '--warn'))
     const err = oklch(hex(css, '--err'))[2]
     expect(warn).toBeGreaterThanOrEqual(82)
     expect(warn).toBeLessThanOrEqual(96)
-    // the words are a gold (Tailwind's yellow-600 / -700 hue), never sliding into ochre or brown below 76°
-    const warnInk = oklch(hex(css, '--warn-ink'))[2]
-    expect(warnInk).toBeGreaterThanOrEqual(76)
-    expect(warnInk).toBeLessThanOrEqual(96)
+    // light words (round 15): an amber-gold, H 68–76 and chroma .125 or more (upstream's text-amber-600), 15° or less from
+    // the mark; dark words a light gold (H 76–96)
+    const [, warnInkC, warnInk] = oklch(hex(css, '--warn-ink'))
+    if (name === 'light') {
+      expect(warnInk).toBeGreaterThanOrEqual(68)
+      expect(warnInk).toBeLessThanOrEqual(76)
+      expect(warnInkC).toBeGreaterThanOrEqual(0.125)
+      // the big-figure warning is the same amber-gold, a step lighter (3:1 or more, checked above)
+      const [Ld, Cd, Hd] = oklch(hex(css, '--warn-display'))
+      expect(Hd).toBeGreaterThanOrEqual(68)
+      expect(Hd).toBeLessThanOrEqual(76)
+      expect(Cd).toBeGreaterThanOrEqual(0.125)
+      expect(Ld).toBeGreaterThan(oklch(hex(css, '--warn-ink'))[0])
+    } else {
+      expect(warnInk).toBeGreaterThanOrEqual(76)
+      expect(warnInk).toBeLessThanOrEqual(96)
+    }
+    expect(hueGap(warn, warnInk)).toBeLessThanOrEqual(15)
+    // the warning word stands apart from the cost orange (oklab .07 or more) and from the error red's word (40° or more)
+    const lab = (h: string) => { const [L, C, H] = oklch(h); return [L, C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)] }
+    const apart = Math.hypot(...lab(hex(css, '--warn-ink')).map((v, i) => v - lab(hex(css, '--m-cost-ink'))[i]))
+    expect(apart, 'warning word vs cost word').toBeGreaterThanOrEqual(0.07)
+    expect(hueGap(warnInk, oklch(hex(css, '--err-ink'))[2]), 'warning word vs error word').toBeGreaterThanOrEqual(40)
     // the error is a pure red (H 18–32), neither round 11's rose nor an earthy red-brown
     expect(err).toBeGreaterThanOrEqual(18)
     expect(err).toBeLessThanOrEqual(32)
@@ -169,7 +195,14 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     expect(hueGap(Hslow, Hwarn)).toBeLessThanOrEqual(12)
     expect(Hslow).toBeGreaterThanOrEqual(85)
     expect(Hslow).toBeLessThanOrEqual(105)
-    // the words: gold in light (upstream's text-yellow-600, about 3.5:1 — the owner's lighter words), bright in dark
+    // the words: amber-gold in light (round 15: upstream's text-amber-600, about 3.9:1 — the owner's lighter words; H 68–76),
+    // bright in dark
+    if (name === 'light') {
+      const [, Ci, Hi] = oklch(hex(css, '--slow-ink'))
+      expect(Hi).toBeGreaterThanOrEqual(68)
+      expect(Hi).toBeLessThanOrEqual(76)
+      expect(Ci).toBeGreaterThanOrEqual(0.125)
+    }
     for (const bg of ['--surface-base', '--surface-recessed']) {
       expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(name === 'dark' ? 9 : 3.2)
     }

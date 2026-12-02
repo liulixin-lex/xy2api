@@ -457,11 +457,10 @@ function moreTip(): TipCard {
 .pill__text--latin {
   font-size: var(--fs-micro);
 }
-/* A group: a capsule in its platform's colour (styles/capsule.css: the wash, the ink and a hairline of it) */
+/* A group: a capsule in its platform's colour (styles/capsule.css: the wash and the ink; round 15, no hairline) */
 .pill[data-pf] {
   background: var(--pf-fill);
   color: var(--pf-ink);
-  box-shadow: inset 0 0 0 1px var(--pf-line);
 }
 .pill__dot:focus-visible,
 .pill__text:focus-visible {
@@ -483,6 +482,12 @@ function moreTip(): TipCard {
   .pill[data-pf] .pill__dot:hover,
   .pill[data-pf] .pill__text:hover:not(:disabled) {
     background: var(--pf-sel);
+  }
+  /* Dark (round 15): --pf-sel there already holds the wash (the mark mixed into it), and these zones sit on the pill's
+     own wash, so it painted the wash twice (OpenAI 3.8:1). A step of the mark over the wash is the same hover once. */
+  .dark .pill[data-pf] .pill__dot:hover,
+  .dark .pill[data-pf] .pill__text:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--pf) var(--sel-into, 9%), transparent);
   }
 }
 .pill--nodot .pill__text {

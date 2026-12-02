@@ -12,6 +12,8 @@ const appStoreMocks = vi.hoisted(() => ({
 vi.mock('@/utils/ipGeoLookup', () => ipGeoMocks)
 vi.mock('@/stores/app', () => ({ useAppStore: () => appStoreMocks }))
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
@@ -243,6 +245,35 @@ describe('admin UsageTable tooltip', () => {
     expect(badge).toBeDefined()
     expect(badge!.attributes('title')).toBeUndefined()
     expect(badge!.classes()).not.toContain('cursor-help')
+  })
+
+  // Round 15 (the colour review): the small cache tags are a -700 word on a -100 wash, as upstream writes them; the -600
+  // words read 3.1:1 (orange) and 4.0:1 (rose) on their washes
+  // Round 15: the owner's band for a coloured word on its wash, 3.3–4.8:1 — clear, never deep. The 1h tag's -600 word
+  // was 3.1:1, so it takes -700 (4.5); the override's -600 (4.0) is already in the band (its -700 was 5.3, too deep).
+  it('writes the 1h and the TTL-override tags on a -100 wash in the owner\'s band, 3.3–4.8:1', () => {
+    const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', model: 'claude-sonnet-5-5', cache_creation_tokens: 100, cache_creation_1h_tokens: 40, cache_ttl_overridden: true }
+    const wrapper = mount(UsageTable, {
+      props: { data: [row], loading: false, columns: [] },
+      global: { stubs: { DataTable: DataTableStub, Icon: true, Teleport: true } },
+    })
+    const tag = (text: string) => wrapper.findAll('span').find((span) => span.text() === text)!
+    const accents = readFileSync(resolve(process.cwd(), 'src/styles/theme/accents.css'), 'utf8')
+    const step = (name: string) => {
+      const [L, C, H] = new RegExp(`--color-${name}: oklch\\(([\\d.]+)% ([\\d.]+) ([\\d.]+)\\)`).exec(accents)!.slice(1).map(Number)
+      const [A, B] = [C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)]
+      const l = (L / 100 + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L / 100 - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L / 100 - 0.0894841775 * A - 1.291485548 * B) ** 3
+      const [r, g, b] = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map((x) => Math.min(1, Math.max(0, x)))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+    for (const [text, hue, word] of [['1h', 'orange', 700], ['usage.cacheTtlOverriddenLabel', 'rose', 600]] as const) {
+      const classes = tag(text).classes()
+      expect(classes, text).toEqual(expect.arrayContaining([`bg-${hue}-100`, `text-${hue}-${word}`]))
+      const ratio = contrast(step(`${hue}-${word}`), step(`${hue}-100`))
+      expect(ratio, `${text} word on its wash`).toBeGreaterThanOrEqual(3.3)
+      expect(ratio, `${text} word on its wash`).toBeLessThanOrEqual(4.8)
+    }
   })
 
   it('puts the above-table slot right above the table, under the IP lookup bar (7j-4)', () => {

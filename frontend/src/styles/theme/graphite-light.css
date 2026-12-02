@@ -107,7 +107,7 @@
   --m-request: #6772e3;
   --m-cost: #ef7926;
   --m-cache: #438af1;
-  --m-token-ink: #009041;
+  --m-token-ink: #009242;
   --m-request-ink: #575fcf;
   --m-cost-ink: #c95b0a;
   --m-cache-ink: #3279de;
@@ -120,18 +120,22 @@
   --ribbon-a: .40;
   --ribbon-b: .12;
 
-  /* 状态色（第十四轮，纯色相）：健康绿 H 150、慢和降级淡黄 H 95、警告黄（字金黄 H 80）、错误红 H 25、信息蓝 H 258。
-     淡底是 Tailwind 200 一档的半透明，合在白卡片上是淡绿、淡黄、淡红、淡蓝 */
+  /* 状态色（第十四轮，纯色相）：健康绿 H 150、慢和降级淡黄、警告黄、错误红 H 25、信息蓝 H 258。
+     淡底是 Tailwind 200 一档的半透明，合在白卡片上是淡绿、淡黄、淡红、淡蓝。
+     第十五轮（负责人对照上游的使用记录：字色过深、金黄发土）：绿字：压在绿色淡底上的（状态、OpenAI、分档、类别）到 L .578（4.05:1，广场悬停底上仍 3.3:1），只压在行上的（费用、
+     延迟、输入 Token）照上游 green-600 一档到 L .605（3.6:1）；
+     黄的字从橄榄金（H 80–82、彩度 .125）换成琥珀金（H 72–73、sRGB 里这一明度能有的最大彩度），朝上游 amber-600 的字靠，
+     点和条跟着收到 H 84–87，字和点同一色相（相差 ≤ 15°） */
   --ok: #3fc168;
-  --ok-ink: #009041;
+  --ok-ink: #009242;
   --ok-soft: color-mix(in oklab, #b9f8cf 45%, transparent);
   /* 慢、降级：淡黄（第十四轮：渠道监控要有淡黄和淡红）。--slow 只画条、点、色块（对卡片约 1.5:1，有意的例外：另有文字或高度），
-     字用 --slow-ink（金黄，和上游 text-yellow-600 同一档） */
-  --slow: #f3cf31;
-  --slow-ink: #b28100;
+     字用 --slow-ink（琥珀金，和上游 text-amber-600 同一档） */
+  --slow: #fec72c;
+  --slow-ink: #b27500;
   --slow-soft: color-mix(in oklab, #fff3a6 50%, transparent);
-  --warn: #e8b616;
-  --warn-ink: #a87800;
+  --warn: #efb300;
+  --warn-ink: #bb7a00;
   --warn-soft: color-mix(in oklab, #ffef90 55%, transparent);
   --err: #f05653;
   --err-ink: #d53d3a;
@@ -143,7 +147,7 @@
   --switch-on: #32a155;
   /* 大号数字（≥ 24px，或 ≥ 18.66px 粗体）：对卡片刚过 3:1 的最亮一档 */
   --ok-display: #17a750;
-  --warn-display: #bd8a00;
+  --warn-display: #c28100;
   --err-display: #ed4a49;
   --info-display: #3d84ea;
 

@@ -165,8 +165,6 @@ const validitySuffix = computed(() => planValiditySuffix(props.plan, t))
   border-radius: var(--r-tag);
   background: var(--pf-fill);
   color: var(--pf-ink);
-  /* round 13: the capsules' hairline (styles/capsule.css) */
-  box-shadow: inset 0 0 0 1px var(--pf-line);
   font-size: var(--fs-micro);
   font-weight: var(--fw-medium);
   line-height: 1.4;

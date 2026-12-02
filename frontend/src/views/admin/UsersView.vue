@@ -1880,7 +1880,7 @@ onUnmounted(() => {
 .users-colsheet__reset {
   color: theme('colors.primary.600');
 }
-:global(.dark) .users-colsheet__reset {
+.dark .users-colsheet__reset {
   color: theme('colors.primary.400');
 }
 /* The identity column from 768px: 240px at most (a phone has the shared clamp). */

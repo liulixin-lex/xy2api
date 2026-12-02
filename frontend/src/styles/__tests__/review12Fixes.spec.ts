@@ -10,7 +10,8 @@
  * - the fourth ink steps out to ≈ 3.9:1 on the card (graphite-light.css: 「四级（空值、最弱的字、输入提示）4.0」), so an empty value
  *   reads 3.3:1 or more on every row state in light (dark keeps 4.5:1);
  * - OpenCode Go is yellow again, as upstream's amber: a clean light yellow mark and a clear gold word, never an earthy
- *   (dull, ochre) yellow, still apart from every other platform.
+ *   (dull, ochre) yellow, still apart from every other platform. Round 15: the light word is an amber-gold (#b27500,
+ *   H 73, chroma .13, as upstream's text-amber-600), round 14's olive gold #b28100 (H 82 at L .635) having read earthy.
  * - the accounts switch's on-track is a calmer pure green (graphite-light.css, round 14: 「对卡片 2.9:1」), so its white knob
  *   reads 2.8:1 or more on it at rest in light; under the pointer and off it keeps 3:1.
  * The kit toggle and the shared .switch keep their knob at 3:1 on the track — round 14 did not reverse that.
@@ -102,7 +103,7 @@ describe('round 12 review fixes (lane A)', () => {
     expect(read('components/admin/account/table/AccountRecentCell.vue')).toMatch(/color: var\(--ink-4\);/)
   })
 
-  it('must-fix 7, round 14: OpenCode Go is a clean yellow (upstream amber), not an earthy one, and apart from every other platform, in both themes', () => {
+  it('must-fix 7, round 15: OpenCode Go is a clean yellow (upstream amber) with an amber-gold word in light, not an earthy one, and apart from every other platform, in both themes', () => {
     const cat = read('styles/category.css')
     const light = tokens(cat.slice(cat.indexOf(':root {'), cat.indexOf(':root.dark {')))
     const dark = { ...light, ...tokens(cat.slice(cat.indexOf(':root.dark {'))) }
@@ -115,11 +116,21 @@ describe('round 12 review fixes (lane A)', () => {
       expect(H, `yellow ${me}`).toBeLessThanOrEqual(100)
       expect(L, me).toBeGreaterThanOrEqual(0.75)
       expect(C, me).toBeGreaterThanOrEqual(0.12)
-      // the word: a clear gold, never ochre or brown (H 74 or more, chroma .11 or more)
+      // the word: light, an amber-gold (round 15: H 68–76, chroma .125 or more; round 14's olive gold read earthy); dark,
+      // a light gold (H 74–100, chroma .11 or more); 15° or less from its mark, never ochre, olive or brown
       const [Li, Ci, Hi] = lch(ink)
-      expect(Hi, `gold ${ink}`).toBeGreaterThanOrEqual(74)
-      expect(Hi, `gold ${ink}`).toBeLessThanOrEqual(100)
-      expect(Ci, ink).toBeGreaterThanOrEqual(0.11)
+      if (set === light) {
+        expect(Hi, `amber-gold ${ink}`).toBeGreaterThanOrEqual(68)
+        expect(Hi, `amber-gold ${ink}`).toBeLessThanOrEqual(76)
+        expect(Ci, ink).toBeGreaterThanOrEqual(0.125)
+      } else {
+        expect(Hi, `gold ${ink}`).toBeGreaterThanOrEqual(74)
+        expect(Hi, `gold ${ink}`).toBeLessThanOrEqual(100)
+        expect(Ci, ink).toBeGreaterThanOrEqual(0.11)
+      }
+      expect(Math.min(Math.abs(Hi - H), 360 - Math.abs(Hi - H)), `${ink} vs its mark`).toBeLessThanOrEqual(15)
+      // not earthy (round 15): below L .78 a yellow word is neither dull (chroma under .11) nor a dark olive (H 78+ under L .70)
+      if (Li < 0.78) expect(Ci < 0.11 || (Hi >= 78 && Li < 0.7), `${ink} earthy`).toBe(false)
       expect(Li).toBeGreaterThan(0.4)
       for (const [name, v] of Object.entries(set)) {
         if (!/^--plat-[a-z_]+$/.test(name) || name === '--plat-opencode_go' || !/^#/.test(v)) continue

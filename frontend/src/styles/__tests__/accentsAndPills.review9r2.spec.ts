@@ -9,7 +9,10 @@ const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]
    不要青蓝色。黄色就黄色、红色就红色，不要土黄色、土红色」): every step is Tailwind v4's own lightness again (rounds 9–11 had put
    every family on one darker ladder, 500 / 600 / 700 at .665 / .548 / .49). Tailwind v4's lightness per step, by the hue a
    family now takes: emerald and teal are the green ramp, sky and cyan one light blue (sky's ladder), rose the red ramp,
-   amber the yellow ramp. */
+   amber the yellow ramp.
+   Round 15 (the owner: the gold words read earthy): the yellow ramp's dark steps (600–950) lean amber-gold, H 72 → 65 at
+   the most chroma sRGB holds at each lightness, instead of round 14's olive gold (H 84 → 75); they stop short of
+   Tailwind's own H 58 → 46, whose -800 and -900 are a rust brown. The light steps (50–500) stay lemon. */
 const TAILWIND_L: Record<string, number[]> = {
   green: [98.2, 96.2, 92.5, 87.1, 79.2, 72.3, 62.7, 52.7, 44.8, 39.3, 26.6],
   sky: [97.7, 95.1, 90.1, 82.8, 74.6, 68.5, 58.8, 50, 44.3, 39.1, 29.3],
@@ -23,8 +26,8 @@ const TAILWIND_L: Record<string, number[]> = {
   orange: [98, 95.4, 90.1, 83.7, 75, 70.5, 64.6, 55.3, 47, 40.8, 26.6],
   yellow: [98.7, 97.3, 94.5, 90.5, 85.2, 79.5, 68.1, 55.4, 47.6, 42.1, 28.6],
 }
-/** The first yellow step held at gold rather than Tailwind's own lightness (700, index 7). */
-// Round 14 review: 600 too sits a touch under Tailwind's (L .65 for 3.3:1, so a text-amber-600 word reads)
+/** The first yellow step held at amber-gold rather than Tailwind's own lightness and hue (600). */
+// Round 14 review: 600 sits a touch under Tailwind's lightness (round 15: L .635, so a text-amber-600 word reads 3.5:1)
 const GOLD_FROM = STEPS.indexOf(600)
 /** The families the pages write, and the pure ramp each one now is (round 14). */
 const PURE: Record<string, string> = {
@@ -44,8 +47,8 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
     for (const [family, pure] of Object.entries(PURE)) {
       const ramp = steps(accents, family)
       // each step at Tailwind's lightness (upstream sub2api's look), not the shared darker ladder of rounds 9–11.
-      // The yellow ramp's dark steps (600–950) are the exception: Tailwind's own sink into ochre and brown, so round 14
-      // lifts them to stay gold (the owner: "yellow is yellow … no earthy yellow"); they are checked below.
+      // The yellow ramp's dark steps (600–950) are the exception: Tailwind's own sink into ochre and brown, so they are
+      // lifted to stay a clean amber-gold (round 15; round 14's olive gold read earthy); they are checked below.
       const own = pure === 'yellow' ? GOLD_FROM : STEPS.length
       expect(ramp.slice(0, own).map((s) => s.L), family).toEqual(TAILWIND_L[pure].slice(0, own))
       if (pure === 'yellow') {
@@ -53,10 +56,13 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
         for (let i = 1; i < dark.length; i++) expect(dark[i].L, `${family} darkens step by step`).toBeLessThan(dark[i - 1].L)
         for (const [i, s] of ramp.slice(GOLD_FROM).entries()) {
           const step = `${family}-${STEPS[GOLD_FROM + i]}`
-          expect(s.H, `${step} stays gold`).toBeGreaterThanOrEqual(74)
-          expect(s.H, `${step} stays gold`).toBeLessThanOrEqual(STEPS[GOLD_FROM + i] === 600 ? 86 : 82)
+          // amber-gold: H 64–76 (600 at 72, 950 at 65), never Tailwind's rust (H 46–58) nor round 14's olive (75–84)
+          expect(s.H, `${step} stays amber-gold`).toBeGreaterThanOrEqual(64)
+          expect(s.H, `${step} stays amber-gold`).toBeLessThanOrEqual(76)
           expect(s.C, `${step} keeps its colour (not a dull olive-brown)`).toBeGreaterThanOrEqual(0.08)
-          // 700–950 lifted, never deeper than Tailwind's own step; 600 a touch deeper (L .65), so its words read at 3.3:1
+          // the word steps carry the most chroma: 600 and 700 at .125 or more
+          if (STEPS[GOLD_FROM + i] <= 700) expect(s.C, `${step} a clear amber-gold`).toBeGreaterThanOrEqual(0.125)
+          // 700–950 lifted, never deeper than Tailwind's own step; 600 a touch deeper (L .635), so its words read at 3.5:1
           if (STEPS[GOLD_FROM + i] === 600) expect(s.L, step).toBeGreaterThanOrEqual(0.63)
           else expect(s.L, step).toBeGreaterThanOrEqual(TAILWIND_L.yellow[GOLD_FROM + i])
         }
@@ -75,7 +81,7 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
     expect(style.indexOf('@import "./styles/theme/accents.css"')).toBeLessThan(style.indexOf('@theme {'))
   })
 
-  it('keeps each ramp in its pure hue: green 149–157, the light blue at 248, blue 251–268, red 17–28, yellow lemon to gold (102 → 74, never ochre)', () => {
+  it('keeps each ramp in its pure hue: green 149–157, the light blue at 248, blue 251–268, red 17–28, yellow lemon to amber-gold (102 → 65, never below 64)', () => {
     const accents = source('styles/theme/accents.css')
     const within = (family: string, lo: number, hi: number) => { for (const s of steps(accents, family)) { expect(s.H, family).toBeGreaterThanOrEqual(lo); expect(s.H, family).toBeLessThanOrEqual(hi) } }
     within('green', 149, 157)
@@ -85,8 +91,11 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
     const yellow = steps(accents, 'yellow').map((s) => s.H)
     expect(yellow[0]).toBeGreaterThanOrEqual(100)
     for (let i = 1; i < yellow.length; i++) expect(yellow[i]).toBeLessThanOrEqual(yellow[i - 1])
-    // Tailwind's own yellow slides to H 54 by 950 (ochre, brown); here the dark steps stop at gold
-    expect(Math.min(...yellow)).toBeGreaterThanOrEqual(74)
+    // round 15: lemon light steps (50–500 at H 89 or more), amber-gold dark steps (600–950 at H 64–76). Tailwind's own
+    // yellow slides to H 54 by 950 (ochre, brown); here the dark steps stop at 65
+    for (const h of yellow.slice(0, GOLD_FROM)) expect(h).toBeGreaterThanOrEqual(88)
+    for (const h of yellow.slice(GOLD_FROM)) expect(h).toBeLessThanOrEqual(76)
+    expect(Math.min(...yellow)).toBeGreaterThanOrEqual(64)
   })
 
   it('gives each status dot tone its pill colours, on every state class', () => {

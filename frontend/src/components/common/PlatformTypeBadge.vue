@@ -271,9 +271,7 @@ const privacyBadge = computed(() => {
 </script>
 
 <style scoped>
-/* The capsule's hairline (styles/capsule.css) around both halves: an outline drawn inside the edge, over the halves'
-   washes (an inset shadow on the row would sit under them). */
-.pt-badge { outline: 1px solid var(--pf-line, var(--cap-neutral-line)); outline-offset: -1px; }
+/* Round 15: no hairline around the two halves, as every capsule (styles/capsule.css); the washes draw the shape */
 .pt-badge__plat { background: var(--pf-fill, var(--plat-default-soft)); color: var(--pf-ink, var(--plat-default-ink)); }
 .pt-badge__type { background: color-mix(in oklab, var(--pf, var(--plat-default)) 6%, transparent); color: var(--pf-ink, var(--plat-default-ink)); }
 </style>

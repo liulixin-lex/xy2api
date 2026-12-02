@@ -15,7 +15,9 @@ import { describe, expect, it } from 'vitest'
    and C3/报告.md.
    Round 14 (the owner, 12-01): 「渠道监控的黄色与红色不见了，剩下了全部的绿色。要有淡黄色和淡红色」 and 「原版的字体、边框颜色都比较淡，
    你的版本颜色过深，对比度和饱和度过高」: the probe records are a light green, a light yellow for slow, a light red for failed;
-   the status words step out to upstream's -600 (3.3–5.2:1 on the card), the marks to its 400–500, lighter than the words. */
+   the status words step out to upstream's -600 (3.3–5.2:1 on the card), the marks to its 400–500, lighter than the words.
+   Round 15: in dark a capsule's chosen (and hovered) wash is the mark mixed into its clear wash (--sel-into 9%), no longer
+   the mark over the paper, which pulled the hue toward the navy paper and greyed it (green H 150 → 168). */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -109,26 +111,68 @@ describe('crisp base (round 11, C2)', () => {
     expect(parseFloat(catDark['--soft-mix'])).toBeLessThanOrEqual(15)
   })
 
-  it.each(['light', 'dark'] as const)('%s: keeps the chosen (and hovered) wash a step deeper than the resting one (light) / brighter (dark), for every category', (theme) => {
+  it.each(['light', 'dark'] as const)('%s: keeps the chosen (and hovered) wash a step deeper than the resting one (light) / brighter in the same hue (dark, round 15: the mark mixed into the wash), for every category', (theme) => {
     // Round 11 (C4): each wash is a bright tone of its hue at its own alpha (color-mix(in oklab, #… N%, transparent)), so
-    // compare what the eye sees: the chosen wash (the mark at --sel-mix, drawn with a ring; capsule.css --cap-sel, also the
-    // hover wash) stays deeper than the resting one in light and brighter in dark, over the card. category.css: 「选中……底只比
-    // 淡底深一点」; capsule.css, round 14: 「under the pointer the wash deepens」. Round 14 made the resting washes heavier
-    // (Tailwind-200 at 34–55%), so the chosen wash must still clear them.
+    // compare what the eye sees over the card. Light: the chosen wash (capsule.css --cap-sel, also the hover wash) is the
+    // mark at --sel-mix, deeper than the resting one (category.css: 「选中……底只比淡底深一点」; round 14 made the resting
+    // washes heavier, Tailwind-200 at 34–55%, so it must still clear them). Dark, round 15: the resting wash is a clear tint
+    // (some written as an opaque hex) and the chosen wash the mark mixed into it at --sel-into — .03 or more brighter, its
+    // hue within 6° (the mark over the navy paper had turned the green to H 168).
     const comp = (hex: string, a: number, bg: string) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * a + parseInt(bg.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, '0')).join('')
-    const own = (v: string) => { const m = /color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%/.exec(v)!; return [m[1], parseFloat(m[2]) / 100] as const }
+    const own = (v: string) => {
+      if (/^#[0-9a-f]{6}$/.test(v)) return [v, 1] as const
+      const m = /^color-mix\(in oklab, (#[0-9a-f]{6}) (\d+)%, transparent\)$/.exec(v)
+      expect(m, v).not.toBeNull()
+      return [m![1], parseFloat(m![2]) / 100] as const
+    }
+    const oklab = (h: string) => { const [Lk, C, H] = oklch(h); return [Lk, C * Math.cos((H * Math.PI) / 180), C * Math.sin((H * Math.PI) / 180)] }
+    const fromOklab = ([Lk, A, B]: number[]) => {
+      const l = (Lk + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (Lk - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (Lk - 0.0894841775 * A - 1.291485548 * B) ** 3
+      const enc = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055 }
+      return '#' + [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+        .map((v) => Math.round(enc(v) * 255).toString(16).padStart(2, '0')).join('')
+    }
+    /** color-mix(in oklab, mark p, wash) premultiplied by alpha, as the browser mixes it */
+    const mixInto = (mark: string, p: number, [wash, a]: readonly [string, number]) => {
+      const out = p + (1 - p) * a
+      const [x, y] = [oklab(mark), oklab(wash)]
+      return [fromOklab(x.map((v, i) => (v * p + y[i] * a * (1 - p)) / out)), out] as const
+    }
     const names = Object.keys(catLight).filter((k) => /^--(plat-[a-z_]+|tier-\d|cat-\d)$/.test(k) && /^#/.test(catLight[k]))
     expect(names.length).toBeGreaterThanOrEqual(25)
+    expect(catDark['--sel-into']).toBe('9%')
     const lighter: string[] = [], darker: string[] = []
     for (const n of names) {
-      const [lw, la] = own(catLight[`${n}-soft`]), [dw, da] = own(catDark[`${n}-soft`])
-      const restL = oklch(comp(lw, la, '#ffffff'))[0], selL = oklch(comp(catLight[n], parseFloat(catLight['--sel-mix']) / 100, '#ffffff'))[0]
-      if (!(selL < restL - 0.003)) lighter.push(`${n} chosen L ${selL.toFixed(3)} vs resting ${restL.toFixed(3)}`)
-      const restD = oklch(comp(dw, da, D['--surface-base']))[0], selD = oklch(comp(catDark[n], parseFloat(catDark['--sel-mix']) / 100, D['--surface-base']))[0]
-      if (!(selD > restD + 0.005)) darker.push(`${n} chosen L ${selD.toFixed(3)} vs resting ${restD.toFixed(3)}`)
+      if (theme === 'light') {
+        const [lw, la] = own(catLight[`${n}-soft`])
+        const restL = oklch(comp(lw, la, '#ffffff'))[0], selL = oklch(comp(catLight[n], parseFloat(catLight['--sel-mix']) / 100, '#ffffff'))[0]
+        if (!(selL < restL - 0.003)) lighter.push(`${n} chosen L ${selL.toFixed(3)} vs resting ${restL.toFixed(3)}`)
+      } else {
+        const wash = own(catDark[`${n}-soft`])
+        const [restD, , restH] = oklch(comp(wash[0], wash[1], D['--surface-base']))
+        const [selD, , selH] = oklch(comp(...mixInto(catDark[n], parseFloat(catDark['--sel-into']) / 100, wash), D['--surface-base']))
+        if (!(selD >= restD + 0.03) || hueGap(selH, restH) > 6) darker.push(`${n} chosen L ${selD.toFixed(3)} H ${selH.toFixed(1)} vs resting ${restD.toFixed(3)} H ${restH.toFixed(1)}`)
+      }
     }
     if (theme === 'light') expect(lighter, 'light: chosen washes paler than the resting wash').toEqual([])
-    else expect(darker, 'dark: chosen washes dimmer than the resting wash').toEqual([])
+    else expect(darker, 'dark: chosen washes not a step brighter in the same hue').toEqual([])
+  })
+
+  it('writes the dark chosen wash as the mark mixed into the wash (round 15): capsule.css for categories and bands, accents.css for platforms; the plaza chips read it too', () => {
+    const capsule = strip(read('capsule.css'))
+    const accents = strip(read('theme/accents.css'))
+    expect(capsule).toMatch(/:root\.dark \[data-cat\] \{\s*--cap-sel: color-mix\(in oklab, var\(--ct, var\(--ink-3\)\) var\(--sel-into\), var\(--ct-soft, var\(--tone-neutral-fill\)\)\);\s*\}/)
+    expect(capsule).toMatch(/:root\.dark \[data-tier\] \{\s*--cap-sel: color-mix\(in oklab, var\(--tr\) var\(--sel-into\), var\(--tr-soft\)\);\s*\}/)
+    expect(accents).toMatch(/:root\.dark \[data-pf\] \{\s*--pf-sel: color-mix\(in oklab, var\(--pf\) var\(--sel-into, 9%\), var\(--pf-fill\)\);\s*\}/)
+    // light is unchanged: the mark at --sel-mix (18%) over nothing, a step deeper than the wash
+    expect(catLight['--sel-mix']).toBe('18%')
+    expect(capsule).toMatch(/\[data-cat\] \{[^}]*--cap-sel: color-mix\(in oklab, var\(--ct, var\(--ink-3\)\) var\(--sel-mix\), transparent\);/)
+    expect(accents).toMatch(/\[data-pf\] \{[^}]*--pf-sel: color-mix\(in oklab, var\(--pf\) var\(--sel-mix\), transparent\);/)
+    // the plaza's chips take the capsules' chosen wash under the pointer and when chosen, no wash of their own
+    const plaza = read('../components/modelPlaza/PlazaFilterBar.vue')
+    expect(plaza).toMatch(/\.pz-chip:is\(\[data-pf\], \[data-tier\]\):hover[^{]*\{[^}]*background: var\(--cap-sel\);/)
+    expect(plaza).toMatch(/\.pz-chip:is\(\[data-pf\], \[data-tier\]\)\[aria-pressed='true'\] \{[^}]*background: var\(--cap-sel\);/)
+    expect(plaza).not.toMatch(/var\(--chip-tone\) var\(--sel-mix\)/)
   })
 
   it('draws the probe records as round 14 asks: a light green, a light yellow for slow, a light red for failed', () => {

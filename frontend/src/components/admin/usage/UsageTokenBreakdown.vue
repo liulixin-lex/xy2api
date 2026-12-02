@@ -37,14 +37,14 @@
           <div v-if="row.cache_creation_5m_tokens > 0" class="flex items-center justify-between gap-4" :class="{ 'pl-3': partialBuckets }" data-testid="usage-cache-creation-5m">
             <span class="flex items-center gap-1.5" :class="tone.label">
               {{ t('admin.usage.cacheCreation5mTokens') }}
-              <span class="inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight ring-1 ring-inset" :class="tone.badge5m">5m</span>
+              <span class="inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight" :class="tone.badge5m">5m</span>
             </span>
             <span :class="tone.value">{{ row.cache_creation_5m_tokens.toLocaleString() }}</span>
           </div>
           <div v-if="row.cache_creation_1h_tokens > 0" class="flex items-center justify-between gap-4" :class="{ 'pl-3': partialBuckets }" data-testid="usage-cache-creation-1h">
             <span class="flex items-center gap-1.5" :class="tone.label">
               {{ t('admin.usage.cacheCreation1hTokens') }}
-              <span class="inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight ring-1 ring-inset" :class="tone.badge1h">1h</span>
+              <span class="inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight" :class="tone.badge1h">1h</span>
             </span>
             <span :class="tone.value">{{ row.cache_creation_1h_tokens.toLocaleString() }}</span>
           </div>
@@ -62,7 +62,7 @@
       <div v-if="row.cache_ttl_overridden" class="flex items-center justify-between gap-4">
         <span class="flex items-center gap-1.5" :class="tone.label">
           {{ t('usage.cacheTtlOverriddenLabel') }}
-          <span class="inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight ring-1 ring-inset" :class="tone.badgeOverride">{{ t('usage.cacheTtlOverriddenLabel') }}</span>
+          <span class="inline-flex items-center rounded px-1 py-px text-xs font-medium leading-tight" :class="tone.badgeOverride">{{ t('usage.cacheTtlOverriddenLabel') }}</span>
         </span>
         <span :class="tone.rose">{{ row.cache_creation_1h_tokens > 0 ? t('usage.cacheTtlOverridden1h') : t('usage.cacheTtlOverridden5m') }}</span>
       </div>
@@ -115,9 +115,9 @@ const TONES = {
     total: 'font-semibold tabular-nums text-blue-400',
     note: 'text-gray-300',
     divider: 'border-gray-700',
-    badge5m: 'bg-amber-500/20 text-amber-400 ring-amber-500/30',
-    badge1h: 'bg-orange-500/20 text-orange-400 ring-orange-500/30',
-    badgeOverride: 'bg-rose-500/20 text-rose-400 ring-rose-500/30',
+    badge5m: 'bg-amber-500/20 text-amber-400',
+    badge1h: 'bg-orange-500/20 text-orange-400',
+    badgeOverride: 'bg-rose-500/20 text-rose-400',
   },
   panel: {
     label: 'text-gray-500 dark:text-gray-400',
@@ -128,9 +128,9 @@ const TONES = {
     total: 'font-semibold tabular-nums text-gray-900 dark:text-fg-primary',
     note: 'text-gray-500 dark:text-gray-400',
     divider: 'border-gray-200 dark:border-dark-600',
-    badge5m: 'bg-amber-50 text-amber-700 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/30',
-    badge1h: 'bg-orange-50 text-orange-700 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-500/30',
-    badgeOverride: 'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/30',
+    badge5m: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+    badge1h: 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300',
+    badgeOverride: 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
   },
 } as const
 
