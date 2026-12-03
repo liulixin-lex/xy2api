@@ -280,4 +280,9 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+/* Round 17: the dark theme's tip is a dark ground (--tip-ground), lifted off the page by the theme's hairline and shadow;
+   the light tip keeps no shadow. */
+:root[data-theme="dark"] .ttp-pop {
+  box-shadow: var(--tip-shadow);
+}
 </style>

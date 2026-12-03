@@ -10,7 +10,7 @@
       @refresh="refreshData"
     >
       <template #scope>
-        <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
+        <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'h24', 'd7', 'd30', 'custom']" rolling :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
       <template v-if="desktopView && barChips.length" #filters>
         <UiChip v-for="c in barChips" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeChip(c.key)" />
@@ -52,6 +52,11 @@
       :endpoint-source="endpointDistributionSource"
       :mode="insightMode"
       :roll="insightRoll"
+      :rates="siteRates"
+      :rates-phase="siteRatesPhase"
+      :trend-failed="trendFailed"
+      :groups-failed="groupsFailed"
+      :windows="insightWindows"
       @update:metric="setInsightMetric"
       @update:gran="setGran"
       @update:model-source="(v) => (modelDistributionSource = v)"
@@ -202,6 +207,7 @@
           ref="rankingRef"
           :start-date="startDate"
           :end-date="endDate"
+          :rolling="rangeId === 'h24'"
           :filters="breakdownFilters"
           :model="filters.model"
           @select-user="handleRankingSelectUser"
@@ -222,8 +228,8 @@
   <UsageCleanupDialog
     :show="cleanupDialogVisible"
     :filters="filters"
-    :start-date="startDate"
-    :end-date="endDate"
+    :start-date="cleanupSpan.start"
+    :end-date="cleanupSpan.end"
     @close="cleanupDialogVisible = false"
   />
   <!-- Balance history modal triggered from usage table user click -->
@@ -253,7 +259,7 @@ import UiMenu from '@/components/ui/UiMenu.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { MenuItem, SegmentedOption } from '@/components/ui/types'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
-import { addDays, defaultGran, hhmm, localDate, shortDay, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import { addDays, defaultGran, hhmm, localDate, rangeParams, rollingWindow, shortDay, spanOf, type DateSpan, type Gran, type RangeId, type TimeWindow } from '@/components/admin/insight/insightTime'
 import type { InsightMetric } from '@/components/admin/insight/insightFormat'
 import type { MorphMode } from '@/components/viz'
 import { useTableViewport } from '@/composables/useTableViewport'
@@ -267,6 +273,7 @@ import UsageFilters from '@/components/admin/usage/UsageFilters.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'; import { usageTotalIsExact } from '@/components/admin/usage/usageTotal'; import UsageExportTasks from '@/components/usage/UsageExportTasks.vue'
 import UserTokenRanking from '@/components/admin/usage/UserTokenRanking.vue'
 import UsageCleanupDialog from '@/components/admin/usage/UsageCleanupDialog.vue'
+import { adminExportParams } from '@/components/admin/usage/usageExportParams'
 import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
 import TableSortHint from '@/components/common/TableSortHint.vue'
 import { useColumnVisibility } from '@/composables/useColumnVisibility'
@@ -306,6 +313,18 @@ const endpointPathStats = ref<EndpointStat[]>([])
 const endpointStatsLoading = ref(false)
 let chartReqSeq = 0
 let modelStatsReqSeq = 0
+/** The trend's and the groups' last read failed: each panel says so on its own (round 17 review). */
+const trendFailed = ref(false)
+const groupsFailed = ref(false)
+/*
+ * The rolling window each distribution was read over (null when read by dates): a row's drawer reads the users behind it
+ * over the same window, so they never add up past the row (round 17 review).
+ */
+const modelWindows = reactive<Record<ModelDistributionSource, TimeWindow | null>>({ requested: null, upstream: null, mapping: null })
+const groupWindow = ref<TimeWindow | null>(null)
+const endpointWindow = ref<TimeWindow | null>(null)
+const windowOf = (p: { start_time?: string; end_time?: string }): TimeWindow | null =>
+  p.start_time && p.end_time ? { start_time: p.start_time, end_time: p.end_time } : null
 const cleanupDialogVisible = ref(false)
 // Balance history modal state
 const showBalanceHistoryModal = ref(false)
@@ -346,13 +365,26 @@ const handleRankingSelectUser = (userId: number, email: string) => {
   applyFilters()
 }
 
-// The range in the bar (today · 7 days · 30 days · custom): dates in the browser's calendar, as before.
+/*
+ * The range in the bar (today · last 24 hours · 7 days · 30 days · custom): dates in the browser's calendar, as before.
+ * Round 17 (owner): "last 24 hours" is the default and a rolling window, now − 24 h … now. Its reads send start_time /
+ * end_time computed at each request (rangeParams), so the live beat slides it. Only the trend reads whole hours (the
+ * dashboard's way: from the date of the oldest of the last 24 hours to today, by the hour, as of each read; the paper
+ * keeps the last 24). Cleanup takes whole days only, so from the last 24 hours it opens with no days chosen (cleanupSpan)
+ * rather than yesterday and today, which reach back past what the page lists (round 17 review).
+ */
 const todayDate = localDate(new Date())
-const rangeId = ref<RangeId>('today')
+const DEFAULT_RANGE: RangeId = 'h24'
+const rangeId = ref<RangeId>(DEFAULT_RANGE)
 const customSpan = ref<DateSpan | null>(null)
-const getGranularityForRange = (start: string, end: string): Gran => defaultGran('custom', { start, end })
-const initialSpan = spanOf('today', new Date())
+const initialSpan = spanOf(DEFAULT_RANGE, new Date())
 const startDate = ref(initialSpan.start); const endDate = ref(initialSpan.end)
+/** The range's own granularity: hours for one day and for the last 24 hours, days otherwise. */
+const rangeGran = (): Gran => defaultGran(rangeId.value, { start: startDate.value, end: endDate.value })
+/** A read's range: the rolling 24 hours as start_time / end_time computed now, any other range as its dates. */
+const ranged = <T extends { start_date?: string; end_date?: string }>(params: T) => rangeParams(rangeId.value, params)
+/** The days the cleanup dialog opens with: none for the rolling 24 hours (the operator picks them), else the range's. */
+const cleanupSpan = computed(() => (rangeId.value === 'h24' ? { start: '', end: '' } : { start: startDate.value, end: endDate.value }))
 const rangeText = computed(() => {
   if (rangeId.value !== 'custom') return t(`admin.insight.range.${rangeId.value}`)
   return startDate.value === endDate.value ? shortDay(startDate.value) : `${shortDay(startDate.value)} – ${shortDay(endDate.value)}`
@@ -365,18 +397,19 @@ const rangeOf = (start: string, end: string): RangeId => {
   if (start === addDays(todayDate, -29)) return 'd30'
   return 'custom'
 }
-const applyDates = (span: DateSpan) => {
+/** Dates the bar shows: a preset by name, or dates that are read back into one (today, 7, 30 days) or stay custom. */
+const applyDates = (span: DateSpan, range: RangeId = rangeOf(span.start, span.end)) => {
   startDate.value = span.start
   endDate.value = span.end
-  rangeId.value = rangeOf(span.start, span.end)
-  customSpan.value = rangeId.value === 'custom' ? span : null
+  rangeId.value = range
+  customSpan.value = range === 'custom' ? span : null
   filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
-  granularity.value = getGranularityForRange(span.start, span.end)
+  granularity.value = rangeGran()
 }
 const setRange = (r: RangeId) => {
   if (r === rangeId.value) return
   insightMode.value = 'morph'
-  applyDates(spanOf(r, new Date()))
+  applyDates(spanOf(r, new Date()), r)
   afterPaint(applyFilters)
 }
 const applyCustom = (span: DateSpan) => {
@@ -385,7 +418,8 @@ const applyCustom = (span: DateSpan) => {
   applyFilters()
 }
 const setGran = (g: Gran) => {
-  if (g === granularity.value) return
+  // The last 24 hours read by the hour only (by day they would be two calendar days), as on the dashboard.
+  if (g === granularity.value || rangeId.value === 'h24') return
   insightMode.value = 'morph'
   granularity.value = g
   void loadChartData()
@@ -417,6 +451,8 @@ const applyRouteQueryFilters = () => {
   const queryUserId = getNumericQueryValue(route.query.user_id)
   const queryAccountId = getNumericQueryValue(route.query.account_id)
 
+  // A link's dates (the dashboard's): read back into today / 7 / 30 days, or a custom span (its "last 24 hours" sends
+  // its two whole dates, as its record module shows them). Without dates the page keeps its default, the last 24 hours.
   if (queryStartDate || queryEndDate) {
     const span = { start: queryStartDate ?? queryEndDate ?? startDate.value, end: queryEndDate ?? queryStartDate ?? endDate.value }
     applyDates(span.start <= span.end ? span : { start: span.end, end: span.start })
@@ -429,7 +465,7 @@ const applyRouteQueryFilters = () => {
     start_date: startDate.value,
     end_date: endDate.value
   }
-  granularity.value = getGranularityForRange(startDate.value, endDate.value)
+  granularity.value = rangeGran()
 }
 
 // 链接带来的账号筛选（?tab=errors&account_id=）：回显账号名。
@@ -473,7 +509,7 @@ const buildUsageListParams = (
 ): AdminUsageQueryParams => {
   const requestType = filters.value.request_type
   const legacyStream = requestType ? requestTypeToLegacyStream(requestType) : filters.value.stream
-  return {
+  return ranged({
     page,
     page_size: pageSize,
     exact_total: exactTotal,
@@ -481,7 +517,7 @@ const buildUsageListParams = (
     stream: legacyStream === null ? undefined : legacyStream,
     sort_by: sortState.sort_by,
     sort_order: sortState.sort_order
-  }
+  })
 }
 
 // The list is a live table in log mode: every 5 s the current page is fetched again; on page 1, newest first, with the
@@ -530,7 +566,11 @@ const liveUsage = useLiveTable<AdminUsageLog>({
       && (usageTableRef.value?.isAtTop?.() ?? true),
     pageSize: () => pagination.page_size
   },
-  tasks: [{ name: 'stats', intervalMs: 30_000, run: (signal) => runStatsTask(signal) }]
+  tasks: [
+    { name: 'stats', intervalMs: 30_000, run: (signal) => runStatsTask(signal) },
+    // Round 17: the RPM / TPM cell on the same 30 s beat (and paused with it)
+    { name: 'rates', intervalMs: 30_000, run: () => loadSiteRates() }
+  ]
 })
 const { rows: usageRows, loading: usageLoading, total: usageTotal, pending, pendingMore, status: liveStatus, transitioning: usageTransitioning } = liveUsage
 /** The answer for the query on screen; none while a new page, filter or sort is on its way, or after it failed. */
@@ -574,6 +614,35 @@ const logLoadError = (error: unknown) => console.error('Failed to load usage log
 const reloadUsage = () => liveUsage.reload().catch(logLoadError)
 const applyPending = () => liveUsage.applyPending().catch(logLoadError)
 
+/*
+ * Round 17 (owner: the usage pages get an RPM / TPM cell, and accepted that it ignores the page's filters): the site's
+ * last five minutes from GET /admin/usage/rates (the dashboard stats' two figures alone, under usage:view: an operator
+ * with the usage module but not the dashboard could not read GET /admin/dashboard/stats). A page task runs after every
+ * list load too, so a page change or a sort within 20 s of the last attempt asks nothing, a failed one included; the
+ * manual refresh always asks. A failed read shows "unknown" rather than keep figures that no longer say "now".
+ */
+const siteRates = ref<{ rpm: number | null; tpm: number | null } | null>(null)
+const siteRatesPhase = ref<'loading' | 'loaded' | 'failed'>('loading')
+let siteRatesAt = 0
+let siteRatesSeq = 0
+const loadSiteRates = async (force = false) => {
+  if (!force && Date.now() - siteRatesAt < 20_000) return
+  siteRatesAt = Date.now()
+  const seq = ++siteRatesSeq
+  try {
+    const s = await adminAPI.usage.getRates()
+    if (seq !== siteRatesSeq) return
+    siteRates.value = { rpm: s.rpm ?? null, tpm: s.tpm ?? null }
+    siteRatesPhase.value = 'loaded'
+  } catch (error) {
+    if (seq !== siteRatesSeq) return
+    // siteRatesAt stays: the throttle holds after a failure too (no retry on every list load)
+    siteRates.value = null
+    siteRatesPhase.value = 'failed'
+    console.error('Failed to load the site RPM / TPM:', error)
+  }
+}
+
 // The endpoint distribution charts come from the stats answer but follow only page opens, filter changes and manual
 // refreshes, not the 30 s beat (spec 8.5); values stay until new ones arrive.
 let endpointStatsDue = true
@@ -593,11 +662,12 @@ const runStatsTask = async (signal: AbortSignal) => {
   const requestType = filters.value.request_type
   const legacyStream = requestType ? requestTypeToLegacyStream(requestType) : filters.value.stream
   try {
-    const s = await adminAPI.usage.getStats({
+    const ask = ranged({
       ...filters.value,
       stream: legacyStream === null ? undefined : legacyStream,
       ...(noCache ? { nocache: 1 } : {}),
     })
+    const s = await adminAPI.usage.getStats(ask)
     if (signal.aborted || !run.latest()) return // a load started: the filter may have changed
     if (noCache) statsNoCache = false
     // The KPI digits roll when an answer refreshes the same query (the 30 s beat, "refresh"), not for a new query.
@@ -611,6 +681,7 @@ const runStatsTask = async (signal: AbortSignal) => {
     inboundEndpointStats.value = s.endpoints || []
     upstreamEndpointStats.value = s.upstream_endpoints || []
     endpointPathStats.value = s.endpoint_paths || []
+    endpointWindow.value = windowOf(ask)
     endpointStatsDue = false
     endpointStatsLoading.value = false
   } catch (error) {
@@ -654,9 +725,11 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
 	  upstream_model_mismatch: filters.value.upstream_model_mismatch,
     }
 
-    const response = await adminAPI.dashboard.getModelStats({ ...baseParams, model_source: source })
+    const ask = ranged({ ...baseParams, model_source: source })
+    const response = await adminAPI.dashboard.getModelStats(ask)
 
     if (seq !== modelStatsReqSeq) return
+    modelWindows[source] = windowOf(ask)
 
     const models = response.models || []
     if (source === 'requested') {
@@ -677,6 +750,7 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
     } else {
       mappingModelStats.value = []
     }
+    modelWindows[source] = null
     loadedModelSources[source] = false
   } finally {
     if (seq === modelStatsReqSeq) modelStatsLoading.value = false
@@ -688,33 +762,79 @@ const loadChartData = async () => {
   chartsLoading.value = true
   loadedAt.value = Date.now()
   void loadYesterday()
-  try {
-    const requestType = filters.value.request_type
-    const legacyStream = requestType ? requestTypeToLegacyStream(requestType) : filters.value.stream
-    const snapshot = await adminAPI.dashboard.getSnapshotV2({
-      start_date: filters.value.start_date || startDate.value,
-      end_date: filters.value.end_date || endDate.value,
-      granularity: granularity.value,
-      user_id: filters.value.user_id,
-      model: filters.value.model,
-      api_key_id: filters.value.api_key_id,
-      account_id: filters.value.account_id,
-      group_id: filters.value.group_id,
-      request_type: requestType,
-      stream: legacyStream === null ? undefined : legacyStream,
-      native_compaction_v2: filters.value.native_compaction_v2,
-      billing_type: filters.value.billing_type,
+  const requestType = filters.value.request_type
+  const legacyStream = requestType ? requestTypeToLegacyStream(requestType) : filters.value.stream
+  const base = {
+    user_id: filters.value.user_id,
+    model: filters.value.model,
+    api_key_id: filters.value.api_key_id,
+    account_id: filters.value.account_id,
+    group_id: filters.value.group_id,
+    request_type: requestType,
+    stream: legacyStream === null ? undefined : legacyStream,
+    native_compaction_v2: filters.value.native_compaction_v2,
+    billing_type: filters.value.billing_type,
 	  upstream_model_mismatch: filters.value.upstream_model_mismatch,
-      include_stats: false,
-      include_trend: true,
-      include_model_stats: false,
-      include_group_stats: true,
-      include_users_trend: false
-    })
-    if (seq !== chartReqSeq) return
-    trendData.value = snapshot.trend || []
-    groupStats.value = snapshot.groups || []
-  } catch (error) { console.error('Failed to load chart data:', error) } finally { if (seq === chartReqSeq) chartsLoading.value = false }
+    include_stats: false,
+    include_model_stats: false,
+    include_users_trend: false
+  }
+  /*
+   * The last 24 hours: the trend keeps whole-hour buckets as the dashboard does (from the date of the oldest of the 24
+   * hours to today by the hour, read now; the paper keeps the last 24), while the group distribution reads the rolling
+   * window as the figures do. Two reads then, each committed as soon as it answers, in its own handler (round 17
+   * review): a trend that has answered shows while the groups are still on their way, and one failing leaves the
+   * other's answer in place and marks only its own panel. A calendar range reads both in one request: its failure is
+   * both panels' failure, and both say so.
+   */
+  const rolling = rangeId.value === 'h24'
+  const days = rolling ? spanOf('h24', new Date()) : { start: filters.value.start_date || startDate.value, end: filters.value.end_date || endDate.value }
+  const groupAsk = rolling ? ranged({ ...base, start_date: days.start, end_date: days.end, include_trend: false, include_group_stats: true }) : null
+  const live = () => seq === chartReqSeq
+  const commitGroups = (groups: GroupStat[] | undefined) => {
+    groupStats.value = groups || []
+    groupWindow.value = groupAsk ? windowOf(groupAsk) : null
+    groupsFailed.value = false
+  }
+  const failGroups = () => {
+    groupStats.value = []
+    groupWindow.value = null
+    groupsFailed.value = true
+  }
+  const trendDone = adminAPI.dashboard.getSnapshotV2({
+    ...base,
+    start_date: days.start,
+    end_date: days.end,
+    granularity: rolling ? 'hour' : granularity.value,
+    include_trend: true,
+    include_group_stats: !rolling
+  }).then(
+    (answer) => {
+      if (!live()) return
+      trendData.value = answer.trend || []
+      trendFailed.value = false
+      if (!groupAsk) commitGroups(answer.groups)
+    },
+    (error) => {
+      if (!live()) return
+      console.error('Failed to load the usage trend:', error)
+      trendData.value = []
+      trendFailed.value = true
+      if (!groupAsk) failGroups()
+    }
+  )
+  const groupsDone = groupAsk
+    ? adminAPI.dashboard.getSnapshotV2(groupAsk).then(
+      (answer) => { if (live()) commitGroups(answer.groups) },
+      (error) => {
+        if (!live()) return
+        console.error('Failed to load the group distribution:', error)
+        failGroups()
+      }
+    )
+    : Promise.resolve()
+  await Promise.all([trendDone, groupsDone])
+  if (live()) chartsLoading.value = false
 }
 const applyFilters = () => {
   statsCard.retry()
@@ -729,7 +849,11 @@ const applyFilters = () => {
   if (activeTab.value === 'errors') {
     loadAdminErrors()
   } else {
+    // The hidden list is emptied for the new filter: an earlier read still on its way must not fill it back in.
+    errSeq++
+    errLoading.value = false
     errRows.value = []
+    errTotal.value = 0
   }
 }
 const refreshData = () => afterPaint(refreshNow)
@@ -743,15 +867,17 @@ const refreshNow = () => {
   loadChartData()
   if (activeTab.value === 'errors') loadAdminErrors()
   if (rankingMounted.value) rankingRef.value?.reload()
+  void loadSiteRates(true)
 }
 const resetFilters = () => {
-  const range = spanOf('today', new Date())
+  // Back to the default range, the last 24 hours (round 17)
+  const range = spanOf(DEFAULT_RANGE, new Date())
   startDate.value = range.start
   endDate.value = range.end
-  rangeId.value = 'today'
+  rangeId.value = DEFAULT_RANGE
   customSpan.value = null
   filters.value = { start_date: startDate.value, end_date: endDate.value, request_type: undefined, native_compaction_v2: null, billing_type: null, billing_mode: undefined, result: null }
-  granularity.value = getGranularityForRange(startDate.value, endDate.value)
+  granularity.value = rangeGran()
   applyFilters()
 }
 // Round 11 (A0 P2-02): the click paints its own answer first (the page, the sort arrow), the reload starts a frame later
@@ -771,9 +897,9 @@ const openCleanupDialog = () => { cleanupDialogVisible.value = true }
 const exportPanel = ref<InstanceType<typeof UsageExportTasks> | null>(null)
 const exportToExcel = async () => {
   // 导出的是账单记录（usage 日志），不含无账单请求，也不按请求结果筛选；不把 result 带过去，免得看似已筛。
-  const params = buildUsageListParams(1, 100, false)
-  delete params.result
-  await exportPanel.value?.create({ ...params })
+  // Round 17 review: only what the export accepts — the filter object is shared with the errors tab, whose status
+  // code, error phase and category would make the export answer 400.
+  await exportPanel.value?.create(adminExportParams(buildUsageListParams(1, 100, false)))
 }
 
 // Column visibility
@@ -932,9 +1058,15 @@ const rankingMounted = ref(false)
 const rankingRef = ref<InstanceType<typeof UserTokenRanking> | null>(null)
 
 const switchTab = (tab: DetailTab) => {
+  const reentry = tab !== activeTab.value
   activeTab.value = tab
-  if (tab === 'errors' && errRows.value.length === 0) loadAdminErrors()
-  if (tab === 'ranking') rankingMounted.value = true
+  // The rolling 24 hours have moved on since the tab was last shown: coming back reads it again (round 17 review).
+  const rolling = rangeId.value === 'h24'
+  if (tab === 'errors' && (errRows.value.length === 0 || (rolling && reentry))) loadAdminErrors()
+  if (tab === 'ranking') {
+    if (rankingMounted.value && rolling && reentry) rankingRef.value?.reload()
+    rankingMounted.value = true
+  }
 }
 
 // Error tab state
@@ -963,12 +1095,15 @@ const loadAdminErrors = async () => {
   const seq = ++errSeq
   errLoading.value = true
   try {
+    // The last 24 hours: the rolling window, read now; any other range: its dates' local day bounds.
+    const window = rangeId.value === 'h24'
+      ? rollingWindow(Date.now())
+      : { start_time: toRFC3339(filters.value.start_date), end_time: toRFC3339(filters.value.end_date, true) }
     const resp = await listErrorLogs({
       page: errPage.value,
       page_size: Math.min(errPageSize.value, ERR_PAGE_SIZE_MAX),
       view: 'all',
-      start_time: toRFC3339(filters.value.start_date),
-      end_time: toRFC3339(filters.value.end_date, true),
+      ...window,
       user_id: filters.value.user_id ?? undefined,
       api_key_id: filters.value.api_key_id ?? undefined,
       account_id: filters.value.account_id ?? undefined,
@@ -1084,6 +1219,7 @@ const onMore = (item: MenuItem) => {
 const insightSpan = computed(() => ({ start: startDate.value, end: endDate.value }))
 const insightModels = computed(() => ({ requested: requestedModelStats.value, upstream: upstreamModelStats.value, mapping: mappingModelStats.value }))
 const insightEndpoints = computed(() => ({ inbound: inboundEndpointStats.value, upstream: upstreamEndpointStats.value, path: endpointPathStats.value }))
+const insightWindows = computed(() => ({ model: { ...modelWindows }, group: groupWindow.value, endpoint: endpointWindow.value }))
 const openList = computed(() => usageRows.value.map(usageRowId))
 
 /* The request drawer: the row as the list returned it; J / K walk the page. */

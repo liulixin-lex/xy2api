@@ -30,6 +30,10 @@
  *   --tx-3 time, id #6e7783   4.6                           #989fa7
  *   --tx-4 label    #8b939e   3.1 (upstream gray-400 2.5)   #989fa7 (round 13)
  *   --tx-empty      #9ca3af   2.5 (upstream's gray-400)     --ink-4
+ *
+ * Round 17 (「方案二」: the dark inks one notch calmer, .83 / .755 / .675 / .63): the dark tiers follow the inks, as the
+ * pages' dark gray-300 / -400 now do (theme/accents.css), so the second tier is no longer brighter than the value
+ * (#d0d6dc, L .87, over --ink-1's .83): --tx-2 --ink-2 (8.2:1 on the paper), --tx-3 and --tx-4 --ink-3 (6.1:1).
  */
 :root {
   --tx-1: #2f3742;
@@ -69,31 +73,33 @@
 }
 .dark {
   --tx-1: var(--ink-1);
-  --tx-2: #d0d6dc;
-  --tx-3: #989fa7;
-  --tx-4: #989fa7;
+  --tx-2: var(--ink-2);
+  --tx-3: var(--ink-3);
+  --tx-4: var(--ink-3);
   --tx-empty: var(--ink-4);
 
   /* Round 16 (the owner: dark "too bright, it dazzles"; follow upstream's brightness): the Token parts and the latency
      bands take upstream's dark steps with pure hues: figures at the -400 step (L .72–.83, 6.8–10.3:1 on the paper; the
      cache is blue H 257 where upstream's sky-400 leans cyan), marks and bars at the -500 step (L .64–.78; upstream's
-     emerald-500 bar is L .70). Input green and good latency are the status green, upstream's green-400. */
-  --tok-in: #39c266;
-  --tok-in-ink: #54dd7d;
+     emerald-500 bar is L .70). Input green and good latency are the status green, upstream's green-400.
+   Round 17 (the owner chose 「方案二」 from a live preview): the figures one notch calmer, L −.06 and chroma ×.68 (≥ 4.9:1
+   on the floating layer); the greens (input mark and figure, good latency and its bar) L −.06, chroma ×.70. */
+  --tok-in: oklch(66.0% 0.123 150.0);
+  --tok-in-ink: oklch(74.0% 0.126 150.1);
   --tok-out: #9371ee;
-  --tok-out-ink: #a990fc;
+  --tok-out-ink: oklch(66.1% 0.105 292.8);
   --tok-cache: var(--m-cache);
   --tok-cache-ink: var(--m-cache-ink);
   --tok-cw: #ecaa0b;
-  --tok-cw-ink: #f9ba2b;
+  --tok-cw-ink: oklch(76.6% 0.109 82.1);
 
   --hint: #7a818a;
 
-  --lat-good: #54dd7d;
-  --lat-warn: #f9ba2b;
-  --lat-slow: #fb9048;
-  --lat-crit: #f97774;
-  --lat-good-bar: #39c266;
+  --lat-good: oklch(74.0% 0.126 150.1);
+  --lat-warn: oklch(76.6% 0.109 82.1);
+  --lat-slow: oklch(69.5% 0.105 52.0);
+  --lat-crit: oklch(66.1% 0.109 23.2);
+  --lat-good-bar: oklch(66.0% 0.123 150.0);
   --lat-warn-bar: #ecaa0b;
   --lat-slow-bar: #ee7a1f;
   --lat-crit-bar: #ec5b5c;

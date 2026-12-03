@@ -71,7 +71,7 @@ const ramp = (css: string, name: string) => [...css.matchAll(new RegExp(`--color
 /** Round 15: an earthy yellow is a yellow-to-amber hue (60°–110°) with real colour that is not a light step (a lemon or
     cream, L ≥ .78) and is either dull (chroma under .11: a mustard, ochre or khaki) or a dark olive (H 78 or more below
     L .70, such as round 14's #a87800). Round 14 had only the first half. */
-const earthy = (L: number, C: number, H: number) => C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < 0.11 || (H >= 78 && L < 0.7))
+const earthy = (L: number, C: number, H: number, dull = 0.11) => C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < dull || (H >= 78 && L < 0.7))
 /** Round 15: a yellow word in light is an amber-gold, H 68–76 and chroma .125 or more. */
 const amberGold = (C: number, H: number) => H >= 68 && H <= 76 && C >= 0.125
 /** The pure centre of each meaning colour (round 14), and how far a mark or a word may sit from it. */
@@ -126,17 +126,20 @@ describe('yellow is yellow, never earthy (round 14; round 11 C3 had banned yello
 
   // Round 16: in dark the pages' amber and yellow words (-400 / -300 / -200) are one amber-gold, upstream's amber level
   // moved a touch toward yellow: H 78–96 (a lemon sits past 96, an ochre under 78), with colour (chroma .09 or more, no
-  // olive or khaki at these lightnesses), turning toward yellow as it lightens, never earthy
-  it('in dark (round 16) the amber and yellow -200 / -300 / -400 are one amber-gold ladder: H 78–96, never lemon, never earthy', () => {
+  // olive or khaki at these lightnesses), turning toward yellow as it lightens, never earthy.
+  // Round 17 (「方案二」, the owner's pick from a live preview): one notch calmer, L −.06 and chroma ×.68: -400 L .765
+  // chroma .109, -300 L .82 chroma .082, -200 L .85 chroma .068 — colour .065 or more, and below L .78 the dull line
+  // at chroma .105 (round 15: .11; the -400 word sits at .109)
+  it('in dark (round 16; round 17 calmer) the amber and yellow -200 / -300 / -400 are one amber-gold ladder: H 78–96, never lemon, never earthy', () => {
     const yellow = ramp(darkLadder, 'yellow')
     expect(yellow.map((s) => s.step)).toEqual([200, 300, 400])
     expect(ramp(darkLadder, 'amber')).toEqual(yellow)
     for (const s of yellow) {
       expect(s.H, `dark yellow-${s.step}`).toBeGreaterThanOrEqual(78)
       expect(s.H, `dark yellow-${s.step} not a lemon`).toBeLessThanOrEqual(96)
-      expect(s.C, `dark yellow-${s.step} not olive`).toBeGreaterThanOrEqual(0.09)
+      expect(s.C, `dark yellow-${s.step} not olive`).toBeGreaterThanOrEqual(0.065)
       const [L, C, H] = hexOklch(oklchHex(s.L, s.C, s.H))
-      expect(earthy(L, C, H), `dark yellow-${s.step}`).toBe(false)
+      expect(earthy(L, C, H, 0.105), `dark yellow-${s.step}`).toBe(false)
     }
     // -400 the warmest (the amber-gold word), -200 the most yellow (a pale gold)
     for (let i = 1; i < yellow.length; i++) expect(yellow[i].H, `dark yellow-${yellow[i].step}`).toBeLessThanOrEqual(yellow[i - 1].H)

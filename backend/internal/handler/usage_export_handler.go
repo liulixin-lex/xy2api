@@ -67,7 +67,7 @@ func (h *UsageExportHandler) Create(c *gin.Context) {
 		response.BadRequest(c, "Invalid export parameters")
 		return
 	}
-	allowed := " start_date end_date api_key_id model group_id request_type stream billing_type billing_mode sort_by sort_order timezone language native_compaction_v2 "
+	allowed := " start_date end_date start_time end_time api_key_id model group_id request_type stream billing_type billing_mode sort_by sort_order timezone language native_compaction_v2 "
 	scope := exportScope(c)
 	if scope == "admin" {
 		allowed += " user_id account_id request_id native_compaction_v2 upstream_model_mismatch "

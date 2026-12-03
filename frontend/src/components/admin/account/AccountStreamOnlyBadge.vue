@@ -1,19 +1,19 @@
 <template>
-  <!-- Kept to the cell: the label is written whole and wraps; the clear button never shrinks or leaves the cell. -->
-  <div v-if="entries.length" class="mt-1 flex min-w-0 max-w-full items-center gap-1" data-test="stream-only-badge" :title="`${label}\n${title}`">
-    <span class="stream-only min-w-0 rounded px-1.5 py-0.5 text-xs font-medium leading-4 [overflow-wrap:anywhere]" data-test="stream-only-label">
-      {{ label }}
-    </span>
-    <button
+  <!-- Round 17 (#5): two short lines in the faint ink, kept to the status column — what was learned, then the time left
+       and the clear button. The cell does not wrap (white-space: nowrap on every td); this does, so nothing spills into
+       the scheduling and groups columns: a line too long for the column wraps, the button goes under it whole. -->
+  <div v-if="entries.length" class="stream-only" data-test="stream-only-badge" :title="`${label} · ${left}\n${title}`">
+    <span class="stream-only__l" data-test="stream-only-label">{{ label }}</span>
+    <span class="stream-only__l" data-test="stream-only-left">{{ left }}<button
       v-if="canManage"
       type="button"
-      class="shrink-0 rounded px-1 text-xs leading-4 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:text-dark-400 dark:hover:bg-dark-700 dark:hover:text-dark-200"
+      class="stream-only__clear"
       :disabled="clearing"
       :aria-label="t('admin.resilience.capability.clearTitle')"
       :title="t('admin.resilience.capability.clearTitle')"
       data-test="stream-only-clear"
       @click="clear"
-    >{{ t('admin.resilience.capability.clear') }}</button>
+    >{{ t('admin.resilience.capability.clear') }}</button></span>
   </div>
 </template>
 
@@ -54,7 +54,9 @@ const remaining = computed(() => {
   const { unit, n } = streamOnlyRemaining(entries.value, now.value)
   return t(`admin.resilience.capability.${unit}`, { n })
 })
-const label = computed(() => t('admin.resilience.capability.badge', { time: remaining.value }))
+/** What was learned ("仅流式 · 自动学习"), then the time left ("剩余 3 小时"): two lines (round 17). */
+const label = computed(() => t('admin.resilience.capability.badge'))
+const left = computed(() => t('admin.resilience.capability.left', { time: remaining.value }))
 
 const title = computed(() => t('admin.resilience.capability.title', { protocols: streamOnlyProtocols(entries.value) }))
 
@@ -74,10 +76,46 @@ async function clear() {
 </script>
 
 <style scoped>
-/* A neutral tag (prototype: one accent, status colours only for status): the capability limit is a fact, not an alarm. */
+/* Round 17 (#5): plain text in the faint ink (prototype: one accent, status colours only for status; round 15 dropped
+   the capsule's hairline, round 17 the capsule): the capability limit is a fact, not an alarm. It wraps within its
+   column, never past it. */
 .stream-only {
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-direction: column;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  line-height: 16px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.stream-only__clear {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl, 4px);
+  background: none;
   color: var(--ink-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 3px;
+}
+@media (hover: hover) {
+  .stream-only__clear:not(:disabled):hover {
+    color: var(--ink-1);
+    text-decoration-style: solid;
+  }
+}
+.stream-only__clear:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.stream-only__clear:disabled {
+  cursor: progress;
+  opacity: 0.6;
 }
 </style>

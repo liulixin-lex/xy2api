@@ -95,10 +95,12 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
       // an alias is the very same ramp as its pure family (no cyan-blue, no pink-red, no green leaning teal)
       if (pure !== family) expect(ramp, `${family} is ${pure}`).toEqual(steps(accents, pure))
       // each step written once in the light ladder (a second declaration would silently win), and anywhere else in the
-      // file only in round 16's dark word ladder (-200 / -300 / -400, checked below)
+      // file only in round 16's dark word ladder (-200 / -300 / -400, checked below); round 17 adds the green ramp's
+      // -500 / -600 / -700 to it (dark's calmer greens)
       for (const step of STEPS) {
         expect(accents.match(new RegExp(`--color-${family}-${step}:`, 'g')), `${family}-${step}`).toHaveLength(1)
-        expect(file.replace(/\/\*[\s\S]*?\*\//g, '').match(new RegExp(`--color-${family}-${step}:`, 'g')), `${family}-${step} in the file`).toHaveLength([200, 300, 400].includes(step) ? 2 : 1)
+        const inDark = [200, 300, 400].includes(step) || (pure === 'green' && [500, 600, 700].includes(step))
+        expect(file.replace(/\/\*[\s\S]*?\*\//g, '').match(new RegExp(`--color-${family}-${step}:`, 'g')), `${family}-${step} in the file`).toHaveLength(inDark ? 2 : 1)
       }
       // style.css no longer carries its own value for the family (Vite only inlines an @import at the top)
       expect(style).not.toMatch(new RegExp(`--color-${family}-50:`))
@@ -131,12 +133,24 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
   // 6.5:1 or more on the navy paper; -300 a step lighter (L +.04 to +.07) and softer; -200 a pale tint (L .87–.92).
   // Families sharing a light ramp share the dark steps (emerald and teal are green, sky and cyan one, rose is red,
   // amber and yellow one; the amber-gold's hues are checked in mintSky.review11c).
-  it('in dark (round 16) writes the -200 / -300 / -400 steps of the coloured families once each, as the console\'s dark word ladder', () => {
+  // Round 17 (「方案二」, the owner's pick from a live preview): every step one notch calmer, L −.06 and chroma ×.68:
+  // -400 L .645–.77, chroma .085–.12, 5.4:1 or more on the paper; -300 still .055 lighter and softer; -200 a pale tint at
+  // L .82–.85. The ladder block also carries the green ramp's -500 / -600 / -700 (the greens L −.06, chroma ×.70),
+  // primary's -200 / -300 / -400 (the blue words) and gray-200 … -400, dark-50 and dark-200 … -400 as the theme's inks.
+  it('in dark (round 16; round 17 calmer) writes the -200 / -300 / -400 steps of the coloured families once each, as the console\'s dark word ladder', () => {
     const dark = darkLadder(source('styles/theme/accents.css'))
     const paper = /--surface-base: (#[0-9a-f]{6});/.exec(source('styles/theme/graphite-dark.css'))![1]
-    // exactly the three word steps of the 16 coloured families, each once, nothing else (no zinc, no wash steps)
+    // exactly the three word steps of the 16 coloured families, each once, and round 17's steps, nothing else (no zinc,
+    // no wash steps)
     const declared = [...dark.matchAll(/--color-([a-z]+-\d+):/g)].map((m) => m[1])
-    const want = Object.keys(PURE).flatMap((f) => [200, 300, 400].map((s) => `${f}-${s}`))
+    const want = [
+      ...Object.keys(PURE).flatMap((f) => [200, 300, 400].map((s) => `${f}-${s}`)),
+      ...Object.entries(PURE).filter(([, p]) => p === 'green').flatMap(([f]) => [500, 600, 700].map((s) => `${f}-${s}`)),
+      ...['gray', 'dark', 'primary'].flatMap((f) => [200, 300, 400].map((s) => `${f}-${s}`)),
+      'dark-50',
+      // round 17 review: dark-100 between dark-50 and dark-200 (it was brighter than dark-50)
+      'dark-100',
+    ]
     expect(declared.length, 'no step written twice').toBe(new Set(declared).size)
     expect(new Set(declared)).toEqual(new Set(want))
     const step = (family: string, n: number) => {
@@ -147,18 +161,18 @@ describe('round 9 accents (round 14: Tailwind\'s own ladder, pure hues)', () => 
     for (const [family, pure] of Object.entries(PURE)) {
       const [s200, s300, s400] = [200, 300, 400].map((n) => step(family, n))
       // -400: the hue's dark word, pure, not neon
-      expect(s400.L / 100, `${family}-400 L`).toBeGreaterThanOrEqual(0.7)
-      expect(s400.L / 100, `${family}-400 L`).toBeLessThanOrEqual(0.84)
-      expect(s400.C, `${family}-400 chroma`).toBeGreaterThanOrEqual(0.12)
-      expect(s400.C, `${family}-400 chroma`).toBeLessThanOrEqual(0.185)
-      expect(contrast(oklchHex(s400), paper), `${family}-400 on the paper`).toBeGreaterThanOrEqual(6.5)
+      expect(s400.L / 100, `${family}-400 L`).toBeGreaterThanOrEqual(0.645)
+      expect(s400.L / 100, `${family}-400 L`).toBeLessThanOrEqual(0.77)
+      expect(s400.C, `${family}-400 chroma`).toBeGreaterThanOrEqual(0.085)
+      expect(s400.C, `${family}-400 chroma`).toBeLessThanOrEqual(0.12)
+      expect(contrast(oklchHex(s400), paper), `${family}-400 on the paper`).toBeGreaterThanOrEqual(5.4)
       // -300: a step lighter and softer than -400
       expect((s300.L - s400.L) / 100, `${family}-300 lighter`).toBeGreaterThanOrEqual(0.04)
       expect((s300.L - s400.L) / 100, `${family}-300 lighter`).toBeLessThanOrEqual(0.07)
       expect(s300.C, `${family}-300 softer`).toBeLessThan(s400.C)
       // -200: a pale tint
-      expect(s200.L / 100, `${family}-200 L`).toBeGreaterThanOrEqual(0.87)
-      expect(s200.L / 100, `${family}-200 L`).toBeLessThanOrEqual(0.92)
+      expect(s200.L / 100, `${family}-200 L`).toBeGreaterThanOrEqual(0.82)
+      expect(s200.L / 100, `${family}-200 L`).toBeLessThanOrEqual(0.85)
       // an alias is the very same dark steps as its pure family
       if (pure !== family) for (const n of [200, 300, 400]) expect(step(family, n), `dark ${family}-${n} is ${pure}`).toEqual(step(pure, n))
     }

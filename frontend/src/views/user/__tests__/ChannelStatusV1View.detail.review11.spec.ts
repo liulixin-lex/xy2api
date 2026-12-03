@@ -5,11 +5,10 @@ import ChannelStatusV1View from '../ChannelStatusV1View.vue'
 
 /* Review 11 (G1 #3): the detail kept the card object it was opened from; the next refresh replaced the list, so the
    card showed 4 checks while the open detail still showed 3. The detail now follows its channel by id in the current
-   list, and closes when the channel leaves the list. */
+   list, and closes when the channel leaves the list. Round 17: the cards are status rows (MonitorRows, event open). */
 
 const { list } = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('@/api/channelMonitor', () => ({ list, status: vi.fn().mockResolvedValue({ models: [] }) }))
-vi.mock('@/api/groups', () => ({ userGroupsAPI: { getAvailable: vi.fn().mockResolvedValue([]), getUserGroupRates: vi.fn().mockResolvedValue({}) } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: { channel_monitor_enabled: true }, showError: vi.fn() }) }))
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
@@ -41,10 +40,10 @@ const mountView = () =>
     global: {
       stubs: {
         AppLayout: { template: '<div><slot /></div>' },
-        MonitorCardGrid: {
+        MonitorRows: {
           props: ['items'],
-          emits: ['card-click'],
-          template: '<div><button v-for="it in items" :key="it.id" :data-card="it.id" @click="$emit(\'card-click\', it)">{{ it.timeline.length }}</button></div>',
+          emits: ['open'],
+          template: '<div><button v-for="it in items" :key="it.id" :data-card="it.id" @click="$emit(\'open\', it)">{{ it.timeline.length }}</button></div>',
         },
         MonitorDetailDialog: {
           props: ['show', 'monitorId', 'title', 'timeline'],

@@ -8,7 +8,7 @@
       :values="kpiValues"
       :roll="roll"
       :aria-label="t('admin.insight.kpi.metrics')"
-      columns="repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr)"
+      columns="repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1.2fr))"
       @update:model-value="emit('update:metric', $event as InsightMetric)"
       @touchstart.passive="onBandTouchStart"
       @touchend="onBandTouchEnd"
@@ -51,6 +51,22 @@
           </span>
         </div>
       </template>
+      <!-- Round 17 (owner: usage pages get an RPM / TPM cell): the site's last five minutes, stacked like the speed
+           readings beside it; the range, the filters and the chart's cursor leave them as they are. -->
+      <template #cell-rate>
+        <div v-for="r in rateRows" :key="r.id" class="ux-stat" :data-stat="r.id">
+          <span class="ux-stat__k">
+            <span class="kpi__name">{{ r.label }}</span>
+            <!-- each phrase whole: a narrow cell (1280) breaks after the "·", never inside "全站" -->
+            <span class="ux-stat__sub num"><span><span class="ux-rate__w">{{ t('admin.insight.kpi.last5') }}</span> · <span class="ux-rate__w">{{ t('admin.insight.kpi.siteWide') }}</span></span></span>
+          </span>
+          <span class="ux-stat__v t-num2 num" :data-testid="`usage-${r.id}`">
+            <template v-if="r.parts"><span class="n">{{ r.parts.num }}</span><span v-if="r.parts.post" class="u post">{{ r.parts.post }}</span></template>
+            <span v-else-if="ratesPhase === 'loading'" class="ux-none">{{ t('admin.insight.usage.kpi.loading') }}</span>
+            <span v-else class="ux-none">{{ t('admin.insight.usage.kpi.unknown') }}</span>
+          </span>
+        </div>
+      </template>
     </KpiBand>
     <div class="ux-kpisub num"><SubLine :id="metric" /></div>
 
@@ -74,6 +90,8 @@
           </div>
           <span class="cell-head__spacer"></span>
           <span class="ux-trend__note">
+            <!-- Round 17 review: the trend's own read failed (the distribution beside it is read on its own) -->
+            <span v-if="trendFailed" class="ux-caveat" data-testid="usage-trend-failed">{{ t('admin.insight.loadFailed') }}</span>
             <span v-if="compareSeries && !trendOff.length" class="ux-legend"><i class="ux-legend__ghost"></i>{{ t('admin.insight.read.compareLegend') }}</span>
             <span v-if="trendOff.length" class="ux-caveat" data-testid="usage-trend-caveat">{{ t('admin.insight.usage.trend.notIncluded', { what: trendOff.join('、') }) }}</span>
             <span v-else-if="filters.model" class="scope-tag">{{ t('admin.insight.usage.trend.byRawModel') }}</span>
@@ -140,6 +158,7 @@
           @more="openMore"
           @aux="(row: FlowRow, el: HTMLElement) => contribOf(row, el)"
         />
+        <div v-else-if="dist === 'group' && groupsFailed" class="empty" data-testid="usage-dist-failed"><p class="empty__t">{{ t('admin.insight.loadFailed') }}</p></div>
         <div v-else-if="!distLoading" class="empty"><p class="empty__t">{{ t('admin.insight.usage.dist.empty') }}</p></div>
         <UiMenu v-model:open="moreOpen" :anchor="moreAnchor" :items="moreItems" placement="bottom-end" @select="pickMore" />
       </section>
@@ -150,7 +169,7 @@
       :title="contrib?.name ?? ''"
       :sub="contribSub"
       :width="600"
-      @update:open="(v: boolean) => !v && (contrib = null)"
+      @update:open="(v: boolean) => !v && closeContrib()"
     >
       <template v-if="contribRow" #header>
         <dl class="dkv" :style="{ '--dkv-cols': contribRow.account_cost != null ? 5 : 4 }">
@@ -210,11 +229,11 @@ import { contribQuery, type Unaligned } from './usageContrib'
 import '@/components/admin/dashboard/dashboard.css'
 import type { AdminUsageStatsResponse, AdminUsageQueryParams } from '@/api/admin/usage'
 import type { EndpointStat, GroupStat, ModelStat, TrendDataPoint, UserBreakdownItem } from '@/types'
-import { buildSlots, elapsedMinutes, hhmm, slotLabels, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import { buildSlots, elapsedMinutes, hhmm, rangeParams, slotLabels, type DateSpan, type Gran, type RangeId, type TimeWindow } from '@/components/admin/insight/insightTime'
 import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
 import { LATENCY_TEXT_CLASSES, durationSeverity, firstTokenSeverity } from '@/utils/latencyHealth'
 import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
-import { METRICS, METRIC_ORDER, axisFormat, compact, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
+import { METRICS, METRIC_ORDER, axisFormat, compact, compactHero, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
 type Dist = 'model' | 'group' | 'endpoint'
 type ModelSource = 'requested' | 'upstream' | 'mapping'
@@ -243,6 +262,18 @@ const props = defineProps<{
   mode: MorphMode
   /** Roll the main figures (an automatic refresh) */
   roll?: boolean
+  /** Round 17: the site's RPM / TPM over the last five minutes (GET /admin/usage/rates), and where their read stands */
+  rates?: { rpm: number | null; tpm: number | null } | null
+  ratesPhase?: 'loading' | 'loaded' | 'failed'
+  /** The trend's read failed; the groups' read failed (round 17 review: each panel says so on its own) */
+  trendFailed?: boolean
+  groupsFailed?: boolean
+  /**
+   * The rolling window each distribution was read over (the last 24 hours; null for a read by dates). A row's drawer
+   * reads its users over the same window, so they add up to the row's figure; a window computed when the drawer opens
+   * would be later than the distribution's and could pass 100%.
+   */
+  windows?: { model?: Partial<Record<ModelSource, TimeWindow | null>>; group?: TimeWindow | null; endpoint?: TimeWindow | null }
 }>()
 
 const emit = defineEmits<{
@@ -291,8 +322,18 @@ const cells = computed<KpiCellDef[]>(() => [
   { id: 'requests', label: t('admin.insight.metric.requests'), metric: 'request', numberKind: 'requests' },
   { id: 'tokens', label: t('admin.insight.metric.tokens'), metric: 'token', numberKind: 'tokens' },
   { id: 'cost', label: t('admin.insight.metric.spend'), metric: 'cost', numberKind: 'money' },
-  { id: 'stat', label: t('admin.insight.usage.kpi.avgDur'), role: 'static', key: false }
+  { id: 'stat', label: t('admin.insight.usage.kpi.avgDur'), role: 'static', key: false },
+  // Round 17: 请求 · Token · 费用 · 平均耗时 / 首输出 P50 · RPM / TPM
+  { id: 'rate', label: `${t('admin.insight.kpi.rpm')} / ${t('admin.insight.kpi.tpm')}`, role: 'static', key: false }
 ])
+/** The RPM / TPM cell's two rows: RPM in full (412), TPM short (5.83M); none while unknown. */
+const rateRows = computed(() => {
+  const r = props.rates
+  return [
+    { id: 'rpm', label: t('admin.insight.kpi.rpm'), parts: r && known(r.rpm) ? { num: full(r.rpm, 'requests'), post: '' } : null },
+    { id: 'tpm', label: t('admin.insight.kpi.tpm'), parts: r && known(r.tpm) ? compactHero(r.tpm, 'tokens') : null }
+  ]
+})
 /*
  * The chart's cursor (a pointer, or a finger held on the chart on a phone) reads its bucket into the three KPIs, as
  * on the dashboard: arriving takes effect after 60ms, leaving at once restores the range's figures. When the trend
@@ -465,9 +506,10 @@ const readRow = computed(() => (readIdx.value >= 0 ? (view.value.live[readIdx.va
 const readRunning = computed(() => readIdx.value === view.value.limit && view.value.partial)
 const readCompare = computed(() => (readIdx.value >= 0 && !trendOff.value.length ? (compareRows.value?.[readIdx.value] ?? null) : null))
 const readMinutes = computed(() => elapsedMinutes(view.value, readIdx.value, props.now))
+// The last 24 hours read by the hour only: by day they would be two calendar days (as on the dashboard).
 const granOptions = computed(() => [
   { value: 'hour' as Gran, label: t('admin.insight.gran.hour') },
-  { value: 'day' as Gran, label: t('admin.insight.gran.day') }
+  { value: 'day' as Gran, label: t('admin.insight.gran.day'), disabled: props.range === 'h24' }
 ])
 
 /* ---------------- distribution ---------------- */
@@ -647,6 +689,9 @@ const contribUsers = shallowRef<UserBreakdownItem[] | null>(null)
 const contribBusy = ref(false)
 const contribFailed = ref(false)
 let cseq = 0
+/** The window (start/end) the breakdown on show was asked over, or null for dates or the rolling window read then. */
+let contribAskedWindow: string | null = null
+const windowKey = (w: TimeWindow | null) => (w ? `${w.start_time}/${w.end_time}` : null)
 const contribRow = computed<{ requests: number; total_tokens: number; actual_cost: number; cost: number; account_cost?: number } | null>(() => {
   const c = contrib.value
   if (!c) return null
@@ -678,6 +723,14 @@ const srcKeyOf = (s: string) => ({ inbound: 'inbound', upstream: 'upstreamEndpoi
 const contribShare = computed(() => share(sumOf(contribUsers.value, (u) => u[m.value.field]), contribRow.value?.[m.value.field]))
 const barW = (v: number | null | undefined, whole: number | null | undefined) =>
   v != null && whole && whole > 0 ? `${Math.max(0.5, Math.min(100, (v / whole) * 100)).toFixed(2)}%` : '0%'
+/** The rolling window the open row's distribution was read over, if it was read over one. */
+const contribWindow = computed<TimeWindow | null>(() => {
+  const c = contrib.value
+  if (!c || props.range !== 'h24') return null
+  const w = props.windows
+  if (c.kind === 'model') return w?.model?.[c.source as ModelSource] ?? null
+  return (c.kind === 'group' ? w?.group : w?.endpoint) ?? null
+})
 async function loadContrib() {
   const ask = contribAsk.value
   if (!ask) return
@@ -686,13 +739,12 @@ async function loadContrib() {
   contribFailed.value = false
   contribUsers.value = null
   try {
-    const r = await getUserBreakdown({
-      ...ask.params,
-      start_date: props.span.start,
-      end_date: props.span.end,
-      sort_by: m.value.sortBy,
-      limit: 50
-    })
+    // The page's range: the last 24 hours over the window the distribution was read over (round 17 review), else the
+    // rolling window read now; any other range as its dates
+    const params = { ...ask.params, start_date: props.span.start, end_date: props.span.end, sort_by: m.value.sortBy, limit: 50 }
+    const window = contribWindow.value
+    contribAskedWindow = windowKey(window)
+    const r = await getUserBreakdown(window ? { ...params, start_date: undefined, end_date: undefined, ...window } : rangeParams(props.range, params))
     if (s === cseq) contribUsers.value = r.users ?? []
   } catch {
     if (s === cseq) contribFailed.value = true
@@ -704,7 +756,45 @@ function openContrib(x: DistItem, _el?: HTMLElement) {
   contrib.value = { id: x.id, name: x.name, dist: dist.value, kind: x.kind, source: x.source ?? 'requested', groupId: x.groupId }
   void loadContrib()
 }
+/** Closes the drawer and drops its users; a read still on its way is ignored. */
+function closeContrib() {
+  cseq++
+  contrib.value = null
+  contribUsers.value = null
+  contribBusy.value = false
+  contribFailed.value = false
+  contribAskedWindow = null
+}
 watch(() => props.metric, () => contrib.value && void loadContrib())
 watch(() => props.filters, () => contrib.value && void loadContrib(), { deep: true })
-watch(() => [props.span.start, props.span.end], () => (contrib.value = null))
+watch(() => [props.span.start, props.span.end], () => closeContrib())
+// The row's distribution read again over another window (a refresh): its users follow it, whatever came between: a
+// failed refresh leaves no window (round 17 review), and the one after it must still reload the users.
+watch(() => windowKey(contribWindow.value), (now) => contrib.value && now && now !== contribAskedWindow && void loadContrib())
+// The row gone from its distribution (read again without it, or the read failed): the drawer closes rather than keep
+// the users behind a row the page no longer lists.
+watch(contribRow, (row) => contrib.value && !row && closeContrib())
 </script>
+
+<style>
+/* Round 17: the RPM / TPM cell, stacked as the speed readings' cell (usage.css [data-kpi="stat"]): two rows split by a
+   hairline; on a phone a row of its own under them, RPM | TPM side by side, so the tabs below still run on into the
+   chart. Figures in the plain ink: colour stays an accent (owner). */
+.ux .kpi-band__cell[data-kpi="rate"] { display: grid; grid-template-rows: 1fr 1fr; padding: 0; }
+.ux-rate__w { white-space: nowrap; }
+@media (max-width: 820px) {
+  .ux .ux-kpis > [data-kpi="rate"] {
+    grid-column: 1 / -1; grid-row: 2; padding: 12px var(--cell-pad-x) 14px; border-right: 0;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto; column-gap: 24px; align-items: start;
+  }
+  .ux .ux-kpis > [role="tab"] { grid-row: 3; }
+  .ux .ux-kpis > [data-kpi="rate"] .ux-stat {
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "val" "sub";
+    align-items: start; row-gap: 2px; padding: 0; min-height: 0; border: 0;
+  }
+  .ux .ux-kpis > [data-kpi="rate"] .ux-stat__k { display: contents; }
+  .ux .ux-kpis > [data-kpi="rate"] .ux-stat__k .kpi__name { grid-area: name; }
+  .ux .ux-kpis > [data-kpi="rate"] .ux-stat__v { grid-area: val; font-size: 22px; }
+  .ux .ux-kpis > [data-kpi="rate"] .ux-stat__sub { grid-area: sub; margin-top: 2px; gap: 0 8px; }
+}
+</style>

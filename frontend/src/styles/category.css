@@ -171,13 +171,15 @@
      彩度 .038–.061，仍按纸逐个色相解出底色和透明度（11–33%；橙、黄、青、湖蓝、天蓝 42–71%），色相不跑——上游的 -900/20
      合在藏青纸上会往青、往紫跑（绿 H 227），这里不跑；字从 L .82、彩度 .105 的粉白换成上游 -400 一档的纯色字：L .715–.83、
      彩度 .125–.17（对纸 6.8–10.3:1，在淡底上 ≥ 6:1，悬停底上 ≥ 5.3:1，悬停行上的淡底 ≥ 5.4:1）；点、条、图标是上游 -500
-     一档：L .63–.81，比字深一档（对纸 ≥ 4.9:1）。整行不再一块块发亮，颜色落在字上。 */
+     一档：L .63–.81，比字深一档（对纸 ≥ 4.9:1）。整行不再一块块发亮，颜色落在字上。
+     第十七轮「方案二」（负责人在实时预览里选定）：字再收一档，L −.06、彩度 ×.68（L .655–.765、彩度 ≤ .12，对浮层 ≥ 4.9:1）；
+     绿的点、条、字收 L −.06、彩度 ×.70；其余的点、条和淡底不动。健康矩阵（--health-*）仍是第十六轮的上游实色 */
   --soft-mix: 12%;
   /* 深色同理：14% 时 23/25 种色悬停反而变暗，18% 全部更亮（L 高 ≥ .014），字在选中底上 ≥ 7:1 */
   --sel-mix: 18%;
   /* 第十五轮：胶囊的悬停底是本色混进淡底（capsule.css），8–9% 比淡底亮 .04 */
   --sel-into: 9%;
-  --probe-ok: #39c266;
+  --probe-ok: oklch(66.0% 0.123 150.0);
   --probe-fail: #ec5b5c;
   --probe-empty: #343a44;
   --probe-pale: var(--ink-1);
@@ -206,58 +208,58 @@
   --plat-grok-soft: color-mix(in oklab, var(--ink-1) 10%, transparent);
   --plat-command_code-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
   --plat-default-soft: color-mix(in oklab, var(--ink-1) 9%, transparent);
-  --plat-openai: #39c266;
-  --plat-openai-ink: #5ad87e;
+  --plat-openai: oklch(66.0% 0.123 150.0);
+  --plat-openai-ink: oklch(73.0% 0.119 150.1);
   --plat-anthropic: #ee7a1f;
-  --plat-anthropic-ink: #fb9048;
+  --plat-anthropic-ink: oklch(69.5% 0.105 52.0);
   --plat-gemini: #4e93f4;
-  --plat-gemini-ink: #71acff;
+  --plat-gemini-ink: oklch(67.9% 0.092 257.1);
   --plat-antigravity: #ab6aea;
-  --plat-antigravity-ink: #c08afa;
+  --plat-antigravity-ink: oklch(67.0% 0.112 304.9);
   --plat-kimi: #e45ea1;
-  --plat-kimi-ink: #f179b2;
+  --plat-kimi-ink: oklch(66.9% 0.109 352.0);
   --plat-zhipu: #727bed;
-  --plat-zhipu-ink: #8c98ff;
+  --plat-zhipu-ink: oklch(65.5% 0.102 276.9);
   --plat-deepseek: #1bbeaa;
-  --plat-deepseek-ink: #34d4bf;
+  --plat-deepseek-ink: oklch(72.6% 0.089 181.7);
   --plat-minimax: #ea5d77;
-  --plat-minimax-ink: #f9768b;
+  --plat-minimax-ink: oklch(66.5% 0.109 12.0);
   --plat-composite: #12b8d5;
-  --plat-composite-ink: #3bcdeb;
+  --plat-composite-ink: oklch(72.6% 0.085 215.0);
   --plat-opencode_go: #ecaa0b;
-  --plat-opencode_go-ink: #f9ba2b;
+  --plat-opencode_go-ink: oklch(76.6% 0.109 82.1);
   --plat-opencode_go-soft: color-mix(in oklab, #3a2800 71%, transparent);
   --plat-typesafe: #2ba4ef;
-  --plat-typesafe-ink: #58baff;
+  --plat-typesafe-ink: oklch(69.9% 0.092 242.2);
   --plat-cline: #9371ee;
-  --plat-cline-ink: #a990fc;
-  --tier-1: #39c266;
-  --tier-1-ink: #5ad87e;
+  --plat-cline-ink: oklch(66.1% 0.105 292.8);
+  --tier-1: oklch(66.0% 0.123 150.0);
+  --tier-1-ink: oklch(73.0% 0.115 150.1);
   --tier-2: #4e93f4;
-  --tier-2-ink: #71acff;
+  --tier-2-ink: oklch(67.9% 0.092 257.1);
   --tier-3: #9371ee;
-  --tier-3-ink: #a990fc;
+  --tier-3-ink: oklch(66.1% 0.105 292.8);
   --tier-3-soft: color-mix(in oklab, #a33df2 13%, transparent);
   --tier-4: #ee7a1f;
-  --tier-4-ink: #fb9048;
+  --tier-4-ink: oklch(69.5% 0.105 52.0);
   --tier-5: #ec5b5c;
-  --tier-5-ink: #f97774;
+  --tier-5-ink: oklch(66.1% 0.109 23.2);
   --cat-1: #4e93f4;
-  --cat-1-ink: #71acff;
+  --cat-1-ink: oklch(67.9% 0.092 257.1);
   --cat-2: #9371ee;
-  --cat-2-ink: #a990fc;
+  --cat-2-ink: oklch(66.1% 0.105 292.8);
   --cat-3: #ecaa0b;
-  --cat-3-ink: #f9ba2b;
+  --cat-3-ink: oklch(76.6% 0.109 82.1);
   --cat-4: #e45ea1;
-  --cat-4-ink: #f179b2;
+  --cat-4-ink: oklch(66.9% 0.109 352.0);
   --cat-5: #ee7a1f;
-  --cat-5-ink: #fb9048;
+  --cat-5-ink: oklch(69.5% 0.105 52.0);
   --cat-6: #727bed;
-  --cat-6-ink: #8c98ff;
-  --cat-7: #39c266;
-  --cat-7-ink: #5ad87e;
+  --cat-6-ink: oklch(65.5% 0.102 276.9);
+  --cat-7: oklch(66.0% 0.123 150.0);
+  --cat-7-ink: oklch(73.0% 0.115 150.1);
   --cat-8: #ec5b5c;
-  --cat-8-ink: #f97774;
+  --cat-8-ink: oklch(66.1% 0.109 23.2);
   --tier-1-soft: color-mix(in oklab, #114e01 33%, transparent);
   --tier-2-soft: color-mix(in oklab, #0973f2 13%, transparent);
   --tier-4-soft: color-mix(in oklab, #4e2100 59%, transparent);

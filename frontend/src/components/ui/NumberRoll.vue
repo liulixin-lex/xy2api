@@ -55,13 +55,25 @@ const chars = computed(() => {
   }))
 })
 
+/** Each digit's width in em of the figure's own size (px only where no size can be read). */
+const unit = ref<'em' | 'px'>('px')
 function digitStyle(d: number) {
   const w = widths.value?.[d]
-  return w ? { width: `${w}px` } : undefined
+  return w ? { width: `${+w.toFixed(4)}${unit.value}` } : undefined
 }
 
+/*
+ * Round 17: the widths are kept in em, so a band that steps its figures down when one does not fit (KpiBand fit) narrows
+ * the digits with the type. In px they kept the full size's widths: a six-cell band at 1440 drew its figures spaced
+ * out, and since they never got narrower the band stepped down to its floor and still cut them at 1024.
+ */
 function measure() {
-  if (root.value) widths.value = digitWidths(root.value)
+  if (!root.value) return
+  const px = digitWidths(root.value)
+  const size = parseFloat(getComputedStyle(root.value).fontSize)
+  const em = !!px && size > 0
+  widths.value = em ? px.map((w) => w / size) : px
+  unit.value = em ? 'em' : 'px'
 }
 
 /** Where each glyph sits now, before the change, keyed like the template. */

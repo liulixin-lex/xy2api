@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ChannelMonitor } from '@/api/admin/channelMonitor'
 import ChannelMonitorView from '@/views/admin/ChannelMonitorView.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
-import MonitorCard from '../monitor/MonitorCard.vue'
+import MonitorRow from '../monitor/MonitorRow.vue'
 
 const { listMonitors } = vi.hoisted(() => ({ listMonitors: vi.fn() }))
 vi.mock('@/utils/featureFlags', () => ({
@@ -57,25 +57,33 @@ function ramp(platform: string) {
 
 const HUE_UTILITY = /^(dark:)?(bg|text)-(emerald|orange|sky|zinc|purple|fuchsia|pink|indigo|teal|rose|amber|green|gray)-/
 
-const card = (provider: string) =>
-  mount(MonitorCard, {
+/** The admin list's provider tag as it renders (ChannelMonitorView: a .mprov with data-pf). */
+const tagFor = (provider: string) =>
+  mount(defineComponent({ template: `<span class="mprov" data-pf="${provider}">x</span>` })).get('.mprov')
+
+const row = (provider: string) =>
+  mount(MonitorRow, {
     props: {
       item: { id: 1, name: 'n', provider, group_name: '', primary_model: 'm', primary_status: 'operational', primary_latency_ms: 400, primary_ping_latency_ms: 20, availability_7d: 99.5, extra_models: [], timeline: [] },
-      window: '7d', availabilityValue: 99.5, countdownSeconds: 30,
+      availabilityValue: 99.5, countdownSeconds: 30,
     },
   })
 
 describe('monitor provider tag: the shared platform colours, as the group badge', () => {
-  it('marks a card’s provider in a block with data-pf, painted from --pf-ink / --pf-fill, no ramp of its own', () => {
-    const tag = card('antigravity').get('.mc-mark')
-    expect(tag.attributes('data-pf')).toBe('antigravity')
+  // Round 17 (the owner's layout 「A」): the user's status rows carry no provider mark (round 11's card did); the
+  // provider is the panel's heading. The platform colours stay on the admin list's tag.
+  it('paints the provider tag from --pf-ink / --pf-fill (data-pf), no ramp of its own; a status row has no mark', () => {
+    const tag = tagFor('antigravity')
     expect(tag.classes().filter((c) => HUE_UTILITY.test(c))).toEqual([])
-    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'color').at(-1)).toBe('var(--pf-ink, var(--ink-2))')
-    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'background').at(-1)).toBe('var(--pf-fill, var(--tone-neutral-fill))')
+    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'color').at(-1)).toBe('var(--pf-ink)')
+    expect(declared(tag.element, ['components/user/monitor/monitorDesk.css'], 'background').at(-1)).toBe('var(--pf-fill)')
+    const r = row('antigravity')
+    expect(r.find('[data-pf]').exists()).toBe(false)
+    expect(r.findAll('*').flatMap((w) => w.classes()).filter((c) => HUE_UTILITY.test(c))).toEqual([])
   })
 
   it('reads the same tokens as the group badge, so Antigravity is its own platform colour on both', () => {
-    const tag = card('antigravity').get('.mc-mark')
+    const tag = tagFor('antigravity')
     const badge = mount(GroupBadge, { props: { name: 'AG', platform: 'antigravity' } }).get('.group-badge')
     expect(badge.attributes('data-pf')).toBe(tag.attributes('data-pf'))
     expect(ramp('antigravity')).toBe('antigravity')

@@ -316,6 +316,9 @@ describe('user UsageView · across midnight', () => {
     vi.setSystemTime(new Date(2026, 4, 20, 23, 59, 50))
     const wrapper = mountUsageView()
     await flushPromises()
+    // Round 17: the page opens on the last 24 hours; "today" is picked
+    wrapper.findComponent(InsightRange).vm.$emit('update:model-value', 'today')
+    await flushPromises()
     expect(lastDates(query)).toEqual(['2026-05-20', '2026-05-20'])
     wrapper.findComponent({ name: 'PageBar' }).vm.$emit('update:auto-refresh', true)
     await flushPromises()

@@ -11,14 +11,14 @@
       @refresh="manualReload"
     />
 
-    <MonitorCardGrid
+    <MonitorRows
       :items="items"
       :window="currentWindow"
       :countdown-seconds="countdown"
       :loading="loading"
       :detail-cache="detailCache"
       :rates="groupRates"
-      @card-click="openDetail"
+      @open="openDetail"
     />
 
     <MonitorDetailDialog
@@ -48,7 +48,7 @@ import MonitorHero, {
   type MonitorWindow,
   type OverallStatus,
 } from '@/components/user/monitor/MonitorHero.vue'
-import MonitorCardGrid from '@/components/user/monitor/MonitorCardGrid.vue'
+import MonitorRows from '@/components/user/monitor/MonitorRows.vue'
 import MonitorDetailDialog from '@/components/user/MonitorDetailDialog.vue'
 import { DEFAULT_INTERVAL_SECONDS, STATUS_OPERATIONAL } from '@/constants/channelMonitor'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
@@ -65,30 +65,13 @@ const detailCache = reactive<Record<number, UserMonitorDetail>>({})
 const showDetail = ref(false)
 /**
  * The channel the detail is open for, by id: the detail reads it from the current list, so a refresh's new checks show
- * in it as they do on its card (review 11, G1 #3); a channel gone from the list closes it.
+ * in it as they do on its row (review 11, G1 #3); a channel gone from the list closes it.
  */
 const detailId = ref<number | null>(null)
 const detailTarget = computed(() => (detailId.value === null ? null : items.value.find((it) => it.id === detailId.value) ?? null))
 const syncedAt = ref<Date | null>(null)
 
 let abortController: AbortController | null = null
-
-/** The user's rate for each of their groups by name (their own rate where they have one): a card's rate capsule. */
-const groupRates = ref<Record<string, number> | null>(null)
-async function loadGroupRates() {
-  try {
-    const [groups, own] = await Promise.all([userGroupsAPI.getAvailable(), userGroupsAPI.getUserGroupRates()])
-    const map: Record<string, number> = {}
-    for (const g of groups ?? []) {
-      const rate = own[g.id] ?? g.rate_multiplier
-      if (typeof rate === 'number' && Number.isFinite(rate)) map[g.name] = rate
-    }
-    groupRates.value = map
-  } catch {
-    // The rate is extra: without it the cards show no rate capsule.
-    groupRates.value = null
-  }
-}
 
 const autoRefresh = useAutoRefresh({
   storageKey: 'channel-status-auto-refresh',
@@ -190,6 +173,27 @@ watch(
     else if (autoRefresh.enabled.value) autoRefresh.start()
   },
 )
+
+/**
+ * The user's rate for each of their groups by name (their own rate where they have one): a row's rate tag, shown when
+ * the channel names one of the user's groups. Round 17 keeps it on the rows (the owner's reference status page writes
+ * the rate after the name).
+ */
+const groupRates = ref<Record<string, number> | null>(null)
+async function loadGroupRates() {
+  try {
+    const [groups, own] = await Promise.all([userGroupsAPI.getAvailable(), userGroupsAPI.getUserGroupRates()])
+    const map: Record<string, number> = {}
+    for (const g of groups ?? []) {
+      const rate = own[g.id] ?? g.rate_multiplier
+      if (typeof rate === 'number' && Number.isFinite(rate)) map[g.name] = rate
+    }
+    groupRates.value = map
+  } catch {
+    // The rate is extra: without it the rows show no rate tag.
+    groupRates.value = null
+  }
+}
 
 onMounted(() => {
   void reload(false)

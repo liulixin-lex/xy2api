@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 /* Round 11 (C1): the category colours (platforms, rate bands, generic categories, probe records) are fresh and bright,
    and still read. Washes are composited over the paper the way the browser does (sRGB alpha); the browser-measured table
@@ -17,7 +18,11 @@ import { describe, expect, it } from 'vitest'
    Round 16 (the owner: dark 「太亮了，会晃眼」; port upstream sub2api's mainline colours: a -900/20 wash near the page, a
    -400 word over a -500 bar): the dark words are a pure -400-level word (L .70–.84, chroma .12–.185; 6.5:1 on the paper,
    6:1 on the wash, 5.2:1 on the chosen wash) and the mark a step deeper (L .62–.82, 4.8:1 on the paper, 4.4:1 on the sheet
-   and a hovered row, 3:1 on every row state); rounds 14–15 had a lighter mark (6:1) under glowing words (9:1). */
+   and a hovered row, 3:1 on every row state); rounds 14–15 had a lighter mark (6:1) under glowing words (9:1).
+   Round 17 (「方案二」, the owner's pick from a live preview): the dark words one notch calmer, L −.06 and chroma ×.68 (the
+   greens ×.70): L .655–.77, chroma .08–.13, 5.5:1 on the paper, 4.9:1 on the wash, 4.35:1 on the chosen wash (the hover
+   of a few violet, pink and red capsules sits under the 4.5 line, recorded as it is). Only the green marks came down
+   with them, so the other marks now sit level with their words or up to .015 lighter, no longer a step deeper. */
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
 const category = read('styles/category.css')
@@ -25,7 +30,8 @@ const light = read('styles/theme/graphite-light.css')
 const dark = read('styles/theme/graphite-dark.css')
 
 const block = (css: string, head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head)))
-const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// Round 17: the dark theme's oklch() values (「方案二」) read as the browser paints them, #rrggbb (colourValue.ts)
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], hexOf(m[2].trim())]))
 const lightTokens = tokens(block(category, ':root {'))
 const darkTokens = { ...lightTokens, ...tokens(block(category, ':root.dark {')) }
 const paper = { light: tokens(light)['--surface-base'], dark: tokens(dark)['--surface-base'] }
@@ -105,7 +111,7 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
     for (const n of NAMES) for (const s of ['', '-ink']) expect(t[n + s], n + s).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  it.each(NAMES)('%s (round 16): a mark and its words in one hue, the mark lighter in light and a step deeper in dark; the words clear on the paper, the wash and the chosen wash', (n) => {
+  it.each(NAMES)('%s (round 16; round 17 dark): a mark and its words in one hue, the mark lighter in light and level with the words or deeper in dark; the words clear on the paper, the wash and the chosen wash', (n) => {
     const mark = t[n], ink = t[`${n}-ink`]
     const wash = washOf(t[`${n}-soft`], mark, t['--soft-mix'])
     // the chosen wash: light, the mark at --sel-mix over the ground; dark (round 15), the mark mixed into the wash at --sel-into
@@ -131,21 +137,24 @@ describe.each([['light', lightTokens, paper.light, page.light], ['dark', darkTok
       expect(mL, 'mark L').toBeGreaterThanOrEqual(0.62)
       expect(mL, 'mark L').toBeLessThanOrEqual(0.82)
       expect(mC, 'mark chroma').toBeGreaterThanOrEqual(0.12)
-      expect(mL, 'mark a step deeper than the words').toBeLessThan(L)
+      // round 17: the words came down a notch, the non-green marks stayed: a mark is at most .02 lighter than its words
+      expect(mL, 'mark no lighter than the words (+.02)').toBeLessThanOrEqual(L + 0.02)
       expect(contrast(mark, bg), 'mark').toBeGreaterThanOrEqual(4.8)
       expect(contrast(mark, sheetDark), 'mark on the sheet').toBeGreaterThanOrEqual(4.4)
       expect(contrast(mark, rowsDark[0][1]), 'mark on a hovered row').toBeGreaterThanOrEqual(4.4)
       for (const [row, g] of rowsDark) expect(contrast(mark, g), `mark on ${row}`).toBeGreaterThanOrEqual(3)
-      // round 16: a pure -400-level word — neither round 15's pastel (L .82, chroma .105) nor neon
-      expect(L, 'words L').toBeGreaterThanOrEqual(0.7)
-      expect(L, 'words L').toBeLessThanOrEqual(0.84)
-      expect(C, 'words chroma').toBeGreaterThanOrEqual(0.12)
-      expect(C, 'words chroma').toBeLessThanOrEqual(0.185)
-      expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(6.5)
-      // round 15 took the floors to 6:1 on the wash and 5:1 on the chosen wash; round 16 keeps 6:1 on the wash near the
-      // page and 5.2:1 on the chosen wash
-      for (const g of washes) expect(contrast(ink, g), `words on the wash ${g}`).toBeGreaterThanOrEqual(6)
-      for (const g of chosens) expect(contrast(ink, g), `words on the chosen wash ${g}`).toBeGreaterThanOrEqual(5.2)
+      // round 16: a pure -400-level word — neither round 15's pastel (L .82, chroma .105) nor neon (L .70–.84, chroma
+      // .12–.185, 6.5:1 on the paper). Round 17: one notch calmer (L −.06, chroma ×.68): L .655–.77, chroma .08–.13, 5.5:1
+      expect(L, 'words L').toBeGreaterThanOrEqual(0.655)
+      expect(L, 'words L').toBeLessThanOrEqual(0.77)
+      expect(C, 'words chroma').toBeGreaterThanOrEqual(0.08)
+      expect(C, 'words chroma').toBeLessThanOrEqual(0.13)
+      expect(contrast(ink, bg), 'words').toBeGreaterThanOrEqual(5.5)
+      // round 15 took the floors to 6:1 on the wash and 5:1 on the chosen wash; round 16 kept 6:1 on the wash near the
+      // page and 5.2:1 on the chosen wash; round 17's calmer words read 4.9:1 on the wash (red 4.93) and 4.35:1 on the
+      // chosen wash (MiniMax 4.36, the red band 4.37, Zhipu and indigo 4.39, Kimi and pink 4.40)
+      for (const g of washes) expect(contrast(ink, g), `words on the wash ${g}`).toBeGreaterThanOrEqual(4.9)
+      for (const g of chosens) expect(contrast(ink, g), `words on the chosen wash ${g}`).toBeGreaterThanOrEqual(4.35)
       // the chosen wash is the brighter one, so the words read a little softer on it than on the wash
       for (const [i, g] of chosens.entries()) expect(contrast(ink, g), 'chosen under the wash').toBeLessThan(contrast(ink, washes[i]))
     }

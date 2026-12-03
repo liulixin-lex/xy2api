@@ -579,7 +579,6 @@ export default {
     now: 'Now',
     nextUpdateIn: 'Next update in {n}s',
     maintenancePaused: 'Maintenance · timeline paused',
-    extraModelsCount: '+ {n} models',
     relativeSecondsAgo: '{n}s ago',
     relativeMinutesAgo: '{n}m ago',
     relativeHoursAgo: '{n}h ago',
@@ -590,6 +589,15 @@ export default {
   channelStatus: {
     providerCount: '{n} channel | {n} channels',
     userRate: 'Rate',
+    // Round 17 (the owner's layout 「A」): a status row's readings, its extra models and its panel's footer
+    row: {
+      availability: 'uptime',
+      response: 'response',
+      ping: 'ping',
+      moreModels: '+{n} more',
+      ago: '{n} checks ago',
+      now: 'Now'
+    },
     loadError: 'Failed to load channel status',
     detailLoadError: 'Failed to load channel detail',
     detailTitle: 'Channel Detail',

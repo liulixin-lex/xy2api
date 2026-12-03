@@ -1057,7 +1057,9 @@ describe('admin UsageView distribution metric toggles', () => {
     expect((wrapper.vm as any).requestedModelStats).toEqual([{ model: 'B', total_tokens: 20 }])
   })
 
-  it('switches the insight metric without refetching chart data, and loads today by the hour', async () => {
+  // Round 17: the page opens on the last 24 hours, the trend by the hour over yesterday and today (whole-hour buckets,
+  // as the dashboard), the group distribution over the rolling window.
+  it('switches the insight metric without refetching chart data, and loads the last 24 hours by the hour', async () => {
     const wrapper = mount(UsageView, {
       global: {
         stubs: {
@@ -1077,16 +1079,20 @@ describe('admin UsageView distribution metric toggles', () => {
     vi.advanceTimersByTime(120)
     await flushPromises()
 
-    expect(getSnapshotV2).toHaveBeenCalledTimes(1)
-    const today = formatLocalDate(new Date())
-    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: today, end_date: today, granularity: 'hour' }))
+    expect(getSnapshotV2).toHaveBeenCalledTimes(2)
+    const now = new Date()
+    const today = formatLocalDate(now)
+    const yesterday = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_date: yesterday, end_date: today, granularity: 'hour', include_trend: true, include_group_stats: false }))
+    expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ start_time: expect.any(String), end_time: expect.any(String), include_trend: false, include_group_stats: true }))
 
     const paper = wrapper.findComponent({ name: 'UsageInsightPaper' })
+    expect(paper.props('range')).toBe('h24')
     expect(paper.props('metric')).toBe('tokens')
     paper.vm.$emit('update:metric', 'cost')
     await flushPromises()
     expect(paper.props('metric')).toBe('cost')
-    expect(getSnapshotV2).toHaveBeenCalledTimes(1)
+    expect(getSnapshotV2).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -1619,12 +1625,17 @@ describe('admin UsageView yesterday comparison', () => {
     getModelStats.mockReset().mockResolvedValue({ models: [] })
     getUsageTrend.mockReset().mockResolvedValue({ trend: [{ date: '2026-11-28 01:00', requests: 3 }] })
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    Object.keys(routeQuery).forEach((key) => delete routeQuery[key])
+  })
 
   it.each([
     ['upstream model mismatch', { upstream_model_mismatch: true }],
     ['stream', { stream: true }]
   ])('does not compare with the site\'s yesterday under a %s filter', async (_name, patch) => {
+    // Yesterday's line belongs to "today" (round 17: no longer the default range); a link on today's date opens it.
+    routeQuery.start_date = routeQuery.end_date = formatLocalDate(new Date())
     const wrapper = mountRouteFilteredUsageView()
     await flushPromises()
     const vm = wrapper.vm as any

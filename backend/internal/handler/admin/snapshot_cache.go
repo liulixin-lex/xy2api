@@ -22,7 +22,14 @@ type snapshotCache struct {
 	ttl   time.Duration
 	items map[string]snapshotCacheEntry
 	sf    singleflight.Group
+	// swept is when Set last dropped the expired entries. An entry otherwise leaves only when its own key is read
+	// again, and a rolling start_time / end_time window (the usage pages' last 24 hours) makes nearly every key new.
+	swept time.Time
 }
+
+// snapshotCacheBeforeEvict, when set (tests only), runs in Get between seeing an expired entry under the read lock and
+// taking the write lock to evict it: the window in which a concurrent Set can store a fresh entry.
+var snapshotCacheBeforeEvict func(key string)
 
 type snapshotCacheLoadResult struct {
 	Entry snapshotCacheEntry
@@ -52,8 +59,20 @@ func (c *snapshotCache) Get(key string) (snapshotCacheEntry, bool) {
 		return snapshotCacheEntry{}, false
 	}
 	if now.After(entry.ExpiresAt) {
+		if snapshotCacheBeforeEvict != nil {
+			snapshotCacheBeforeEvict(key)
+		}
+		// Re-read under the write lock: a concurrent Set may have stored a fresh entry for this key since the read
+		// above, and that one must stay (and be served).
 		c.mu.Lock()
-		delete(c.items, key)
+		current, ok := c.items[key]
+		if ok && !time.Now().After(current.ExpiresAt) {
+			c.mu.Unlock()
+			return current, true
+		}
+		if ok {
+			delete(c.items, key)
+		}
 		c.mu.Unlock()
 		return snapshotCacheEntry{}, false
 	}
@@ -74,6 +93,14 @@ func (c *snapshotCache) Set(key string, payload any) snapshotCacheEntry {
 	}
 	c.mu.Lock()
 	c.items[key] = entry
+	if now := time.Now(); now.Sub(c.swept) >= c.ttl {
+		c.swept = now
+		for k, e := range c.items {
+			if now.After(e.ExpiresAt) {
+				delete(c.items, k)
+			}
+		}
+	}
 	c.mu.Unlock()
 	return entry
 }

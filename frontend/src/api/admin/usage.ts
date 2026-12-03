@@ -146,12 +146,30 @@ export async function getStats(params: {
   period?: string
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   timezone?: string
   nocache?: number
 }): Promise<AdminUsageStatsResponse> {
   const { data } = await apiClient.get<AdminUsageStatsResponse>('/admin/usage/stats', {
     params
   })
+  return data
+}
+
+/** The RPM / TPM pair the usage pages show: requests and tokens (input + output) per minute over the last 5 minutes. */
+export interface UsageRates {
+  rpm: number
+  tpm: number
+}
+
+/**
+ * The site's RPM / TPM over the last 5 minutes (round 17 review): the dashboard stats' two figures on their own, under
+ * usage:view (an operator with the usage module but not the dashboard could not read GET /admin/dashboard/stats).
+ */
+export async function getRates(): Promise<UsageRates> {
+  const { data } = await apiClient.get<UsageRates>('/admin/usage/rates')
   return data
 }
 
@@ -227,6 +245,7 @@ export async function cancelCleanupTask(taskId: number): Promise<{ id: number; s
 export const adminUsageAPI = {
   list,
   getStats,
+  getRates,
   searchUsers,
   searchApiKeys,
   listCleanupTasks,

@@ -297,8 +297,9 @@ func (s *UsageCleanupService) validateFilters(filters UsageCleanupFilters) error
 	}
 	maxDays := s.maxRangeDays()
 	if maxDays > 0 {
-		delta := filters.EndTime.Sub(filters.StartTime)
-		if delta > time.Duration(maxDays)*24*time.Hour {
+		// Calendar days in the start's own zone (the request's), not maxDays × 24 hours: a range of maxDays whole days
+		// that takes in a 25-hour DST day is an hour longer and must still be allowed.
+		if filters.EndTime.After(filters.StartTime.AddDate(0, 0, maxDays)) {
 			return infraerrors.BadRequest("USAGE_CLEANUP_RANGE_TOO_LARGE", fmt.Sprintf("date range exceeds %d days", maxDays))
 		}
 	}

@@ -26,20 +26,24 @@ describe('round nine: no grain anywhere', () => {
 describe('round nine: one radius scale', () => {
   const core = source('styles/theme/core.css')
 
-  it('defines the scale of the task, one step smaller since round 11 C3: probe 2, tag 4, control and chip 6, structure 8, float 10, dialog 12, sheet 16', () => {
+  // Round 11 C3: probe 2, tag 4, control and chip 6, structure 8, float 10, dialog 12, sheet 16. Round 17 (「A · 略尖」,
+  // the owner's pick from a preview): one more step down — tag 3, chip 4, control 5, check 3, structure 6, float 8, tip 5,
+  // dialog 10, sheet 14, inner 4; the probe block and round things unchanged, the nest still float − 6px
+  it('defines the scale of the task, one step smaller since round 11 C3 and again in round 17: probe 2, tag 3, chip 4, control 5, structure 6, float 8, dialog 10, sheet 14', () => {
     // owner (round 11, supplement three): 「有点过于圆润了……还是要削弱一点边框的圆润，让衔接更流畅」
     expect(token(core, '--r-probe')).toBe('2px')
-    expect(token(core, '--r-tag')).toBe('4px')
-    expect(token(core, '--r-chip')).toBe('6px')
-    expect(token(core, '--r-ctl')).toBe('6px')
-    expect(token(core, '--r-check')).toBe('4px')
-    expect(token(core, '--r-struct')).toBe('8px')
-    expect(token(core, '--r-float')).toBe('10px')
-    expect(token(core, '--r-tip')).toBe('6px')
-    expect(token(core, '--r-dialog')).toBe('12px')
-    expect(token(core, '--r-sheet')).toBe('16px')
-    expect(token(core, '--r-inner')).toBe('6px')
+    expect(token(core, '--r-tag')).toBe('3px')
+    expect(token(core, '--r-chip')).toBe('4px')
+    expect(token(core, '--r-ctl')).toBe('5px')
+    expect(token(core, '--r-check')).toBe('3px')
+    expect(token(core, '--r-struct')).toBe('6px')
+    expect(token(core, '--r-float')).toBe('8px')
+    expect(token(core, '--r-tip')).toBe('5px')
+    expect(token(core, '--r-dialog')).toBe('10px')
+    expect(token(core, '--r-sheet')).toBe('14px')
+    expect(token(core, '--r-inner')).toBe('4px')
     expect(token(core, '--r-round')).toBe('999px')
+    expect(token(core, '--r-nest')).toBe('calc(var(--r-float) - 6px)')
   })
 
   it('has no full capsule for controls and labels any more: the halo shape hooks sit on the scale (round 11, C3)', () => {
@@ -54,12 +58,18 @@ describe('round nine: one radius scale', () => {
       const block = status.slice(status.indexOf(sel), status.indexOf('}', status.indexOf(sel)))
       expect(block, sel).toMatch(/border-radius: var\(--r-tag, 4px\);/)
     }
-    // Tailwind's larger steps come down with the scale: rounded-lg 6, -xl 8, -2xl 12, -3xl 16
-    expect(token(source('styles/tokens.css'), '--radius-lg')).toBe('6px')
+    // Tailwind's larger steps come down with the scale: rounded-lg 6, -xl 8, -2xl 12, -3xl 16 (round 11); round 17:
+    // rounded-sm 3, -md 4, -lg 5, -xl 6, -2xl 8, -3xl 12, the utility's rounded-sm and the design variable one value
+    const tokensCss = source('styles/tokens.css')
+    expect(token(tokensCss, '--radius-xs')).toBe('2px')
+    expect(token(tokensCss, '--radius-sm')).toBe('3px')
+    expect(token(tokensCss, '--radius-md')).toBe('4px')
+    expect(token(tokensCss, '--radius-lg')).toBe('5px')
     const tw = source('style.css')
-    expect(token(tw, '--radius-xl')).toBe('0.5rem')
-    expect(token(tw, '--radius-2xl')).toBe('0.75rem')
-    expect(token(tw, '--radius-3xl')).toBe('1rem')
+    expect(token(tw, '--radius-sm')).toBe('0.1875rem')
+    expect(token(tw, '--radius-xl')).toBe('0.375rem')
+    expect(token(tw, '--radius-2xl')).toBe('0.5rem')
+    expect(token(tw, '--radius-3xl')).toBe('0.75rem')
   })
 
   it('never reaches 24px outside the capsule', () => {

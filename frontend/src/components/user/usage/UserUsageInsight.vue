@@ -8,7 +8,7 @@
       :values="kpiValues"
       :roll="roll"
       :aria-label="t('admin.insight.kpi.metrics')"
-      columns="repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr)"
+      columns="repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1.2fr))"
       @update:model-value="emit('update:metric', $event as InsightMetric)"
       @touchstart.passive="onBandTouchStart"
       @touchend="onBandTouchEnd"
@@ -30,6 +30,21 @@
           <button type="button" class="uq-retry" data-testid="uu-stats-retry" @click="emit('retry-stats')">{{ t('admin.insight.retry') }}</button>
         </span>
         <span v-else>{{ t('admin.insight.usage.kpi.allRequests') }} <b>{{ full(stats?.total_requests, 'requests') }}</b></span>
+      </template>
+      <!-- Round 17 (owner: the usage pages get an RPM / TPM cell): the user's own last five minutes, stacked as the admin
+           page's cell (UsageInsightPaper); the range, the filters and the chart's cursor leave them as they are. -->
+      <template #cell-rate>
+        <div v-for="r in rateRows" :key="r.id" class="ux-stat" :data-stat="r.id">
+          <span class="ux-stat__k">
+            <span class="kpi__name">{{ r.label }}</span>
+            <span class="ux-stat__sub num"><span class="uu-rate__w">{{ t('admin.insight.kpi.last5') }}</span></span>
+          </span>
+          <span class="ux-stat__v t-num2 num" :data-testid="`uu-${r.id}`">
+            <template v-if="r.parts"><span class="n">{{ r.parts.num }}</span><span v-if="r.parts.post" class="u post">{{ r.parts.post }}</span></template>
+            <span v-else-if="ratesPhase === 'loading'" class="ux-none">{{ t('admin.insight.usage.kpi.loading') }}</span>
+            <span v-else class="ux-none">{{ t('admin.insight.usage.kpi.unknown') }}</span>
+          </span>
+        </div>
       </template>
     </KpiBand>
     <div class="ux-kpisub num">
@@ -56,6 +71,8 @@
           </div>
           <span class="cell-head__spacer"></span>
           <span class="ux-trend__note">
+            <!-- Round 17 review: the trend's own read failed (the distribution beside it is read on its own) -->
+            <span v-if="trendFailed" class="ux-caveat" data-testid="uu-trend-failed">{{ t('admin.insight.loadFailed') }}</span>
             <span v-if="compareSeries" class="ux-legend"><i class="ux-legend__ghost"></i>{{ t('admin.insight.read.compareLegend') }}</span>
           </span>
           <UiSegmented
@@ -104,6 +121,7 @@
           @pick="pick"
           @more="openMore"
         />
+        <div v-else-if="dist === 'group' && groupsFailed" class="empty" data-testid="uu-dist-failed"><p class="empty__t">{{ t('admin.insight.loadFailed') }}</p></div>
         <div v-else-if="!(dist === 'model' && modelsLoading)" class="empty"><p class="empty__t">{{ t('admin.insight.usage.dist.empty') }}</p></div>
         <!-- The models still loading: the flow's room held open, so the records under it stay put when they arrive -->
         <div v-else class="uu-dist-hold" aria-hidden="true" data-testid="uu-dist-hold"></div>
@@ -134,7 +152,7 @@ import { buildSlots, elapsedMinutes, hhmm, slotLabels, type DateSpan, type Gran,
 import InsightTokenParts from '@/components/admin/insight/InsightTokenParts.vue'
 import { durationSeverity } from '@/utils/latencyHealth'
 import { partChart, partValue, type TokenPart } from '@/components/admin/insight/tokenParts'
-import { METRICS, METRIC_ORDER, axisFormat, compact, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
+import { METRICS, METRIC_ORDER, axisFormat, compact, compactHero, durationParts, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 
 type Dist = 'model' | 'group' | 'endpoint'
 interface DistItem { id: string; name: string; requests: number; total_tokens: number; actual_cost: number; cost: number; act: FlowRow['act']; kind: Dist; groupId?: number }
@@ -159,6 +177,12 @@ const props = defineProps<{
   /** How the next data arrives: 'grow' on entry, 'morph' after a user change, 'none' on polling */
   mode: MorphMode
   roll?: boolean
+  /** Round 17: the user's own RPM / TPM over the last five minutes (GET /usage/rates), and where their read stands */
+  rates?: { rpm: number | null; tpm: number | null } | null
+  ratesPhase?: 'loading' | 'loaded' | 'failed'
+  /** The trend's read failed; the groups' read failed (round 17 review: each panel says so on its own) */
+  trendFailed?: boolean
+  groupsFailed?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -204,8 +228,18 @@ const cells = computed<KpiCellDef[]>(() => [
   { id: 'requests', label: t('admin.insight.metric.requests'), metric: 'request', numberKind: 'requests' },
   { id: 'tokens', label: t('admin.insight.metric.tokens'), metric: 'token', numberKind: 'tokens' },
   { id: 'cost', label: t('admin.insight.metric.actual'), metric: 'cost', numberKind: 'money' },
-  { id: 'dur', label: t('admin.insight.usage.kpi.avgDur'), role: 'static', key: false, format: durationHero }
+  { id: 'dur', label: t('admin.insight.usage.kpi.avgDur'), role: 'static', key: false, format: durationHero },
+  // Round 17: 请求 · Token · 实扣 · 平均耗时 · RPM / TPM
+  { id: 'rate', label: `${t('admin.insight.kpi.rpm')} / ${t('admin.insight.kpi.tpm')}`, role: 'static', key: false }
 ])
+/** The RPM / TPM cell's two rows: RPM in full (412), TPM short (5.83M); none while unknown. */
+const rateRows = computed(() => {
+  const r = props.rates
+  return [
+    { id: 'rpm', label: t('admin.insight.kpi.rpm'), parts: r && known(r.rpm) ? { num: full(r.rpm, 'requests'), post: '' } : null },
+    { id: 'tpm', label: t('admin.insight.kpi.tpm'), parts: r && known(r.tpm) ? compactHero(r.tpm, 'tokens') : null }
+  ]
+})
 /** The average duration as a hero figure: 10.8 s, 842 ms; no requests reads "—". */
 function durationHero(v: number | null | undefined): HeroParts {
   if (!known(v)) return { pre: '', num: '—', post: '', empty: true }
@@ -346,9 +380,10 @@ const readRow = computed(() => (readIdx.value >= 0 ? (view.value.live[readIdx.va
 const readRunning = computed(() => readIdx.value === view.value.limit && view.value.partial)
 const readCompare = computed(() => (readIdx.value >= 0 ? (compareRows.value?.[readIdx.value] ?? null) : null))
 const readMinutes = computed(() => elapsedMinutes(view.value, readIdx.value, props.now))
+// The last 24 hours read by the hour only: by day they would be two calendar days (as on the dashboard).
 const granOptions = computed(() => [
   { value: 'hour' as Gran, label: t('admin.insight.gran.hour') },
-  { value: 'day' as Gran, label: t('admin.insight.gran.day') }
+  { value: 'day' as Gran, label: t('admin.insight.gran.day'), disabled: props.range === 'h24' }
 ])
 
 /* ---------------- distribution ---------------- */

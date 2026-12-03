@@ -59,6 +59,9 @@ type UsageLogRepository interface {
 	GetBatchUserUsageStats(ctx context.Context, userIDs []int64, startTime, endTime time.Time) (map[int64]*usagestats.BatchUserUsageStats, error)
 	GetBatchAPIKeyUsageStats(ctx context.Context, apiKeyIDs []int64, startTime, endTime time.Time) (map[int64]*usagestats.BatchAPIKeyUsageStats, error)
 
+	// GetRecentRates: the last 5 minutes' RPM / TPM, site-wide for userID 0, else that user's own.
+	GetRecentRates(ctx context.Context, userID int64) (*usagestats.UsageRates, error)
+
 	// User dashboard stats
 	GetUserDashboardStats(ctx context.Context, userID int64) (*usagestats.UserDashboardStats, error)
 	GetAPIKeyDashboardStats(ctx context.Context, apiKeyID int64) (*usagestats.UserDashboardStats, error)

@@ -4,6 +4,7 @@
  */
 import { formatCompactMoney, formatCompactRequests, formatCompactTokens } from '@/utils/compactNumber'
 import type { KpiMetric } from '@/components/ui/types'
+import type { HeroParts } from '@/components/ui/heroNumber'
 
 export type InsightMetric = 'requests' | 'tokens' | 'cost'
 export type FigureKind = 'requests' | 'tokens' | 'money'
@@ -38,6 +39,16 @@ export function compact(v: number | null | undefined, kind: FigureKind): string 
   if (kind === 'money') return formatCompactMoney(v)
   if (kind === 'tokens') return formatCompactTokens(v)
   return formatCompactRequests(v)
+}
+
+/**
+ * Round 17: a short-form figure as a hero number's parts ("5.83M" → "5.83" + "M"), for the RPM / TPM readings: three
+ * significant digits, where the range totals' heroes keep four (heroNumber.ts).
+ */
+export function compactHero(v: number | null | undefined, kind: Exclude<FigureKind, 'money'>): HeroParts {
+  if (!known(v)) return { pre: '', num: NO_VALUE, post: '', empty: true }
+  const [, num, unit] = /^(.*?)([KMBT]?)$/.exec(compact(v, kind)) ?? ['', compact(v, kind), '']
+  return { pre: '', num, post: unit }
 }
 
 /** Full form for read-outs: thousands separators; money to the cent ($1,234.56). */

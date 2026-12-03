@@ -77,10 +77,11 @@ export default {
         ratioNotProbed: '未探测',
         ratioProbe: '重新探测（只更新这一格）',
         todayRequests: '请求',
-        todayRequestsHead: '今日请求',
         todayTokens: 'Token',
         todayCost: '账号计费',
         todayUserCost: '用户扣费',
+        // Round 17 (#6): the names each row writes before its values ("请求 8,276 · 计费 $0.53"); the tip has the whole ones.
+        todayShort: { requests: '请求', tokens: 'Token', cost: '计费', userCost: '扣费' },
         createShort: '添加',
         searchPlaceholder: '名称、备注或 ID',
         filterLabels: { platform: '平台', status: '状态', group: '分组', quality: '质量状态', type: '类型', privacy: '隐私模式', iq: 'IQ', category: '分类' },

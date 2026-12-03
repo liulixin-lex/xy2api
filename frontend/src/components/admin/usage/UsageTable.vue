@@ -148,23 +148,27 @@
 
         <!-- 两行“入站: … / 上游: …”（上游只有管理端有）。Round 11 D1: where the two are the same path (most rows), the path
              once under a label naming both, not the same path twice. -->
-        <!-- Round 14 (column widths by measure): the endpoints' 90th percentile is about 220px, so the column stops at 240px and
-             a rarer, longer path wraps inside it (the cell says it wraps: a table cell is nowrap, and before, a path longer
-             than the cap ran over the next column). -->
+        <!-- Round 14 (column widths by measure): the endpoints' 90th percentile is about 220px, so the column stopped at 240px
+             and a rarer, longer path wrapped inside it (the cell says it wraps: a table cell is nowrap, and before, a path
+             longer than the cap ran over the next column). Round 17 raises the cap to 320px. -->
+        <!-- Round 17 (owner: "入\n站:" and "streamGenerateCo\nntent"): each line is a label | path grid. The label never
+             wraps or shrinks; the path breaks only after "/" or ":" (endpointParts), its next line hangs under the path,
+             not the label; the cap fits production's longest common path "入站: /v1beta/models:streamGenerateContent" on
+             one line (.ut-ep below). -->
         <template #cell-endpoint="{ row }">
-          <div class="max-w-[240px] space-y-1 whitespace-normal text-xs" data-testid="usage-endpoint">
-            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="tx-2 wrap-anywhere">
-              <span class="tx-4">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
-              <span class="ml-1">{{ row.inbound_endpoint?.trim() }}</span>
+          <div class="ut-ep text-xs" data-testid="usage-endpoint">
+            <div v-if="showUpstreamEndpoint && sameEndpoint(row)" class="ut-ep__line tx-2">
+              <span class="ut-ep__k tx-4">{{ word('usage.inbound') }} / {{ word('usage.upstream') }}:</span>
+              <span class="ut-ep__v"><template v-for="(part, i) in endpointParts(row.inbound_endpoint)" :key="i"><wbr v-if="i > 0" /><span class="ut-ep__p">{{ part }}</span></template></span>
             </div>
             <template v-else>
-            <div class="tx-2 wrap-anywhere">
-              <span class="tx-4">{{ word('usage.inbound') }}:</span>
-              <span class="ml-1">{{ row.inbound_endpoint?.trim() || '—' }}</span>
+            <div class="ut-ep__line tx-2">
+              <span class="ut-ep__k tx-4">{{ word('usage.inbound') }}:</span>
+              <span class="ut-ep__v"><template v-for="(part, i) in endpointParts(row.inbound_endpoint)" :key="i"><wbr v-if="i > 0" /><span class="ut-ep__p">{{ part }}</span></template></span>
             </div>
-            <div v-if="showUpstreamEndpoint" class="tx-2 wrap-anywhere">
-              <span class="tx-4">{{ word('usage.upstream') }}:</span>
-              <span class="ml-1">{{ row.upstream_endpoint?.trim() || '—' }}</span>
+            <div v-if="showUpstreamEndpoint" class="ut-ep__line tx-2">
+              <span class="ut-ep__k tx-4">{{ word('usage.upstream') }}:</span>
+              <span class="ut-ep__v"><template v-for="(part, i) in endpointParts(row.upstream_endpoint)" :key="i"><wbr v-if="i > 0" /><span class="ut-ep__p">{{ part }}</span></template></span>
             </div>
             </template>
           </div>
@@ -685,6 +689,18 @@ function sameEndpoint(row: AdminUsageLog): boolean {
   const inbound = row.inbound_endpoint?.trim()
   return !!inbound && inbound === row.upstream_endpoint?.trim()
 }
+/**
+ * Round 17: an endpoint path in the pieces it may break between, each ending in "/" or ":" (the cell puts a <wbr>
+ * between them): "/v1beta/models:streamGenerateContent" → "/v1beta/", "models:", "streamGenerateContent". The leading
+ * "/" stays on its first piece, so a line never ends in a lone slash. An unknown path is "—".
+ */
+function endpointParts(path: string | null | undefined): string[] {
+  const p = path?.trim()
+  if (!p) return ['—']
+  const parts = p.split(/(?<=[/:])/)
+  if (parts.length > 1 && parts[0] === '/') parts.splice(0, 2, `/${parts[1]}`)
+  return parts
+}
 const showFallbackOrigin = computed(() => props.showFallbackOrigin)
 const ipGeoBatchLoading = ref(false)
 /** An e-mail in the narrow frozen column breaks before its "@" first ("name" over "@domain"), not mid-word. */
@@ -868,6 +884,35 @@ watch(
 }
 .ut-group .group-badge__label {
   flex: none;
+}
+/* Round 17: the endpoint cell. One grid for its lines (each line `display: contents`), so the label column is as wide
+   as its longest label and the paths start together; a path's next line hangs under the path. The label is nowrap and
+   never shrinks; the path breaks only at its <wbr>s (after "/" or ":"), and only a single piece wider than the whole
+   column breaks inside (break-word, never `anywhere`, which would let the column shrink to a character). 320px holds
+   "入站: /v1beta/models:streamGenerateContent" (278px measured at the table's 13px, 1920 and 1440), "Inbound: …"
+   (299px) and "入站 / 上游: …" (315px) on one line. */
+.ut-ep {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: 4px;
+  max-width: 320px;
+  min-width: min-content;
+  white-space: normal;
+}
+.ut-ep__line {
+  display: contents;
+}
+.ut-ep__k {
+  white-space: nowrap;
+}
+.ut-ep__v {
+  min-width: 0;
+}
+/* Review (round 17): each piece between the delimiters is one unbreakable run, so a line breaks only at the <wbr>s —
+   never at a hyphen inside a piece ("…-regional-|stream-…"). The cell grows past its 320px only when one piece alone is
+   longer than that (min-width: min-content on .ut-ep wins over its max-width). */
+.ut-ep__p {
+  white-space: nowrap;
 }
 /* The keyboard's detail button on a mouse-first desktop (review item 16): it lies over the time cell, takes no room
    and no clicks (a row click is the mouse's way in), and when focused rings the time it opens, covering nothing. */

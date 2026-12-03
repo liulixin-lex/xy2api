@@ -1,14 +1,15 @@
 <template>
-  <span class="mc-tl">
-    <span class="mc-tl__head">
+  <span class="mc-tl" :class="{ 'mc-tl--bare': bare }">
+    <span v-if="!bare" class="mc-tl__head">
       <span>{{ t('monitorCommon.history60pts', { n: recorded }) }}<template v-if="note"><span class="ld-sep">·</span>{{ note }}</template></span>
       <span class="mc-tl__next">{{ t('monitorCommon.nextUpdateIn', { n: countdownSeconds }) }}</span>
     </span>
     <span v-if="maintenance" class="mc-tl__maint">{{ t('monitorCommon.maintenancePaused') }}</span>
-    <!-- The last checks, oldest on the left: one block each, its state twice over, in its colour and its height (ok
-         full, slow three fifths, failed a third; a slot not yet checked a very pale full block). Every strip shows all
-         the checks (the API's 60), the blocks narrowing to fit. One stop for the keyboard: ←/→ (Home, End) walk the
-         checks; a hover, a tap or the walk reads the one under it (time, state, latency) in the shared tip card. -->
+    <!-- The last checks, oldest on the left: one block each in its state's colour, all the same height (round 17, the
+         owner's layout 「A」: the height no longer repeats the state); a slot not yet checked is a very pale block.
+         Every strip shows all the checks (the API's 60), the blocks narrowing to fit. One stop for the keyboard: ←/→
+         (Home, End) walk the checks; a hover, a tap or the walk reads the one under it (time, state, latency) in the
+         shared tip card. -->
     <span
       v-else
       ref="strip"
@@ -18,7 +19,7 @@
       :style="{ '--n': shown }"
       role="slider"
       tabindex="0"
-      :aria-label="t('monitorCommon.history60pts', { n: recorded })"
+      :aria-label="stripLabel"
       aria-orientation="horizontal"
       :aria-valuemin="1"
       :aria-valuemax="shown"
@@ -41,8 +42,9 @@
         :data-state="bar.band"
       ></span>
     </span>
-    <!-- The strip's two ends, as in the reference: the oldest shown on the left, now on the right. -->
-    <span v-if="!maintenance" class="mc-tl__ends" aria-hidden="true"><span>{{ t('monitorCommon.past') }}</span><span>{{ t('monitorCommon.now') }}</span></span>
+    <!-- The strip's two ends, as in the reference: the oldest shown on the left, now on the right (a bare strip's
+         panel writes them once under its last row). -->
+    <span v-if="!maintenance && !bare" class="mc-tl__ends" aria-hidden="true"><span>{{ t('monitorCommon.past') }}</span><span>{{ t('monitorCommon.now') }}</span></span>
   </span>
 </template>
 
@@ -53,7 +55,7 @@ import type { MonitorTimelinePoint } from '@/api/channelMonitor'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 import { MONITOR_FILL, monitorBand, type MonitorBand } from '@/components/admin/monitor/monitorStatus'
 import { vTip, showTipNow, type TipCard, type TipTone } from '@/utils/tip'
-import { monitorStrip, type StripBar } from './monitorStrip'
+import { monitorStrip, STRIP_LENGTH, type StripBar } from './monitorStrip'
 
 const props = withDefaults(defineProps<{
   buckets?: MonitorTimelinePoint[]
@@ -63,11 +65,17 @@ const props = withDefaults(defineProps<{
   maintenance?: boolean
   /** A short word after the count (the extra models). */
   note?: string
+  /** Only the blocks, no count, countdown or ends (round 17: a status row; its panel's footer names the ends). */
+  bare?: boolean
+  /** Whose checks these are, before the strip's name for assistive tech (a status row: the channel's name). */
+  label?: string
 }>(), {
   buckets: () => [],
-  length: 60,
+  length: STRIP_LENGTH,
   maintenance: false,
   note: '',
+  bare: false,
+  label: '',
 })
 
 const { t, locale } = useI18n()
@@ -85,6 +93,11 @@ const bars = computed<(StripBar & { fill: string })[]>(() =>
 )
 /** How many real checks the strip shows (the title's count: a channel newer than the strip has fewer than its slots). */
 const recorded = computed(() => bars.value.reduce((n, b) => n + (b.point ? 1 : 0), 0))
+/** The strip's name for assistive tech: the count, after the channel's name when a row gives it. */
+const stripLabel = computed(() => {
+  const count = t('monitorCommon.history60pts', { n: recorded.value })
+  return props.label ? `${props.label} · ${count}` : count
+})
 /** The first real check (the slots before it are not yet checked). */
 const firstReal = computed(() => bars.value.findIndex((b) => b.point))
 

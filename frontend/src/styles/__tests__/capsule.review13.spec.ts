@@ -15,6 +15,10 @@
 // capsule is upstream's wash close to the page (-900/20) with a -400-level word, 6.5:1 on the paper, 6:1 on the wash, 5.2:1
 // on the hover wash; a group's rate sits in upstream's lighter pocket (the capsule's own mark at 12% over the wash), and
 // the unknown scheduling dot is --ink-3 in both themes.
+// Round 17 (「方案二」, the owner's pick from a live preview): the dark words one notch calmer (L −.06, chroma ×.68; the
+// greens ×.70) on the same washes and pocket: 5.5:1 on the paper, 4.9:1 on the wash, 4.35:1 on the hover wash; a group's
+// rate in the pocket 4.3:1 on the paper, 4.1:1 on a hovered row and 3.8:1 on a ticked one (Zhipu at worst) — under the
+// 4.5 line, recorded as measured and reported as open (round 16: 5 / 5 / 4.5).
 // Read with the app's real CSS in both themes; words measured on the wash composited over the paper and the page ground.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -83,7 +87,8 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   /** The floors for a capsule's words: light, upstream's -600 step (a gold word is the lightest, ≈ 3.5:1 on the paper,
    *  ≈ 3:1 on its wash); dark (round 16), upstream's -400-level word on a wash near the page: 6.5:1 on the paper, 6:1 on
    *  the wash, 5.2:1 on the hover wash (round 15: glowing words, 9:1 on the paper, 6:1 and 5:1) */
-  const FLOOR = theme === 'light' ? { paper: 3.3, wash: 2.8, hover: 2.8 } : { paper: 6.5, wash: 6, hover: 5.2 }
+  // round 17 (dark): 5.5:1 on the paper, 4.9:1 on the wash, 4.35:1 on the hover wash (Zhipu 5.56 / 4.94 / 4.39)
+  const FLOOR = theme === 'light' ? { paper: 3.3, wash: 2.8, hover: 2.8 } : { paper: 5.5, wash: 4.9, hover: 4.35 }
 
   it('keeps the line tokens at 14% of the hue and the neutral one at 8% / 10% of the ink, for the borders that still borrow them (round 15: not the capsules)', async () => {
     const [plain, pf] = host('<span class="capsule">x</span><span class="capsule" data-pf="openai">y</span>')
@@ -175,9 +180,10 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       expectNoRing(els[i], what)
       // in dark the pill's tint differs from the banner's faint wash (in light the pills read the status washes), except
       // the warning: round 16 made the yellow banner the yellow pill wash itself; the words 6:1 on it in dark (round 16
-      // too), 3.3:1 in light (the amber-gold warning word 3:1, as on every yellow wash)
+      // too; round 17's calmer words 4.9:1, the red 4.94), 3.3:1 in light (the amber-gold warning word 3:1, as on every
+      // yellow wash)
       if (theme === 'dark') expect(sameColor(fill(els[i]), token(`--${tone}-soft`)), `${what}: ${tone === 'warn' ? 'the' : 'not the'} banner wash`).toBe(tone === 'warn')
-      for (const ground of grounds()) expect(contrast(textColor(els[i]), over(fill(els[i]), ground)), `${what} on its wash`).toBeGreaterThanOrEqual(theme === 'dark' ? 6 : tone === 'warn' ? 3 : 3.3)
+      for (const ground of grounds()) expect(contrast(textColor(els[i]), over(fill(els[i]), ground)), `${what} on its wash`).toBeGreaterThanOrEqual(theme === 'dark' ? 4.9 : tone === 'warn' ? 3 : 3.3)
     }
   })
 
@@ -191,21 +197,24 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   })
 
   // Round 15: the group and alias pills, the IQ pills, the monitor's platform and rate tags, a plan's platform tag and the
-  // platform-type badge drop their hairline too
-  it('draws the IQ pills (ok, warn, err), the monitor\'s platform and rate tags, a plan\'s platform and the platform-type badge as a wash and a word, no ring', async () => {
+  // platform-type badge drop their hairline too. Round 17 (#8): the IQ check drops its capsule altogether — a state word in
+  // its status ink and the model in the second ink, no wash, ring or dot (the inks: AccountIQCell.spec.ts).
+  it('draws the IQ lines with no capsule, and the monitor\'s platform and rate tags, a plan\'s platform and the platform-type badge as a wash and a word, no ring', async () => {
     const target = (model: string, verdict: IQTargetSummary['verdict'], state: IQTargetSummary['state'] = 'idle'): IQTargetSummary =>
       ({ model, enabled: true, verdict, state, gate_active: false, verdict_at: null, last_run_at: null, next_run_at: null })
     const iq = [
       mount(AccountIQCell, { props: { account: { id: 1, name: 'a', platform: 'openai', iq_targets: [target('gpt-6-astra', 'smart'), target('gpt-6.1-sol', 'degraded')], extra: {} } as never }, attachTo: document.body }),
       mount(AccountIQCell, { props: { account: { id: 2, name: 'b', platform: 'openai', iq_targets: [target('gpt-6-astra', 'smart', 'queued')], extra: {} } as never }, attachTo: document.body })
     ]
-    const [prov, rate] = host('<span class="mprov" data-pf="openai">OpenAI</span><span class="mc-rate" data-tier="2">0.5x</span>')
+    // Round 17: the status rows replaced the cards; the user's rate tag is kept on a row as .mr-rate
+    const [prov, rate] = host('<span class="mprov" data-pf="openai">OpenAI</span><span class="mr-rate" data-tier="2">0.5x</span>')
     await paint({ files: ['components/user/monitor/monitorDesk.css'], sfc: [['components/admin/account/table/AccountIQCell.vue', AccountIQCell]] })
-    const pills = iq.flatMap((w) => w.findAll('.iq-pill').map((p) => p.element as HTMLElement))
-    expect(pills.map((p) => p.dataset.tone)).toEqual(['ok', 'err', 'warn'])
-    for (const pill of pills) {
-      expectNoRing(pill, `IQ ${pill.dataset.tone}`)
-      expect(sameColor(fill(pill), token(`--tone-${pill.dataset.tone}-fill`)), `IQ ${pill.dataset.tone} wash`).toBe(true)
+    expect(iq.flatMap((w) => w.findAll('.iq-pill'))).toHaveLength(0)
+    const lines = iq.flatMap((w) => w.findAll('.iq__line').map((p) => p.element as HTMLElement))
+    expect(lines.map((line) => line.dataset.state)).toEqual(['smart', 'degraded', 'checking'])
+    for (const line of lines) {
+      expectNoRing(line, `IQ ${line.dataset.state}`)
+      expect(fill(line)[3], `IQ ${line.dataset.state}: no wash`).toBe(0)
     }
     expectNoRing(prov, 'the monitor\'s platform tag')
     expect(sameColor(fill(prov), token('--plat-openai-soft')), 'the monitor\'s platform tag wash').toBe(true)
@@ -228,7 +237,8 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
   // the rate at 4.3:1 on the clearer wash, so the window was a shade (the near-black #05080d at 24%), the rate 7:1 or more.
   // Round 16: the dark wash sits near the page (L ≈ .255), so the window is upstream's lighter pocket again — the
   // capsule's own mark at 10% over the wash, L .29–.35 over the paper, lighter than the wash, no edge — and the rate
-  // reads 5:1 or more on the paper and the page.
+  // reads 5:1 or more on the paper and the page. Round 17: the calmer words read 4.3:1 or more there (Zhipu 4.34 on the
+  // paper, 4.63 on the page).
   it('writes a group’s rate in the capsule’s own ink on a shade of the capsule’s wash, readable inside every platform’s capsule', async () => {
     setActivePinia(createPinia())
     const rates = [0.01, 0.2, 1, 1.2, 1.5]
@@ -263,7 +273,7 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
             expect(okL(window), `${badge.dataset.pf} window L over the paper`).toBeLessThanOrEqual(0.35)
           }
         }
-        expect(contrast(textColor(label), window), `${badge.dataset.pf} ${label.textContent}`).toBeGreaterThanOrEqual(theme === 'dark' ? 5 : i === 0 ? 3.3 : 3.1)
+        expect(contrast(textColor(label), window), `${badge.dataset.pf} ${label.textContent}`).toBeGreaterThanOrEqual(theme === 'dark' ? 4.3 : i === 0 ? 3.3 : 3.1)
       }
       w.unmount()
     }
@@ -296,7 +306,9 @@ describe.each<Theme>(['light', 'dark'])('capsules with the real CSS (%s)', (them
       expect(sameColor(textColor(own), token('--cap-ink', badge)), 'own rate in the capsule’s ink').toBe(true)
       for (const [name, ground] of rowGrounds()) {
         const window = over(fill(label), over(fill(badge), ground))
-        const floor = theme === 'dark' ? (/selected/.test(name) ? 4.5 : 5) : name === '--surface-base' ? 3.3 : 3.1
+        // dark: round 16 5:1 (4.5:1 on a ticked row); round 17's calmer words 4.1:1 (hovered row 4.12) and 3.8:1 on a
+        // ticked row (3.80 ticked under the pointer, Zhipu)
+        const floor = theme === 'dark' ? (/selected/.test(name) ? 3.8 : 4.1) : name === '--surface-base' ? 3.3 : 3.1
         expect(contrast(textColor(was), window), `${badge.dataset.pf} struck ${was.textContent} on ${name}`).toBeGreaterThanOrEqual(floor)
         expect(contrast(textColor(own), window), `${badge.dataset.pf} own ${own.textContent} on ${name}`).toBeGreaterThanOrEqual(floor)
       }

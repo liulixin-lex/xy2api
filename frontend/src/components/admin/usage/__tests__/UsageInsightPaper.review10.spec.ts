@@ -61,7 +61,10 @@ describe('UsageInsightPaper, round 10', () => {
     expect(w.text()).not.toContain('admin.insight.usage.kpi.today')
   })
 
-  it.each<Theme>(['light', 'dark'])('%s: cache read in the cache colour, output in the token colour, both readable on the paper (round 14: 3.3:1 light, 7:1 dark)', async (theme) => {
+  // Round 17 (「方案二」): dark's words one notch calmer (L −.06, chroma ×.68; the token green ×.70). Review: measured on
+  // the selected cell's own opaque paper (#111722) as well as the old measured backdrop — the cache blue is 6.22:1
+  // there — so the dark floor is 6:1 (round 14 asked 7:1, round 16 6.5:1 on the darker backdrop only)
+  it.each<Theme>(['light', 'dark'])('%s: cache read in the cache colour, output in the token colour, both readable on the paper (round 14: 3.3:1 light; round 17: 6:1 dark on the cell\'s own paper)', async (theme) => {
     setTheme(theme)
     const w = mountPaper({ metric: 'tokens' })
     const remove = await applyAppStyles({ files: ['components/admin/usage/usage.css'] })
@@ -69,8 +72,10 @@ describe('UsageInsightPaper, round 10', () => {
     const out = textColor(w.get('[data-kpi="tokens"] b[data-c="token"]').element)
     expect(sameColor(cache, token('--m-cache-ink'))).toBe(true)
     expect(sameColor(out, token('--m-token-ink'))).toBe(true)
+    const cellPaper: typeof MEASURED_PAPER.dark = [17, 23, 34, 1]
     for (const c of [cache, out]) {
-      expect(contrast(c, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 7)
+      expect(contrast(c, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 6)
+      if (theme === 'dark') expect(contrast(c, cellPaper)).toBeGreaterThanOrEqual(6)
       if (theme === 'light') expect(contrast(c, MEASURED_PAPER[theme])).toBeLessThanOrEqual(5.2)
     }
     remove()

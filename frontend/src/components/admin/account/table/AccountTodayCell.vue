@@ -7,10 +7,10 @@
     data-test="account-today"
     @click="known && showTipNow($event.currentTarget)"
   >
-    <span v-for="(pair, row) in pairs" :key="row" class="today__row" :data-row="row ? 'amounts' : 'counts'">
-      <template v-for="line in pair" :key="line.key">
-        <span class="sr-only" :data-label="line.key">{{ line.label }}</span>
-        <span class="today__v num" :class="{ 'today__v--na': line.text === NO_VALUE, 'today__v--zero': line.zero }" :data-key="line.key">{{ line.text }}</span>
+    <span v-for="(pair, row) in pairs" :key="row" class="today__row" :data-row="row ? 'tokens' : 'requests'">
+      <template v-for="(line, index) in pair" :key="line.key">
+        <i v-if="index" class="today__sep" aria-hidden="true">·</i>
+        <span class="today__pair" :data-key="line.key"><span class="today__k">{{ line.short }}</span> <span class="today__v num" :class="{ 'today__v--na': line.text === NO_VALUE, 'today__v--zero': line.zero }" :data-key="line.key">{{ line.text }}</span></span>
       </template>
     </span>
   </div>
@@ -18,16 +18,20 @@
 
 <script setup lang="ts">
 /**
- * Today's stats (spec 7a, 7b; round 10): two lines of two values, requests and tokens over the account cost and the
- * user charge, each right-aligned at a fixed place under its name in the column's two-line header (the names are read
- * out to screen readers here). Each value takes its metric's or amount's ink: requests sky, tokens green, the account
- * cost orange, the charge the paid green; a zero reads faint, so the accounts at work stand out. Counts are compact
- * (three significant digits); amounts are exact, two decimals with thousands separators (mobile list plan:
- * "$1,234.56", not "$1.23K").
+ * Today's stats (spec 7a, 7b; round 17, #6): one column, two left-aligned lines, each two named values with a "·"
+ * between them — requests and the account cost, then tokens and the user charge:
+ *
+ *   请求 8,276  ·  计费 $0.53
+ *   Token 951M  ·  扣费 $74.63
+ *
+ * No colour (round 10 had one ink per metric and amount): the short names in the third ink, the values in the first
+ * ink on both lines, the "·" in the faint ink; a zero value reads in the third ink, so the accounts at work stand out,
+ * and a value not yet in is a faint "—" (7d-6), not 0. Counts are compact (three significant digits); amounts are exact,
+ * two decimals with thousands separators (mobile list plan: "$1,234.56", not "$1.23K").
  *
  * The whole cell has one tip card (12.7), on hover, on a tap or click (touch has no hover) and on keyboard focus: every
- * label whole and every value exact. It never depends on measuring what is cut (Astra second re-review #3). Before the
- * stats are in, every line reads a light "—", not 0 (7d-6), and there is nothing to show.
+ * name whole and every value exact. It never depends on measuring what is cut (Astra second re-review #3). Before the
+ * stats are in there is nothing to show.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -48,28 +52,34 @@ const isZeroMoney = (value: number | null | undefined) => value != null && Math.
 /** A value the formatters write as a number (not "—"). */
 const isKnown = (value: number | null | undefined) => typeof value === 'number' && Number.isFinite(value)
 const { t } = useI18n()
-/** The four names, written once for every row (round 10, T9). */
-const labels = useSharedTexts(['admin.accounts.table.todayRequests', 'admin.accounts.table.todayTokens', 'admin.accounts.table.todayCost', 'admin.accounts.table.todayUserCost'])
+/** The four names in the tip, whole, and their short forms in the cell, written once for every row (round 10, T9). */
+const labels = useSharedTexts([
+  'admin.accounts.table.todayRequests', 'admin.accounts.table.todayTokens', 'admin.accounts.table.todayCost', 'admin.accounts.table.todayUserCost',
+  'admin.accounts.table.todayShort.requests', 'admin.accounts.table.todayShort.tokens', 'admin.accounts.table.todayShort.cost', 'admin.accounts.table.todayShort.userCost'
+])
 
-/** What the cell shows (round 10, T9: the exact counts are the tip's, written when it shows). */
+/** What the cell shows, in the tip's order (round 10, T9: the exact counts are the tip's, written when it shows). */
 const lines = computed(() => {
   const s = props.stats
-  const [requests, tokens, cost, userCost] = labels()
+  const [requests, tokens, cost, userCost, requestsShort, tokensShort, costShort, userCostShort] = labels()
   return [
-    { key: 'requests', label: requests, text: formatCompactRequests(s?.requests), zero: s?.requests === 0 },
-    { key: 'tokens', label: tokens, text: formatCompactTokens(s?.tokens), zero: s?.tokens === 0 },
-    { key: 'cost', label: cost, text: formatExactMoney(s?.cost), zero: isZeroMoney(s?.cost) },
-    { key: 'user_cost', label: userCost, text: formatExactMoney(s?.user_cost), zero: isZeroMoney(s?.user_cost) }
+    { key: 'requests', label: requests, short: requestsShort, text: formatCompactRequests(s?.requests), zero: s?.requests === 0 },
+    { key: 'tokens', label: tokens, short: tokensShort, text: formatCompactTokens(s?.tokens), zero: s?.tokens === 0 },
+    { key: 'cost', label: cost, short: costShort, text: formatExactMoney(s?.cost), zero: isZeroMoney(s?.cost) },
+    { key: 'user_cost', label: userCost, short: userCostShort, text: formatExactMoney(s?.user_cost), zero: isZeroMoney(s?.user_cost) }
   ]
 })
-/** The two lines: requests and tokens, then the account cost and the user charge. */
-const pairs = computed(() => [lines.value.slice(0, 2), lines.value.slice(2)])
+/** The two lines (round 17): requests · account cost, then tokens · user charge. */
+const pairs = computed(() => {
+  const [requests, tokens, cost, userCost] = lines.value
+  return [[requests, cost], [tokens, userCost]]
+})
 /** Stats are in: there is something to show whole. */
 const known = computed(() => {
   const s = props.stats
   return isKnown(s?.requests) || isKnown(s?.tokens) || isKnown(s?.cost) || isKnown(s?.user_cost)
 })
-/** Every label whole, every value exact (the amounts are exact in the cell already); nothing before the stats are in. */
+/** Every name whole, every value exact (the amounts are exact in the cell already); nothing before the stats are in. */
 function tipCard(): TipCard | '' {
   if (!known.value) return ''
   const s = props.stats
@@ -79,48 +89,43 @@ function tipCard(): TipCard | '' {
 </script>
 
 <style scoped>
-/* Two lines of two values, each half right-aligned (the header's names sit over them in the same two halves, 10px
-   apart). A pair too wide for its halves (Astra round-10 review #5: "$1,234,567.89" and "$2,345,678.99" are 88px each in
-   a 69px half at 1920) goes onto two lines instead of running into each other: the first value at the left, the second
-   at the right, under their names' sides and in their own inks; the type keeps its size. Each value is at least as wide
-   as its text, so a pair that does not fit the halves wraps (flex-wrap), and the second one's auto margin takes it to
-   the right edge on its own line; side by side there is no room left over for the margin to take. */
+/* Round 17 (#6), variant 「乙」: a three-track grid — [requests / tokens] [·] [cost / charge] — so the second pair starts at
+   the same place on both lines (计费 over 扣费), all left-aligned. Each line is a row whose box is dissolved into the
+   grid (display: contents). Variant 「甲」 (the "·" right after the first value, nothing aligned) is one line:
+   `.today__row { display: contents; }` → `display: flex;` (each line then flows on its own, the "·" keeps its 6px a
+   side). A pair too wide for its track (a $100,000.00 day) breaks between its name and its value rather than leaving
+   the column; the tip has everything whole. */
 .today {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: auto 22px auto;
+  justify-content: start;
+  align-items: baseline;
   row-gap: 2px;
   font-size: var(--font-size-small);
   line-height: 18px;
 }
 .today__row {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 10px;
-  row-gap: 2px;
+  display: contents;
+  grid-column: 1 / -1;
+  align-items: baseline;
+}
+.today__pair {
+  min-width: 0;
+  white-space: normal;
+}
+.today__k {
+  color: var(--ink-3);
+}
+.today__sep {
+  padding: 0 6px;
+  color: var(--ink-4);
+  font-style: normal;
+  text-align: center;
 }
 .today__v {
-  flex: 0 1 calc(50% - 5px);
-  min-width: max-content;
   color: var(--ink-1);
   font-variant-numeric: tabular-nums;
-  text-align: right;
   white-space: nowrap;
-}
-.today__v[data-key='tokens'],
-.today__v[data-key='user_cost'] {
-  margin-left: auto;
-}
-.today__v[data-key='requests'] {
-  color: var(--m-request-ink);
-}
-.today__v[data-key='tokens'] {
-  color: var(--m-token-ink);
-}
-.today__v[data-key='cost'] {
-  color: var(--amt-account);
-}
-.today__v[data-key='user_cost'] {
-  color: var(--amt-paid);
 }
 .today__v.today__v--zero {
   color: var(--ink-3);

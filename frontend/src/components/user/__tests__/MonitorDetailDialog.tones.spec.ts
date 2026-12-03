@@ -4,7 +4,7 @@ import { enableAutoUnmount, flushPromises, mount, type DOMWrapper } from '@vue/t
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import MonitorDetailDialog from '../MonitorDetailDialog.vue'
-import MonitorCard from '../monitor/MonitorCard.vue'
+import MonitorRow from '../monitor/MonitorRow.vue'
 
 const mocks = vi.hoisted(() => ({ status: vi.fn(), showError: vi.fn() }))
 vi.mock('@/api/channelMonitor', () => ({ status: mocks.status }))
@@ -19,9 +19,9 @@ enableAutoUnmount(afterEach)
 const src = resolve(__dirname, '../../..')
 /** The page's own stylesheets: plain CSS outside Tailwind's layers, so any colour they set on an element beats a utility. */
 const UNLAYERED = ['components/user/monitor/monitorDesk.css', 'components/desk/list/listDesk.css']
-/** A band's hue on a reading: the small ink in the table, the bright display colour on the card's large figures. The
-    middle band reads in the slow ink (round 11: the paler mint, no amber). */
-const HUE = /^text-\(--(ok|slow|err)-(ink|display)\)$/
+/** A band's hue on a reading (round 17, the owner's 「丙」): a latency's small ink, green / amber / red, in the table
+    and on the row alike; any display colour or the old slow ink would match too, and fail the expectations. */
+const HUE = /^text-\(--(ok|warn|slow|err)-(ink|display)\)$/
 
 /** Unlayered rules that set a colour on this very element: each would cover the band's utility on it. */
 function colourRulesOn(el: Element): string[] {
@@ -52,44 +52,60 @@ function inked(cell: DOMWrapper<Element>) {
   return { el, hue: el?.classes().map((c) => HUE.exec(c)?.[1]).find(Boolean) }
 }
 
-describe('MonitorDetailDialog: the five readings keep the card’s band colours', () => {
-  it('paints 4200 ms, 94%, 97%, 100% and 12000 ms slow, red, slow, green and red, with nothing unlayered covering them', async () => {
+const stubs = { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /></div>' } }
+
+/* Round 17 (the owner's 「丙」): the detail colours its readings as a status row does. The two latency columns (the
+   latest and the 7-day average) in their band's ink by the backend's own lines (green under 10 s, amber to 30 s, red
+   from 30 s); the 7 / 15 / 30 day availability plain (until round 17 each was in its band's ink). */
+describe('MonitorDetailDialog: the readings coloured as on the row', () => {
+  it('paints 4200 ms green and 12000 ms amber, leaves 94%, 97% and 100% plain, with nothing unlayered covering them', async () => {
     mocks.status.mockResolvedValue({
       id: 1, name: 'Claude', provider: 'anthropic', group_name: '',
       models: [{ model: 'claude-sonnet-4-8', latest_status: 'degraded', latest_latency_ms: 4200, availability_7d: 94, availability_15d: 97, availability_30d: 100, avg_latency_7d_ms: 12000 }],
     })
-    const wrapper = mount(MonitorDetailDialog, {
-      props: { show: true, monitorId: 1, title: 'Claude' },
-      global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /></div>' } } },
-    })
+    const wrapper = mount(MonitorDetailDialog, { props: { show: true, monitorId: 1, title: 'Claude' }, global: { stubs } })
     await flushPromises()
     const cells = wrapper.findAll('tbody td.md-num')
-    expect(cells.map((c) => inked(c).hue)).toEqual(['slow', 'err', 'slow', 'ok', 'err'])
-    for (const cell of cells) expect(colourRulesOn(inked(cell).el!.element)).toEqual([])
+    expect(cells.map((c) => inked(c).hue)).toEqual(['ok', undefined, undefined, undefined, 'warn'])
+    expect(cells.map((c) => c.text())).toEqual(['4200', '94.00%', '97.00%', '100.00%', '12000'])
+    for (const cell of [cells[0], cells[4]]) {
+      expect(inked(cell).el!.classes()).toContain(`text-(--${inked(cell).hue}-ink)`)
+      expect(colourRulesOn(inked(cell).el!.element)).toEqual([])
+    }
   })
 
-  it('reads the same band as the card for the same latency and availability', async () => {
-    const reading = { latency: 4200, availability: 94 }
+  it('paints a latency of 30 s or more red, as its failed block', async () => {
+    mocks.status.mockResolvedValue({
+      id: 1, name: 'Claude', provider: 'anthropic', group_name: '',
+      models: [{ model: 'm', latest_status: 'failed', latest_latency_ms: 30000, availability_7d: 0, availability_15d: 0, availability_30d: 0, avg_latency_7d_ms: 31000 }],
+    })
+    const wrapper = mount(MonitorDetailDialog, { props: { show: true, monitorId: 1, title: 'Claude' }, global: { stubs } })
+    await flushPromises()
+    const cells = wrapper.findAll('tbody td.md-num')
+    expect(cells.map((c) => inked(c).hue)).toEqual(['err', undefined, undefined, undefined, 'err'])
+  })
+
+  it('reads the same band as the row for the same latency and availability', async () => {
+    const reading = { latency: 10656, availability: 94 }
     mocks.status.mockResolvedValue({
       id: 1, name: 'Claude', provider: 'anthropic', group_name: '',
       models: [{ model: 'm', latest_status: 'degraded', latest_latency_ms: reading.latency, availability_7d: reading.availability, availability_15d: 99, availability_30d: 99, avg_latency_7d_ms: 400 }],
     })
-    const dialog = mount(MonitorDetailDialog, {
-      props: { show: true, monitorId: 1, title: 'Claude' },
-      global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /></div>' } } },
-    })
+    const dialog = mount(MonitorDetailDialog, { props: { show: true, monitorId: 1, title: 'Claude' }, global: { stubs } })
     await flushPromises()
-    const card = mount(MonitorCard, {
+    const row = mount(MonitorRow, {
       props: {
         item: { id: 1, name: 'Claude', provider: 'anthropic', group_name: '', primary_model: 'm', primary_status: 'degraded', primary_latency_ms: reading.latency, primary_ping_latency_ms: 20, availability_7d: reading.availability, extra_models: [], timeline: [] },
-        window: '7d', availabilityValue: reading.availability, countdownSeconds: 30,
+        availabilityValue: reading.availability, countdownSeconds: 30,
       },
     })
-    const cardLatency = card.get('[data-testid="monitor-latency"]')
-    const cardAvailability = card.get('[data-testid="monitor-availability"]')
+    const rowLatency = row.get('[data-testid="monitor-latency"]')
+    const rowAvailability = row.get('[data-testid="monitor-availability"]')
     const [dialogLatency, dialogAvailability] = dialog.findAll('tbody td.md-num')
-    expect(inked(dialogLatency).hue).toBe(inked(cardLatency).hue)
-    expect(inked(dialogAvailability).hue).toBe(inked(cardAvailability).hue)
-    expect(colourRulesOn(inked(cardLatency).el!.element)).toEqual([])
+    expect(inked(dialogLatency).hue).toBe('warn')
+    expect(inked(dialogLatency).hue).toBe(inked(rowLatency).hue)
+    expect(inked(dialogAvailability).hue).toBeUndefined()
+    expect(inked(rowAvailability).hue).toBeUndefined()
+    expect(colourRulesOn(inked(rowLatency).el!.element)).toEqual([])
   })
 })

@@ -5,7 +5,7 @@
     width="wide"
     @close="$emit('close')"
   >
-    <!-- The primary model's checks in full (the card shows the newest that fit): the same strip, all of them. -->
+    <!-- The primary model's last checks, with their count, the next refresh and the two ends: the row's strip. -->
     <MonitorTimeline v-if="timeline" class="md-hist" :buckets="timeline" :countdown-seconds="countdownSeconds ?? 0" />
     <div v-if="loading" class="md-state">
       {{ t('common.loading') }}
@@ -33,9 +33,9 @@
           >
             <td class="md-model">{{ formatMonitorModel(m.model) }}</td>
             <td><MonitorStatePill :status="m.latest_status" /></td>
-            <td class="md-num"><span :class="readingInk(latencyBand(m.latest_latency_ms, 'response'))">{{ formatLatency(m.latest_latency_ms) }}</span></td>
-            <td v-for="days in WINDOWS" :key="days" class="md-num"><span :class="readingInk(availabilityBand(availability(m, days)))">{{ formatPercent(availability(m, days)) }}</span></td>
-            <td class="md-num"><span :class="readingInk(latencyBand(m.avg_latency_7d_ms, 'response'))">{{ formatLatency(m.avg_latency_7d_ms) }}</span></td>
+            <td class="md-num"><span :class="latencyInk(m.latest_latency_ms, 'response') || undefined">{{ formatLatency(m.latest_latency_ms) }}</span></td>
+            <td v-for="days in WINDOWS" :key="days" class="md-num"><span :class="availability(m, days) == null ? 'is-none' : undefined">{{ formatPercent(availability(m, days)) }}</span></td>
+            <td class="md-num"><span :class="latencyInk(m.avg_latency_7d_ms, 'response') || undefined">{{ formatLatency(m.avg_latency_7d_ms) }}</span></td>
           </tr>
         </tbody>
       </table>
@@ -54,7 +54,7 @@
 <script setup lang="ts">
 import MonitorStatePill from '@/components/user/monitor/MonitorStatePill.vue'
 import MonitorTimeline from '@/components/user/monitor/MonitorTimeline.vue'
-import { availabilityBand, checkedAvailability, latencyBand, readingInk } from '@/components/admin/monitor/monitorStatus'
+import { checkedAvailability, latencyInk } from '@/components/admin/monitor/monitorStatus'
 import '@/components/desk/list/listDesk.css'
 import '@/components/user/monitor/monitorDesk.css'
 import { ref, watch } from 'vue'
@@ -88,8 +88,9 @@ const appStore = useAppStore()
 const { formatLatency, formatPercent, formatMonitorModel } = useChannelMonitorFormat()
 
 /**
- * Each reading in the card's band colours, through the card's own functions (latencyBand, availabilityBand, readingInk):
- * a model's availability only once it has been checked.
+ * Each reading coloured as a status row colours it (round 17, the owner's 「丙」): the latencies in their band's ink
+ * (latencyInk: green under 10 s, amber to 30 s, red from 30 s), the 7 / 15 / 30 day availability plain; a model's
+ * availability only once it has been checked (the empty mark in the quiet ink before).
  */
 const WINDOWS = ['7d', '15d', '30d'] as const
 function availability(m: UserMonitorModelDetail, days: (typeof WINDOWS)[number]) {

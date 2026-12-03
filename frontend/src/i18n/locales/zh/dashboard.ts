@@ -583,7 +583,6 @@ export default {
     now: 'NOW',
     nextUpdateIn: '{n}s 后刷新',
     maintenancePaused: '维护中 · 已暂停时间线采集',
-    extraModelsCount: '+ {n} 模型',
     relativeSecondsAgo: '{n} 秒前',
     relativeMinutesAgo: '{n} 分钟前',
     relativeHoursAgo: '{n} 小时前',
@@ -594,6 +593,15 @@ export default {
   channelStatus: {
     providerCount: '{n} 项',
     userRate: '用户倍率',
+    // Round 17 (the owner's layout 「A」): a status row's readings, its extra models and its panel's footer
+    row: {
+      availability: '可用',
+      response: '响应',
+      ping: 'PING',
+      moreModels: '+{n} 模型',
+      ago: '{n} 次前',
+      now: '现在'
+    },
     loadError: '加载渠道状态失败',
     detailLoadError: '加载渠道详情失败',
     detailTitle: '渠道详情',

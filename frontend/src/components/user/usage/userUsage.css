@@ -45,6 +45,27 @@
   .uu .ux-kpis > [data-kpi="dur"] .kpi__sub { grid-column: 2; grid-row: 1 / span 2; margin: 0; padding: 0 0 4px; }
 }
 
+/* Round 17: the RPM / TPM cell, stacked as the admin page's (UsageInsightPaper.vue's style): two rows split by a
+   hairline; on a phone a row of its own under the average duration, RPM | TPM side by side, so the tabs below still
+   run on into the chart. Figures in the plain ink. */
+.uu .kpi-band__cell[data-kpi="rate"] { display: grid; grid-template-rows: 1fr 1fr; padding: 0; }
+.uu-rate__w { white-space: nowrap; }
+@media (max-width: 820px) {
+  .uu .ux-kpis > [data-kpi="rate"] {
+    grid-column: 1 / -1; grid-row: 2; padding: 12px var(--cell-pad-x) 14px; border-right: 0;
+    display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto; column-gap: 24px; align-items: start;
+  }
+  .uu .ux-kpis > [role="tab"] { grid-row: 3; }
+  .uu .ux-kpis > [data-kpi="rate"] .ux-stat {
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "val" "sub";
+    align-items: start; row-gap: 2px; padding: 0; min-height: 0; border: 0;
+  }
+  .uu .ux-kpis > [data-kpi="rate"] .ux-stat__k { display: contents; }
+  .uu .ux-kpis > [data-kpi="rate"] .ux-stat__k .kpi__name { grid-area: name; }
+  .uu .ux-kpis > [data-kpi="rate"] .ux-stat__v { grid-area: val; font-size: 22px; }
+  .uu .ux-kpis > [data-kpi="rate"] .ux-stat__sub { grid-area: sub; margin-top: 2px; gap: 0 8px; }
+}
+
 /* ---------- one sheet (round 11, A0 P1-04) ----------
    The range's figures and trend, then its records: one sheet with one edge and one shadow, the two parts joined by a
    rule fading at both ends (UsageView's .uu-sheet around the two papers), instead of two boxes each with its own edge

@@ -2,24 +2,33 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 /* Review 11 (G1 #9): a probe's degraded check is the light mint on its strip, but its tip card drew the state dot in the
    observing grey (rgb 135,138,141). The tip now has a slow tone: the dot the light mint of the block, the word the slow
    ink, each pulled toward the tip's text so it reads on the tip (dark in the light theme, light in the dark one). Measured
    on both tip grounds: the dot ≥ 3:1 (a mark), the word ≥ 4.5:1 (small text), the dot in the slow mint's hue. The other
-   businesses' observing state keeps its grey. */
+   businesses' observing state keeps its grey.
+   Round 17 (the owner: tooltips follow the theme): the dark theme's tip is dark (#1f2630) and writes the slow word and dot
+   in the dark theme's own slow ink and mark (schedQuality.css, the dark .sq-tip rule), read here as the cascade gives
+   them to the tip. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8')
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '')
-const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// Round 17: the dark theme's oklch() values (「方案二」) read as the browser paints them, #rrggbb (colourValue.ts)
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], hexOf(m[2].trim())]))
 const block = (css: string, head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head)))
 const sq = strip(read('schedQuality.css'))
 const tip = tokens(block(sq, '.sq-tip {'))
 const base = tokens(strip(read('tokens.css')))
 const THEMES = {
   light: { ...base, ...tip, ...tokens(block(strip(read('theme/graphite-light.css')), ':root[data-palette="graphite"]:not([data-theme="dark"]) {')) },
-  dark: { ...base, ...tip, ...tokens(block(strip(read('theme/graphite-dark.css')), ':root[data-palette="graphite"][data-theme="dark"] {')) },
+  dark: {
+    ...base, ...tip, ...tokens(block(strip(read('theme/graphite-dark.css')), ':root[data-palette="graphite"][data-theme="dark"] {')),
+    // round 17: the dark tip's own rule (unlayered, beside the tip's), its words the dark inks
+    ...tokens(block(sq, ':root[data-palette="graphite"][data-theme="dark"] .sq-tip {')),
+  },
 }
 
 const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)

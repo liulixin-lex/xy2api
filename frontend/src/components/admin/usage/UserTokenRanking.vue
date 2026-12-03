@@ -72,6 +72,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getUserBreakdown, type UserBreakdownParams } from '@/api/admin/dashboard'
+import { rollingWindow } from '@/components/admin/insight/insightTime'
 import { formatCompactNumber, formatUsdTotal } from '@/utils/format'
 import type { UserBreakdownItem } from '@/types'
 import Select from '@/components/common/Select.vue'
@@ -81,6 +82,8 @@ import Icon from '@/components/icons/Icon.vue'
 const props = defineProps<{
   startDate: string
   endDate: string
+  /** The page's "last 24 hours" (round 17): the rolling window up to now, read at each load, instead of the dates */
+  rolling?: boolean
   filters: Record<string, unknown>
   model?: string
 }>()
@@ -131,8 +134,7 @@ const load = async () => {
   try {
     const params: UserBreakdownParams = {
       ...props.filters,
-      start_date: props.startDate,
-      end_date: props.endDate,
+      ...(props.rolling ? rollingWindow(Date.now()) : { start_date: props.startDate, end_date: props.endDate }),
       sort_by: sortBy.value,
       limit: limit.value,
     }
@@ -150,7 +152,7 @@ const load = async () => {
 
 // Reload when the shared filters / date range / model change.
 watch(
-  () => [props.startDate, props.endDate, props.model, JSON.stringify(props.filters)],
+  () => [props.startDate, props.endDate, props.rolling, props.model, JSON.stringify(props.filters)],
   () => load(),
   { immediate: true }
 )

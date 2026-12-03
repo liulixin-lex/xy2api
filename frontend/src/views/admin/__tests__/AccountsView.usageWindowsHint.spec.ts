@@ -180,13 +180,15 @@ describe('admin AccountsView usage windows hint', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    // Round 10: the capacity's header names its first line too, the concurrency, under the column's name.
+    // Round 17 (#7): the capacity's header is its name alone, "容量" (round 10 named the concurrency under it; the cell
+    // names it to screen readers now).
     expect(wrapper.findAll('[data-test="plain-header"]').map(header => header.text())).toEqual([
       'admin.accounts.columns.schedulable',
-      'admin.accounts.columns.capacityadmin.accounts.capacity.labels.concurrency',
+      'admin.accounts.columns.capacity',
       'admin.accounts.columns.usageWindows'
     ])
-    expect(wrapper.get('[data-test="capacity-head"] .ahead__k').text()).toBe('admin.accounts.capacity.labels.concurrency')
+    expect(wrapper.get('[data-test="capacity-head"]').text()).toBe('admin.accounts.columns.capacity')
+    expect(wrapper.find('[data-test="capacity-head"] .ahead__k').exists()).toBe(false)
     expect(wrapper.findAll('[data-test="plain-header"] [data-test="usage-windows-hint"]')).toHaveLength(0)
   })
 

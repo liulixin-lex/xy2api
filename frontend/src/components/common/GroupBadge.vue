@@ -173,7 +173,8 @@ const labelTone = computed(() => {
   align-items: baseline;
   gap: 3px;
   padding: 1px 5px;
-  border-radius: 4px;
+  /* Round 17: the rate pocket nests in the capsule (4px since the sharper corners): its radius is the capsule's less the gap */
+  border-radius: calc(var(--chip-radius, var(--r-chip)) - 2px);
   background: var(--cap-window);
   box-shadow: var(--cap-window-edge);
   white-space: nowrap;

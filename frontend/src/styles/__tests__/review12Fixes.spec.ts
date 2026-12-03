@@ -20,10 +20,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 const SRC = resolve(__dirname, '../..')
 const read = (p: string) => readFileSync(resolve(SRC, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// Round 17: the dark theme's oklch() values (「方案二」) read as the browser paints them, #rrggbb (colourValue.ts)
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], hexOf(m[2].trim())]))
 const block = (css: string, head: string) => { const at = css.indexOf(head); expect(at, head).toBeGreaterThanOrEqual(0); return css.slice(at, css.indexOf('\n}', at)) }
 
 const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
@@ -118,7 +120,8 @@ describe('round 12 review fixes (lane A)', () => {
       expect(L, me).toBeGreaterThanOrEqual(0.75)
       expect(C, me).toBeGreaterThanOrEqual(0.12)
       // the word: light, an amber-gold (round 15: H 68–76, chroma .125 or more; round 14's olive gold read earthy); dark,
-      // a light gold (H 74–100, chroma .11 or more); 15° or less from its mark, never ochre, olive or brown
+      // a light gold (H 74–100, chroma .11 or more; round 17, 「方案二」, one notch calmer: L .766, chroma .109, so .105 or
+      // more); 15° or less from its mark, never ochre, olive or brown
       const [Li, Ci, Hi] = lch(ink)
       if (set === light) {
         expect(Hi, `amber-gold ${ink}`).toBeGreaterThanOrEqual(68)
@@ -127,11 +130,12 @@ describe('round 12 review fixes (lane A)', () => {
       } else {
         expect(Hi, `gold ${ink}`).toBeGreaterThanOrEqual(74)
         expect(Hi, `gold ${ink}`).toBeLessThanOrEqual(100)
-        expect(Ci, ink).toBeGreaterThanOrEqual(0.11)
+        expect(Ci, ink).toBeGreaterThanOrEqual(0.105)
       }
       expect(Math.min(Math.abs(Hi - H), 360 - Math.abs(Hi - H)), `${ink} vs its mark`).toBeLessThanOrEqual(15)
-      // not earthy (round 15): below L .78 a yellow word is neither dull (chroma under .11) nor a dark olive (H 78+ under L .70)
-      if (Li < 0.78) expect(Ci < 0.11 || (Hi >= 78 && Li < 0.7), `${ink} earthy`).toBe(false)
+      // not earthy (round 15): below L .78 a yellow word is neither dull (chroma under .11; dark since round 17, under .105)
+      // nor a dark olive (H 78+ under L .70)
+      if (Li < 0.78) expect(Ci < (set === light ? 0.11 : 0.105) || (Hi >= 78 && Li < 0.7), `${ink} earthy`).toBe(false)
       expect(Li).toBeGreaterThan(0.4)
       for (const [name, v] of Object.entries(set)) {
         if (!/^--plat-[a-z_]+$/.test(name) || name === '--plat-opencode_go' || !/^#/.test(v)) continue

@@ -7,7 +7,11 @@
  * - today: 24 hour slots from midnight; hours still to come are slots without a value (undefined); the running hour is
  *   the partial bucket (dashed); the reading rests on the last complete hour.
  * - h24: the last 24 whole hours, from the hour 24h before the current one up to it (the running hour is not in it);
- *   always by hour, so its figures are those 24 hours whichever endpoint the chart reads.
+ *   always by hour, so its figures are those 24 hours whichever endpoint the chart reads. The usage pages' "last 24
+ *   hours" is rolling instead (rangeParams): their records, figures and distributions read [now − 24 h, now), and only
+ *   their trend keeps these whole-hour slots (asked by hour from the date of the oldest slot to today, see spanOf; the
+ *   last 24 buckets kept). The current hour is found from the time elapsed in it (hourStart), so the repeated hour of a
+ *   fall-back night is not mistaken for the first one.
  * - hours over whole days are the hours that actually pass between the local midnights: 23 on the day clocks spring
  *   forward, 25 on the day they fall back, so no hour is counted twice or lost.
  * - points join their slots by the bucket's local label ("YYYY-MM-DD HH:00" / "YYYY-MM-DD"), not by a rebuilt
@@ -51,14 +55,56 @@ export function daysIn(span: DateSpan): number {
   return Math.round((dayStart(span.end) - dayStart(span.start)) / DAY) + 1
 }
 
-/** The dates a range asks for. */
+/**
+ * Start (ms) of the local hour that contains `now`, found by taking off the minutes, seconds and milliseconds that have
+ * passed in it. Setting the clock fields back (setMinutes(0)) would be ambiguous in the hour clocks repeat when they fall
+ * back: during the second 02:30 it lands on the first 02:00, an hour early.
+ */
+export function hourStart(now: number): number {
+  const d = new Date(now)
+  return now - (d.getMinutes() * 60_000 + d.getSeconds() * 1000 + d.getMilliseconds())
+}
+
+/** The last 24 whole hours' starts (ms), oldest first: the hour 24 h before the current one up to the hour before it. */
+export function h24Slots(now: number): number[] {
+  const cur = hourStart(now)
+  const times: number[] = []
+  for (let i = 24; i >= 1; i--) times.push(cur - i * HOUR)
+  return times
+}
+
+/**
+ * The dates a range asks for. The last 24 hours ask from the date of their oldest hour, which is not always yesterday:
+ * just after midnight following a 23-hour day it is the day before (in Madrid at 00:15 on 2026-03-30 the oldest hour is
+ * 03-28 23:00).
+ */
 export function spanOf(range: RangeId, now: Date, custom?: DateSpan | null): DateSpan {
   const today = localDate(now)
-  if (range === 'h24') return { start: addDays(today, -1), end: today }
+  if (range === 'h24') return { start: localDate(new Date(h24Slots(now.getTime())[0])), end: today }
   if (range === 'd7') return { start: addDays(today, -6), end: today }
   if (range === 'd30') return { start: addDays(today, -29), end: today }
   if (range === 'custom' && custom) return custom.start <= custom.end ? custom : { start: custom.end, end: custom.start }
   return { start: today, end: today }
+}
+
+/** A rolling window as the usage reads take it (start_time / end_time, RFC3339 in UTC); end_time is exclusive. */
+export interface TimeWindow {
+  start_time: string
+  end_time: string
+}
+
+/** The usage pages' "last 24 hours": [now − 24 h, now), not whole hours. */
+export function rollingWindow(now: number): TimeWindow {
+  return { start_time: new Date(now - DAY).toISOString(), end_time: new Date(now).toISOString() }
+}
+
+/**
+ * A usage read's range parameters. The rolling 24 hours replace the dates with start_time / end_time, computed when the
+ * read is made (call it per request, so the automatic refresh slides the window); every other range keeps its dates.
+ */
+export function rangeParams<T extends { start_date?: string; end_date?: string }>(range: RangeId, params: T, now: number = Date.now()): T & Partial<TimeWindow> {
+  if (range !== 'h24') return params
+  return { ...params, start_date: undefined, end_date: undefined, ...rollingWindow(now) }
 }
 
 /** Hours for one day and for the last 24 hours, days for longer ranges. */
@@ -140,9 +186,7 @@ export function buildSlots<T extends { date: string }>(points: readonly T[] | nu
   const bucketMs = o.gran === 'day' ? DAY : HOUR
   const times: number[] = []
   if (o.range === 'h24' && o.gran === 'hour') {
-    const cur = new Date(o.now)
-    cur.setMinutes(0, 0, 0)
-    for (let i = 24; i >= 1; i--) times.push(cur.getTime() - i * HOUR)
+    times.push(...h24Slots(o.now))
   } else if (o.gran === 'day') {
     const n = daysIn(o.span)
     for (let i = 0; i < n; i++) times.push(dayStart(addDays(o.span.start, i)))

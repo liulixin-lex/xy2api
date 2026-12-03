@@ -108,7 +108,7 @@ describe('UsageTable cells', () => {
     expect(model.get('[data-testid="usage-model-steps"]').findAll(':scope > div').map((s) => s.text())).toEqual(['gpt-6.1-sol', '↳gpt-6.1'])
     expect(cell(mountTable(USER), 'model').get('[data-testid="usage-model-steps"]').text()).toBe('gpt-6.1-sol')
     const endpoint = cell(admin, 'endpoint').get('[data-testid="usage-endpoint"]')
-    expect(endpoint.findAll(':scope > div').map((d) => d.findAll('span').map((s) => s.text()))).toEqual([
+    expect(endpoint.findAll(':scope > div').map((d) => d.findAll(':scope > span').map((s) => s.text()))).toEqual([
       ['usage.inbound:', '/v1/messages'],
       ['usage.upstream:', '/v1/responses'],
     ])
@@ -146,7 +146,7 @@ describe('UsageTable cells', () => {
   it('writes an endpoint once when the request went upstream on the same path', () => {
     const same = mountTable(ADMIN, [{ ...row, upstream_endpoint: ' /v1/messages ' }])
     const endpoint = cell(same, 'endpoint').get('[data-testid="usage-endpoint"]')
-    expect(endpoint.findAll(':scope > div').map((d) => d.findAll('span').map((s) => s.text()))).toEqual([
+    expect(endpoint.findAll(':scope > div').map((d) => d.findAll(':scope > span').map((s) => s.text()))).toEqual([
       ['usage.inbound / usage.upstream:', '/v1/messages'],
     ])
     const unknown = mountTable(ADMIN, [{ ...row, upstream_endpoint: '' }])

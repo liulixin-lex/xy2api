@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from '@/styles/__tests__/colourValue'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', '..', p), 'utf8')
@@ -20,6 +21,7 @@ function token(css: string, name: string): string {
 function hex(css: string, name: string): string {
   let v = token(css, name)
   for (let k = 0; k < 4 && v.startsWith('var('); k++) v = token(css, v.slice(4, -1).trim())
+  v = hexOf(v) // round 17: the dark theme's oklch() values as painted (styles/__tests__/colourValue.ts)
   expect(v).toMatch(/^#[0-9a-f]{6}$/i)
   return v
 }

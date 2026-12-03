@@ -125,16 +125,17 @@ describe('admin DashboardView, round 10', () => {
   // Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high";
   // "cache read blue"): the metric words are Tailwind's -600 step — in light 3.3:1 or more on the paper and no deeper
   // than 5.2:1 (was "4.5:1 or more"); in dark the bright inks keep 4.5:1
-  it.each<Theme>(['light', 'dark'])('%s: colours RPM, cache read, TPM and the account charge by meaning', async (theme) => {
+  // Round 17 (owner: dashboard 「A」): RPM and TPM left the requests and Token lines for cells of their own, their figures
+  // in the plain ink like the band's other figures (DashboardView.rates.r17.spec); the lines keep cache read and the
+  // account charge in their meaning colours.
+  it.each<Theme>(['light', 'dark'])('%s: colours cache read and the account charge by meaning; RPM and TPM figures in the plain ink', async (theme) => {
     setTheme(theme)
     const w = mount(DashboardView, bar())
     await flushPromises()
     const remove = await applyAppStyles({ files: ['components/admin/dashboard/dashboard.css'] })
     const root = getComputedStyle(document.documentElement)
     const cases: Array<[string, string, string]> = [
-      ['requests', 'request', '--m-request-ink'],
       ['tokens', 'cache', '--m-cache-ink'],
-      ['tokens', 'token', '--m-token-ink'],
       ['cost', 'account', '--amt-account'],
     ]
     for (const [cell, c, ink] of cases) {
@@ -146,6 +147,14 @@ describe('admin DashboardView, round 10', () => {
     }
     // a plain figure keeps the band's ink (the average duration, the standard cost)
     expect(w.findAll('[data-kpi="requests"] .kpi__sub b').filter((b) => !b.attributes('data-c')).length).toBe(1)
+    expect(w.findAll('[data-kpi="requests"] b[data-c="request"], [data-kpi="tokens"] b[data-c="token"]')).toHaveLength(0)
+    // round 17: the RPM and TPM figures are neutral, never their metric's colour
+    const ink1 = parseColor(root.getPropertyValue('--ink-1'))
+    for (const id of ['rpm', 'tpm']) {
+      const fig = textColor(w.get(`[data-kpi="${id}"] .kpi__val .n`).element)
+      expect(sameColor(fig, ink1), id).toBe(true)
+      expect(contrast(fig, MEASURED_PAPER[theme]), id).toBeGreaterThanOrEqual(4.5)
+    }
     remove()
     setTheme('light')
   })

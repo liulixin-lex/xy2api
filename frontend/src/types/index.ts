@@ -2355,6 +2355,9 @@ export interface UserErrorListParams {
   page_size?: number
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   timezone?: string
   model?: string
   status_code?: number
@@ -2380,6 +2383,9 @@ export interface UsageQueryParams {
   billing_mode?: string | null
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   timezone?: string
   sort_by?: string
   sort_order?: 'asc' | 'desc'

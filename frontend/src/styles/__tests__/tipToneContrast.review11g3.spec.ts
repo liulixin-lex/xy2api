@@ -8,7 +8,11 @@ import { describe, expect, it } from 'vitest'
    theme's light tip (back 4.05, exempt 4.02, error 4.15, info 3.34). Every state the card can show (utils/tip.ts TipTone),
    on the tip's own ground in both themes: its word ≥ 4.5:1 (13px text), its dot ≥ 3:1 (a mark; the word's colour unless
    the tone draws its own). The rules are read from the stylesheets: which token each tone's word and dot take, and each
-   token's value in each theme, as the cascade gives it to the tip. */
+   token's value in each theme, as the cascade gives it to the tip.
+   Round 17 (the owner: tooltips follow the theme): the dark theme's tip is dark too — #1f2630, one step above the
+   floating layer, a hairline and a deeper shadow, its text --ink-1 (9:1) and its muted text --ink-3 — and its state words
+   are the dark theme's own inks (ok 6.9, back and slow 7.2, error 4.7, info 5.3, exempt 5.9:1), no longer round 12's
+   words pressed to just clear 4.5:1 on the light #f6f8fa. The light tip is unchanged. */
 
 const here = dirname(fileURLToPath(import.meta.url))
 const read = (p: string) => readFileSync(resolve(here, '..', p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -66,13 +70,14 @@ function fromOklab([L, A, B]: number[]): string {
   const c = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
   return '#' + c.map((v) => Math.round(Math.min(1, Math.max(0, unlin(v))) * 255).toString(16).padStart(2, '0')).join('')
 }
-/** A token's colour: a hex, oklch(), a var() to another, or color-mix(in oklab, X N%, Y). */
+/** A token's colour: a hex, oklch(), a var() to another (with a fallback, round 17: --color-tooltip-text is
+    var(--tip-ink, var(--ink-inverse))), or color-mix(in oklab, X N%, Y). */
 function colour(t: Record<string, string>, value: string | undefined): string {
   expect(value, 'an undefined token').toBeDefined()
   value = value!.trim()
   if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase()
-  const v = /^var\((--[a-z0-9-]+)\)$/.exec(value)
-  if (v) return colour(t, t[v[1]])
+  const v = /^var\((--[a-z0-9-]+)(?:,\s*(.+))?\)$/.exec(value)
+  if (v) return colour(t, t[v[1]] ?? v[2])
   const ok = /^oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)$/.exec(value)
   if (ok) {
     const h = (Number(ok[3]) * Math.PI) / 180
@@ -111,8 +116,8 @@ describe('tip card state colours on both tips (review 11, G3 #2)', () => {
       expect(contrast(word, ground), `${theme} ${tone} word ${word} on ${ground}`).toBeGreaterThanOrEqual(4.5)
       expect(contrast(dot, ground), `${theme} ${tone} dot ${dot} on ${ground}`).toBeGreaterThanOrEqual(3)
     }
-    // The tip's own text, for reference: far above either line.
-    expect(contrast(text, ground)).toBeGreaterThan(12)
+    // The tip's own text, for reference: far above either line (round 17: the dark tip's --ink-1, 9:1)
+    expect(contrast(text, ground)).toBeGreaterThan(theme === 'dark' ? 8.5 : 12)
     expect(Object.keys(measured)).toEqual([...TONES])
   })
 
@@ -125,15 +130,26 @@ describe('tip card state colours on both tips (review 11, G3 #2)', () => {
     }
   })
 
-  it('gives the dark theme’s light tip the cleanest ink that clears the line, not a darker one', () => {
+  // Round 12 to 16: the dark theme's light tip took the cleanest ink that just cleared the line (4.5–4.8:1, chroma over
+  // .09). Round 17: the dark tip is dark (it follows the theme), a step above the floating layer, and its words are the
+  // dark theme's own inks, as on the page.
+  it('gives the dark theme a dark tip (round 17) whose state words are the theme\'s own inks', () => {
     const t = THEMES.dark
     const ground = colour(t, t['--color-tooltip-bg'])
-    for (const tone of ['ok', 'back', 'error', 'info', 'exempt']) {
-      const word = colour(t, t[`--tip-${tone}`])
-      // Just over the line (4.5–4.8:1), with real chroma: a clean ink, not pressed toward the tip's dark text.
-      expect(contrast(word, ground)).toBeLessThan(4.8)
-      const [, a, b] = oklab(word)
-      expect(Math.hypot(a, b), `${tone} chroma`).toBeGreaterThan(0.09)
+    expect(t['--tip-ground']).toBe('#1f2630')
+    const [L] = oklab(ground), [Le] = oklab(colour(t, t['--surface-elevated']))
+    expect(L, 'a step above the floating layer').toBeGreaterThan(Le + 0.01)
+    expect(L, 'still a dark ground').toBeLessThan(Le + 0.04)
+    expect(t['--color-tooltip-text']).toBe('var(--tip-ink, var(--ink-inverse))')
+    expect(t['--tip-ink']).toBe('var(--ink-1)')
+    expect(t['--tip-ink-muted']).toBe('var(--ink-3)')
+    const own: Record<string, string> = { ok: '--ok-ink', slow: '--slow-ink', back: '--warn-ink', error: '--err-ink', info: '--info-ink', exempt: '--tone-exempt-ink' }
+    for (const [tone, ink] of Object.entries(own)) {
+      expect(t[`--tip-${tone}`], tone).toBe(`var(${ink})`)
+      expect(contrast(colour(t, t[`--tip-${tone}`]), ground), tone).toBeGreaterThanOrEqual(4.5)
     }
+    // the light tip keeps its shadow; the dark one a hairline and a deeper shadow
+    expect(t['--tip-shadow']).toMatch(/^inset 0 0 0 1px rgba\(var\(--line-rgb\), \.10\), 0 10px 28px -10px rgba\(0, 2, 6, \.7\)$/)
+    expect(THEMES.light['--tip-shadow']).toBe('var(--pop-shadow)')
   })
 })

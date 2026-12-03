@@ -77,10 +77,11 @@ export default {
         ratioNotProbed: 'Not probed',
         ratioProbe: 'Probe again (updates this cell only)',
         todayRequests: 'Requests',
-        todayRequestsHead: 'Req. today',
         todayTokens: 'Tokens',
         todayCost: 'Acct cost',
         todayUserCost: 'Charged',
+        // Round 17 (#6): the names each row writes before its values ("Req 8,276 · Cost $0.53"); the tip has the whole ones.
+        todayShort: { requests: 'Req', tokens: 'Tokens', cost: 'Cost', userCost: 'Billed' },
         createShort: 'Add',
         searchPlaceholder: 'Name, notes or ID',
         filterLabels: { platform: 'Platform', status: 'Status', group: 'Group', quality: 'Quality', type: 'Type', privacy: 'Privacy', iq: 'IQ', category: 'Category' },

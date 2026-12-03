@@ -1,12 +1,11 @@
 /*
- * 渠道状态 V1 (batch 4 · 4D; round 9 · R4; round 11 after the owner's third reference): the channels by provider, each
- * provider a heading (its name in capitals and how many in a small figure block) over a grid of cards. A card is one
- * solid surface with a fine edge, the structural radius and a soft shadow (the paper's tokens, so the theme's values
- * follow), cut by two fine rules into three bands: the head (the provider's mark in a pale block of its colour, the
- * name in bold over the provider and rate tags, the model quiet under them, the state capsule); the three readings
- * (a small quiet capital word over a large figure in the code face, the health figure in its bright colour); the last
- * checks (blocks whose colour and height both carry the state, PAST and NOW at the ends). Every colour, radius and
- * line is a token: the theme owns the values.
+ * 渠道状态 V1 (batch 4 · 4D; round 9 · R4; round 11 after the owner's third reference; round 17, the owner's layout
+ * 「A」 after an OpenAI-style status page): the channels by provider, each provider a heading (its name in capitals
+ * and how many in a small figure block) over one panel of rows. A panel is the base surface with a fine edge and the
+ * structural radius; its rows are parted by fine rules. A row is a header line (the latest check's state as a filled
+ * circle with its mark, the name, the model quiet in the code face, the three readings at the right end) over the
+ * last sixty checks across the full width, every block the same height; the panel's footer names the strips' ends
+ * ("60 checks ago", "now") and the next refresh. Every colour, radius and line is a token: the theme owns the values.
  */
 .mg {
   display: grid;
@@ -49,56 +48,8 @@
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
-.mg-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
-  gap: clamp(14px, 1.25vw, 20px);
-}
-.mg-skel {
-  min-height: 276px;
-}
-.mc {
-  position: relative;
-  box-sizing: border-box;
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  padding: 18px 20px;
-  border: 1px solid var(--sp-edge, var(--line-strong));
-  border-radius: var(--r-struct);
-  background: var(--sp-paper, var(--surface-base));
-  box-shadow: var(--sp-paper-shadow, var(--paper-shadow));
-  text-align: left;
-}
-/* The whole card opens the detail: one button laid over it (the strip sits above it and reads its own checks). */
-.mc-open {
-  all: unset;
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  cursor: pointer;
-}
-.mc-open:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-/* The deeper edge on hover: a second edge over the first, faded in (only its opacity moves). */
-.mc::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  z-index: 3;
-  border: 1px solid color-mix(in oklab, var(--ink-3) 38%, transparent);
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--motion-fast) var(--ease-out);
-}
-.mc:not(.mg-skel):hover::after {
-  opacity: 1;
-}
-/* A state as a pale tag in its own hue, with its dot (the card, the detail, the admin list and drawer) */
+/* A state as a pale tag in its own hue, with its dot (the page bar's overall state, the detail, the admin list and
+   drawer) */
 .mstate {
   display: inline-flex;
   height: 22px;
@@ -120,8 +71,8 @@
   border-radius: var(--r-round);
   background-color: currentColor;
 }
-/* A provider as a small tag in its platform's colours (data-pf, theme/accents.css: the group badge's): the card, the
-   admin list */
+/* A provider as a small tag in its platform's colours (data-pf, theme/accents.css: the group badge's): the admin
+   list */
 .mprov {
   display: inline-flex;
   height: 22px;
@@ -137,56 +88,135 @@
   line-height: 1;
   white-space: nowrap;
 }
-.mc-head {
+/* A provider's panel of status rows (round 17, the owner's layout 「A」): the base surface, a fine edge, the
+   structural radius; the rows parted by fine rules. The panel clips its rows' hover wash to its corners. */
+.mp {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-struct);
+  background: var(--surface-base);
+}
+.mp-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A row: the header line over the strip (and a quota monitor's bars between them). */
+.mr {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 16px 20px;
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+.mr + .mr {
+  border-top: 1px solid var(--line);
+}
+.mr:not(.mr-skel):hover {
+  background-color: var(--surface-hover);
+}
+.mr-skel {
+  height: 86px;
+  box-sizing: border-box;
+}
+/* The whole row opens the detail: one button laid over it (the strip sits above it and reads its own checks). */
+.mr-open {
+  all: unset;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+.mr-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+/* The header line: state · name · model (and how many more) · the readings at the right end. */
+.mr-head {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  column-gap: 14px;
-}
-/* A provider's mark in a pale block of its platform's colour with a fine edge of the same hue (data-pf) */
-.mc-mark {
-  display: inline-grid;
-  width: 42px;
-  height: 42px;
-  flex: none;
-  place-items: center;
-  border-radius: var(--r-inner);
-  background: var(--pf-fill, var(--tone-neutral-fill));
-  box-shadow: inset 0 0 0 1px var(--pf-line, var(--line));
-  color: var(--pf-ink, var(--ink-2));
-}
-.mc-id {
-  display: grid;
+  align-items: center;
+  gap: 6px 10px;
   min-width: 0;
-  gap: 5px;
 }
-.mc-name {
+/* The latest check's state: a filled circle in its probe colour with its mark (✓ ok, ! slow, ✕ failed, a dash before
+   the first check) cut out in the surface's own colour. */
+.mr-icon {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  align-self: start; /* on the name's first line (19.6px) when the name or the model wraps */
+  margin-top: 1px;
+  place-items: center;
+  border-radius: var(--r-round);
+  background: var(--probe-empty);
+  color: var(--ink-3);
+}
+/* The mark is the state's non-colour cue, so it must read on its fill (review, round 17): in light the bright fills
+   carry the first ink (9.4 / 7.8 / 5.5:1 on yellow / green / red; white measured 1.6–2.7:1); in dark the surface's
+   near-black, as before. */
+.mr-icon[data-band='ok'] { background: var(--probe-ok); color: var(--ink-1); }
+.mr-icon[data-band='warn'] { background: var(--probe-slow); color: var(--ink-1); }
+.mr-icon[data-band='err'] { background: var(--probe-fail); color: var(--ink-1); }
+.dark .mr-icon:is([data-band='ok'], [data-band='warn'], [data-band='err']) { color: var(--surface-base); }
+.mr-icon > svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.mr-icon circle {
+  fill: currentColor;
+  stroke: none;
+}
+.mr-id {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.mr-name {
   min-width: 0;
   color: var(--ink-1);
-  font-family: var(--font-display);
-  font-size: 17px;
-  font-weight: var(--fw-bold);
-  line-height: 1.3;
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.mc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+.mr-model {
+  min-width: 0;
+  color: var(--ink-3);
+  font-family: var(--tp-code, var(--font-mono));
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
-.mc-state {
-  margin-top: 1px;
+.mr-more,
+.mr-group {
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  white-space: nowrap;
 }
-/* The user's rate for the channel's group: a tag in its band (utils/rateTier, data-tier → --tr*), its word, then the
-   figure in the code face */
-.mc-rate {
+/* A group name can be long (an operator's own words): it wraps inside the row instead of running past the panel. */
+.mr-group {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* The user's rate for the channel's group (kept from round 11's card): a small figure tag in its rate tier's wash. */
+.mr-rate {
   display: inline-flex;
-  height: 22px;
+  height: 20px;
   box-sizing: border-box;
   align-items: center;
   gap: 5px;
-  padding: 0 7px;
+  padding: 0 6px;
   border-radius: var(--r-tag);
   background: var(--tr-soft, var(--tone-neutral-fill));
   color: var(--tr-ink, var(--ink-2));
@@ -194,37 +224,60 @@
   line-height: 1;
   white-space: nowrap;
 }
-.mc-rate__v {
+.mr-rate__v {
   font-family: var(--tp-code, var(--font-mono));
   font-weight: var(--fw-medium);
   font-variant-numeric: tabular-nums;
 }
-.mc-sub {
+/* A quota monitor's bars, compact: the plan and each window side by side in one wrapping line (MonitorQuotaView
+   stacks them; here they sit between the header line and the strip). */
+.mr-quota,
+.mr-quota > div {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+}
+.mr-quota > *,
+.mr-quota > div > * {
+  margin: 0; /* MonitorQuotaView's stacking margins (space-y-1, a layered utility: this unlayered rule wins) */
+}
+/* The panel's footer under its last row: the strips' two ends and the next refresh, small in the faintest ink. */
+.mp-foot {
+  display: flex;
   align-items: baseline;
-  gap: 0 4px;
-  color: var(--ink-3);
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 20px 12px;
+  margin-top: -4px;
+  color: var(--ink-4);
   font-size: var(--fs-micro);
-  line-height: 1.45;
+  line-height: 1.3;
 }
-.mc-model {
-  color: var(--ink-3);
-  font-family: var(--tp-code, var(--font-mono));
-  overflow-wrap: anywhere;
+.mp-next {
+  font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
 }
-/* A band of the card under a fine rule (the readings, the last checks). The middle band takes the spare height, so in
-   a row of cards the last checks line up at the foot. */
-.mc-sec {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--sp-div, var(--line));
-}
-.mc-mid {
-  flex: 1 0 auto;
+:root:is([data-motion="reduce"], [data-static]) .mr { transition: none; }
+/* A phone: the name and model, then the readings on a line of their own, then the strip. */
+@media (max-width: 640px) {
+  .mr {
+    gap: 10px;
+    padding: 14px 14px;
+  }
+  .mr-head {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .mr-figs {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .mp-foot {
+    padding: 0 14px 10px;
+  }
 }
 /* The three readings: a small quiet capital word over a large figure in the code face. The rows are shared (subgrid),
-   so a word that wraps keeps the three figures on one line; the figure eases down a step on a narrow card. */
+   so a word that wraps keeps the three figures on one line; the figure eases down a step when narrow (the admin
+   drawer's head). */
 .mf {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -266,7 +319,54 @@
   font-weight: var(--fw-medium);
   letter-spacing: 0;
 }
-/* A reading without a value (readingInk, figureTone): the empty mark in the quiet ink, on the card, in the detail,
+/* The readings in a status row (round 17, 「A」): each figure then its word, small and muted ("99.68% 可用"); the word
+   comes first in the markup and is drawn after (row-reverse). On a wide row the figures right-align in columns that
+   line up from row to row; on a phone they follow the name's left edge. */
+.mf.mf--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 2px 20px;
+  container-type: normal;
+}
+.mf--row .mf-cell {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: baseline;
+  gap: 5px;
+}
+.mf--row .mf-k {
+  align-self: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-micro);
+  font-weight: var(--fw-ui);
+  text-transform: none;
+}
+.mf--row .mf-v {
+  min-width: 7ch;
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  font-weight: var(--fw-medium);
+  letter-spacing: 0;
+  line-height: 1.4;
+  text-align: right;
+}
+.mf--row .mf-u {
+  margin-left: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+@media (max-width: 640px) {
+  .mf.mf--row {
+    justify-content: flex-start;
+    gap: 2px 16px;
+  }
+  .mf--row .mf-v {
+    min-width: 0;
+  }
+}
+/* A reading without a value (readingInk, latencyInk): the empty mark in the quiet ink, in a row, in the detail,
    and in the admin list and drawer */
 .mf-v.is-none,
 .md-num > .is-none,
@@ -274,10 +374,8 @@
 .ld-num > .is-none {
   color: var(--ink-3);
 }
-.mc-quota {
-  margin-top: 12px;
-}
-/* The last checks: the count and the next refresh over the blocks, PAST and NOW under their two ends. */
+/* The last checks: the count and the next refresh over the blocks, PAST and NOW under their two ends (a status
+   row's strip is bare: the blocks alone, its panel's footer naming the ends). */
 .mc-tl {
   display: grid;
   gap: 10px;
@@ -297,19 +395,19 @@
 .mc-tl__next {
   font-variant-numeric: tabular-nums; /* the countdown's figures keep their width as they tick */
 }
-/* One column per check (--n, the API's 60) on every strip: the blocks narrow to fit, the 2px gap narrowing first on a
-   narrow card, the corners square (1px) so a thin block stays a bar, not a pill. A check's state is
-   its colour (--probe-*) and its height: ok the full 28px, slow 60%, failed 35%, a slot not yet checked a very pale
-   full block. The strip sits above the card's button: a hover, a tap or the arrow keys read one check. */
+/* One column per check (--n, the API's 60) on every strip: the blocks narrow to fit. Round 17 (the owner's layout
+   「A」): every block the full 26px (the height no longer repeats the state: its colour, --probe-*, is the state; a
+   slot not yet checked is a very pale block), 3px apart with the probe radius; on a phone's narrow strip the gap
+   narrows first (half a percent of the strip), so the blocks stay wider than the gaps. The strip sits above its row's
+   button: a hover, a tap or the arrow keys read one check. */
 .mc-tl__bars {
   position: relative;
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(var(--n, 60), minmax(0, 1fr));
-  height: 28px;
-  align-items: end;
-  gap: min(2px, 0.45cqi);
-  border-radius: 2px;
+  height: 26px;
+  gap: min(3px, 0.5cqi);
+  border-radius: var(--r-probe);
   outline: none;
   touch-action: pan-y;
 }
@@ -319,12 +417,9 @@
 }
 .mc-tl__bar {
   min-width: 0;
-  height: 100%;
-  border-radius: 1px;
+  border-radius: min(var(--r-probe), 0.25cqi); /* the probe radius; on a phone's 4px block, under 1px: a bar, not a pill */
   transition: opacity var(--motion-fast) var(--ease-out);
 }
-.mc-tl__bar[data-state='warn'] { height: 60%; }
-.mc-tl__bar[data-state='err'] { height: 35%; }
 /* While one check is read, the others step back so it stands out (opacity only). */
 .mc-tl__bars.is-reading .mc-tl__bar:not(.is-on) { opacity: 0.38; }
 .mc-tl__ends {
@@ -340,7 +435,7 @@
 }
 .mc-tl__maint {
   display: flex;
-  height: 28px;
+  height: 26px;
   align-items: center;
   justify-content: center;
   border-radius: var(--r-ctl);

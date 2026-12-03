@@ -2,7 +2,11 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { UserMonitorView } from '@/api/channelMonitor'
-import MonitorCard from '../monitor/MonitorCard.vue'
+import MonitorRow from '../monitor/MonitorRow.vue'
+
+/* The quota snapshot on a status row (round 17: the row replaces round 11's card; the guards are the card's): shown only
+   when the system switch is on and a snapshot exists, compactly between the header line and the strip; the "quota"
+   placeholder model never leaks as a model name. */
 
 const { isQuotaVisible } = vi.hoisted(() => ({
   isQuotaVisible: vi.fn(() => false),
@@ -37,28 +41,17 @@ function makeItem(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
   }
 }
 
-function mountCard(item: UserMonitorView) {
-  return mount(MonitorCard, {
-    props: {
-      item,
-      window: '7d',
-      availabilityValue: 100,
-      countdownSeconds: 0,
-    },
-    global: {
-      stubs: {
-        MonitorMetricPair: true,
-        MonitorAvailabilityRow: true,
-        MonitorTimeline: true,
-      },
-    },
+function mountRow(item: UserMonitorView) {
+  return mount(MonitorRow, {
+    props: { item, availabilityValue: 100, countdownSeconds: 0 },
+    global: { stubs: { MonitorTimeline: true } },
   })
 }
 
-describe('MonitorCard quota snapshot visibility', () => {
+describe('MonitorRow quota snapshot visibility', () => {
   it('hides the quota block when the system switch is off even if data exists', () => {
     isQuotaVisible.mockReturnValue(false)
-    const wrapper = mountCard(
+    const wrapper = mountRow(
       makeItem({
         latest_quota: { source: 'cn_quota', success: true, fetched_at: '2026-08-18T00:00:00Z' },
       }),
@@ -66,9 +59,9 @@ describe('MonitorCard quota snapshot visibility', () => {
     expect(wrapper.find('[data-testid="monitor-quota-view"]').exists()).toBe(false)
   })
 
-  it('renders the quota block when the switch is on and a snapshot exists', () => {
+  it('renders the quota block between the header line and the strip when the switch is on and a snapshot exists', () => {
     isQuotaVisible.mockReturnValue(true)
-    const wrapper = mountCard(
+    const wrapper = mountRow(
       makeItem({
         latest_quota: {
           source: 'cn_quota',
@@ -79,25 +72,30 @@ describe('MonitorCard quota snapshot visibility', () => {
         },
       }),
     )
-    expect(wrapper.find('[data-testid="monitor-quota-view"]').exists()).toBe(true)
+    const quota = wrapper.get('[data-testid="monitor-quota-view"]')
+    expect(quota.classes()).toContain('mr-quota')
     expect(wrapper.text()).toContain('kimi-plus')
+    const parts = Array.from(wrapper.element.children).map((el) => el.className || el.tagName.toLowerCase())
+    const at = (needle: string) => parts.findIndex((c) => c.includes(needle))
+    expect(at('mr-head')).toBeLessThan(at('mr-quota'))
+    expect(at('mr-quota')).toBeLessThan(at('mr-strip'))
   })
 
   it('never renders the quota block without a snapshot', () => {
     isQuotaVisible.mockReturnValue(true)
-    const wrapper = mountCard(makeItem())
+    const wrapper = mountRow(makeItem())
     expect(wrapper.find('[data-testid="monitor-quota-view"]').exists()).toBe(false)
   })
 
   // 占位符 "quota" 是主模型存储值，不得作为假模型名直接透出到用户端。
   it('shows the localized quota label instead of the raw placeholder model', () => {
-    const wrapper = mountCard(makeItem())
-    expect(wrapper.text()).toContain('monitorCommon.checkMode.quota')
+    const wrapper = mountRow(makeItem())
+    expect(wrapper.get('.mr-model').text()).toBe('monitorCommon.checkMode.quota')
   })
 
   it('keeps the real model name for probe monitors', () => {
-    const wrapper = mountCard(makeItem({ primary_model: 'claude-sonnet-4-5' }))
-    expect(wrapper.text()).toContain('claude-sonnet-4-5')
+    const wrapper = mountRow(makeItem({ primary_model: 'claude-sonnet-4-5' }))
+    expect(wrapper.get('.mr-model').text()).toBe('claude-sonnet-4-5')
     expect(wrapper.text()).not.toContain('monitorCommon.checkMode.quota')
   })
 })

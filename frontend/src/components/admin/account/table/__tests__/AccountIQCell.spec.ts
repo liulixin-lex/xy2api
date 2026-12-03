@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
@@ -13,6 +15,13 @@ vi.mock('vue-i18n', async () => ({
 
 const target = (model: string, verdict: IQTargetSummary['verdict'], state: IQTargetSummary['state'] = 'idle'): IQTargetSummary =>
   ({ model, enabled: true, verdict, state, gate_active: false, verdict_at: null, last_run_at: null, next_run_at: null })
+
+/** The component's scoped CSS, one rule's body by its selector. */
+const css = readFileSync(resolve(__dirname, '../AccountIQCell.vue'), 'utf8').split('<style scoped>')[1]
+const rule = (selector: string) => {
+  const at = css.indexOf(`\n${selector} {`)
+  return at < 0 ? null : css.slice(at, css.indexOf('}', at))
+}
 
 const mountCell = (targets: IQTargetSummary[]) =>
   mount(AccountIQCell, { props: { account: { id: 1, name: 'acc-1', platform: 'openai', iq_targets: targets, extra: {} } as never } })
@@ -64,5 +73,36 @@ describe('AccountIQCell', () => {
     const none = mountCell([target('gpt-6-astra', 'unknown')])
     expect(none.find('.iq__v').exists()).toBe(false)
     expect(none.get('.iq__none').text()).toBe('—')
+  })
+
+  // Round 17 (#8): no capsule and no dot. Each line is the state word, a space and the model's short name — the word in
+  // its status ink (smart green, checking amber, degraded red, paused the faint ink), the model in the second ink.
+  it('writes each model as a plain line, the state word then the model, with no capsule, dot or spinner', () => {
+    const wrapper = mountCell([target('gpt-6-astra', 'smart'), target('gpt-6.1-sol', 'smart', 'running')])
+    expect(wrapper.find('.iq-pill').exists()).toBe(false)
+    expect(wrapper.find('.iq__lines i').exists()).toBe(false)
+    expect(wrapper.find('.iq__lines svg').exists()).toBe(false)
+    const lines = wrapper.findAll('.iq__line')
+    expect(lines.map((line) => [line.attributes('data-state'), line.get('.iq__v').text(), line.get('.iq__m').text()])).toEqual([
+      ['smart', 'admin.accounts.table.iqStates.smart', 'Astra'],
+      ['checking', 'admin.accounts.table.iqStates.checking', 'Sol']
+    ])
+    expect(lines[0].text()).toBe('admin.accounts.table.iqStates.smart Astra')
+  })
+
+  it('colours only the state word — smart ok, checking warn, degraded err, paused ink-4 — and the model in the second ink', () => {
+    expect(rule('.iq__v--smart')).toMatch(/color: var\(--ok-ink\);/)
+    expect(rule('.iq__v--checking')).toMatch(/color: var\(--warn-ink\);/)
+    expect(rule('.iq__v--degraded')).toMatch(/color: var\(--err-ink\);/)
+    expect(rule('.iq__v--paused')).toMatch(/color: var\(--ink-4\);/)
+    expect(rule('.iq__m')).toMatch(/color: var\(--ink-2\);/)
+    // No wash, ring or dot left from the capsules (round 15's --tone-*-fill washes).
+    expect(css).not.toMatch(/--tone-[a-z]+-fill|\.iq-pill|box-shadow: inset/)
+    expect(rule('.iq__line')).not.toMatch(/background/)
+  })
+
+  // Round 17 (#14): the IQ column's switch takes the light blue tone; the scheduling switch keeps its own.
+  it('gives its switch the IQ tone', () => {
+    expect(mountCell([target('gpt-6-astra', 'smart')]).get('[role="switch"]').attributes('data-tone')).toBe('iq')
   })
 })

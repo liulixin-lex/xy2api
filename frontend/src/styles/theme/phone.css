@@ -76,7 +76,9 @@ body { overflow-x: hidden; }
 
 /* ---------- 1a. The tool bar keeps the avatar (a dot while an announcement is unread) ---------- */
 .tbar { width: var(--bar-h); padding: 0; justify-content: center; flex: none; }
-.tool--avatar { width: var(--bar-h); height: var(--bar-h); padding: 0; justify-content: center; border-radius: var(--r-round); }
+/* Round 17 (review): the avatar is a rounded square now, and the button fills the whole one-button bar, so its hover and
+   focus take the bar's own corners instead of a circle round a square */
+.tool--avatar { width: var(--bar-h); height: var(--bar-h); padding: 0; justify-content: center; border-radius: var(--bar-radius); }
 .tool--avatar .avatar { width: 30px; height: 30px; font-size: 14px; }
 .tool--avatar.m-unread::before {
   content: ""; position: absolute; top: 9px; right: 9px; width: 7px; height: 7px; border-radius: var(--r-round);

@@ -9,7 +9,7 @@
       data-test="account-name"
     >{{ account.name }}</a>
     <span v-else class="account-name__main" data-test="account-name">{{ account.name }}</span>
-    <span class="account-name__sub">{{ sub.before }}<span class="account-name__pf" :data-pf="account.platform">{{ platformLabel(account.platform) }}</span>{{ sub.mid }}<span class="cat-ink" :data-cat="typeCat">{{ typeLabel }}</span>{{ sub.after }}</span>
+    <span class="account-name__sub" data-test="account-name-sub">{{ sub }}</span>
   </div>
 </template>
 
@@ -28,22 +28,15 @@ import { sanitizeUrl } from '@/utils/url'
 import { usePointerCoarse } from '@/composables/usePointerCoarse'
 import { isTipShowing, showTipNow, vTip } from '@/utils/tip'
 import { accountTypeLabel } from './accountLabels'
-import { categoryCat } from '@/utils/categoryTone'
 
 const props = defineProps<{ account: Account }>()
 const { t } = useI18n()
 
 const typeLabel = computed(() => accountTypeLabel(props.account.type, t))
 
-/** "platform · type" with the platform word in its own colour (round 9, data-pf) and the type in its category colour
- *  (round 11, utils/categoryTone.ts; a span, not a CategoryTag, to keep the row's component budget): the locale's line
- *  split where the two go. */
-const sub = computed(() => {
-  const [before = '', rest = ''] = t('admin.accounts.table.nameSub', { platform: '\u0000', type: '\u0001' }).split('\u0000')
-  const [mid = '', after = ''] = rest.split('\u0001')
-  return { before, mid, after }
-})
-const typeCat = computed(() => categoryCat('accountType', props.account.type))
+/** "platform · type" in the third ink. Round 17 (#9): neither word is coloured any more (round 9 gave the platform its own
+ *  colour, round 11 the type its category's). */
+const sub = computed(() => t('admin.accounts.table.nameSub', { platform: platformLabel(props.account.platform), type: typeLabel.value }))
 
 /** An API key account with a safe base URL links its name to the site's home page. */
 const homepage = computed(() => {
@@ -110,11 +103,8 @@ const reveal = (event: MouseEvent) => {
     content: '';
   }
 }
-.account-name__pf[data-pf] {
-  color: var(--pf-ink);
-}
 .account-name__sub {
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-micro);
   line-height: 15px;
   overflow-wrap: anywhere;

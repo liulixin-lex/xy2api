@@ -282,7 +282,9 @@ export default {
       }
     },
     capability: {
-      badge: 'Stream only (learned, {time} left)',
+      // Round 17 (#5): two short lines in the status column, what was learned and the time left.
+      badge: 'Stream only, auto',
+      left: '{time} left',
       hours: '{n} h',
       minutes: '{n} min',
       title: 'The upstream only accepts streaming requests ({protocols}): non-streaming requests that would fail on it skip this account; streaming requests, and requests the gateway already sends as streaming, are unaffected. It clears itself when it expires.',

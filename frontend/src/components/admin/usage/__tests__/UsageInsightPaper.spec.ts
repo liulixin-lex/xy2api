@@ -74,15 +74,16 @@ describe('UsageInsightPaper', () => {
 
   // Review 9 #7: the KPI's account cost, with the app's CSS: the list's account-charge colour. Round 14 (the owner:
   // 「原版的字体颜色比较淡，你的版本过深」): that colour is the cost orange's -600 step (--amt-account: var(--m-cost-ink)), ≈ 4:1 on
-  // the light paper — 3.3:1 or more and at most ≈ 5:1; in dark 7:1 or more.
-  it.each<Theme>(['light', 'dark'])('%s: the account cost reads in the account-charge colour, readable on the paper (round 14: 3.3:1 light, 7:1 dark)', async (theme) => {
+  // the light paper — 3.3:1 or more and at most ≈ 5:1; in dark 7:1 or more. Round 17 (「方案二」): dark's cost orange one notch
+  // calmer (L .695, chroma .105): 6.5:1 or more (6.8)
+  it.each<Theme>(['light', 'dark'])('%s: the account cost reads in the account-charge colour, readable on the paper (round 14: 3.3:1 light; round 17: 6.5:1 dark)', async (theme) => {
     setTheme(theme)
     const w = mountPaper({ metric: 'cost' })
     const remove = await applyAppStyles({ files: ['components/admin/dashboard/dashboard.css'] })
     const got = textColor(w.get('[data-testid="usage-kpi-account-cost"]').element)
     expect(sameColor(got, parseColor(getComputedStyle(document.documentElement).getPropertyValue('--amt-account')))).toBe(true)
     expect(sameColor(got, parseColor(getComputedStyle(document.documentElement).getPropertyValue('--m-cost-ink'))), 'the cost orange').toBe(true)
-    expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 7)
+    expect(contrast(got, MEASURED_PAPER[theme])).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 6.5)
     if (theme === 'light') expect(contrast(got, MEASURED_PAPER[theme])).toBeLessThanOrEqual(5.2)
     remove()
     setTheme('light')

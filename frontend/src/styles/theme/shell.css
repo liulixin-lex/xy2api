@@ -235,8 +235,30 @@ input { font: inherit; color: inherit; }
 .tool__badge[hidden] { display: none; }
 .kbd { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); border: 1px solid var(--line-strong); border-radius: var(--r-tag); padding: 0 4px; line-height: 16px; }
 .tool--balance .num { color: var(--ink-1); font-weight: var(--fw-medium); }
-.avatar { width: 28px; height: 28px; border-radius: var(--r-round); background: var(--ink-1); color: var(--ink-inverse); display: inline-grid; place-items: center; font-size: 13px; font-weight: var(--fw-medium); flex: none; }
-.tool--avatar { padding: 0 4px; }
+/* 第十七轮 T1：账号按钮照负责人参考图的顶栏：30px 的圆角方块（8px），品牌蓝的斜向渐变（负责人留了我们的蓝，没用参考图的
+   青），白色缩写，顶边一道淡亮线；上传的头像图铺满同一个方块。后面是名字（13px、500、一级墨）压在角色（三级墨；12px，
+   第十轮起站内没有 12px 以下的字）上，再一个 12px 的小箭头（三级墨）。缩写全是拉丁字母、数字时 600，有中文时仍是 500
+   （第十二轮 B：雅黑没有半粗，600 画成粗体）。缩写是身份记号、不是正文（读屏跳过它，旁边的名字才是字）：白字在渐变
+   中心约 3.5:1，按图形的 3:1 底线算（inkTokens 测试里量着）。名字整段显示、不截断（负责人的规矩：字要么整段、要么
+   不出现，第十二轮审查）：控制条放不下时，名字和角色在「更新于」「自动」两个字之后、任何按钮丢字之前一起让位，只留
+   方块（AppHeader 的 fit-who 一级，挂在工具条上；控制条换成两行时名字回来）。手机只有方块（phone.css，AppHeader
+   不渲染名字和箭头）。 */
+/* Review (round 17): the gradient one step deeper (#5b9bf2→#3a78dc became #4585e3→#2b63c6) — when the bar is tight
+   the name folds away and the initials are the only words left, so white holds 4.55:1 at the square's centre and
+   3.67:1 at its light corner. The role turns to the second ink under the pointer (the hover wash took ink-3 to 4.27:1). */
+.avatar {
+  width: 30px; height: 30px; border-radius: 8px; flex: none; display: inline-grid; place-items: center;
+  background: linear-gradient(135deg, #4585e3, #2b63c6); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
+  font-size: 12px; font-weight: var(--fw-strong); line-height: 1;
+}
+.avatar--latin { font-weight: var(--fw-bold); }
+.tool--avatar { padding: 0 6px 0 2px; gap: 8px; border-radius: 10px; }   /* the 8px square nests 2px inside: outer = inner + gap */
+.tool__who { display: grid; min-width: 0; line-height: 1.15; text-align: left; }
+.tool__name { white-space: nowrap; font-size: var(--fs-small); font-weight: var(--fw-strong); color: var(--ink-1); }
+.tool__role { white-space: nowrap; font-size: var(--fs-micro); color: var(--ink-3); }
+.tool--avatar:hover .tool__role { color: var(--ink-2); }
+.tbar.fit-who .tool--avatar { padding: 0 4px; }
+.tbar.fit-who .tool--avatar :is(.tool__who, .tool__caret) { display: none; }
 .tbar__sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
 
 @container maincol (max-width: 1180px) { .tool--plaza .tool__text, .tool--lang .ic { display: none; } }
