@@ -10,6 +10,9 @@ import (
 // 与 dashboard 查询缓存同款:30s TTL 进程内缓存,仅服务 /admin/usage/stats 读路径。
 var usageStatsCache = newSnapshotCache(30 * time.Second)
 
+// The site-wide RPM / TPM every open admin usage page polls: one read per 10 s, shared.
+var usageRatesCache = newSnapshotCache(10 * time.Second)
+
 type usageStatsCacheKeyData struct {
 	Result                *int16 `json:"result"`
 	RequestID             string `json:"request_id"`
@@ -32,11 +35,11 @@ type usageStatsCacheKeyData struct {
 func usageStatsCacheKey(filters usagestats.UsageLogFilters) string {
 	start := ""
 	if filters.StartTime != nil {
-		start = filters.StartTime.UTC().Format(time.RFC3339)
+		start = cacheKeyInstant(*filters.StartTime)
 	}
 	end := ""
 	if filters.EndTime != nil {
-		end = filters.EndTime.UTC().Format(time.RFC3339)
+		end = cacheKeyInstant(*filters.EndTime)
 	}
 	return mustMarshalDashboardCacheKey(usageStatsCacheKeyData{
 		Result: filters.Result, RequestID: filters.RequestID, ModelFilterSource: filters.ModelFilterSource,
@@ -67,4 +70,15 @@ func (h *UsageHandler) getStatsCached(ctx context.Context, filters usagestats.Us
 	}
 	stats, err := snapshotPayloadAs[*usagestats.AdminRequestStats](entry.Payload)
 	return stats, hit, err
+}
+
+// getRatesCached reads the site-wide RPM / TPM through usageRatesCache.
+func (h *UsageHandler) getRatesCached(ctx context.Context) (*usagestats.UsageRates, error) {
+	entry, _, err := usageRatesCache.GetOrLoad("site", func() (any, error) {
+		return h.usageService.GetRecentRates(ctx, 0)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return snapshotPayloadAs[*usagestats.UsageRates](entry.Payload)
 }

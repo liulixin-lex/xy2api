@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, buildSlots, defaultGran, elapsedMinutes, pointTime, spanOf } from '../insightTime'
+import { addDays, buildSlots, defaultGran, elapsedMinutes, pointTime, rangeParams, rollingWindow, spanOf } from '../insightTime'
 import { compact, full, rankSlot, share } from '../insightFormat'
 
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime()
@@ -22,6 +22,26 @@ describe('spanOf / defaultGran', () => {
   it('steps days across month ends', () => {
     expect(addDays('2026-11-30', 1)).toBe('2026-12-01')
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+  })
+})
+
+// Round 17: the usage pages' "last 24 hours" is a rolling window, now − 24 h … now, sent as start_time / end_time.
+describe('rollingWindow / rangeParams', () => {
+  const now = Date.UTC(2026, 11, 3, 2, 15, 7, 123)
+  it('is the 24 hours up to now, in RFC3339 UTC', () => {
+    expect(rollingWindow(now)).toEqual({ start_time: '2026-12-02T02:15:07.123Z', end_time: '2026-12-03T02:15:07.123Z' })
+  })
+  it('replaces the dates for the last 24 hours only', () => {
+    const params = { start_date: '2026-12-02', end_date: '2026-12-03', model: 'm' }
+    const rolling = rangeParams('h24', params, now)
+    expect(rolling).toEqual({ start_date: undefined, end_date: undefined, model: 'm', start_time: '2026-12-02T02:15:07.123Z', end_time: '2026-12-03T02:15:07.123Z' })
+    expect(params).toEqual({ start_date: '2026-12-02', end_date: '2026-12-03', model: 'm' }) // not changed in place
+    for (const r of ['today', 'd7', 'd30', 'custom'] as const) expect(rangeParams(r, params, now)).toBe(params)
+  })
+  it('reads the clock when no moment is given, so each request has its own window', () => {
+    const p = rangeParams('h24', { start_date: 'x', end_date: 'y' })
+    expect(Date.parse(p.end_time!) - Date.parse(p.start_time!)).toBe(24 * 3_600_000)
+    expect(Math.abs(Date.parse(p.end_time!) - Date.now())).toBeLessThan(5_000)
   })
 })
 

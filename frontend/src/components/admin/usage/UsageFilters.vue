@@ -126,8 +126,8 @@
         <Select v-model="filters.request_type" :options="requestTypeOptions" @change="emitChange" />
       </div>
 
-      <!-- Native compaction is independent of the transport request type. -->
-      <div data-filter="native_compaction_v2" v-if="mode !== 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
+      <!-- Native compaction is independent of the transport request type. (Cleanup cannot filter on it.) -->
+      <div data-filter="native_compaction_v2" v-if="mode !== 'errors' && mode !== 'cleanup'" class="w-full sm:w-auto sm:min-w-[180px]">
         <label class="input-label">{{ t('usage.compactionFilter') }}</label>
         <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="emitChange" />
       </div>
@@ -312,8 +312,9 @@ interface Props {
   /**
    * errors 模式:隐藏用量专属字段/按钮,显示错误类型+状态码(错误请求 tab 用)
    * ranking 模式:同 usage 但隐藏计费模式筛选与清理/导出按钮(用户排行 tab 用)
+   * cleanup 模式:只列清理接口真正应用的筛选(无请求结果、计费模式、原生压缩、上游模型审计;清理对话框用)
    */
-  mode?: 'usage' | 'errors' | 'ranking'
+  mode?: 'usage' | 'errors' | 'ranking' | 'cleanup'
   /** 嵌入统一卡片内使用：去掉自身卡片外观 */
   flat?: boolean
   /** 清理使用记录（超级管理员） */
@@ -486,7 +487,7 @@ const tags = computed<UsageFilterTag[]>(() => {
   if (chosen(f.account_id)) add('account', t('admin.usage.account'), chosenAccount.value || `#${f.account_id}`)
   if (props.mode !== 'errors') {
     if (chosen(f.request_type)) add('request_type', t('usage.type'), optionLabel(requestTypeOptions.value, f.request_type))
-    if (chosen(f.native_compaction_v2)) add('native_compaction_v2', t('usage.compactionFilter'), optionLabel(compactionOptions.value, f.native_compaction_v2))
+    if (props.mode !== 'cleanup' && chosen(f.native_compaction_v2)) add('native_compaction_v2', t('usage.compactionFilter'), optionLabel(compactionOptions.value, f.native_compaction_v2))
     if (chosen(f.billing_type)) add('billing_type', t('admin.usage.billingType'), optionLabel(billingTypeOptions.value, f.billing_type))
   }
   if (props.mode === 'usage') {

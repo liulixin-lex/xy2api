@@ -144,3 +144,38 @@ describe('UserTokenRanking medals (review 9 #9, round 15)', () => {
     setTheme('light')
   })
 })
+
+// Round 17: the usage page's "last 24 hours" is a rolling window; the ranking asks for it at each load, not the dates.
+describe('UserTokenRanking · rolling 24 hours', () => {
+  beforeEach(() => {
+    getUserBreakdown.mockReset()
+    getUserBreakdown.mockResolvedValue({ users: [item(1, 100)] })
+  })
+
+  it('sends start_time / end_time instead of the dates, computed at each load', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 3, 2, 15, 0) })
+    try {
+      const wrapper = mountRanking({ startDate: '2026-12-02', endDate: '2026-12-03', rolling: true, filters: { group_id: 3 } })
+      await flushPromises()
+      const first = getUserBreakdown.mock.calls.at(-1)![0]
+      expect(first).toMatchObject({ group_id: 3, start_time: '2026-12-02T02:15:00.000Z', end_time: '2026-12-03T02:15:00.000Z' })
+      expect(first.start_date).toBeUndefined()
+      expect(first.end_date).toBeUndefined()
+
+      vi.setSystemTime(Date.UTC(2026, 11, 3, 2, 45, 0))
+      ;(wrapper.vm as unknown as { reload: () => void }).reload()
+      await flushPromises()
+      expect(getUserBreakdown.mock.calls.at(-1)![0]).toMatchObject({ start_time: '2026-12-02T02:45:00.000Z', end_time: '2026-12-03T02:45:00.000Z' })
+
+      // Leaving the rolling range reloads on the dates.
+      await wrapper.setProps({ rolling: false, startDate: '2026-11-27', endDate: '2026-12-03' })
+      await flushPromises()
+      const dated = getUserBreakdown.mock.calls.at(-1)![0]
+      expect(dated).toMatchObject({ start_date: '2026-11-27', end_date: '2026-12-03' })
+      expect(dated.start_time).toBeUndefined()
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

@@ -36,6 +36,18 @@
   .ux-row { grid-template-columns: minmax(0, 1fr); }
   .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
 }
+/* Round 17 review: the admin page stacks up to 1099px of main column too (1008px on a 1280px screen, 1094px on 1366).
+   Beside the chart its distribution had 335px at 1280: model names ran to four lines past their 46px rows, over the
+   next ones, and in English the source picker pushed the head past the cell (2px still at 1366). The user page's
+   distribution (no picker, plainer rows) fits beside the chart there; from 1100px (1440px screens) the admin one does
+   too. Stacked, the chart's head is as wide as the paper, so it keeps the stacked height (64px, not the 90px of the
+   narrow chart beside the distribution below). */
+@container maincol (min-width: 1000px) and (max-width: 1099px) {
+  .ux:not(.uu) .ux-row { grid-template-columns: minmax(0, 1fr); }
+  .ux:not(.uu) .ux-cell + .ux-cell { border-left: 0; border-top: 1px solid var(--line); }
+  .ux:not(.uu) .ux-trend__head { min-height: 64px; }
+}
+@media (pointer: coarse) { @container maincol (min-width: 1000px) and (max-width: 1099px) { .ux:not(.uu) .ux-trend__head { min-height: 84px; } } }
 /* Round 11: the chart's reading fills in once the data has come (the bucket and its figure, then the token parts):
    its head keeps the height it then takes from the start, so the chart and everything under it do not drop when the
    reading appears. Measured on the loaded page by the main column's content width: two lines (64px) up to 1500px;

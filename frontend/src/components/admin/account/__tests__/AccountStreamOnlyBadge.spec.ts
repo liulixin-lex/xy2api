@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed } from 'vue'
 import AccountStreamOnlyBadge from '../AccountStreamOnlyBadge.vue'
+import en from '@/i18n/locales/en'
+import zh from '@/i18n/locales/zh'
 
 const mocks = vi.hoisted(() => ({ clear: vi.fn(), showSuccess: vi.fn(), showError: vi.fn(), manage: true }))
 vi.mock('@/composables/useAdminPermission', () => ({ useAdminPermission: () => ({ canManage: computed(() => mocks.manage) }) }))
@@ -84,14 +88,39 @@ describe('account stream-only badge', () => {
     w.unmount()
   })
 
-  // A narrow cell wraps the label (never cut): the button stays in the cell and the tip has the label too.
-  it('wraps the label rather than pushing out the clear button, with the label in the tip', () => {
+  // Round 17 (#5): the one-line label "仅流式（自动学习，剩余 3 小时）" took the cell's nowrap and ran over the scheduling and
+  // groups columns. Now two short lines in the faint ink — what was learned, then the time left and the clear button —
+  // that wrap within the status column (white-space: normal, overflow-wrap: anywhere), never past it; the tip has both.
+  it('writes two short lines, what was learned then the time left with the clear button, wrapping within the column', () => {
     const w = mount(AccountStreamOnlyBadge, { props: { account: { id: 7, capability_learned: [{ protocol: 'chat', mode: 'stream_only', expires_at: at(3 * H) }] } } })
-    expect(w.get('[data-test="stream-only-badge"]').classes()).toEqual(expect.arrayContaining(['min-w-0', 'max-w-full']))
-    expect(w.get('[data-test="stream-only-label"]').classes()).toEqual(expect.arrayContaining(['min-w-0', '[overflow-wrap:anywhere]']))
-    expect(w.get('[data-test="stream-only-label"]').classes()).not.toContain('truncate')
-    expect(w.get('[data-test="stream-only-clear"]').classes()).toContain('shrink-0')
-    expect(w.get('[data-test="stream-only-badge"]').attributes('title')).toContain('admin.resilience.capability.badge')
+    const badge = w.get('[data-test="stream-only-badge"]')
+    expect(w.get('[data-test="stream-only-label"]').text()).toBe('admin.resilience.capability.badge')
+    const left = w.get('[data-test="stream-only-left"]')
+    expect(left.text()).toContain('admin.resilience.capability.left:{"time":"admin.resilience.capability.hours:{\\"n\\":3}"}')
+    // The clear button ends the second line (it goes under it whole when the line is too long).
+    expect(left.find('[data-test="stream-only-clear"]').exists()).toBe(true)
+    expect(badge.attributes('title')).toContain('admin.resilience.capability.badge · admin.resilience.capability.left')
+    const css = readFileSync(resolve(__dirname, '../AccountStreamOnlyBadge.vue'), 'utf8').split('<style scoped>')[1]
+    const block = css.slice(css.indexOf('.stream-only {'), css.indexOf('}', css.indexOf('.stream-only {')))
+    expect(block).toMatch(/flex-direction: column;/)
+    expect(block).toMatch(/max-width: 100%;/)
+    expect(block).toMatch(/color: var\(--ink-3\);/)
+    expect(block).toMatch(/white-space: normal;/)
+    expect(block).toMatch(/overflow-wrap: anywhere;/)
+    // No tag: no fill, no hairline (round 15 dropped the hairlines, round 17 the tag).
+    expect(css).not.toMatch(/background: var\(--surface|box-shadow: inset/)
+    expect(css.slice(css.indexOf('.stream-only__clear {'))).toMatch(/white-space: nowrap;/)
+  })
+
+  // The two lines are short enough for the 102px status column (accountColumns.ts): zh "仅流式 · 自动学习" (96px) /
+  // "剩余 45 分钟 清除" (102px), en "Stream only, auto" (98px) / "45 min left Clear" (97px).
+  it.each([
+    ['zh', zh, '仅流式 · 自动学习', '剩余 {time}'],
+    ['en', en, 'Stream only, auto', '{time} left']
+  ])('%s says it in two short lines', (_, messages, badge, left) => {
+    const capability = (messages as { admin: { resilience: { capability: Record<string, string> } } }).admin.resilience.capability
+    expect(capability.badge).toBe(badge)
+    expect(capability.left).toBe(left)
   })
 
   it('shows a read-only operator the state without the clear button', () => {

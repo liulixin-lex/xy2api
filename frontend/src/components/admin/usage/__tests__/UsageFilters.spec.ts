@@ -340,3 +340,26 @@ describe('UsageFilters — request result filter (backend 0.6.5 request ledger)'
     expect(resultSelect(mountWith('ranking'))).toBeUndefined()
   })
 })
+
+// Round 17 review: the cleanup dialog's filter form offers only what the cleanup API applies.
+describe('UsageFilters — cleanup mode', () => {
+  const mountCleanup = (filters: Record<string, unknown>) =>
+    mount(UsageFilters, {
+      props: { modelValue: filters, exporting: false, startDate: '2026-05-01', endDate: '2026-05-28', showActions: false, modelOptions: [], mode: 'cleanup' },
+      global: { stubs: { Select: true, Teleport: true } },
+    })
+
+  it('shows the fields cleanup applies and none it ignores', async () => {
+    const { CLEANUP_IGNORED_FILTERS } = await import('../cleanupFilters')
+    const wrapper = mountCleanup(defaultFilters())
+    const shown = wrapper.findAll('[data-filter]').map((field) => field.attributes('data-filter'))
+    expect(shown).toEqual(['user_id', 'api_key_id', 'model', 'account_id', 'request_type', 'billing_type', 'group_id'])
+    for (const ignored of CLEANUP_IGNORED_FILTERS) expect(shown).not.toContain(ignored)
+  })
+
+  it('leaves the ignored filters out of its tags', () => {
+    const wrapper = mountCleanup({ ...defaultFilters(), native_compaction_v2: true, billing_mode: 'token', result: 3, upstream_model_mismatch: true, billing_type: 1 })
+    const tags = (wrapper.vm as unknown as { tags: { key: string }[] }).tags.map((tag) => tag.key)
+    expect(tags).toEqual(['billing_type'])
+  })
+})

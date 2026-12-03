@@ -199,7 +199,9 @@
               <div class="acell"><AccountIQCell :account="row" :disabled="!canManage" :busy="togglingIQ.has(row.id)" @toggle="handleToggleIQCheck(row, $event)" @records="iqRecordsAccount = { ...row }" /></div>
             </template>
             <template #header-capacity="{ column }">
-              <span class="ahead" data-test="capacity-head"><span class="ahead__t">{{ column.label }}</span><span class="ahead__k">{{ t('admin.accounts.capacity.labels.concurrency') }}</span></span>
+              <!-- Round 17 (#7): the column's name alone, centred over the centred cell (the concurrency is named to
+                   screen readers in the cell). -->
+              <span data-test="capacity-head">{{ column.label }}</span>
             </template>
             <template #cell-capacity="{ row }">
               <div class="acell"><AccountCapacityCell :account="row" :usage="row.usage_info ?? null" /></div>
@@ -214,10 +216,9 @@
               </div>
             </template>
             <template #header-today_stats="{ column }">
-              <span class="ahead ahead--grid" :aria-label="column.label" data-test="today-head">
-                <span aria-hidden="true">{{ t('admin.accounts.table.todayRequestsHead') }}</span><span aria-hidden="true">{{ t('admin.accounts.table.todayTokens') }}</span>
-                <span aria-hidden="true">{{ t('admin.accounts.table.todayCost') }}</span><span aria-hidden="true">{{ t('admin.accounts.table.todayUserCost') }}</span>
-              </span>
+              <!-- Round 17 (#6): one name, "今日统计"; each row names its four values (round 10's two-line header of four
+                   names is gone). -->
+              <span data-test="today-head">{{ column.label }}</span>
             </template>
             <template #cell-today_stats="{ row }">
               <div class="acell"><AccountTodayCell :stats="row.today_stats" /></div>
@@ -833,6 +834,8 @@ const handleManualRefresh = () => {
 /** The scheduling header's label: the column's name, or a short one where the name is wider than the column. */
 const schedulableHead = computed(() => t('admin.accounts.columns.schedulableShort'))
 // The actions header sits at the right, over the icons (text-right also right-aligns the shared header's content; 7i-8).
+// Round 17 (#7): the capacity's name is centred over its centred cell (text-center does the same for the header).
+const COLUMN_ALIGN: Record<string, string> = { actions: ' text-right', capacity: ' text-center' }
 const allColumns = computed(() => [
   { key: 'select', label: '', sortable: false },
   { key: 'name', label: t('admin.accounts.columns.name'), sortable: true },
@@ -856,7 +859,7 @@ const allColumns = computed(() => [
   { key: 'expires_at', label: t('admin.accounts.columns.expiresAt'), sortable: true },
   { key: 'notes', label: t('admin.accounts.columns.notes'), sortable: false },
   { key: 'actions', label: t('admin.accounts.columns.actions'), sortable: false }
-].map((column) => ({ ...column, class: `acol acol-${column.key}${column.key === 'actions' ? ' text-right' : ''}`, headerClass: `acol acol-${column.key}` })))
+].map((column) => ({ ...column, class: `acol acol-${column.key}${COLUMN_ALIGN[column.key] ?? ''}`, headerClass: `acol acol-${column.key}` })))
 const PINNED = new Set(['select', 'name', 'actions'])
 const toggleableColumns = computed(() => allColumns.value.filter((column) => !PINNED.has(column.key)))
 const { orderedKeys: columnOrder, isCustomized: columnOrderCustomized, setOrder: setColumnOrder, resetOrder: resetColumnOrder } = useColumnOrder(ACCOUNT_COLUMN_ORDER_KEY, toggleableColumnKeys)
@@ -1950,34 +1953,6 @@ onUnmounted(() => cancelModalPrefetch?.())
 .account-table :deep(th.acol-expires_at) { --acc-w: var(--acc-w-expires_at); }
 .account-table :deep(th.acol-notes) { --acc-w: var(--acc-w-notes); }
 
-/* Round 10: a column's name over the names of its values (each row writes only the values, in their colours, at fixed
-   places): the capacity's concurrency, and today's four in two lines, over their values. */
-.ahead {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 1px;
-  line-height: 15px;
-}
-.ahead__t {
-  color: var(--ink-2);
-}
-.ahead__k {
-  color: var(--ink-3);
-}
-.ahead--grid {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 10px;
-  color: var(--ink-3);
-}
-.ahead--grid > span {
-  text-align: right;
-}
-.account-table :deep(th.acol-today_stats > div),
-.account-table :deep(th.acol-today_stats > div > *) {
-  width: 100%;
-}
 /* Last used: within the hour in the body ink, within the week the secondary, older (or never) the faint. */
 .acc-age {
   color: var(--ink-2);

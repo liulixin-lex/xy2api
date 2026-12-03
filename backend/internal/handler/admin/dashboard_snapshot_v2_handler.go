@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/liulixin-lex/xy2api/internal/pkg/operatoraccess"
 	"github.com/liulixin-lex/xy2api/internal/pkg/response"
+	"github.com/liulixin-lex/xy2api/internal/pkg/timezone"
 	"github.com/liulixin-lex/xy2api/internal/pkg/usagestats"
 	"github.com/liulixin-lex/xy2api/internal/service"
 )
@@ -50,8 +52,11 @@ type dashboardSnapshotV2Filters struct {
 }
 
 type dashboardSnapshotV2CacheKey struct {
-	StartTime             string `json:"start_time"`
-	EndTime               string `json:"end_time"`
+	StartTime string `json:"start_time"`
+	EndTime   string `json:"end_time"`
+	// Timezone is the zone the request resolved to: the payload's start_date / end_date are read in it, so the same
+	// instants asked from another zone are another entry.
+	Timezone              string `json:"timezone"`
 	Granularity           string `json:"granularity"`
 	UserID                int64  `json:"user_id"`
 	APIKeyID              int64  `json:"api_key_id"`
@@ -72,13 +77,21 @@ type dashboardSnapshotV2CacheKey struct {
 }
 
 func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
-	startTime, endTime := parseTimeRange(c)
+	// start_time / end_time (RFC3339) take precedence over the dates: the usage pages' rolling 24 hours (their group
+	// distribution; their trend keeps whole-hour buckets from the dates, as the dashboard does).
+	startTime, endTime, ok := parseQueryRange(c)
+	if !ok {
+		return
+	}
 	granularity := strings.TrimSpace(c.DefaultQuery("granularity", "day"))
 	if granularity != "hour" {
 		granularity = "day"
 	}
 
-	includeStats := parseBoolQueryWithDefault(c.Query("include_stats"), true)
+	// The stats section is the dashboard's site-wide figures (GET /dashboard/stats, dashboard:view only). The endpoint
+	// also admits usage:view for the usage pages' trend and distributions, so an operator without dashboard:view never
+	// gets it, whatever include_stats says. Decided before the cache, whose key carries the result.
+	includeStats := parseBoolQueryWithDefault(c.Query("include_stats"), true) && canViewDashboardStats(c)
 	includeTrend := parseBoolQueryWithDefault(c.Query("include_trend"), true)
 	includeModels := parseBoolQueryWithDefault(c.Query("include_model_stats"), true)
 	includeGroups := parseBoolQueryWithDefault(c.Query("include_group_stats"), false)
@@ -97,8 +110,9 @@ func (h *DashboardHandler) GetSnapshotV2(c *gin.Context) {
 	}
 
 	keyRaw, _ := json.Marshal(dashboardSnapshotV2CacheKey{
-		StartTime:             startTime.UTC().Format(time.RFC3339),
-		EndTime:               endTime.UTC().Format(time.RFC3339),
+		StartTime:             cacheKeyInstant(startTime),
+		EndTime:               cacheKeyInstant(endTime),
+		Timezone:              startTime.Location().String(),
 		Granularity:           granularity,
 		UserID:                filters.UserID,
 		APIKeyID:              filters.APIKeyID,
@@ -161,7 +175,7 @@ func (h *DashboardHandler) buildSnapshotV2Response(
 	resp := &dashboardSnapshotV2Response{
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		StartDate:   startTime.Format("2006-01-02"),
-		EndDate:     endTime.Add(-24 * time.Hour).Format("2006-01-02"),
+		EndDate:     timezone.InclusiveEndDate(endTime),
 		Granularity: granularity,
 	}
 
@@ -251,6 +265,12 @@ func (h *DashboardHandler) buildSnapshotV2Response(
 	}
 
 	return resp, nil
+}
+
+// canViewDashboardStats: a super admin (no operator scope) or an operator with dashboard:view.
+func canViewDashboardStats(c *gin.Context) bool {
+	scope := operatoraccess.ScopeFrom(c.Request.Context())
+	return scope == nil || scope.Can(operatoraccess.ModuleDashboard, operatoraccess.LevelView)
 }
 
 func parseDashboardSnapshotV2Filters(c *gin.Context) (*dashboardSnapshotV2Filters, error) {

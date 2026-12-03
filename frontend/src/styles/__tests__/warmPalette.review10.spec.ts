@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 /* Round 10 (T1): the owner found the console "颜色过于暗调灰蒙，非常压抑" and asked for warm, bright, high-contrast,
    saturated colour. The contract the other lanes colour with (批6 共同规格 1): a brand orange for interaction (--brand,
@@ -45,6 +46,7 @@ function token(css: string, name: string): string {
 function hex(css: string, name: string): string {
   let v = token(css, name)
   for (let k = 0; k < 4 && v.startsWith('var('); k++) v = token(css, v.slice(4, -1).trim())
+  v = hexOf(v) // round 17: the dark theme's oklch() values as painted (colourValue.ts)
   expect(v, name).toMatch(/^#[0-9a-f]{6}$/i)
   return v
 }
@@ -77,10 +79,12 @@ const WORDS = ['--ink-1', '--ink-2', '--ink-3', '--brand-ink', '--slow-ink', '--
 const MARKS = ['--brand', '--m-token', '--m-request', '--m-cost', '--m-cache', '--ok', '--warn', '--err', '--info']
 /** Round 15: an earthy yellow: a yellow-to-amber hue (60°–110°) with real colour, not a light step (L ≥ .78), that is
     either dull (chroma under .11: a mustard, ochre or khaki) or a dark olive (H 78 or more below L .70, as round 14's
-    #a87800). Round 14 had called every hue under 76° ochre; the amber-gold words (H 68–76, chroma .125 or more) are not. */
-const isEarthyYellow = (h: string) => {
+    #a87800). Round 14 had called every hue under 76° ochre; the amber-gold words (H 68–76, chroma .125 or more) are not.
+    Round 17 (「方案二」, the owner's pick from a live preview): dark's amber word is one notch calmer, L .766, chroma .109,
+    so in dark the dull line is chroma .105. */
+const isEarthyYellow = (h: string, dull = 0.11) => {
   const [L, C, H] = oklch(h)
-  return C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < 0.11 || (H >= 78 && L < 0.7))
+  return C >= 0.05 && H >= 60 && H <= 110 && L < 0.78 && (C < dull || (H >= 78 && L < 0.7))
 }
 /** A mark (dot, bar) and the words of the same meaning colour */
 const PAIRS = [['--brand', '--brand-ink'], ['--m-token', '--m-token-ink'], ['--m-request', '--m-request-ink'], ['--m-cost', '--m-cost-ink'], ['--m-cache', '--m-cache-ink'], ['--ok', '--ok-ink'], ['--warn', '--warn-ink'], ['--err', '--err-ink'], ['--info', '--info-ink'], ['--slow', '--slow-ink']]
@@ -114,7 +118,8 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     const [, C, H] = oklch(hex(css, '--brand'))
     expect(H).toBeGreaterThanOrEqual(250)
     expect(H).toBeLessThanOrEqual(265)
-    expect(C).toBeGreaterThanOrEqual(0.11)
+    // round 17: dark's mark one notch calmer (chroma ×.68: .095)
+    expect(C).toBeGreaterThanOrEqual(name === 'dark' ? 0.09 : 0.11)
     for (const t of ['--brand-ink', '--brand-soft', '--on-brand', '--brand-strong']) token(css, t)
     expect(token(css, '--accent')).toBe('var(--brand)')
     expect(token(css, '--accent-ink')).toBe('var(--brand-ink)')
@@ -145,7 +150,7 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     // 「渠道监控要有淡黄色」) and bans only the earthy kind (「不要土黄色」): a mark is a lemon or a clear yellow, words a clear gold
     for (const t of ['--brand', '--brand-ink', '--ok', '--ok-ink', '--slow', '--slow-ink', '--warn', '--warn-ink', '--err', '--err-ink', '--info', '--info-ink', '--ok-display', '--warn-display', '--err-display', '--info-display']) {
       const [, C, H] = oklch(hex(css, t))
-      expect(isEarthyYellow(hex(css, t)), t).toBe(false)
+      expect(isEarthyYellow(hex(css, t), name === 'dark' ? 0.105 : 0.11), t).toBe(false)
       const yellowish = C >= 0.05 && H >= 60 && H <= 110
       expect(yellowish, t).toBe(/^--(warn|slow)/.test(t))
     }
@@ -208,8 +213,9 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
       expect(Hi).toBeLessThanOrEqual(76)
       expect(Ci).toBeGreaterThanOrEqual(0.125)
     }
+    // round 17: dark's gold words one notch calmer, 8.4:1 or more (round 16: 9)
     for (const bg of ['--surface-base', '--surface-recessed']) {
-      expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(name === 'dark' ? 9 : 3.2)
+      expect(contrast(hex(css, '--slow-ink'), hex(css, bg)), bg).toBeGreaterThanOrEqual(name === 'dark' ? 8.4 : 3.2)
     }
     // a slow pill reads apart from a healthy one: yellow words against green words
     expect(hueGap(oklch(hex(css, '--slow-ink'))[2], oklch(hex(css, '--ok-ink'))[2])).toBeGreaterThanOrEqual(50)
@@ -220,9 +226,10 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
       const c = contrast(hex(css, w), hex(css, bg))
       // body text keeps 4.5:1; coloured words in light are Tailwind's -600 step (upstream's text-<colour>-600), 3.4:1 or
       // more and the gold of the warning and slow words 3.2:1 or more (about 3.5:1 on the card) — the owner found the 4.5:1
-      // words of rounds 10–13 too deep (「对比度和饱和度过高」); dark words (round 16: upstream's -400 level; rounds 14–15
-      // glowed at 8:1) 6.5:1 or more on the paper and the page, 6:1 on the sheet
-      const min = /^--ink-/.test(w) ? 4.5 : name === 'dark' ? (bg === '--surface-elevated' ? 6 : 6.5) : /^--(warn|slow)-/.test(w) ? 3.2 : 3.4
+      // words of rounds 10–13 too deep (「对比度和饱和度过高」); dark words (round 16: upstream's -400 level, 6.5:1 on the paper
+      // and the page, 6:1 on the sheet; rounds 14–15 glowed at 8:1; round 17, 「方案二」, one notch calmer: 5.5:1 on the paper
+      // and the page, 4.9:1 on the sheet — the red, 5.50 / 4.96)
+      const min = /^--ink-/.test(w) ? 4.5 : name === 'dark' ? (bg === '--surface-elevated' ? 4.9 : 5.5) : /^--(warn|slow)-/.test(w) ? 3.2 : 3.4
       expect(c, `${w} on ${bg}`).toBeGreaterThanOrEqual(min)
     }
     // and in light no coloured word is deeper than Tailwind's -600 step: 5.1:1 or less on the paper (the indigo request
@@ -230,7 +237,7 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
     if (name === 'light') for (const w of WORDS.filter((x) => !/^--ink-/.test(x))) expect(contrast(hex(css, w), hex(css, '--surface-base')), w).toBeLessThanOrEqual(w === '--m-request-ink' ? 5.5 : 5.1)
   })
 
-  it('every dot and bar colour is its words\' hue, a step lighter than the words in light (Tailwind 400–500), a step deeper in dark (round 16: upstream\'s -500 under a -400 word)', () => {
+  it('every dot and bar colour is its words\' hue, a step lighter than the words in light (Tailwind 400–500), in dark no more than .045 over its words (round 16: upstream\'s -500 under a -400 word; round 17 calmer words)', () => {
     // round 11 C3 held every mark to 3:1 on the paper; round 14 takes upstream's lighter marks: a green dot is about 2.3:1,
     // a yellow one about 1.9:1, still visible (1.5:1 or more), and the state never rests on the dot alone (a word or a
     // figure goes with it)
@@ -242,8 +249,10 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
         expect(Lm, m).toBeGreaterThanOrEqual(Lw + 0.04)
         expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(1.5)
       } else {
-        // round 16: the -500 level under a -400 word (rounds 14–15: lighter marks, 6:1 on the paper)
-        expect(Lm, `${m} deeper than its words`).toBeLessThan(Lw)
+        // round 16: the -500 level under a -400 word (rounds 14–15: lighter marks, 6:1 on the paper). Round 17 (「方案二」):
+        // the words came down a notch and of the marks only the greens and the interaction blue, so the yellow, blue and
+        // orange marks sit level with their words or a little over them (slow +.044, info +.041)
+        expect(Lm, `${m} no more than .045 over its words`).toBeLessThanOrEqual(Lw + 0.045)
         expect(contrast(hex(css, m), hex(css, '--surface-base')), m).toBeGreaterThanOrEqual(4.8)
         expect(contrast(hex(css, m), hex(css, '--surface-elevated')), `${m} on the sheet`).toBeGreaterThanOrEqual(4.4)
       }
@@ -268,7 +277,7 @@ describe.each(Object.entries(themes))('%s theme', (name, css) => {
 })
 
 describe('dark theme', () => {
-  it('is a clean blue-black (round 12, A), with ink-3 at 7:1 or more on the paper', () => {
+  it('is a clean blue-black (round 12, A), with ink-3 at 6:1 or more on the paper (round 17; 7:1 before)', () => {
     // round 11's charcoal (page .205, paper .246, sheet .305) sat in the mid greys; round 12 lowers the black point the way
     // Primer (#0d1117 / #151b23) and shadcn (.145 / .205) do, a touch of blue, steps by lightness only
     const [L, C] = oklch(hex(themes.dark, '--surface-recessed'))
@@ -284,7 +293,8 @@ describe('dark theme', () => {
       expect(h, t).toBeGreaterThanOrEqual(245)
       expect(h, t).toBeLessThanOrEqual(275)
     }
-    expect(contrast(hex(themes.dark, '--ink-3'), hex(themes.dark, '--surface-base'))).toBeGreaterThanOrEqual(7)
+    // round 17 (「方案二」): the inks one notch calmer, ink-3 at L .675: 6:1 or more (round 12 A to 16: 7)
+    expect(contrast(hex(themes.dark, '--ink-3'), hex(themes.dark, '--surface-base'))).toBeGreaterThanOrEqual(6)
   })
 })
 

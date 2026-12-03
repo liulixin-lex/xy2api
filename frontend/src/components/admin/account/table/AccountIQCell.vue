@@ -1,6 +1,6 @@
 <template>
-  <div v-if="account.platform === 'openai'" class="iq" :class="{ 'iq--off': !enabled }" data-testid="iq-check-cell">
-    <AccountSwitch :checked="enabled" :label="t('admin.accounts.iqCheck') + ' · ' + account.name" :disabled="disabled" :busy="busy" @toggle="emit('toggle', $event)" />
+  <div v-if="account.platform === 'openai'" class="iq" data-testid="iq-check-cell">
+    <AccountSwitch :checked="enabled" :label="t('admin.accounts.iqCheck') + ' · ' + account.name" :disabled="disabled" :busy="busy" tone="iq" @toggle="emit('toggle', $event)" />
     <button
       v-if="lines.length"
       type="button"
@@ -10,12 +10,8 @@
       data-test="iq-lines"
       @click.stop="emit('records')"
     >
-      <span v-for="line in lines" :key="line.model" class="iq-pill" :data-tone="TONES[line.state]">
-        <i aria-hidden="true"></i>
-        <b class="iq__v" :class="`iq__v--${line.state}`">
-          <Icon v-if="line.state === 'checking'" name="refresh" size="xs" class="iq__spin" />{{ t(`admin.accounts.table.iqStates.${line.state}`) }}
-        </b>
-        <span class="iq__m" data-testid="iq-target-tag">{{ line.name }}</span>
+      <span v-for="line in lines" :key="line.model" class="iq__line" :data-state="line.state">
+        <span class="iq__v" :class="`iq__v--${line.state}`">{{ t(`admin.accounts.table.iqStates.${line.state}`) }}</span> <span class="iq__m" data-testid="iq-target-tag">{{ line.name }}</span>
       </span>
       <span v-if="more > 0" class="iq__more num" data-test="iq-more">{{ t('admin.accounts.table.iqMore', { n: more }) }}</span>
     </button>
@@ -27,15 +23,14 @@
 
 <script setup lang="ts">
 /**
- * IQ check column (spec 4.4, 7c, prototype): the switch and one line per model, at most two, then "+N". The words are
- * only smart (ok green), degraded (error red), checking (queued included, info blue), all at 500, and paused (the
- * secondary text, uncoloured) (12.3); the tip card uses the same tones. Unknown and disabled targets show "—". The records button has one tip card (12.7) listing every model, the folded
- * ones too, with its state, last check and recheck; a tap opens the records, which list every model with its recheck
- * (touch has no hover).
+ * IQ check column (spec 4.4, 7c, prototype): the switch and one line per model, at most two, then "+N". Round 17 (#8): no
+ * capsule and no dot — each line is the state word in its status ink, smart green, checking (queued included) amber,
+ * degraded red, paused the faint ink, then the model's short name in the second ink, uncoloured. Unknown and disabled
+ * targets show "—". The records button has one tip card (12.7) listing every model, the folded ones too, with its
+ * state, last check and recheck; a tap opens the records, which list every model with its recheck (touch has no hover).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Icon from '@/components/icons/Icon.vue'
 import { iqGateEntries, iqModelLabel, isIQBuiltinModel, sortIQTargets } from '@/components/admin/account/iqCheckPresentation'
 import { currentTime } from '@/composables/useLiveClock'
 import type { Account, IQTargetSummary } from '@/types'
@@ -82,8 +77,6 @@ function recheckAt(target: IQTargetSummary, state: LineState): string | null {
 }
 
 const STATE_TONES: Record<LineState, TipTone | undefined> = { smart: 'ok', degraded: 'error', checking: 'info', paused: undefined }
-/** The pill's tone (prototype): the verdict in its status colour, checking amber, paused neutral. */
-const TONES: Record<LineState, 'ok' | 'err' | 'warn' | 'neutral'> = { smart: 'ok', degraded: 'err', checking: 'warn', paused: 'neutral' }
 
 /** Every model in check: full name, state, last check, recheck ("3m 后", "等待" once due, "—" checking or paused). */
 function tipCard(): TipCard {
@@ -115,7 +108,7 @@ function tipCard(): TipCard {
   min-width: 0;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 2px;
   padding: 0;
   border: 0;
   border-radius: var(--r-ctl);
@@ -127,78 +120,52 @@ function tipCard(): TipCard {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
-/* A verdict pill (prototype): the status dot, the word in its status ink, then the model in the body ink (round 10: the
-   two inks set them apart, without a "·"; two pills fit the 60px row). Never cut: the model's short name is at most a
-   word ("Astra"), the full name is in the tip card. */
-.iq-pill {
-  display: inline-flex;
-  height: 20px;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px 0 7px;
-  border-radius: var(--r-round);
-  /* round 15: a capsule's wash and word, no hairline (styles/capsule.css); the pills' tone fills (clear tints in dark) */
-  background: var(--tone-ok-fill);
-  color: var(--ok-ink);
+/* Round 17 (#8): a line of plain words, 18px — the state in its status ink, a space, the model in the second ink. The
+   model's short name is a word ("Astra"); another model's full name is cut at the column's edge, whole in the tip. */
+.iq__line {
+  display: flex;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 4px;
   font-size: var(--fs-micro);
+  line-height: 18px;
   white-space: nowrap;
 }
-.iq-pill > i {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: var(--r-round);
-  background: var(--ok);
-}
 .iq__v {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-weight: var(--fw-medium);
+  flex: none;
 }
-.iq__m {
-  color: var(--ink-1);
+.iq__v--smart {
+  color: var(--ok-ink);
 }
-.iq-pill[data-tone='err'] {
-  background: var(--tone-err-fill);
-  color: var(--err-ink);
-}
-.iq-pill[data-tone='err'] > i {
-  background: var(--err);
-}
-.iq-pill[data-tone='warn'] {
-  background: var(--tone-warn-fill);
+.iq__v--checking {
   color: var(--warn-ink);
 }
-.iq-pill[data-tone='warn'] > i {
-  background: var(--warn);
+.iq__v--degraded {
+  color: var(--err-ink);
 }
-.iq-pill[data-tone='neutral'] {
-  background: var(--surface-raised);
-  box-shadow: inset 0 0 0 1px var(--line);
+.iq__v--paused {
+  color: var(--ink-4);
+}
+/* Round 17: the model name is written whole (round 12: whole or not at all, no ellipsis); a long, unmapped name wraps
+   inside the column instead of running into the next one. */
+.iq__m {
+  min-width: 0;
   color: var(--ink-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
-.iq-pill[data-tone='neutral'] > i {
-  background: var(--ink-4);
-}
+/* Under the pointer the lines underline: they open the records. */
 @media (hover: hover) {
-  .iq__lines:hover .iq-pill {
-    box-shadow: inset 0 0 0 1px color-mix(in oklab, currentColor 28%, transparent);
+  .iq__lines:hover .iq__line {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    text-underline-offset: 3px;
   }
 }
 .iq__more {
-  padding-left: 4px;
   color: var(--ink-2);
   font-size: var(--fs-micro);
-}
-/* 9px, 2px from its word, in the word's colour. */
-.iq__spin {
-  width: 9px;
-  height: 9px;
-  animation: iq-spin 1.1s linear infinite;
-}
-.iq--off .iq-pill {
-  opacity: 0.6;
+  line-height: 18px;
 }
 /* Not switched on: the word in the third ink beside the switch. Round 12: no dashed outline (lane A's count: one in
    every OpenAI row, most of the 60 dashed edges a screen); the switch already shows it is off. */
@@ -213,10 +180,5 @@ function tipCard(): TipCard {
 .iq__none {
   color: var(--ink-4);
   font-size: var(--fs-small);
-}
-@keyframes iq-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

@@ -115,7 +115,8 @@ describe('UsageTable real cells: the frozen identity wraps in its column (review
 // 过高」): the account-charge orange is the cost orange's -600 step (--amt-account: var(--m-cost-ink)), ≈ 4:1 on the light
 // paper, so 3.3:1 or more on the paper and every row state in light (at most ≈ 5:1 on the paper); 7:1 or more in dark.
 // Round 16 (the owner of dark: 「太亮了，会晃眼」; port upstream's colours): the dark orange is upstream's -400 level
-// (#fb9048), 6.5:1 or more on the paper and every row state.
+// (#fb9048), 6.5:1 or more on the paper and every row state. Round 17 (「方案二」): one notch calmer (oklch .695 .105 52),
+// 5.6:1 or more (6.8 on the paper, 5.63 on a ticked row under the pointer).
 describe('UsageTable real cells: the account charge reads on every row (review 9 #7, round 14; round 16 dark)', () => {
   it.each<Theme>(['light', 'dark'])('%s: "A $…" in the account-charge orange, on the paper and every row state', async (theme) => {
     setWidth(1440)
@@ -130,6 +131,6 @@ describe('UsageTable real cells: the account charge reads on every row (review 9
     if (theme === 'light') expect(contrast(got, paper), 'light, not round 13\'s deep orange').toBeLessThanOrEqual(5.2)
     // The row's own backgrounds: hover, ticked, ticked under the pointer (tokens over the paper).
     const states = ['--color-bg-row-hover', '--color-bg-selected', '--color-bg-selected-hover'].map((token) => over(parseColor(root.getPropertyValue(token)), paper))
-    for (const bg of [paper, ...states]) expect(contrast(got, bg), `on ${bg.map(Math.round)}`).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 6.5)
+    for (const bg of [paper, ...states]) expect(contrast(got, bg), `on ${bg.map(Math.round)}`).toBeGreaterThanOrEqual(theme === 'light' ? 3.3 : 5.6)
   })
 })

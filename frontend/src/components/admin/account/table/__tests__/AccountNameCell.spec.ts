@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 
@@ -5,7 +7,7 @@ import AccountNameCell from '../AccountNameCell.vue'
 
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
-  useI18n: () => ({ t: (key: string) => key })
+  useI18n: () => ({ t: (key: string, params?: Record<string, unknown>) => (key === 'admin.accounts.table.nameSub' ? `${params!.platform} · ${params!.type}` : key) })
 }))
 
 // Opus review, suggestion 1: on a touch screen a cut linked name took you to the site before you could read it.
@@ -41,5 +43,19 @@ describe('AccountNameCell', () => {
     const wrapper = mount(AccountNameCell, { attachTo: document.body, props: { account: account as never } })
     expect(tapLink(wrapper.get('a').element as HTMLElement)).toBe(false)
     wrapper.unmount()
+  })
+
+  // Round 17 (#9): "OpenAI · API Key" in the third ink, neither word coloured (round 9 coloured the platform with its
+  // --pf-ink, round 11 the type with its category's ink).
+  it('writes "platform · type" in the third ink, neither word coloured', () => {
+    const wrapper = mount(AccountNameCell, { props: { account: account as never } })
+    const sub = wrapper.get('[data-test="account-name-sub"]')
+    expect(sub.text()).toBe('OpenAI · admin.accounts.apiKey')
+    expect(sub.findAll('*')).toHaveLength(0)
+    expect(wrapper.find('[data-pf]').exists()).toBe(false)
+    expect(wrapper.find('[data-cat]').exists()).toBe(false)
+    const css = readFileSync(resolve(__dirname, '../AccountNameCell.vue'), 'utf8').split('<style scoped>')[1]
+    expect(css).toMatch(/\.account-name__sub \{\s*color: var\(--ink-3\);/)
+    expect(css).not.toMatch(/--pf-ink|cat-ink/)
   })
 })

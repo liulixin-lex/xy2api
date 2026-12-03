@@ -1,20 +1,22 @@
 <template>
-  <!-- One line per limit (prototype): its name, what is in use against it, and a 2px bar; the 5h / 7d usage windows
-       follow when the account's usage is loaded. The concurrency, every account's first line, is named in the column's
-       header (round 10): its value starts the line, its name read out to screen readers only. -->
+  <!-- Round 17 (#7): centred — the concurrency on top (its name read out to screen readers only, the header is just
+       "容量"), its 64px bar under it, then one line per other limit the account has ("总额 $276.43/$500") and the 5h / 7d
+       usage windows when the account's usage is loaded. -->
   <div class="cap" data-test="account-capacity">
-    <template v-for="line in lines" :key="line.key">
-      <span class="cap__l" :class="{ 'sr-only': line.key === 'concurrency' }">{{ line.label }}</span>
-      <span class="cap__v num" :class="[`cap__v--${line.tone}`, { 'cap__v--lead': line.key === 'concurrency' }]" :data-cap="line.key" v-tip="() => tipOf(line)">
-        {{ line.current }}/{{ line.max }}<template v-if="line.group != null"><span class="cap__g">/</span><span class="cap__g" data-test="capacity-group-current">{{ line.group }}</span></template><span v-if="line.suffix" class="cap__suffix">{{ line.suffix }}</span>
+    <span class="cap__lead">
+      <span class="sr-only">{{ lead.label }}</span>
+      <span class="cap__v num" :class="{ 'cap__v--idle': lead.tone === 'neutral' }" :data-cap="lead.key" :data-tone="lead.tone" v-tip="() => tipOf(lead)">
+        {{ lead.current }}/{{ lead.max }}<template v-if="lead.group != null"><span class="cap__g">/</span><span class="cap__g" data-test="capacity-group-current">{{ lead.group }}</span></template>
       </span>
-      <HBar :value="line.ratio" :tone="BAR_TONES[line.tone]" class="cap__bar" />
-    </template>
-    <template v-for="win in windows" :key="win.key">
-      <span class="cap__l">{{ win.label }}</span>
-      <span class="cap__v num" :class="`cap__v--${win.tone}`" :data-cap="win.key">{{ win.text }}</span>
-      <HBar :value="win.value" :tone="win.tone === 'red' ? 'err' : win.tone === 'yellow' ? 'warn' : 'ok'" class="cap__bar" />
-    </template>
+    </span>
+    <HBar :value="lead.ratio" :tone="BAR_TONES[lead.tone]" class="cap__bar" />
+    <!-- The name, a space (where a line too wide for the column breaks), the value. -->
+    <span v-for="line in rest" :key="line.key" class="cap__line">
+      <span class="cap__l">{{ line.label }}</span> <span class="cap__v num" :class="`cap__v--${line.tone}`" :data-cap="line.key" :data-tone="line.tone" v-tip="() => tipOf(line)">{{ line.current }}/{{ line.max }}<span v-if="line.suffix" class="cap__suffix">{{ line.suffix }}</span></span>
+    </span>
+    <span v-for="win in windows" :key="win.key" class="cap__line">
+      <span class="cap__l">{{ win.label }}</span> <span class="cap__v num" :class="`cap__v--${win.tone}`" :data-cap="win.key" :data-tone="win.tone">{{ win.text }}</span>
+    </span>
   </div>
 </template>
 
@@ -23,12 +25,16 @@
  * Capacity column (spec 4.1, prototype): what is in use against each limit the account has. The lines and their tips
  * are the old badges' ones: concurrency always (with this group's share when the list is filtered to a group); for
  * Anthropic OAuth / setup-token the 5h window cost, sessions and RPM when limited; for API key and Bedrock the
- * daily, weekly and total quota when set. A chip with the UI font's tabular digits, no icons (a short label names each
- * line when there are several), filled by how much of the limit is in use, on the thresholds of the badges before the
- * redesign (12.4): neutral while nothing is in use, then green, yellow from 80%, orange at a soft limit and red at the
- * hard one; concurrency is yellow as soon as anything runs and red when full. Money drops whole ".00" so a line fits the column, and from $1,000 takes the three-digit
- * abbreviation ($1.23K); the tip has the exact amounts. Each line is name · value · bar on one grid row: the value is
- * written whole (the column is sized for it), never ended in an ellipsis.
+ * daily, weekly and total quota when set. Each limit has a tone by how much of it is in use, on the thresholds of the
+ * badges before the redesign (12.4): neutral while nothing is in use, then green, yellow from 80%, orange at a soft
+ * limit and red at the hard one; concurrency green while low, amber from 70%, red when full (round 10).
+ *
+ * Round 17 (#7): the cell is centred. The concurrency's figure is on top in the first ink (the third while nothing
+ * runs), with no colour of its own; its 64px bar under it carries the tone. The other limits follow, one line each, the
+ * short name in the third ink and the value in the second (amber or red only near or at the limit). Money drops whole
+ * ".00" so a line fits the column, and from $1,000 takes the three-digit abbreviation ($1.23K); the tip has the exact
+ * amounts. A value is written whole, never ended in an ellipsis: a line too wide for the column puts its value under
+ * its name.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -172,10 +178,12 @@ function quotaLine(key: string, label: string, used: number | null | undefined, 
 /** The line's tip: what the limit means now, with exact amounts for money. */
 const tipOf = (line: CapLine) => line.tip
 
-const lines = computed<CapLine[]>(() => {
+/** The concurrency, every account's first limit: the figure on top and the bar. */
+const lead = computed(concurrencyLine)
+/** The other limits, a line each under the bar. */
+const rest = computed<CapLine[]>(() => {
   const a = props.account
   return [
-    concurrencyLine(),
     windowCostLine(),
     sessionsLine(),
     rpmLine(),
@@ -199,61 +207,58 @@ const windows = computed(() => {
 </script>
 
 <style scoped>
-/* A small grid (prototype): name · value · 2px bar. The value is written whole (tabular digits), the bar takes what is
-   left (none when a long amount takes it all). The concurrency's value starts its line, its name in the header. Lines
-   are 18px with nothing between them (round 12), as the recent status's: three lines are 54px, inside the 68px row. */
+/* Round 17 (#7): a centred stack — the concurrency's figure (18px), its 2px bar 64px wide, then a 15px line per other
+   limit. With two such lines it is 55px, inside the 68px row (round 12's three 18px lines were 54px). */
 .cap {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: 6px;
+  display: flex;
   min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
-.cap__l {
-  color: var(--ink-3);
-  font-size: var(--fs-micro);
-  line-height: 18px;
-  white-space: nowrap;
-}
-.cap__v {
+.cap__lead {
   color: var(--ink-1);
   font-size: var(--fs-small);
   line-height: 18px;
-  text-align: right;
   white-space: nowrap;
 }
-.cap__v--lead {
-  grid-column: 1 / span 2;
-  text-align: left;
-}
-.cap__v--neutral {
+.cap__v--idle {
   color: var(--ink-3);
 }
-.cap__v--green {
-  color: var(--ok-ink);
+.cap__bar {
+  display: block;
+  width: 64px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 3px 0 2px;
 }
-.cap__v--orange,
-.cap__v--yellow {
+/* The name and the value share a line; a value too wide for the column goes under its name, whole. */
+.cap__line {
+  max-width: 100%;
+  font-size: var(--fs-micro);
+  line-height: 15px;
+  white-space: normal;
+}
+.cap__l {
+  color: var(--ink-3);
+}
+.cap__line .cap__v {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.cap__line .cap__v--orange,
+.cap__line .cap__v--yellow {
   color: var(--warn-ink);
-  font-weight: var(--fw-medium);
 }
-.cap__v--red {
+.cap__line .cap__v--red {
   color: var(--err-ink);
-  font-weight: var(--fw-medium);
 }
 .cap__g,
 .cap__suffix {
   color: var(--ink-3);
   font-weight: normal;
 }
-/* The smaller suffix ("[T]") keeps to its line: at the line's 18px it sat a pixel lower and made the line 19px. */
 .cap__suffix {
   margin-left: 3px;
-  font-size: var(--fs-micro);
-  line-height: 1;
-}
-.cap__bar {
-  display: block;
-  min-width: 0;
 }
 </style>

@@ -26,10 +26,12 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 const SRC = resolve(__dirname, '../..')
 const read = (p: string) => readFileSync(resolve(SRC, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// Round 17: the dark theme's oklch() values (「方案二」) read as the browser paints them, #rrggbb (colourValue.ts)
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], hexOf(m[2].trim())]))
 const block = (css: string, head: string) => { const at = css.indexOf(head); expect(at, head).toBeGreaterThanOrEqual(0); return css.slice(at, css.indexOf('\n}', at)) }
 
 const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
@@ -96,7 +98,8 @@ const onPaper = (t: Theme, n: string) => contrast(tok(t, n), paper(t))
 const near = (h: number, centre: number, tol: number) => Math.min(Math.abs(h - centre), 360 - Math.abs(h - centre)) <= tol
 const lightness = (h: string) => oklab(h)[0]
 /** Round 15: a yellow word in light is an amber-gold — H 68–76, chroma .125 or more (round 14's olive gold, H 80 at L .60,
-    read earthy); a dark yellow word a light gold near yellow's centre (H 90 ± 12), chroma .11 or more. */
+    read earthy); a dark yellow word a light gold near yellow's centre (H 90 ± 12), chroma .11 or more (round 17,
+    「方案二」: one notch calmer, .105 or more — the amber word is L .766, chroma .109). */
 const expectYellowWord = (t: Theme, n: string, mark: string) => {
   const [h, c] = [hue(tok(t, n)), chroma(tok(t, n))]
   if (t === 'light') {
@@ -105,7 +108,7 @@ const expectYellowWord = (t: Theme, n: string, mark: string) => {
     expect(c, n).toBeGreaterThanOrEqual(0.125)
   } else {
     expect(near(h, 90, 12), `${t} ${n} H ${h.toFixed(0)}`).toBe(true)
-    expect(c, n).toBeGreaterThanOrEqual(0.11)
+    expect(c, n).toBeGreaterThanOrEqual(0.105)
   }
   // the word and its mark one colour: 15° or less apart
   expect(near(h, hue(tok(t, mark)), 15), `${t} ${n} vs ${mark}`).toBe(true)
@@ -157,14 +160,17 @@ describe('round 14: ink tiers and mark colours', () => {
     }
   })
 
-  it('dark: the tiers are round 12\'s inks — value --ink-1, second --ink-2 (softened from gray-300), labels lifted over gray-500', () => {
+  // Round 17 (「方案二」): the dark tiers follow the calmer inks — the second tier is --ink-2, time, ids and labels --ink-3
+  // (the dark gray-400, accents.css), so the value stays the brightest; round 13–16's #989fa7 (L .70) was the light gray-400
+  it('dark: the tiers are the theme\'s inks — value --ink-1, second --ink-2 (softened from gray-300), time, ids and labels --ink-3, lifted over gray-500', () => {
     // Before: value fg-primary (--ink-1), second dark:text-gray-300, time and ids dark:text-gray-400, labels gray-400 / -500
     const style = read('style.css')
     const gray = (step: number) => new RegExp(`--color-gray-${step}: (#[0-9a-f]{6});`).exec(style)![1]
     expect(tok('dark', '--tx-1')).toBe(tok('dark', '--ink-1'))
     expect(lum(tok('dark', '--tx-2'))).toBeGreaterThanOrEqual(lum(tok('dark', '--ink-2')))
     expect(lum(tok('dark', '--tx-2'))).toBeLessThanOrEqual(lum(gray(300))) // round 14: a touch softer than round 13
-    expect(lum(tok('dark', '--tx-3'))).toBeGreaterThanOrEqual(lum(gray(400)))
+    expect(tok('dark', '--tx-3')).toBe(tok('dark', '--ink-3'))
+    expect(tok('dark', '--tx-4')).toBe(tok('dark', '--ink-3'))
     expect(lum(tok('dark', '--tx-4'))).toBeGreaterThan(lum(gray(500)))
     expect(lum(tok('dark', '--tx-4'))).toBeGreaterThanOrEqual(lum(tok('dark', '--ink-4')))
     expect(tok('dark', '--tx-empty')).toBe(tok('dark', '--ink-4'))
@@ -214,16 +220,20 @@ describe('round 14: ink tiers and mark colours', () => {
     expect(lightness(tok('light', '--tok-in-ink'))).toBeGreaterThan(lightness(tok('light', '--ok-ink')))
   })
 
-  it('dark (round 16): Token figures upstream\'s -400 level, 6.5:1 or more on the paper, 5.5:1 on every row; marks a step deeper, 3:1 on every row', () => {
+  // Round 16: upstream's -400 level (L .70–.84, chroma .12–.185, 6.5:1 on the paper, 5.5:1 on every row), marks a step
+  // deeper. Round 17 (「方案二」): one notch calmer, L −.06, chroma ×.68 (input green ×.70): L .655–.77, chroma .09–.13,
+  // 5.5:1 on the paper, 4.9:1 on every row (output violet 4.94); only the green mark came down with its figure, so the
+  // cache-write yellow mark sits .015 over its figure
+  it('dark (round 17): Token figures one notch calmer, 5.5:1 or more on the paper, 4.9:1 on every row; marks no more than .02 lighter, 3:1 on every row', () => {
     for (const n of ['--tok-in', '--tok-out', '--tok-cache', '--tok-cw']) {
       const figure = tok('dark', `${n}-ink`)
-      expect(lightness(figure), `${n}-ink L`).toBeGreaterThanOrEqual(0.7)
-      expect(lightness(figure), `${n}-ink L`).toBeLessThanOrEqual(0.84)
-      expect(chroma(figure), `${n}-ink chroma`).toBeGreaterThanOrEqual(0.12)
-      expect(chroma(figure), `${n}-ink chroma`).toBeLessThanOrEqual(0.185)
-      expect(onPaper('dark', `${n}-ink`), `${n}-ink`).toBeGreaterThanOrEqual(6.5)
-      expect(minOnRows('dark', figure), `${n}-ink`).toBeGreaterThanOrEqual(5.5)
-      expect(lightness(tok('dark', n)), `${n} deeper than its figure`).toBeLessThan(lightness(figure))
+      expect(lightness(figure), `${n}-ink L`).toBeGreaterThanOrEqual(0.655)
+      expect(lightness(figure), `${n}-ink L`).toBeLessThanOrEqual(0.77)
+      expect(chroma(figure), `${n}-ink chroma`).toBeGreaterThanOrEqual(0.09)
+      expect(chroma(figure), `${n}-ink chroma`).toBeLessThanOrEqual(0.13)
+      expect(onPaper('dark', `${n}-ink`), `${n}-ink`).toBeGreaterThanOrEqual(5.5)
+      expect(minOnRows('dark', figure), `${n}-ink`).toBeGreaterThanOrEqual(4.9)
+      expect(lightness(tok('dark', n)), `${n} no more than .02 over its figure`).toBeLessThanOrEqual(lightness(figure) + 0.02)
       expect(minOnRows('dark', tok('dark', n)), n).toBeGreaterThanOrEqual(3)
     }
   })
@@ -278,15 +288,18 @@ describe('round 14: ink tiers and mark colours', () => {
     expect(chroma(tok('light', '--lat-none-bar'))).toBeLessThan(0.03)
   })
 
-  it('dark (round 16): latency words upstream\'s -400 level, 5.5:1 on every row; every bar a step deeper, 3:1 or more on every row ground and the drawer, the bands apart', () => {
+  // Round 16: upstream's -400 level (L .70–.84, chroma .12–.185, 5.5:1 on every row), every bar a step deeper. Round 17
+  // (「方案二」): the words one notch calmer, L .655–.77, chroma .10–.13, 4.8:1 on every row (crit 4.84); the bars stayed
+  // but the good green's, so the warn and slow bars sit up to .02 over their words
+  it('dark (round 17): latency words one notch calmer, 4.8:1 on every row; every bar no more than .02 over its words, 3:1 or more on every row ground and the drawer, the bands apart', () => {
     for (const b of ['good', 'warn', 'slow', 'crit']) {
       const word = tok('dark', `--lat-${b}`)
-      expect(lightness(word), `${b} L`).toBeGreaterThanOrEqual(0.7)
-      expect(lightness(word), `${b} L`).toBeLessThanOrEqual(0.84)
-      expect(chroma(word), `${b} chroma`).toBeGreaterThanOrEqual(0.12)
-      expect(chroma(word), `${b} chroma`).toBeLessThanOrEqual(0.185)
-      expect(minOnRows('dark', word), b).toBeGreaterThanOrEqual(5.5)
-      expect(lightness(tok('dark', `--lat-${b}-bar`)), `${b} bar deeper than its words`).toBeLessThan(lightness(word))
+      expect(lightness(word), `${b} L`).toBeGreaterThanOrEqual(0.655)
+      expect(lightness(word), `${b} L`).toBeLessThanOrEqual(0.77)
+      expect(chroma(word), `${b} chroma`).toBeGreaterThanOrEqual(0.1)
+      expect(chroma(word), `${b} chroma`).toBeLessThanOrEqual(0.13)
+      expect(minOnRows('dark', word), b).toBeGreaterThanOrEqual(4.8)
+      expect(lightness(tok('dark', `--lat-${b}-bar`)), `${b} bar no more than .02 over its words`).toBeLessThanOrEqual(lightness(word) + 0.02)
     }
     const bars = ['good', 'warn', 'slow', 'crit', 'none'].map((b) => [b, tok('dark', `--lat-${b}-bar`)] as const)
     for (const [b, hex] of bars) {

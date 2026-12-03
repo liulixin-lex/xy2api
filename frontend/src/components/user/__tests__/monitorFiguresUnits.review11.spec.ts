@@ -6,16 +6,19 @@ import { describe, expect, it, vi } from 'vitest'
 
 import MonitorFigures from '../monitor/MonitorFigures.vue'
 
-/* Review 11 (G1 #5): the status card's large figures take their band's bright display colour (large type, 3:1 is
-   enough), and the 13px unit after them took it too: "%" at 3.04:1 and "ms" at 3.02:1 on the white card. The figure
-   keeps its display colour; the unit is small text and takes its band's small ink (≥ 4.5:1). Each unit's size and its
-   contrast are judged together, on the card's paper and the admin drawer's raised paper, in both themes.
+/* Review 11 (G1 #5): the status card's large figures took their band's bright display colour, and the 13px unit after
+   them took it too: "%" at 3.04:1 and "ms" at 3.02:1 on the white card. The unit is small text and must read at its
+   size.
 
-   Round 14 (the owner: "the original sub2api's words are light; ours are too deep, contrast and saturation too high"):
-   the small inks moved up to Tailwind's -600 step (upstream's text-green-600 / text-yellow-600 / text-red-600), about
-   3.5–5:1 on white instead of "just over 4.5:1"; the slow band's ink is a clear gold at about 3.5:1. The unit keeps the
-   band's small ink: in light it reads at that step's floor (3.3:1) and is never lighter than the large figure beside it;
-   in dark the inks are bright and keep 4.5:1. */
+   Round 14 (the owner: "the original sub2api's words are light; ours are too deep"): the small inks moved up to
+   Tailwind's -600 step, about 3.5–5:1 on white; a coloured small word reads at 3.3:1 or more in light, 4.5:1 in dark.
+
+   Round 17 (the owner's layout 「A」 and colour decision 「丙」): the readings no longer use the display colours. The
+   availability is a plain figure; a response time is always in its band's small ink (green under 10 s, amber to 30 s,
+   red from 30 s); a ping only when slow or failing. The unit (% or ms) belongs to the figure and inherits its ink (no
+   colour of its own), so it can never be fainter than the figure; in a status row the word after the figure ("可用",
+   "响应", "PING") is small and muted. Both layouts (the row, the admin drawer's stack) are judged on the row's paper and
+   the drawer's raised paper, in both themes. */
 
 vi.mock('vue-i18n', async () => ({
   ...(await vi.importActual<typeof import('vue-i18n')>('vue-i18n')),
@@ -34,69 +37,91 @@ const THEMES = {
 const core = tokens(strip(read('styles/theme/core.css')))
 const desk = strip(read('components/user/monitor/monitorDesk.css'))
 
-const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
-const lum = (h: string) => { const [r, g, b] = rgb(h).map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+/** A colour's linear sRGB (#rrggbb or oklch(L% C H): the palette writes both). */
+function linear(value: string): [number, number, number] {
+  const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)
+  if (value.startsWith('#')) return [1, 3, 5].map((i) => lin(parseInt(value.slice(i, i + 2), 16) / 255)) as [number, number, number]
+  const m = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)/.exec(value)
+  expect(m, `a colour the test reads: ${value}`).not.toBeNull()
+  const L = Number(m![1]) / (m![2] ? 100 : 1)
+  const C = Number(m![3])
+  const h = (Number(m![4]) * Math.PI) / 180
+  const [a, b] = [C * Math.cos(h), C * Math.sin(h)]
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+  const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+  const clamp = (x: number) => Math.min(1, Math.max(0, x))
+  return [
+    clamp(4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s),
+    clamp(-1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s),
+    clamp(-0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s),
+  ]
+}
+const lum = (v: string) => { const [r, g, b] = linear(v); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
-const hex = (t: Record<string, string>, name: string): string => {
+const colour = (t: Record<string, string>, name: string): string => {
   const v = t[name]
   expect(v, name).toBeDefined()
-  return v.startsWith('var(') ? hex(t, /var\((--[a-z0-9-]+)/.exec(v)![1]) : v
+  return v.startsWith('var(') ? colour(t, /var\((--[a-z0-9-]+)/.exec(v)![1]) : v
 }
 /** A literal for a RegExp source: every metacharacter, the backslash among them, escaped. */
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** A rule's declaration in monitorDesk.css, resolved through the core tokens (font-size: var(--fs-small) → 13px). */
-const decl = (selector: string, prop: string) => {
+/** A rule's declaration in monitorDesk.css, resolved through the core tokens (font-size: var(--fs-micro) → 12px). */
+const decl = (selector: string, prop: string, resolveCore = true) => {
   const body = new RegExp(`(?:^|\\n)${escapeRe(selector)} \\{([^}]*)\\}`).exec(desk)![1]
-  const value = new RegExp(`${prop}:\\s*([^;]+);`).exec(body)![1].trim()
+  const value = new RegExp(`(?:^|[\\s;])${prop}:\\s*([^;]+);`).exec(body)![1].trim()
   const m = /^var\((--[a-z0-9-]+)/.exec(value)
-  return m ? core[m[1]] : value
+  return m && resolveCore ? core[m[1]] : value
 }
-/** The colour token a figure's class names (text-(--err-display) → --err-display); none: the plain ink. */
+/** The colour token a figure's class names (text-(--err-ink) → --err-ink); none: the plain ink. */
 const inkOf = (classes: string[]) => classes.map((c) => /^text-\((--[a-z0-9-]+)\)$/.exec(c)?.[1]).find(Boolean) ?? '--ink-1'
 
-// Healthy availability (painted), a failing response time and ping (painted), and a slow pair.
+// A failing response and ping, a slow pair, a healthy fast reading.
 const CASES = [
-  { availabilityValue: 99.9, latencyMs: 12000, pingMs: 1200 },
-  { availabilityValue: 97.5, latencyMs: 4000, pingMs: 500 },
+  { availabilityValue: 99.9, latencyMs: 31000, pingMs: 1200 },
+  { availabilityValue: 97.5, latencyMs: 12000, pingMs: 500 },
   { availabilityValue: 80, latencyMs: 900, pingMs: 40 },
 ]
-
 /** Round 14's floor for a coloured small word in light (Tailwind -600, gold included); dark keeps 4.5:1. */
 const FLOOR = { light: 3.3, dark: 4.5 }
+const GROUNDS = ['--surface-base', '--surface-elevated']
 
-describe('status card units: small text in their band’s small ink (review 11, G1 #5; round 14)', () => {
-  it.each(CASES)('each unit reads in its band’s ink at its 13px on the card and the drawer: light ≥ 3.3:1 and no lighter than its figure, dark ≥ 4.5:1 (%o)', (props) => {
-    const wrapper = mount(MonitorFigures, { props: { availabilityLabel: 'availability', ...props } })
-    const unitPx = parseFloat(decl('.mf-u', 'font-size'))
-    const unitWeight = Number(decl('.mf-u', 'font-weight'))
-    // small text: under 18.66px bold or 24px regular, so 4.5:1 applies
-    expect(unitPx < 18.66 || (unitPx < 24 && unitWeight < 700)).toBe(true)
-    for (const cell of wrapper.findAll('.mf-v')) {
-      const unit = cell.find('.mf-u')
-      if (!unit.exists()) continue
-      // the unit's own ink when it names one, else the figure's colour it inherits
-      const unitInk = unit.classes().some((c) => c.startsWith('text-(')) ? inkOf(unit.classes()) : inkOf(cell.classes())
-      for (const [theme, t] of Object.entries(THEMES)) {
-        for (const ground of ['--surface-base', '--surface-elevated']) {
-          const ratio = contrast(hex(t, unitInk), hex(t, ground))
-          const what = `${theme} ${cell.attributes('data-testid')} unit ${unitInk} on ${ground} at ${unitPx}px`
-          expect(ratio, what).toBeGreaterThanOrEqual(FLOOR[theme as keyof typeof FLOOR])
-          // the small unit is never fainter than the large figure it follows
-          if (theme === 'light') expect(ratio, what).toBeGreaterThanOrEqual(contrast(hex(t, inkOf(cell.classes())), hex(t, ground)) - 0.01)
+describe('status readings: the unit is the figure’s, in its ink (review 11, G1 #5; round 14; round 17)', () => {
+  it.each(CASES)('each figure and its unit read at the floor on the row’s and the drawer’s paper, in both layouts (%o)', (props) => {
+    for (const layout of ['row', 'stack'] as const) {
+      const wrapper = mount(MonitorFigures, { props: { availabilityLabel: 'availability', layout, ...props } })
+      for (const cell of wrapper.findAll('.mf-v')) {
+        const unit = cell.find('.mf-u')
+        // the unit names no colour of its own: it inherits the figure's
+        if (unit.exists()) expect(unit.classes(), `${layout} ${cell.attributes('data-testid')} unit`).toEqual(['mf-u'])
+        const ink = inkOf(cell.classes())
+        for (const [theme, t] of Object.entries(THEMES)) {
+          for (const ground of GROUNDS) {
+            const ratio = contrast(colour(t, ink), colour(t, ground))
+            expect(ratio, `${theme} ${layout} ${cell.attributes('data-testid')} ${ink} on ${ground}`).toBeGreaterThanOrEqual(FLOOR[theme as keyof typeof FLOOR])
+          }
         }
       }
+      wrapper.unmount()
     }
-    wrapper.unmount()
   })
 
-  it('keeps the large figure in its band’s bright display colour', () => {
-    const wrapper = mount(MonitorFigures, { props: { availabilityLabel: 'availability', availabilityValue: 99.9, latencyMs: 12000, pingMs: 1200 } })
-    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--ok-display)')
-    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-display)')
-    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--err-display)')
-    expect(wrapper.get('[data-testid="monitor-availability"] .mf-u').classes()).toContain('text-(--ok-ink)')
-    expect(wrapper.get('[data-testid="monitor-latency"] .mf-u').classes()).toContain('text-(--err-ink)')
+  it('writes a row’s word after its figure small and muted, at 4.5:1 or more in both themes', () => {
+    expect(decl('.mf--row .mf-k', 'color', false)).toBe('var(--ink-3)')
+    expect(parseFloat(decl('.mf--row .mf-k', 'font-size'))).toBeLessThan(parseFloat(decl('.mf--row .mf-v', 'font-size')))
+    for (const [theme, t] of Object.entries(THEMES)) {
+      for (const ground of GROUNDS) expect(contrast(colour(t, '--ink-3'), colour(t, ground)), `${theme} --ink-3 on ${ground}`).toBeGreaterThanOrEqual(4.5)
+    }
+    // the unit is the figure's own size in a row ("3684ms"), a step smaller under the drawer's large figure
+    expect(decl('.mf--row .mf-u', 'font-size')).toBe('inherit')
+  })
+
+  it('keeps no display colour on any reading: availability plain, the latencies in their band’s small ink', () => {
+    const wrapper = mount(MonitorFigures, { props: { availabilityLabel: 'availability', availabilityValue: 99.9, latencyMs: 31000, pingMs: 1200 } })
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v'])
+    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
+    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--err-ink)')
+    expect(wrapper.html()).not.toMatch(/-display\)/)
     wrapper.unmount()
   })
 })

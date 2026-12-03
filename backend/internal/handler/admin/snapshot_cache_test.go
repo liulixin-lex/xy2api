@@ -183,3 +183,36 @@ func TestParseBoolQueryWithDefault(t *testing.T) {
 		})
 	}
 }
+
+func TestSnapshotCache_GetKeepsFreshEntryStoredWhileEvicting(t *testing.T) {
+	c := newSnapshotCache(time.Millisecond)
+	c.Set("key", "stale")
+	time.Sleep(3 * time.Millisecond)
+
+	// Get saw the stale entry under the read lock; before it takes the write lock, a concurrent load stores a fresh one.
+	c.ttl = time.Minute
+	snapshotCacheBeforeEvict = func(key string) { c.Set(key, "fresh") }
+	t.Cleanup(func() { snapshotCacheBeforeEvict = nil })
+
+	got, ok := c.Get("key")
+	require.True(t, ok, "the fresh entry is served")
+	require.Equal(t, "fresh", got.Payload)
+
+	snapshotCacheBeforeEvict = nil
+	got, ok = c.Get("key")
+	require.True(t, ok, "the fresh entry must not have been deleted")
+	require.Equal(t, "fresh", got.Payload)
+}
+
+func TestSnapshotCache_GetEvictsEntryStillExpiredUnderWriteLock(t *testing.T) {
+	c := newSnapshotCache(time.Millisecond)
+	c.Set("key", "stale")
+	time.Sleep(3 * time.Millisecond)
+
+	_, ok := c.Get("key")
+	require.False(t, ok)
+	c.mu.RLock()
+	_, present := c.items["key"]
+	c.mu.RUnlock()
+	require.False(t, present)
+}

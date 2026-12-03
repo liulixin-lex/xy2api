@@ -7,8 +7,8 @@ import { nextTick } from 'vue'
 
 import type { MonitorTimelinePoint, UserMonitorView } from '@/api/channelMonitor'
 import MonitorDetailDialog from '../MonitorDetailDialog.vue'
-import MonitorCard from '../monitor/MonitorCard.vue'
-import MonitorCardGrid from '../monitor/MonitorCardGrid.vue'
+import MonitorRow from '../monitor/MonitorRow.vue'
+import MonitorRows from '../monitor/MonitorRows.vue'
 import MonitorFigures from '../monitor/MonitorFigures.vue'
 import MonitorTimeline from '../monitor/MonitorTimeline.vue'
 
@@ -18,6 +18,10 @@ import MonitorTimeline from '../monitor/MonitorTimeline.vue'
  * capital words over large code-face figures, the health figure bright; the last checks as blocks, PAST and NOW under
  * the ends. The owner then asked for the record to keep counting sixty checks, the blocks thinner: every strip (card,
  * detail, admin drawer) shows all sixty, narrowing to fit.
+ *
+ * Round 17 (the owner's layout 「A」 and colour decision 「丙」): the cards became status rows in a panel per provider (the
+ * row's strip bare, the panel's footer naming its ends); every block one height, 3px apart; the readings lost the
+ * display colours: the availability plain, the response time always in its band's ink, the ping only when slow.
  */
 
 const mocks = vi.hoisted(() => ({ status: vi.fn(async () => ({ id: 1, name: 'x', provider: 'openai', group_name: '', models: [] })), showError: vi.fn() }))
@@ -99,6 +103,14 @@ describe('probe record blocks: all sixty checks on every strip', () => {
     expect(wrapper.get('.mc-tl__head').text()).toContain('monitorCommon.history60pts:7')
   })
 
+  it('draws a bare strip (a status row’s) without the count, the countdown or the ends', () => {
+    const wrapper = mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(3), bare: true } })
+    expect(wrapper.classes()).toContain('mc-tl--bare')
+    expect(wrapper.find('.mc-tl__head').exists()).toBe(false)
+    expect(wrapper.find('.mc-tl__ends').exists()).toBe(false)
+    expect(wrapper.findAll('.mc-tl__bar')).toHaveLength(60)
+  })
+
   it('writes PAST and NOW under the two ends, and not over a paused strip', () => {
     const wrapper = mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(3) } })
     expect(wrapper.findAll('.mc-tl__ends > span').map((s) => s.text())).toEqual(['monitorCommon.past', 'monitorCommon.now'])
@@ -106,9 +118,9 @@ describe('probe record blocks: all sixty checks on every strip', () => {
     expect(mount(MonitorTimeline, { props: { countdownSeconds: 9, maintenance: true } }).find('.mc-tl__ends').exists()).toBe(false)
   })
 
-  it('draws thin square-cornered blocks 2px apart at most, the head and the ends in small capitals', () => {
-    expect(rule('.mc-tl__bar')).toMatch(/border-radius: 1px/)
-    expect(rule('.mc-tl__bars')).toMatch(/gap: min\(2px, 0\.45cqi\)/)
+  it('draws blocks 3px apart at most with the probe radius, the head and the ends in small capitals', () => {
+    expect(rule('.mc-tl__bar')).toMatch(/border-radius: min\(var\(--r-probe\), 0\.25cqi\)/)
+    expect(rule('.mc-tl__bars')).toMatch(/gap: min\(3px, 0\.5cqi\)/)
     expect(rule('.mc-tl__head')).toMatch(/text-transform: uppercase/)
     // the count and the countdown in one face (a second face put their text bottoms 1px apart, detect-align)
     const wrapper = mount(MonitorTimeline, { props: { countdownSeconds: 9, buckets: checks(3) } })
@@ -119,25 +131,28 @@ describe('probe record blocks: all sixty checks on every strip', () => {
   })
 })
 
-describe('three readings: a small capital word over a large figure in the code face', () => {
+describe('three readings (the admin drawer’s stack): a small capital word over a large figure in the code face', () => {
   const figures = (props: Record<string, unknown>) =>
     mount(MonitorFigures, { props: { availabilityValue: 99.95, availabilityLabel: 'Availability', latencyMs: 480, pingMs: 20, ...props } })
 
-  it('paints the health figure in the bright ok colour and keeps fast latencies in the plain ink', () => {
+  it('keeps the availability plain, a fast response in the ok ink and a fast ping plain (round 17, 「丙」)', () => {
     const wrapper = figures({})
     expect(wrapper.findAll('.mf-k').map((k) => k.text())).toEqual(['Availability', 'monitorCommon.dialogLatency', 'monitorCommon.endpointPing'])
-    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v', 'text-(--ok-display)'])
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v'])
     expect(wrapper.get('[data-testid="monitor-availability"]').text()).toBe('99.95%')
-    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toEqual(['mf-v'])
+    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toEqual(['mf-v', 'text-(--ok-ink)'])
     expect(wrapper.get('[data-testid="monitor-latency"]').text()).toBe('480ms')
     expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toEqual(['mf-v'])
   })
 
-  it('colours a slow or failing latency and a low availability in their bands, and an empty reading quiet', () => {
+  it('colours a slow or failing latency in its band, never the availability, and an empty reading quiet', () => {
     const wrapper = figures({ availabilityValue: 90, latencyMs: 12000, pingMs: 400 })
-    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--err-display)')
-    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-display)')
-    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--slow-ink)')
+    expect(wrapper.get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v'])
+    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--warn-ink)')
+    expect(wrapper.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--warn-ink)')
+    const failing = figures({ latencyMs: 30000, pingMs: 1000 })
+    expect(failing.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
+    expect(failing.get('[data-testid="monitor-ping"]').classes()).toContain('text-(--err-ink)')
     const none = figures({ availabilityValue: null, latencyMs: null, pingMs: undefined })
     for (const v of none.findAll('.mf-v')) {
       expect(v.text()).toBe('monitorCommon.latencyEmpty')
@@ -154,56 +169,48 @@ describe('three readings: a small capital word over a large figure in the code f
   })
 })
 
-describe('channel card: three bands under fine rules', () => {
-  const mountCard = (props: Record<string, unknown> = {}) =>
-    mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 99.2, countdownSeconds: 30, ...props } })
+describe('status row: a header line over a bare strip', () => {
+  const mountRow = (props: Record<string, unknown> = {}) =>
+    mount(MonitorRow, { props: { item: item(), availabilityValue: 99.2, countdownSeconds: 30, ...props } })
 
-  it('heads the card with the mark, the bold name, the provider tag and the rate tag, the model quiet under them', () => {
-    const wrapper = mountCard({ rate: 0.05 })
-    const head = wrapper.get('.mc-head')
-    expect(head.get('.mc-mark').attributes('data-pf')).toBe('anthropic')
-    expect(head.get('.mc-mark').attributes('aria-hidden')).toBe('true')
-    const tags = head.get('.mc-tags')
-    expect(tags.get('[data-testid="monitor-provider-tag"]').attributes('data-pf')).toBe('anthropic')
-    expect(tags.get('[data-testid="monitor-provider-tag"]').text()).toBe('monitorCommon.providers.anthropic')
-    expect(tags.get('[data-testid="monitor-rate"]').text()).toBe('channelStatus.userRate0.05×')
-    expect(head.get('.mc-sub').text()).toContain('synthetic-model-1')
-    expect(head.get('.mc-sub').text()).toContain('monitorCommon.extraModelsCount:1')
-    expect(head.find('.mstate').exists()).toBe(true)
+  it('heads the row with the state, the name, the model and the readings in a line, then the strip alone', () => {
+    const wrapper = mountRow()
+    const head = wrapper.get('.mr-head')
+    expect(head.findAll(':scope > *').map((c) => c.classes()[0])).toEqual(['mr-icon', 'mr-id', 'mf'])
+    expect(head.get('.mf').classes()).toContain('mf--row')
+    expect(head.get('.mr-more').text()).toBe('channelStatus.row.moreModels:1')
+    const strip = wrapper.get('.mr-strip')
+    expect(strip.classes()).toContain('mc-tl--bare')
+    expect(strip.find('.mc-tl__head').exists()).toBe(false)
+    expect(strip.findAll('.mc-tl__bar')).toHaveLength(60)
   })
 
-  it('puts the readings and the last checks each in a band under a fine rule, the middle one taking the spare height', () => {
-    const wrapper = mountCard()
-    const bands = wrapper.findAll('.mc-sec')
-    expect(bands).toHaveLength(2)
-    expect(bands[0].classes()).toContain('mc-mid')
-    expect(bands[0].find('[data-testid="monitor-figures"]').exists()).toBe(true)
-    expect(bands[1].classes()).toContain('mc-tl')
-    expect(rule('.mc-sec')).toMatch(/border-top: 1px solid var\(--sp-div, var\(--line\)\)/)
-    expect(rule('.mc-mid')).toMatch(/flex: 1 0 auto/)
-    expect(rule('.mc')).toMatch(/border-radius: var\(--r-struct\)/)
+  it('puts the readings on a line of their own on a phone, under the name', () => {
+    const phone = css.slice(css.indexOf('@media (max-width: 640px)'))
+    expect(phone).toMatch(/\.mr-head \{\s*grid-template-columns: auto minmax\(0, 1fr\);/)
+    expect(phone).toMatch(/\.mr-figs \{\s*grid-column: 2;/)
   })
 
-  it('writes tags and the state as small rounded rectangles, not round capsules', () => {
-    for (const sel of ['.mstate', '.mprov', '.mc-rate', '.mg-head__n']) expect(rule(sel)).toMatch(/border-radius: var\(--r-tag\)/)
+  it('writes the state and the provider count as small rounded rectangles, not round capsules', () => {
+    for (const sel of ['.mstate', '.mprov', '.mg-head__n']) expect(rule(sel)).toMatch(/border-radius: var\(--r-tag\)/)
   })
 })
 
 describe('provider heading: the name in capitals and how many in a small block', () => {
-  it('heads each provider’s cards with its name and a count block (the count spelt out for assistive tech)', () => {
-    const wrapper = mount(MonitorCardGrid, {
+  it('heads each provider’s panel with its name and a count block (the count spelt out for assistive tech)', () => {
+    const wrapper = mount(MonitorRows, {
       props: { items: [item({ id: 1 }), item({ id: 2 }), item({ id: 3, provider: 'openai' })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
     const heads = wrapper.findAll('.mg-head')
     expect(heads.map((h) => h.get('.mg-head__name').text())).toEqual(['monitorCommon.providers.anthropic', 'monitorCommon.providers.openai'])
-    expect(heads[0].find('.mc-mark').exists()).toBe(false)
+    expect(heads[0].find('[data-pf]').exists()).toBe(false)
     expect(heads[0].get('.mg-head__n [aria-hidden="true"]').text()).toBe('2')
     expect(rule('.mg-head')).toMatch(/text-transform: uppercase/)
   })
 })
 
-describe('the detail: every check, as on the card', () => {
-  it('shows the card’s full sixty checks over the models when it has them, none without', () => {
+describe('the detail: every check, as on the row', () => {
+  it('shows the row’s full sixty checks (with its count and ends) over the models when it has them, none without', () => {
     const open = (timeline: MonitorTimelinePoint[] | null) =>
       withWidth(300, () =>
         mount(MonitorDetailDialog, {

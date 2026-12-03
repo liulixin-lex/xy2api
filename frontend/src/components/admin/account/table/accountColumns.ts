@@ -4,27 +4,32 @@
  * (13px values, 12px labels) from the widths measured in the real fonts (Geist, PingFang), with 10px of padding on
  * each side of a cell (the groups 8px, the rate columns 8px and 6px, the paper's edges 20px and 16px):
  *
- * - Status 118: "● 临时不可调度" (92px) and "23h 59m 后恢复" (97px) in 98px.
+ * - Status 122 (round 17; 118 before): "● 临时不可调度" (92px) and "23h 59m 后恢复" (97px), and the stream-only note's two
+ *   lines, "仅流式 · 自动学习" (96px) and "剩余 45 分钟 清除" (102px; English "Stream only, auto" 98px), in 102px.
  * - Scheduling 84: the 28px switch over "优先级 100" (62px at 12px) in 64px; 64 when the priority column is shown and
  *   the switch is alone (its header "调度" and the sort arrow, 44px).
  * - Groups 174: three 50px pills, 4px apart (158px), a row; at most three rows, the rest folded into "+N".
  * - Recent 96: first token, errors and cache on three lines (round 12, v0.7.0's layout), each its short name and the
  *   value right-aligned in at least 38px ("首字 59.9s", "报错 100%", "首字 超时"; English "First T/O"): 24px (26px
  *   English) + 10px + 38px in 76px.
- * - IQ 160: the 28px switch, 8px, and a pill "● 检测中 Astra" (about 104px) in 140px.
- * - Capacity 124: "5h $12.34/$100" (100px) or the concurrency's "125/125" and its bar, in 104px.
- * - Today 168: two lines of two values ("12,345" "1.23B" / "$1,234.56" "$1,234.56"), 69px each, under their names in a
- *   two-line header (148px).
+ * - IQ 148 (round 17, the words without their capsules; 160 before): the 28px switch, 8px, and "Degraded Astra" (89px;
+ *   "检测中 Astra" 70px) in 128px.
+ * - Capacity 136 (round 17; 124 before): centred, the concurrency's "125/125/12" (73px) over its 64px bar, then a line
+ *   per other limit, "Total $276.43/$500" (114px; "总额 $276.43/$500" 111px) in 116px.
+ * - Today 208 (round 17; 168 before): two lines of two named values, "Token 80.8M" (79px) · "扣费 $244.50" (83px) on a
+ *   three-track grid with the 22px "·" between them, 184px in 188px; roomy 224 holds "扣费 $1,234.56" (95px). A pair too
+ *   wide for its track puts its value under its name.
  * - The two rate columns are 88px compact and 96px roomy, with 8px and 6px of padding: "9.9999x" and its 18px refresh
  *   button (72px) in 74px.
  * - Priority 104: the quick editor's − value + (82px). Upstream balance 104: "-$1,234.56" (66px) in its 80px trigger.
  * - Last used 92: "12 个月前" (59px).
  * - Actions 84: the pencil and "⋯" (30px each, 2px apart) inside 4px and 16px of padding.
  *
- * Compact, the nine default columns besides the name take 964px, the table at least 1112px with the name column: the
- * 1158px paper at 1440 with the navigation open holds them with 194px for the name, the page scrolling and nothing
- * sideways. The owner's thirteen columns take 1520px with the name, which the 1638px paper at 1920 holds. Roomy they
- * take more: from `sum(roomy) + NAME_MAX` the table switches to the roomy widths.
+ * Compact, the nine default columns besides the name took 964px, the table at least 1112px with the name column: the
+ * 1158px paper at 1440 with the navigation open held them with 194px for the name, the page scrolling and nothing
+ * sideways. Round 17: 968px and 1116px (the IQ column's 12px went to the capacity's, 4px more to the status), 190px for
+ * the name at 1440. The owner's thirteen columns take 1604px with the name, which the 1638px paper at 1920 holds. Roomy
+ * they take more: from `sum(roomy) + NAME_MAX` (1278px for the defaults) the table switches to the roomy widths.
  *
  * Room left over (round 12): every column keeps its own width, which is its widest content's; the name column takes
  * what is left up to NAME_MAX, and anything past that goes to the actions column, whose buttons sit at its right edge,
@@ -40,8 +45,8 @@
  * and from 768px the actions column 104px, room for two 40px buttons 8px apart.
  */
 export const COLUMN_WIDTHS: Record<string, [number, number]> = {
-  select: [36, 40], status: [118, 128], schedulable: [84, 92], groups: [174, 184], sq_recent: [96, 104], iq_check: [160, 172],
-  capacity: [124, 140], upstream_billing_rate: [88, 96], today_stats: [168, 180], actions: [84, 92], id: [72, 80],
+  select: [36, 40], status: [122, 130], schedulable: [84, 92], groups: [174, 184], sq_recent: [96, 104], iq_check: [148, 156],
+  capacity: [136, 144], upstream_billing_rate: [88, 96], today_stats: [208, 224], actions: [84, 92], id: [72, 80],
   platform_type: [168, 180], priority: [104, 112], usage: [220, 240], proxy: [160, 176], rate_multiplier: [88, 96],
   upstream_balance: [104, 120], last_used_at: [92, 100], created_at: [150, 160], expires_at: [150, 160], notes: [180, 200]
 }

@@ -100,6 +100,9 @@ describe('admin channel monitor: a never-checked monitor reads no availability, 
     expect(latency.text()).toBe('—')
     expect(hues(availability)).toEqual([])
     for (const fig of [availability, latency]) expect(fig.classes()).toContain('is-none')
-    expect(hues(drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"] [data-testid="monitor-availability"]'))).toContain('text-(--err-display)')
+    // Round 17 (the owner, 「丙」): the availability is plain everywhere in the V1 status UI — a failed monitor's too
+    const failed = drawer(monitor({ primary_status: 'failed' })).get('[data-test="monitor-drawer-head"] [data-testid="monitor-availability"]')
+    expect(hues(failed)).toEqual([])
+    expect(failed.text()).toBe('0.00%')
   })
 })

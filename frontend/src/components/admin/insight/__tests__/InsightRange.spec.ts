@@ -50,4 +50,14 @@ describe('InsightRange', () => {
     expect(w.emitted('apply-custom')?.[0]).toEqual([{ start: '2026-11-10', end: '2026-11-20' }])
     expect(w.emitted('update:modelValue')).toHaveLength(1)
   })
+
+  // Round 17: the usage pages' "last 24 hours" rolls back from now; the dashboard's is the last 24 whole hours.
+  it('says which "last 24 hours" it is in the option\'s title', async () => {
+    viewport(1440)
+    const dash = mountRange()
+    expect(dash.get('.seg__opt[data-value="h24"]').attributes('title')).toBe('admin.insight.range.h24Title')
+    const usage = mountRange({ rolling: true, modelValue: 'h24', ranges: ['today', 'h24', 'd7', 'd30', 'custom'] })
+    expect(usage.get('.seg__opt[data-value="h24"]').attributes('title')).toBe('admin.insight.range.h24RollingTitle')
+    expect(usage.get('.seg__opt[data-value="today"]').attributes('title')).toBeUndefined()
+  })
 })

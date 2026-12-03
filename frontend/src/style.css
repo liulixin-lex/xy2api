@@ -53,15 +53,18 @@
   --text-4xl--line-height: 2.5rem;
 }
 
-/* ② rounded-sm's 2px written into the utility: styles/tokens.css keeps its own --radius-sm (4px) for the components
-   that use the design variable, and that unlayered value would otherwise win over the theme's. */
+/* ② rounded-sm written into the utility (it was 2px against styles/tokens.css's 4px --radius-sm for the components
+   that use the design variable; that unlayered value would otherwise win over the theme's). Round 17: the two agree
+   at 3px. */
 @theme inline {
-  --radius-sm: 0.125rem;
+  --radius-sm: 0.1875rem;
   /* Round 11 (C3): the larger steps one notch smaller, on the theme's radius scale (core.css): a card 8, a dialog 12,
-     a sheet 16. rounded-lg / -md come from styles/tokens.css (6). */
-  --radius-xl: 0.5rem;
-  --radius-2xl: 0.75rem;
-  --radius-3xl: 1rem;
+     a sheet 16. rounded-lg / -md come from styles/tokens.css (6).
+     Round 17 (「A · 略尖」): one more step, 6 / 8 / 12 (a card, a floating layer, the largest blocks); rounded-lg / -md
+     are 5 / 4 (styles/tokens.css). */
+  --radius-xl: 0.375rem;
+  --radius-2xl: 0.5rem;
+  --radius-3xl: 0.75rem;
 }
 
 /* ③ v3's placeholder and ring colours (v4 takes both from the text colour), and the browser's 1px table cell padding

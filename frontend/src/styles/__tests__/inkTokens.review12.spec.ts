@@ -147,6 +147,10 @@ const CSS_BLOCKS = cssFiles(SRC).flatMap((f) => {
   const css = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ file: relative(SRC, f), selector: m[1].trim(), body: m[2] }))
 })
+/** White marks that are not words (file + selector → why), held to the glyph floor at their gradient's centre (below). */
+const IDENTITY_MARKS: Record<string, string> = {
+  'styles/theme/shell.css .avatar': 'round 17 T1: the account square’s initials (aria-hidden; the name beside them is the words)'
+}
 function cssOffenders(blocks: { file: string; selector: string; body: string }[]): string[] {
   const out: string[] = []
   for (const b of blocks) {
@@ -194,7 +198,28 @@ describe('words on neutral surfaces take the ink tokens (round 12, A batch 2)', 
 
   it('scans the standalone stylesheets too: their @apply lists and any color: white (round 14: allowed on the block\'s own solid fill at 4.5:1)', () => {
     expect(CSS_BLOCKS.length).toBeGreaterThan(100)
-    expect(cssOffenders(CSS_BLOCKS)).toEqual([])
+    expect(cssOffenders(CSS_BLOCKS).filter((o) => !Object.keys(IDENTITY_MARKS).some((k) => o.startsWith(`${k}:`)))).toEqual([])
+  })
+
+  /* Round 17, T1 (owner): the account square takes the reference header's avatar, white initials on the brand-blue
+     gradient. The initials are an identity mark, not words on a surface (hidden from assistive tech; the name beside them,
+     in ink-1, is the words), so they are held to the glyph floor instead: white at 3:1 or more where they sit, the
+     square's centre (the gradient's midpoint). Anything else white in a stylesheet keeps the rule above. */
+  it('holds the listed identity marks to the glyph floor at the centre of their gradient', () => {
+    for (const key of Object.keys(IDENTITY_MARKS)) {
+      const [file, selector] = [key.slice(0, key.indexOf(' ')), key.slice(key.indexOf(' ') + 1)]
+      const block = CSS_BLOCKS.find((b) => b.file === file && b.selector === selector)
+      expect(block, key).toBeDefined()
+      expect(block!.body).toMatch(/(?:^|[;\s])color:\s*#fff;/)
+      const grad = /background:\s*linear-gradient\(\d+deg,\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\);/i.exec(block!.body)
+      expect(grad, key).not.toBeNull()
+      const [from, to] = [rgbOf(grad![1]), rgbOf(grad![2])]
+      const mid = '#' + from.map((c, i) => Math.round(((c + to[i]) / 2) * 255).toString(16).padStart(2, '0')).join('')
+      // Review (round 17): when the bar is tight the name folds away and the initials are the only words — text contrast
+      // at the centre, and the glyph floor even at the light corner
+      expect(contrast('#ffffff', mid), `${key} white on ${mid}`).toBeGreaterThanOrEqual(4.5)
+      expect(contrast('#ffffff', grad![1]), `${key} white on its light stop ${grad![1]}`).toBeGreaterThanOrEqual(3)
+    }
   })
 
   it('refuses white on white, on a translucent tint, on a theme-variant-only fill and in a stylesheet (review negatives)', () => {
@@ -237,13 +262,16 @@ describe('words on neutral surfaces take the ink tokens (round 12, A batch 2)', 
     expect(offenders).toEqual([])
   })
 
+  // Round 17 (「方案二」): dark's --ink-1 is oklch(83% .008 242), a notch calmer than round 12's #e2e7eb; the fixed dark
+  // bubbles' text-dark-50 takes it in dark (theme/accents.css), and keeps round 12's #e2e7eb on the light theme's bubbles
   it('maps text-fg-primary to --ink-1, which is not pure white in dark, and the fixed dark bubbles to the same step', () => {
     const config = readFileSync(resolve(SRC, '../tailwind.config.js'), 'utf8')
     expect(config).toMatch(/primary: 'var\(--color-text-primary\)'/)
     expect(readFileSync(resolve(SRC, 'styles/tokens.css'), 'utf8')).toMatch(/--color-text-primary: var\(--ink-1\);/)
     const dark = readFileSync(resolve(SRC, 'styles/theme/graphite-dark.css'), 'utf8')
-    const ink1 = /--ink-1: (#[0-9a-f]{6});/.exec(dark)![1]
-    expect(ink1).not.toBe('#ffffff')
-    expect(readFileSync(resolve(SRC, 'style.css'), 'utf8')).toMatch(new RegExp(`--color-dark-50: ${ink1};`))
+    const ink1 = /--ink-1: ([^;]+);/.exec(dark)![1]
+    expect(ink1).toBe('oklch(83.0% 0.008 241.7)')
+    expect(readFileSync(resolve(SRC, 'style.css'), 'utf8')).toMatch(/--color-dark-50: #e2e7eb;/)
+    expect(readFileSync(resolve(SRC, 'styles/theme/accents.css'), 'utf8')).toMatch(/\n\.dark \{\s*--color-dark-50: var\(--ink-1\);/)
   })
 })

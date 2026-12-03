@@ -75,6 +75,10 @@
   --ink-inverse: #ffffff;
   /* 提示气泡的底（反色）：浅色里就是一级墨 */
   --tip-ground: var(--ink-1);
+  /* 第十七轮：提示的字、弱字和投影也由主题给（深色是深底，见 graphite-dark.css）；浅色不变：反色的白字、浮层的投影 */
+  --tip-ink: var(--ink-inverse);
+  --tip-ink-muted: color-mix(in oklab, var(--ink-inverse) 74%, var(--ink-1));
+  --tip-shadow: var(--pop-shadow);
 
   /* 交互主色：清爽的天蓝，偏青（H 228）。
      --brand 点、条、描边、焦点环（对页面底 3.0:1）；--brand-ink 字（刚好过线，在淡底、选中底上 ≥ 4.5:1）；

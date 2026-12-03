@@ -5,7 +5,7 @@ import type { UserMonitorView } from '@/api/channelMonitor'
 import zh from '@/i18n/locales/zh/dashboard'
 import en from '@/i18n/locales/en/dashboard'
 import ChannelStatusV1View from '@/views/user/ChannelStatusV1View.vue'
-import MonitorCardGrid from '../monitor/MonitorCardGrid.vue'
+import MonitorRows from '../monitor/MonitorRows.vue'
 import MonitorDetailDialog from '../MonitorDetailDialog.vue'
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), status: vi.fn() }))
@@ -102,8 +102,8 @@ describe('V1 channel status: no data reports no state', () => {
     expect(bad.get('[data-testid="monitor-overall"]').text()).toBe('monitorDesk.overall.degraded')
   })
 
-  it('writes an unchecked card’s availability and latency as the empty mark in the quiet ink, never a red 0.00%', () => {
-    const wrapper = mount(MonitorCardGrid, {
+  it('writes an unchecked row’s availability and latency as the empty mark in the quiet ink, never a 0.00%', () => {
+    const wrapper = mount(MonitorRows, {
       props: { items: [unchecked()], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
     const response = wrapper.get('[data-testid="monitor-latency"]')
@@ -121,7 +121,7 @@ describe('V1 channel status: no data reports no state', () => {
       id: 1, name: 'Fresh', provider: 'openai', group_name: '',
       models: [{ model: 'gpt-5.5', latest_status: '', latest_latency_ms: null, availability_7d: 0, availability_15d: 0, availability_30d: 0, avg_latency_7d_ms: null }],
     }
-    const wrapper = mount(MonitorCardGrid, {
+    const wrapper = mount(MonitorRows, {
       props: { items: [unchecked()], window: '30d', countdownSeconds: 30, loading: false, detailCache: { 1: detail as never } },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
@@ -129,16 +129,20 @@ describe('V1 channel status: no data reports no state', () => {
     expect(availability.classes()).toContain('is-none')
   })
 
-  it('keeps a real 0% red when the channel was checked and failed every time', () => {
-    const wrapper = mount(MonitorCardGrid, {
+  // Round 17 (the owner's 「丙」): the availability is never coloured; a real 0% is still a figure, not the empty mark,
+  // while the failed state shows in the red icon and the 30 s response in the red ink.
+  it('keeps a real 0% (plain, not the empty mark) when the channel was checked and failed every time', () => {
+    const wrapper = mount(MonitorRows, {
       props: { items: [unchecked({ primary_status: 'failed', primary_latency_ms: 30000 })], window: '7d', countdownSeconds: 30, loading: false, detailCache: {} },
     })
     const availability = wrapper.get('[data-testid="monitor-availability"]')
     expect(availability.text().trim()).toBe('0.00%')
-    expect(availability.classes()).toContain('text-(--err-display)')
+    expect(availability.classes()).toEqual(['mf-v'])
+    expect(wrapper.get('[data-testid="monitor-latency"]').classes()).toContain('text-(--err-ink)')
+    expect(wrapper.get('[data-testid="monitor-state"]').attributes('data-band')).toBe('err')
   })
 
-  it('writes an unchecked model’s readings in the detail as the empty mark, and keeps a failed model’s real 0%', async () => {
+  it('writes an unchecked model’s readings in the detail as the empty mark, and keeps a failed model’s real (plain) 0%', async () => {
     mocks.status.mockResolvedValue({
       id: 1, name: 'Fresh', provider: 'openai', group_name: '',
       models: [
@@ -157,7 +161,8 @@ describe('V1 channel status: no data reports no state', () => {
       expect(hues(td)).toEqual([])
     }
     expect(failed[1].text()).toBe('0.00%')
-    expect(hues(failed[1])).toContain('text-(--err-ink)')
+    expect(hues(failed[1])).toEqual([])
+    expect(failed[1].find('.is-none').exists()).toBe(false)
   })
 
   it('uses the em dash as the empty mark in both languages', () => {

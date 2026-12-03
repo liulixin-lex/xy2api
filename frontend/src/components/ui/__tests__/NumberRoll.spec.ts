@@ -104,12 +104,27 @@ describe('NumberRoll · digits keyed from the right', () => {
 })
 
 describe('NumberRoll · per-digit width', () => {
+  // Round 17: in em of the figure's size (here jsdom's 16px), so a band that steps its figures down narrows the digits too.
   it('sets each digit to its own advance width, so a "1" leaves no gap', async () => {
     stubDigitLayout()
     const w = roll({ value: 101 })
     await nextTick()
     const widths = w.findAll('.digit').map((d) => (d.element as HTMLElement).style.width)
-    expect(widths).toEqual(['6px', '10px', '6px'])
+    expect(widths).toEqual(['0.375em', '0.625em', '0.375em'])
+  })
+
+  // Round 17: a six-cell band at 1440 stepped its figures to 76% while each digit kept its full-size px width (spaced
+  // out); at 1024 the band reached its floor and still cut them.
+  it('keeps the widths relative to the figure, so a smaller size (KpiBand fit) draws narrower digits', async () => {
+    stubDigitLayout()
+    const host = document.createElement('div')
+    host.style.fontSize = '40px'
+    document.body.appendChild(host)
+    const w = mount(NumberRoll, { props: { value: 101 } as never, attachTo: host })
+    wrappers.push(w)
+    await nextTick()
+    // measured 6px / 10px at 40px: 0.15em / 0.25em, whatever size the band later sets
+    expect(w.findAll('.digit').map((d) => (d.element as HTMLElement).style.width)).toEqual(['0.15em', '0.25em', '0.15em'])
   })
 
   it('leaves widths alone when nothing can be measured', async () => {

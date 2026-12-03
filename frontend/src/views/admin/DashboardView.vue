@@ -43,7 +43,7 @@
         :values="kpiValues"
         :roll="rolling"
         :aria-label="t('admin.insight.kpi.metrics')"
-        columns="repeat(3, minmax(0, 1fr)) minmax(0, 1.5fr)"
+        columns="repeat(5, minmax(0, 1fr)) minmax(0, 1.3fr)"
         @update:model-value="setMetric($event as InsightMetric)"
         @touchstart.passive="onBandTouchStart"
         @touchend="onBandTouchEnd"
@@ -56,6 +56,11 @@
         </template>
         <template v-for="id in METRIC_ORDER" :key="`spark-${id}`" #[`spark-${id}`]>
           <Spark :data="sparkData(id)" :cursor="sparkCursor" :mode="sparkMode" />
+        </template>
+        <!-- Round 17 (owner: dashboard 「A」): RPM and TPM are cells of their own, readings of the last five minutes across
+             the site, not tabs: the chart's cursor and the range leave them as they are. -->
+        <template v-for="id in RATE_CELLS" :key="`sub-${id}`" #[`sub-${id}`]>
+          <span data-testid="dash-rate-sub"><span class="dash-rate__w">{{ t('admin.insight.kpi.last5') }}</span> · <span class="dash-rate__w">{{ t('admin.insight.kpi.siteWide') }}</span></span>
         </template>
         <template #after-acct>
           <span class="u post kpi__of num">/ {{ full(d.stats.value?.total_accounts, 'requests') }}</span>
@@ -288,7 +293,7 @@ import AccountCounts, { type CountItem } from '@/components/admin/dashboard/Acco
 import DashboardDrawers from '@/components/admin/dashboard/DashboardDrawers.vue'
 import { useDashboard, type ModelSource } from '@/components/admin/dashboard/useDashboard'
 import { elapsedMinutes, hhmm, layByKey, localDate, shortDay, slotLabels, type Gran, type RangeId, type DateSpan } from '@/components/admin/insight/insightTime'
-import { METRICS, METRIC_ORDER, axisFormat, compact, duration, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
+import { METRICS, METRIC_ORDER, axisFormat, compact, compactHero, duration, full, known, rankColor, rankSlot, share, sumOf, type InsightMetric } from '@/components/admin/insight/insightFormat'
 import { useBatchImageAccess } from '@/composables/useBatchImageAccess'
 import { useAppStore } from '@/stores/app'
 import { isMotionReduced } from '@/composables/useAppearance'
@@ -488,10 +493,18 @@ function onMore(item: MenuItem) {
 }
 
 /* ---------------- KPI band ---------------- */
+/*
+ * Round 17 (owner: dashboard 「A」): 请求 · Token · 实收 · RPM · TPM · 正常账号. RPM and TPM are readings (role "read":
+ * keyed by their metric's tile, never selected, the figure in the plain ink), the site's last five minutes from the
+ * stats; TPM in the short form (5.83M). Their lines left the requests and Token cells.
+ */
+const RATE_CELLS = ['rpm', 'tpm'] as const
 const cells = computed<KpiCellDef[]>(() => [
   { id: 'requests', label: t('admin.insight.metric.requests'), metric: 'request', numberKind: 'requests' },
   { id: 'tokens', label: t('admin.insight.metric.tokens'), metric: 'token', numberKind: 'tokens' },
   { id: 'cost', label: t('admin.insight.metric.cost'), metric: 'cost', numberKind: 'money' },
+  { id: 'rpm', label: t('admin.insight.kpi.rpm'), role: 'read', metric: 'request', numberKind: 'requests' },
+  { id: 'tpm', label: t('admin.insight.kpi.tpm'), role: 'read', metric: 'token', format: (v) => compactHero(v, 'tokens') },
   { id: 'acct', label: t('admin.insight.dash.acct.label'), role: 'static', key: false, numberKind: 'int' }
 ])
 
@@ -513,7 +526,14 @@ const kpiValues = computed<Record<string, number | null>>(() => {
   const i = hover.value
   const row = hoverRow.value
   const pick = (f: 'requests' | 'total_tokens' | 'actual_cost') => (i >= 0 ? (row ? (row[f] ?? null) : null) : s[f])
-  return { requests: pick('requests'), tokens: pick('total_tokens'), cost: pick('actual_cost'), acct: st.value?.normal_accounts ?? null }
+  return {
+    requests: pick('requests'),
+    tokens: pick('total_tokens'),
+    cost: pick('actual_cost'),
+    rpm: st.value?.rpm ?? null,
+    tpm: st.value?.tpm ?? null,
+    acct: st.value?.normal_accounts ?? null
+  }
 })
 
 const avgDur = computed(() => {
@@ -535,14 +555,9 @@ type SubPart = { k: string; v: string; q?: string; dim?: boolean; c?: 'request' 
 const subParts = computed<Record<InsightMetric, SubPart[]>>(() => {
   const reading = hover.value >= 0
   return {
-    requests: [
-      { k: t('admin.insight.kpi.rpm'), v: full(st.value?.rpm, 'requests'), q: t('admin.insight.kpi.last5'), c: 'request' },
-      { k: t('admin.insight.kpi.avgDur'), v: avgDur.value, q: t('admin.insight.kpi.siteWide') }
-    ],
-    tokens: [
-      { k: t('admin.insight.kpi.cacheRead'), v: cacheReadShare.value, c: 'cache' },
-      { k: t('admin.insight.kpi.tpm'), v: compact(st.value?.tpm, 'tokens'), q: t('admin.insight.kpi.last5'), c: 'token' }
-    ],
+    // Round 17: RPM and TPM are cells of their own now (RATE_CELLS); the average duration stays here
+    requests: [{ k: t('admin.insight.kpi.avgDur'), v: avgDur.value, q: t('admin.insight.kpi.siteWide') }],
+    tokens: [{ k: t('admin.insight.kpi.cacheRead'), v: cacheReadShare.value, c: 'cache' }],
     cost: [
       { k: t('admin.insight.kpi.standard'), v: compact(reading ? (hoverRow.value?.cost ?? null) : d.sums.value.cost, 'money') },
       { k: t('admin.insight.kpi.accountCost'), v: compact(d.accountCost.value, 'money'), q: reading ? t('admin.insight.kpi.rangeOnly') : dayText.value || undefined, dim: reading, c: 'account' }

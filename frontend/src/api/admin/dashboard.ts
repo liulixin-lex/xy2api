@@ -80,6 +80,9 @@ export async function getUsageTrend(params?: TrendParams): Promise<TrendResponse
 export interface ModelStatsParams {
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   user_id?: number
   api_key_id?: number
   model?: string
@@ -130,6 +133,12 @@ export interface GroupStatsResponse {
 }
 
 export interface DashboardSnapshotV2Params extends TrendParams {
+  /**
+   * Round 17: a window [start_time, end_time) in RFC3339 (the usage pages' rolling last 24 hours); takes precedence over
+   * the dates. Only the snapshot reads it: GET /admin/dashboard/trend (TrendParams) takes dates alone.
+   */
+  start_time?: string
+  end_time?: string
   include_stats?: boolean
   include_trend?: boolean
   include_model_stats?: boolean
@@ -167,6 +176,9 @@ export async function getGroupStats(params?: GroupStatsParams): Promise<GroupSta
 export interface UserBreakdownParams {
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   group_id?: number
   model?: string
   model_source?: 'requested' | 'upstream' | 'mapping'

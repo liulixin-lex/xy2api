@@ -160,6 +160,18 @@ func (h *UsageHandler) parseUserUsageFilters(c *gin.Context, requireRange bool) 
 	startDateStr := strings.TrimSpace(c.Query("start_date"))
 	endDateStr := strings.TrimSpace(c.Query("end_date"))
 
+	// A start_time / end_time window (RFC3339, the usage page's rolling 24 hours) takes precedence over the dates.
+	windowStart, windowEnd, err := timezone.ParseQueryWindow(c.Query("start_time"), c.Query("end_time"), userTZ)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return nil, false
+	}
+	if windowStart != nil {
+		startTime, endTime = *windowStart, *windowEnd
+		startPtr, endPtr = &startTime, &endTime
+		startDateStr, endDateStr = "", ""
+	}
+
 	if startDateStr != "" {
 		t, err := timezone.ParseInUserLocation("2006-01-02", startDateStr, userTZ)
 		if err != nil {
@@ -286,9 +298,16 @@ func (h *UsageHandler) ListErrors(c *gin.Context) {
 
 	filter := &service.OpsErrorLogFilter{Page: page, PageSize: pageSize}
 
-	// Date range (half-open [start, end)), reuse usage-list semantics.
+	// Date range (half-open [start, end)), reuse usage-list semantics: a start_time / end_time window (RFC3339) takes
+	// precedence over the dates.
 	userTZ := c.Query("timezone")
-	if startDateStr := c.Query("start_date"); startDateStr != "" {
+	windowStart, windowEnd, err := timezone.ParseQueryWindow(c.Query("start_time"), c.Query("end_time"), userTZ)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	filter.StartTime, filter.EndTime = windowStart, windowEnd
+	if startDateStr := c.Query("start_date"); startDateStr != "" && windowStart == nil {
 		t, err := timezone.ParseInUserLocation("2006-01-02", startDateStr, userTZ)
 		if err != nil {
 			response.BadRequest(c, "Invalid start_date format, use YYYY-MM-DD")
@@ -296,7 +315,7 @@ func (h *UsageHandler) ListErrors(c *gin.Context) {
 		}
 		filter.StartTime = &t
 	}
-	if endDateStr := c.Query("end_date"); endDateStr != "" {
+	if endDateStr := c.Query("end_date"); endDateStr != "" && windowStart == nil {
 		t, err := timezone.ParseInUserLocation("2006-01-02", endDateStr, userTZ)
 		if err != nil {
 			response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD")
@@ -465,6 +484,25 @@ func (h *UsageHandler) DashboardStats(c *gin.Context) {
 	response.Success(c, stats)
 }
 
+// Rates returns the caller's own RPM / TPM (the last 5 minutes' average): the two figures the usage page shows, without
+// the lifetime totals and platform breakdown GET /usage/dashboard/stats computes alongside them.
+// GET /api/v1/usage/rates
+func (h *UsageHandler) Rates(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+
+	rates, err := h.usageService.GetRecentRates(c.Request.Context(), subject.UserID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+
+	response.Success(c, rates)
+}
+
 // DashboardTrend handles getting user usage trend data
 // GET /api/v1/usage/dashboard/trend
 func (h *UsageHandler) DashboardTrend(c *gin.Context) {
@@ -483,7 +521,7 @@ func (h *UsageHandler) DashboardTrend(c *gin.Context) {
 	response.Success(c, gin.H{
 		"trend":       trend,
 		"start_date":  parsed.StartTime.Format("2006-01-02"),
-		"end_date":    parsed.EndTime.Add(-24 * time.Hour).Format("2006-01-02"),
+		"end_date":    timezone.InclusiveEndDate(parsed.EndTime),
 		"granularity": granularity,
 	})
 }
@@ -511,7 +549,7 @@ func (h *UsageHandler) DashboardModels(c *gin.Context) {
 	response.Success(c, gin.H{
 		"models":     userModelStatsFromUsageStats(stats),
 		"start_date": parsed.StartTime.Format("2006-01-02"),
-		"end_date":   parsed.EndTime.Add(-24 * time.Hour).Format("2006-01-02"),
+		"end_date":   timezone.InclusiveEndDate(parsed.EndTime),
 	})
 }
 
@@ -543,7 +581,7 @@ func (h *UsageHandler) DashboardSnapshotV2(c *gin.Context) {
 	resp := gin.H{
 		"generated_at": time.Now().UTC().Format(time.RFC3339),
 		"start_date":   parsed.StartTime.Format("2006-01-02"),
-		"end_date":     parsed.EndTime.Add(-24 * time.Hour).Format("2006-01-02"),
+		"end_date":     timezone.InclusiveEndDate(parsed.EndTime),
 		"granularity":  granularity,
 	}
 

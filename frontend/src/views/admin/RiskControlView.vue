@@ -274,8 +274,11 @@
                     <span v-if="row.queue_delay_ms !== null && row.queue_delay_ms !== undefined" class="ld-c__s rc-nowrap">{{ t('admin.riskControl.queueDelay', { ms: row.queue_delay_ms }) }}</span>
                   </div>
                 </template>
+                <!-- Round 17 (owner, the audit table): the excerpt itself fills the column in two lines, cut at the second
+                     with an ellipsis — a long excerpt (production's are 960 字) folded to its "N 字" mark under round 12's
+                     whole-or-nothing rule and left the column blank. The whole input is the row's (and the eye's) detail. -->
                 <template #cell-input="{ row }">
-                  <TruncatedTextPopover class="rc-c-input line-clamp-4" :text="inputSummaryText(row)" enabled />
+                  <span class="rc-c-input line-clamp-2" :title="inputSummaryText(row)" data-test="risk-input-summary">{{ inputSummaryText(row) }}</span>
                 </template>
                 <template #header-actions>
                   <span class="sr-only">{{ t('admin.riskControl.inputDetailTitle') }}</span>
@@ -749,13 +752,13 @@
 <script setup lang="ts">
 import SwapIn from '@/components/ui/SwapIn'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, toRaw } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageBar from '@/components/layout/PageBar.vue'
 import { stampTime } from '@/components/layout/shellBar'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import StatusDot, { type StatusDotTone } from '@/components/common/StatusDot.vue'
-import TruncatedTextPopover from '@/components/common/TruncatedTextPopover.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiSwitch from '@/components/ui/UiSwitch.vue'
 import UiHint from '@/components/ui/UiHint.vue'
@@ -1723,14 +1726,28 @@ const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const paper = usePaperList({ area: tableAreaRef, scrollBox: () => tableRef.value?.tableWrapperEl ?? null, desktop })
 const backToList = () => paper.scrollToList(() => tableRef.value?.scrollToTop?.())
 
+/*
+ * Round 17 (owner: 时间 … 输入摘要 packed on the left and a wide blank band before the eye): the input summary fills
+ * the room the other columns leave, in two lines (a longer text shows its "N 字" mark, round 12). Where the records'
+ * area is wide enough for them (RECORD_WIDE_MIN: these widths, the eye and an input of 280px), the other columns take
+ * RECORD_WIDTHS (padding included) and their cells fill them; a narrower area keeps each at its content, as before.
+ */
+const RECORD_WIDTHS: Record<string, number> = { created_at: 110, user: 220, endpoint: 200, result: 130, highest: 120, action: 130, latency: 90 }
+const RECORD_WIDE_MIN = 1340
+const recordsWide = ref(false)
+useResizeObserver(tableAreaRef, (entries) => {
+  const width = entries[0]?.contentRect.width ?? 0
+  if (width > 0) recordsWide.value = width >= RECORD_WIDE_MIN
+})
+const recordWidth = (key: string) => (recordsWide.value ? { width: RECORD_WIDTHS[key] } : {})
 const recordColumns = computed<Column[]>(() => [
-  { key: 'created_at', label: t('admin.riskControl.table.time') },
-  { key: 'user', label: t('admin.riskControl.table.user') },
-  { key: 'endpoint', label: t('admin.riskControl.table.endpoint') },
-  { key: 'result', label: t('admin.riskControl.table.result') },
-  { key: 'highest', label: t('admin.riskControl.table.highest') },
-  { key: 'action', label: t('admin.riskControl.table.actionMeta') },
-  { key: 'latency', label: t('admin.riskControl.table.latency'), class: 'text-right', headerClass: 'text-right' },
+  { key: 'created_at', label: t('admin.riskControl.table.time'), ...recordWidth('created_at') },
+  { key: 'user', label: t('admin.riskControl.table.user'), ...recordWidth('user') },
+  { key: 'endpoint', label: t('admin.riskControl.table.endpoint'), ...recordWidth('endpoint') },
+  { key: 'result', label: t('admin.riskControl.table.result'), ...recordWidth('result') },
+  { key: 'highest', label: t('admin.riskControl.table.highest'), ...recordWidth('highest') },
+  { key: 'action', label: t('admin.riskControl.table.actionMeta'), ...recordWidth('action') },
+  { key: 'latency', label: t('admin.riskControl.table.latency'), class: 'text-right', headerClass: 'text-right', ...recordWidth('latency') },
   { key: 'input', label: t('admin.riskControl.table.input'), flex: true },
   { key: 'actions', label: t('admin.riskControl.inputDetailTitle') },
 ])
@@ -2651,14 +2668,24 @@ onUnmounted(() => {
   min-width: 88px;
   max-width: 120px;
 }
+/* Round 17: the input summary fills its column (the flex one) in two lines (line-clamp-2) instead of stopping at 170px
+   before a blank band; its own text never sizes the table (`contain: inline-size`: it would otherwise widen the whole
+   table to its one-line length), only its 160px floor does. */
 .rc-c-input {
-  display: block;
   min-width: 160px;
-  max-width: 170px;
+  contain: inline-size;
   color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: 18px;
   overflow-wrap: anywhere;
+}
+/* Round 17: a column with a width of its own (RECORD_WIDTHS, a wide area) is filled by its cell, not stopped at the
+   cap that sizes a column by its content. */
+td.dt-fixed .rc-c-user,
+td.dt-fixed .rc-c-route,
+td.dt-fixed .rc-c-high,
+td.dt-fixed .rc-c-act {
+  max-width: none;
 }
 /* Short words that read as one: "未发邮件", "排队 13 ms". */
 .rc-nowrap,

@@ -284,7 +284,9 @@ export default {
       }
     },
     capability: {
-      badge: '仅流式（自动学习，剩余 {time}）',
+      // Round 17 (#5): two short lines in the status column, what was learned and the time left.
+      badge: '仅流式 · 自动学习',
+      left: '剩余 {time}',
       hours: '{n} 小时',
       minutes: '{n} 分钟',
       title: '上游只接受流式请求（{protocols}）：会因此失败的非流式请求暂不选该账号；流式请求与网关本就改发流式的请求不受影响，到期自动恢复。',

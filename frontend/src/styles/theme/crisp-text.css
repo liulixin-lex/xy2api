@@ -16,12 +16,25 @@
      clip-path 裁出来；边线是内描的 1px（border 会让底退成内矩形）；
    - 「实心亚克力」：底色就是原来 74% 纸色的磨砂静止时叠在页面底上的颜色，再加一道很淡的自上而下的光，顶边亮线
      （--acrylic-glint）和底边一道很淡的内阴影。不透明、不用 filter；外投影没有了（clip-path 会把它裁掉）。
-   磨砂留给菜单、下拉、命令面板这些打开一会儿就关的浮层：它们开着的时候页面的字暂时是灰度，关上就恢复。 */
+   磨砂留给菜单、下拉、命令面板这些打开一会儿就关的浮层：它们开着的时候页面的字暂时是灰度，关上就恢复。
+   第十七轮 T1（负责人：两条浮条照旧，换成参考图顶栏的材质）：底换成参考图那种自左向右的斜向渐变（--bar-fill-grad，
+   100deg）——深色是比页面亮一档的石板蓝，往右带一点青；浅色是白到极淡的天蓝。参考图是半透明磨砂，这里取它叠在页面底上
+   的颜色，仍然不透明、不磨砂（上面的原因不变）。渐变下面垫一层平的 --bar-fill（层的底色要是实色；工具角标的描边也读它，
+   取渐变左段的颜色）。深色的内描线换成参考图的石板灰 .14，顶边亮线是 6% 的白（--bar-glint）；浅色的线和亮线照旧。
+   深色两端对一级墨 8.5:1、三级墨 4.9:1，浅色 13.6:1、5.4:1（最亮、最暗的停点都量过）。 */
 @media (min-width: 821px) {
   :root[data-material] {
-    --bar-fill: color-mix(in oklab, var(--surface-base) 74%, var(--surface-recessed));
+    --bar-fill-grad: linear-gradient(100deg, #ffffff 0%, #f4f8fc 60%, #f1f7fb 100%);
+    --bar-fill: #fbfcfe;
+    --bar-glint: var(--acrylic-glint);
     --bar-bg: var(--bar-fill);
     --bar-rest-filter: none;
+  }
+  :root[data-material][data-theme="dark"] {
+    --bar-fill-grad: linear-gradient(100deg, #1a2435 0%, #192c39 55%, #1e2c37 100%);
+    --bar-fill: #1a2637;
+    --bar-border: rgba(148, 163, 184, .14);
+    --bar-glint: inset 0 1px 0 rgba(255, 255, 255, .06);
   }
   :root[data-fx~="space"] .bars {
     background: var(--sp-wash) 0 calc(-1 * var(--bar-stick-top)) / 100% 400px no-repeat, var(--sp-air);
@@ -32,11 +45,14 @@
     border-radius: 0;
     clip-path: inset(0 round var(--bar-radius));
     transform: translateZ(0);
-    background: linear-gradient(180deg, color-mix(in oklab, var(--bar-fill) 96%, #fff) 0, var(--bar-fill) 70%);
-    box-shadow: inset 0 0 0 1px var(--bar-border), var(--acrylic-glint), inset 0 -1px 0 rgba(var(--shade), .07);
+    background: var(--bar-fill-grad), var(--bar-fill);
+    box-shadow: inset 0 0 0 1px var(--bar-border), var(--bar-glint), inset 0 -1px 0 rgba(var(--shade), .07);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  /* 第十七轮 T1：模态层打开时（#app[inert]），fx-optics §3 把浮条换成平的纸色、去掉磨砂——那是给磨砂的浮条的（手机）。
+     这里的浮条本来就不透明、不模糊，留着自己的底，遮罩下面不跳色。 */
+  #app[inert] :is(.cbar, .tbar) { --bar-bg: var(--bar-fill); background: var(--bar-fill-grad), var(--bar-fill) !important; }
   /* 手动刷新的进度线（AppHeader 的 .cbar__progress，所有页面共用）原来落在 bottom: -1px，压在原来的边框上；现在浮条
      没有边框、按 clip-path 裁，-1px 整条在裁切之外，一点都看不见（审查 2）。改到浮条里面的最底一行，两端让开圆角，
      仍只动 transform 和 opacity。 */

@@ -16,11 +16,16 @@
  * chosen wash is now the capsules' own --cap-sel: in light still the tone at --sel-mix, a step deeper than the wash; in
  * dark the tone mixed into the wash at --sel-into, a step brighter (.03 or more) in the same hue (6° or less). The words
  * read 5:1 or more on it in dark (the owner asked for less contrast: 4.5:1 → 5:1 is round 15's floor for every capsule).
+ *
+ * Round 17 (「方案二」, the owner's pick from a live preview): the dark words one notch calmer (L −.06, chroma ×.68) on the
+ * same washes, so on the hover wash they read 4.35:1 or more (MiniMax 4.36, the red band 4.37, Zhipu 4.39, Kimi 4.40,
+ * Cline and the violet band 4.45) — a few hover washes under the 4.5 line, recorded as they are.
  */
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from '@/styles/__tests__/colourValue'
 
 const root = resolve(__dirname, '../../../..')
 const fromVite = createRequire(createRequire(resolve(root, 'package.json')).resolve('vite/package.json'))
@@ -43,7 +48,8 @@ function productionCss(path: string): string {
 }
 
 const read = (p: string) => readFileSync(resolve(root, 'src', p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// Round 17: the dark theme's oklch() values (「方案二」) read as the browser paints them, #rrggbb (colourValue.ts)
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], hexOf(m[2].trim())]))
 const block = (css: string, head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head)))
 const category = read('styles/category.css')
 const CAT = { light: tokens(block(category, ':root {')), dark: { ...tokens(block(category, ':root {')), ...tokens(block(category, ':root.dark {')) } }
@@ -118,9 +124,10 @@ describe('the plaza chip’s hover wash is the capsules’ chosen wash, --cap-se
       return [fromOklab(x.map((v, i) => (v * p + y[i] * a * (1 - p)) / out)), out]
     }
 
-    /** The floor for a coloured word on the hover wash: light 3.3:1 (the gold ink, hue 60–110, 3.0:1), dark 5:1 (round 15). */
+    /** The floor for a coloured word on the hover wash: light 3.3:1 (the gold ink, hue 60–110, 3.0:1), dark 5:1 (round 15),
+        4.35:1 since round 17's calmer words. */
     const floor = (n: string) => {
-      if (theme === 'dark') return 5
+      if (theme === 'dark') return 4.35
       const [, A, B] = oklab(t[`${n}-ink`])
       const hue = ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360
       return hue >= 60 && hue <= 110 ? 3.0 : 3.3

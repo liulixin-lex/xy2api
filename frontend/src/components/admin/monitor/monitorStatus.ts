@@ -48,16 +48,15 @@ export const MONITOR_INK: Record<MonitorBand, string> = {
 
 /**
  * A reading's ink (a latency, an availability): its band's hue, the quiet ink (.is-none, monitorDesk.css) when there
- * is no reading. The user's cards and detail and the admin list and drawer all take it, on the number itself rather
- * than its cell, so a page rule colouring the cell never covers it.
+ * is no reading. The admin list and the drawer's model rows take it, on the number itself rather than its cell, so a
+ * page rule colouring the cell never covers it (round 17: the V1 status readings take latencyInk).
  */
 export function readingInk(band: MonitorBand): string {
   return band === 'none' ? 'is-none' : MONITOR_INK[band]
 }
 
-/** A large figure in its band's bright display colour (the status cards' readings: 22px semibold, large type, so
-    3:1 is enough). The availability is the health figure and takes the ok colour too; a latency stays in the plain
-    ink while fast (paintOk false) and is coloured only when slow or failing. No reading is the quiet ink. */
+/** A large figure in its band's bright display colour (large type, so 3:1 is enough): V2's metric cells. No reading
+    is the quiet ink. Round 17: the V1 status readings left it for latencyInk (and a plain availability). */
 export const MONITOR_DISPLAY: Record<MonitorBand, string> = {
   ok: 'text-(--ok-display)',
   warn: 'text-(--slow-ink)',
@@ -85,8 +84,9 @@ export function monitorPillClass(status: Status): string {
 /**
  * A model's availability once it has been checked. With no history the backend sends an empty state and 0
  * (MonitorStatusSummary: an empty PrimaryStatus means no history, Availability7d is then 0): no reading, not 0%. The
- * user's cards and detail and the admin list and drawer all read it through this, so an unchecked model shows the
- * empty mark in the quiet ink everywhere; a model that failed every check keeps its real, red 0%.
+ * user's rows and detail and the admin list and drawer all read it through this, so an unchecked model shows the
+ * empty mark in the quiet ink everywhere; a model that failed every check keeps its real 0% (red in the admin list,
+ * plain in the V1 status UI since round 17).
  */
 export function checkedAvailability(status: Status, value: number | null | undefined): number | null {
   return status ? (value ?? null) : null
@@ -100,11 +100,13 @@ export function availabilityBand(value: number | null | undefined): MonitorBand 
 }
 
 /**
- * A probe's latency, fast / middling / slow. A whole response is slow from 10 s, where the backend marks the check
- * degraded; the endpoint's ping is a round trip, slow from 1 s.
+ * A probe's latency, fast / middling / slow. Round 17 (the owner, 「丙」): a whole response is judged as the backend
+ * judges the check (production data: it marks a check degraded from 10 000 ms and fails it at the 30 s timeout), so
+ * a response figure reads in the same band as its block in the strip: under 10 s ok, 10–30 s slow, 30 s and up failed
+ * (was 3 s / 10 s). The endpoint's ping is a round trip, slow from 300 ms and failing from 1 s.
  */
 export const LATENCY_BANDS_MS = {
-  response: { warn: 3_000, err: 10_000 },
+  response: { warn: 10_000, err: 30_000 },
   ping: { warn: 300, err: 1_000 },
 } as const
 
@@ -113,4 +115,24 @@ export function latencyBand(ms: number | null | undefined, kind: keyof typeof LA
   const b = LATENCY_BANDS_MS[kind]
   if (ms >= b.err) return 'err'
   return ms >= b.warn ? 'warn' : 'ok'
+}
+
+/** A latency figure's ink in the V1 status UI (round 17, 「丙」): the band's small ink, green / amber / red. */
+const LATENCY_INK: Record<MonitorBand, string> = {
+  ok: 'text-(--ok-ink)',
+  warn: 'text-(--warn-ink)',
+  err: 'text-(--err-ink)',
+  none: 'is-none',
+}
+
+/**
+ * Round 17 (the owner, 「丙」): how the V1 status UI (the user's rows and detail, the admin drawer's head) colours a
+ * latency. A response time is always coloured, as the strip colours its check: green under 10 s, amber to 30 s, red
+ * from 30 s. A ping stays in the plain ink while fast and is coloured only when slow (300 ms) or failing (1 s). No
+ * reading is the quiet ink (.is-none). The availability is never coloured there: a plain figure.
+ */
+export function latencyInk(ms: number | null | undefined, kind: keyof typeof LATENCY_BANDS_MS): string {
+  const band = latencyBand(ms, kind)
+  if (kind === 'ping' && band === 'ok') return ''
+  return LATENCY_INK[band]
 }

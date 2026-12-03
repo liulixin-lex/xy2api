@@ -13,7 +13,8 @@ describe('MonitorRunResultDialog', () => {
       props: {
         show: true,
         results: [
-          { model: 'gpt-x', status: 'failed', latency_ms: 12_400, ping_latency_ms: null, message: 'timeout', checked_at: '2026-11-29T04:00:00Z' },
+          // Round 17: response time is red only from the 30 s timeout (10–30 s is the amber band)
+          { model: 'gpt-x', status: 'failed', latency_ms: 30_000, ping_latency_ms: null, message: 'timeout', checked_at: '2026-11-29T04:00:00Z' },
           { model: 'gpt-y', status: 'operational', latency_ms: 480, ping_latency_ms: 20, message: '', checked_at: '2026-11-29T04:00:00Z' },
         ],
       },

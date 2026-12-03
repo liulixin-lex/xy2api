@@ -61,19 +61,26 @@
   --grid: rgba(var(--line-rgb), .05);
   --mark: rgba(var(--line-rgb), .28);
 
-  /* 墨：带一丝冷的白。oklch(.978 .004 262) / (.915 .009) / (.83 .012) / (.685 .013) */
-  --ink-1: #e2e7eb;
-  --ink-2: #c5cbd2;
-  --ink-3: #a5acb4;
-  --ink-4: #889099;
-  --ink-placeholder: var(--ink-4); /* 对纸 5.5:1、对浮层 5.0:1 */
-  /* 提示气泡（反色的浅底）：仍是原来的 #f6f8fa——提示卡的状态字按这块底取「刚好过线」（schedQuality.css） */
-  --tip-ground: #f6f8fa;
+  /* 墨：带一丝冷的白。oklch(.978 .004 262) / (.915 .009) / (.83 .012) / (.685 .013)
+     第十七轮「方案二」（负责人在实时预览里选定：深色仍略亮）：墨降一档 L .83 / .755 / .675 / .63（四级原定 .60，对浮层只有
+     4.1:1，抬到 .63：勾选又悬停的行 #1a2332 上 4.52:1 过线）：对页面底 10.7 / 8.2 / 6.1 / 5.1:1，对浮层 9.6 / 7.4 / 5.5 / 4.6:1 */
+  --ink-1: oklch(83.0% 0.008 241.7);
+  --ink-2: oklch(75.5% 0.012 252.1);
+  --ink-3: oklch(67.5% 0.014 251.6);
+  --ink-4: oklch(63.0% 0.016 251.2);
+  --ink-placeholder: var(--ink-4); /* 对纸 4.85:1、对浮层 4.6:1（第十七轮） */
+  /* 提示气泡。第十七轮（负责人：提示要跟主题走）：深色里不再是反色的浅底 #f6f8fa（第十二轮），是比浮层亮一档的深底
+     （L .266，和表面同一色相；对页面底 1.18:1、对浮层 1.06:1），一道冷白细线（10%）加一层扩散影把它从页面、浮层上托起。
+     字是一级墨（9.0:1），弱字三级墨（5.2:1），状态字是深色本来的字色（≥ 4.6:1，schedQuality.css） */
+  --tip-ground: #1f2630;
+  --tip-ink: var(--ink-1);
+  --tip-ink-muted: var(--ink-3);
+  --tip-shadow: inset 0 0 0 1px rgba(var(--line-rgb), .10), 0 10px 28px -10px rgba(0, 2, 6, .7);
   --ink-inverse: #090f19;
 
   /* 交互主色：亮天蓝（H 228）；第十二轮 A：彩度 .15 → .125，字 .10（不霓虹）；主按钮是更轻的天蓝实底 + 深天蓝藏青字 */
-  --brand: #65a7fa;
-  --brand-ink: #9cc7ff;
+  --brand: oklch(66.0% 0.095 255.0);
+  --brand-ink: oklch(75.9% 0.062 255.3);
   --brand-strong: var(--brand);
   --brand-soft: color-mix(in oklab, #055fc3 12%, transparent);
   --on-brand: #051430;
@@ -92,20 +99,22 @@
 
   /* 指标身份色（第十四轮）：Token 绿、请求靛蓝、费用橙、缓存蓝。
      第十六轮（负责人：深色「太亮了，会晃眼」，照上游主线移植）：线和色块是上游 -500 一档（L .63–.72），字是 -400 一档
-     （L .715–.80，对纸 6.9–10.3:1），色相收纯：缓存是蓝（H 257），不是上游偏青的 sky-400 */
-  --m-token: #39c266;
+     （L .715–.80，对纸 6.9–10.3:1），色相收纯：缓存是蓝（H 257），不是上游偏青的 sky-400。
+     第十七轮「方案二」：字再收一档（L −.06、彩度 ×.68，对浮层 ≥ 5.0:1）；Token 绿的线和字一起收（L −.06、彩度 ×.70）；
+     面积图的填充减半（.22 / .19 → .11 / .09）：颜色只做点缀 */
+  --m-token: oklch(66.0% 0.123 150.0);
   --m-request: #727bed;
   --m-cost: #ee7a1f;
   --m-cache: #4e93f4;
-  --m-token-ink: #54dd7d;
-  --m-request-ink: #8c98ff;
-  --m-cost-ink: #fb9048;
-  --m-cache-ink: #71acff;
+  --m-token-ink: oklch(74.0% 0.126 150.1);
+  --m-request-ink: oklch(65.5% 0.102 276.9);
+  --m-cost-ink: oklch(69.5% 0.105 52.0);
+  --m-cache-ink: oklch(67.9% 0.092 257.1);
   --m-other: #2b333d;
   --m-ghost: rgba(var(--line-rgb), .30);
   --m-spaghetti: rgba(var(--line-rgb), .12);
-  --area-top: .22;
-  --area-top-spark: .19;
+  --area-top: .11;
+  --area-top-spark: .09;
   --ribbon-a: .46;
   --ribbon-b: .15;
   --rank-mix: #b3b8bf;            /* 名次阶梯往冷银收 */
@@ -116,29 +125,32 @@
      第十六轮（负责人：深色「太亮了，会晃眼」，照上游主线移植）：点和条是上游 -500 一档（L .66–.81；上游 green-500 的点
      L .72、emerald-500 的条 L .70），字是上游 -400 一档（L .72–.83、彩度 .135–.18，对纸 6.8–10.3:1）。健康绿的字（成功、实付、
      好的耗时、输入 Token）就是上游的 green-400（L .80、彩度 .18），胶囊里的类别绿（--cat-7-ink 等）略收一点，两处并排时分得开。
-     黄是上游 amber-400 的琥珀金（H 82），不是柠檬黄，也不是土黄。横幅、面板的淡底（--*-soft）不动，只有黄的两种（--warn-soft、--slow-soft）换成胶囊的黄底（L .263、H 85）：原来的 L .30、H 96 在藏青纸上是全站最亮、偏橄榄的一块；状态胶囊的底见 theme/accents.css */
-  --ok: #39c266;
-  --ok-ink: #54dd7d;
+     黄是上游 amber-400 的琥珀金（H 82），不是柠檬黄，也不是土黄。横幅、面板的淡底（--*-soft）不动，只有黄的两种（--warn-soft、--slow-soft）换成胶囊的黄底（L .263、H 85）：原来的 L .30、H 96 在藏青纸上是全站最亮、偏橄榄的一块；状态胶囊的底见 theme/accents.css。
+     第十七轮「方案二」：字收一档（L −.06、彩度 ×.68，对浮层 ≥ 4.9:1）；健康绿的点、条、字、开关和大号数字一起收（L −.06、
+     彩度 ×.70）；黄、红、蓝的点和条、淡底、大号数字（--warn/err/info-display）不动 */
+  --ok: oklch(66.0% 0.123 150.0);
+  --ok-ink: oklch(74.0% 0.126 150.1);
   --ok-soft: color-mix(in oklab, #2a7606 23%, transparent);
   --slow: #edb904;
-  --slow-ink: #f9ba2b;
+  --slow-ink: oklch(76.6% 0.109 82.1);
   --slow-soft: color-mix(in oklab, #3a2800 71%, transparent);
   --warn: #ecaa0b;
-  --warn-ink: #f9ba2b;
+  --warn-ink: oklch(76.6% 0.109 82.1);
   --warn-soft: color-mix(in oklab, #3a2800 71%, transparent);
   --err: #ec5b5c;
-  --err-ink: #f97774;
+  --err-ink: oklch(66.1% 0.109 23.2);
   --err-soft: color-mix(in oklab, #e03d09 20%, transparent);
   --info: #65a7fa;
-  --info-ink: #71acff;
+  --info-ink: oklch(67.9% 0.092 257.1);
   --info-soft: color-mix(in oklab, #055fc3 9%, transparent);
   /* 开关打开：柔和的绿（对纸 7.1:1），一列开关不再是一条高饱和的亮绿 */
-  --switch-on: #54b66e;
+  --switch-on: oklch(63.9% 0.098 150.0);
   /* 大号数字：健康的值用更亮的薄荷，其余就是状态色本身（对纸 ≥ 7:1）。第十六轮：就是状态色的字（上游 -400 一档） */
-  --ok-display: #54dd7d;
-  --warn-display: #f9ba2b;
-  --err-display: #f97774;
-  --info-display: #71acff;
+  /* 第十七轮（方案二）：大号数字跟着状态色的字一起降一档，不再比字更亮 */
+  --ok-display: oklch(74.0% 0.126 150.1);
+  --warn-display: oklch(76.6% 0.109 82.1);
+  --err-display: oklch(66.1% 0.109 23.2);
+  --info-display: oklch(67.9% 0.092 257.1);
 
   /* 纸：只有一层柔和的扩散影（C4），细边线由 fx-space.css §3 画 */
   --paper-shadow: 0 6px 18px -10px rgba(0, 2, 6, .55);

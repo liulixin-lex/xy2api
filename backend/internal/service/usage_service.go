@@ -289,6 +289,16 @@ func (s *UsageService) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
+// GetRecentRates returns the last 5 minutes' RPM / TPM: site-wide for userID 0 (the admin usage page), else that user's
+// own (the user usage page). The same figures the dashboards' stats carry, without their totals.
+func (s *UsageService) GetRecentRates(ctx context.Context, userID int64) (*usagestats.UsageRates, error) {
+	rates, err := s.usageRepo.GetRecentRates(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get recent usage rates: %w", err)
+	}
+	return rates, nil
+}
+
 // GetUserDashboardStats returns per-user dashboard summary stats.
 func (s *UsageService) GetUserDashboardStats(ctx context.Context, userID int64) (*usagestats.UserDashboardStats, error) {
 	stats, err := s.usageRepo.GetUserDashboardStats(ctx, userID)

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 /* Round 11, C2 (owner, with two reference screenshots of another relay console): 「适当参考这类材质和风格。界面清爽一些。」
    - pure white cards on a very light cool grey page, a barely-there sky wash at the top of the page ground only;
@@ -26,7 +27,8 @@ const dark = strip(read('theme/graphite-dark.css'))
 const category = strip(read('category.css'))
 const space = strip(read('theme/fx-space.css'))
 
-const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]))
+// Round 17: the dark theme's oklch() values (「方案二」) read as the browser paints them, #rrggbb (colourValue.ts)
+const tokens = (css: string) => Object.fromEntries([...css.matchAll(/(--[a-z0-9_-]+):\s*([^;]+);/g)].map((m) => [m[1], hexOf(m[2].trim())]))
 const block = (css: string, head: string) => css.slice(css.indexOf(head), css.indexOf('\n}', css.indexOf(head)))
 const L = tokens(light), D = tokens(dark)
 const catLight = tokens(block(category, ':root {'))

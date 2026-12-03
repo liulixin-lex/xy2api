@@ -219,6 +219,13 @@ type APIKeyDailyUsagePoint struct {
 	ActualCost       float64 `json:"actual_cost"` // 实际扣除
 }
 
+// UsageRates is the dashboards' RPM / TPM pair on its own (GET /admin/usage/rates site-wide, GET /usage/rates the
+// caller's): requests and tokens (input + output) per minute, averaged over the last 5 minutes.
+type UsageRates struct {
+	RPM int64 `json:"rpm"`
+	TPM int64 `json:"tpm"`
+}
+
 // UserDashboardStats 用户仪表盘统计
 type UserDashboardStats struct {
 	// API Key 统计

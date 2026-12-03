@@ -58,6 +58,9 @@ export interface UserDashboardStats {
 export interface TrendParams {
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   granularity?: 'day' | 'hour'
   api_key_id?: number
   model?: string
@@ -263,6 +266,15 @@ export async function getDashboardStats(): Promise<UserDashboardStats> {
 }
 
 /**
+ * The caller's own RPM / TPM over the last 5 minutes (round 17 review): the usage page's two figures, without the lifetime
+ * totals and platform breakdown of the dashboard stats.
+ */
+export async function getRates(): Promise<{ rpm: number; tpm: number }> {
+  const { data } = await apiClient.get<{ rpm: number; tpm: number }>('/usage/rates')
+  return data
+}
+
+/**
  * Get user usage trend data
  * @param params - Query parameters for filtering
  * @returns Usage trend data for current user
@@ -280,6 +292,9 @@ export async function getDashboardTrend(params?: TrendParams): Promise<TrendResp
 export async function getDashboardModels(params?: {
   start_date?: string
   end_date?: string
+  /** Round 17: a window [start_time, end_time) in RFC3339 (the rolling last 24 hours); takes precedence over the dates */
+  start_time?: string
+  end_time?: string
   api_key_id?: number
   model?: string
   model_source?: 'requested'
@@ -377,6 +392,7 @@ export const usageAPI = {
   getStatsByDateRange,
   getByDateRange,
   getById,
+  getRates,
   // Dashboard
   getDashboardStats,
   getDashboardTrend,

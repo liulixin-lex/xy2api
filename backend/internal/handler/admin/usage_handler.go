@@ -159,27 +159,34 @@ func (h *UsageHandler) ParseExportFilters(c *gin.Context) (pagination.Pagination
 		upstreamModelMismatch = &value
 	}
 
-	// Parse date range
-	var startTime, endTime *time.Time
+	// Parse the range: a start_time / end_time window (RFC3339, e.g. the usage pages' rolling 24 hours) takes precedence
+	// over the dates; without one the dates are read as before.
 	userTZ := c.Query("timezone") // Get user's timezone from request
-	if startDateStr := c.Query("start_date"); startDateStr != "" {
-		t, err := timezone.ParseInUserLocation("2006-01-02", startDateStr, userTZ)
-		if err != nil {
-			response.BadRequest(c, "Invalid start_date format, use YYYY-MM-DD")
-			return pagination.PaginationParams{}, usagestats.UsageLogFilters{}, false
-		}
-		startTime = &t
+	startTime, endTime, err := timezone.ParseQueryWindow(c.Query("start_time"), c.Query("end_time"), userTZ)
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return pagination.PaginationParams{}, usagestats.UsageLogFilters{}, false
 	}
-
-	if endDateStr := c.Query("end_date"); endDateStr != "" {
-		t, err := timezone.ParseInUserLocation("2006-01-02", endDateStr, userTZ)
-		if err != nil {
-			response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD")
-			return pagination.PaginationParams{}, usagestats.UsageLogFilters{}, false
+	if startTime == nil {
+		if startDateStr := c.Query("start_date"); startDateStr != "" {
+			t, err := timezone.ParseInUserLocation("2006-01-02", startDateStr, userTZ)
+			if err != nil {
+				response.BadRequest(c, "Invalid start_date format, use YYYY-MM-DD")
+				return pagination.PaginationParams{}, usagestats.UsageLogFilters{}, false
+			}
+			startTime = &t
 		}
-		// Use half-open range [start, end), move to next calendar day start (DST-safe).
-		t = t.AddDate(0, 0, 1)
-		endTime = &t
+
+		if endDateStr := c.Query("end_date"); endDateStr != "" {
+			t, err := timezone.ParseInUserLocation("2006-01-02", endDateStr, userTZ)
+			if err != nil {
+				response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD")
+				return pagination.PaginationParams{}, usagestats.UsageLogFilters{}, false
+			}
+			// Use half-open range [start, end), move to next calendar day start (DST-safe).
+			t = t.AddDate(0, 0, 1)
+			endTime = &t
+		}
 	}
 
 	params := pagination.PaginationParams{
@@ -253,6 +260,19 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 	}
 
 	response.Success(c, stats)
+}
+
+// Rates returns the site-wide RPM / TPM (the last 5 minutes' average), the figures GET /dashboard/stats carries, on
+// their own and under usage:view: the usage page shows them whatever its filters, and an operator with usage:view but
+// not dashboard:view could not read the dashboard's stats.
+// GET /api/v1/admin/usage/rates
+func (h *UsageHandler) Rates(c *gin.Context) {
+	rates, err := h.getRatesCached(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, rates)
 }
 
 // SearchUsers handles searching users by email keyword
@@ -394,7 +414,7 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 		response.BadRequest(c, "Invalid end_date format, use YYYY-MM-DD")
 		return
 	}
-	endTime = endTime.Add(24*time.Hour - time.Nanosecond)
+	endTime = cleanupInclusiveEnd(endTime)
 
 	var requestType *int16
 	stream := req.Stream
@@ -486,6 +506,15 @@ func (h *UsageHandler) CreateCleanupTask(c *gin.Context) {
 		logger.LegacyPrintf("handler.admin.usage", "[UsageCleanup] 清理任务已创建: task=%d operator=%d status=%s", task.ID, subject.UserID, task.Status)
 		return dto.UsageCleanupTaskFromService(task), nil
 	})
+}
+
+// cleanupInclusiveEnd is the last instant a cleanup task whose end_date starts at dayStart (local midnight, in the
+// request's timezone) deletes, for the repository's inclusive `created_at <= end`: the next local midnight (AddDate,
+// so a 23- or 25-hour DST day ends at its real midnight; a fixed 24 hours does not) minus one microsecond, PostgreSQL's
+// timestamp precision. A nanosecond short of midnight (23:59:59.999999999) would round up to that midnight in the
+// database and delete the next day's first records too.
+func cleanupInclusiveEnd(dayStart time.Time) time.Time {
+	return dayStart.AddDate(0, 0, 1).Add(-time.Microsecond)
 }
 
 // CancelCleanupTask handles canceling a usage cleanup task

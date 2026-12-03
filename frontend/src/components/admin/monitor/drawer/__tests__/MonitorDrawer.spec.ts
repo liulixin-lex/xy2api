@@ -77,7 +77,8 @@ describe('MonitorDrawer', () => {
     const head = wrapper.get('[data-test="monitor-drawer-head"]')
     expect(head.find('[data-testid="monitor-figures"]').exists()).toBe(true)
     expect(head.get('[data-testid="monitor-availability"]').text()).toBe('97.50%')
-    expect(head.get('[data-testid="monitor-availability"]').classes()).toContain('text-(--slow-ink)')
+    // Round 17 (the owner, 「丙」): the availability is plain everywhere in the V1 status UI, the drawer included
+    expect(head.get('[data-testid="monitor-availability"]').classes()).toEqual(['mf-v'])
     expect(head.get('[data-testid="monitor-latency"]').text()).toBe('812ms')
     expect(head.get('[data-testid="monitor-ping"]').text()).toBe('monitorCommon.latencyEmpty')
     await flushPromises()

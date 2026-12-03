@@ -150,7 +150,7 @@ onMounted(() => {
 /* The built-in home: the app's far light; the site's name set large in the display face (a trailing AI in the
    accent italic), its subtitle and one ink drop; beside it the ribbon field. One screen, the footer at the bottom. */
 .home-tool__text { display: inline; }
-.home-entry__avatar { width: 22px; height: 22px; font-size: 12px; }
+.home-entry__avatar { width: 22px; height: 22px; font-size: 12px; border-radius: 6px; }   /* round 17: the shared avatar square, its corner scaled to 22px */
 
 .home-hero {
   flex: 1 0 auto; position: relative; display: grid; align-items: center;

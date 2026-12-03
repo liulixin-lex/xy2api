@@ -495,8 +495,18 @@ describe('user UsageView', () => {
     expect(query).toHaveBeenCalled()
     expect(getStats).toHaveBeenCalled()
     expect(getDashboardModels).toHaveBeenCalled()
+    // Round 17: the default last 24 hours reads the trend by the hour over yesterday and today, the groups over the
+    // rolling window.
     expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
+      granularity: 'hour',
       include_trend: true,
+      include_model_stats: false,
+      include_group_stats: false,
+    }))
+    expect(getDashboardSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({
+      start_time: expect.any(String),
+      end_time: expect.any(String),
+      include_trend: false,
       include_model_stats: false,
       include_group_stats: true,
     }))

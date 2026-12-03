@@ -1,6 +1,6 @@
 <template>
   <div class="sched" data-test="account-sched">
-    <AccountSwitch :checked="account.schedulable" :label="label" :disabled="disabled" :busy="busy" @toggle="emit('toggle', $event)" />
+    <AccountSwitch :checked="account.schedulable" :label="label" :disabled="disabled" :busy="busy" tone="sched" @toggle="emit('toggle', $event)" />
     <button
       v-if="showPriority"
       ref="priorityRef"

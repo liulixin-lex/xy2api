@@ -82,7 +82,7 @@
       <span class="cbar__progress" aria-hidden="true"></span>
     </div>
 
-    <div ref="tbarRef" class="tbar header-tools" role="toolbar" :aria-label="t('nav.tools')">
+    <div ref="tbarRef" class="tbar header-tools" :class="{ 'fit-who': whoFolded }" role="toolbar" :aria-label="t('nav.tools')">
       <!-- A phone keeps the avatar only: the other tools are in the "all" sheet's head (PhoneNavTools) -->
       <template v-if="!phone">
       <!-- Page search (Ctrl/⌘K) -->
@@ -177,23 +177,31 @@
       </UiPopover>
       </template>
 
-      <!-- Account -->
+      <!-- Account (round 17, T1: the owner's reference header): the rounded square, then the name over the role and a
+           chevron; a phone keeps the square alone. The name is part of the button's name, as it is on screen. -->
       <button
         v-if="user"
         ref="userMenuButtonRef"
         type="button"
         class="tool tool--avatar header-hit"
         :class="{ 'm-unread': phone && unreadNotice }"
-        :aria-label="t('common.userMenu')"
+        :aria-label="phone ? t('common.userMenu') : `${displayName} ${roleLabel} · ${t('common.userMenu')}`"
         :aria-expanded="dropdownOpen ? 'true' : 'false'"
         aria-haspopup="menu"
         data-test="open-user-menu"
         @click="toggleDropdown"
       >
-        <span class="avatar">
-          <img v-if="avatarUrl" :src="avatarUrl" :alt="displayName" class="avatar__img" />
-          <span v-else>{{ userInitials }}</span>
+        <span class="avatar" :class="{ 'avatar--latin': !avatarUrl && latinInitials }" data-test="user-avatar">
+          <img v-if="avatarUrl" :src="avatarUrl" alt="" class="avatar__img" />
+          <span v-else aria-hidden="true">{{ userInitials }}</span>
         </span>
+        <template v-if="!phone">
+          <span class="tool__who" aria-hidden="true">
+            <span class="tool__name" data-test="user-name">{{ displayName }}</span>
+            <span class="tool__role" data-test="user-role">{{ roleLabel }}</span>
+          </span>
+          <Icon name="chevronDown" size="xs" class="tool__caret" />
+        </template>
       </button>
       <UiPopover
         v-if="user"
@@ -209,7 +217,7 @@
           <div class="user-menu__who">
             <div class="user-menu__name">{{ displayName }}</div>
             <div class="user-menu__meta">{{ user.email }}</div>
-            <div class="user-menu__meta">{{ t('admin.users.roles.' + user.role) }}</div>
+            <div class="user-menu__meta">{{ roleLabel }}</div>
           </div>
           <div class="menu__sep" role="separator"></div>
 
@@ -489,6 +497,11 @@ const userInitials = computed(() => {
 })
 
 const displayName = computed(() => (user.value ? user.value.username || user.value.email?.split('@')[0] || '' : ''))
+/** Round 17 (T1): the account button shows the role under the name, in the words the users list uses. */
+const roleLabel = computed(() => (user.value ? t('admin.users.roles.' + user.value.role) : ''))
+/** Initials that are printable ASCII only take the reference's 600; Chinese ones stay at 500 (round 12 B: YaHei has
+ *  no semibold, 600 draws Bold at this size). */
+const latinInitials = computed(() => /^[\x20-\x7e]+$/.test(userInitials.value))
 
 // 订阅功能关闭时不挂载顶栏订阅徽章（组件 onMounted 会拉取订阅接口）。
 const subscriptionFeatureEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.subscription))
@@ -582,20 +595,22 @@ watch(
 )
 
 /* ---- When the bar runs out of room it gives way step by step, never cutting the title or an action:
-   1 "updated at" keeps only the time · 2 "auto" keeps only the switch · 3 secondary buttons keep only their icon
-   (.btn--foldable with a .btn__label) · 4 "updated at" folds away · 5 the title moves to a row of its own under the
-   bars, whole. ---- */
+   1 "updated at" keeps only the time · 2 "auto" keeps only the switch · 3 the account button keeps only its square
+   (round 17, T1: its name and role, on the tools bar beside, give their room before a page control loses anything) ·
+   4 secondary buttons keep only their icon (.btn--foldable with a .btn__label) · 5 "updated at" folds away · 6 the
+   title moves to a row of its own under the bars, whole. ---- */
 const FIT_STEPS = [
   [],
   ['fit-1'],
   ['fit-1', 'fit-2'],
-  ['fit-1', 'fit-2', 'fit-3'],
-  ['fit-1', 'fit-2', 'fit-3', 'fit-6'],
-  // 6 (a narrow desktop, 821–1279px, a page with many controls): the range, filters and actions go to a second row of
-  // the same glass, labels back; then, if that row still overflows, folded as above.
+  ['fit-1', 'fit-2', 'fit-who'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-3'],
+  ['fit-1', 'fit-2', 'fit-who', 'fit-3', 'fit-6'],
+  // (a narrow desktop, 821–1279px, a page with many controls): the range, filters and actions go to a second row of
+  // the same glass, labels and the account name back; then, if that row still overflows, folded as above.
   ['fit-wrap'],
   ['fit-wrap', 'fit-1', 'fit-2', 'fit-3'],
-  ['fit-1', 'fit-2', 'fit-3', 'fit-6', 'fit-title']
+  ['fit-1', 'fit-2', 'fit-who', 'fit-3', 'fit-6', 'fit-title']
 ]
 /** A phone's folded bar: the range it is on, then the kept action, give way before the title takes a row of its own
  *  (open, the bar wraps and holds everything). */
@@ -609,6 +624,8 @@ let fitting = false
 const fitClasses = computed(() => steps.value[Math.min(fitLevel.value, steps.value.length - 1)])
 const titleRow = computed(() => fitClasses.value.includes('fit-title'))
 const wrapped = computed(() => fitClasses.value.includes('fit-wrap'))
+/** The account button folds to its square (on the tools bar: its name and role are what the page bar is short of). */
+const whoFolded = computed(() => fitClasses.value.includes('fit-who'))
 let fitFrame = 0
 /** Whether the next fit starts over from the unfolded bar (its content or size changed), or only checks the level it is at. */
 let fitFull = false

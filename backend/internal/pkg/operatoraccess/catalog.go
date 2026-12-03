@@ -592,6 +592,7 @@ var catalog = map[string]Entry{
 	"POST /usage/exports/:id/cancel":                                           {Kind: KindModule, Module: "usage", Level: LevelView, Flags: []Flag{"data.export"}},
 	"GET /usage/exports/:id/download":                                          {Kind: KindModule, Module: "usage", Level: LevelView, Flags: []Flag{"data.export"}},
 	"POST /usage/exports/:id/download-ticket":                                  {Kind: KindModule, Module: "usage", Level: LevelView, Flags: []Flag{"data.export"}},
+	"GET /usage/rates":                                                         {Kind: KindModule, Module: "usage", Level: LevelView},
 	"GET /usage/search-api-keys":                                               {Kind: KindModule, Module: "usage", Level: LevelView},
 	"GET /usage/search-users":                                                  {Kind: KindModule, Module: "usage", Level: LevelView, AnyOf: []Module{"subscriptions"}},
 	"GET /usage/attempts":                                                      {Kind: KindModule, Module: "usage", Level: LevelView},

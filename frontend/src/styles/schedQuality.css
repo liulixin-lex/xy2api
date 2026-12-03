@@ -73,7 +73,8 @@
   padding: 3px 8px;
   background: var(--color-tooltip-bg);
   color: var(--color-tooltip-text);
-  box-shadow: var(--shadow-popover);
+  /* Round 17: the theme's tip shadow (light: the floating layer's; dark: a hairline and a deeper soft shadow) */
+  box-shadow: var(--tip-shadow, var(--shadow-popover));
   /* Round 10: 13px on a 20px line (it was 16px: several lines of Chinese, an ⓘ's paragraphs, read cramped); a one-line
      tip stays about as tall as before (3px + 20px + 3px). */
   font-size: var(--fs-small);
@@ -83,9 +84,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   pointer-events: none;
-  /* The tip is the ink colour on the inverse (prototype .tip): dark in the light theme, light in the dark one. Its card's
-     state colours are the status tokens pulled toward the tip's text colour, so they read on it in either theme; on the
-     dark theme's light tip some words take their own inks (below): each word ≥ 4.5:1, each dot ≥ 3:1 on both tips. */
+  /* The tip is the ink colour on the inverse (prototype .tip) in the light theme: a dark tip. Its card's state colours are
+     the status tokens pulled toward the tip's text colour, so they read on it (8.3–8.6:1). Round 17: the dark theme's
+     tip is dark too (it follows the theme), its words the dark inks (below): each word ≥ 4.5:1, each dot ≥ 3:1. */
   border-radius: var(--r-ctl);
   --tip-ok: color-mix(in oklab, var(--ok) 70%, var(--ink-inverse));
   /* A probe's slow or degraded check (review 11, G1 #9): the light mint of its block as the dot, the slow ink as the word,
@@ -100,17 +101,23 @@
   --tip-stopped: color-mix(in oklab, var(--ink-inverse) 72%, var(--ink-1));
   --tip-line: color-mix(in oklab, var(--ink-inverse) 14%, transparent);
 }
-/* The dark theme's tip is light (its ground --ink-1, #f6f8fa): there the mixes above read 3.2–4.2:1 (review 11, G3 #2:
-   "ok" 3.20). Each of these words takes the cleanest ink of its hue that clears 4.5:1 on that ground (the most chroma at
-   the lightest such step), its dot the same colour: ok 4.60, back 4.62, error 4.61, info 4.61, exempt 4.62. Slow (4.78),
-   observing, stopped and muted already clear it; the light theme's tip (8.3–8.6:1) keeps the mixes. Here, unlayered like
-   the tip itself: the theme files sit in a cascade layer, which an unlayered .sq-tip outranks. */
+/* Round 17 (the owner: tooltips follow the theme): the dark theme's tip is a dark ground (--tip-ground #1f2630, one step
+   above the floating layer; round 12 to 16 it was the light #f6f8fa with words pressed to just clear 4.5:1). The mixes
+   above pull toward the light theme's white text, so dark writes its words in its own inks, as the page does: ok 6.9,
+   slow and back 7.2, error 4.7, info 5.3, exempt 5.9:1; observing and stopped are neutral marks (ink-3 5.2, ink-2 6.9);
+   the rule under the title is the theme's hairline. Here, unlayered like the tip itself: the theme files sit in a
+   cascade layer, which an unlayered .sq-tip outranks. */
 :root[data-palette="graphite"][data-theme="dark"] .sq-tip {
-  --tip-ok: #00815a;
-  --tip-back: #c44800;
-  --tip-error: #e0004d;
-  --tip-info: #007d87;
-  --tip-exempt: #8842ff;
+  --tip-ok: var(--ok-ink);
+  --tip-slow: var(--slow-ink);
+  --tip-slow-dot: var(--slow);
+  --tip-back: var(--warn-ink);
+  --tip-exempt: var(--tone-exempt-ink);
+  --tip-error: var(--err-ink);
+  --tip-info: var(--info-ink);
+  --tip-observe: var(--ink-3);
+  --tip-stopped: var(--ink-2);
+  --tip-line: rgba(var(--line-rgb), .10);
 }
 
 /* A held tip (utils/tip.ts toggleHeldTip: a long description pressed open by its ⓘ, review 10 #3): it stays until it is
@@ -135,7 +142,7 @@
   max-width: min(340px, var(--tip-room-w, 340px));
   padding: 10px 12px;
   line-height: 18px; /* a grid of short data lines: a step tighter than a paragraph tip, never 16px */
-  border-radius: 10px;
+  border-radius: var(--r-float); /* round 17: the floating layers' step (8px), was a hard-coded 10px */
   white-space: normal;
 }
 .sq-tip__top {
@@ -205,4 +212,4 @@
 .sq-pass-word { color: var(--sq-pass-fg); }
 
 /* Compact model select (list header, board header, group settings): 28px high, 12px text. */
-.sq-select-sm button.select-trigger { height: 28px; padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 400; letter-spacing: normal; text-transform: none; }
+.sq-select-sm button.select-trigger { height: 28px; padding: 0 8px; border-radius: var(--r-ctl); font-size: 13px; font-weight: 400; letter-spacing: normal; text-transform: none; }

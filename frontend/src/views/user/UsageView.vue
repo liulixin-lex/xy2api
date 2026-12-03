@@ -10,7 +10,7 @@
       @refresh="refreshData"
     >
       <template #scope>
-        <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'd7', 'd30', 'custom']" :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
+        <InsightRange :model-value="rangeId" :custom="customSpan" :ranges="['today', 'h24', 'd7', 'd30', 'custom']" rolling :max="todayDate" @update:model-value="setRange" @apply-custom="applyCustom" />
       </template>
       <template v-if="!toolbarSheet && filterTags.length" #filters>
         <UiChip v-for="c in filterTags" :key="c.key" :label="c.label" :value="c.text" tone="accent" @remove="removeFilterTag(c.key)" />
@@ -52,6 +52,10 @@
       :metric="insightMetric"
       :mode="insightMode"
       :roll="insightRoll"
+      :rates="myRates"
+      :rates-phase="myRatesPhase"
+      :trend-failed="trendFailed"
+      :groups-failed="groupsFailed"
       @update:metric="setInsightMetric"
       @update:gran="setGran"
       @filter="filterFromInsight"
@@ -288,7 +292,7 @@ import UiPopover from '@/components/ui/UiPopover.vue'
 import UiSegmented from '@/components/ui/UiSegmented.vue'
 import type { MenuItem } from '@/components/ui/types'
 import InsightRange from '@/components/admin/insight/InsightRange.vue'
-import { addDays, defaultGran, hhmm, localDate, shortDay, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
+import { addDays, defaultGran, hhmm, localDate, rangeParams, shortDay, spanOf, type DateSpan, type Gran, type RangeId } from '@/components/admin/insight/insightTime'
 import type { InsightMetric } from '@/components/admin/insight/insightFormat'
 import type { MorphMode } from '@/components/viz'
 import UsageColumnSettings from '@/components/admin/usage/UsageColumnSettings.vue'
@@ -407,15 +411,23 @@ let statsReqSeq = 0
 let modelStatsReqSeq = 0
 let ydayReqSeq = 0
 
-/* ---------------- range (today · 7 days · 30 days · custom), in the browser's calendar ---------------- */
+/* ---------------- range (today · last 24 hours · 7 days · 30 days · custom), in the browser's calendar ---------------- */
+/*
+ * Round 17 (owner): "last 24 hours" is the default and a rolling window, now − 24 h … now. Its reads send start_time /
+ * end_time computed at each request (rangeParams), so the automatic refresh slides it; the trend keeps whole-hour slots
+ * as the dashboard does, asked from the date of the oldest of the 24 hours (spanOf, at each read).
+ */
 /** Today in the browser's calendar; refreshes and the page showing again move it (and a relative range) past midnight. */
 const todayDate = ref(localDate(new Date()))
-const rangeId = ref<RangeId>('today')
+const DEFAULT_RANGE: RangeId = 'h24'
+const rangeId = ref<RangeId>(DEFAULT_RANGE)
 const customSpan = ref<DateSpan | null>(null)
-const initialSpan = spanOf('today', new Date())
+const initialSpan = spanOf(DEFAULT_RANGE, new Date())
 const startDate = ref(initialSpan.start)
 const endDate = ref(initialSpan.end)
-const granularity = ref<Gran>(defaultGran('today', initialSpan))
+const granularity = ref<Gran>(defaultGran(DEFAULT_RANGE, initialSpan))
+/** A read's range: the rolling 24 hours as start_time / end_time computed now, any other range as its dates. */
+const ranged = <T extends { start_date?: string; end_date?: string }>(params: T) => rangeParams(rangeId.value, params)
 const rangeOf = (start: string, end: string): RangeId => {
   const today = todayDate.value
   if (end !== today) return 'custom'
@@ -428,14 +440,15 @@ const rangeText = computed(() => {
   if (rangeId.value !== 'custom') return t(`admin.insight.range.${rangeId.value}`)
   return startDate.value === endDate.value ? shortDay(startDate.value) : `${shortDay(startDate.value)} – ${shortDay(endDate.value)}`
 })
-function applyDates(span: DateSpan) {
+/** Dates the bar shows: a preset by name, or dates that are read back into one (today, 7, 30 days) or stay custom. */
+function applyDates(span: DateSpan, range?: RangeId) {
   todayDate.value = localDate(new Date())
   startDate.value = span.start
   endDate.value = span.end
-  rangeId.value = rangeOf(span.start, span.end)
+  rangeId.value = range ?? rangeOf(span.start, span.end)
   customSpan.value = rangeId.value === 'custom' ? span : null
   filters.value = { ...filters.value, start_date: span.start, end_date: span.end }
-  granularity.value = defaultGran('custom', span)
+  granularity.value = defaultGran(rangeId.value, span)
 }
 /**
  * Past midnight "today", the last 7 and the last 30 days move to the new date (a span the user chose stays); the
@@ -457,7 +470,7 @@ function followCalendar(): boolean {
 function setRange(r: RangeId) {
   if (r === rangeId.value) return
   insightMode.value = 'morph'
-  applyDates(spanOf(r, new Date()))
+  applyDates(spanOf(r, new Date()), r)
   applyFilters()
 }
 function applyCustom(span: DateSpan) {
@@ -466,7 +479,8 @@ function applyCustom(span: DateSpan) {
   applyFilters()
 }
 function setGran(g: Gran) {
-  if (g === granularity.value) return
+  // The last 24 hours read by the hour only (by day they would be two calendar days), as on the dashboard.
+  if (g === granularity.value || rangeId.value === 'h24') return
   insightMode.value = 'morph'
   granularity.value = g
   void loadChartData()
@@ -571,7 +585,7 @@ const normalizedFilters = computed<UsageQueryParams>(() => {
   }
 })
 
-const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams => ({
+const buildUsageListParams = (page: number, pageSize: number): UsageQueryParams => ranged({
   page,
   page_size: pageSize,
   ...normalizedFilters.value,
@@ -606,7 +620,7 @@ const statsFailed = ref(false)
 const loadStats = async () => {
   const seq = ++statsReqSeq
   try {
-    const stats = await usageAPI.getStats(normalizedFilters.value)
+    const stats = await usageAPI.getStats(ranged(normalizedFilters.value))
     if (seq !== statsReqSeq) return
     usageStats.value = stats
     inboundEndpointStats.value = stats.endpoints || []
@@ -624,10 +638,10 @@ const loadModelStats = async () => {
   const seq = ++modelStatsReqSeq
   modelStatsLoading.value = true
   try {
-    const response = await usageAPI.getDashboardModels({
+    const response = await usageAPI.getDashboardModels(ranged({
       ...normalizedFilters.value,
-      model_source: 'requested',
-    })
+      model_source: 'requested' as const,
+    }))
     if (seq !== modelStatsReqSeq) return
     requestedModelStats.value = response.models || []
     refreshModelOptions(response.models || [])
@@ -640,30 +654,68 @@ const loadModelStats = async () => {
   }
 }
 
+/** The trend's and the groups' last read failed: each panel says so on its own (round 17 review). */
+const trendFailed = ref(false)
+const groupsFailed = ref(false)
 const loadChartData = async () => {
   const seq = ++chartReqSeq
   chartsLoading.value = true
-  try {
-    const snapshot = await usageAPI.getDashboardSnapshotV2({
-      ...normalizedFilters.value,
-      granularity: granularity.value,
-      include_trend: true,
-      include_model_stats: false,
-      include_group_stats: true,
-    })
-    if (seq !== chartReqSeq) return
-    loadedAt.value = Date.now()
-    trendData.value = snapshot.trend || []
-    groupStats.value = snapshot.groups || []
-    generatedAt.value = snapshot.generated_at ?? generatedAt.value
-  } catch (error) {
-    if (seq !== chartReqSeq) return
-    console.error('Failed to load chart data:', error)
-    trendData.value = []
-    groupStats.value = []
-  } finally {
-    if (seq === chartReqSeq) chartsLoading.value = false
+  /*
+   * The last 24 hours: the trend keeps whole-hour buckets as the dashboard does (from the date of the oldest of the 24
+   * hours to today by the hour, read now; the insight keeps the last 24), while the group distribution reads the rolling
+   * window as the figures do. Two reads then, each committed as soon as it answers, in its own handler (round 17
+   * review): a trend that has answered shows while the groups are still on their way, and one failing leaves the
+   * other's answer in place and marks only its own panel. A calendar range reads both in one request: its failure is
+   * both panels' failure, and both say so.
+   */
+  const rolling = rangeId.value === 'h24'
+  const days = rolling ? spanOf('h24', new Date()) : { start: startDate.value, end: endDate.value }
+  const live = () => seq === chartReqSeq
+  const commitGroups = (groups: GroupStat[] | undefined) => {
+    groupStats.value = groups || []
+    groupsFailed.value = false
   }
+  const failGroups = () => {
+    groupStats.value = []
+    groupsFailed.value = true
+  }
+  const trendDone = usageAPI.getDashboardSnapshotV2({
+    ...normalizedFilters.value,
+    start_date: days.start,
+    end_date: days.end,
+    granularity: rolling ? 'hour' : granularity.value,
+    include_trend: true,
+    include_model_stats: false,
+    include_group_stats: !rolling,
+  }).then(
+    (answer) => {
+      if (!live()) return
+      loadedAt.value = Date.now()
+      trendData.value = answer.trend || []
+      generatedAt.value = answer.generated_at ?? generatedAt.value
+      trendFailed.value = false
+      if (!rolling) commitGroups(answer.groups)
+    },
+    (error) => {
+      if (!live()) return
+      console.error('Failed to load the usage trend:', error)
+      trendData.value = []
+      trendFailed.value = true
+      if (!rolling) failGroups()
+    }
+  )
+  const groupsDone = rolling
+    ? usageAPI.getDashboardSnapshotV2(ranged({ ...normalizedFilters.value, include_trend: false, include_model_stats: false, include_group_stats: true })).then(
+      (answer) => { if (live()) commitGroups(answer.groups) },
+      (error) => {
+        if (!live()) return
+        console.error('Failed to load the group distribution:', error)
+        failGroups()
+      }
+    )
+    : Promise.resolve()
+  await Promise.all([trendDone, groupsDone])
+  if (live()) chartsLoading.value = false
 }
 
 /** Today by hour: yesterday's same hours, with the same filters, as the trend's dashed line. */
@@ -692,11 +744,41 @@ const refreshModelOptions = (models: ModelStat[]) => {
   modelOptionValues.value = Array.from(set).sort()
 }
 
+/*
+ * Round 17 (owner: the usage pages get an RPM / TPM cell, and accepted that it ignores the page's filters): the user's
+ * own last five minutes from GET /usage/rates (just the two figures: the dashboard stats would add lifetime totals and a
+ * platform breakdown every 30 s). It follows the insight's reads (entry, the automatic refresh, a filter change) but
+ * asks at most every 20 s after the last attempt, a failed one included; the manual refresh always asks. A failed read
+ * shows "unknown" rather than keep figures that no longer say "now".
+ */
+const myRates = ref<{ rpm: number | null; tpm: number | null } | null>(null)
+const myRatesPhase = ref<'loading' | 'loaded' | 'failed'>('loading')
+let myRatesAt = 0
+let myRatesSeq = 0
+const loadMyRates = async (force = false) => {
+  if (!force && Date.now() - myRatesAt < 20_000) return
+  myRatesAt = Date.now()
+  const seq = ++myRatesSeq
+  try {
+    const s = await usageAPI.getRates()
+    if (seq !== myRatesSeq) return
+    myRates.value = { rpm: s.rpm ?? null, tpm: s.tpm ?? null }
+    myRatesPhase.value = 'loaded'
+  } catch (error) {
+    if (seq !== myRatesSeq) return
+    // myRatesAt stays: the throttle holds after a failure too
+    myRates.value = null
+    myRatesPhase.value = 'failed'
+    console.error('Failed to load my RPM / TPM:', error)
+  }
+}
+
 const loadInsight = () => {
   void loadStats()
   void loadModelStats()
   void loadChartData()
   void loadYesterday()
+  void loadMyRates()
 }
 
 const applyFilters = () => {
@@ -711,12 +793,14 @@ const refreshData = () => {
   insightMode.value = 'morph'
   followCalendar()
   void loadLogs()
+  void loadMyRates(true)
   loadInsight()
   if (activeTab.value === 'errors') void loadErrors()
 }
 
 const resetFilters = () => {
-  applyDates(spanOf('today', new Date()))
+  // Back to the default range, the last 24 hours (round 17)
+  applyDates(spanOf(DEFAULT_RANGE, new Date()), DEFAULT_RANGE)
   filters.value = {
     start_date: startDate.value,
     end_date: endDate.value,
@@ -1030,8 +1114,7 @@ const loadErrors = async () => {
     const resp = await usageAPI.listMyErrorRequests({
       page: errorPage.value,
       page_size: Math.min(errorPageSize.value, ERROR_PAGE_SIZE_MAX),
-      start_date: startDate.value,
-      end_date: endDate.value,
+      ...ranged({ start_date: startDate.value, end_date: endDate.value }),
       model: (errorFilter.value.model ?? '').trim() || undefined,
       category: errorFilter.value.category || undefined,
       api_key_id: errorFilter.value.api_key_id ?? undefined,
@@ -1071,16 +1154,24 @@ const onErrorPageSize = (pageSize: number) => {
 }
 
 const switchToErrors = () => {
+  const reentry = activeTab.value !== 'errors'
   activeTab.value = 'errors'
   const stale = staleLists.delete('errors')
-  if (stale || errorRows.value.length === 0) void loadErrors()
+  // The rolling 24 hours have moved on since the tab was last shown: coming back reads it again, auto refresh or not,
+  // as on the admin page (round 17 review).
+  const rolling = rangeId.value === 'h24'
+  if (stale || errorRows.value.length === 0 || (rolling && reentry)) void loadErrors()
 }
 const switchToUsage = () => {
   activeTab.value = 'usage'
   if (staleLists.delete('usage')) void loadLogs()
 }
 
-/** Links from the dashboard: its dates (start_date, end_date) and a model. */
+/**
+ * Links from the dashboard: its dates (start_date, end_date), read back into today / 7 / 30 days or a custom span (its
+ * "last 24 hours" sends its two whole dates, as its record module shows them), and a model. Without dates the page
+ * keeps its default, the last 24 hours.
+ */
 function applyRouteQuery() {
   const q = (k: string) => (typeof route.query[k] === 'string' && route.query[k] ? (route.query[k] as string) : undefined)
   const start = q('start_date')

@@ -56,7 +56,7 @@
     <div
       v-if="groupSelectorKeyId !== null && dropdownPosition"
       ref="dropdownRef"
-      class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 overflow-hidden rounded-[4px] bg-white shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
+      class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 overflow-hidden rounded-(--r-float) bg-white shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
       :style="{ top: dropdownPosition.top + 'px', left: dropdownPosition.left + 'px', zIndex: groupSelectorLayer.zIndex.value }"
     >
       <div class="max-h-64 overflow-y-auto p-1.5">
@@ -64,7 +64,7 @@
         <button
           @click="changeGroup(selectedKeyForGroup!, null)"
           :class="[
-            'flex w-full items-center rounded-lg px-3 py-2 text-sm transition-colors',
+            'flex w-full items-center rounded-(--r-nest) px-3 py-2 text-sm transition-colors',
             !selectedKeyForGroup?.group_id
               ? 'bg-primary-50 dark:bg-primary-900/20'
               : 'hover:bg-gray-100 dark:hover:bg-dark-700'
@@ -83,7 +83,7 @@
           :key="group.id"
           @click="changeGroup(selectedKeyForGroup!, group.id)"
           :class="[
-            'flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors',
+            'flex w-full items-center justify-between rounded-(--r-nest) px-3 py-2 text-sm transition-colors',
             selectedKeyForGroup?.group_id === group.id
               ? 'bg-primary-50 dark:bg-primary-900/20'
               : 'hover:bg-gray-100 dark:hover:bg-dark-700'

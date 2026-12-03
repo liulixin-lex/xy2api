@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/liulixin-lex/xy2api/internal/pkg/timezone"
 	"github.com/liulixin-lex/xy2api/internal/pkg/usagestats"
 )
 
@@ -282,7 +283,8 @@ func (r *usageLogRepository) GetUsageTrendWithUsageFilters(ctx context.Context, 
 }
 
 func (r *usageLogRepository) getUsageTrendWithFilters(ctx context.Context, startTime, endTime time.Time, granularity string, userID, apiKeyID, accountID, groupID int64, callerGroup bool, model string, modelSource string, requestType *int16, stream *bool, billingType *int8, billingMode string, upstreamModelMismatch *bool, nativeCompactionV2 *bool) (results []TrendDataPoint, err error) {
-	if shouldUsePreaggregatedTrend(granularity, userID, apiKeyID, accountID, groupID, model, requestType, stream, billingType, billingMode, upstreamModelMismatch, nativeCompactionV2) {
+	if shouldUsePreaggregatedTrend(granularity, userID, apiKeyID, accountID, groupID, model, requestType, stream, billingType, billingMode, upstreamModelMismatch, nativeCompactionV2) &&
+		trendBoundsOnAggregateBuckets(startTime, endTime, granularity) {
 		aggregated, aggregatedErr := r.getUsageTrendFromAggregates(ctx, startTime, endTime, granularity)
 		if aggregatedErr == nil && len(aggregated) > 0 {
 			return aggregated, nil
@@ -373,6 +375,62 @@ func shouldUsePreaggregatedTrend(granularity string, userID, apiKeyID, accountID
 		nativeCompactionV2 == nil
 }
 
+// trendBoundsOnAggregateBuckets reports whether [start, end) is made of whole aggregate buckets: hours, or days, in the
+// timezone the aggregation job buckets by (timezone.Location()). The aggregate query selects buckets by their start, so
+// a bound inside a bucket (a rolling window such as 10:15–11:15) would drop the first partial bucket and count the last
+// one whole; such a window reads usage_logs, half-open, instead. So does a bound where a UTC-offset change bends the
+// local hours (aggregateBoundShifted).
+func trendBoundsOnAggregateBuckets(start, end time.Time, granularity string) bool {
+	return trendBoundsOnAggregateBucketsIn(start, end, granularity, timezone.Location())
+}
+
+// trendBoundsOnAggregateBucketsIn is trendBoundsOnAggregateBuckets for the aggregation timezone loc.
+func trendBoundsOnAggregateBucketsIn(start, end time.Time, granularity string, loc *time.Location) bool {
+	onBoundary := func(t time.Time) bool {
+		local := t.In(loc)
+		if local.Minute() != 0 || local.Second() != 0 || local.Nanosecond() != 0 {
+			return false
+		}
+		if granularity != "hour" && local.Hour() != 0 {
+			return false
+		}
+		return !aggregateBoundShifted(t, loc)
+	}
+	return onBoundary(start) && onBoundary(end)
+}
+
+// aggregateBoundShifted reports whether t, a bound on a local hour of loc (the aggregation timezone), sits where a
+// UTC-offset change bends the local hours, so that the aggregate buckets do not split at t the way t splits usage_logs:
+//   - t's local time is ambiguous, it also occurs at another instant: a fall-back repeats an hour, and the writer
+//     (date_trunc on the local time, back through AT TIME ZONE) keeps both of its occurrences in one bucket, so a window
+//     that ends (or starts) between them counts both or neither;
+//   - the local hour that ends at t does not exist, or not whole: a spring-forward skipped it.
+//
+// DST shifts are at most two hours, so the other offset is looked for three hours either side.
+func aggregateBoundShifted(t time.Time, loc *time.Location) bool {
+	_, offset := t.In(loc).Zone()
+	for _, probe := range []time.Duration{-3 * time.Hour, 3 * time.Hour} {
+		_, other := t.Add(probe).In(loc).Zone()
+		if other == offset {
+			continue
+		}
+		// The same wall-clock time read with the other offset: when that instant does carry it, t's local time occurs twice.
+		twin := t.Add(time.Duration(offset-other) * time.Second)
+		if _, twinOffset := twin.In(loc).Zone(); twinOffset == other {
+			return true
+		}
+	}
+	_, hourBefore := t.Add(-time.Hour).In(loc).Zone()
+	return hourBefore != offset
+}
+
+// aggregateDayBounds are the daily read's bounds as the dates the aggregation job writes (bucket_date is a bucket's
+// local date in loc), bound as text: a time.Time cast with ::date takes the date of whatever zone it is expressed in,
+// so a midnight in loc that reaches here in the request's zone (Los Angeles, say) selects the day before.
+func aggregateDayBounds(start, end time.Time, loc *time.Location) (string, string) {
+	return start.In(loc).Format("2006-01-02"), end.In(loc).Format("2006-01-02")
+}
+
 func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, startTime, endTime time.Time, granularity string) (results []TrendDataPoint, err error) {
 	dateFormat := safeDateFormat(granularity)
 	query := ""
@@ -396,6 +454,8 @@ func (r *usageLogRepository) getUsageTrendFromAggregates(ctx context.Context, st
 			ORDER BY bucket_start ASC
 		`, dateFormat)
 	case "day":
+		startDate, endDate := aggregateDayBounds(startTime, endTime, timezone.Location())
+		args = []any{startDate, endDate}
 		query = fmt.Sprintf(`
 			SELECT
 				TO_CHAR(bucket_date::timestamp, '%s') as date,

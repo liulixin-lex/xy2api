@@ -5,10 +5,11 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { MonitorTimelinePoint, UserMonitorView } from '@/api/channelMonitor'
-import MonitorCard from '../monitor/MonitorCard.vue'
-import MonitorCardGrid from '../monitor/MonitorCardGrid.vue'
+import MonitorRow from '../monitor/MonitorRow.vue'
+import MonitorRows from '../monitor/MonitorRows.vue'
 import MonitorTimeline from '../monitor/MonitorTimeline.vue'
-import { monitorStrip, STRIP_HEIGHT } from '../monitor/monitorStrip'
+import * as stripModule from '../monitor/monitorStrip'
+import { monitorStrip } from '../monitor/monitorStrip'
 
 vi.mock('@/utils/featureFlags', () => ({ isChannelMonitorQuotaVisible: () => false }))
 vi.mock('vue-i18n', async () => {
@@ -45,7 +46,7 @@ function item(overrides: Partial<UserMonitorView> = {}): UserMonitorView {
   }
 }
 
-describe('probe strip (round 11, the owner’s reference): state as colour and height', () => {
+describe('probe strip (round 11, the owner’s reference; round 17): state as colour, every block one height', () => {
   it('pads the unchecked slots on the left and puts the newest check on the right', () => {
     const bars = monitorStrip([point('operational', 0), point('failed', 1), point('degraded', 2)], 5)
     expect(bars.map((b) => b.band)).toEqual(['none', 'none', 'warn', 'err', 'ok'])
@@ -53,13 +54,15 @@ describe('probe strip (round 11, the owner’s reference): state as colour and h
     expect(bars[4].point?.status).toBe('operational')
   })
 
-  it('draws ok full height, slow 60%, failed 35% and an unchecked slot as a full, very pale block', () => {
-    // Round 11, the third reference: the empty slots are pale blocks of the full height (no low line any more)
-    expect(STRIP_HEIGHT).toEqual({ ok: 1, warn: 0.6, err: 0.35, none: 1 })
-    expect(css).toMatch(/\.mc-tl__bar\[data-state='warn'\] \{ height: 60%; \}/)
-    expect(css).toMatch(/\.mc-tl__bar\[data-state='err'\] \{ height: 35%; \}/)
-    expect(css).not.toMatch(/\.mc-tl__bar\[data-state='none'\]/)
-    expect(/\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]).toMatch(/align-items: end/)
+  // Round 17 (the owner's layout 「A」): every block the full height, ok, slow, failed and not yet checked alike (round
+  // 11 drew slow at 60% and failed at 35%); the colour alone is the state.
+  it('draws every block, whatever its state, the strip’s full height', () => {
+    expect('STRIP_HEIGHT' in stripModule).toBe(false)
+    expect(css).not.toMatch(/\.mc-tl__bar\[data-state=/)
+    const bars = /\.mc-tl__bars \{([^}]*)\}/.exec(css)![1]
+    expect(bars).toMatch(/height: 26px/)
+    expect(bars).not.toMatch(/align-items/) // stretch: each block fills the strip's height
+    expect(/\.mc-tl__bar \{([^}]*)\}/.exec(css)![1]).not.toMatch(/height/)
   })
 })
 
@@ -99,56 +102,90 @@ describe('probe strip readout: one keyboard stop, the arrows walk the checks', (
   })
 })
 
-describe('channel card (round 11): mark, name over model, rate and state, readings, strip', () => {
-  const mountCard = (props: Record<string, unknown> = {}) =>
-    mount(MonitorCard, { props: { item: item(), window: '7d', availabilityValue: 99.2, countdownSeconds: 30, ...props } })
+describe('status row (round 17, the owner’s layout 「A」): state, name, model, readings, strip', () => {
+  const mountRow = (props: Record<string, unknown> = {}) =>
+    mount(MonitorRow, { props: { item: item(), availabilityValue: 99.2, countdownSeconds: 30, ...props } })
 
-  it('opens the detail from the card’s own button, while a press on the strip does not', async () => {
-    const wrapper = mountCard({ item: item({ timeline: [point('operational', 0)] }) })
-    expect(wrapper.element.tagName).toBe('ARTICLE')
+  it('opens the detail from the row’s own button, while a press on the strip does not', async () => {
+    const wrapper = mountRow({ item: item({ timeline: [point('operational', 0)] }) })
+    expect(wrapper.element.tagName).toBe('LI')
     await wrapper.get('[data-testid="monitor-strip"]').trigger('click')
-    expect(wrapper.emitted('click')).toBeUndefined()
-    await wrapper.get('[data-testid="monitor-card-open"]').trigger('click')
-    expect(wrapper.emitted('click')).toHaveLength(1)
+    expect(wrapper.emitted('open')).toBeUndefined()
+    const open = wrapper.get('[data-testid="monitor-row-open"]')
+    expect(open.element.tagName).toBe('BUTTON')
+    expect(open.attributes('aria-label')).toBe('Synthetic fast')
+    await open.trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
   })
 
-  it('shows the user’s rate as a tag in its band (its word, then the figure), and none without a rate', () => {
-    expect(mountCard({ rate: 0.85 }).get('[data-testid="monitor-rate"]').attributes('data-tier')).toBe('2')
-    const rate = mountCard({ rate: 1.3 }).get('[data-testid="monitor-rate"]')
-    expect(rate.get('.mc-rate__k').text()).toBe('channelStatus.userRate')
-    expect(rate.get('.mc-rate__v').text()).toBe('1.3×')
-    expect(mountCard().find('[data-testid="monitor-rate"]').exists()).toBe(false)
+  it('names the strip for assistive tech after its channel', () => {
+    expect(mountRow().get('[data-testid="monitor-strip"]').attributes('aria-label')).toBe('Synthetic fast · monitorCommon.history60pts:0')
   })
 
-  it('writes the availability large in its band’s bright colour under its own word', () => {
-    const avail = mountCard().get('[data-testid="monitor-availability"]')
-    expect(avail.classes()).toContain('text-(--ok-display)')
+  it('reads the header line: name, model, how many more models, the group; the user’s rate tag when there is one (round 17)', () => {
+    const wrapper = mountRow({ item: item({ extra_models: [{ model: 'm2', status: 'operational', latency_ms: 1 }, { model: 'm3', status: 'operational', latency_ms: 1 }] }) })
+    const id = wrapper.get('.mr-id')
+    expect(id.findAll(':scope > span').map((s) => s.classes()[0])).toEqual(['mr-name', 'mr-model', 'mr-more', 'mr-group'])
+    expect(id.get('.mr-name').text()).toBe('Synthetic fast')
+    expect(id.get('.mr-model').text()).toBe('synthetic-model-1')
+    expect(id.get('.mr-more').text()).toBe('channelStatus.row.moreModels:2')
+    expect(id.get('.mr-group').text()).toBe('Synthetic group')
+    // no rate known for the user: no tag; the group is left out when it is the channel's own name
+    expect(wrapper.find('[data-testid="monitor-rate"]').exists()).toBe(false)
+    expect(mountRow().find('.mr-more').exists()).toBe(false)
+    expect(mountRow({ item: item({ group_name: 'Synthetic fast' }) }).find('.mr-group').exists()).toBe(false)
+    // the rate of the channel's group for this user, kept from the card (the owner's reference writes it after the name)
+    const rate = mountRow({ rate: 0.3 }).get('[data-testid="monitor-rate"]')
+    expect(rate.get('.mr-rate__k').text()).toBe('channelStatus.userRate')
+    expect(rate.get('.mr-rate__v').text()).toBe('0.3×')
+  })
+
+  it('writes the availability plain with its short word, the figure before the word on screen', () => {
+    const avail = mountRow().get('[data-testid="monitor-availability"]')
+    expect(avail.classes()).toEqual(['mf-v'])
     expect(avail.text()).toBe('99.20%')
-    expect(avail.element.previousElementSibling?.textContent).toBe('monitorCommon.availability')
-  })
-
-  it('names the group beside the model unless it is the channel’s own name', () => {
-    expect(mountCard().get('.mc-sub').text()).toContain('Synthetic group')
-    expect(mountCard({ item: item({ group_name: 'Synthetic fast' }) }).get('.mc-sub').text()).not.toContain('·')
+    // the word comes first in the markup (read "可用 99.20%"), drawn after the figure (row-reverse)
+    expect(avail.element.previousElementSibling?.textContent).toBe('channelStatus.row.availability')
+    expect(/\.mf--row \.mf-cell \{([^}]*)\}/.exec(css)![1]).toMatch(/flex-direction: row-reverse/)
   })
 })
 
-describe('channel grid (round 11): the channels by provider under a heading with a count', () => {
-  it('groups in the order the providers first come and passes each card its group’s rate', () => {
+describe('status panels (round 17): the channels by provider, one panel of rows under a heading with a count', () => {
+  it('groups in the order the providers first come, one panel per provider with its rows and a footer', () => {
     const items = [
-      item({ id: 1, provider: 'anthropic', group_name: 'A' }),
-      item({ id: 2, provider: 'openai', group_name: 'B' }),
-      item({ id: 3, provider: 'anthropic', group_name: 'C' }),
+      item({ id: 1, provider: 'anthropic', name: 'A' }),
+      item({ id: 2, provider: 'openai', name: 'B' }),
+      item({ id: 3, provider: 'anthropic', name: 'C' }),
     ]
-    const wrapper = mount(MonitorCardGrid, {
-      props: { items, window: '7d', countdownSeconds: 30, loading: false, detailCache: {}, rates: { A: 0.5, C: 1.25 } },
-    })
+    const wrapper = mount(MonitorRows, { props: { items, window: '7d', countdownSeconds: 42, loading: false, detailCache: {} } })
     const sections = wrapper.findAll('[data-testid="monitor-provider"]')
-    expect(sections.map((s) => s.get('.mc-mark').attributes('data-pf'))).toEqual(['anthropic', 'openai'])
+    expect(sections.map((s) => s.get('.mg-head__name').text())).toEqual(['monitorCommon.providers.anthropic', 'monitorCommon.providers.openai'])
     expect(sections[0].get('.mg-head__n [aria-hidden="true"]').text()).toBe('2')
     expect(sections[0].get('.mg-head__n .sr-only').text()).toBe('channelStatus.providerCount:2')
-    expect(sections[0].findAll('[data-testid="monitor-card"]')).toHaveLength(2)
-    expect(sections[0].findAll('[data-testid="monitor-rate"]').map((r) => r.attributes('data-tier'))).toEqual(['2', '5'])
-    expect(sections[1].find('[data-testid="monitor-rate"]').exists()).toBe(false)
+    const panel = sections[0].get('[data-testid="monitor-panel"]')
+    expect(panel.findAll('[data-testid="monitor-row"]').map((r) => r.get('.mr-name').text())).toEqual(['A', 'C'])
+    // the footer after the last row: the strips' two ends and the next refresh
+    const foot = panel.get('[data-testid="monitor-panel-foot"]')
+    expect(foot.element.previousElementSibling?.classList.contains('mp-rows')).toBe(true)
+    expect(foot.findAll('span').map((s) => s.text())).toEqual(['channelStatus.row.ago:60', 'monitorCommon.nextUpdateIn:42', 'channelStatus.row.now'])
+  })
+
+  it('opens the detail for the row pressed', async () => {
+    const items = [item({ id: 1 }), item({ id: 2, name: 'Second' })]
+    const wrapper = mount(MonitorRows, { props: { items, window: '7d', countdownSeconds: 30, loading: false, detailCache: {} } })
+    await wrapper.findAll('[data-testid="monitor-row-open"]')[1].trigger('click')
+    expect(wrapper.emitted('open')).toEqual([[items[1]]])
+  })
+
+  it('draws a panel on the base surface with a fine edge and the structural radius, rows parted by fine rules', () => {
+    const rule = (sel: string) => new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)![1]
+    expect(rule('.mp')).toMatch(/border: 1px solid var\(--line\)/)
+    expect(rule('.mp')).toMatch(/border-radius: var\(--r-struct\)/)
+    expect(rule('.mp')).toMatch(/background: var\(--surface-base\)/)
+    expect(rule('.mr + .mr')).toMatch(/border-top: 1px solid var\(--line\)/)
+    expect(rule('.mp-foot')).toMatch(/color: var\(--ink-4\)/)
+    // a row's keyboard focus: the ring inside the row (the panel clips what falls outside)
+    expect(rule('.mr-open:focus-visible')).toMatch(/outline: 2px solid var\(--focus-ring\)/)
+    expect(rule('.mr-open:focus-visible')).toMatch(/outline-offset: -2px/)
   })
 })

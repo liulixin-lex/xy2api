@@ -4,6 +4,10 @@
  * the selected tab's figure in its metric colour. The last one ships: the figure takes the colour of the cell's top bar
  * and of the chart line below, so colour says which metric the page is showing; the other figures stay neutral. The
  * real KpiBand, styled by the app's real CSS.
+ *
+ * Round 17 (「方案二」, the owner's pick from a live preview: in dark colour is only an accent, big figures neutral): in dark
+ * the selected figure is the first ink too; the metric colour stays on the cell's key, its top bar and the chart. Light
+ * is unchanged.
  */
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -26,14 +30,14 @@ afterEach(() => {
 })
 
 describe.each<Theme>(['light', 'dark'])('%s: KPI figure colour (round 10)', (theme) => {
-  it('only the selected metric\'s figure takes its metric colour, a step lighter than its text ink', async () => {
+  it(theme === 'light' ? 'only the selected metric\'s figure takes its metric colour, a step lighter than its text ink' : 'the selected figure is the first ink, the others the second (round 17: no metric colour on the figure)', async () => {
     setTheme(theme)
     const w = mount(KpiBand, { props: { cells: CELLS, modelValue: 'tokens', values: { requests: 1033, tokens: 13_130_000, cost: 11.38 } }, attachTo: document.body })
     wrappers.push(w)
     remove = await applyAppStyles()
     const fig = (id: string) => w.get(`[data-kpi="${id}"] .kpi__num .n`).element
     const tokens = fig('tokens')
-    const expected = parseColor('color-mix(in oklab, var(--m-token) 50%, var(--m-token-ink))', tokens)
+    const expected = parseColor(theme === 'light' ? 'color-mix(in oklab, var(--m-token) 50%, var(--m-token-ink))' : 'var(--ink-1)', tokens)
     expect(sameColor(parseColor(getComputedStyle(tokens).color, tokens), expected)).toBe(true)
     for (const id of ['requests', 'cost']) {
       const el = fig(id)

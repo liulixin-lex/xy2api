@@ -254,6 +254,7 @@ describe('type that Windows draws crisply (round 12, B)', () => {
     ':root[data-fx~="typeset"] .aseg__v.t-num2': 'a count at the .t-num2 size (22px and up)',
     ':root[data-type="sage-type"] .t-num2': 'a count at the .t-num2 size (22px and up)',
     '.nf-code em': 'part of the 404 figure (120px and up)',
+    '.avatar--latin': 'round 17 T1: the account square’s initials, set only when they are printable ASCII (AppHeader latinInitials)',
   }
   it('draws no text under 16px heavier than 500 or tracked, unless it only ever holds Latin letters or digits (review item 8)', () => {
     const offenders: string[] = []

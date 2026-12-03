@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { hexOf } from './colourValue'
 
 /* Round 10 (T8): placeholder text reads at 4.5:1 or more in both themes. The global rule already used
    --ink-placeholder, but local rules still drew it lighter: Tailwind's placeholder:text-gray-400 (#a49d97, about
@@ -16,7 +17,7 @@ const theme = (t: string) => readFileSync(resolve(here, `../theme/graphite-${t}.
 const token = (css: string, name: string): string => {
   let v = new RegExp(`\\s${name}:\\s*([^;]+);`).exec(css)![1].trim()
   for (let k = 0; k < 4 && v.startsWith('var('); k++) v = new RegExp(`\\s${v.slice(4, -1).trim()}:\\s*([^;]+);`).exec(css)![1].trim()
-  return v
+  return hexOf(v) // round 17: the dark theme's oklch() values as painted (colourValue.ts)
 }
 const ch = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
 const lin = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)

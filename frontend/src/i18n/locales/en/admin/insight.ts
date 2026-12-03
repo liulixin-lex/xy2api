@@ -6,6 +6,8 @@ export default {
       today: 'Today',
       h24: 'Last 24 hours',
       h24Title: 'The last 24 whole hours',
+      // The usage pages: a window rolling back 24 hours from now (not whole hours)
+      h24RollingTitle: 'The 24 hours up to now, rolling with each refresh',
       d7: '7 days',
       d30: '30 days',
       custom: 'Custom',

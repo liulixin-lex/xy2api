@@ -34,6 +34,16 @@ func (r *usageLogRepository) getPerformanceStats(ctx context.Context, userID int
 	return requestCount / 5, tokenCount / 5, nil
 }
 
+// GetRecentRates is the RPM / TPM pair the dashboards show (the last 5 minutes' average, see getPerformanceStats), read
+// alone: site-wide for userID 0, else that user's own. The usage pages poll it instead of the full dashboard stats.
+func (r *usageLogRepository) GetRecentRates(ctx context.Context, userID int64) (*usagestats.UsageRates, error) {
+	rpm, tpm, err := r.getPerformanceStats(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &usagestats.UsageRates{RPM: rpm, TPM: tpm}, nil
+}
+
 // UserStats 用户使用统计
 type UserStats struct {
 	TotalRequests   int64   `json:"total_requests"`

@@ -21,8 +21,10 @@ const props = withDefaults(
     /** Earliest / latest date the custom popover allows */
     min?: string
     max?: string
+    /** "Last 24 hours" is a rolling window up to now (the usage pages), not the last 24 whole hours (the dashboard) */
+    rolling?: boolean
   }>(),
-  { ranges: () => ['today', 'h24', 'd7', 'd30', 'custom'], min: undefined, max: undefined }
+  { ranges: () => ['today', 'h24', 'd7', 'd30', 'custom'], min: undefined, max: undefined, rolling: false }
 )
 
 const emit = defineEmits<{
@@ -45,7 +47,11 @@ const LABEL: Record<RangeId, string> = {
   custom: 'admin.insight.range.custom'
 }
 const options = computed<SegmentedOption<RangeId>[]>(() =>
-  props.ranges.map((r) => ({ value: r, label: t(LABEL[r]), title: r === 'h24' ? t('admin.insight.range.h24Title') : undefined }))
+  props.ranges.map((r) => ({
+    value: r,
+    label: t(LABEL[r]),
+    title: r === 'h24' ? t(props.rolling ? 'admin.insight.range.h24RollingTitle' : 'admin.insight.range.h24Title') : undefined
+  }))
 )
 
 function openCustom() {
