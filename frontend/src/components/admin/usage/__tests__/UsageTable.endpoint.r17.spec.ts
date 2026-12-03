@@ -33,7 +33,17 @@ const mountCell = (props: Record<string, unknown>, data: Record<string, unknown>
   }).get('[data-testid="usage-endpoint"]')
 
 /** A path's pieces as the cell lays them: the text between its <wbr>s. */
-const pieces = (el: Element) => el.innerHTML.replace(/<!--[^]*?-->/g, '').split('<wbr>').map((h) => h.replace(/<[^>]+>/g, ''))
+/** A path cell's pieces between its <wbr>s, read from the DOM (no markup parsing): text and elements add to the current
+ *  piece, a <wbr> starts the next one, Vue's comment placeholders are skipped. */
+const pieces = (el: Element) => {
+  const out = ['']
+  for (const node of Array.from(el.childNodes)) {
+    if (node.nodeType === Node.COMMENT_NODE) continue
+    if (node.nodeType === Node.ELEMENT_NODE && (node as Element).tagName === 'WBR') out.push('')
+    else out[out.length - 1] += node.textContent ?? ''
+  }
+  return out
+}
 
 enableAutoUnmount(afterEach)
 afterEach(() => { document.body.innerHTML = '' })
